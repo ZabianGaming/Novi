@@ -49,6 +49,14 @@ Novi then blocks all non-public routes unless the user is the owner or has been
 invited from Settings. Keep the secret key server-only and allowlist
 `NOVI_PUBLIC_URL/auth/callback` in Supabase Auth.
 
+New household users open `/join` and enter this server's URL,
+`NOVI_SERVER_ACCESS_CODE`, and their email. A correct code grants permanent
+access to this `NOVI_SERVER_ID` in Supabase and Resend delivers a one-time
+password setup link. Later devices need only the same email and password. Set
+`RESEND_FROM_EMAIL` to a sender on a verified Resend domain before inviting
+addresses other than the Resend account owner. Authorized and pending users are
+visible to the owner under Settings → Accounts.
+
 1337x, AnimeTosho, Isohunt2, LimeTorrents, ThePirateBay, TorrentDownloads, and
 Torrentio are built in and enabled by default. The Settings UI can enable or
 disable each adapter and reports per-provider failures without discarding healthy

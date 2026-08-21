@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAuthConfiguration } from "./modules/accounts/supabase-config";
 
-const PUBLIC_PATHS = ["/login", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session"];
+const PUBLIC_PATHS = ["/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/enroll"];
 
 export async function proxy(request: NextRequest) {
   const configuration = getSupabaseAuthConfiguration();

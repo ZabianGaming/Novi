@@ -12,16 +12,16 @@ modules:
     tables: []
     featureFlags: [core.health, core.capabilities]
   - moduleId: accounts
-    version: 0.2.0
+    version: 0.3.0
     owner: identity
     required: true
     dependencies: [core]
     apiNamespaces: [/api/v1/auth]
-    commands: [CreateProfile, SelectProfile, InviteUser, SignIn, SignOut]
-    publishes: [ActiveProfileChanged.v1, UserInvited.v1]
+    commands: [CreateProfile, SelectProfile, EnrollUser, InviteUser, ListServerUsers, SignIn, SignOut]
+    publishes: [ActiveProfileChanged.v1, UserInvited.v1, UserEnrolled.v1]
     consumes: []
     tables: []
-    featureFlags: [accounts.local-profile, accounts.scoped-history, accounts.active-profile, accounts.supabase, accounts.invite-only]
+    featureFlags: [accounts.local-profile, accounts.scoped-history, accounts.active-profile, accounts.supabase, accounts.invite-only, accounts.server-code-enrollment, accounts.resend-setup, accounts.user-admin]
   - moduleId: web-shell
     version: 0.3.0
     owner: web

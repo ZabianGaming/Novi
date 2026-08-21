@@ -24,6 +24,25 @@ paths:
         "401": { description: Authentication required }
         "403": { description: Owner permission required }
         "503": { description: Supabase authentication is not configured }
+  /api/v1/auth/enroll:
+    post:
+      operationId: enrollNoviUser
+      summary: Validates a server URL and one-time enrollment code, then emails password setup through Resend
+      responses:
+        "202": { description: Password setup email accepted for delivery }
+        "400": { description: Invalid server URL or email }
+        "403": { description: Server access code mismatch }
+        "429": { description: Enrollment attempt limit reached }
+        "502": { description: Supabase or Resend provisioning failed }
+        "503": { description: Server enrollment is not configured }
+  /api/v1/auth/users:
+    get:
+      operationId: listNoviServerUsers
+      summary: Lists sanitized users authorized for this server
+      responses:
+        "200": { description: Owner-visible authorized user list }
+        "401": { description: Authentication required }
+        "403": { description: Owner permission required }
   /api/v1/capabilities:
     get:
       operationId: getCapabilities

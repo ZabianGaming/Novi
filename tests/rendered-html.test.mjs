@@ -75,6 +75,17 @@ test("does not send invitations while Supabase is unconfigured", async () => {
   assert.equal(response.status, 503);
 });
 
+test("renders server enrollment without exposing its access code", async () => {
+  const page = await request("/join");
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /Create your account/);
+  assert.match(html, /Server access code/);
+  const response = await request("/api/v1/auth/enroll", "application/json");
+  assert.equal(response.status, 405);
+  assert.doesNotMatch(html, /NOVI_SERVER_ACCESS_CODE|RESEND_API_KEY/);
+});
+
 test("keeps playback progress behind durable account-scoped storage", async () => {
   const response = await request("/api/v1/playback/progress", "application/json");
   assert.equal(response.status, 503);

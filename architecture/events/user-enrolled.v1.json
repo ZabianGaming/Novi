@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/UserEnrolled.v1",
+  "title": "UserEnrolled.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "userId", "serverId"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "userId": { "type": "string", "format": "uuid" },
+    "serverId": { "type": "string", "minLength": 1, "maxLength": 80 }
+  }
+}
