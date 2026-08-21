@@ -15,3 +15,9 @@ Built-in definitions are configuration templates, not active third-party service
 Novi does not vendor Prowlarr's upstream Cardigann YAML collection. The catalog
 supports unlimited administrator-provided metadata definitions, while only
 native Torznab/Newznab and compatible proxy entries can execute searches today.
+
+The web manager includes 1337x, AnimeTosho, Isohunt2, LimeTorrents,
+ThePirateBay, TorrentDownloads, and Torrentio as enabled catalog selections by
+default. These selections persist locally in the browser and remain
+catalog-only until an administrator supplies a lawful, authorized
+Cardigann-compatible bridge.

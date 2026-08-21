@@ -27,6 +27,14 @@ test("renders an honest TheTVDB setup state without sample catalog content", asy
   assert.match(html, /One search\. Every enabled indexer\./);
   assert.match(html, /Generic Torznab/);
   assert.match(html, /Generic Newznab/);
+  assert.match(html, /Indexer manager/);
+  assert.match(html, /1337x/);
+  assert.match(html, /AnimeTosho/);
+  assert.match(html, /Isohunt2/);
+  assert.match(html, /LimeTorrents/);
+  assert.match(html, /ThePirateBay/);
+  assert.match(html, /TorrentDownloads/);
+  assert.match(html, /Torrentio/);
   assert.match(html, /GET \/api\/v1\/capabilities/);
   assert.doesNotMatch(html, /The Last Horizon|Signal Lost|Recently added|Continue watching/);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
@@ -67,6 +75,13 @@ test("publishes safe built-in indexer definitions", async () => {
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.data.map((definition) => definition.definitionId), [
+    "1337x",
+    "animetosho",
+    "isohunt2",
+    "limetorrents",
+    "thepiratebay",
+    "torrentdownloads",
+    "torrentio",
     "generic-torznab",
     "generic-newznab",
     "prowlarr-torznab-proxy",
@@ -75,7 +90,10 @@ test("publishes safe built-in indexer definitions", async () => {
     "cardigann-local-catalog",
   ]);
   assert.ok(body.data.every((definition) => !JSON.stringify(definition).match(/apiKey|baseUrl/i)));
-  assert.equal(body.data.filter((definition) => definition.supportLevel === "catalog-only").length, 1);
+  assert.equal(body.data.filter((definition) => definition.supportLevel === "catalog-only").length, 8);
+  assert.deepEqual(body.data.filter((definition) => definition.defaultEnabled).map((definition) => definition.name), [
+    "1337x", "AnimeTosho", "Isohunt2", "LimeTorrents", "ThePirateBay", "TorrentDownloads", "Torrentio",
+  ]);
 });
 
 test("reports no configured indexers without leaking configuration fields", async () => {

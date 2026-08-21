@@ -34,3 +34,9 @@ Feature: Independent module lifecycle
     When one indexer times out
     Then results from healthy indexers are returned
     And the failed provider is identified without exposing its credentials
+
+  Scenario: An administrator selects indexers from the web manager
+    Given the built-in indexer catalog is available
+    When the administrator enables or disables an indexer
+    Then the selection is retained as a device-local preference
+    And catalog-only selections remain visibly disconnected until a bridge is configured

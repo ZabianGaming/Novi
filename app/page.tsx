@@ -3,6 +3,7 @@ import { getTvdbConfiguration } from "@/modules/tvdb/config";
 import { getIndexerConfigurations } from "@/modules/indexers/config";
 import { getIndexerDefinitions } from "@/modules/indexers/definitions";
 import { IndexerSearch } from "./indexer-search";
+import { IndexerManager } from "./indexer-manager";
 import { TvdbSearch } from "./tvdb-search";
 import styles from "./page.module.css";
 
@@ -23,7 +24,7 @@ export default function Home() {
           <a href="#indexers">Indexers</a>
           <a href="#modules">Modules</a>
         </nav>
-        <span className={styles.foundationBadge}>Foundation · 0.2.0</span>
+        <span className={styles.foundationBadge}>Foundation · 0.5.0</span>
       </header>
 
       <section className={styles.hero} id="top" aria-labelledby="page-title">
@@ -69,29 +70,7 @@ export default function Home() {
           <p>Novi ships compatible definitions, checks every provider independently, and merges normalized results without exposing credentials or provider download links.</p>
         </div>
 
-        <div className={styles.definitionRail}>
-          {indexerDefinitions.map((definition) => (
-            <article className={styles.definitionCard} key={definition.definitionId}>
-              <div className={styles.definitionTopline}>
-                <span className={definition.protocol === "torznab" ? styles.torrentMark : definition.protocol === "newznab" ? styles.usenetMark : styles.cardigannMark} aria-hidden="true">
-                  {definition.protocol === "torznab" ? "T" : definition.protocol === "newznab" ? "N" : "C"}
-                </span>
-                <span className={styles.presetBadge}>{definition.supportLevel}</span>
-              </div>
-              <h3>{definition.name}</h3>
-              <p>{definition.description}</p>
-              <small className={styles.configurationHint}>{definition.configurationHint}</small>
-              <div className={styles.capabilityChips}>
-                {definition.capabilities.slice(0, 3).map((capability) => <span key={capability}>{capability}</span>)}
-              </div>
-            </article>
-          ))}
-          <article className={`${styles.definitionCard} ${styles.definitionStatus}`}>
-            <span className={styles.providerCountActive}>{indexerDefinitions.length}</span>
-            <h3>Install-ready definitions</h3>
-            <p>{configuredIndexers.length} currently enabled for federated search.</p>
-          </article>
-        </div>
+        <IndexerManager definitions={indexerDefinitions} />
 
         <div className={styles.indexerConsole}>
           <div className={styles.consoleHeader}>

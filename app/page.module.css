@@ -61,6 +61,42 @@
 .providerCountIdle { color: #4f4f54; }
 .definitionStatus h3 { margin-top: 0; }
 
+.indexerManager { max-width: 1100px; margin-top: 54px; overflow: hidden; border: 1px solid #29292d; border-radius: 10px; background: rgba(12,12,14,.9); box-shadow: 0 30px 90px rgba(0,0,0,.22); }
+.managerHeader { display: flex; align-items: center; justify-content: space-between; gap: 40px; padding: 24px 26px; border-bottom: 1px solid #242427; }
+.managerHeader > div { display: grid; gap: 5px; }
+.managerHeader span { color: #737378; font: 8px var(--font-geist-mono), monospace; letter-spacing: .12em; text-transform: uppercase; }
+.managerHeader strong { font-size: 17px; letter-spacing: -.025em; }
+.managerHeader p { max-width: 500px; margin: 0; color: #68686d; font-size: 10px; line-height: 1.55; text-align: right; }
+.managerToolbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 14px 18px; border-bottom: 1px solid #242427; background: #0a0a0c; }
+.indexerFilterSearch input { width: min(340px, 40vw); min-height: 36px; padding: 0 12px; border: 1px solid #303034; border-radius: 5px; outline: none; background: #111114; color: #ededeb; font-size: 11px; }
+.indexerFilterSearch input:focus { border-color: #666ad0; box-shadow: 0 0 0 3px rgba(102,106,208,.12); }
+.filterTabs { display: flex; padding: 3px; border: 1px solid #2c2c30; border-radius: 6px; background: #101012; }
+.filterTabs button { padding: 7px 10px; border: 0; border-radius: 3px; background: transparent; color: #68686d; cursor: pointer; font: 8px var(--font-geist-mono), monospace; text-transform: uppercase; }
+.filterTabs button[aria-pressed="true"] { background: #26262a; color: #f0f0ed; }
+.indexerTableHead, .indexerRow { display: grid; grid-template-columns: minmax(320px, 1fr) 110px 140px 64px; align-items: center; gap: 18px; }
+.indexerTableHead { min-height: 38px; padding: 0 22px; border-bottom: 1px solid #242427; color: #56565b; font: 8px var(--font-geist-mono), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.indexerTableHead span:last-child { text-align: right; }
+.indexerRow { min-height: 79px; padding: 12px 22px; }
+.indexerRow + .indexerRow { border-top: 1px solid #202023; }
+.indexerRow:hover { background: rgba(255,255,255,.018); }
+.indexerIdentity { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.indexerIdentity .torrentMark, .indexerIdentity .usenetMark, .indexerIdentity .cardigannMark { flex: 0 0 36px; }
+.indexerIdentity h3 { margin: 0; font-size: 12px; }
+.indexerIdentity p { margin: 4px 0 0; overflow: hidden; color: #68686d; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.protocolLabel { color: #77777c; font: 8px var(--font-geist-mono), monospace; text-transform: uppercase; }
+.bridgeStatus, .configureStatus { display: inline-flex; align-items: center; gap: 7px; font-size: 9px; }
+.bridgeStatus { color: #d7a35e; }
+.configureStatus { color: #7c82d7; }
+.bridgeStatus::before, .configureStatus::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 7px currentColor; }
+.toggle { position: relative; justify-self: end; width: 38px; height: 21px; padding: 0; border: 1px solid #38383c; border-radius: 999px; background: #1b1b1e; cursor: pointer; transition: background .16s ease, border-color .16s ease; }
+.toggle span { position: absolute; top: 3px; left: 3px; width: 13px; height: 13px; border-radius: 50%; background: #77777c; transition: transform .16s ease, background .16s ease; }
+.toggle[aria-checked="true"] { border-color: #e34d35; background: #b73927; }
+.toggle[aria-checked="true"] span { background: #fff; transform: translateX(17px); }
+.toggle:focus-visible { outline: 2px solid #8d91ed; outline-offset: 3px; }
+.noIndexers { margin: 0; padding: 38px 22px; color: #67676c; font-size: 11px; text-align: center; }
+.managerPolicy { margin: 0; padding: 13px 22px; border-top: 1px solid #242427; color: #535358; font-size: 8px; text-align: right; }
+.srOnly { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+
 .indexerConsole { max-width: 1100px; margin-top: 18px; border: 1px solid #29292d; border-radius: 8px; background: rgba(12,12,14,.88); }
 .consoleHeader { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 19px 22px; border-bottom: 1px solid #242427; }
 .consoleHeader > div { display: grid; gap: 4px; }
@@ -95,6 +131,17 @@
   .indexerIntro { grid-template-columns: 1fr; gap: 20px; }
   .definitionRail { grid-template-columns: 1fr; }
   .definitionCard { min-height: 200px; }
+  .managerHeader { align-items: flex-start; flex-direction: column; gap: 12px; }
+  .managerHeader p { text-align: left; }
+  .managerToolbar { align-items: stretch; flex-direction: column; }
+  .indexerFilterSearch input { width: 100%; }
+  .filterTabs { align-self: flex-start; }
+  .indexerTableHead { display: none; }
+  .indexerRow { grid-template-columns: 1fr auto; gap: 10px; min-height: 94px; }
+  .indexerIdentity { grid-row: 1 / 3; }
+  .protocolLabel { display: none; }
+  .bridgeStatus, .configureStatus { justify-self: end; }
+  .toggle { grid-column: 2; }
   .moduleRow { grid-template-columns: 8px 1fr auto; }
   .moduleRow .version { display: none; }
 }

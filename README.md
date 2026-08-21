@@ -13,6 +13,7 @@ This repository currently contains the Phase 0 foundation and the first metadata
 - the responsive Novi web shell.
 - server-authenticated TheTVDB API v4 series search with normalized results.
 - built-in Generic Torznab/Newznab definitions and federated indexer search.
+- a Prowlarr-style indexer manager with device-local enablement preferences.
 
 ## Start locally
 

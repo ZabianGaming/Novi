@@ -5,6 +5,7 @@ export interface IndexerDefinition {
   name: string;
   protocol: IndexerProtocol | "cardigann";
   supportLevel: "native" | "compatible" | "catalog-only";
+  defaultEnabled?: boolean;
   description: string;
   configurationHint: string;
   defaultCategories: readonly number[];
