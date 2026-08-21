@@ -6,7 +6,7 @@ import styles from "./watch.module.css";
 type SubtitleState = { url: string | null; status: string; label: string };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
-export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, context }: { torrentId?: string; fileId?: string; sourceHref?: string; fallbackHlsHref?: string; context: PlaybackContext | null }) {
+export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, context }: { torrentId?: string; fileId?: string; sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean; context: PlaybackContext | null }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const externalTrack = useRef<HTMLTrackElement>(null);
@@ -23,7 +23,7 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, con
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
-  const [compatibleDelivery, setCompatibleDelivery] = useState(false);
+  const [compatibleDelivery, setCompatibleDelivery] = useState(preferCompatibleDelivery);
   const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
   const source = sourceHref || `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`;
   const backHref = context ? `/title/${context.mediaType}/${context.tvdbId}` : "/";

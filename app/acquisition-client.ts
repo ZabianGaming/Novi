@@ -20,7 +20,7 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
     const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store" });
     const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number };
     if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
-    if (next.state === "incompatible") throw new Error(`${next.detail || "The selected release is not browser compatible."} Press Watch Now again to search for a different release.`);
+    if (next.state === "incompatible") throw new Error(next.detail || "Novi could not prepare a compatible stream for this release.");
     if (next.streamHref) return next.streamHref;
     update(next.progress === undefined ? next.detail || "TorBox is preparing the release…" : `${next.detail || "TorBox is preparing the release."} ${Math.round(next.progress * 100)}%`);
   }

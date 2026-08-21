@@ -80,8 +80,9 @@ export function readPlaybackHistory(): PlaybackHistoryItem[] {
 }
 
 export function playbackHref(href: string, context: PlaybackContext) {
-  const [pathname] = href.split("?");
-  const parameters = new URLSearchParams({ tvdbId: String(context.tvdbId), mediaType: context.mediaType, name: context.name });
+  const [pathname, query = ""] = href.split("?");
+  const parameters = new URLSearchParams(query);
+  parameters.set("tvdbId", String(context.tvdbId)); parameters.set("mediaType", context.mediaType); parameters.set("name", context.name);
   if (context.year) parameters.set("year", context.year);
   if (context.imdbId) parameters.set("imdbId", context.imdbId);
   if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));

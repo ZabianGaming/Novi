@@ -31,9 +31,11 @@ export async function inspectWatch(title: string, jobId?: string | null, season?
   const downloads = await new TorBoxClient().listDownloads();
   const match = jobId ? downloads.find((item) => String(item.id) === jobId) ?? findDownload(downloads, title, season, episode) : findDownload(downloads, title, season, episode);
   if (!match) return { state: "missing", detail: "No matching TorBox download exists yet." };
-  if (!isBrowserCompatibleDownload(match)) return { state: jobId ? "incompatible" : "missing", detail: "That release uses a container, video codec, or audio codec that web and mobile players cannot reliably decode." };
   const file = largestMediaFile(match);
-  if (match.ready && file) return { state: "ready", streamHref: `/watch/${match.id}/${file.id}`, progress: 1, detail: "Ready to stream from TorBox." };
+  if (match.ready && file) {
+    const compatible = isBrowserCompatibleDownload(match);
+    return { state: "ready", streamHref: `/watch/${match.id}/${file.id}${compatible ? "" : "?delivery=hls"}`, progress: 1, detail: compatible ? "Ready to stream from TorBox." : "Ready through Novi compatible streaming." };
+  }
   return { state: "preparing", progress: match.progress, detail: `TorBox is preparing ${match.name}.` };
 }
 
@@ -129,7 +131,7 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean) {
   const response = await searchConfiguredIndexers(input.query, { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode });
   const relevant = response.results.filter((item) => item.protocol !== "newznab" && item.sourceUrl && isRelevantCandidate(item, input));
   const candidate = rankBrowserCandidates(relevant)[0];
-  if (!candidate?.sourceUrl) throw new AcquisitionError(relevant.length ? "Indexers found releases, but all advertised a container, video codec, or audio codec that web and mobile players cannot reliably decode." : "No downloadable torrent candidate was returned by the configured indexers.", 404, relevant.length ? "no_browser_compatible_candidate" : "no_acquisition_candidate");
+  if (!candidate?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
     const source = candidate.protocol === "native"
       ? await resolveNativeSource(candidate.providerId, candidate.sourceUrl)

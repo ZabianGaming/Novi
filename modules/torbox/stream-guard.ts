@@ -29,7 +29,7 @@ export async function openGuardedTorBoxStream(torrentId: number, fileId: number,
 
   const release = await acquire(key);
   try {
-    const source = await getSource(key, torrentId, fileId);
+    const source = await getGuardedTorBoxSource(torrentId, fileId);
     const upstream = await fetch(source.url, { headers: { ...(range ? { range } : {}), "user-agent": "Novi/0.11" }, redirect: "manual", signal: AbortSignal.timeout(STREAM_CONNECT_TIMEOUT_MS) });
     if (upstream.status === 429) {
       const cooldown = retryDelay(upstream.headers.get("retry-after"));
@@ -56,6 +56,14 @@ export async function openGuardedTorBoxStream(torrentId: number, fileId: number,
     release();
     throw error;
   }
+}
+
+export async function getGuardedTorBoxSource(torrentId: number, fileId: number) {
+  const key = `${torrentId}:${fileId}`;
+  if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
+  const blockedUntil = cooldowns.get(key) ?? 0;
+  if (blockedUntil > Date.now()) throw rateLimited(blockedUntil - Date.now());
+  return getSource(key, torrentId, fileId);
 }
 
 async function getSource(key: string, torrentId: number, fileId: number) {

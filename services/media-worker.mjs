@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -19,6 +19,7 @@ const playbackRoot = join(root, ".novi-playback");
 const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? "" : "local-development");
 const jobs = new Map();
 const transcodes = new Map();
+const remoteTranscodes = new Map();
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
 await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
@@ -35,6 +36,9 @@ const server = createServer(async (request, response) => {
     if ((request.method === "GET" || request.method === "HEAD") && assetMatch) return streamAsset(request, response, assetMatch[1]);
     const playbackMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
     if (request.method === "GET" && playbackMatch) return streamHls(response, playbackMatch[1], playbackMatch[2]);
+    if (request.method === "POST" && url.pathname === "/v1/remote-playback/jobs") return createRemotePlayback(request, response);
+    const remotePlaybackMatch = url.pathname.match(/^\/v1\/remote-playback\/(\d+)\/(\d+)\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
+    if (request.method === "GET" && remotePlaybackMatch) return streamRemoteHls(response, remotePlaybackMatch[1], remotePlaybackMatch[2], remotePlaybackMatch[3]);
     return json(response, 404, { error: "not_found" });
   } catch (error) { return json(response, 500, { error: "media_worker_failure", detail: error instanceof Error ? error.message : "Unknown media worker failure." }); }
 });
@@ -115,6 +119,37 @@ async function streamHls(response, id, fileName) {
   createReadStream(target).pipe(response);
 }
 
+async function createRemotePlayback(request, response) {
+  const input = await body(request);
+  const torrentId = safePositiveInteger(input.torrentId);
+  const fileId = safeNonNegativeInteger(input.fileId);
+  const sourceUrl = safeSource(input.sourceUrl);
+  if (torrentId === null || fileId === null || !sourceUrl) return json(response, 400, { error: "invalid_remote_playback" });
+  const key = `${torrentId}-${fileId}`;
+  const directory = join(playbackRoot, `torbox-${key}`);
+  const playlist = join(directory, "index.m3u8");
+  if (await fileStat(playlist)) {
+    const complete = (await readFile(playlist, "utf8")).includes("#EXT-X-ENDLIST");
+    if (complete || remoteTranscodes.has(key)) return json(response, 200, { state: "ready", detail: "The shared compatible stream is ready." });
+    await rm(directory, { recursive: true, force: true });
+  }
+  if (!remoteTranscodes.has(key)) {
+    await mkdir(directory, { recursive: true });
+    const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "warning", "-y", "-i", sourceUrl.toString(), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file", "-hls_segment_filename", join(directory, "segment-%05d.ts"), playlist], { stdio: "ignore" });
+    remoteTranscodes.set(key, child);
+    child.once("exit", () => remoteTranscodes.delete(key));
+  }
+  return json(response, 202, { state: "preparing", detail: "Novi is preparing one shared compatible stream." });
+}
+
+async function streamRemoteHls(response, torrentId, fileId, fileName) {
+  const target = join(playbackRoot, `torbox-${torrentId}-${fileId}`, fileName);
+  if (!await waitForFile(target, fileName === "index.m3u8" ? 20_000 : 8_000)) return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." });
+  const information = await stat(target);
+  response.writeHead(200, { "content-type": fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t", "content-length": String(information.size), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=86400", "x-content-type-options": "nosniff" });
+  createReadStream(target).pipe(response);
+}
+
 async function ensureHls(job, directory) {
   if (await fileStat(join(directory, "index.m3u8")) || transcodes.has(job.id)) return;
   await mkdir(directory, { recursive: true });
@@ -143,12 +178,14 @@ async function body(request) { let text = ""; for await (const chunk of request)
 function safeSource(value) { try { const url = new URL(String(value)); if (url.protocol !== "https:" || url.username || url.password || privateHost(url.hostname)) return null; return url; } catch { return null; } }
 function privateHost(hostname) { const host = hostname.toLowerCase(); return host === "localhost" || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host); }
 function safeName(value) { const name = typeof value === "string" ? value.replace(/[^a-z0-9._ -]+/gi, "_").replace(/^\.+/, "").slice(-180) : ""; return name && /\.(mp4|m4v|mkv|webm|mov)$/i.test(name) ? name : null; }
+function safePositiveInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number > 0 ? number : null; }
+function safeNonNegativeInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : null; }
 function totalSize(headers, offset) { const match = headers.get("content-range")?.match(/\/([0-9]+)$/); if (match) return Number(match[1]); const length = Number(headers.get("content-length")); return Number.isFinite(length) ? offset + length : null; }
 function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
 function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : "video/x-matroska"; }
 function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })) }; }
 function json(response, status, value) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store" }); response.end(payload); }
 
-function shutdown() { for (const child of transcodes.values()) child.kill("SIGTERM"); server.close(); }
+function shutdown() { for (const child of [...transcodes.values(), ...remoteTranscodes.values()]) child.kill("SIGTERM"); server.close(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

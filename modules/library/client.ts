@@ -17,6 +17,14 @@ export class LocalLibraryClient {
     if (!response.ok) { const payload = await response.json().catch(() => ({})) as { detail?: string }; throw new LocalLibraryError(payload.detail || "The compatible local stream is unavailable.", response.status, response.status === 503 ? "playback_preparing" : "local_playback_unavailable"); }
     return response;
   }
+  async prepareRemotePlayback(input: { torrentId: number; fileId: number; sourceUrl: URL }) {
+    return this.json<{ state: string; detail?: string }>("/v1/remote-playback/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) });
+  }
+  async remotePlayback(torrentId: number, fileId: number, fileName: string) {
+    const response = await this.fetch(`/v1/remote-playback/${torrentId}/${fileId}/hls/${encodeURIComponent(fileName)}`, { method: "GET" });
+    if (!response.ok) { const payload = await response.json().catch(() => ({})) as { detail?: string }; throw new LocalLibraryError(payload.detail || "The compatible TorBox stream is unavailable.", response.status, response.status === 503 || response.status === 404 ? "playback_preparing" : "remote_playback_unavailable"); }
+    return response;
+  }
   private async json<T>(path: string, init: RequestInit): Promise<T> { const response = await this.fetch(path, init); const payload = await response.json().catch(() => ({})) as Record<string, unknown>; if (!response.ok) throw new LocalLibraryError(typeof payload.detail === "string" ? payload.detail : "The local media worker is unavailable.", response.status); return payload as T; }
   private async fetch(path: string, init: RequestInit) {
     if (!this.configuration.configured) throw new LocalLibraryError("Local library storage is not configured.", 503, "local_library_not_configured");

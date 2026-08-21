@@ -10,3 +10,7 @@ Novi switches to authenticated HLS. One FFmpeg job is shared per asset: H.264
 video is remuxed when possible, incompatible audio is converted to AAC, and
 other video is converted to H.264. Safari uses native HLS while other modern
 browsers use hls.js.
+
+TorBox files advertised as incompatible with web/mobile direct play start in
+the same H.264/AAC HLS mode. The server resolves one provider URL and shares a
+single normalization job and its segments across concurrent viewers.

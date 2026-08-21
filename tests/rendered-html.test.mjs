@@ -688,6 +688,31 @@ test("Watch Now follows the submitted TorBox job instead of guessing by title", 
   }
 });
 
+test("Watch Now routes incompatible TorBox media through shared compatible HLS", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    return Response.json({ success: true, data: [{ id: 91, name: "Expected Movie 2160p HEVC DDP5 1", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 4, short_name: "Expected.Movie.2160p.HEVC.mkv", size: 12, mimetype: "video/x-matroska" }] }] });
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-watch-compatible-hls`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch?title=Expected%20Movie&jobId=91"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state, "ready");
+    assert.equal(body.streamHref, "/watch/91/4?delivery=hls");
+    assert.match(body.detail, /compatible streaming/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
 test("episode Watch Now matches the exact season and episode", async () => {
   const previousKey = process.env.TORBOX_API_KEY;
   const originalFetch = globalThis.fetch;
