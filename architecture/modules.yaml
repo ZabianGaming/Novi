@@ -44,25 +44,14 @@ modules:
     consumes: []
     tables: []
     featureFlags: [indexers.definitions, indexers.search]
-  - moduleId: requests-arr
-    version: 0.1.0
-    owner: requests
-    required: false
-    dependencies: [core]
-    apiNamespaces: [/api/v1/requests]
-    commands: [RequestSeries, RequestMovie]
-    publishes: [ContentRequested.v1]
-    consumes: []
-    tables: []
-    featureFlags: [requests.sonarr, requests.radarr]
   - moduleId: acquisition-torbox
-    version: 0.1.0
+    version: 0.2.0
     owner: acquisition
     required: false
     dependencies: [core, search-indexers]
     apiNamespaces: [/api/v1/acquisition/torbox]
-    commands: [SubmitTorBoxTorrent]
+    commands: [SubmitTorBoxTorrent, StreamReadyTorBoxFile]
     publishes: [AcquisitionSubmitted.v1]
     consumes: [ContentRequested.v1]
     tables: []
-    featureFlags: [acquisition.torbox.health, acquisition.torbox.submit]
+    featureFlags: [acquisition.torbox.health, acquisition.torbox.submit, acquisition.torbox.web-stream]

@@ -35,9 +35,7 @@ test("renders an honest TheTVDB setup state without sample catalog content", asy
   assert.match(html, /ThePirateBay/);
   assert.match(html, /TorrentDownloads/);
   assert.match(html, /Torrentio/);
-  assert.match(html, /From wanted to downloading\./);
-  assert.match(html, /Request content/);
-  assert.match(html, /TorBox download/);
+  assert.match(html, /Watch from TorBox\. Keep it locally\./);
   assert.match(html, /GET \/api\/v1\/capabilities/);
   assert.doesNotMatch(html, /The Last Horizon|Signal Lost|Recently added|Continue watching/);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
@@ -49,7 +47,7 @@ test("publishes enabled modules through the capability contract", async () => {
   const body = await response.json();
 
   assert.equal(body.apiVersion, "v1");
-  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "web-shell", "metadata-tvdb", "search-indexers", "requests-arr", "acquisition-torbox"]);
+  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "web-shell", "metadata-tvdb", "search-indexers", "acquisition-torbox"]);
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
   assert.equal(body.modules[2].state, "degraded");
@@ -115,67 +113,6 @@ test("requires an enabled provider before federated indexer search", async () =>
   assert.equal(body.detail, "No indexers are configured.");
 });
 
-test("publishes sanitized Sonarr and Radarr configuration health", async () => {
-  const response = await request("/api/v1/requests/health", "application/json");
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.deepEqual(body.providers.map((provider) => provider.provider), ["sonarr", "radarr"]);
-  assert.doesNotMatch(JSON.stringify(body), /apiKey|rootFolder|baseUrl|secret/i);
-});
-
-test("rejects invalid request identities before contacting a provider", async () => {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-invalid-request`);
-  const { default: worker } = await import(workerUrl.href);
-  const response = await worker.fetch(new Request("http://localhost/api/v1/requests", {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mediaType: "series", externalId: "nope" }),
-  }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-  assert.equal(response.status, 400);
-  assert.equal((await response.json()).detail, "Enter a valid TVDB ID.");
-});
-
-test("adds a Sonarr series without exposing its API key", async () => {
-  const seen = [];
-  const server = createServer(async (incoming, outgoing) => {
-    seen.push({ url: incoming.url, key: incoming.headers["x-api-key"], method: incoming.method });
-    outgoing.setHeader("content-type", "application/json");
-    if (incoming.url?.startsWith("/api/v3/series?")) outgoing.end("[]");
-    else if (incoming.url?.startsWith("/api/v3/series/lookup")) outgoing.end(JSON.stringify([{ title: "Fixture Series", tvdbId: 121361 }]));
-    else if (incoming.url === "/api/v3/qualityprofile") outgoing.end('[{"id":1}]');
-    else if (incoming.url === "/api/v3/rootfolder") outgoing.end('[{"path":"/tv"}]');
-    else if (incoming.url === "/api/v3/series" && incoming.method === "POST") outgoing.end(JSON.stringify({ id: 42, title: "Fixture Series", tvdbId: 121361 }));
-    else { outgoing.statusCode = 404; outgoing.end("{}"); }
-  });
-  server.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  const previous = Object.fromEntries(["SONARR_BASE_URL", "SONARR_API_KEY", "SONARR_ALLOW_PRIVATE_ADDRESS"].map((key) => [key, process.env[key]]));
-  try {
-    const address = server.address();
-    assert.ok(address && typeof address === "object");
-    process.env.SONARR_BASE_URL = `http://127.0.0.1:${address.port}`;
-    process.env.SONARR_API_KEY = "fixture-arr-secret";
-    process.env.SONARR_ALLOW_PRIVATE_ADDRESS = "true";
-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-sonarr-request`);
-    const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request("http://localhost/api/v1/requests", {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ mediaType: "series", externalId: 121361 }),
-    }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 201);
-    const body = await response.json();
-    assert.deepEqual(body, { provider: "sonarr", state: "requested", title: "Fixture Series", providerItemId: 42 });
-    assert.ok(seen.length >= 5);
-    assert.ok(seen.every((entry) => entry.key === "fixture-arr-secret"));
-    assert.doesNotMatch(JSON.stringify(body), /fixture-arr-secret|apiKey|rootFolder/i);
-  } finally {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key]; else process.env[key] = value;
-    }
-    server.close();
-    await once(server, "close");
-  }
-});
-
 test("rejects invalid TorBox magnets without returning sensitive input", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
   workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-invalid-magnet`);
@@ -187,6 +124,35 @@ test("rejects invalid TorBox magnets without returning sensitive input", async (
   const body = await response.json();
   assert.equal(body.detail, "Enter a valid BitTorrent magnet URI.");
   assert.doesNotMatch(JSON.stringify(body), /not-a-magnet|apiKey|token/i);
+});
+
+test("proxies byte ranges for a ready TorBox file without exposing its signed URL", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: [{ id: 99, name: "Fixture download", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 3, short_name: "fixture.mp4", size: 12, mimetype: "video/mp4" }] }] });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/opaque-signed-file" });
+    if (url === "https://nexus-test.tb-cdn.io/opaque-signed-file") {
+      assert.equal(new Headers(init.headers).get("range"), "bytes=0-4");
+      return new Response("chunk", { status: 206, headers: { "content-type": "video/mp4", "content-range": "bytes 0-4/12", "content-length": "5", "accept-ranges": "bytes" } });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-torbox-stream`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/torbox/streams/99/3", { headers: { range: "bytes=0-4" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("content-range"), "bytes 0-4/12");
+    assert.equal(await response.text(), "chunk");
+    assert.doesNotMatch(JSON.stringify([...response.headers]), /fixture-torbox-secret|opaque-signed-file/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
 });
 
 test("normalizes a Torznab response without exposing its API key", async () => {

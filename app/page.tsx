@@ -2,12 +2,11 @@ import { moduleRegistry } from "@/modules/registry";
 import { getTvdbConfiguration } from "@/modules/tvdb/config";
 import { getIndexerConfigurations } from "@/modules/indexers/config";
 import { getIndexerDefinitions } from "@/modules/indexers/definitions";
-import { getArrConfigurations } from "@/modules/arr/config";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
 import { IndexerSearch } from "./indexer-search";
 import { IndexerManager } from "./indexer-manager";
 import { TvdbSearch } from "./tvdb-search";
-import { RequestConsole } from "./request-console";
+import { TorBoxStreams } from "./torbox-streams";
 import styles from "./page.module.css";
 
 export default function Home() {
@@ -15,7 +14,6 @@ export default function Home() {
   const tvdb = getTvdbConfiguration();
   const configuredIndexers = getIndexerConfigurations().filter((indexer) => indexer.enabled);
   const indexerDefinitions = getIndexerDefinitions();
-  const arr = getArrConfigurations();
   const torBox = getTorBoxConfiguration();
 
   return (
@@ -26,11 +24,11 @@ export default function Home() {
         </a>
         <nav className={styles.nav} aria-label="Primary navigation">
           <a className={styles.active} href="#top">Catalog</a>
-          <a href="#requests">Requests</a>
+          <a href="#acquisition">Downloads</a>
           <a href="#indexers">Indexers</a>
           <a href="#modules">Modules</a>
         </nav>
-        <span className={styles.foundationBadge}>Foundation · 0.6.0</span>
+        <span className={styles.foundationBadge}>Foundation · 0.7.0</span>
       </header>
 
       <section className={styles.hero} id="top" aria-labelledby="page-title">
@@ -69,12 +67,12 @@ export default function Home() {
         </div>
       </section>
 
-      <section className={styles.requestSection} id="requests" aria-labelledby="requests-title">
+      <section className={styles.requestSection} id="acquisition" aria-labelledby="requests-title">
         <div className={styles.requestIntro}>
-          <div><p className={styles.sectionKicker}>Request and acquire</p><h2 id="requests-title">From wanted to downloading.</h2></div>
-          <p>Route TV requests through Sonarr, movies through Radarr, and selected torrent jobs to TorBox. Every provider remains independently configurable.</p>
+          <div><p className={styles.sectionKicker}>Cloud acquisition</p><h2 id="requests-title">Watch from TorBox. Keep it locally.</h2></div>
+          <p>Start private cloud playback as soon as TorBox reports a file ready, while Novi prepares the permanent local-library copy in the background.</p>
         </div>
-        <RequestConsole sonarrConfigured={arr.sonarr.configured} radarrConfigured={arr.radarr.configured} torBoxConfigured={torBox.configured} />
+        <TorBoxStreams configured={torBox.configured} />
       </section>
 
       <section className={styles.indexerSection} id="indexers" aria-labelledby="indexers-title">

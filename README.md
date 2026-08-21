@@ -14,7 +14,7 @@ This repository currently contains the Phase 0 foundation and the first metadata
 - server-authenticated TheTVDB API v4 series search with normalized results.
 - built-in Generic Torznab/Newznab definitions and federated indexer search.
 - a Prowlarr-style indexer manager with device-local enablement preferences.
-- Sonarr/Radarr request routing and TorBox torrent submission with server-only credentials.
+- TorBox cloud acquisition and private byte-range web streaming for ready files.
 
 ## Start locally
 
@@ -36,11 +36,9 @@ provider endpoints through `NOVI_INDEXERS_JSON`; see `.env.example` for the
 schema. Each provider is searched independently and a provider failure does not
 discard healthy results.
 
-Content requests use `SONARR_*` and `RADARR_*` server configuration. Series are
-looked up by TVDB ID and movies by TMDB ID; Novi can use explicit root-folder
-and quality-profile settings or discover the first configured option. TorBox
-uses `TORBOX_API_KEY` and accepts validated magnet submissions through a
-server-only adapter.
+TorBox uses `TORBOX_API_KEY` for validated magnet submission, sanitized queue
+status, and private byte-range streaming once TorBox reports a file ready.
+Signed provider URLs and credentials never reach the browser.
 
 The install-ready catalog includes native Torznab/Newznab plus compatibility
 presets for Prowlarr, Jackett, and NZBHydra2. Administrators can add unlimited

@@ -41,14 +41,15 @@ Feature: Independent module lifecycle
     Then the selection is retained as a device-local preference
     And catalog-only selections remain visibly disconnected until a bridge is configured
 
-  Scenario: A series or movie is requested
-    Given the matching Sonarr or Radarr provider is configured
-    When an administrator submits a valid TVDB or TMDB identifier
-    Then Novi adds and searches for the title through that provider
-    And no provider credential is returned to the browser
-
   Scenario: A magnet is submitted to TorBox
     Given TORBOX_API_KEY is configured
     When an administrator submits a valid magnet URI
     Then Novi creates a TorBox acquisition job server-side
     And neither the API key nor magnet URI is returned in the response
+
+  Scenario: A ready TorBox file is streamed before local import
+    Given TorBox reports the selected media file is ready
+    When a player requests a byte range through Novi
+    Then Novi obtains a short-lived provider link server-side
+    And proxies the requested bytes without exposing the provider link or token
+    And future playback can switch to the local asset after verified import

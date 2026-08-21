@@ -1,9 +1,14 @@
 import { getTorBoxConfiguration } from "./config";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
-interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: Record<string, unknown> | null; }
+interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
+
+interface TorBoxFileRecord { id?: number; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
+interface TorBoxTorrentRecord { id?: number; name?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
+export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
+export interface TorBoxDownload { id: number; name: string; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) {
@@ -27,12 +32,41 @@ export class TorBoxClient {
     body.set("add_only_if_cached", String(cachedOnly));
     body.set("seed", "3");
     const payload = await this.call("torrents/createtorrent", { method: "POST", body });
-    const rawId = payload.data?.torrent_id ?? payload.data?.id;
+    const data = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data) ? payload.data as Record<string, unknown> : {};
+    const rawId = data.torrent_id ?? data.id;
     return {
       state: "submitted",
       jobId: typeof rawId === "string" || typeof rawId === "number" ? String(rawId) : null,
       detail: payload.detail || "TorBox accepted the download.",
     };
+  }
+
+  async listDownloads(): Promise<TorBoxDownload[]> {
+    const payload = await this.call("torrents/mylist?limit=100", { method: "GET" });
+    const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
+    return records.flatMap(normalizeDownload);
+  }
+
+  async getStreamSource(torrentId: number, fileId: number): Promise<{ url: URL; mediaType: string | null; size: number | null }> {
+    const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
+    const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
+    const normalized = record ? normalizeDownload(record)[0] : undefined;
+    const file = normalized?.files.find((candidate) => candidate.id === fileId);
+    if (!normalized || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
+    if (!normalized.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
+    if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+
+    const apiKey = getTorBoxConfiguration().apiKey!;
+    const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
+    const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "error", headers: { accept: "application/json" } });
+    const text = await response.text();
+    let download: TorBoxResponse;
+    try { download = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid stream response.", 502, "torbox_invalid_stream_response"); }
+    if (!response.ok || download.success === false || typeof download.data !== "string") throw new TorBoxClientError(download.detail || "TorBox could not create a stream link.", 502, "torbox_stream_link_failed");
+    let url: URL;
+    try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
+    if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    return { url, mediaType: file.mediaType, size: file.size };
   }
 
   private async call(path: string, init: RequestInit): Promise<TorBoxResponse> {
@@ -63,4 +97,27 @@ export class TorBoxClient {
 
 function isMagnet(value: string) {
   return value.length <= 8192 && /^magnet:\?xt=urn:btih:[a-z0-9]{32,64}(?:&|$)/i.test(value);
+}
+
+function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
+  if (!Number.isSafeInteger(record.id) || !record.name) return [];
+  const state = record.download_state || "unknown";
+  const ready = record.download_finished === true || record.download_present === true || state === "cached" || state === "completed" || state === "downloaded";
+  return [{
+    id: record.id!, name: record.name, state,
+    progress: typeof record.progress === "number" ? Math.min(1, Math.max(0, record.progress)) : ready ? 1 : 0,
+    size: typeof record.size === "number" && record.size >= 0 ? record.size : null,
+    ready, cached: record.cached === true,
+    files: (record.files ?? []).flatMap((file): TorBoxFile[] => {
+      if (!Number.isSafeInteger(file.id) || !(file.short_name || file.name) || file.infected === true) return [];
+      const mediaType = file.mimetype || null;
+      const name = file.short_name || file.name!;
+      return [{ id: file.id!, name, size: typeof file.size === "number" && file.size >= 0 ? file.size : null, mediaType, streamable: Boolean(mediaType?.startsWith("video/") || /\.(mkv|mp4|m4v|webm|avi|mov)$/i.test(name)) }];
+    }),
+  }];
+}
+
+function isPrivateHost(hostname: string) {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return host === "localhost" || host === "::1" || host.endsWith(".local") || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
 }
