@@ -36,6 +36,40 @@
 .providerFooter { display: flex; justify-content: space-between; gap: 20px; padding: 15px 26px; border-top: 1px solid #242426; color: #66666a; font-size: 9px; }
 .providerFooter a:hover { color: #b6b6b9; }
 
+.requestSection { padding: 105px clamp(24px, 9vw, 150px); border-top: 1px solid #1c1c1e; background: radial-gradient(circle at 12% 12%, rgba(255,77,46,.09), transparent 28%), #09090a; scroll-margin-top: 0; }
+.requestIntro { display: grid; grid-template-columns: minmax(360px, 1fr) minmax(280px, .65fr); align-items: end; gap: 70px; max-width: 1100px; }
+.requestIntro h2 { max-width: 720px; margin: 0; font-size: clamp(40px, 5.4vw, 72px); line-height: .95; letter-spacing: -.064em; }
+.requestIntro > p { margin: 0 0 5px; color: #85858a; font-size: 13px; line-height: 1.75; }
+.requestGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; max-width: 1100px; margin-top: 52px; }
+.workflowCard { min-width: 0; overflow: hidden; border: 1px solid #2a2a2e; border-radius: 9px; background: rgba(12,12,14,.92); box-shadow: 0 28px 80px rgba(0,0,0,.2); }
+.workflowCardHeader { display: flex; align-items: center; justify-content: space-between; gap: 18px; min-height: 82px; padding: 18px 20px; border-bottom: 1px solid #242427; }
+.workflowCardHeader > div { display: flex; align-items: center; gap: 13px; min-width: 0; }
+.workflowCardHeader > div > span { display: grid; flex: 0 0 34px; place-items: center; width: 34px; height: 34px; border: 1px solid #36363a; border-radius: 6px; color: #77777d; font: 8px var(--font-geist-mono), monospace; }
+.workflowCardHeader h3 { margin: 0; font-size: 13px; }
+.workflowCardHeader p { margin: 4px 0 0; color: #68686d; font-size: 9px; }
+.mediaTabs { display: grid; grid-template-columns: 1fr 1fr; padding: 6px; border-bottom: 1px solid #242427; background: #0a0a0c; }
+.mediaTabs button { display: flex; align-items: center; justify-content: space-between; min-height: 42px; padding: 0 13px; border: 1px solid transparent; border-radius: 5px; background: transparent; color: #737378; cursor: pointer; font-size: 10px; }
+.mediaTabs button[aria-pressed="true"] { border-color: #333338; background: #17171a; color: #f2f2ef; }
+.mediaTabs small { color: #57575c; font: 7px var(--font-geist-mono), monospace; text-transform: uppercase; }
+.requestForm { padding: 20px; }
+.requestForm > label:first-child { display: block; margin-bottom: 8px; color: #838388; font-size: 9px; }
+.requestInputRow { display: grid; grid-template-columns: 1fr auto; }
+.requestForm input[type="text"], .requestForm input[inputmode="numeric"], .requestForm textarea { width: 100%; border: 1px solid #333337; outline: none; background: #09090a; color: #f2f2ef; font-size: 11px; }
+.requestForm input[inputmode="numeric"] { min-width: 0; height: 43px; padding: 0 12px; border-right: 0; border-radius: 4px 0 0 4px; }
+.requestForm textarea { min-height: 75px; padding: 11px 12px; resize: vertical; border-radius: 4px; line-height: 1.5; }
+.requestForm input:focus, .requestForm textarea:focus { border-color: #77777d; }
+.requestInputRow button { min-width: 96px; border: 0; border-radius: 0 4px 4px 0; background: #f0f0ed; color: #0b0b0c; cursor: pointer; font-size: 10px; font-weight: 730; }
+.requestForm button:disabled { cursor: not-allowed; opacity: .42; }
+.formHint, .successMessage, .errorMessage { margin: 11px 0 0; font-size: 9px; line-height: 1.55; }
+.formHint { color: #66666b; }
+.successMessage { color: #70cd95; }
+.errorMessage { color: #d58b73; }
+.checkboxRow { display: flex; align-items: center; gap: 8px; margin-top: 12px; color: #747479; font-size: 9px; }
+.checkboxRow input { accent-color: #ff4d2e; }
+.formActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 15px; }
+.formActions button { min-height: 35px; padding: 0 12px; border: 1px solid #333338; border-radius: 4px; background: #151518; color: #99999e; cursor: pointer; font-size: 9px; }
+.formActions button:last-child { border-color: #dc4c35; background: #dc4c35; color: #fff; }
+
 .indexerSection { position: relative; padding: 105px clamp(24px, 9vw, 150px); border-top: 1px solid #1c1c1e; background: radial-gradient(circle at 90% 5%, rgba(91,95,208,.11), transparent 28%), #080809; scroll-margin-top: 0; }
 .indexerIntro { display: grid; grid-template-columns: minmax(320px, .9fr) minmax(280px, .62fr); column-gap: 80px; align-items: end; max-width: 1100px; }
 .indexerIntro .sectionKicker { grid-column: 1 / -1; }
@@ -129,6 +163,10 @@
   .heroGlow { right: -420px; }
   .providerHeader, .providerFooter { align-items: flex-start; flex-direction: column; }
   .indexerIntro { grid-template-columns: 1fr; gap: 20px; }
+  .requestIntro { grid-template-columns: 1fr; gap: 20px; }
+  .requestGrid { grid-template-columns: 1fr; }
+  .workflowCardHeader { align-items: flex-start; }
+  .workflowCardHeader .status { flex: 0 0 auto; }
   .definitionRail { grid-template-columns: 1fr; }
   .definitionCard { min-height: 200px; }
   .managerHeader { align-items: flex-start; flex-direction: column; gap: 12px; }

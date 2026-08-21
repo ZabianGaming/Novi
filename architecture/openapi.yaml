@@ -140,3 +140,52 @@ paths:
                         reason: { type: string }
         "400": { description: Invalid search query }
         "503": { description: No enabled indexers are configured }
+  /api/v1/requests/health:
+    get:
+      operationId: getRequestProviderHealth
+      summary: Lists sanitized Sonarr and Radarr configuration states
+      responses:
+        "200": { description: Sanitized request-provider status }
+  /api/v1/requests:
+    post:
+      operationId: requestContent
+      summary: Requests a TVDB series through Sonarr or TMDB movie through Radarr
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mediaType, externalId]
+              properties:
+                mediaType: { enum: [series, movie] }
+                externalId: { type: integer, minimum: 1 }
+      responses:
+        "201": { description: Content request created }
+        "200": { description: Content was already requested }
+        "503": { description: Matching request provider is not configured }
+  /api/v1/acquisition/torbox/health:
+    get:
+      operationId: getTorBoxHealth
+      summary: Tests TorBox connectivity without exposing credentials
+      responses:
+        "200": { description: TorBox configuration or connectivity state }
+        "502": { description: Configured TorBox service is unavailable }
+  /api/v1/acquisition/torbox/downloads:
+    post:
+      operationId: submitTorBoxDownload
+      summary: Submits a validated magnet URI to TorBox
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [magnet]
+              properties:
+                magnet: { type: string, maxLength: 8192 }
+                cachedOnly: { type: boolean, default: false }
+      responses:
+        "201": { description: TorBox acquisition submitted }
+        "400": { description: Invalid magnet URI }
+        "503": { description: TorBox is not configured }
