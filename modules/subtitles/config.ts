@@ -1,6 +1,7 @@
-export interface SubtitleConfiguration { openSubtitlesApiKey: string | null; configured: boolean; }
+export interface SubtitleConfiguration { subDlApiKey: string | null; openSubtitlesApiKey: string | null; subDlConfigured: boolean; openSubtitlesConfigured: boolean; configured: boolean; }
 
 export function getSubtitleConfiguration(): SubtitleConfiguration {
-  const key = typeof process.env.OPENSUBTITLES_API_KEY === "string" ? process.env.OPENSUBTITLES_API_KEY.trim() : "";
-  return { openSubtitlesApiKey: key || null, configured: Boolean(key) };
+  const subDl = typeof process.env.SUBDL_API_KEY === "string" ? process.env.SUBDL_API_KEY.trim() : "";
+  const openSubtitles = typeof process.env.OPENSUBTITLES_API_KEY === "string" ? process.env.OPENSUBTITLES_API_KEY.trim() : "";
+  return { subDlApiKey: subDl || null, openSubtitlesApiKey: openSubtitles || null, subDlConfigured: Boolean(subDl), openSubtitlesConfigured: Boolean(openSubtitles), configured: Boolean(subDl || openSubtitles) };
 }

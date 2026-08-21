@@ -46,9 +46,12 @@ status, and private byte-range streaming once TorBox reports a file ready.
 Signed provider URLs and credentials never reach the browser.
 
 Novi always requests English catalog translations from TheTVDB. During playback,
-it first checks the TorBox release for an English `.srt` or `.vtt` sidecar and
-serves it as WebVTT. Set `OPENSUBTITLES_API_KEY` to enable external English
-subtitle discovery when the selected release does not include a sidecar.
+it enables embedded tracks, checks the TorBox release for an English `.srt` or
+`.vtt` sidecar, then uses SubDL and optionally OpenSubtitles. Set
+`SUBDL_API_KEY` for the preferred external provider; `OPENSUBTITLES_API_KEY`
+remains an optional secondary fallback. Downloaded tracks are converted to
+WebVTT and cached in private Novi storage so repeat playback does not spend
+another provider download.
 
 Selecting a movie or series opens its full details. Watch Now searches enabled
 native and Torznab providers, submits the best seeded torrent to TorBox, waits for a ready

@@ -17,7 +17,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     if (!context) return;
     const controller = new AbortController();
     let objectUrl: string | null = null;
-    const parameters = new URLSearchParams({ torrentId, fileId, mediaType: context.mediaType, title: context.name });
+    const parameters = new URLSearchParams({ torrentId, fileId, tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
     if (context.year) parameters.set("year", context.year);
     if (context.imdbId) parameters.set("imdbId", context.imdbId);
     if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
@@ -25,7 +25,8 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     fetch(`/api/v1/subtitles/english?${parameters}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       if (!response.ok) { const problem = await response.json() as { detail?: string }; throw new Error(problem.detail || "English subtitles are unavailable."); }
       objectUrl = URL.createObjectURL(await response.blob());
-      setSubtitle({ url: objectUrl, status: `English subtitles ready · ${response.headers.get("x-novi-subtitle-source") === "torbox-sidecar" ? "included with release" : "OpenSubtitles"}` });
+      const source = response.headers.get("x-novi-subtitle-source");
+      setSubtitle({ url: objectUrl, status: `English subtitles ready · ${response.headers.get("x-novi-subtitle-cache") === "hit" ? "Novi cache" : source === "torbox-sidecar" ? "included with release" : source === "subdl" ? "SubDL" : source === "novi-cache" ? "Novi cache" : "OpenSubtitles"}` });
     }).catch((error) => { if (!controller.signal.aborted && !embeddedSubtitleReady.current) setSubtitle({ url: null, status: error instanceof Error ? error.message : "English subtitles are unavailable." }); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [context, fileId, torrentId]);

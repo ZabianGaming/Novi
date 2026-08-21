@@ -56,7 +56,7 @@ modules:
     tables: [acquisitions]
     featureFlags: [acquisition.torbox.health, acquisition.torbox.submit, acquisition.torbox.watch-now, acquisition.torbox.library-import, acquisition.torbox.web-stream]
   - moduleId: subtitles
-    version: 0.1.0
+    version: 0.2.0
     owner: playback
     required: false
     dependencies: [core, acquisition-torbox]
@@ -65,4 +65,4 @@ modules:
     publishes: [SubtitleReady.v1]
     consumes: [PlaybackStarted.v1, ArtifactReady.v1]
     tables: []
-    featureFlags: [subtitles.english, subtitles.torbox-sidecar, subtitles.opensubtitles, subtitles.webvtt]
+    featureFlags: [subtitles.english, subtitles.torbox-sidecar, subtitles.subdl, subtitles.opensubtitles, subtitles.cache, subtitles.webvtt]

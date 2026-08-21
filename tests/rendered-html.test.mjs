@@ -296,9 +296,11 @@ test("serves an English TorBox sidecar as browser-ready WebVTT", async () => {
 test("falls back to OpenSubtitles when a TorBox release has no sidecar", async () => {
   const previousTorBox = process.env.TORBOX_API_KEY;
   const previousOpenSubtitles = process.env.OPENSUBTITLES_API_KEY;
+  const previousSubDl = process.env.SUBDL_API_KEY;
   const originalFetch = globalThis.fetch;
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   process.env.OPENSUBTITLES_API_KEY = "fixture-subtitle-secret";
+  delete process.env.SUBDL_API_KEY;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
     if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 99, name: "Fixture", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Fixture.Movie.mp4", mimetype: "video/mp4" }] } });
@@ -326,6 +328,60 @@ test("falls back to OpenSubtitles when a TorBox release has no sidecar", async (
     globalThis.fetch = originalFetch;
     if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
     if (previousOpenSubtitles === undefined) delete process.env.OPENSUBTITLES_API_KEY; else process.env.OPENSUBTITLES_API_KEY = previousOpenSubtitles;
+    if (previousSubDl === undefined) delete process.env.SUBDL_API_KEY; else process.env.SUBDL_API_KEY = previousSubDl;
+  }
+});
+
+test("uses SubDL first and caches the downloaded WebVTT track", async () => {
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const previousOpenSubtitles = process.env.OPENSUBTITLES_API_KEY;
+  const previousSubDl = process.env.SUBDL_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  process.env.SUBDL_API_KEY = "fixture-subdl-secret";
+  delete process.env.OPENSUBTITLES_API_KEY;
+  let downloads = 0;
+  const cached = new Map();
+  const media = {
+    async get(key) { const item = cached.get(key); return item ? { body: new Response(item.value).body, customMetadata: { source: item.source } } : null; },
+    async put(key, value, options) { cached.set(key, { value: String(value), source: options.customMetadata.source }); },
+  };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 99, name: "Fixture", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Fixture.Show.S01E01.mp4", mimetype: "video/mp4" }] } });
+    if (url.startsWith("https://api.subdl.com/api/v2/subtitles/search?")) {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-subdl-secret");
+      assert.match(url, /imdb_id=tt1234567/);
+      assert.match(url, /season=1/);
+      assert.match(url, /episode=1/);
+      return Response.json({ status: true, subtitles: [{ lang: "English", unpack_files: [{ file_n_id: "opaque", name: "Fixture.Show.S01E01.en.srt", season: 1, episode: 1, language: "English", format: "srt", url: "/subtitle/opaque/file?api_key=fixture-subdl-secret" }] }] });
+    }
+    if (url.startsWith("https://dl.subdl.com/subtitle/opaque/file")) { downloads += 1; return new Response("1\n00:00:03,000 --> 00:00:05,000\nCached SubDL subtitle.\n"); }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-subdl-cache`);
+    const { default: worker } = await import(workerUrl.href);
+    const subtitleUrl = "http://localhost/api/v1/subtitles/english?torrentId=99&fileId=3&tvdbId=42&mediaType=series&title=Fixture%20Show&imdbId=tt1234567&season=1&episode=1";
+    const env = { MEDIA: media, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } };
+    const context = { waitUntil() {}, passThroughOnException() {} };
+    const first = await worker.fetch(new Request(subtitleUrl), env, context);
+    assert.equal(first.status, 200);
+    assert.equal(first.headers.get("x-novi-subtitle-source"), "subdl");
+    assert.equal(first.headers.get("x-novi-subtitle-cache"), "stored");
+    assert.match(await first.text(), /Cached SubDL subtitle/);
+    const second = await worker.fetch(new Request(subtitleUrl), env, context);
+    assert.equal(second.status, 200);
+    assert.equal(second.headers.get("x-novi-subtitle-cache"), "hit");
+    assert.match(await second.text(), /Cached SubDL subtitle/);
+    assert.equal(downloads, 1);
+    assert.doesNotMatch(JSON.stringify([...second.headers]), /fixture-subdl-secret/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+    if (previousOpenSubtitles === undefined) delete process.env.OPENSUBTITLES_API_KEY; else process.env.OPENSUBTITLES_API_KEY = previousOpenSubtitles;
+    if (previousSubDl === undefined) delete process.env.SUBDL_API_KEY; else process.env.SUBDL_API_KEY = previousSubDl;
   }
 });
 

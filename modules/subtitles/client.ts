@@ -33,8 +33,8 @@ export class OpenSubtitlesClient {
     const response = await this.fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
     if (response.status >= 300 && response.status < 400) throw new SubtitleProviderError("OpenSubtitles returned an unexpected redirect.", 502, "subtitle_download_redirect_blocked");
     if (!response.ok) throw new SubtitleProviderError("OpenSubtitles could not provide the selected subtitle.", 502, "subtitle_download_failed");
-    const text = await limitedText(response);
-    return toWebVtt(text);
+    const text = await limitedSubtitleText(response);
+    return subtitleTextToWebVtt(text);
   }
 
   private async json<T>(url: string, init: RequestInit): Promise<T> {
@@ -51,10 +51,10 @@ export class OpenSubtitlesClient {
 export async function subtitleFromTorBox(fetcher: typeof fetch, url: URL, format: "srt" | "vtt") {
   const response = await fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
   if (response.status >= 300 && response.status < 400 || !response.ok) throw new SubtitleProviderError("TorBox could not provide the sidecar subtitle.", 502, "torbox_subtitle_unavailable");
-  const text = await limitedText(response);
-  return format === "vtt" && /^WEBVTT/i.test(text.trimStart()) ? text : toWebVtt(text);
+  const text = await limitedSubtitleText(response);
+  return format === "vtt" && /^WEBVTT/i.test(text.trimStart()) ? text : subtitleTextToWebVtt(text);
 }
 
-async function limitedText(response: Response) { const length = Number(response.headers.get("content-length") || 0); if (length > 10_000_000) throw new SubtitleProviderError("The subtitle file is too large.", 502, "subtitle_too_large"); const text = await response.text(); if (text.length > 10_000_000) throw new SubtitleProviderError("The subtitle file is too large.", 502, "subtitle_too_large"); return text; }
-function toWebVtt(value: string) { const clean = value.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/^(\d{1,2}:\d{2}:\d{2}),(\d{3})\s+-->\s+(\d{1,2}:\d{2}:\d{2}),(\d{3})/gm, "$1.$2 --> $3.$4"); return /^WEBVTT/i.test(clean.trimStart()) ? clean : `WEBVTT\n\n${clean}`; }
+export async function limitedSubtitleText(response: Response) { const length = Number(response.headers.get("content-length") || 0); if (length > 10_000_000) throw new SubtitleProviderError("The subtitle file is too large.", 502, "subtitle_too_large"); const text = await response.text(); if (text.length > 10_000_000) throw new SubtitleProviderError("The subtitle file is too large.", 502, "subtitle_too_large"); return text; }
+export function subtitleTextToWebVtt(value: string) { const clean = value.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/^(\d{1,2}:\d{2}:\d{2}),(\d{3})\s+-->\s+(\d{1,2}:\d{2}:\d{2}),(\d{3})/gm, "$1.$2 --> $3.$4"); return /^WEBVTT/i.test(clean.trimStart()) ? clean : `WEBVTT\n\n${clean}`; }
 function score(attributes: NonNullable<SearchResponse["data"]>[number]["attributes"]) { if (!attributes) return 0; return (attributes.from_trusted ? 100_000 : 0) + (attributes.machine_translated ? -50_000 : 0) + (attributes.ai_translated ? -10_000 : 0) + (attributes.hearing_impaired ? -100 : 0) + (attributes.download_count ?? 0); }
