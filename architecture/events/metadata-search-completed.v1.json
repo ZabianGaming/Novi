@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/metadata-search-completed.v1.json",
+  "title": "MetadataSearchCompleted.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "provider", "mediaType", "query", "resultCount"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "provider": { "const": "thetvdb" },
+    "mediaType": { "const": "series" },
+    "query": { "type": "string", "minLength": 2, "maxLength": 120 },
+    "resultCount": { "type": "integer", "minimum": 0 },
+    "durationMs": { "type": "integer", "minimum": 0 }
+  }
+}

@@ -11,3 +11,11 @@ Feature: Independent module lifecycle
     When the module registry starts
     Then registration fails with the missing dependency identifier
     And no partial capability document is published
+
+  Scenario: TheTVDB credentials are absent
+    Given the TheTVDB metadata module is installed
+    And TVDB_API_KEY is not configured
+    When the capability document is requested
+    Then the TheTVDB module is advertised as degraded
+    And the web client shows setup instructions instead of sample titles
+    And local core capabilities remain healthy

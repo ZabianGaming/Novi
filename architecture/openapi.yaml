@@ -29,3 +29,52 @@ paths:
                         state: { enum: [enabled, degraded] }
                         featureFlags: { type: array, items: { type: string } }
                         apiNamespaces: { type: array, items: { type: string } }
+  /api/v1/metadata/tvdb/health:
+    get:
+      operationId: getTvdbHealth
+      summary: Returns TheTVDB configuration state without exposing credentials
+      responses:
+        "200":
+          description: Provider state
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [provider, apiVersion, state]
+                properties:
+                  provider: { const: thetvdb }
+                  apiVersion: { const: v4 }
+                  state: { enum: [configured, unconfigured] }
+  /api/v1/metadata/tvdb/search:
+    get:
+      operationId: searchTvdbSeries
+      summary: Searches normalized series metadata through TheTVDB
+      parameters:
+        - in: query
+          name: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 120 }
+      responses:
+        "200":
+          description: Normalized series results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, attribution]
+                properties:
+                  attribution: { const: "Metadata provided by TheTVDB" }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [tvdbId, name, year, country, overview, slug]
+                      properties:
+                        tvdbId: { type: string }
+                        name: { type: string }
+                        year: { type: [string, "null"] }
+                        country: { type: [string, "null"] }
+                        overview: { type: [string, "null"] }
+                        slug: { type: [string, "null"] }
+        "400": { description: Invalid search query }
+        "503": { description: TheTVDB is not configured }

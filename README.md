@@ -4,13 +4,14 @@ Novi is a private, modular media platform that unifies browsing, playback,
 requests, acquisition automation, subtitles, and audiobooks behind one
 cinematic interface.
 
-This repository currently contains the Phase 0 foundation:
+This repository currently contains the Phase 0 foundation and the first metadata provider slice:
 
 - a typed module manifest and registry;
 - dependency validation and enabled/degraded/disabled lifecycle states;
 - `GET /api/v1/capabilities` for capability-aware clients;
 - machine-readable architecture, API, event, and acceptance contracts;
 - the responsive Novi web shell.
+- server-authenticated TheTVDB API v4 series search with normalized results.
 
 ## Start locally
 
@@ -22,6 +23,10 @@ npm run dev
 ```
 
 Then open `http://localhost:3000`.
+
+Copy `.env.example` to `.env.local` and provide `TVDB_API_KEY`. Add
+`TVDB_SUBSCRIBER_PIN` only when the selected TheTVDB access model requires it.
+Secrets are read only by server routes and are never returned to the browser.
 
 ## Validate
 

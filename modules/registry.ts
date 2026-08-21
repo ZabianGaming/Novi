@@ -1,8 +1,9 @@
 import { coreManifest } from "./core/manifest";
 import type { ModuleManifest, PublicCapabilityDocument } from "./types";
+import { tvdbManifest } from "./tvdb/manifest";
 import { webShellManifest } from "./web-shell/manifest";
 
-const manifests = [coreManifest, webShellManifest] as const;
+const manifests = [coreManifest, webShellManifest, tvdbManifest] as const;
 
 class ModuleRegistry {
   private readonly modules = new Map<string, ModuleManifest>();

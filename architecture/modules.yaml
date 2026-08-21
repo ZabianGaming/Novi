@@ -22,3 +22,14 @@ modules:
     consumes: [ModuleStateChanged.v1]
     tables: []
     featureFlags: [web.home, web.module-status]
+  - moduleId: metadata-tvdb
+    version: 0.1.0
+    owner: metadata
+    required: false
+    dependencies: [core]
+    apiNamespaces: [/api/v1/metadata/tvdb]
+    commands: [SearchTvdbSeries]
+    publishes: [MetadataSearchCompleted.v1]
+    consumes: []
+    tables: []
+    featureFlags: [metadata.tvdb.search]
