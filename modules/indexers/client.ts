@@ -1,0 +1,114 @@
+import { XMLParser } from "fast-xml-parser";
+import { assertSafeIndexerUrl, IndexerPolicyError } from "./network-policy";
+import type { IndexerConfiguration, NormalizedIndexerResult } from "./types";
+
+const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "", parseTagValue: false });
+
+type XmlRecord = Record<string, unknown>;
+
+export class IndexerClientError extends Error {
+  constructor(message: string, readonly code: string, readonly status = 502) {
+    super(message);
+    this.name = "IndexerClientError";
+  }
+}
+
+export class IndexerClient {
+  constructor(private readonly fetcher: typeof fetch = fetch) {}
+
+  async search(indexer: IndexerConfiguration, query: string, signal?: AbortSignal): Promise<NormalizedIndexerResult[]> {
+    let endpoint: URL;
+    try {
+      endpoint = assertSafeIndexerUrl(indexer.baseUrl, indexer.allowPrivateAddress);
+    } catch (error) {
+      if (error instanceof IndexerPolicyError) throw new IndexerClientError(error.message, "indexer_policy_blocked", 400);
+      throw error;
+    }
+
+    endpoint.searchParams.set("t", "search");
+    endpoint.searchParams.set("q", query);
+    endpoint.searchParams.set("apikey", indexer.apiKey);
+    endpoint.searchParams.set("extended", "1");
+    endpoint.searchParams.set("limit", "50");
+    if (indexer.categories.length) endpoint.searchParams.set("cat", indexer.categories.join(","));
+
+    let response: Response;
+    try {
+      response = await this.fetcher(endpoint, {
+        headers: { accept: "application/rss+xml, application/xml, text/xml" },
+        redirect: "manual",
+        signal,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new IndexerClientError(`${indexer.name} exceeded the search deadline.`, "indexer_timeout", 504);
+      }
+      throw new IndexerClientError(`${indexer.name} could not be reached.`, "indexer_unavailable");
+    }
+
+    if (response.status >= 300 && response.status < 400) {
+      throw new IndexerClientError(`${indexer.name} returned a redirect that was blocked by network policy.`, "indexer_redirect_blocked");
+    }
+    if (!response.ok) {
+      const status = response.status === 429 ? 429 : 502;
+      throw new IndexerClientError(`${indexer.name} rejected the search request.`, "indexer_search_failed", status);
+    }
+
+    const xml = await response.text();
+    if (xml.length > 2_000_000) throw new IndexerClientError(`${indexer.name} returned an oversized response.`, "indexer_response_too_large");
+
+    let document: XmlRecord;
+    try {
+      document = parser.parse(xml) as XmlRecord;
+    } catch {
+      throw new IndexerClientError(`${indexer.name} returned invalid XML.`, "indexer_invalid_response");
+    }
+
+    const protocolError = asRecord(document.error);
+    if (protocolError) throw new IndexerClientError(`${indexer.name} reported a protocol error.`, "indexer_protocol_error");
+
+    const rss = asRecord(document.rss);
+    const channel = asRecord(rss?.channel);
+    const items = asArray(channel?.item).map(asRecord).filter((item): item is XmlRecord => Boolean(item));
+    return items.flatMap((item) => normalizeItem(indexer, item));
+  }
+}
+
+function normalizeItem(indexer: IndexerConfiguration, item: XmlRecord): NormalizedIndexerResult[] {
+  const title = text(item.title);
+  const guidRecord = asRecord(item.guid);
+  const resultId = text(guidRecord?.["#text"] ?? item.guid) || text(item.link);
+  if (!title || !resultId) return [];
+
+  const attrs = new Map<string, string[]>();
+  for (const raw of [...asArray(item["newznab:attr"]), ...asArray(item["torznab:attr"])]) {
+    const attr = asRecord(raw);
+    const name = text(attr?.name);
+    const value = text(attr?.value);
+    if (!name || !value) continue;
+    attrs.set(name, [...(attrs.get(name) ?? []), value]);
+  }
+  const enclosure = asRecord(item.enclosure);
+
+  return [{
+    providerId: indexer.id,
+    providerName: indexer.name,
+    protocol: indexer.protocol,
+    resultId,
+    title,
+    publishedAt: toIsoDate(text(item.pubDate)),
+    size: number(attrs.get("size")?.[0] ?? enclosure?.length),
+    categories: (attrs.get("category") ?? []).map(number).filter((value): value is number => value !== null),
+    seeders: number(attrs.get("seeders")?.[0]),
+    peers: number(attrs.get("peers")?.[0]),
+    grabs: number(attrs.get("grabs")?.[0]),
+  }];
+}
+
+function asRecord(value: unknown): XmlRecord | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value) ? value as XmlRecord : null;
+}
+function asArray(value: unknown): unknown[] { return value === undefined || value === null ? [] : Array.isArray(value) ? value : [value]; }
+function text(value: unknown): string { return typeof value === "string" || typeof value === "number" ? String(value).trim() : ""; }
+function number(value: unknown): number | null { const parsed = Number(value); return Number.isFinite(parsed) && parsed >= 0 ? parsed : null; }
+function toIsoDate(value: string): string | null { const date = new Date(value); return value && Number.isFinite(date.valueOf()) ? date.toISOString() : null; }

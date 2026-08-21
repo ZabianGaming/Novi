@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/indexer-search-completed.v1.json",
+  "title": "IndexerSearchCompleted.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "query", "providerCount", "resultCount", "failedProviderCount"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "query": { "type": "string", "minLength": 2, "maxLength": 160 },
+    "providerCount": { "type": "integer", "minimum": 0 },
+    "resultCount": { "type": "integer", "minimum": 0 },
+    "failedProviderCount": { "type": "integer", "minimum": 0 },
+    "durationMs": { "type": "integer", "minimum": 0 }
+  }
+}

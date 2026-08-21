@@ -12,6 +12,7 @@ This repository currently contains the Phase 0 foundation and the first metadata
 - machine-readable architecture, API, event, and acceptance contracts;
 - the responsive Novi web shell.
 - server-authenticated TheTVDB API v4 series search with normalized results.
+- built-in Generic Torznab/Newznab definitions and federated indexer search.
 
 ## Start locally
 
@@ -27,6 +28,11 @@ Then open `http://localhost:3000`.
 Copy `.env.example` to `.env.local` and provide `TVDB_API_KEY`. Add
 `TVDB_SUBSCRIBER_PIN` only when the selected TheTVDB access model requires it.
 Secrets are read only by server routes and are never returned to the browser.
+
+Indexer definitions are built in but inactive by default. Configure authorized
+provider endpoints through `NOVI_INDEXERS_JSON`; see `.env.example` for the
+schema. Each provider is searched independently and a provider failure does not
+discard healthy results.
 
 ## Validate
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import styles from "./page.module.css";
+import styles from "./interactive.module.css";
 
 interface SearchResult {
   tvdbId: string;

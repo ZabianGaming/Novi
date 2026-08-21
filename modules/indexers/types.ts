@@ -1,0 +1,36 @@
+export type IndexerProtocol = "torznab" | "newznab";
+
+export interface IndexerDefinition {
+  definitionId: string;
+  name: string;
+  protocol: IndexerProtocol;
+  description: string;
+  defaultCategories: readonly number[];
+  capabilities: readonly string[];
+}
+
+export interface IndexerConfiguration {
+  id: string;
+  name: string;
+  protocol: IndexerProtocol;
+  baseUrl: string;
+  apiKey: string;
+  enabled: boolean;
+  priority: number;
+  categories: number[];
+  allowPrivateAddress: boolean;
+}
+
+export interface NormalizedIndexerResult {
+  providerId: string;
+  providerName: string;
+  protocol: IndexerProtocol;
+  resultId: string;
+  title: string;
+  publishedAt: string | null;
+  size: number | null;
+  categories: number[];
+  seeders: number | null;
+  peers: number | null;
+  grabs: number | null;
+}

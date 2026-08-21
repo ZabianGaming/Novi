@@ -78,3 +78,65 @@ paths:
                         slug: { type: [string, "null"] }
         "400": { description: Invalid search query }
         "503": { description: TheTVDB is not configured }
+  /api/v1/indexers/definitions:
+    get:
+      operationId: listIndexerDefinitions
+      summary: Lists built-in indexer configuration templates
+      responses:
+        "200":
+          description: Indexer definition catalog
+  /api/v1/indexers/health:
+    get:
+      operationId: getIndexerHealth
+      summary: Lists sanitized configured-provider health without credentials
+      responses:
+        "200":
+          description: Sanitized provider status
+  /api/v1/indexers/search:
+    get:
+      operationId: searchIndexers
+      summary: Searches all enabled indexers and returns normalized results
+      parameters:
+        - in: query
+          name: query
+          required: true
+          schema: { type: string, minLength: 2, maxLength: 160 }
+      responses:
+        "200":
+          description: Federated indexer results and per-provider outcomes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results, providers]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required: [providerId, providerName, protocol, resultId, title, publishedAt, size, categories, seeders, peers, grabs]
+                      properties:
+                        providerId: { type: string }
+                        providerName: { type: string }
+                        protocol: { enum: [torznab, newznab] }
+                        resultId: { type: string }
+                        title: { type: string }
+                        publishedAt: { type: [string, "null"], format: date-time }
+                        size: { type: [integer, "null"], minimum: 0 }
+                        categories: { type: array, items: { type: integer } }
+                        seeders: { type: [integer, "null"], minimum: 0 }
+                        peers: { type: [integer, "null"], minimum: 0 }
+                        grabs: { type: [integer, "null"], minimum: 0 }
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, status, resultCount]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        status: { enum: [ok, failed] }
+                        resultCount: { type: integer, minimum: 0 }
+                        reason: { type: string }
+        "400": { description: Invalid search query }
+        "503": { description: No enabled indexers are configured }

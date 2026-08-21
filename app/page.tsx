@@ -1,11 +1,15 @@
 import { moduleRegistry } from "@/modules/registry";
 import { getTvdbConfiguration } from "@/modules/tvdb/config";
+import { getIndexerConfigurations } from "@/modules/indexers/config";
+import { builtInIndexerDefinitions } from "@/modules/indexers/definitions";
+import { IndexerSearch } from "./indexer-search";
 import { TvdbSearch } from "./tvdb-search";
 import styles from "./page.module.css";
 
 export default function Home() {
   const capabilities = moduleRegistry.capabilities();
   const tvdb = getTvdbConfiguration();
+  const configuredIndexers = getIndexerConfigurations().filter((indexer) => indexer.enabled);
 
   return (
     <main className={styles.appShell}>
@@ -15,6 +19,7 @@ export default function Home() {
         </a>
         <nav className={styles.nav} aria-label="Primary navigation">
           <a className={styles.active} href="#top">Catalog</a>
+          <a href="#indexers">Indexers</a>
           <a href="#modules">Modules</a>
         </nav>
         <span className={styles.foundationBadge}>Foundation · 0.2.0</span>
@@ -53,6 +58,45 @@ export default function Home() {
             </a>
             <span>Credentials stay server-side</span>
           </div>
+        </div>
+      </section>
+
+      <section className={styles.indexerSection} id="indexers" aria-labelledby="indexers-title">
+        <div className={styles.indexerIntro}>
+          <p className={styles.sectionKicker}>Search providers</p>
+          <h2 id="indexers-title">One search. Every enabled indexer.</h2>
+          <p>Novi ships compatible definitions, checks every provider independently, and merges normalized results without exposing credentials or provider download links.</p>
+        </div>
+
+        <div className={styles.definitionRail}>
+          {builtInIndexerDefinitions.map((definition) => (
+            <article className={styles.definitionCard} key={definition.definitionId}>
+              <div className={styles.definitionTopline}>
+                <span className={definition.protocol === "torznab" ? styles.torrentMark : styles.usenetMark} aria-hidden="true">
+                  {definition.protocol === "torznab" ? "T" : "N"}
+                </span>
+                <span className={styles.presetBadge}>Built in</span>
+              </div>
+              <h3>{definition.name}</h3>
+              <p>{definition.description}</p>
+              <div className={styles.capabilityChips}>
+                {definition.capabilities.slice(0, 3).map((capability) => <span key={capability}>{capability}</span>)}
+              </div>
+            </article>
+          ))}
+          <article className={`${styles.definitionCard} ${styles.definitionStatus}`}>
+            <span className={configuredIndexers.length ? styles.providerCountActive : styles.providerCountIdle}>{configuredIndexers.length}</span>
+            <h3>Enabled providers</h3>
+            <p>{configuredIndexers.length ? "Federated search is ready." : "Add an authorized endpoint to begin."}</p>
+          </article>
+        </div>
+
+        <div className={styles.indexerConsole}>
+          <div className={styles.consoleHeader}>
+            <div><span>Indexer search</span><strong>{configuredIndexers.length ? "Ready" : "Configuration required"}</strong></div>
+            <code>GET /api/v1/indexers/search</code>
+          </div>
+          <IndexerSearch configured={configuredIndexers.length > 0} />
         </div>
       </section>
 

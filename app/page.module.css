@@ -32,32 +32,39 @@
 .needsSetup { color: #e2b566; }
 .needsSetup span { background: #dca64a; box-shadow: 0 0 8px rgba(220,166,74,.5); }
 
-.setupState { padding: 28px 26px 30px; }
-.setupStep { display: flex; gap: 15px; max-width: 650px; padding: 13px 0; }
-.setupStep > span { display: grid; flex: 0 0 26px; place-items: center; width: 26px; height: 26px; border: 1px solid #39393c; border-radius: 50%; color: #9e9ea2; font: 9px var(--font-geist-mono), monospace; }
-.setupStep strong { font-size: 12px; }
-.setupStep p { margin: 5px 0 0; color: #77777b; font-size: 11px; line-height: 1.5; }
-.setupStep code, .capabilityNote code { color: #aaaab0; font-family: var(--font-geist-mono), monospace; }
-.primaryAction { display: inline-flex; align-items: center; gap: 12px; min-height: 43px; margin-top: 18px; padding: 0 18px; border-radius: 4px; background: #f2f2ef; color: #0b0b0c; font-size: 11px; font-weight: 720; }
-.primaryAction:hover { background: white; }
+.capabilityNote code { color: #aaaab0; font-family: var(--font-geist-mono), monospace; }
 .providerFooter { display: flex; justify-content: space-between; gap: 20px; padding: 15px 26px; border-top: 1px solid #242426; color: #66666a; font-size: 9px; }
 .providerFooter a:hover { color: #b6b6b9; }
 
-.searchState { padding: 28px 26px; }
-.searchForm label { display: block; margin-bottom: 9px; color: #8a8a8e; font-size: 10px; }
-.searchForm > div { display: grid; grid-template-columns: 1fr auto; }
-.searchForm input { min-width: 0; height: 44px; padding: 0 14px; border: 1px solid #333336; border-right: 0; border-radius: 4px 0 0 4px; outline: 0; background: #0b0b0c; color: white; }
-.searchForm input:focus { border-color: #77777b; }
-.searchForm button { min-width: 94px; border: 0; border-radius: 0 4px 4px 0; background: #f2f2ef; color: #0b0b0c; font-size: 11px; font-weight: 720; cursor: pointer; }
-.searchForm button:disabled { cursor: wait; opacity: .65; }
-.results { display: grid; margin-top: 18px; }
-.searchMessage { color: #9b9b9f; font-size: 11px; }
-.result { display: grid; grid-template-columns: minmax(150px, .45fr) 1fr auto; align-items: start; gap: 24px; padding: 16px 0; border-top: 1px solid #242426; }
-.result h3 { margin: 0; font-size: 13px; }
-.result div p, .result > p { margin: 5px 0 0; color: #77777b; font-size: 10px; line-height: 1.55; }
-.result > p { margin-top: 0; }
-.result > a { color: #8d8d92; }
+.indexerSection { position: relative; padding: 105px clamp(24px, 9vw, 150px); border-top: 1px solid #1c1c1e; background: radial-gradient(circle at 90% 5%, rgba(91,95,208,.11), transparent 28%), #080809; scroll-margin-top: 0; }
+.indexerIntro { display: grid; grid-template-columns: minmax(320px, .9fr) minmax(280px, .62fr); column-gap: 80px; align-items: end; max-width: 1100px; }
+.indexerIntro .sectionKicker { grid-column: 1 / -1; }
+.indexerIntro h2 { margin: 0; font-size: clamp(38px, 5.2vw, 70px); line-height: .98; letter-spacing: -.06em; text-wrap: balance; }
+.indexerIntro > p:last-child { margin: 0 0 5px; color: #85858a; font-size: 13px; line-height: 1.75; }
+.definitionRail { display: grid; grid-template-columns: repeat(3, minmax(210px, 1fr)); gap: 12px; max-width: 1100px; margin-top: 54px; }
+.definitionCard { position: relative; min-height: 220px; padding: 22px; overflow: hidden; border: 1px solid #29292d; border-radius: 7px; background: linear-gradient(145deg, #111114, #0b0b0d); }
+.definitionCard::after { content: ""; position: absolute; top: -70px; right: -70px; width: 150px; height: 150px; border: 1px solid rgba(255,255,255,.06); border-radius: 50%; }
+.definitionTopline { display: flex; align-items: center; justify-content: space-between; }
+.torrentMark, .usenetMark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; font: 700 11px var(--font-geist-mono), monospace; }
+.torrentMark { background: #172a22; color: #6dd39a; }
+.usenetMark { background: #1b1e35; color: #9098ee; }
+.presetBadge { color: #626267; font: 8px var(--font-geist-mono), monospace; letter-spacing: .08em; text-transform: uppercase; }
+.definitionCard h3 { margin: 35px 0 0; font-size: 15px; }
+.definitionCard > p { min-height: 34px; margin: 8px 0 0; color: #747479; font-size: 10px; line-height: 1.55; }
+.capabilityChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 17px; }
+.capabilityChips span { padding: 5px 7px; border: 1px solid #2c2c30; border-radius: 3px; color: #74747a; font: 8px var(--font-geist-mono), monospace; }
+.definitionStatus { display: flex; flex-direction: column; justify-content: flex-end; }
+.providerCountActive, .providerCountIdle { position: absolute; top: 22px; left: 22px; font-size: 48px; font-weight: 720; line-height: 1; letter-spacing: -.07em; }
+.providerCountActive { color: #65d293; }
+.providerCountIdle { color: #4f4f54; }
+.definitionStatus h3 { margin-top: 0; }
 
+.indexerConsole { max-width: 1100px; margin-top: 18px; border: 1px solid #29292d; border-radius: 8px; background: rgba(12,12,14,.88); }
+.consoleHeader { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 19px 22px; border-bottom: 1px solid #242427; }
+.consoleHeader > div { display: grid; gap: 4px; }
+.consoleHeader span { color: #68686d; font: 8px var(--font-geist-mono), monospace; letter-spacing: .1em; text-transform: uppercase; }
+.consoleHeader strong { font-size: 12px; }
+.consoleHeader code { padding: 6px 8px; border: 1px solid #2c2c30; border-radius: 3px; color: #7379b9; font: 8px var(--font-geist-mono), monospace; }
 .moduleSection { padding: 95px clamp(24px, 9vw, 150px); border-top: 1px solid #1c1c1e; background: #0a0a0b; }
 .moduleSection > div:first-child { display: flex; align-items: baseline; justify-content: space-between; }
 .moduleSection h2 { margin: 0; font-size: clamp(31px, 4vw, 53px); letter-spacing: -.05em; }
@@ -83,8 +90,9 @@
   .hero { padding-top: 80px; }
   .heroGlow { right: -420px; }
   .providerHeader, .providerFooter { align-items: flex-start; flex-direction: column; }
-  .result { grid-template-columns: 1fr auto; }
-  .result > p { grid-column: 1 / -1; }
+  .indexerIntro { grid-template-columns: 1fr; gap: 20px; }
+  .definitionRail { grid-template-columns: 1fr; }
+  .definitionCard { min-height: 200px; }
   .moduleRow { grid-template-columns: 8px 1fr auto; }
   .moduleRow .version { display: none; }
 }

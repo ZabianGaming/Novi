@@ -33,3 +33,14 @@ modules:
     consumes: []
     tables: []
     featureFlags: [metadata.tvdb.search]
+  - moduleId: search-indexers
+    version: 0.1.0
+    owner: search
+    required: false
+    dependencies: [core]
+    apiNamespaces: [/api/v1/indexers]
+    commands: [SearchIndexers]
+    publishes: [IndexerSearchCompleted.v1]
+    consumes: []
+    tables: []
+    featureFlags: [indexers.definitions, indexers.search]

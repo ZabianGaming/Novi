@@ -19,3 +19,17 @@ Feature: Independent module lifecycle
     Then the TheTVDB module is advertised as degraded
     And the web client shows setup instructions instead of sample titles
     And local core capabilities remain healthy
+
+  Scenario: Indexer definitions are installed without active providers
+    Given the indexer search module is installed
+    And no authorized provider endpoints are configured
+    When the provider catalog is opened
+    Then Generic Torznab and Generic Newznab templates are available
+    And neither template contacts an external service
+    And federated search reports that configuration is required
+
+  Scenario: One indexer fails during federated search
+    Given multiple enabled indexers
+    When one indexer times out
+    Then results from healthy indexers are returned
+    And the failed provider is identified without exposing its credentials
