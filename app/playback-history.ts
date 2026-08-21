@@ -93,10 +93,10 @@ export function playbackHref(href: string, context: PlaybackContext) {
   return `${pathname}?${parameters}`;
 }
 
-export function savePlaybackProgress(context: PlaybackContext, playbackHrefValue: string, positionSeconds: number, durationSeconds: number, ended = false) {
+export function savePlaybackProgress(context: PlaybackContext, playbackHrefValue: string, positionSeconds: number, durationSeconds: number, ended = false, inferNearEndCompletion = true) {
   const duration = finite(durationSeconds);
   const position = Math.min(finite(positionSeconds), duration || Number.MAX_SAFE_INTEGER);
-  const completed = ended || (duration > 0 && (position / duration >= 0.9 || duration - position <= 120));
+  const completed = ended || (inferNearEndCompletion && duration > 0 && (position / duration >= 0.9 || duration - position <= 120));
   writeItem({ ...context, key: playbackKey(context), playbackHref: playbackHrefValue, positionSeconds: completed ? duration : position, durationSeconds: duration, completed, watchedAt: new Date().toISOString() });
 }
 

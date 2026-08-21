@@ -1,6 +1,7 @@
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+import { hlsArtifactResponse } from "@/modules/playback/hls-response";
 
 export async function GET(_request: Request, context: { params: Promise<{ torrentId: string; fileId: string; fileName: string }> }) {
   const { torrentId: rawTorrentId, fileId: rawFileId, fileName } = await context.params;
@@ -13,9 +14,7 @@ export async function GET(_request: Request, context: { params: Promise<{ torren
       await media.prepareRemotePlayback({ torrentId, fileId, sourceUrl: source.url });
     }
     const upstream = await media.remotePlayback(torrentId, fileId, fileName);
-    const headers = new Headers({ "content-type": upstream.headers.get("content-type") || (fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t"), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=86400", "x-content-type-options": "nosniff", "x-novi-delivery-mode": "shared-hls" });
-    const length = upstream.headers.get("content-length"); if (length) headers.set("content-length", length);
-    return new Response(upstream.body, { status: upstream.status, headers });
+    return hlsArtifactResponse(upstream, fileName, "shared-hls");
   } catch (error) {
     if (error instanceof LocalLibraryError || error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message);
     return problem(502, "remote_playback_unavailable", "The compatible TorBox stream is unavailable.");

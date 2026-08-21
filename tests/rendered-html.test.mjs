@@ -713,6 +713,35 @@ test("Watch Now routes incompatible TorBox media through shared compatible HLS",
   }
 });
 
+test("compatible HLS manifests start on-demand playback at the beginning", async () => {
+  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
+  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
+  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-media-token";
+  const assetId = "33333333-3333-4333-8333-333333333333";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith(`/v1/playback/${assetId}/hls/index.m3u8`)) return new Response("#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:6,\nsegment-00000.ts\n", { headers: { "content-type": "application/vnd.apple.mpegurl" } });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-hls-start-position`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request(`http://localhost/api/v1/playback/assets/${assetId}/hls/index.m3u8`), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-novi-delivery-mode"), "hls");
+    const manifest = await response.text();
+    assert.match(manifest, /^#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n/);
+    assert.doesNotMatch(manifest, /fixture-/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
+    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+  }
+});
+
 test("episode Watch Now matches the exact season and episode", async () => {
   const previousKey = process.env.TORBOX_API_KEY;
   const originalFetch = globalThis.fetch;

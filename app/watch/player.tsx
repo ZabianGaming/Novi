@@ -38,7 +38,7 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
     }
     void import("hls.js").then(({ default: Hls }) => {
       if (cancelled || !Hls.isSupported()) { media.src = activeSource; media.load(); return; }
-      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30 }); destroy = () => hls.destroy();
+      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30, startPosition: 0 }); destroy = () => hls.destroy();
       hls.loadSource(activeSource); hls.attachMedia(media);
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (!cancelled) void media.play().catch(() => undefined); });
       hls.on(Hls.Events.ERROR, (_event, data) => { if (!data.fatal) return; if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad(); else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError(); else hls.destroy(); });
@@ -47,8 +47,8 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
   }, [compatibleDelivery, fallbackHlsHref, source]);
 
   const persist = useCallback((ended = false) => {
-    if (context && video.current && Number.isFinite(video.current.duration)) savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, video.current.duration, ended);
-  }, [context]);
+    if (context && video.current && Number.isFinite(video.current.duration)) savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, video.current.duration, ended, !compatibleDelivery);
+  }, [compatibleDelivery, context]);
 
   const closePlayer = useCallback(() => {
     persist();
@@ -168,7 +168,7 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
     setCurrentTime(video.current.currentTime);
     setDuration(mediaDuration);
     updateMediaSessionPosition(video.current.currentTime, mediaDuration, video.current.playbackRate);
-    if (context && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, mediaDuration); }
+    if (context && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, mediaDuration, false, !compatibleDelivery); }
   }
 
   function chooseSubtitles(choice: "english" | "off") {
