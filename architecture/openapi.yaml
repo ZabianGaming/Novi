@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: Novi API
+  version: 0.1.0
+paths:
+  /api/v1/capabilities:
+    get:
+      operationId: getCapabilities
+      summary: Lists enabled or degraded client capabilities
+      responses:
+        "200":
+          description: Capability document
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [apiVersion, generatedAt, modules]
+                properties:
+                  apiVersion: { const: v1 }
+                  generatedAt: { type: string, format: date-time }
+                  modules:
+                    type: array
+                    items:
+                      type: object
+                      required: [moduleId, version, state, featureFlags, apiNamespaces]
+                      properties:
+                        moduleId: { type: string }
+                        version: { type: string }
+                        state: { enum: [enabled, degraded] }
+                        featureFlags: { type: array, items: { type: string } }
+                        apiNamespaces: { type: array, items: { type: string } }

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/module-state-changed.v1.json",
+  "title": "ModuleStateChanged.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "moduleId", "previousState", "state"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "moduleId": { "type": "string", "pattern": "^[a-z][a-z0-9-]+$" },
+    "previousState": { "enum": ["enabled", "disabled", "degraded"] },
+    "state": { "enum": ["enabled", "disabled", "degraded"] },
+    "reason": { "type": "string" }
+  }
+}

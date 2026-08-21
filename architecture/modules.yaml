@@ -1,0 +1,24 @@
+schemaVersion: 1
+modules:
+  - moduleId: core
+    version: 0.1.0
+    owner: platform
+    required: true
+    dependencies: []
+    apiNamespaces: [/api/v1/capabilities, /api/v1/admin/health]
+    commands: [EnableModule, DisableModule]
+    publishes: [ModuleStateChanged.v1]
+    consumes: []
+    tables: []
+    featureFlags: [core.health, core.capabilities]
+  - moduleId: web-shell
+    version: 0.1.0
+    owner: web
+    required: true
+    dependencies: [core]
+    apiNamespaces: []
+    commands: []
+    publishes: []
+    consumes: [ModuleStateChanged.v1]
+    tables: []
+    featureFlags: [web.home, web.module-status]

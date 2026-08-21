@@ -1,0 +1,60 @@
+import { coreManifest } from "./core/manifest";
+import type { ModuleManifest, PublicCapabilityDocument } from "./types";
+import { webShellManifest } from "./web-shell/manifest";
+
+const manifests = [coreManifest, webShellManifest] as const;
+
+class ModuleRegistry {
+  private readonly modules = new Map<string, ModuleManifest>();
+
+  constructor(initialModules: readonly ModuleManifest[]) {
+    for (const manifest of initialModules) this.install(manifest);
+    this.validateDependencies();
+  }
+
+  install(manifest: ModuleManifest) {
+    if (this.modules.has(manifest.moduleId)) {
+      throw new Error(`Module already installed: ${manifest.moduleId}`);
+    }
+    this.modules.set(manifest.moduleId, Object.freeze(manifest));
+  }
+
+  capabilities(): PublicCapabilityDocument {
+    return {
+      apiVersion: "v1",
+      generatedAt: new Date().toISOString(),
+      modules: [...this.modules.values()]
+        .filter((module) => module.state !== "disabled")
+        .map(({ moduleId, version, state, featureFlags, apiNamespaces }) => ({
+          moduleId,
+          version,
+          state,
+          featureFlags,
+          apiNamespaces,
+        })),
+    };
+  }
+
+  health() {
+    return [...this.modules.values()].map((module) => ({
+      moduleId: module.moduleId,
+      name: module.name,
+      version: module.version,
+      description: module.description,
+      state: module.state,
+      ...module.health(),
+    }));
+  }
+
+  private validateDependencies() {
+    for (const module of this.modules.values()) {
+      for (const dependency of module.dependencies) {
+        if (!this.modules.has(dependency)) {
+          throw new Error(`${module.moduleId} requires missing module: ${dependency}`);
+        }
+      }
+    }
+  }
+}
+
+export const moduleRegistry = new ModuleRegistry(manifests);
