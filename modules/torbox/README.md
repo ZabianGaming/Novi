@@ -12,7 +12,5 @@ The API key and magnet URI never appear in client-visible results or logs.
 - Capability: cached or uncached torrent submission
 - Watch Now: searches enabled Torznab providers, resolves a server-only source, submits to TorBox, and opens the Novi player when ready
 - Request: persists an acquisition and copies the ready file into configured library storage
-- Cloud playback: private byte-range gateway after TorBox reports the file ready
-- Shared streaming: reuses a temporary provider URL, caps each asset at two upstream reads, coalesces identical segment requests, and caches 4 MiB segments in private Novi storage for 24 hours
-- Multi-user behavior: clients and casting receivers request Novi URLs; concurrent viewers share cached server segments instead of opening independent TorBox connections
+- Cloud playback: private byte-range proxy after TorBox reports the file ready
 - Progressive reads: not advertised while the TorBox download is incomplete

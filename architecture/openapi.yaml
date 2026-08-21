@@ -230,7 +230,7 @@ paths:
   /api/v1/acquisition/torbox/streams/{torrentId}/{fileId}:
     get:
       operationId: streamTorBoxFile
-      summary: Serves shared, server-cached byte-range playback for a ready TorBox media file
+      summary: Proxies byte-range playback for a ready TorBox media file
       parameters:
         - in: path
           name: torrentId
@@ -244,7 +244,6 @@ paths:
         "200": { description: Complete media response }
         "206": { description: Partial media response }
         "409": { description: TorBox is still preparing the file }
-        "503": { description: TorBox temporarily rate limited the upstream segment request }
   /api/v1/acquisition/watch:
     get:
       operationId: getWatchAcquisition
