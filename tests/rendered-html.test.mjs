@@ -98,10 +98,41 @@ test("renders catalog cards as direct title links", async () => {
   }
 });
 
+test("caches TVDB discovery across repeated homepage loads", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-cache-scope-secret";
+  const currentYear = String(new Date().getUTCFullYear());
+  let filterCalls = 0;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-cache-token" } });
+    if (url.includes("/series/filter")) { filterCalls += 1; return Response.json({ status: "success", data: [{ id: 301, name: "Cached Series", image: "/cached-series.jpg", year: currentYear, overview: "Series", score: 100 }] }); }
+    if (url.includes("/movies/filter")) { filterCalls += 1; return Response.json({ status: "success", data: [{ id: 302, name: "Cached Movie", image: "/cached-movie.jpg", year: currentYear, overview: "Movie", score: 90 }] }); }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tvdb-cache`);
+    const { default: worker } = await import(workerUrl.href);
+    const env = { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } };
+    const context = { waitUntil() {}, passThroughOnException() {} };
+    const first = await worker.fetch(new Request("http://localhost/"), env, context);
+    assert.equal(first.status, 200);
+    assert.equal(filterCalls, 4);
+    const second = await worker.fetch(new Request("http://localhost/?tab=series"), env, context);
+    assert.equal(second.status, 200);
+    assert.equal(filterCalls, 4, "the second catalog view should not reload TVDB discovery");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("splits TV shows and movies into filtered catalog tabs", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;
-  process.env.TVDB_API_KEY = "fixture-tvdb-secret";
+  process.env.TVDB_API_KEY = "fixture-tabs-tvdb-secret";
   const currentYear = String(new Date().getUTCFullYear());
   globalThis.fetch = async (input) => {
     const url = String(input);
@@ -245,6 +276,8 @@ test("renders an accessible server configuration page", async () => {
   assert.match(html, /Connect the services behind Novi/);
   assert.match(html, /User profiles/);
   assert.match(html, /Add a local profile/);
+  assert.match(html, /TVDB metadata cache/);
+  assert.match(html, /Layered metadata caching active/);
   assert.match(html, /Indexer/);
   assert.match(html, /TorBox/);
   assert.match(html, /href="\/"/);

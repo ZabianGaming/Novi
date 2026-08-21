@@ -1,4 +1,5 @@
 import { getTvdbConfiguration } from "./config";
+import { cachedTvdbValue } from "./cache";
 
 const API = "https://api4.thetvdb.com/v4";
 const ART = "https://artworks.thetvdb.com";
@@ -15,7 +16,7 @@ export interface TitleDetail extends CatalogItem { tmdbId: number | null; imdbId
 export interface DiscoverCatalog { trending: CatalogItem[]; newReleases: CatalogItem[]; }
 
 export class TvdbError extends Error { constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "TvdbError"; } }
-let tokenCache: { value: string; expiresAt: number } | null = null;
+let tokenCache: { value: string; expiresAt: number; credentialScope: string } | null = null;
 
 export class TvdbClient {
   constructor(private readonly fetcher: typeof fetch = fetch) {}
@@ -78,24 +79,27 @@ export class TvdbClient {
   private async optional<T>(path: string): Promise<T | null> { try { return await this.get<T>(path); } catch (error) { if (error instanceof TvdbError && (error.status === 404 || error.status === 502)) return null; throw error; } }
 
   private async get<T>(path: string): Promise<T> {
-    const token = await this.token();
-    let response: Response;
-    try { response = await this.fetcher(`${API}/${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(15_000) }); }
-    catch { throw new TvdbError("TheTVDB is currently unavailable.", 502, "tvdb_unavailable"); }
-    if (!response.ok) { if (response.status === 401) tokenCache = null; throw new TvdbError(response.status === 404 ? "Title not found." : "TheTVDB is currently unavailable.", response.status === 404 ? 404 : response.status === 429 ? 429 : 502, response.status === 404 ? "tvdb_title_not_found" : "tvdb_request_failed"); }
-    const payload = await response.json() as ApiResponse<T>;
-    if (payload.data === undefined) throw new TvdbError("TheTVDB returned an invalid response.", 502, "tvdb_invalid_response");
-    return payload.data;
+    return cachedTvdbValue(path, async () => {
+      const token = await this.token();
+      let response: Response;
+      try { response = await this.fetcher(`${API}/${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(15_000) }); }
+      catch { throw new TvdbError("TheTVDB is currently unavailable.", 502, "tvdb_unavailable"); }
+      if (!response.ok) { if (response.status === 401) tokenCache = null; throw new TvdbError(response.status === 404 ? "Title not found." : "TheTVDB is currently unavailable.", response.status === 404 ? 404 : response.status === 429 ? 429 : 502, response.status === 404 ? "tvdb_title_not_found" : "tvdb_request_failed"); }
+      const payload = await response.json() as ApiResponse<T>;
+      if (payload.data === undefined) throw new TvdbError("TheTVDB returned an invalid response.", 502, "tvdb_invalid_response");
+      return payload.data;
+    });
   }
 
   private async token() {
-    if (tokenCache && tokenCache.expiresAt > Date.now()) return tokenCache.value;
     const config = getTvdbConfiguration();
     if (!config.apiKey) throw new TvdbError("TheTVDB is not configured.", 503, "tvdb_not_configured");
+    const credentialScope = `${config.apiKey}:${config.subscriberPin || ""}`;
+    if (tokenCache && tokenCache.expiresAt > Date.now() && tokenCache.credentialScope === credentialScope) return tokenCache.value;
     const response = await this.fetcher(`${API}/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ apikey: config.apiKey, ...(config.subscriberPin ? { pin: config.subscriberPin } : {}) }), signal: AbortSignal.timeout(12_000) });
     const payload = await response.json() as ApiResponse<{ token?: string }>;
     if (!response.ok || !payload.data?.token) throw new TvdbError("TheTVDB rejected the configured credentials.", 502, "tvdb_auth_failed");
-    tokenCache = { value: payload.data.token, expiresAt: Date.now() + TOKEN_TTL };
+    tokenCache = { value: payload.data.token, expiresAt: Date.now() + TOKEN_TTL, credentialScope };
     return tokenCache.value;
   }
 }
