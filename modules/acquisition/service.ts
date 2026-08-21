@@ -58,7 +58,7 @@ export async function progressLibraryRequest(id: string) {
   const row = await database.prepare("SELECT * FROM acquisitions WHERE id = ? AND mode = 'library'").bind(id).first<AcquisitionRow>();
   if (!row) throw new AcquisitionError("Request not found.", 404, "request_not_found");
   if (row.state === "stored") return publicRequest(row, 1);
-  if (row.state === "failed") return publicRequest(row, null);
+  if (row.state === "failed" && !row.torbox_job_id) return publicRequest(row, null);
   const downloads = await new TorBoxClient().listDownloads();
   const match = downloads.find((item) => String(item.id) === row.torbox_job_id) ?? findDownload(downloads, row.release_title || row.title);
   if (!match) return publicRequest({ ...row, detail: "Waiting for TorBox to register the selected release." }, 0);
@@ -70,7 +70,8 @@ export async function progressLibraryRequest(id: string) {
   await database.prepare("UPDATE acquisitions SET state = 'importing', torrent_id = ?, file_id = ?, detail = 'Copying the ready file into the Novi library.', updated_at = ? WHERE id = ?").bind(match.id, file.id, new Date().toISOString(), id).run();
   try {
     const source = await new TorBoxClient().getStreamSource(match.id, file.id);
-    const response = await fetch(source.url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+    const response = await fetch(source.url, { redirect: "manual", signal: AbortSignal.timeout(6 * 60 * 60 * 1_000) });
+    if (response.status >= 300 && response.status < 400) throw new AcquisitionError("TorBox returned an unexpected library-file redirect.", 502, "library_source_redirect_blocked");
     if (!response.ok || !response.body) throw new AcquisitionError("TorBox could not provide the library file.", 502, "library_source_unavailable");
     const storageKey = `${row.media_type}/${row.tvdb_id}/${id}/${safePath(file.name)}`;
     await media.put(storageKey, response.body, { httpMetadata: { contentType: source.mediaType || "application/octet-stream" }, customMetadata: { title: row.title, tvdbId: String(row.tvdb_id), scope: row.scope } });

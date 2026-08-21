@@ -356,3 +356,61 @@ test("Request reports unavailable storage instead of pretending to save locally"
   const body = await response.json();
   assert.equal(body.detail, "Persistent request storage is unavailable.");
 });
+
+test("a failed library import resumes and stores the ready TorBox file", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  const requestId = "11111111-1111-4111-8111-111111111111";
+  const row = {
+    id: requestId, tvdb_id: 42, media_type: "movie", title: "Authorized Movie", scope: "title", query: "Authorized Movie",
+    mode: "library", state: "failed", provider_id: "fixture", release_title: "Authorized Movie 2026 1080p", torbox_job_id: "77",
+    torrent_id: 77, file_id: 3, storage_key: null, detail: "Previous transient failure", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  };
+  const database = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return {
+            async first() { return sql.startsWith("SELECT") ? { ...row } : null; },
+            async run() {
+              if (sql.includes("state = 'preparing'")) row.state = "preparing";
+              if (sql.includes("state = 'importing'")) row.state = "importing";
+              if (sql.includes("state = 'stored'")) { row.state = "stored"; row.storage_key = values[0]; row.detail = values[1]; }
+              if (sql.includes("state = 'failed'")) { row.state = "failed"; row.detail = values[0]; }
+              return {};
+            },
+          };
+        },
+      };
+    },
+    async batch() { return []; },
+  };
+  let storedBody = "";
+  const media = { async put(key, body) { row.storage_key = key; storedBody = await new Response(body).text(); } };
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 77, name: "Authorized Movie 2026 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Movie.2026.mp4", size: 5, mimetype: "video/mp4" }] }] });
+    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 77, name: "Authorized Movie 2026 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Movie.2026.mp4", size: 5, mimetype: "video/mp4" }] } });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/library-file" });
+    if (url === "https://nexus-test.tb-cdn.io/library-file") {
+      assert.equal(init.redirect, "manual");
+      return new Response("media", { headers: { "content-type": "video/mp4" } });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-library-resume`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, MEDIA: media, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state, "stored");
+    assert.equal(storedBody, "media");
+    assert.match(row.storage_key, /^movie\/42\/.+\/Authorized\.Movie\.2026\.mp4$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
