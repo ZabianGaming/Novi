@@ -741,6 +741,90 @@ test("episode Watch Now matches the exact season and episode", async () => {
   }
 });
 
+test("episode Watch Now reuses an incompatible TorBox season pack and selects the requested file", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const previousIndexers = process.env.NOVI_INDEXERS_JSON;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  process.env.NOVI_INDEXERS_JSON = JSON.stringify([{ id: "must-not-search", name: "Must Not Search", protocol: "torznab", baseUrl: "https://indexer.example/api", apiKey: "secret", enabled: true, categories: [5000] }]);
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 92, name: "Authorized Show Season 1 HEVC", download_state: "cached", download_finished: true, files: [
+      { id: 8, short_name: "Authorized.Show.S01E02.mkv", size: 900, mimetype: "video/x-matroska" },
+      { id: 7, short_name: "Authorized.Show.S01E01.mkv", size: 800, mimetype: "video/x-matroska" },
+    ] }] });
+    throw new Error(`Indexer search should not run when TorBox already has the episode: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-reuse-torbox-season-pack`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "series", title: "Authorized Show", year: "2026", scope: "season 1, episode 1", query: "Authorized Show S01E01", season: 1, episode: 1 }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.streamHref, "/watch/92/7?delivery=hls");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+    if (previousIndexers === undefined) delete process.env.NOVI_INDEXERS_JSON; else process.env.NOVI_INDEXERS_JSON = previousIndexers;
+  }
+});
+
+test("Watch Now reuses a matching in-progress TorBox download", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 93, name: "Authorized Movie 2026 1080p", download_state: "downloading", progress: 0.4, files: [{ id: 1, short_name: "Authorized.Movie.2026.mp4", size: 1000, mimetype: "video/mp4" }] }] });
+    throw new Error(`Indexer search should not run for an in-progress TorBox match: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-reuse-preparing-torbox`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Authorized Movie", year: "2026", scope: "title", query: "Authorized Movie" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 202);
+    const body = await response.json();
+    assert.equal(body.jobId, "93");
+    assert.equal(body.state, "preparing");
+    assert.match(body.detail, /Reusing the matching TorBox download/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("Watch Now prioritizes a verified local media asset before TorBox and indexers", async () => {
+  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
+  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
+  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-media-token";
+  const assetId = "22222222-2222-4222-8222-222222222222";
+  const database = {
+    prepare(sql) {
+      return { bind() { return { async first() { return sql.includes("FROM media_assets") ? { id: assetId } : null; }, async run() { return {}; } }; } };
+    },
+    async batch() { return []; },
+  };
+  globalThis.fetch = async (input) => { throw new Error(`External lookup should not run for a local match: ${String(input)}`); };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-prefer-local-asset`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Authorized Movie", year: "2026", scope: "title", query: "Authorized Movie" }) }), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.streamHref, `/watch/local/${assetId}`);
+    assert.match(body.detail, /Novi library/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
+    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+  }
+});
+
 test("normalizes a Torznab response without exposing its API key", async () => {
   let requestUrl = "";
   const server = createServer((incoming, outgoing) => {
@@ -804,7 +888,7 @@ test("Watch Now searches an indexer and submits its magnet to TorBox", async () 
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
-    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 66, name: "Authorized Movie 2026 HEVC DDP5 1", download_state: "cached", download_finished: true, files: [{ id: 1, short_name: "Authorized.Movie.2026.mkv", size: 1000, mimetype: "video/x-matroska" }] }] });
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [] });
     if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Unrelated Movie 2026 1080p</title><guid>wrong-result</guid><enclosure url="magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&amp;dn=Unrelated.Movie" length="1000"/><torznab:attr name="seeders" value="9999"/></item><item><title>Authorized Movie 2026 1080p HEVC DDP5 1</title><guid>incompatible-result</guid><enclosure url="magnet:?xt=urn:btih:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&amp;dn=Authorized.Movie.Incompatible" length="1000"/><torznab:attr name="seeders" value="500"/></item><item><title>Authorized Movie 2026 1080p H264 AAC mp4</title><guid>watch-result</guid><enclosure url="magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&amp;dn=Authorized.Movie" length="1000"/><torznab:attr name="seeders" value="5"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
     if (url.includes("/torrents/createtorrent")) {
       assert.equal(init.method, "POST");

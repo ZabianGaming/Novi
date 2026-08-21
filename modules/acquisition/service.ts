@@ -6,12 +6,12 @@ import { TorBoxClient, TorBoxClientError, type TorBoxDownload } from "../torbox/
 import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
 import { resolveNativeSource } from "../indexers/native";
-import { isBrowserCompatibleDownload, rankBrowserCandidates } from "./playback-profile";
+import { isBrowserCompatibleName, rankBrowserCandidates } from "./playback-profile";
 import { getLocalLibraryConfiguration } from "../library/config";
 import { LocalLibraryClient, type LocalImportJob } from "../library/client";
 
 export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; scope: string; query: string; }
-export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; progress?: number; detail: string; }
+export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; created_at: string; updated_at: string; }
 
 export class AcquisitionError extends Error {
@@ -21,22 +21,23 @@ export class AcquisitionError extends Error {
 export async function startWatch(input: AcquisitionInput) {
   const local = await findLocalAsset(input);
   if (local) return { state: "ready" as const, streamHref: `/watch/local/${local.id}`, progress: 1, detail: "Ready to stream from the Novi library." };
-  const current = await inspectWatch(input.title, null, input.season, input.episode);
-  if (current.state === "ready") return current;
+  const current = await inspectWatch(input.title, null, input.season, input.episode, input.year, input.mediaType);
+  if (current.state !== "missing") return current;
   const submitted = await submitBestTorrent(input, false);
   return { state: "preparing" as const, detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
 }
 
-export async function inspectWatch(title: string, jobId?: string | null, season?: number | null, episode?: number | null): Promise<WatchState> {
+export async function inspectWatch(title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null): Promise<WatchState> {
   const downloads = await new TorBoxClient().listDownloads();
-  const match = jobId ? downloads.find((item) => String(item.id) === jobId) ?? findDownload(downloads, title, season, episode) : findDownload(downloads, title, season, episode);
+  const matchingYear = mediaType === "movie" ? year : null;
+  const match = jobId ? downloads.find((item) => String(item.id) === jobId) ?? findDownload(downloads, title, season, episode, matchingYear) : findDownload(downloads, title, season, episode, matchingYear);
   if (!match) return { state: "missing", detail: "No matching TorBox download exists yet." };
-  const file = largestMediaFile(match);
+  const file = selectMediaFile(match, season, episode);
   if (match.ready && file) {
-    const compatible = isBrowserCompatibleDownload(match);
+    const compatible = isBrowserCompatibleName(`${match.name} ${file.name}`);
     return { state: "ready", streamHref: `/watch/${match.id}/${file.id}${compatible ? "" : "?delivery=hls"}`, progress: 1, detail: compatible ? "Ready to stream from TorBox." : "Ready through Novi compatible streaming." };
   }
-  return { state: "preparing", progress: match.progress, detail: `TorBox is preparing ${match.name}.` };
+  return { state: "preparing", jobId: String(match.id), progress: match.progress, detail: `Reusing the matching TorBox download. TorBox is preparing ${match.name}.` };
 }
 
 export async function startLibraryRequest(input: AcquisitionInput) {
@@ -48,6 +49,14 @@ export async function startLibraryRequest(input: AcquisitionInput) {
   const now = new Date().toISOString();
   await database.prepare("INSERT INTO acquisitions (id, tvdb_id, media_type, title, scope, query, mode, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'library', 'searching', ?, ?)").bind(id, input.tvdbId, input.mediaType, input.title, input.scope, input.query, now, now).run();
   try {
+    const existing = input.mediaType === "movie" || input.season !== null && input.season !== undefined
+      ? findDownload(await new TorBoxClient().listDownloads(), input.title, input.season, input.episode, input.mediaType === "movie" ? input.year : null)
+      : null;
+    if (existing) {
+      const detail = existing.ready ? "Using the matching ready TorBox release for library import." : "Using the matching in-progress TorBox download for library import.";
+      await database.prepare("UPDATE acquisitions SET state = 'preparing', provider_id = 'torbox-existing', release_title = ?, torbox_job_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(existing.name, String(existing.id), detail, new Date().toISOString(), id).run();
+      return { id, state: "preparing" as const, detail };
+    }
     const submitted = await submitBestTorrent(input, false);
     await database.prepare("UPDATE acquisitions SET state = 'preparing', provider_id = ?, release_title = ?, torbox_job_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(submitted.candidate.providerId, submitted.candidate.title, submitted.jobId, submitted.detail, new Date().toISOString(), id).run();
     return { id, state: "preparing" as const, detail: "Request accepted. TorBox is preparing the selected release for library import." };
@@ -71,7 +80,8 @@ export async function progressLibraryRequest(id: string) {
   const downloads = await new TorBoxClient().listDownloads();
   const match = downloads.find((item) => String(item.id) === row.torbox_job_id) ?? findDownload(downloads, row.release_title || row.title);
   if (!match) return publicRequest({ ...row, detail: "Waiting for TorBox to register the selected release." }, 0);
-  const file = largestMediaFile(match);
+  const requestScope = scopeFromQuery(row.query);
+  const file = selectMediaFile(match, requestScope.season, requestScope.episode);
   if (!match.ready || !file) {
     await database.prepare("UPDATE acquisitions SET state = 'preparing', torrent_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(match.id, `TorBox is preparing ${match.name}.`, new Date().toISOString(), id).run();
     return { ...publicRequest(row, match.progress), state: "preparing", detail: `TorBox is preparing ${match.name}.` };
@@ -113,7 +123,7 @@ async function findLocalAsset(input: AcquisitionInput) {
   const database = databaseBinding();
   if (!database || !getLocalLibraryConfiguration().configured) return null;
   await ensureNoviSchema(database);
-  return database.prepare("SELECT id FROM acquisitions WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND mode = 'library' AND state = 'stored' AND storage_key LIKE 'local:%' ORDER BY updated_at DESC LIMIT 1")
+  return database.prepare("SELECT a.id FROM media_assets a INNER JOIN media_files f ON f.asset_id = a.id AND f.storage_kind = 'local' WHERE a.tvdb_id = ? AND a.media_type = ? AND a.scope = ? AND a.state = 'stored' ORDER BY a.updated_at DESC LIMIT 1")
     .bind(input.tvdbId, input.mediaType, input.scope).first<{ id: string }>();
 }
 
@@ -162,13 +172,42 @@ function isRelevantCandidate(candidate: NormalizedIndexerResult, input: Acquisit
   return !input.year || !releaseYears.length || releaseYears.includes(input.year);
 }
 function normalize(value: string) { return value.toLowerCase().replace(/\b(19|20)\d{2}\b/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
-function findDownload(downloads: TorBoxDownload[], title: string, season?: number | null, episode?: number | null) {
-  const words = normalize(title);
-  if (words.length <= 1) return undefined;
-  const scope = season === null || season === undefined ? null : `s${String(season).padStart(2, "0")}${episode === null || episode === undefined ? "" : `e${String(episode).padStart(2, "0")}`}`;
-  return downloads.find((item) => isBrowserCompatibleDownload(item) && normalize(item.name).includes(words) && (!scope || item.name.toLowerCase().replace(/[^a-z0-9]+/g, "").includes(scope)));
+function findDownload(downloads: TorBoxDownload[], title: string, season?: number | null, episode?: number | null, year?: string | null) {
+  return downloads.map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year) }))
+    .filter((match) => match.score >= 0)
+    .sort((left, right) => right.score - left.score)[0]?.download;
 }
-function largestMediaFile(download: TorBoxDownload) { return download.files.filter((file) => file.streamable).sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0]; }
+function downloadMatchScore(download: TorBoxDownload, title: string, season?: number | null, episode?: number | null, year?: string | null) {
+  const mediaFiles = download.files.filter((file) => file.streamable);
+  if (!mediaFiles.length) return -1;
+  const haystack = `${download.name} ${mediaFiles.map((file) => file.name).join(" ")}`;
+  const required = titleTokens(title);
+  const available = new Set(titleTokens(haystack));
+  const compactTitle = normalize(title).replace(/ /g, "");
+  const compactHaystack = normalize(haystack).replace(/ /g, "");
+  const matched = required.filter((token) => available.has(token)).length;
+  if (!compactTitle || (!compactHaystack.includes(compactTitle) && (!required.length || matched / required.length < 0.8 || required.length - matched > 1))) return -1;
+  const scope = scopePatterns(season, episode);
+  if (scope.length && !scope.some((pattern) => pattern.test(haystack))) return -1;
+  const releaseYears: string[] = haystack.match(/\b(?:19|20)\d{2}\b/g) ?? [];
+  if (year && releaseYears.length && !releaseYears.includes(year)) return -1;
+  return (compactHaystack.includes(compactTitle) ? 1_000 : matched * 100) + (scope.length ? 500 : 0) + (year && releaseYears.includes(year) ? 100 : 0) + (download.ready ? 75 : 0) + (download.cached ? 25 : 0);
+}
+function selectMediaFile(download: TorBoxDownload, season?: number | null, episode?: number | null) {
+  const media = download.files.filter((file) => file.streamable);
+  const scope = scopePatterns(season, episode);
+  const scoped = scope.length ? media.filter((file) => scope.some((pattern) => pattern.test(file.name))) : [];
+  return (scoped.length ? scoped : media).sort((left, right) => (right.size ?? 0) - (left.size ?? 0))[0];
+}
+function scopePatterns(season?: number | null, episode?: number | null) {
+  if (season === null || season === undefined) return [];
+  const s = String(season).padStart(2, "0");
+  if (episode === null || episode === undefined) return [new RegExp(`(?:^|[^a-z0-9])s0?${season}(?:[^a-z0-9]|$)`, "i"), new RegExp(`(?:^|[^a-z0-9])season[ ._-]*0?${season}(?:[^a-z0-9]|$)`, "i")];
+  return [new RegExp(`(?:^|[^a-z0-9])s0?${season}[ ._-]*e0?${episode}(?:[^a-z0-9]|$)`, "i"), new RegExp(`(?:^|[^0-9])0?${season}x0?${episode}(?:[^0-9]|$)`, "i"), new RegExp(`(?:^|[^a-z0-9])${s}${String(episode).padStart(2, "0")}(?:[^a-z0-9]|$)`, "i")];
+}
+const TITLE_STOP_WORDS = new Set(["a", "an", "and", "of", "the"]);
+function titleTokens(value: string) { return normalize(value).split(" ").filter((token) => token.length > 1 && !TITLE_STOP_WORDS.has(token)); }
+function scopeFromQuery(query: string) { const match = query.match(/\bS(\d{1,2})(?:E(\d{1,3}))?\b/i); return { season: match ? Number(match[1]) : null, episode: match?.[2] ? Number(match[2]) : null }; }
 function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
 function mediaBinding(): R2Bucket | null { return getRuntimeBindings().MEDIA || null; }
 function safePath(value: string) { return value.replace(/[^a-z0-9._ -]+/gi, "_").slice(-180) || "media.bin"; }

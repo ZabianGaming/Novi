@@ -8,10 +8,15 @@ export async function GET(request: Request) {
   const jobId = parameters.get("jobId")?.trim() || null;
   const season = optionalNumber(parameters.get("season"));
   const episode = optionalNumber(parameters.get("episode"));
+  const year = parameters.get("year")?.trim() || null;
+  const mediaType = parameters.get("mediaType");
   if (title.length < 2 || title.length > 240) return problem(400, "invalid_title", "A valid title is required.");
   if (jobId && !/^\d+$/.test(jobId)) return problem(400, "invalid_job_id", "A valid TorBox job ID is required.");
   if (season === false || episode === false) return problem(400, "invalid_episode_scope", "Season and episode must be non-negative integers.");
-  try { return Response.json(await inspectWatch(title, jobId, season, episode), { headers: { "cache-control": "no-store" } }); }
+  if (year && !/^(?:19|20)\d{2}$/.test(year)) return problem(400, "invalid_year", "A valid release year is required.");
+  if (mediaType && mediaType !== "series" && mediaType !== "movie") return problem(400, "invalid_media_type", "A valid media type is required.");
+  const normalizedMediaType = mediaType === "series" || mediaType === "movie" ? mediaType : null;
+  try { return Response.json(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType), { headers: { "cache-control": "no-store" } }); }
   catch (error) { return handled(error); }
 }
 

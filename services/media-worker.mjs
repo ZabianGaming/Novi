@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -20,9 +20,15 @@ const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "
 const jobs = new Map();
 const transcodes = new Map();
 const remoteTranscodes = new Map();
+const remoteLastAccess = new Map();
+const REMOTE_IDLE_MS = 2 * 60 * 1000;
+const REMOTE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
 await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
+await cleanRemotePlaybackCache();
+const remoteCleanupTimer = setInterval(() => void reapRemotePlayback(), 60_000);
+remoteCleanupTimer.unref();
 
 const server = createServer(async (request, response) => {
   try {
@@ -126,6 +132,7 @@ async function createRemotePlayback(request, response) {
   const sourceUrl = safeSource(input.sourceUrl);
   if (torrentId === null || fileId === null || !sourceUrl) return json(response, 400, { error: "invalid_remote_playback" });
   const key = `${torrentId}-${fileId}`;
+  remoteLastAccess.set(key, Date.now());
   const directory = join(playbackRoot, `torbox-${key}`);
   const playlist = join(directory, "index.m3u8");
   if (await fileStat(playlist)) {
@@ -143,11 +150,31 @@ async function createRemotePlayback(request, response) {
 }
 
 async function streamRemoteHls(response, torrentId, fileId, fileName) {
+  remoteLastAccess.set(`${torrentId}-${fileId}`, Date.now());
   const target = join(playbackRoot, `torbox-${torrentId}-${fileId}`, fileName);
   if (!await waitForFile(target, fileName === "index.m3u8" ? 20_000 : 8_000)) return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." });
   const information = await stat(target);
   response.writeHead(200, { "content-type": fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t", "content-length": String(information.size), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=86400", "x-content-type-options": "nosniff" });
   createReadStream(target).pipe(response);
+}
+
+async function reapRemotePlayback() {
+  const now = Date.now();
+  for (const [key, child] of remoteTranscodes) if (now - (remoteLastAccess.get(key) ?? now) > REMOTE_IDLE_MS) child.kill("SIGTERM");
+  await cleanRemotePlaybackCache();
+}
+
+async function cleanRemotePlaybackCache() {
+  const now = Date.now();
+  const entries = await readdir(playbackRoot, { withFileTypes: true });
+  await Promise.all(entries.filter((entry) => entry.isDirectory() && /^torbox-\d+-\d+$/.test(entry.name)).map(async (entry) => {
+    const key = entry.name.slice("torbox-".length);
+    if (remoteTranscodes.has(key)) return;
+    const directory = join(playbackRoot, entry.name);
+    const information = await stat(directory);
+    const lastUsed = Math.max(information.mtimeMs, remoteLastAccess.get(key) ?? 0);
+    if (now - lastUsed > REMOTE_CACHE_TTL_MS) await rm(directory, { recursive: true, force: true });
+  }));
 }
 
 async function ensureHls(job, directory) {
@@ -186,6 +213,6 @@ function mediaType(name) { const extension = extname(name).toLowerCase(); return
 function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })) }; }
 function json(response, status, value) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store" }); response.end(payload); }
 
-function shutdown() { for (const child of [...transcodes.values(), ...remoteTranscodes.values()]) child.kill("SIGTERM"); server.close(); }
+function shutdown() { clearInterval(remoteCleanupTimer); for (const child of [...transcodes.values(), ...remoteTranscodes.values()]) child.kill("SIGTERM"); server.close(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

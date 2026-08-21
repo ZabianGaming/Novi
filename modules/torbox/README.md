@@ -10,12 +10,13 @@ The API key and magnet URI never appear in client-visible results or logs.
 - API: `GET/POST /api/v1/acquisition/watch`
 - API: `POST /api/v1/acquisition/requests`, `GET /api/v1/acquisition/requests/{requestId}`
 - Capability: cached or uncached torrent submission
-- Watch Now: searches enabled Torznab providers, resolves a server-only source, submits to TorBox, and opens the Novi player when ready
-- Request: persists an acquisition and copies the ready file into configured library storage
+- Watch Now: checks verified local assets, then scores existing TorBox downloads by title/year/episode, and only searches enabled indexers when neither source matches
+- Request: reuses matching TorBox movie/episode jobs before submitting a new release, persists the acquisition, and copies the ready file into configured library storage
 - Playback: a private, byte-preserving range proxy after TorBox reports the file ready
 - Stream guard: coalesces signed-link creation, bounds concurrent connection setup, and opens an account-wide cooldown after the first TorBox CDN rate limit
 - Mobile compatibility: native browser controls receive TorBox's original response body, content length, and byte-range headers without repackaging
-- Browser direct-play profile: prefers MP4, H.264, and AAC and rejects releases advertising Matroska/AVI, HEVC/AV1/Xvid, E-AC-3/AC-3, DTS, TrueHD/Atmos, FLAC, or Opus
+- Browser direct-play profile: prefers MP4, H.264, and AAC; other containers/codecs automatically use compatible HLS
 - Resume safety: every Watch Now or Resume action revalidates the TorBox release; incompatible files automatically use Novi's shared HLS normalization pipeline
 - Progressive reads: not advertised while the TorBox download is incomplete
 - Provider isolation: compatible releases direct-play through Novi's guarded proxy; other containers/codecs use a single server-owned FFmpeg connection and shared HLS output for all viewers
+- Cache lifecycle: an idle remote transcode stops after two minutes and generated compatibility segments expire after six hours of inactivity

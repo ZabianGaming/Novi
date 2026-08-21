@@ -13,7 +13,8 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
   update(payload.detail || "TorBox is preparing the selected release…");
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await delay(3_000);
-    const parameters = new URLSearchParams({ title: title.name });
+    const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType });
+    if (title.year) parameters.set("year", title.year);
     if (payload.jobId) parameters.set("jobId", payload.jobId);
     if (Number.isInteger(target.seasonNumber)) parameters.set("season", String(target.seasonNumber));
     if (Number.isInteger(target.episodeNumber)) parameters.set("episode", String(target.episodeNumber));
