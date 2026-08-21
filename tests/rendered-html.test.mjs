@@ -351,6 +351,57 @@ test("proxies byte ranges for a ready TorBox file without exposing its signed UR
   }
 });
 
+test("shares TorBox media segments across simultaneous viewers", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  const objects = new Map();
+  const media = {
+    async get(key) {
+      const object = objects.get(key);
+      if (!object) return null;
+      return { customMetadata: object.customMetadata, arrayBuffer: async () => object.buffer.slice(0) };
+    },
+    async put(key, value, options) {
+      const buffer = value instanceof ArrayBuffer ? value.slice(0) : await new Response(value).arrayBuffer();
+      objects.set(key, { buffer, customMetadata: options?.customMetadata ?? {} });
+    },
+    async delete(key) { objects.delete(key); },
+  };
+  let linkRequests = 0;
+  let mediaRequests = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: [{ id: 1099, name: "Shared fixture", download_state: "cached", download_finished: true, files: [{ id: 13, short_name: "shared.mp4", size: 12, mimetype: "video/mp4" }] }] });
+    if (url.includes("/torrents/requestdl?")) { linkRequests += 1; return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/shared-file" }); }
+    if (url === "https://nexus-test.tb-cdn.io/shared-file") {
+      mediaRequests += 1;
+      assert.equal(new Headers(init.headers).get("range"), "bytes=0-11");
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return new Response("hello world!", { status: 206, headers: { "content-type": "video/mp4", "content-range": "bytes 0-11/12", "content-length": "12" } });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  const env = { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) }, MEDIA: media };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-shared-stream`);
+    const { default: worker } = await import(workerUrl.href);
+    const makeRequest = (range) => worker.fetch(new Request("http://localhost/api/v1/acquisition/torbox/streams/1099/13", { headers: { range } }), env, { waitUntil() {}, passThroughOnException() {} });
+    const [first, second] = await Promise.all([makeRequest("bytes=0-4"), makeRequest("bytes=0-4")]);
+    assert.equal(await first.text(), "hello");
+    assert.equal(await second.text(), "hello");
+    const third = await makeRequest("bytes=5-9");
+    assert.equal(await third.text(), " worl");
+    assert.equal(linkRequests, 1);
+    assert.equal(mediaRequests, 1);
+    assert.equal(third.headers.get("x-novi-stream-cache"), "hit");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
 test("streams a cached TorBox file when its metadata lookup transiently fails", async () => {
   const previousKey = process.env.TORBOX_API_KEY;
   const originalFetch = globalThis.fetch;

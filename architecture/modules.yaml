@@ -12,7 +12,7 @@ modules:
     tables: []
     featureFlags: [core.health, core.capabilities]
   - moduleId: web-shell
-    version: 0.3.0
+    version: 0.4.0
     owner: web
     required: true
     dependencies: [core]
@@ -54,7 +54,7 @@ modules:
     publishes: [AcquisitionSubmitted.v1]
     consumes: [ContentRequested.v1]
     tables: [acquisitions]
-    featureFlags: [acquisition.torbox.health, acquisition.torbox.submit, acquisition.torbox.watch-now, acquisition.torbox.library-import, acquisition.torbox.web-stream]
+    featureFlags: [acquisition.torbox.health, acquisition.torbox.submit, acquisition.torbox.watch-now, acquisition.torbox.library-import, acquisition.torbox.web-stream, acquisition.torbox.segment-cache, acquisition.torbox.shared-stream]
   - moduleId: subtitles
     version: 0.2.0
     owner: playback
