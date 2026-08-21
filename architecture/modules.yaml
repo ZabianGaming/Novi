@@ -23,7 +23,7 @@ modules:
     tables: []
     featureFlags: [web.browse, web.title-details, web.settings, web.player, web.device-recommendations]
   - moduleId: metadata-tvdb
-    version: 0.2.0
+    version: 0.3.0
     owner: metadata
     required: false
     dependencies: [core]
@@ -42,7 +42,7 @@ modules:
     commands: [ConfigureIndexer, EnableIndexer, DisableIndexer, SearchIndexers]
     publishes: [IndexerSearchCompleted.v1]
     consumes: []
-    tables: [indexer_configurations]
+    tables: [indexer_configurations, native_indexer_settings]
     featureFlags: [indexers.definitions, indexers.configuration, indexers.search, indexers.acquire]
   - moduleId: acquisition-torbox
     version: 0.3.0

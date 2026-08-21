@@ -1,5 +1,7 @@
 import { IndexerClient, IndexerClientError } from "./client";
 import { resolveIndexerConfigurations } from "./store";
+import { resolveNativeIndexers } from "./store";
+import { searchNativeIndexer, type NativeSearchInput } from "./native";
 import type { NormalizedIndexerResult } from "./types";
 
 export interface FederatedSearchResponse {
@@ -7,12 +9,21 @@ export interface FederatedSearchResponse {
   providers: Array<{ id: string; name: string; status: "ok" | "failed"; resultCount: number; reason?: string }>;
 }
 
-export async function searchConfiguredIndexers(query: string): Promise<FederatedSearchResponse> {
-  const indexers = (await resolveIndexerConfigurations()).filter((indexer) => indexer.enabled).sort((a, b) => a.priority - b.priority);
-  if (!indexers.length) throw new IndexerClientError("No indexers are configured.", "indexers_not_configured", 503);
+export async function searchConfiguredIndexers(query: string, context: Omit<NativeSearchInput, "query"> = {}): Promise<FederatedSearchResponse> {
+  const [configured, native] = await Promise.all([resolveIndexerConfigurations(), resolveNativeIndexers()]);
+  const indexers = configured.filter((indexer) => indexer.enabled).sort((a, b) => a.priority - b.priority);
+  const nativeIndexers = native.filter((indexer) => indexer.enabled).sort((a, b) => a.priority - b.priority);
+  if (!indexers.length && !nativeIndexers.length) throw new IndexerClientError("No indexers are enabled.", "indexers_not_configured", 503);
 
   const client = new IndexerClient();
-  const searches = await Promise.all(indexers.map(async (indexer) => {
+  const searches = await Promise.all([
+    ...nativeIndexers.map(async (indexer) => {
+      const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 8_000);
+      try { return { indexer, results: await searchNativeIndexer(indexer, { query, ...context }, controller.signal), error: null }; }
+      catch (error) { return { indexer, results: [] as NormalizedIndexerResult[], error: error instanceof Error ? error.message : "Indexer search failed." }; }
+      finally { clearTimeout(timeout); }
+    }),
+    ...indexers.map(async (indexer) => {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8_000);
     try {
@@ -23,7 +34,8 @@ export async function searchConfiguredIndexers(query: string): Promise<Federated
     } finally {
       clearTimeout(timeout);
     }
-  }));
+    }),
+  ]);
 
   return {
     results: searches.flatMap(({ results }) => results).sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0)),

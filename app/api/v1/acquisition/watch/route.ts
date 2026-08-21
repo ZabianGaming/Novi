@@ -21,7 +21,7 @@ async function acquisitionInput(request: Request): Promise<AcquisitionInput | Re
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
   if (!Number.isSafeInteger(item.tvdbId) || (item.mediaType !== "series" && item.mediaType !== "movie") || title.length < 1 || title.length > 240 || query.length < 2 || query.length > 240) return problem(400, "invalid_acquisition", "The acquisition request is invalid.");
-  return { tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query };
+  return { tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query };
 }
 
 function handled(error: unknown) { if (error instanceof AcquisitionError || error instanceof IndexerClientError || error instanceof TorBoxClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }

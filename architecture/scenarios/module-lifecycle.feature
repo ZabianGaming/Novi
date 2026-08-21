@@ -45,14 +45,14 @@ Feature: Independent module lifecycle
     Then Watch Now links to Novi's private range proxy
     And the click is added to device-local watch history
 
-  Scenario: Indexer definitions are installed without active providers
+  Scenario: Native indexer adapters are ready without a bridge
     Given the indexer search module is installed
-    And no authorized provider endpoints are configured
+    And no custom provider endpoints are configured
     When the provider catalog is opened
-    Then native Torznab and Newznab templates are available
+    Then the seven selected native adapters are enabled
+    And generic Torznab and Newznab templates are available
     And Prowlarr, Jackett, NZBHydra2, and Cardigann compatibility entries are labeled by support level
-    And neither template contacts an external service
-    And federated search reports that configuration is required
+    And federated search reports each provider outcome independently
 
   Scenario: One indexer fails during federated search
     Given multiple enabled indexers
@@ -63,11 +63,11 @@ Feature: Independent module lifecycle
   Scenario: An administrator selects indexers from the web manager
     Given the built-in indexer catalog is available
     When the administrator enables or disables an indexer
-    Then the selection and encrypted credentials are retained server-side
-    And catalog-only selections remain visibly disconnected until a bridge endpoint is configured
+    Then native selections and encrypted custom credentials are retained server-side
+    And catalog-only custom selections remain visibly disconnected until a bridge endpoint is configured
 
   Scenario: Watch Now acquires a missing title
-    Given TorBox and at least one Torznab indexer are configured
+    Given TorBox and at least one native or Torznab indexer are enabled
     And the title is not already ready in TorBox
     When the user presses Watch Now
     Then Novi searches enabled indexers and selects a downloadable torrent candidate

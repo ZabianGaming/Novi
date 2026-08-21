@@ -3,6 +3,7 @@ import { getIndexerConfigurations } from "./config";
 import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
 import type { IndexerConfiguration, IndexerProtocol } from "./types";
+import { nativeIndexerDefaults, type NativeIndexer } from "./native";
 
 interface StoredRow { id: string; name: string; protocol: string; base_url: string; encrypted_api_key: string; enabled: number; priority: number; categories: string; allow_private_address: number; }
 export interface IndexerConfigurationInput { id: string; definitionId: string; name: string; protocol: IndexerProtocol; baseUrl: string; apiKey: string; enabled: boolean; priority: number; categories: number[]; allowPrivateAddress: boolean; }
@@ -24,7 +25,22 @@ export async function resolveIndexerConfigurations(): Promise<IndexerConfigurati
 }
 
 export async function listSanitizedConfigurations() {
-  return (await resolveIndexerConfigurations()).map(({ apiKey, baseUrl, allowPrivateAddress, ...configuration }) => ({ ...configuration, endpoint: redactEndpoint(baseUrl), credentialsConfigured: Boolean(apiKey), localEndpoint: allowPrivateAddress }));
+  const [connected, native] = await Promise.all([resolveIndexerConfigurations(), resolveNativeIndexers()]);
+  return [
+    ...native.map((configuration) => ({ ...configuration, protocol: "native" as const, endpoint: "Built-in provider adapter", credentialsConfigured: true, localEndpoint: false })),
+    ...connected.map(({ apiKey, baseUrl, allowPrivateAddress, ...configuration }) => ({ ...configuration, endpoint: redactEndpoint(baseUrl), credentialsConfigured: Boolean(apiKey), localEndpoint: allowPrivateAddress })),
+  ];
+}
+
+export async function resolveNativeIndexers(): Promise<NativeIndexer[]> {
+  const database = databaseBinding();
+  if (!database) return [...nativeIndexerDefaults];
+  try {
+    await ensureNoviSchema(database);
+    const result = await database.prepare("SELECT id, enabled, priority FROM native_indexer_settings").all<{ id: string; enabled: number; priority: number }>();
+    const settings = new Map((result.results ?? []).map((row) => [row.id, row]));
+    return nativeIndexerDefaults.map((provider) => { const saved = settings.get(provider.id); return saved ? { ...provider, enabled: saved.enabled === 1, priority: saved.priority } : { ...provider }; });
+  } catch { return [...nativeIndexerDefaults]; }
 }
 
 export async function saveIndexerConfiguration(input: IndexerConfigurationInput) {
@@ -53,6 +69,11 @@ export async function setIndexerEnabled(id: string, enabled: boolean) {
   const database = databaseBinding();
   if (!database) throw new IndexerStoreError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
   await ensureNoviSchema(database);
+  if (nativeIndexerDefaults.some((provider) => provider.id === id)) {
+    const provider = nativeIndexerDefaults.find((item) => item.id === id)!;
+    await database.prepare("INSERT INTO native_indexer_settings (id, enabled, priority, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at").bind(id, enabled ? 1 : 0, provider.priority, new Date().toISOString()).run();
+    return;
+  }
   const result = await database.prepare("UPDATE indexer_configurations SET enabled = ?, updated_at = ? WHERE id = ?").bind(enabled ? 1 : 0, new Date().toISOString(), id).run();
   if (!result.meta.changes) throw new IndexerStoreError("Indexer configuration was not found.", 404, "indexer_not_found");
 }

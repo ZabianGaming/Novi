@@ -1,6 +1,6 @@
 # Indexer search module
 
-Owns the built-in provider definition catalog and federated Torznab/Newznab search. It normalizes RSS/XML results and never exposes indexer API keys to clients.
+Owns native public-provider adapters and federated Torznab/Newznab search. It normalizes JSON, HTML, RSS, and XML results while keeping acquisition sources and credentials server-only.
 
 - Depends on: `core`
 - Environment fallback: `NOVI_INDEXERS_JSON`; UI credentials use `NOVI_CONFIG_ENCRYPTION_KEY`
@@ -10,14 +10,14 @@ Owns the built-in provider definition catalog and federated Torznab/Newznab sear
 - Failure behavior: one provider failure is reported without discarding results from healthy providers
 - Local checks: `npm test`
 
-Built-in definitions are configuration templates, not active third-party services. Administrators must supply authorized endpoints, credentials, category allowlists, and any required terms acknowledgement.
+The seven selected public adapters are enabled by default and persist their toggles in `native_indexer_settings`. Provider failures are isolated and visible in the Settings test-search status chips.
 
 Novi does not vendor Prowlarr's upstream Cardigann YAML collection. The catalog
-supports unlimited administrator-provided metadata definitions, while only
-native Torznab/Newznab and compatible proxy entries can execute searches today.
+supports unlimited administrator-provided metadata definitions. Arbitrary
+Cardigann execution remains isolated from the built-in audited adapters.
 
 The web manager includes 1337x, AnimeTosho, Isohunt2, LimeTorrents,
-ThePirateBay, TorrentDownloads, and Torrentio as install-ready definitions.
-Each Cardigann definition becomes operational when an administrator connects
-its authorized bridge as a Torznab feed. Enabled state and encrypted credentials
+ThePirateBay, TorrentDownloads, and Torrentio as operational definitions.
+Torrentio uses IMDb metadata supplied by title pages; its plain-text settings
+test reports that metadata requirement. Enabled state and encrypted credentials
 are authoritative server settings rather than browser preferences.

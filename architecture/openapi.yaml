@@ -157,7 +157,7 @@ paths:
                       properties:
                         providerId: { type: string }
                         providerName: { type: string }
-                        protocol: { enum: [torznab, newznab] }
+                        protocol: { enum: [native, torznab, newznab] }
                         resultId: { type: string }
                         title: { type: string }
                         publishedAt: { type: [string, "null"], format: date-time }

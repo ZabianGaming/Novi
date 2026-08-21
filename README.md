@@ -13,7 +13,7 @@ This repository currently contains the Phase 0 foundation and the first content-
 - a cinematic, responsive content browser with real Trending and New rails;
 - server-authenticated TheTVDB API v4 movie/series discovery, search, and title details;
 - device-local watch history and personalized recommendations;
-- built-in Generic Torznab/Newznab definitions and federated indexer search.
+- seven enabled native public-indexer adapters plus Generic Torznab/Newznab search;
 - a Prowlarr-style Settings UI with encrypted, server-persisted provider configuration;
 - Watch Now indexer selection, TorBox submission, and private player handoff;
 - durable Request records and private hosted-library storage for completed imports.
@@ -33,17 +33,18 @@ Copy `.env.example` to `.env.local` and provide `TVDB_API_KEY`. Add
 `TVDB_SUBSCRIBER_PIN` only when the selected TheTVDB access model requires it.
 Secrets are read only by server routes and are never returned to the browser.
 
-Indexer definitions are built in but inactive by default. Configure authorized
-provider endpoints through `NOVI_INDEXERS_JSON`; see `.env.example` for the
-schema. Each provider is searched independently and a provider failure does not
-discard healthy results.
+1337x, AnimeTosho, Isohunt2, LimeTorrents, ThePirateBay, TorrentDownloads, and
+Torrentio are built in and enabled by default. The Settings UI can enable or
+disable each adapter and reports per-provider failures without discarding healthy
+results. Generic authorized Torznab/Newznab endpoints remain supported through
+the UI or `NOVI_INDEXERS_JSON`.
 
 TorBox uses `TORBOX_API_KEY` for validated magnet submission, sanitized queue
 status, and private byte-range streaming once TorBox reports a file ready.
 Signed provider URLs and credentials never reach the browser.
 
 Selecting a movie or series opens its full details. Watch Now searches enabled
-Torznab providers, submits the best seeded torrent to TorBox, waits for a ready
+native and Torznab providers, submits the best seeded torrent to TorBox, waits for a ready
 file, and opens Novi's private player. Request performs the same search but
 retains a durable acquisition record and imports the ready file into Novi's
 configured library storage. Watch history remains private to the active device.
@@ -53,11 +54,11 @@ have a durable device filesystem. The library-storage contract is intentionally
 separate so the self-hosted runtime can map it to an administrator-selected
 device path without changing request behavior.
 
-The install-ready catalog includes native Torznab/Newznab plus compatibility
+The install-ready catalog includes native provider adapters, Torznab/Newznab, plus compatibility
 presets for Prowlarr, Jackett, and NZBHydra2. Administrators can add unlimited
 metadata-only definitions with `NOVI_INDEXER_DEFINITIONS_JSON`. Cardigann
 definitions remain catalog-only until Novi has the isolated runtime needed to
-execute their login, parsing, and anti-bot rules safely.
+execute arbitrary login, parsing, and anti-bot rules safely.
 
 ## Validate
 

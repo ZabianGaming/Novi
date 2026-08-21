@@ -33,7 +33,7 @@ export default async function TitlePage({ params }: Props) {
     }
   }
 
-  const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year };
+  const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId };
   return (
     <main className={styles.detailPage}>
       <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/settings">Settings</a><a className={styles.back} href="/">‹ Back to browse</a></nav></header>

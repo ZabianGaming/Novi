@@ -5,8 +5,9 @@ import type { NormalizedIndexerResult } from "../indexers/types";
 import { TorBoxClient, TorBoxClientError, type TorBoxDownload } from "../torbox/client";
 import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
+import { resolveNativeSource } from "../indexers/native";
 
-export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; scope: string; query: string; }
+export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; scope: string; query: string; }
 export interface WatchState { state: "ready" | "preparing" | "missing"; streamHref?: string; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; created_at: string; updated_at: string; }
 
@@ -17,7 +18,7 @@ export class AcquisitionError extends Error {
 export async function startWatch(input: AcquisitionInput) {
   const current = await inspectWatch(input.title);
   if (current.state === "ready") return current;
-  const submitted = await submitBestTorrent(input.query, false);
+  const submitted = await submitBestTorrent(input, false);
   return { state: "preparing" as const, detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
 }
 
@@ -39,7 +40,7 @@ export async function startLibraryRequest(input: AcquisitionInput) {
   const now = new Date().toISOString();
   await database.prepare("INSERT INTO acquisitions (id, tvdb_id, media_type, title, scope, query, mode, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'library', 'searching', ?, ?)").bind(id, input.tvdbId, input.mediaType, input.title, input.scope, input.query, now, now).run();
   try {
-    const submitted = await submitBestTorrent(input.query, false);
+    const submitted = await submitBestTorrent(input, false);
     await database.prepare("UPDATE acquisitions SET state = 'preparing', provider_id = ?, release_title = ?, torbox_job_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(submitted.candidate.providerId, submitted.candidate.title, submitted.jobId, submitted.detail, new Date().toISOString(), id).run();
     return { id, state: "preparing" as const, detail: "Request accepted. TorBox is preparing the selected release for library import." };
   } catch (error) {
@@ -83,15 +84,14 @@ export async function progressLibraryRequest(id: string) {
   }
 }
 
-async function submitBestTorrent(query: string, cachedOnly: boolean) {
-  const response = await searchConfiguredIndexers(query);
-  const candidate = response.results.filter((item) => item.protocol === "torznab" && item.sourceUrl).sort(candidateScore)[0];
+async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean) {
+  const response = await searchConfiguredIndexers(input.query, { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode });
+  const candidate = response.results.filter((item) => item.protocol !== "newznab" && item.sourceUrl).sort(candidateScore)[0];
   if (!candidate?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
-  const configurations = await resolveIndexerConfigurations();
-  const indexer = configurations.find((item) => item.id === candidate.providerId);
-  if (!indexer) throw new AcquisitionError("The selected indexer configuration is unavailable.", 502, "indexer_configuration_missing");
   try {
-    const source = await new IndexerClient().resolveTorrentSource(indexer, candidate.sourceUrl);
+    const source = candidate.protocol === "native"
+      ? await resolveNativeSource(candidate.providerId, candidate.sourceUrl)
+      : await resolveConfiguredSource(candidate.providerId, candidate.sourceUrl);
     const torbox = new TorBoxClient();
     const job = source.magnet ? await torbox.createTorrent(source.magnet, cachedOnly) : await torbox.createTorrentFile(source.file!, source.filename || "release.torrent", cachedOnly);
     return { ...job, candidate };
@@ -99,6 +99,13 @@ async function submitBestTorrent(query: string, cachedOnly: boolean) {
     if (error instanceof IndexerClientError || error instanceof TorBoxClientError) throw new AcquisitionError(error.message, error.status, error.code);
     throw error;
   }
+}
+
+async function resolveConfiguredSource(providerId: string, sourceUrl: string) {
+  const configurations = await resolveIndexerConfigurations();
+  const indexer = configurations.find((item) => item.id === providerId);
+  if (!indexer) throw new AcquisitionError("The selected indexer configuration is unavailable.", 502, "indexer_configuration_missing");
+  return new IndexerClient().resolveTorrentSource(indexer, sourceUrl);
 }
 
 function candidateScore(left: NormalizedIndexerResult, right: NormalizedIndexerResult) { return (right.seeders ?? 0) - (left.seeders ?? 0) || (left.size ?? Number.MAX_SAFE_INTEGER) - (right.size ?? Number.MAX_SAFE_INTEGER); }

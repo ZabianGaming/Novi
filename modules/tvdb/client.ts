@@ -9,7 +9,7 @@ interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?:
 
 export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; overview: string | null; score: number; }
 export interface EpisodeDetail { tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; overview: string | null; imageUrl: string | null; aired: string | null; }
-export interface TitleDetail extends CatalogItem { tmdbId: number | null; runtime: number | null; status: string | null; genres: string[]; seasons: Array<{ seasonNumber: number; episodes: EpisodeDetail[] }>; }
+export interface TitleDetail extends CatalogItem { tmdbId: number | null; imdbId: string | null; runtime: number | null; status: string | null; genres: string[]; seasons: Array<{ seasonNumber: number; episodes: EpisodeDetail[] }>; }
 export interface DiscoverCatalog { trending: CatalogItem[]; newReleases: CatalogItem[]; }
 
 export class TvdbError extends Error { constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "TvdbError"; } }
@@ -54,7 +54,8 @@ export class TvdbClient {
     }) : [];
     const seasonNumbers = [...new Set(episodes.map((episode) => episode.seasonNumber))].sort((a, b) => a - b);
     const tmdb = record.remoteIds?.find((remote) => remote.sourceName === "TheMovieDB.com" || remote.type === 10)?.id;
-    return { ...normalize(record, mediaType), tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, runtime: record.runtime ?? record.averageRuntime ?? null, status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
+    const imdb = record.remoteIds?.find((remote) => remote.sourceName?.toLowerCase().includes("imdb") || remote.type === 2)?.id;
+    return { ...normalize(record, mediaType), tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null, runtime: record.runtime ?? record.averageRuntime ?? null, status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
   }
 
   private async get<T>(path: string): Promise<T> {

@@ -1,9 +1,10 @@
 export type IndexerProtocol = "torznab" | "newznab";
+export type IndexerResultProtocol = IndexerProtocol | "native";
 
 export interface IndexerDefinition {
   definitionId: string;
   name: string;
-  protocol: IndexerProtocol | "cardigann";
+  protocol: IndexerResultProtocol | "cardigann";
   supportLevel: "native" | "compatible" | "catalog-only";
   defaultEnabled?: boolean;
   description: string;
@@ -27,7 +28,7 @@ export interface IndexerConfiguration {
 export interface NormalizedIndexerResult {
   providerId: string;
   providerName: string;
-  protocol: IndexerProtocol;
+  protocol: IndexerResultProtocol;
   resultId: string;
   title: string;
   publishedAt: string | null;

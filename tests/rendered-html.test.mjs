@@ -113,17 +113,19 @@ test("publishes safe built-in indexer definitions", async () => {
     "cardigann-local-catalog",
   ]);
   assert.ok(body.data.every((definition) => !JSON.stringify(definition).match(/apiKey|baseUrl/i)));
-  assert.equal(body.data.filter((definition) => definition.supportLevel === "catalog-only").length, 8);
+  assert.equal(body.data.filter((definition) => definition.supportLevel === "catalog-only").length, 1);
   assert.deepEqual(body.data.filter((definition) => definition.defaultEnabled).map((definition) => definition.name), [
     "1337x", "AnimeTosho", "Isohunt2", "LimeTorrents", "ThePirateBay", "TorrentDownloads", "Torrentio",
   ]);
 });
 
-test("reports no configured indexers without leaking configuration fields", async () => {
+test("reports built-in indexers without leaking configuration fields", async () => {
   const response = await request("/api/v1/indexers/health", "application/json");
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.deepEqual(body, { state: "unconfigured", providers: [] });
+  assert.equal(body.state, "configured");
+  assert.equal(body.providers.length, 7);
+  assert.ok(body.providers.every((provider) => provider.protocol === "native" && provider.enabled));
   assert.doesNotMatch(JSON.stringify(body), /apiKey|secret|token/i);
 });
 
@@ -145,17 +147,18 @@ test("returns sanitized environment indexer configuration", async () => {
     const response = await request("/api/v1/indexers/configurations", "application/json");
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.equal(body.configurations[0].endpoint, "https://indexer.example/api");
-    assert.equal(body.configurations[0].credentialsConfigured, true);
+    const fixture = body.configurations.find((configuration) => configuration.id === "fixture-config");
+    assert.equal(fixture.endpoint, "https://indexer.example/api");
+    assert.equal(fixture.credentialsConfigured, true);
     assert.doesNotMatch(JSON.stringify(body), /fixture-indexer-secret|apiKey/i);
   } finally { if (previous === undefined) delete process.env.NOVI_INDEXERS_JSON; else process.env.NOVI_INDEXERS_JSON = previous; }
 });
 
-test("requires an enabled provider before federated indexer search", async () => {
+test("searches built-in providers without requiring an external bridge", async () => {
   const response = await request("/api/v1/indexers/search?query=example", "application/json");
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.detail, "No indexers are configured.");
+  assert.equal(body.providers.length, 7);
 });
 
 test("rejects invalid TorBox magnets without returning sensitive input", async () => {
@@ -242,12 +245,13 @@ test("normalizes a Torznab response without exposing its API key", async () => {
     else process.env.NOVI_INDEXERS_JSON = previousConfiguration;
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.equal(body.results[0].title, "Authorized.Test.S01E01");
-    assert.equal(body.results[0].size, 1073741824);
-    assert.equal(body.results[0].seeders, 42);
+    const fixture = body.results.find((result) => result.providerId === "fixture-indexer");
+    assert.equal(fixture.title, "Authorized.Test.S01E01");
+    assert.equal(fixture.size, 1073741824);
+    assert.equal(fixture.seeders, 42);
     assert.match(requestUrl, /t=search/);
     assert.match(requestUrl, /apikey=fixture-secret/);
-    assert.doesNotMatch(JSON.stringify(body), /fixture-secret|download/i);
+    assert.doesNotMatch(JSON.stringify(body), /fixture-secret|sourceUrl/i);
   } finally {
     server.close();
     await once(server, "close");
