@@ -68,6 +68,31 @@ test("rejects catalog discovery cleanly while TVDB is unconfigured", async () =>
   assert.doesNotMatch(JSON.stringify(body), /apiKey|subscriberPin|token/i);
 });
 
+test("renders catalog cards as direct title links", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-tvdb-secret";
+  const currentYear = String(new Date().getUTCFullYear());
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-token" } });
+    if (url.includes("/series/filter")) return Response.json({ status: "success", data: [{ id: 101, name: "Fixture Series", image: "/fixture-series.jpg", year: currentYear, overview: "Series overview", score: 100 }] });
+    if (url.includes("/movies/filter")) return Response.json({ status: "success", data: [{ id: 202, name: "Fixture Movie", image: "/fixture-movie.jpg", year: currentYear, overview: "Movie overview", score: 90 }] });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const response = await request();
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /href="\/title\/series\/101"/);
+    assert.match(html, /href="\/title\/movie\/202"/);
+    assert.doesNotMatch(html, /fixture-tvdb-secret|fixture-token/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("publishes safe built-in indexer definitions", async () => {
   const response = await request("/api/v1/indexers/definitions", "application/json");
   assert.equal(response.status, 200);

@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
 import styles from "./content-browser.module.css";
@@ -107,8 +106,8 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases 
           <div className={styles.meta}><span>{hero.year || "Year unknown"}</span><span>{hero.mediaType === "series" ? "Series" : "Movie"}</span><span>TVDB</span></div>
           {hero.overview ? <p className={styles.heroOverview}>{hero.overview}</p> : null}
           <div className={styles.heroActions}>
-            <Link className={styles.primaryAction} href={titleHref(hero)}><span aria-hidden="true">▶</span> View details</Link>
-            <Link className={styles.secondaryAction} href={titleHref(hero)}>Request or watch <span aria-hidden="true">›</span></Link>
+            <a className={styles.primaryAction} href={titleHref(hero)}><span aria-hidden="true">▶</span> View details</a>
+            <a className={styles.secondaryAction} href={titleHref(hero)}>Request or watch <span aria-hidden="true">›</span></a>
           </div>
         </div>
       </section>
@@ -173,10 +172,10 @@ function CardGrid({ items }: { items: CatalogItem[] }) {
 function ContentCard({ item }: { item: CatalogItem }) {
   return (
     <article className={styles.card}>
-      <Link href={titleHref(item)} aria-label={`View details for ${item.name}`}>
+      <a href={titleHref(item)} aria-label={`View details for ${item.name}`}>
         <div className={styles.poster}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}<span className={styles.cardType}>{item.mediaType === "series" ? "Series" : "Movie"}</span></div>
         <div className={styles.cardBody}><h3>{item.name}</h3><div className={styles.cardMeta}><span>{item.year || "—"}</span><span>TVDB</span></div>{item.overview ? <p>{item.overview}</p> : <p>Open for full title details and availability.</p>}<span className={styles.cardLink}>Details, request & watch <b aria-hidden="true">›</b></span></div>
-      </Link>
+      </a>
     </article>
   );
 }
