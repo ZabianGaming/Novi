@@ -230,8 +230,6 @@ test("renders provider-style playback controls with title and exit actions", asy
   assert.match(html, /aria-label="Playback position"/);
   assert.match(html, /aria-label="Enter full screen"/);
   assert.match(html, /data-mobile-native-controls="enabled"/);
-  assert.match(html, /data-remote-playback="allowed"/);
-  assert.match(html, /x-webkit-airplay="allow"/);
   assert.doesNotMatch(html, /<video[^>]*\scontrols(?:=|\s|>)/i);
 });
 

@@ -5,9 +5,6 @@ import styles from "./watch.module.css";
 
 type SubtitleState = { url: string | null; status: string; label: string };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
-type RemotePlaybackController = EventTarget & { state: "connecting" | "connected" | "disconnected"; prompt: () => Promise<void>; watchAvailability?: (callback: (available: boolean) => void) => Promise<number>; cancelWatchAvailability?: (id?: number) => Promise<void> };
-type RemotePlaybackVideo = HTMLVideoElement & { remote?: RemotePlaybackController; webkitShowPlaybackTargetPicker?: () => void };
-const airPlayAttributes = { "x-webkit-airplay": "allow" } as Record<string, string>;
 
 export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; fileId: string; context: PlaybackContext | null }) {
   const player = useRef<HTMLElement>(null);
@@ -23,8 +20,6 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [nativeControls, setNativeControls] = useState(false);
-  const [remotePlaybackAvailable, setRemotePlaybackAvailable] = useState(false);
-  const [remotePlaybackState, setRemotePlaybackState] = useState<RemotePlaybackController["state"]>("disconnected");
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
@@ -77,28 +72,6 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   }, []);
 
   useEffect(() => {
-    const media = video.current as RemotePlaybackVideo | null;
-    if (!media) return;
-    const remote = media.remote;
-    let availabilityId: number | undefined;
-    const updateRemoteState = () => setRemotePlaybackState(remote?.state || "disconnected");
-    const updateAirPlayAvailability = (event: Event) => setRemotePlaybackAvailable((event as Event & { availability?: string }).availability === "available");
-    if (remote) {
-      setRemotePlaybackAvailable(true);
-      for (const event of ["connecting", "connect", "disconnect"]) remote.addEventListener(event, updateRemoteState);
-      remote.watchAvailability?.((available) => setRemotePlaybackAvailable(available)).then((id) => { availabilityId = id; }).catch(() => setRemotePlaybackAvailable(true));
-    } else if (typeof media.webkitShowPlaybackTargetPicker === "function") {
-      setRemotePlaybackAvailable(true);
-    }
-    media.addEventListener("webkitplaybacktargetavailabilitychanged", updateAirPlayAvailability);
-    return () => {
-      for (const event of ["connecting", "connect", "disconnect"]) remote?.removeEventListener(event, updateRemoteState);
-      media.removeEventListener("webkitplaybacktargetavailabilitychanged", updateAirPlayAvailability);
-      if (availabilityId !== undefined) void remote?.cancelWatchAvailability?.(availabilityId).catch(() => undefined);
-    };
-  }, []);
-
-  useEffect(() => {
     if (!context || !("mediaSession" in navigator)) return;
     const session = navigator.mediaSession;
     session.metadata = new MediaMetadata({
@@ -134,18 +107,19 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   useEffect(() => {
     if (!context) return;
     const controller = new AbortController();
+    let objectUrl: string | null = null;
     const parameters = new URLSearchParams({ torrentId, fileId, tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
     if (context.year) parameters.set("year", context.year);
     if (context.imdbId) parameters.set("imdbId", context.imdbId);
     if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
     if (Number.isInteger(context.episodeNumber)) parameters.set("episode", String(context.episodeNumber));
-    const trackUrl = `/api/v1/subtitles/english?${parameters}`;
-    fetch(trackUrl, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
+    fetch(`/api/v1/subtitles/english?${parameters}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       if (!response.ok) { const problem = await response.json() as { detail?: string }; throw new Error(problem.detail || "English subtitles are unavailable."); }
+      objectUrl = URL.createObjectURL(await response.blob());
       const provider = response.headers.get("x-novi-subtitle-cache") === "hit" ? "Novi cache" : response.headers.get("x-novi-subtitle-source") === "torbox-sidecar" ? "included with release" : response.headers.get("x-novi-subtitle-source") === "subdl" ? "SubDL" : response.headers.get("x-novi-subtitle-source") === "novi-cache" ? "Novi cache" : "OpenSubtitles";
-      setSubtitle({ url: trackUrl, label: `English · ${provider}`, status: `English subtitles ready · ${provider}` });
+      setSubtitle({ url: objectUrl, label: `English · ${provider}`, status: `English subtitles ready · ${provider}` });
     }).catch((error) => { if (!controller.signal.aborted) setSubtitle({ url: null, label: "English unavailable", status: error instanceof Error ? error.message : "English subtitles are unavailable." }); });
-    return () => controller.abort();
+    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [context, fileId, torrentId]);
 
   useEffect(() => {
@@ -193,14 +167,6 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     if (media?.webkitDisplayingFullscreen && media.webkitExitFullscreen) { media.webkitExitFullscreen(); return; }
     media?.webkitEnterFullscreen?.();
   }
-  async function chooseRemotePlayback() {
-    const media = video.current as RemotePlaybackVideo | null;
-    if (!media) return;
-    if (media.remote) {
-      try { await media.remote.prompt(); return; } catch { /* Safari uses its platform playback target picker. */ }
-    }
-    media.webkitShowPlaybackTargetPicker?.();
-  }
 
   const primaryTitle = context?.name || "Novi playback";
   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";
@@ -209,11 +175,10 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     <section ref={player} className={styles.player} onPointerMove={revealControls} onPointerDown={revealControls} onMouseLeave={() => playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={video} autoPlay playsInline controls={nativeControls} disableRemotePlayback={false} preload="metadata" data-mobile-native-controls="enabled" data-remote-playback="allowed" {...airPlayAttributes} src={source} onClick={nativeControls ? undefined : () => void togglePlayback(video.current)} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
+      <video ref={video} autoPlay playsInline controls={nativeControls} preload="metadata" data-mobile-native-controls="enabled" src={source} onClick={nativeControls ? undefined : () => void togglePlayback(video.current)} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
       {waiting ? <div className={styles.spinner} role="status" aria-label="Buffering" /> : null}
-      {nativeControls && remotePlaybackAvailable ? <button className={styles.mobileRemoteButton} type="button" onClick={() => void chooseRemotePlayback()} aria-label={remotePlaybackState === "connected" ? "Change AirPlay or cast device" : "AirPlay or cast to a device"} title="AirPlay or cast"><CastIcon connected={remotePlaybackState === "connected"} /></button> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button> : null}
       {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || !playing || subtitlesOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button></div>
@@ -244,7 +209,6 @@ function updateMediaSessionPosition(position: number, duration: number, playback
 }
 function formatTime(value: number) { if (!Number.isFinite(value) || value < 0) return "0:00"; const total = Math.floor(value); const hours = Math.floor(total / 3600); const minutes = Math.floor(total % 3600 / 60); const seconds = String(total % 60).padStart(2, "0"); return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`; }
 function seasonEpisode(context: PlaybackContext) { return Number.isInteger(context.seasonNumber) && Number.isInteger(context.episodeNumber) ? `S${context.seasonNumber} E${context.episodeNumber}` : "Episode"; }
-function CastIcon({ connected }: { connected: boolean }) { return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18v3h3a3 3 0 0 0-3-3Zm0-5v2a6 6 0 0 1 6 6h2a8 8 0 0 0-8-8Zm0-4v2c5.52 0 10 4.48 10 10h2C15 14.37 9.63 9 3 9Zm3-6a3 3 0 0 0-3 3v4h2V6c0-.55.45-1 1-1h12c.55 0 1 .45 1 1v12c0 .55-.45 1-1 1h-2v2h2a3 3 0 0 0 3-3V6a3 3 0 0 0-3-3H6Z" fill="currentColor"/>{connected ? <circle cx="18" cy="6" r="3" fill="#40d47e"/> : null}</svg>; }
 function PlayerIcon({ name }: { name: "play" | "pause" | "volume" | "muted" | "expand" | "collapse" }) {
   if (name === "play") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8z" /></svg>;
   if (name === "pause") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></svg>;
