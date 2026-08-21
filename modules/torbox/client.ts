@@ -55,7 +55,7 @@ export class TorBoxClient {
   }
 
   async listDownloads(): Promise<TorBoxDownload[]> {
-    const payload = await this.call("torrents/mylist?limit=100", { method: "GET" });
+    const payload = await this.call("torrents/mylist?limit=100&bypass_cache=true", { method: "GET" });
     const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
     return records.flatMap(normalizeDownload);
   }

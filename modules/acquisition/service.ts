@@ -22,9 +22,9 @@ export async function startWatch(input: AcquisitionInput) {
   return { state: "preparing" as const, detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
 }
 
-export async function inspectWatch(title: string): Promise<WatchState> {
+export async function inspectWatch(title: string, jobId?: string | null): Promise<WatchState> {
   const downloads = await new TorBoxClient().listDownloads();
-  const match = findDownload(downloads, title);
+  const match = jobId ? downloads.find((item) => String(item.id) === jobId) ?? findDownload(downloads, title) : findDownload(downloads, title);
   if (!match) return { state: "missing", detail: "No matching TorBox download exists yet." };
   const file = largestMediaFile(match);
   if (match.ready && file) return { state: "ready", streamHref: `/watch/${match.id}/${file.id}`, progress: 1, detail: "Ready to stream from TorBox." };
@@ -86,7 +86,7 @@ export async function progressLibraryRequest(id: string) {
 
 async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean) {
   const response = await searchConfiguredIndexers(input.query, { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode });
-  const candidate = response.results.filter((item) => item.protocol !== "newznab" && item.sourceUrl).sort(candidateScore)[0];
+  const candidate = response.results.filter((item) => item.protocol !== "newznab" && item.sourceUrl && isRelevantCandidate(item, input)).sort(candidateScore)[0];
   if (!candidate?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
     const source = candidate.protocol === "native"
@@ -109,6 +109,15 @@ async function resolveConfiguredSource(providerId: string, sourceUrl: string) {
 }
 
 function candidateScore(left: NormalizedIndexerResult, right: NormalizedIndexerResult) { return (right.seeders ?? 0) - (left.seeders ?? 0) || (left.size ?? Number.MAX_SAFE_INTEGER) - (right.size ?? Number.MAX_SAFE_INTEGER); }
+function isRelevantCandidate(candidate: NormalizedIndexerResult, input: AcquisitionInput) {
+  const release = normalize(candidate.title).split(" ");
+  const required = normalize(input.title).split(" ").filter(Boolean);
+  if (!required.length || !required.every((word) => release.includes(word))) return false;
+  const scope = input.query.match(/\bS\d{1,2}(?:E\d{1,3})?\b/i)?.[0].toLowerCase();
+  if (scope && !candidate.title.toLowerCase().replace(/[^a-z0-9]+/g, "").includes(scope)) return false;
+  const releaseYears: string[] = candidate.title.match(/\b(?:19|20)\d{2}\b/g) ?? [];
+  return !input.year || !releaseYears.length || releaseYears.includes(input.year);
+}
 function normalize(value: string) { return value.toLowerCase().replace(/\b(19|20)\d{2}\b/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
 function findDownload(downloads: TorBoxDownload[], title: string) { const words = normalize(title); return words.length > 1 ? downloads.find((item) => normalize(item.name).includes(words)) : undefined; }
 function largestMediaFile(download: TorBoxDownload) { return download.files.filter((file) => file.streamable).sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0]; }

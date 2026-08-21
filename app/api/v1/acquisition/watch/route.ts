@@ -4,8 +4,10 @@ import { TorBoxClientError } from "@/modules/torbox/client";
 
 export async function GET(request: Request) {
   const title = new URL(request.url).searchParams.get("title")?.trim() || "";
+  const jobId = new URL(request.url).searchParams.get("jobId")?.trim() || null;
   if (title.length < 2 || title.length > 240) return problem(400, "invalid_title", "A valid title is required.");
-  try { return Response.json(await inspectWatch(title), { headers: { "cache-control": "no-store" } }); }
+  if (jobId && !/^\d+$/.test(jobId)) return problem(400, "invalid_job_id", "A valid TorBox job ID is required.");
+  try { return Response.json(await inspectWatch(title, jobId), { headers: { "cache-control": "no-store" } }); }
   catch (error) { return handled(error); }
 }
 

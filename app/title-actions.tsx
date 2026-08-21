@@ -35,13 +35,13 @@ export function TitleActions({ title, watchHref }: { title: ActionTitle; watchHr
     setWatching(true); setMessage("Searching configured indexers for a playable torrent…");
     try {
       const response = await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(acquisitionBody(title, { kind: "title" })) });
-      const payload = await response.json() as { state?: string; streamHref?: string; detail?: string };
+      const payload = await response.json() as { state?: string; streamHref?: string; detail?: string; jobId?: string | null };
       if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
       if (payload.streamHref) return beginPlayback(title, payload.streamHref);
       setMessage(payload.detail || "TorBox is preparing the selected release…");
       for (let attempt = 0; attempt < 40; attempt += 1) {
         await delay(3_000);
-        const status = await fetch(`/api/v1/acquisition/watch?title=${encodeURIComponent(title.name)}`, { cache: "no-store" });
+        const status = await fetch(`/api/v1/acquisition/watch?title=${encodeURIComponent(title.name)}${payload.jobId ? `&jobId=${encodeURIComponent(payload.jobId)}` : ""}`, { cache: "no-store" });
         const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number };
         if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
         if (next.streamHref) return beginPlayback(title, next.streamHref);
