@@ -3,8 +3,10 @@ export type IndexerProtocol = "torznab" | "newznab";
 export interface IndexerDefinition {
   definitionId: string;
   name: string;
-  protocol: IndexerProtocol;
+  protocol: IndexerProtocol | "cardigann";
+  supportLevel: "native" | "compatible" | "catalog-only";
   description: string;
+  configurationHint: string;
   defaultCategories: readonly number[];
   capabilities: readonly string[];
 }

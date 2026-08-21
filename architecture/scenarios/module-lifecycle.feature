@@ -24,7 +24,8 @@ Feature: Independent module lifecycle
     Given the indexer search module is installed
     And no authorized provider endpoints are configured
     When the provider catalog is opened
-    Then Generic Torznab and Generic Newznab templates are available
+    Then native Torznab and Newznab templates are available
+    And Prowlarr, Jackett, NZBHydra2, and Cardigann compatibility entries are labeled by support level
     And neither template contacts an external service
     And federated search reports that configuration is required
 

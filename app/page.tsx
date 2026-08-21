@@ -1,7 +1,7 @@
 import { moduleRegistry } from "@/modules/registry";
 import { getTvdbConfiguration } from "@/modules/tvdb/config";
 import { getIndexerConfigurations } from "@/modules/indexers/config";
-import { builtInIndexerDefinitions } from "@/modules/indexers/definitions";
+import { getIndexerDefinitions } from "@/modules/indexers/definitions";
 import { IndexerSearch } from "./indexer-search";
 import { TvdbSearch } from "./tvdb-search";
 import styles from "./page.module.css";
@@ -10,6 +10,7 @@ export default function Home() {
   const capabilities = moduleRegistry.capabilities();
   const tvdb = getTvdbConfiguration();
   const configuredIndexers = getIndexerConfigurations().filter((indexer) => indexer.enabled);
+  const indexerDefinitions = getIndexerDefinitions();
 
   return (
     <main className={styles.appShell}>
@@ -69,25 +70,26 @@ export default function Home() {
         </div>
 
         <div className={styles.definitionRail}>
-          {builtInIndexerDefinitions.map((definition) => (
+          {indexerDefinitions.map((definition) => (
             <article className={styles.definitionCard} key={definition.definitionId}>
               <div className={styles.definitionTopline}>
-                <span className={definition.protocol === "torznab" ? styles.torrentMark : styles.usenetMark} aria-hidden="true">
-                  {definition.protocol === "torznab" ? "T" : "N"}
+                <span className={definition.protocol === "torznab" ? styles.torrentMark : definition.protocol === "newznab" ? styles.usenetMark : styles.cardigannMark} aria-hidden="true">
+                  {definition.protocol === "torznab" ? "T" : definition.protocol === "newznab" ? "N" : "C"}
                 </span>
-                <span className={styles.presetBadge}>Built in</span>
+                <span className={styles.presetBadge}>{definition.supportLevel}</span>
               </div>
               <h3>{definition.name}</h3>
               <p>{definition.description}</p>
+              <small className={styles.configurationHint}>{definition.configurationHint}</small>
               <div className={styles.capabilityChips}>
                 {definition.capabilities.slice(0, 3).map((capability) => <span key={capability}>{capability}</span>)}
               </div>
             </article>
           ))}
           <article className={`${styles.definitionCard} ${styles.definitionStatus}`}>
-            <span className={configuredIndexers.length ? styles.providerCountActive : styles.providerCountIdle}>{configuredIndexers.length}</span>
-            <h3>Enabled providers</h3>
-            <p>{configuredIndexers.length ? "Federated search is ready." : "Add an authorized endpoint to begin."}</p>
+            <span className={styles.providerCountActive}>{indexerDefinitions.length}</span>
+            <h3>Install-ready definitions</h3>
+            <p>{configuredIndexers.length} currently enabled for federated search.</p>
           </article>
         </div>
 

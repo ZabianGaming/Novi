@@ -11,3 +11,7 @@ Owns the built-in provider definition catalog and federated Torznab/Newznab sear
 - Local checks: `npm test`
 
 Built-in definitions are configuration templates, not active third-party services. Administrators must supply authorized endpoints, credentials, category allowlists, and any required terms acknowledgement.
+
+Novi does not vendor Prowlarr's upstream Cardigann YAML collection. The catalog
+supports unlimited administrator-provided metadata definitions, while only
+native Torznab/Newznab and compatible proxy entries can execute searches today.

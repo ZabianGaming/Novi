@@ -34,6 +34,12 @@ provider endpoints through `NOVI_INDEXERS_JSON`; see `.env.example` for the
 schema. Each provider is searched independently and a provider failure does not
 discard healthy results.
 
+The install-ready catalog includes native Torznab/Newznab plus compatibility
+presets for Prowlarr, Jackett, and NZBHydra2. Administrators can add unlimited
+metadata-only definitions with `NOVI_INDEXER_DEFINITIONS_JSON`. Cardigann
+definitions remain catalog-only until Novi has the isolated runtime needed to
+execute their login, parsing, and anti-bot rules safely.
+
 ## Validate
 
 ```bash
