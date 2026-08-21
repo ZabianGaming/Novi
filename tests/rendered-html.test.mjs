@@ -229,6 +229,7 @@ test("renders provider-style playback controls with title and exit actions", asy
   assert.match(html, /aria-label="Choose subtitles"/);
   assert.match(html, /aria-label="Playback position"/);
   assert.match(html, /aria-label="Enter full screen"/);
+  assert.match(html, /data-mobile-native-controls="enabled"/);
   assert.doesNotMatch(html, /<video[^>]*\scontrols(?:=|\s|>)/i);
 });
 

@@ -4,6 +4,7 @@ import { playbackKey, readPlaybackHistory, savePlaybackProgress, type PlaybackCo
 import styles from "./watch.module.css";
 
 type SubtitleState = { url: string | null; status: string; label: string };
+type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; fileId: string; context: PlaybackContext | null }) {
   const player = useRef<HTMLElement>(null);
@@ -18,6 +19,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [nativeControls, setNativeControls] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
@@ -62,6 +64,47 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   }, []);
 
   useEffect(() => {
+    const mobilePlayback = window.matchMedia("(hover: none) and (pointer: coarse), (max-width: 820px)");
+    const updatePlaybackMode = () => setNativeControls(mobilePlayback.matches);
+    updatePlaybackMode();
+    mobilePlayback.addEventListener("change", updatePlaybackMode);
+    return () => mobilePlayback.removeEventListener("change", updatePlaybackMode);
+  }, []);
+
+  useEffect(() => {
+    if (!context || !("mediaSession" in navigator)) return;
+    const session = navigator.mediaSession;
+    session.metadata = new MediaMetadata({
+      title: context.episodeName || context.name,
+      artist: context.mediaType === "series" ? `${context.name} · ${seasonEpisode(context)}` : context.year || "Novi",
+      album: "Novi",
+      artwork: context.imageUrl ? [{ src: context.imageUrl }] : [],
+    });
+    const seekTo = (value: number) => {
+      const media = video.current;
+      if (!media || !Number.isFinite(value)) return;
+      media.currentTime = Math.max(0, Math.min(media.duration || Number.MAX_SAFE_INTEGER, value));
+      setCurrentTime(media.currentTime);
+    };
+    const handlers: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = {
+      play: () => { void video.current?.play(); },
+      pause: () => video.current?.pause(),
+      seekbackward: (details) => seekTo((video.current?.currentTime || 0) - (details.seekOffset || 10)),
+      seekforward: (details) => seekTo((video.current?.currentTime || 0) + (details.seekOffset || 10)),
+      seekto: (details) => { if (typeof details.seekTime === "number") seekTo(details.seekTime); },
+    };
+    for (const [action, handler] of Object.entries(handlers)) {
+      try { session.setActionHandler(action as MediaSessionAction, handler || null); } catch { /* Unsupported actions are optional. */ }
+    }
+    return () => {
+      for (const action of Object.keys(handlers)) {
+        try { session.setActionHandler(action as MediaSessionAction, null); } catch { /* Unsupported actions are optional. */ }
+      }
+      session.metadata = null;
+    };
+  }, [context]);
+
+  useEffect(() => {
     if (!context) return;
     const controller = new AbortController();
     let objectUrl: string | null = null;
@@ -103,6 +146,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     const mediaDuration = Number.isFinite(video.current.duration) ? video.current.duration : 0;
     setCurrentTime(video.current.currentTime);
     setDuration(mediaDuration);
+    updateMediaSessionPosition(video.current.currentTime, mediaDuration, video.current.playbackRate);
     if (context && Date.now() - lastSaved.current >= 5_000) { lastSaved.current = Date.now(); savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, mediaDuration); }
   }
 
@@ -116,7 +160,13 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   function seek(value: number) { if (video.current && Number.isFinite(value)) { video.current.currentTime = value; setCurrentTime(value); } }
   function changeVolume(value: number) { if (video.current) { video.current.volume = value; video.current.muted = value === 0; setVolume(value); setMuted(value === 0); } }
   function toggleMute() { if (video.current) { video.current.muted = !video.current.muted; setMuted(video.current.muted); } }
-  async function toggleFullscreen() { if (!document.fullscreenElement) await player.current?.requestFullscreen(); else await document.exitFullscreen(); }
+  async function toggleFullscreen() {
+    if (document.fullscreenElement && typeof document.exitFullscreen === "function") { await document.exitFullscreen(); return; }
+    if (typeof player.current?.requestFullscreen === "function") { await player.current.requestFullscreen(); return; }
+    const media = video.current as WebKitFullscreenVideo | null;
+    if (media?.webkitDisplayingFullscreen && media.webkitExitFullscreen) { media.webkitExitFullscreen(); return; }
+    media?.webkitEnterFullscreen?.();
+  }
 
   const primaryTitle = context?.name || "Novi playback";
   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";
@@ -125,11 +175,12 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     <section ref={player} className={styles.player} onPointerMove={revealControls} onPointerDown={revealControls} onMouseLeave={() => playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={video} autoPlay playsInline src={source} onClick={() => void togglePlayback(video.current)} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); }} onPause={() => { setPlaying(false); persist(); }} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onEnded={() => { setPlaying(false); persist(true); revealControls(); }}>
+      <video ref={video} autoPlay playsInline controls={nativeControls} preload="metadata" data-mobile-native-controls="enabled" src={source} onClick={nativeControls ? undefined : () => void togglePlayback(video.current)} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
       {waiting ? <div className={styles.spinner} role="status" aria-label="Buffering" /> : null}
-      <div className={`${styles.chrome} ${controlsVisible || !playing || subtitlesOpen ? styles.chromeVisible : ""}`}>
+      {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button> : null}
+      {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || !playing || subtitlesOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button></div>
         <div className={styles.centerControl}><button type="button" onClick={() => void togglePlayback(video.current)} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button></div>
         <div className={styles.bottomBar}>
@@ -146,12 +197,16 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
             <button type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit full screen" : "Enter full screen"}><PlayerIcon name={fullscreen ? "collapse" : "expand"} /></button>
           </div>
         </div>
-      </div>
+      </div> : null}
     </section>
   </main>;
 }
 
 async function togglePlayback(video: HTMLVideoElement | null) { if (!video) return; if (video.paused) await video.play(); else video.pause(); }
+function updateMediaSessionPosition(position: number, duration: number, playbackRate: number) {
+  if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function" || !Number.isFinite(duration) || duration <= 0) return;
+  try { navigator.mediaSession.setPositionState({ duration, playbackRate, position: Math.min(Math.max(position, 0), duration) }); } catch { /* Position state is an enhancement, not a playback requirement. */ }
+}
 function formatTime(value: number) { if (!Number.isFinite(value) || value < 0) return "0:00"; const total = Math.floor(value); const hours = Math.floor(total / 3600); const minutes = Math.floor(total % 3600 / 60); const seconds = String(total % 60).padStart(2, "0"); return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`; }
 function seasonEpisode(context: PlaybackContext) { return Number.isInteger(context.seasonNumber) && Number.isInteger(context.episodeNumber) ? `S${context.seasonNumber} E${context.episodeNumber}` : "Episode"; }
 function PlayerIcon({ name }: { name: "play" | "pause" | "volume" | "muted" | "expand" | "collapse" }) {
