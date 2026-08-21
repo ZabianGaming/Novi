@@ -15,7 +15,6 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   const externalTrack = useRef<HTMLTrackElement>(null);
   const lastSaved = useRef(0);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const handlingPlaybackError = useRef(false);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -26,8 +25,6 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   const [nativeControls, setNativeControls] = useState(false);
   const [remotePlaybackAvailable, setRemotePlaybackAvailable] = useState(false);
   const [remotePlaybackState, setRemotePlaybackState] = useState<RemotePlaybackController["state"]>("disconnected");
-  const [mediaSource, setMediaSource] = useState<string | null>(() => `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`);
-  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
@@ -59,7 +56,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); closePlayer(); return; }
-      if (event.key === " " && event.target === document.body) { event.preventDefault(); const media = video.current; if (media?.paused) playVideo(media, () => { media.dispatchEvent(new Event("error")); }); else media?.pause(); }
+      if (event.key === " " && event.target === document.body) { event.preventDefault(); void togglePlayback(video.current); }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -117,7 +114,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
       setCurrentTime(media.currentTime);
     };
     const handlers: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = {
-      play: () => { const media = video.current; playVideo(media, () => { media?.dispatchEvent(new Event("error")); }); },
+      play: () => { void video.current?.play(); },
       pause: () => video.current?.pause(),
       seekbackward: (details) => seekTo((video.current?.currentTime || 0) - (details.seekOffset || 10)),
       seekforward: (details) => seekTo((video.current?.currentTime || 0) + (details.seekOffset || 10)),
@@ -163,8 +160,6 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
 
   function loaded() {
     if (!video.current) return;
-    handlingPlaybackError.current = false;
-    setPlaybackError(null);
     setDuration(Number.isFinite(video.current.duration) ? video.current.duration : 0);
     if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";
     if (!context) return;
@@ -206,31 +201,6 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     }
     media.webkitShowPlaybackTargetPicker?.();
   }
-  async function handlePlaybackError() {
-    if (handlingPlaybackError.current) return;
-    handlingPlaybackError.current = true;
-    const media = video.current;
-    if (media) { media.pause(); media.removeAttribute("src"); media.load(); }
-    setMediaSource(null);
-    setWaiting(false);
-    let detail = "This release uses a video or audio format that this device cannot play.";
-    try {
-      const response = await fetch(source, { headers: { range: "bytes=0-0" }, cache: "no-store" });
-      if (!response.ok) {
-        const problem = await response.json() as { detail?: string };
-        detail = problem.detail || "The video source is temporarily unavailable.";
-      } else {
-        await response.body?.cancel();
-      }
-    } catch { detail = "The video source could not be reached."; }
-    setPlaybackError(detail);
-  }
-  function retryPlayback() {
-    handlingPlaybackError.current = false;
-    setPlaybackError(null);
-    setWaiting(true);
-    setMediaSource(source);
-  }
 
   const primaryTitle = context?.name || "Novi playback";
   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";
@@ -239,20 +209,19 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     <section ref={player} className={styles.player} onPointerMove={revealControls} onPointerDown={revealControls} onMouseLeave={() => playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={video} autoPlay playsInline controls={nativeControls} disableRemotePlayback={false} preload="metadata" data-mobile-native-controls="enabled" data-remote-playback="allowed" {...airPlayAttributes} src={mediaSource || undefined} onClick={nativeControls ? undefined : () => { if (video.current?.paused) playVideo(video.current, handlePlaybackError); else video.current?.pause(); }} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onError={() => void handlePlaybackError()} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
+      <video ref={video} autoPlay playsInline controls={nativeControls} disableRemotePlayback={false} preload="metadata" data-mobile-native-controls="enabled" data-remote-playback="allowed" {...airPlayAttributes} src={source} onClick={nativeControls ? undefined : () => void togglePlayback(video.current)} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
       {waiting ? <div className={styles.spinner} role="status" aria-label="Buffering" /> : null}
-      {playbackError ? <div className={styles.playbackError} role="alert"><strong>Playback unavailable</strong><span>{playbackError}</span><button type="button" onClick={retryPlayback}>Retry playback</button></div> : null}
       {nativeControls && remotePlaybackAvailable ? <button className={styles.mobileRemoteButton} type="button" onClick={() => void chooseRemotePlayback()} aria-label={remotePlaybackState === "connected" ? "Change AirPlay or cast device" : "AirPlay or cast to a device"} title="AirPlay or cast"><CastIcon connected={remotePlaybackState === "connected"} /></button> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button> : null}
       {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || !playing || subtitlesOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button></div>
-        <div className={styles.centerControl}><button type="button" onClick={() => { if (video.current?.paused) playVideo(video.current, handlePlaybackError); else video.current?.pause(); }} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button></div>
+        <div className={styles.centerControl}><button type="button" onClick={() => void togglePlayback(video.current)} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button></div>
         <div className={styles.bottomBar}>
           <input className={styles.seek} type="range" min="0" max={Math.max(duration, 0.01)} step="0.1" value={Math.min(currentTime, Math.max(duration, 0.01))} onChange={(event) => seek(Number(event.target.value))} aria-label="Playback position" style={{ "--progress": `${duration ? currentTime / duration * 100 : 0}%` } as React.CSSProperties} />
           <div className={styles.controlRow}>
-            <button type="button" onClick={() => { if (video.current?.paused) playVideo(video.current, handlePlaybackError); else video.current?.pause(); }} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button>
+            <button type="button" onClick={() => void togglePlayback(video.current)} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button>
             <button type="button" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}><PlayerIcon name={muted || volume === 0 ? "muted" : "volume"} /></button>
             <input className={styles.volume} type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={(event) => changeVolume(Number(event.target.value))} aria-label="Volume" />
             <span className={styles.time}>{formatTime(currentTime)} / {formatTime(duration)}</span><div className={styles.controlSpacer} />
@@ -268,7 +237,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   </main>;
 }
 
-function playVideo(video: HTMLVideoElement | null, onFailure: () => void | Promise<void>) { if (video) void video.play().catch(() => void onFailure()); }
+async function togglePlayback(video: HTMLVideoElement | null) { if (!video) return; if (video.paused) await video.play(); else video.pause(); }
 function updateMediaSessionPosition(position: number, duration: number, playbackRate: number) {
   if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function" || !Number.isFinite(duration) || duration <= 0) return;
   try { navigator.mediaSession.setPositionState({ duration, playbackRate, position: Math.min(Math.max(position, 0), duration) }); } catch { /* Position state is an enhancement, not a playback requirement. */ }
