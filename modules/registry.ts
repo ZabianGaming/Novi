@@ -50,10 +50,10 @@ class ModuleRegistry {
   }
 
   private validateDependencies() {
-    for (const module of this.modules.values()) {
-      for (const dependency of module.dependencies) {
+    for (const registeredModule of this.modules.values()) {
+      for (const dependency of registeredModule.dependencies) {
         if (!this.modules.has(dependency)) {
-          throw new Error(`${module.moduleId} requires missing module: ${dependency}`);
+          throw new Error(`${registeredModule.moduleId} requires missing module: ${dependency}`);
         }
       }
     }

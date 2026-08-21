@@ -21,22 +21,10 @@ test("renders an honest TheTVDB setup state without sample catalog content", asy
   const html = await response.text();
 
   assert.match(html, /<title>Novi — Your media, beautifully unified<\/title>/i);
-  assert.match(html, /Connect your catalog\./);
+  assert.match(html, /Connect TheTVDB to begin browsing\./);
   assert.match(html, /Get a TheTVDB API key/);
   assert.match(html, /Metadata provided by TheTVDB/);
-  assert.match(html, /One search\. Every enabled indexer\./);
-  assert.match(html, /Generic Torznab/);
-  assert.match(html, /Generic Newznab/);
-  assert.match(html, /Indexer manager/);
-  assert.match(html, /1337x/);
-  assert.match(html, /AnimeTosho/);
-  assert.match(html, /Isohunt2/);
-  assert.match(html, /LimeTorrents/);
-  assert.match(html, /ThePirateBay/);
-  assert.match(html, /TorrentDownloads/);
-  assert.match(html, /Torrentio/);
-  assert.match(html, /Watch from TorBox\. Keep it locally\./);
-  assert.match(html, /GET \/api\/v1\/capabilities/);
+  assert.match(html, /Novi only displays real metadata/);
   assert.doesNotMatch(html, /The Last Horizon|Signal Lost|Recently added|Continue watching/);
   assert.doesNotMatch(html, /codex-preview|react-loading-skeleton/i);
 });
@@ -70,6 +58,14 @@ test("rejects search cleanly while TVDB is unconfigured", async () => {
   const body = await response.json();
   assert.equal(body.status, 503);
   assert.equal(body.detail, "TheTVDB is not configured.");
+});
+
+test("rejects catalog discovery cleanly while TVDB is unconfigured", async () => {
+  const response = await request("/api/v1/metadata/tvdb/discover", "application/json");
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.detail, "TheTVDB is not configured.");
+  assert.doesNotMatch(JSON.stringify(body), /apiKey|subscriberPin|token/i);
 });
 
 test("publishes safe built-in indexer definitions", async () => {

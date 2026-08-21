@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const data = await new TvdbClient().searchSeries(query);
+    const data = await new TvdbClient().searchCatalog(query);
     return Response.json({ data, attribution: "Metadata provided by TheTVDB" }, {
       headers: { "cache-control": "private, max-age=300" },
     });

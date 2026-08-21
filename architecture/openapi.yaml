@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Novi API
-  version: 0.1.0
+  version: 0.2.0
 paths:
   /api/v1/capabilities:
     get:
@@ -47,8 +47,8 @@ paths:
                   state: { enum: [configured, unconfigured] }
   /api/v1/metadata/tvdb/search:
     get:
-      operationId: searchTvdbSeries
-      summary: Searches normalized series metadata through TheTVDB
+      operationId: searchTvdbCatalog
+      summary: Searches normalized movie and series metadata through TheTVDB
       parameters:
         - in: query
           name: query
@@ -56,7 +56,7 @@ paths:
           schema: { type: string, minLength: 2, maxLength: 120 }
       responses:
         "200":
-          description: Normalized series results
+          description: Normalized movie and series results
           content:
             application/json:
               schema:
@@ -68,15 +68,33 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [tvdbId, name, year, country, overview, slug]
+                      required: [tvdbId, mediaType, name, slug, imageUrl, year, overview, score]
                       properties:
-                        tvdbId: { type: string }
+                        tvdbId: { type: integer, minimum: 1 }
+                        mediaType: { enum: [series, movie] }
                         name: { type: string }
-                        year: { type: [string, "null"] }
-                        country: { type: [string, "null"] }
-                        overview: { type: [string, "null"] }
                         slug: { type: [string, "null"] }
+                        imageUrl: { type: [string, "null"], format: uri }
+                        year: { type: [string, "null"] }
+                        overview: { type: [string, "null"] }
+                        score: { type: number }
         "400": { description: Invalid search query }
+        "503": { description: TheTVDB is not configured }
+  /api/v1/metadata/tvdb/discover:
+    get:
+      operationId: discoverTvdbCatalog
+      summary: Returns real score-ranked Trending and current-year catalog rails
+      responses:
+        "200":
+          description: Normalized discovery rails
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trending, newReleases]
+                properties:
+                  trending: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+                  newReleases: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
         "503": { description: TheTVDB is not configured }
   /api/v1/indexers/definitions:
     get:
@@ -187,3 +205,17 @@ paths:
         "200": { description: Complete media response }
         "206": { description: Partial media response }
         "409": { description: TorBox is still preparing the file }
+components:
+  schemas:
+    CatalogItem:
+      type: object
+      required: [tvdbId, mediaType, name, slug, imageUrl, year, overview, score]
+      properties:
+        tvdbId: { type: integer, minimum: 1 }
+        mediaType: { enum: [series, movie] }
+        name: { type: string }
+        slug: { type: [string, "null"] }
+        imageUrl: { type: [string, "null"], format: uri }
+        year: { type: [string, "null"] }
+        overview: { type: [string, "null"] }
+        score: { type: number }

@@ -12,7 +12,7 @@ modules:
     tables: []
     featureFlags: [core.health, core.capabilities]
   - moduleId: web-shell
-    version: 0.1.0
+    version: 0.2.0
     owner: web
     required: true
     dependencies: [core]
@@ -21,18 +21,18 @@ modules:
     publishes: []
     consumes: [ModuleStateChanged.v1]
     tables: []
-    featureFlags: [web.home, web.module-status]
+    featureFlags: [web.browse, web.title-details, web.device-recommendations]
   - moduleId: metadata-tvdb
-    version: 0.1.0
+    version: 0.2.0
     owner: metadata
     required: false
     dependencies: [core]
     apiNamespaces: [/api/v1/metadata/tvdb]
-    commands: [SearchTvdbSeries]
+    commands: [DiscoverTvdbCatalog, SearchTvdbCatalog, GetTvdbTitle]
     publishes: [MetadataSearchCompleted.v1]
     consumes: []
     tables: []
-    featureFlags: [metadata.tvdb.search]
+    featureFlags: [metadata.tvdb.discover, metadata.tvdb.search, metadata.tvdb.details]
   - moduleId: search-indexers
     version: 0.1.0
     owner: search

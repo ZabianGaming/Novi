@@ -20,6 +20,31 @@ Feature: Independent module lifecycle
     And the web client shows setup instructions instead of sample titles
     And local core capabilities remain healthy
 
+  Scenario: A user browses the real catalog
+    Given TheTVDB credentials are configured
+    When the content browser is opened
+    Then Trending and New rails contain normalized TheTVDB movies and series
+    And selecting a card opens full title details
+    And no sample or invented title is displayed
+
+  Scenario: A device has no watch history
+    Given a user has not watched a title on the device
+    When the For You rail is shown
+    Then Novi explains how recommendations will be created
+    And does not invent personalized recommendations
+
+  Scenario: A series episode is requested
+    Given a TheTVDB series detail page is open
+    When the user requests a season or episode
+    Then the structured request is retained on the device
+    And Novi attempts an indexer search for that exact scope
+
+  Scenario: A catalog title has a ready TorBox file
+    Given TorBox reports a ready streamable file whose name matches the title
+    When the title detail page is opened
+    Then Watch Now links to Novi's private range proxy
+    And the click is added to device-local watch history
+
   Scenario: Indexer definitions are installed without active providers
     Given the indexer search module is installed
     And no authorized provider endpoints are configured

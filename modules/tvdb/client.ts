@@ -1,109 +1,86 @@
 import { getTvdbConfiguration } from "./config";
 
-const TVDB_API_ROOT = "https://api4.thetvdb.com/v4";
-const TOKEN_TTL_MS = 28 * 24 * 60 * 60 * 1000;
+const API = "https://api4.thetvdb.com/v4";
+const ART = "https://artworks.thetvdb.com";
+const TOKEN_TTL = 28 * 24 * 60 * 60 * 1000;
+interface ApiResponse<T> { status?: string; data?: T; }
+interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; }
+interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?: number; status?: { name?: string }; genres?: Array<{ name?: string }>; remoteIds?: Array<{ id?: string; sourceName?: string; type?: number }>; episodes?: Array<{ id?: number; name?: string; overview?: string; number?: number; seasonNumber?: number; image?: string; aired?: string; runtime?: number }>; }
 
-interface TvdbLoginResponse {
-  status: string;
-  data?: { token?: string };
-}
+export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; overview: string | null; score: number; }
+export interface EpisodeDetail { tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; overview: string | null; imageUrl: string | null; aired: string | null; }
+export interface TitleDetail extends CatalogItem { tmdbId: number | null; runtime: number | null; status: string | null; genres: string[]; seasons: Array<{ seasonNumber: number; episodes: EpisodeDetail[] }>; }
+export interface DiscoverCatalog { trending: CatalogItem[]; newReleases: CatalogItem[]; }
 
-interface TvdbSearchRecord {
-  tvdb_id?: string;
-  id?: string;
-  name?: string;
-  name_translated?: string;
-  year?: string;
-  country?: string;
-  overview?: string;
-  overview_translated?: string[];
-  slug?: string;
-  type?: string;
-}
-
-interface TvdbSearchResponse {
-  status: string;
-  data?: TvdbSearchRecord[];
-}
-
-export interface TvdbSeriesSearchResult {
-  tvdbId: string;
-  name: string;
-  year: string | null;
-  country: string | null;
-  overview: string | null;
-  slug: string | null;
-}
-
-export class TvdbError extends Error {
-  constructor(message: string, readonly status: number, readonly code: string) {
-    super(message);
-    this.name = "TvdbError";
-  }
-}
-
+export class TvdbError extends Error { constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "TvdbError"; } }
 let tokenCache: { value: string; expiresAt: number } | null = null;
 
 export class TvdbClient {
   constructor(private readonly fetcher: typeof fetch = fetch) {}
 
-  async searchSeries(query: string, limit = 10): Promise<TvdbSeriesSearchResult[]> {
-    const token = await this.getToken();
-    const params = new URLSearchParams({
-      query,
-      type: "series",
-      limit: String(Math.min(Math.max(limit, 1), 20)),
-    });
-    const response = await this.fetcher(`${TVDB_API_ROOT}/search?${params}`, {
-      headers: { authorization: `Bearer ${token}`, accept: "application/json" },
-    });
-
-    if (!response.ok) {
-      if (response.status === 401) tokenCache = null;
-      const status = response.status === 429 ? 429 : 502;
-      throw new TvdbError("TheTVDB search is currently unavailable.", status, "tvdb_search_failed");
-    }
-
-    const payload = await response.json() as TvdbSearchResponse;
-    return (payload.data ?? [])
-      .filter((record) => record.type === "series" && (record.tvdb_id || record.id) && (record.name_translated || record.name))
-      .map((record) => ({
-        tvdbId: String(record.tvdb_id ?? record.id),
-        name: String(record.name_translated ?? record.name),
-        year: record.year || null,
-        country: record.country || null,
-        overview: record.overview || record.overview_translated?.[0] || null,
-        slug: record.slug || null,
-      }));
+  async discover(): Promise<DiscoverCatalog> {
+    const year = String(new Date().getUTCFullYear());
+    const [popularSeries, popularMovies, newSeries, newMovies] = await Promise.all([
+      this.get<BaseRecord[]>("series/filter?country=usa&lang=eng&sort=score&sortType=desc"),
+      this.get<BaseRecord[]>("movies/filter?country=usa&lang=eng&sort=score"),
+      this.get<BaseRecord[]>(`series/filter?country=usa&lang=eng&year=${year}&sort=score&sortType=desc`),
+      this.get<BaseRecord[]>(`movies/filter?country=usa&lang=eng&year=${year}&sort=score`),
+    ]);
+    const trending = interleave(normalizeMany(popularSeries, "series"), normalizeMany(popularMovies, "movie")).filter((item) => item.imageUrl).slice(0, 18);
+    const newReleases = interleave(normalizeMany(newSeries, "series"), normalizeMany(newMovies, "movie")).filter((item) => item.imageUrl && item.year === year).slice(0, 18);
+    return { trending, newReleases };
   }
 
-  private async getToken(): Promise<string> {
-    if (tokenCache && tokenCache.expiresAt > Date.now()) return tokenCache.value;
-
-    const config = getTvdbConfiguration();
-    if (!config.apiKey) {
-      throw new TvdbError("TheTVDB is not configured.", 503, "tvdb_not_configured");
-    }
-
-    const body = {
-      apikey: config.apiKey,
-      ...(config.subscriberPin ? { pin: config.subscriberPin } : {}),
-    };
-    const response = await this.fetcher(`${TVDB_API_ROOT}/login`, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify(body),
+  async searchCatalog(query: string, limit = 24): Promise<CatalogItem[]> {
+    const records = await this.get<BaseRecord[]>(`search?${new URLSearchParams({ query, limit: String(Math.min(30, Math.max(1, limit))) })}`);
+    return records.flatMap((record): CatalogItem[] => {
+      if (record.type !== "series" && record.type !== "movie") return [];
+      const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^(series|movie)-/, ""));
+      if (!Number.isSafeInteger(id) || !(record.name_translated || record.name)) return [];
+      return [{ tvdbId: id, mediaType: record.type, name: record.name_translated || record.name!, slug: record.slug || null, imageUrl: artwork(record.thumbnail || record.primary_image || record.image), year: record.year || null, overview: record.overview || record.overview_translated?.[0] || null, score: record.score || 0 }];
     });
+  }
 
-    if (!response.ok) {
-      throw new TvdbError("TheTVDB rejected the configured credentials.", 502, "tvdb_auth_failed");
-    }
+  async searchSeries(query: string, limit = 10) {
+    return (await this.searchCatalog(query, limit)).filter((item) => item.mediaType === "series").map((item) => ({ tvdbId: String(item.tvdbId), name: item.name, year: item.year, country: null, overview: item.overview, slug: item.slug }));
+  }
 
-    const payload = await response.json() as TvdbLoginResponse;
-    const token = payload.data?.token;
-    if (!token) throw new TvdbError("TheTVDB returned an invalid login response.", 502, "tvdb_invalid_response");
+  async getTitle(mediaType: "series" | "movie", id: number): Promise<TitleDetail> {
+    const record = await this.get<ExtendedRecord>(`${mediaType === "series" ? "series" : "movies"}/${id}/extended${mediaType === "series" ? "?meta=episodes&short=true" : ""}`);
+    if (!record.id || !record.name) throw new TvdbError("Title not found.", 404, "tvdb_title_not_found");
+    const episodes: EpisodeDetail[] = mediaType === "series" ? (record.episodes ?? []).flatMap((episode): EpisodeDetail[] => {
+      if (!episode.id || !Number.isInteger(episode.number) || !Number.isInteger(episode.seasonNumber)) return [];
+      return [{ tvdbId: episode.id, name: episode.name || `Episode ${episode.number}`, seasonNumber: episode.seasonNumber!, episodeNumber: episode.number!, overview: episode.overview || null, imageUrl: artwork(episode.image), aired: episode.aired || null }];
+    }) : [];
+    const seasonNumbers = [...new Set(episodes.map((episode) => episode.seasonNumber))].sort((a, b) => a - b);
+    const tmdb = record.remoteIds?.find((remote) => remote.sourceName === "TheMovieDB.com" || remote.type === 10)?.id;
+    return { ...normalize(record, mediaType), tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, runtime: record.runtime ?? record.averageRuntime ?? null, status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
+  }
 
-    tokenCache = { value: token, expiresAt: Date.now() + TOKEN_TTL_MS };
-    return token;
+  private async get<T>(path: string): Promise<T> {
+    const token = await this.token();
+    let response: Response;
+    try { response = await this.fetcher(`${API}/${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(15_000) }); }
+    catch { throw new TvdbError("TheTVDB is currently unavailable.", 502, "tvdb_unavailable"); }
+    if (!response.ok) { if (response.status === 401) tokenCache = null; throw new TvdbError(response.status === 404 ? "Title not found." : "TheTVDB is currently unavailable.", response.status === 404 ? 404 : response.status === 429 ? 429 : 502, response.status === 404 ? "tvdb_title_not_found" : "tvdb_request_failed"); }
+    const payload = await response.json() as ApiResponse<T>;
+    if (payload.data === undefined) throw new TvdbError("TheTVDB returned an invalid response.", 502, "tvdb_invalid_response");
+    return payload.data;
+  }
+
+  private async token() {
+    if (tokenCache && tokenCache.expiresAt > Date.now()) return tokenCache.value;
+    const config = getTvdbConfiguration();
+    if (!config.apiKey) throw new TvdbError("TheTVDB is not configured.", 503, "tvdb_not_configured");
+    const response = await this.fetcher(`${API}/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ apikey: config.apiKey, ...(config.subscriberPin ? { pin: config.subscriberPin } : {}) }), signal: AbortSignal.timeout(12_000) });
+    const payload = await response.json() as ApiResponse<{ token?: string }>;
+    if (!response.ok || !payload.data?.token) throw new TvdbError("TheTVDB rejected the configured credentials.", 502, "tvdb_auth_failed");
+    tokenCache = { value: payload.data.token, expiresAt: Date.now() + TOKEN_TTL };
+    return tokenCache.value;
   }
 }
+
+function normalizeMany(records: BaseRecord[], mediaType: CatalogItem["mediaType"]) { return records.flatMap((record): CatalogItem[] => record.id && record.name ? [normalize(record, mediaType)] : []); }
+function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: artwork(record.image), year: record.year || record.firstAired?.slice(0, 4) || null, overview: record.overview || null, score: record.score || 0 }; }
+function artwork(value?: string) { if (!value) return null; if (value.startsWith("https://")) return value; if (value.includes(":")) return null; return `${ART}/${value.replace(/^\/+/, "")}`; }
+function interleave<T>(left: T[], right: T[]) { const result: T[] = []; const length = Math.max(left.length, right.length); for (let index = 0; index < length; index += 1) { if (left[index]) result.push(left[index]); if (right[index]) result.push(right[index]); } return result; }

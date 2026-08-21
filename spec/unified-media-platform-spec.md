@@ -841,6 +841,15 @@ The product is a credible full-stack replacement when an administrator can remov
 - diagnose every failed or surprising decision from one activity history;
 - enable or disable each optional function without breaking the core library and playback experience.
 
+### 29.1 Current content-browser slice
+
+The first browse implementation uses real TheTVDB movie and series records for
+Trending, New, search, and detail views. Title cards link to server-fetched
+details; series expose season and episode request scopes. Until the profile and
+request persistence modules land, watch history, recommendations, and requests
+are explicitly device-local. Watch Now is shown only when Novi can match the
+title to a ready, streamable TorBox file; it uses the private range proxy.
+
 ## 30. Research references
 
 - [Radarr settings and feature behavior](https://wiki.servarr.com/radarr/settings)

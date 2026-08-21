@@ -4,14 +4,15 @@ Novi is a private, modular media platform that unifies browsing, playback,
 requests, acquisition automation, subtitles, and audiobooks behind one
 cinematic interface.
 
-This repository currently contains the Phase 0 foundation and the first metadata provider slice:
+This repository currently contains the Phase 0 foundation and the first content-browser slices:
 
 - a typed module manifest and registry;
 - dependency validation and enabled/degraded/disabled lifecycle states;
 - `GET /api/v1/capabilities` for capability-aware clients;
 - machine-readable architecture, API, event, and acceptance contracts;
-- the responsive Novi web shell.
-- server-authenticated TheTVDB API v4 series search with normalized results.
+- a cinematic, responsive content browser with real Trending and New rails;
+- server-authenticated TheTVDB API v4 movie/series discovery, search, and title details;
+- device-local watch history, personalized recommendations, and request queue;
 - built-in Generic Torznab/Newznab definitions and federated indexer search.
 - a Prowlarr-style indexer manager with device-local enablement preferences.
 - TorBox cloud acquisition and private byte-range web streaming for ready files.
@@ -39,6 +40,12 @@ discard healthy results.
 TorBox uses `TORBOX_API_KEY` for validated magnet submission, sanitized queue
 status, and private byte-range streaming once TorBox reports a file ready.
 Signed provider URLs and credentials never reach the browser.
+
+Selecting a movie or series opens its full details. Series pages expose real
+season and episode metadata and allow title-, season-, or episode-level
+requests. Requests and watch history are currently stored on the active device;
+a request immediately attempts the native indexer-search contract. Automatic
+candidate selection and durable multi-user request storage are later modules.
 
 The install-ready catalog includes native Torznab/Newznab plus compatibility
 presets for Prowlarr, Jackett, and NZBHydra2. Administrators can add unlimited
