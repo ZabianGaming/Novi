@@ -71,7 +71,8 @@ export class TorBoxClient {
 
     const apiKey = getTorBoxConfiguration().apiKey!;
     const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
-    const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "error", headers: { accept: "application/json" } });
+    const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
+    if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_stream_redirect_blocked");
     const text = await response.text();
     let download: TorBoxResponse;
     try { download = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid stream response.", 502, "torbox_invalid_stream_response"); }
@@ -89,13 +90,14 @@ export class TorBoxClient {
     try {
       response = await this.fetcher(`${TORBOX_API_ROOT}/${path}`, {
         ...init,
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(15_000),
         headers: { authorization: `Bearer ${apiKey}`, accept: "application/json", ...(init.headers ?? {}) },
       });
     } catch {
       throw new TorBoxClientError("TorBox could not be reached.", 502, "torbox_unavailable");
     }
+    if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_redirect_blocked");
     const text = await response.text();
     if (text.length > 1_000_000) throw new TorBoxClientError("TorBox returned too much data.", 502, "torbox_response_too_large");
     let payload: TorBoxResponse;
