@@ -1,7 +1,7 @@
-import { getIndexerConfigurations } from "@/modules/indexers/config";
+import { listSanitizedConfigurations } from "@/modules/indexers/store";
 
-export function GET() {
-  const providers = getIndexerConfigurations().map(({ id, name, protocol, enabled, priority, categories }) => ({ id, name, protocol, enabled, priority, categories }));
+export async function GET() {
+  const providers = await listSanitizedConfigurations();
   return Response.json({ state: providers.some((provider) => provider.enabled) ? "configured" : "unconfigured", providers }, {
     headers: { "cache-control": "no-store" },
   });

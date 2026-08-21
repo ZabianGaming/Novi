@@ -6,7 +6,9 @@ export async function GET(request: Request) {
   if (query.length < 2 || query.length > 160) return problem(400, "invalid_query", "Search queries must contain between 2 and 160 characters.");
 
   try {
-    return Response.json(await searchConfiguredIndexers(query), { headers: { "cache-control": "private, max-age=60" } });
+    const response = await searchConfiguredIndexers(query);
+    const results = response.results.map((result) => { const sanitized = { ...result }; delete sanitized.sourceUrl; return sanitized; });
+    return Response.json({ ...response, results }, { headers: { "cache-control": "private, max-age=60" } });
   } catch (error) {
     if (error instanceof IndexerClientError) return problem(error.status, error.code, error.message);
     return problem(502, "indexer_search_unavailable", "Indexer search is currently unavailable.");

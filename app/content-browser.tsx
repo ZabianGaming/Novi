@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable @next/next/no-html-link-for-pages */
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
@@ -149,9 +150,10 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases 
 function Header({ onSearch, searchDisabled = false }: { onSearch: () => void; searchDisabled?: boolean }) {
   return (
     <header className={styles.header}>
-      <a className={styles.brand} href="#top" aria-label="Novi home">NOVI</a>
-      <nav className={styles.nav} aria-label="Catalog navigation"><a href="#top">Home</a><a href="#trending">TV Shows</a><a href="#trending">Movies</a><a href="#for-you">For You</a></nav>
+      <a className={styles.brand} href="/" aria-label="Novi home">NOVI</a>
+      <nav className={styles.nav} aria-label="Catalog navigation"><a href="/">Home</a><a href="#trending">TV Shows</a><a href="#trending">Movies</a><a href="#for-you">For You</a><a href="/settings">Settings</a></nav>
       <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled}><span aria-hidden="true">⌕</span><span>Search</span></button>
+      <a className={styles.settingsLink} href="/settings" aria-label="Open settings">⚙</a>
     </header>
   );
 }

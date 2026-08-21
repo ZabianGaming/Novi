@@ -39,7 +39,7 @@ test("publishes enabled modules through the capability contract", async () => {
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
   assert.equal(body.modules[2].state, "degraded");
-  assert.equal(body.modules[3].state, "degraded");
+  assert.equal(body.modules[3].state, "enabled");
   assert.equal(body.modules[4].state, "degraded");
 });
 
@@ -125,6 +125,30 @@ test("reports no configured indexers without leaking configuration fields", asyn
   const body = await response.json();
   assert.deepEqual(body, { state: "unconfigured", providers: [] });
   assert.doesNotMatch(JSON.stringify(body), /apiKey|secret|token/i);
+});
+
+test("renders an accessible server configuration page", async () => {
+  const response = await request("/settings");
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /System settings/);
+  assert.match(html, /Connect the services behind Novi/);
+  assert.match(html, /Indexer/);
+  assert.match(html, /TorBox/);
+  assert.match(html, /href="\/"/);
+});
+
+test("returns sanitized environment indexer configuration", async () => {
+  const previous = process.env.NOVI_INDEXERS_JSON;
+  process.env.NOVI_INDEXERS_JSON = JSON.stringify([{ id: "fixture-config", name: "Fixture Config", protocol: "torznab", baseUrl: "https://indexer.example/api", apiKey: "fixture-indexer-secret", enabled: true, priority: 20, categories: [2000], allowPrivateAddress: false }]);
+  try {
+    const response = await request("/api/v1/indexers/configurations", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.configurations[0].endpoint, "https://indexer.example/api");
+    assert.equal(body.configurations[0].credentialsConfigured, true);
+    assert.doesNotMatch(JSON.stringify(body), /fixture-indexer-secret|apiKey/i);
+  } finally { if (previous === undefined) delete process.env.NOVI_INDEXERS_JSON; else process.env.NOVI_INDEXERS_JSON = previous; }
 });
 
 test("requires an enabled provider before federated indexer search", async () => {
@@ -228,4 +252,49 @@ test("normalizes a Torznab response without exposing its API key", async () => {
     server.close();
     await once(server, "close");
   }
+});
+
+test("Watch Now searches an indexer and submits its magnet to TorBox", async () => {
+  const previousIndexers = process.env.NOVI_INDEXERS_JSON;
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.NOVI_INDEXERS_JSON = JSON.stringify([{ id: "watch-indexer", name: "Watch Indexer", protocol: "torznab", baseUrl: "https://indexer.example/api", apiKey: "fixture-indexer-secret", enabled: true, priority: 10, categories: [2000, 5000], allowPrivateAddress: false }]);
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [] });
+    if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Authorized Movie 2026 1080p</title><guid>watch-result</guid><enclosure url="magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&amp;dn=Authorized.Movie" length="1000"/><torznab:attr name="seeders" value="50"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
+    if (url.includes("/torrents/createtorrent")) {
+      assert.equal(init.method, "POST");
+      assert.match(String(init.body.get("magnet")), /^magnet:\?xt=urn:btih:/);
+      assert.equal(init.body.get("add_only_if_cached"), "false");
+      return Response.json({ success: true, data: { torrent_id: 77 }, detail: "TorBox accepted the download." });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-watch-acquisition`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Authorized Movie", year: "2026", scope: "title", query: "Authorized Movie" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 202);
+    const body = await response.json();
+    assert.equal(body.state, "preparing");
+    assert.equal(body.jobId, "77");
+    assert.doesNotMatch(JSON.stringify(body), /fixture-|magnet:\?/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousIndexers === undefined) delete process.env.NOVI_INDEXERS_JSON; else process.env.NOVI_INDEXERS_JSON = previousIndexers;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+  }
+});
+
+test("Request reports unavailable storage instead of pretending to save locally", async () => {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-request-storage`);
+  const { default: worker } = await import(workerUrl.href);
+  const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Authorized Movie", year: "2026", scope: "title", query: "Authorized Movie" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.detail, "Persistent request storage is unavailable.");
 });

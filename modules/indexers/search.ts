@@ -1,5 +1,5 @@
 import { IndexerClient, IndexerClientError } from "./client";
-import { getIndexerConfigurations } from "./config";
+import { resolveIndexerConfigurations } from "./store";
 import type { NormalizedIndexerResult } from "./types";
 
 export interface FederatedSearchResponse {
@@ -8,7 +8,7 @@ export interface FederatedSearchResponse {
 }
 
 export async function searchConfiguredIndexers(query: string): Promise<FederatedSearchResponse> {
-  const indexers = getIndexerConfigurations().filter((indexer) => indexer.enabled).sort((a, b) => a.priority - b.priority);
+  const indexers = (await resolveIndexerConfigurations()).filter((indexer) => indexer.enabled).sort((a, b) => a.priority - b.priority);
   if (!indexers.length) throw new IndexerClientError("No indexers are configured.", "indexers_not_configured", 503);
 
   const client = new IndexerClient();

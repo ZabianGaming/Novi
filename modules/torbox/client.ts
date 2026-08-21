@@ -29,8 +29,21 @@ export class TorBoxClient {
     if (!isMagnet(magnet)) throw new TorBoxClientError("Enter a valid BitTorrent magnet URI.", 400, "invalid_magnet");
     const body = new FormData();
     body.set("magnet", magnet);
+    return this.submitTorrent(body, cachedOnly);
+  }
+
+  async createTorrentFile(file: Uint8Array, filename: string, cachedOnly: boolean): Promise<TorBoxJob> {
+    if (!file.length || file.length > 10_000_000 || file[0] !== 100) throw new TorBoxClientError("The indexer returned an invalid torrent file.", 400, "invalid_torrent_file");
+    const body = new FormData();
+    const bytes = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength) as ArrayBuffer;
+    body.set("file", new Blob([bytes], { type: "application/x-bittorrent" }), filename);
+    return this.submitTorrent(body, cachedOnly);
+  }
+
+  private async submitTorrent(body: FormData, cachedOnly: boolean): Promise<TorBoxJob> {
     body.set("add_only_if_cached", String(cachedOnly));
     body.set("seed", "3");
+    body.set("allow_zip", "false");
     const payload = await this.call("torrents/createtorrent", { method: "POST", body });
     const data = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data) ? payload.data as Record<string, unknown> : {};
     const rawId = data.torrent_id ?? data.id;

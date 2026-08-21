@@ -1,4 +1,9 @@
-// Intentionally empty by default.
-// Add Drizzle tables here when the site actually needs a database.
-// See examples/d1/db/schema.ts for an opt-in example.
-export {};
+import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+
+export const indexerConfigurations = sqliteTable("indexer_configurations", {
+  id: text("id").primaryKey(), definitionId: text("definition_id").notNull(), name: text("name").notNull(), protocol: text("protocol").notNull(), baseUrl: text("base_url").notNull(), encryptedApiKey: text("encrypted_api_key").notNull(), enabled: integer("enabled", { mode: "boolean" }).notNull().default(true), priority: integer("priority").notNull().default(25), categories: text("categories").notNull().default("[]"), allowPrivateAddress: integer("allow_private_address", { mode: "boolean" }).notNull().default(false), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
+}, (table) => [index("idx_indexer_configurations_enabled_priority").on(table.enabled, table.priority)]);
+
+export const acquisitions = sqliteTable("acquisitions", {
+  id: text("id").primaryKey(), tvdbId: integer("tvdb_id").notNull(), mediaType: text("media_type").notNull(), title: text("title").notNull(), scope: text("scope").notNull(), query: text("query").notNull(), mode: text("mode").notNull(), state: text("state").notNull(), providerId: text("provider_id"), releaseTitle: text("release_title"), torboxJobId: text("torbox_job_id"), torrentId: integer("torrent_id"), fileId: integer("file_id"), storageKey: text("storage_key"), detail: text("detail"), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
+}, (table) => [index("idx_acquisitions_state_updated").on(table.state, table.updatedAt)]);

@@ -1,4 +1,4 @@
-import Link from "next/link";
+/* eslint-disable @next/next/no-html-link-for-pages */
 import { notFound } from "next/navigation";
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
@@ -27,7 +27,7 @@ export default async function TitlePage({ params }: Props) {
       const downloads = await new TorBoxClient().listDownloads();
       const titleWords = normalize(title.name);
       const match = titleWords.length > 1 ? downloads.filter((download) => download.ready && normalize(download.name).includes(titleWords)).flatMap((download) => download.files.filter((file) => file.streamable).map((file) => ({ download, file }))).sort((left, right) => (right.file.size ?? 0) - (left.file.size ?? 0))[0] : undefined;
-      if (match) watchHref = `/api/v1/acquisition/torbox/streams/${match.download.id}/${match.file.id}`;
+      if (match) watchHref = `/watch/${match.download.id}/${match.file.id}`;
     } catch {
       watchHref = null;
     }
@@ -36,7 +36,7 @@ export default async function TitlePage({ params }: Props) {
   const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year };
   return (
     <main className={styles.detailPage}>
-      <header className={styles.header}><Link className={styles.brand} href="/">NOVI</Link><Link className={styles.back} href="/">‹ Back to browse</Link></header>
+      <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/settings">Settings</a><a className={styles.back} href="/">‹ Back to browse</a></nav></header>
       <section className={styles.detailHero} style={{ "--detail-image": `url("${title.imageUrl || ""}")` } as React.CSSProperties}>
         <div className={styles.detailShade} />
         <div className={styles.detailContent}>

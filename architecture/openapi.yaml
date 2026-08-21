@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Novi API
-  version: 0.2.0
+  version: 0.3.0
 paths:
   /api/v1/capabilities:
     get:
@@ -103,6 +103,27 @@ paths:
       responses:
         "200":
           description: Indexer definition catalog
+  /api/v1/indexers/configurations:
+    get:
+      operationId: listIndexerConfigurations
+      summary: Lists sanitized server-persisted indexer connections
+      responses:
+        "200": { description: Configurations without endpoint credentials }
+    post:
+      operationId: saveIndexerConfiguration
+      summary: Encrypts and stores a Torznab or Newznab connection
+      responses:
+        "201": { description: Indexer connection stored }
+    patch:
+      operationId: setIndexerEnabled
+      summary: Enables or disables a stored indexer
+      responses:
+        "200": { description: Indexer state changed }
+    delete:
+      operationId: deleteIndexerConfiguration
+      summary: Removes a stored indexer connection
+      responses:
+        "204": { description: Indexer removed }
   /api/v1/indexers/health:
     get:
       operationId: getIndexerHealth
@@ -205,6 +226,37 @@ paths:
         "200": { description: Complete media response }
         "206": { description: Partial media response }
         "409": { description: TorBox is still preparing the file }
+  /api/v1/acquisition/watch:
+    get:
+      operationId: getWatchAcquisition
+      summary: Checks TorBox for a ready title and returns a Novi player URL
+      responses:
+        "200": { description: Ready, preparing, or missing state }
+    post:
+      operationId: startWatchAcquisition
+      summary: Searches indexers and submits the best torrent candidate to TorBox
+      responses:
+        "200": { description: An existing file is ready }
+        "202": { description: TorBox is preparing the selected release }
+        "404": { description: No downloadable torrent candidate was found }
+  /api/v1/acquisition/requests:
+    post:
+      operationId: startLibraryAcquisition
+      summary: Persists a request and starts acquisition for library import
+      responses:
+        "202": { description: Durable library acquisition started }
+        "503": { description: Durable request or library storage is unavailable }
+  /api/v1/acquisition/requests/{requestId}:
+    get:
+      operationId: progressLibraryAcquisition
+      summary: Checks TorBox and imports a ready file into library storage
+      parameters:
+        - in: path
+          name: requestId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Preparing, importing, stored, or failed state }
 components:
   schemas:
     CatalogItem:

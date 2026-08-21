@@ -843,12 +843,14 @@ The product is a credible full-stack replacement when an administrator can remov
 
 ### 29.1 Current content-browser slice
 
-The first browse implementation uses real TheTVDB movie and series records for
+The browse implementation uses real TheTVDB movie and series records for
 Trending, New, search, and detail views. Title cards link to server-fetched
-details; series expose season and episode request scopes. Until the profile and
-request persistence modules land, watch history, recommendations, and requests
-are explicitly device-local. Watch Now is shown only when Novi can match the
-title to a ready, streamable TorBox file; it uses the private range proxy.
+details; series expose season and episode request scopes. Watch history and
+recommendations are device-local. Indexer configuration and request state are
+durable server data. Watch Now searches enabled providers, submits the selected
+torrent to TorBox, and opens the private player when ready. Request retains the
+acquisition and imports the ready file into configured library storage. Hosted
+storage is private object storage; self-hosted storage maps to a device path.
 
 ## 30. Research references
 

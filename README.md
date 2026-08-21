@@ -12,10 +12,11 @@ This repository currently contains the Phase 0 foundation and the first content-
 - machine-readable architecture, API, event, and acceptance contracts;
 - a cinematic, responsive content browser with real Trending and New rails;
 - server-authenticated TheTVDB API v4 movie/series discovery, search, and title details;
-- device-local watch history, personalized recommendations, and request queue;
+- device-local watch history and personalized recommendations;
 - built-in Generic Torznab/Newznab definitions and federated indexer search.
-- a Prowlarr-style indexer manager with device-local enablement preferences.
-- TorBox cloud acquisition and private byte-range web streaming for ready files.
+- a Prowlarr-style Settings UI with encrypted, server-persisted provider configuration;
+- Watch Now indexer selection, TorBox submission, and private player handoff;
+- durable Request records and private hosted-library storage for completed imports.
 
 ## Start locally
 
@@ -41,11 +42,16 @@ TorBox uses `TORBOX_API_KEY` for validated magnet submission, sanitized queue
 status, and private byte-range streaming once TorBox reports a file ready.
 Signed provider URLs and credentials never reach the browser.
 
-Selecting a movie or series opens its full details. Series pages expose real
-season and episode metadata and allow title-, season-, or episode-level
-requests. Requests and watch history are currently stored on the active device;
-a request immediately attempts the native indexer-search contract. Automatic
-candidate selection and durable multi-user request storage are later modules.
+Selecting a movie or series opens its full details. Watch Now searches enabled
+Torznab providers, submits the best seeded torrent to TorBox, waits for a ready
+file, and opens Novi's private player. Request performs the same search but
+retains a durable acquisition record and imports the ready file into Novi's
+configured library storage. Watch history remains private to the active device.
+
+The hosted build uses private object storage because Cloudflare Workers do not
+have a durable device filesystem. The library-storage contract is intentionally
+separate so the self-hosted runtime can map it to an administrator-selected
+device path without changing request behavior.
 
 The install-ready catalog includes native Torznab/Newznab plus compatibility
 presets for Prowlarr, Jackett, and NZBHydra2. Administrators can add unlimited

@@ -12,7 +12,7 @@ modules:
     tables: []
     featureFlags: [core.health, core.capabilities]
   - moduleId: web-shell
-    version: 0.2.0
+    version: 0.3.0
     owner: web
     required: true
     dependencies: [core]
@@ -21,7 +21,7 @@ modules:
     publishes: []
     consumes: [ModuleStateChanged.v1]
     tables: []
-    featureFlags: [web.browse, web.title-details, web.device-recommendations]
+    featureFlags: [web.browse, web.title-details, web.settings, web.player, web.device-recommendations]
   - moduleId: metadata-tvdb
     version: 0.2.0
     owner: metadata
@@ -34,24 +34,24 @@ modules:
     tables: []
     featureFlags: [metadata.tvdb.discover, metadata.tvdb.search, metadata.tvdb.details]
   - moduleId: search-indexers
-    version: 0.1.0
+    version: 0.2.0
     owner: search
     required: false
     dependencies: [core]
     apiNamespaces: [/api/v1/indexers]
-    commands: [SearchIndexers]
+    commands: [ConfigureIndexer, EnableIndexer, DisableIndexer, SearchIndexers]
     publishes: [IndexerSearchCompleted.v1]
     consumes: []
-    tables: []
-    featureFlags: [indexers.definitions, indexers.search]
+    tables: [indexer_configurations]
+    featureFlags: [indexers.definitions, indexers.configuration, indexers.search, indexers.acquire]
   - moduleId: acquisition-torbox
-    version: 0.2.0
+    version: 0.3.0
     owner: acquisition
     required: false
     dependencies: [core, search-indexers]
     apiNamespaces: [/api/v1/acquisition/torbox]
-    commands: [SubmitTorBoxTorrent, StreamReadyTorBoxFile]
+    commands: [StartWatchAcquisition, StartLibraryAcquisition, ImportReadyTorBoxFile, StreamReadyTorBoxFile]
     publishes: [AcquisitionSubmitted.v1]
     consumes: [ContentRequested.v1]
-    tables: []
-    featureFlags: [acquisition.torbox.health, acquisition.torbox.submit, acquisition.torbox.web-stream]
+    tables: [acquisitions]
+    featureFlags: [acquisition.torbox.health, acquisition.torbox.submit, acquisition.torbox.watch-now, acquisition.torbox.library-import, acquisition.torbox.web-stream]

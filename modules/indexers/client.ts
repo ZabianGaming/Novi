@@ -72,6 +72,24 @@ export class IndexerClient {
     const items = asArray(channel?.item).map(asRecord).filter((item): item is XmlRecord => Boolean(item));
     return items.flatMap((item) => normalizeItem(indexer, item));
   }
+
+  async resolveTorrentSource(indexer: IndexerConfiguration, value: string): Promise<{ magnet?: string; file?: Uint8Array; filename?: string }> {
+    if (/^magnet:\?xt=urn:btih:[a-z0-9]{32,64}(?:&|$)/i.test(value)) return { magnet: value };
+    const endpoint = assertSafeIndexerUrl(indexer.baseUrl, indexer.allowPrivateAddress);
+    let source: URL;
+    try { source = assertSafeIndexerUrl(new URL(value, endpoint).toString(), indexer.allowPrivateAddress); }
+    catch (error) { if (error instanceof IndexerPolicyError) throw new IndexerClientError(error.message, "indexer_source_policy_blocked", 400); throw error; }
+    if (source.origin !== endpoint.origin) throw new IndexerClientError(`${indexer.name} returned a download from an untrusted host.`, "indexer_source_host_blocked", 400);
+    let response: Response;
+    try { response = await this.fetcher(source, { headers: { accept: "application/x-bittorrent, application/octet-stream" }, redirect: "manual", signal: AbortSignal.timeout(15_000) }); }
+    catch { throw new IndexerClientError(`${indexer.name} could not provide the torrent file.`, "indexer_source_unavailable"); }
+    if (!response.ok || (response.status >= 300 && response.status < 400)) throw new IndexerClientError(`${indexer.name} rejected the torrent download.`, "indexer_source_failed");
+    const declared = Number(response.headers.get("content-length"));
+    if (Number.isFinite(declared) && declared > 10_000_000) throw new IndexerClientError("The torrent file is too large.", "indexer_source_too_large", 413);
+    const file = new Uint8Array(await response.arrayBuffer());
+    if (!file.length || file.length > 10_000_000 || file[0] !== 100) throw new IndexerClientError(`${indexer.name} returned an invalid torrent file.`, "indexer_source_invalid");
+    return { file, filename: safeFilename(source.pathname) };
+  }
 }
 
 function normalizeItem(indexer: IndexerConfiguration, item: XmlRecord): NormalizedIndexerResult[] {
@@ -89,6 +107,7 @@ function normalizeItem(indexer: IndexerConfiguration, item: XmlRecord): Normaliz
     attrs.set(name, [...(attrs.get(name) ?? []), value]);
   }
   const enclosure = asRecord(item.enclosure);
+  const sourceUrl = text(enclosure?.url) || text(item.link);
 
   return [{
     providerId: indexer.id,
@@ -102,6 +121,7 @@ function normalizeItem(indexer: IndexerConfiguration, item: XmlRecord): Normaliz
     seeders: number(attrs.get("seeders")?.[0]),
     peers: number(attrs.get("peers")?.[0]),
     grabs: number(attrs.get("grabs")?.[0]),
+    ...(sourceUrl ? { sourceUrl } : {}),
   }];
 }
 
@@ -112,3 +132,4 @@ function asArray(value: unknown): unknown[] { return value === undefined || valu
 function text(value: unknown): string { return typeof value === "string" || typeof value === "number" ? String(value).trim() : ""; }
 function number(value: unknown): number | null { const parsed = Number(value); return Number.isFinite(parsed) && parsed >= 0 ? parsed : null; }
 function toIsoDate(value: string): string | null { const date = new Date(value); return value && Number.isFinite(date.valueOf()) ? date.toISOString() : null; }
+function safeFilename(pathname: string) { const value = pathname.split("/").pop() || "release.torrent"; return /^[a-z0-9._-]{1,160}$/i.test(value) ? value : "release.torrent"; }

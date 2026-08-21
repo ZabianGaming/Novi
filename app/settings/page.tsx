@@ -1,0 +1,23 @@
+/* eslint-disable @next/next/no-html-link-for-pages */
+import { getIndexerDefinitions } from "@/modules/indexers/definitions";
+import { getTorBoxConfiguration } from "@/modules/torbox/config";
+import { getRuntimeBindings } from "@/modules/runtime";
+import { TorBoxStreams } from "../torbox-streams";
+import { IndexerSettings } from "./indexer-settings";
+import styles from "./settings.module.css";
+
+export const dynamic = "force-dynamic";
+
+export default function SettingsPage() {
+  const storageConfigured = Boolean(getRuntimeBindings().MEDIA);
+  return (
+    <main className={styles.page}>
+      <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/">Browse</a><a href="#indexers">Indexers</a><a href="#torbox">TorBox</a><a href="#storage">Storage</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>
+      <section className={styles.hero}><p>System settings</p><h1>Connect the services behind Novi.</h1><span>Configuration is stored server-side. API keys are encrypted and never returned to the browser.</span></section>
+      <section className={styles.section} id="indexers"><div className={styles.heading}><div><p>Search providers</p><h2>Indexers</h2></div><span>Connect an authorized Torznab or Newznab endpoint for each definition you want Novi to search.</span></div><IndexerSettings definitions={getIndexerDefinitions()} /></section>
+      <section className={styles.section} id="torbox"><div className={styles.heading}><div><p>Cloud acquisition</p><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate; Request keeps the selected release for library import.</span></div><TorBoxStreams configured={getTorBoxConfiguration().configured} /></section>
+      <section className={styles.section} id="storage"><div className={styles.heading}><div><p>Library destination</p><h2>Storage</h2></div></div><div className={styles.storageCard}><span className={storageConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>Novi managed library storage</strong><p>This hosted build stores requested media in private object storage. A self-hosted runtime will map this same library contract to a configured device path.</p></div><span>{storageConfigured ? "Connected" : "Unavailable"}</span></div></section>
+      <footer className={styles.footer}>Only configure providers and request content you are authorized to access.</footer>
+    </main>
+  );
+}

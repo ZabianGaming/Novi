@@ -63,8 +63,23 @@ Feature: Independent module lifecycle
   Scenario: An administrator selects indexers from the web manager
     Given the built-in indexer catalog is available
     When the administrator enables or disables an indexer
-    Then the selection is retained as a device-local preference
-    And catalog-only selections remain visibly disconnected until a bridge is configured
+    Then the selection and encrypted credentials are retained server-side
+    And catalog-only selections remain visibly disconnected until a bridge endpoint is configured
+
+  Scenario: Watch Now acquires a missing title
+    Given TorBox and at least one Torznab indexer are configured
+    And the title is not already ready in TorBox
+    When the user presses Watch Now
+    Then Novi searches enabled indexers and selects a downloadable torrent candidate
+    And submits the server-only source to TorBox without exposing it to the browser
+    And opens the Novi player after TorBox reports a ready streamable file
+
+  Scenario: Request retains content in the library
+    Given durable request and library storage are configured
+    When the user requests a movie, series, season, or episode
+    Then Novi persists the acquisition before submitting it
+    And copies the ready TorBox file into configured library storage
+    And reports Stored only after the copy succeeds
 
   Scenario: A magnet is submitted to TorBox
     Given TORBOX_API_KEY is configured

@@ -1,0 +1,28 @@
+import { AcquisitionError, inspectWatch, startWatch, type AcquisitionInput } from "@/modules/acquisition/service";
+import { IndexerClientError } from "@/modules/indexers/client";
+import { TorBoxClientError } from "@/modules/torbox/client";
+
+export async function GET(request: Request) {
+  const title = new URL(request.url).searchParams.get("title")?.trim() || "";
+  if (title.length < 2 || title.length > 240) return problem(400, "invalid_title", "A valid title is required.");
+  try { return Response.json(await inspectWatch(title), { headers: { "cache-control": "no-store" } }); }
+  catch (error) { return handled(error); }
+}
+
+export async function POST(request: Request) {
+  const input = await acquisitionInput(request);
+  if (input instanceof Response) return input;
+  try { const result = await startWatch(input); return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } }); }
+  catch (error) { return handled(error); }
+}
+
+async function acquisitionInput(request: Request): Promise<AcquisitionInput | Response> {
+  let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
+  const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
+  if (!Number.isSafeInteger(item.tvdbId) || (item.mediaType !== "series" && item.mediaType !== "movie") || title.length < 1 || title.length > 240 || query.length < 2 || query.length > 240) return problem(400, "invalid_acquisition", "The acquisition request is invalid.");
+  return { tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query };
+}
+
+function handled(error: unknown) { if (error instanceof AcquisitionError || error instanceof IndexerClientError || error instanceof TorBoxClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
+function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Watch acquisition error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }

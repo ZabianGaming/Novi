@@ -3,10 +3,10 @@
 Owns the built-in provider definition catalog and federated Torznab/Newznab search. It normalizes RSS/XML results and never exposes indexer API keys to clients.
 
 - Depends on: `core`
-- Environment: `NOVI_INDEXERS_JSON`
-- Commands: `SearchIndexers`
+- Environment fallback: `NOVI_INDEXERS_JSON`; UI credentials use `NOVI_CONFIG_ENCRYPTION_KEY`
+- Commands: `ConfigureIndexer`, `EnableIndexer`, `DisableIndexer`, `SearchIndexers`
 - Publishes: `IndexerSearchCompleted.v1`
-- API: `GET /api/v1/indexers/definitions`, `/health`, and `/search?query=`
+- API: `GET/POST/PATCH/DELETE /api/v1/indexers/configurations`, plus `/definitions`, `/health`, and `/search?query=`
 - Failure behavior: one provider failure is reported without discarding results from healthy providers
 - Local checks: `npm test`
 
@@ -17,7 +17,7 @@ supports unlimited administrator-provided metadata definitions, while only
 native Torznab/Newznab and compatible proxy entries can execute searches today.
 
 The web manager includes 1337x, AnimeTosho, Isohunt2, LimeTorrents,
-ThePirateBay, TorrentDownloads, and Torrentio as enabled catalog selections by
-default. These selections persist locally in the browser and remain
-catalog-only until an administrator supplies a lawful, authorized
-Cardigann-compatible bridge.
+ThePirateBay, TorrentDownloads, and Torrentio as install-ready definitions.
+Each Cardigann definition becomes operational when an administrator connects
+its authorized bridge as a Torznab feed. Enabled state and encrypted credentials
+are authoritative server settings rather than browser preferences.
