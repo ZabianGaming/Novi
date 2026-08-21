@@ -13,8 +13,11 @@ export async function GET(request: Request, context: { params: Promise<{ torrent
       redirect: "manual",
     });
     if (upstream.status >= 300 && upstream.status < 400) return problem(502, "torbox_stream_redirect_blocked", "TorBox returned an unexpected stream redirect.");
+    if (upstream.status === 429) return problem(503, "torbox_stream_rate_limited", "TorBox is temporarily limiting playback. Wait a moment, then retry.", upstream.headers.get("retry-after"));
     if (!upstream.ok && upstream.status !== 206) return problem(502, "torbox_stream_unavailable", "The TorBox stream is currently unavailable.");
-    const headers = new Headers({ "cache-control": "private, no-store", "accept-ranges": upstream.headers.get("accept-ranges") || "bytes", "content-type": upstream.headers.get("content-type") || source.mediaType || "application/octet-stream", "x-content-type-options": "nosniff" });
+    const upstreamType = upstream.headers.get("content-type");
+    const contentType = !upstreamType || upstreamType === "application/octet-stream" ? source.mediaType || upstreamType || "application/octet-stream" : upstreamType;
+    const headers = new Headers({ "cache-control": "private, no-store", "accept-ranges": upstream.headers.get("accept-ranges") || "bytes", "content-type": contentType, "x-content-type-options": "nosniff" });
     for (const name of ["content-length", "content-range", "etag", "last-modified"]) { const value = upstream.headers.get(name); if (value) headers.set(name, value); }
     return new Response(upstream.body, { status: upstream.status, headers });
   } catch (error) {
@@ -23,6 +26,6 @@ export async function GET(request: Request, context: { params: Promise<{ torrent
   }
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox streaming error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } });
+function problem(status: number, code: string, detail: string, retryAfter?: string | null) {
+  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox streaming error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": retryAfter } : {}) } });
 }
