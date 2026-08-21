@@ -5,10 +5,10 @@ const configured = getTorBoxConfiguration().configured;
 export const torBoxManifest: ModuleManifest = {
   moduleId: "acquisition-torbox",
   name: "TorBox acquisition",
-  version: "0.3.0",
+  version: "0.4.0",
   description: "Indexer-to-TorBox acquisition, private playback, and durable library import handoff.",
   dependencies: ["core", "search-indexers"],
-  featureFlags: ["acquisition.torbox.health", "acquisition.torbox.submit", "acquisition.torbox.watch-now", "acquisition.torbox.library-import", "acquisition.torbox.web-stream"],
+  featureFlags: ["acquisition.torbox.health", "acquisition.torbox.submit", "acquisition.torbox.watch-now", "acquisition.torbox.library-import", "acquisition.torbox.web-stream", "acquisition.torbox.stream-guard"],
   apiNamespaces: ["/api/v1/acquisition"],
   permissions: ["acquisition:create", "providers:manage"],
   commands: ["StartWatchAcquisition", "StartLibraryAcquisition", "ImportReadyTorBoxFile", "StreamReadyTorBoxFile"],

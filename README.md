@@ -43,7 +43,10 @@ the UI or `NOVI_INDEXERS_JSON`.
 
 TorBox uses `TORBOX_API_KEY` for validated magnet submission, sanitized queue
 status, and private byte-range streaming once TorBox reports a file ready.
-Signed provider URLs and credentials never reach the browser.
+Novi preserves the upstream byte-range response for native mobile players while
+coalescing signed-link creation and stopping all new TorBox stream requests as
+soon as the provider reports a rate limit. Signed provider URLs and credentials
+never reach the browser.
 
 Novi always requests English catalog translations from TheTVDB. During playback,
 it enables embedded tracks, checks the TorBox release for an English `.srt` or

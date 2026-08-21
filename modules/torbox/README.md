@@ -12,5 +12,8 @@ The API key and magnet URI never appear in client-visible results or logs.
 - Capability: cached or uncached torrent submission
 - Watch Now: searches enabled Torznab providers, resolves a server-only source, submits to TorBox, and opens the Novi player when ready
 - Request: persists an acquisition and copies the ready file into configured library storage
-- Cloud playback: private byte-range proxy after TorBox reports the file ready
+- Playback: a private, byte-preserving range proxy after TorBox reports the file ready
+- Stream guard: coalesces signed-link creation, bounds concurrent connection setup, and opens an account-wide cooldown after the first TorBox CDN rate limit
+- Mobile compatibility: native browser controls receive TorBox's original response body, content length, and byte-range headers without repackaging
 - Progressive reads: not advertised while the TorBox download is incomplete
+- Provider limitation: TorBox's transcoding/HLS streaming API requires a plan with web-streaming access; Novi's direct proxy cannot make an incompatible codec playable

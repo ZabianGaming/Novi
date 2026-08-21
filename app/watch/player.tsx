@@ -87,7 +87,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
       setCurrentTime(media.currentTime);
     };
     const handlers: Partial<Record<MediaSessionAction, MediaSessionActionHandler>> = {
-      play: () => { void video.current?.play(); },
+      play: () => { void video.current?.play().catch(() => undefined); },
       pause: () => video.current?.pause(),
       seekbackward: (details) => seekTo((video.current?.currentTime || 0) - (details.seekOffset || 10)),
       seekforward: (details) => seekTo((video.current?.currentTime || 0) + (details.seekOffset || 10)),
@@ -202,7 +202,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   </main>;
 }
 
-async function togglePlayback(video: HTMLVideoElement | null) { if (!video) return; if (video.paused) await video.play(); else video.pause(); }
+async function togglePlayback(video: HTMLVideoElement | null) { if (!video) return; if (video.paused) { try { await video.play(); } catch { /* Native controls surface source failures without crashing the app. */ } } else video.pause(); }
 function updateMediaSessionPosition(position: number, duration: number, playbackRate: number) {
   if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function" || !Number.isFinite(duration) || duration <= 0) return;
   try { navigator.mediaSession.setPositionState({ duration, playbackRate, position: Math.min(Math.max(position, 0), duration) }); } catch { /* Position state is an enhancement, not a playback requirement. */ }

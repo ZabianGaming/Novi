@@ -324,7 +324,7 @@ test("proxies byte ranges for a ready TorBox file without exposing its signed UR
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
-    if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: [{ id: 99, name: "Fixture download", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 3, short_name: "fixture.mp4", size: 12, mimetype: "video/mp4" }] }] });
+    if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: [{ id: 199, name: "Fixture download", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 3, short_name: "fixture.mp4", size: 12, mimetype: "video/mp4" }] }] });
     if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/opaque-signed-file" });
     if (url === "https://nexus-test.tb-cdn.io/opaque-signed-file") {
       assert.equal(new Headers(init.headers).get("range"), "bytes=0-4");
@@ -337,11 +337,51 @@ test("proxies byte ranges for a ready TorBox file without exposing its signed UR
     const workerUrl = new URL("../dist/server/index.js", import.meta.url);
     workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-torbox-stream`);
     const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/torbox/streams/99/3", { headers: { range: "bytes=0-4" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/torbox/streams/199/3", { headers: { range: "bytes=0-4" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     assert.equal(response.status, 206);
     assert.equal(response.headers.get("content-range"), "bytes 0-4/12");
     assert.equal(await response.text(), "chunk");
     assert.doesNotMatch(JSON.stringify([...response.headers]), /fixture-torbox-secret|opaque-signed-file/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("limits simultaneous TorBox connections while allowing multiple viewers", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  let active = 0;
+  let maximumActive = 0;
+  let linkRequests = 0;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: [{ id: 299, name: "Guard fixture", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "guard.mp4", size: 5, mimetype: "video/mp4" }] }] });
+    if (url.includes("/torrents/requestdl?")) { linkRequests += 1; return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/guard-file" }); }
+    if (url === "https://nexus-test.tb-cdn.io/guard-file") {
+      active += 1;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      active -= 1;
+      return new Response("media", { status: 206, headers: { "content-type": "video/mp4", "content-range": "bytes 0-4/5", "content-length": "5" } });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-torbox-connection-guard`);
+    const { default: worker } = await import(workerUrl.href);
+    const env = { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } };
+    const view = async () => {
+      const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/torbox/streams/299/3", { headers: { range: "bytes=0-4" } }), env, { waitUntil() {}, passThroughOnException() {} });
+      assert.equal(response.status, 206);
+      assert.equal(response.headers.get("x-novi-stream-guard"), "active");
+      assert.equal(await response.text(), "media");
+    };
+    await Promise.all(Array.from({ length: 7 }, () => view()));
+    assert.equal(linkRequests, 1);
+    assert.equal(maximumActive, 3);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
@@ -370,6 +410,36 @@ test("streams a cached TorBox file when its metadata lookup transiently fails", 
     assert.equal(response.status, 206);
     assert.equal(response.headers.get("content-type"), "video/mp4");
     assert.equal(await response.text(), "media");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("opens an account-wide TorBox circuit breaker after the first CDN rate limit", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  let cdnRequests = 0;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: [{ id: 399, name: "Cooldown fixture", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "cooldown.mp4", size: 5, mimetype: "video/mp4" }] }] });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/cooldown-file" });
+    if (url === "https://nexus-test.tb-cdn.io/cooldown-file") { cdnRequests += 1; return new Response("Limited", { status: 429, headers: { "retry-after": "90" } }); }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-torbox-circuit-breaker`);
+    const { default: worker } = await import(workerUrl.href);
+    const env = { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } };
+    const request = (torrentId) => worker.fetch(new Request(`http://localhost/api/v1/acquisition/torbox/streams/${torrentId}/3`, { headers: { range: "bytes=0-4" } }), env, { waitUntil() {}, passThroughOnException() {} });
+    const first = await request(399);
+    const second = await request(400);
+    assert.equal(first.status, 503);
+    assert.equal(second.status, 503);
+    assert.equal(second.headers.get("retry-after"), "90");
+    assert.equal(cdnRequests, 1);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;

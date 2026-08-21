@@ -1,4 +1,5 @@
-import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
+import { TorBoxClientError } from "@/modules/torbox/client";
+import { openGuardedTorBoxStream, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 
 export async function GET(request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
   const { torrentId, fileId } = await context.params;
@@ -6,23 +7,20 @@ export async function GET(request: Request, context: { params: Promise<{ torrent
   const file = Number(fileId);
   if (!Number.isSafeInteger(torrent) || torrent <= 0 || !Number.isSafeInteger(file) || file < 0) return problem(400, "invalid_torbox_file", "Invalid TorBox stream selection.");
   try {
-    const source = await new TorBoxClient().getStreamSource(torrent, file);
-    const range = request.headers.get("range");
-    const upstream = await fetch(source.url, {
-      headers: { ...(range ? { range } : {}), "user-agent": "Novi/0.7" },
-      redirect: "manual",
-    });
-    if (upstream.status >= 300 && upstream.status < 400) return problem(502, "torbox_stream_redirect_blocked", "TorBox returned an unexpected stream redirect.");
-    if (!upstream.ok && upstream.status !== 206) return problem(502, "torbox_stream_unavailable", "The TorBox stream is currently unavailable.");
-    const headers = new Headers({ "cache-control": "private, no-store", "accept-ranges": upstream.headers.get("accept-ranges") || "bytes", "content-type": upstream.headers.get("content-type") || source.mediaType || "application/octet-stream", "x-content-type-options": "nosniff" });
+    const { upstream, source } = await openGuardedTorBoxStream(torrent, file, request.headers.get("range"));
+    const upstreamType = upstream.headers.get("content-type");
+    const contentType = !upstreamType || upstreamType === "application/octet-stream" ? source.mediaType || upstreamType || "application/octet-stream" : upstreamType;
+    const headers = new Headers({ "cache-control": "private, no-store", "accept-ranges": upstream.headers.get("accept-ranges") || "bytes", "content-type": contentType, "x-content-type-options": "nosniff", "x-novi-stream-guard": "active" });
     for (const name of ["content-length", "content-range", "etag", "last-modified"]) { const value = upstream.headers.get(name); if (value) headers.set(name, value); }
+    if (!headers.has("content-length")) { const match = headers.get("content-range")?.match(/^bytes (\d+)-(\d+)\/\d+$/); if (match) headers.set("content-length", String(Number(match[2]) - Number(match[1]) + 1)); }
     return new Response(upstream.body, { status: upstream.status, headers });
   } catch (error) {
+    if (error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message, error.retryAfter);
     if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message);
     return problem(502, "torbox_stream_unavailable", "The TorBox stream is currently unavailable.");
   }
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox streaming error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } });
+function problem(status: number, code: string, detail: string, retryAfter?: number) {
+  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox streaming error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": String(retryAfter) } : {}) } });
 }
