@@ -145,6 +145,20 @@ test("returns English TVDB translations in search result cards", async () => {
   }
 });
 
+test("renders provider-style playback controls with title and exit actions", async () => {
+  const response = await request("/watch/81213903/0?tvdbId=452039&mediaType=series&name=Tomb%20Raider%20King&year=2026&season=1&episode=1&episodeName=Once%20Again%20from%20the%20End");
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  assert.match(html, /Tomb Raider King/);
+  assert.match(html, /S1 E1/);
+  assert.match(html, /Once Again from the End/);
+  assert.match(html, /aria-label="Close playback and return to details"/);
+  assert.match(html, /aria-label="Choose subtitles"/);
+  assert.match(html, /aria-label="Playback position"/);
+  assert.match(html, /aria-label="Enter full screen"/);
+  assert.doesNotMatch(html, /<video[^>]*\scontrols(?:=|\s|>)/i);
+});
+
 test("publishes safe built-in indexer definitions", async () => {
   const response = await request("/api/v1/indexers/definitions", "application/json");
   assert.equal(response.status, 200);
