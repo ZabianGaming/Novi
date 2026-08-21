@@ -4,6 +4,7 @@ import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { dirname, extname, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 import { promisify } from "node:util";
@@ -14,11 +15,13 @@ const port = Number(process.env.NOVI_MEDIA_WORKER_PORT || 3101);
 const root = resolve(process.env.NOVI_LIBRARY_ROOT || ".novi/library");
 const staging = join(root, ".staging");
 const jobsRoot = join(root, ".novi-jobs");
+const playbackRoot = join(root, ".novi-playback");
 const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? "" : "local-development");
 const jobs = new Map();
+const transcodes = new Map();
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
-await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true })]);
+await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
 
 const server = createServer(async (request, response) => {
   try {
@@ -30,6 +33,8 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && jobMatch) return json(response, 200, await loadJob(jobMatch[1]) || { id: jobMatch[1], state: "missing" });
     const assetMatch = url.pathname.match(/^\/v1\/assets\/([a-f0-9-]{36})$/i);
     if ((request.method === "GET" || request.method === "HEAD") && assetMatch) return streamAsset(request, response, assetMatch[1]);
+    const playbackMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
+    if (request.method === "GET" && playbackMatch) return streamHls(response, playbackMatch[1], playbackMatch[2]);
     return json(response, 404, { error: "not_found" });
   } catch (error) { return json(response, 500, { error: "media_worker_failure", detail: error instanceof Error ? error.message : "Unknown media worker failure." }); }
 });
@@ -95,6 +100,32 @@ async function streamAsset(request, response, id) {
   createReadStream(job.target, { start, end }).pipe(response);
 }
 
+async function streamHls(response, id, fileName) {
+  const job = await loadJob(id);
+  if (!job || job.state !== "stored") return json(response, 404, { error: "asset_not_found" });
+  const directory = join(playbackRoot, id);
+  if (fileName === "index.m3u8") {
+    await ensureHls(job, directory);
+    if (!await waitForFile(join(directory, fileName), 20_000)) return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." });
+  }
+  const target = join(directory, fileName);
+  const information = await fileStat(target);
+  if (!information) return json(response, 404, { error: "segment_not_ready" });
+  response.writeHead(200, { "content-type": fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t", "content-length": String(information.size), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=86400", "x-content-type-options": "nosniff" });
+  createReadStream(target).pipe(response);
+}
+
+async function ensureHls(job, directory) {
+  if (await fileStat(join(directory, "index.m3u8")) || transcodes.has(job.id)) return;
+  await mkdir(directory, { recursive: true });
+  const video = job.probe?.streams?.find((stream) => stream.codecType === "video");
+  const audio = job.probe?.streams?.find((stream) => stream.codecType === "audio");
+  const codecs = video?.codecName === "h264" ? audio?.codecName === "aac" ? ["-c", "copy"] : ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2"] : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "192k", "-ac", "2"];
+  const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "warning", "-y", "-i", job.target, "-map", "0:v:0", "-map", "0:a:0", ...codecs, "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file", "-hls_segment_filename", join(directory, "segment-%05d.ts"), join(directory, "index.m3u8")], { stdio: "ignore" });
+  transcodes.set(job.id, child);
+  child.once("exit", () => transcodes.delete(job.id));
+}
+
 async function health() {
   const [ffprobe, ffmpeg] = await Promise.all([commandVersion("ffprobe"), commandVersion("ffmpeg")]);
   return { state: ffprobe ? "ready" : "degraded", root, ffprobe, ffmpeg };
@@ -103,9 +134,11 @@ async function commandVersion(command) { try { const { stdout } = await exec(com
 async function probeFile(path) { const { stdout } = await exec("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
 async function sha256(path) { const hash = createHash("sha256"); await pipeline(createReadStream(path), new Transform({ transform(chunk, _encoding, callback) { hash.update(chunk); callback(); } })); return hash.digest("hex"); }
 async function persist(job) { const value = JSON.stringify(publicJob(job)); const target = join(jobsRoot, `${job.id}.json`); await writeFile(`${target}.tmp`, value); await rename(`${target}.tmp`, target); }
-async function loadJob(id) { if (jobs.has(id)) return jobs.get(id); try { return JSON.parse(await readFile(join(jobsRoot, `${id}.json`), "utf8")); } catch { return null; } }
+async function loadJob(id) { if (jobs.has(id)) return jobs.get(id); try { const job = JSON.parse(await readFile(join(jobsRoot, `${id}.json`), "utf8")); return { ...job, target: join(root, job.mediaType, String(job.tvdbId), job.id, job.fileName), partial: join(staging, `${job.id}.partial`) }; } catch { return null; } }
 function publicJob(job) { if (!job) return null; return Object.fromEntries(Object.entries(job).filter(([key]) => key !== "target" && key !== "partial")); }
 async function size(path) { try { return (await stat(path)).size; } catch { return 0; } }
+async function fileStat(path) { try { return await stat(path); } catch { return null; } }
+async function waitForFile(path, timeout) { const started = Date.now(); while (Date.now() - started < timeout) { if (await fileStat(path)) return true; await new Promise((resolveWait) => setTimeout(resolveWait, 100)); } return false; }
 async function body(request) { let text = ""; for await (const chunk of request) { text += chunk; if (text.length > 65_536) throw new Error("Request body is too large."); } return JSON.parse(text || "{}"); }
 function safeSource(value) { try { const url = new URL(String(value)); if (url.protocol !== "https:" || url.username || url.password || privateHost(url.hostname)) return null; return url; } catch { return null; } }
 function privateHost(hostname) { const host = hostname.toLowerCase(); return host === "localhost" || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host); }
@@ -116,5 +149,6 @@ function mediaType(name) { const extension = extname(name).toLowerCase(); return
 function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })) }; }
 function json(response, status, value) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store" }); response.end(payload); }
 
-process.on("SIGTERM", () => server.close());
-process.on("SIGINT", () => server.close());
+function shutdown() { for (const child of transcodes.values()) child.kill("SIGTERM"); server.close(); }
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);

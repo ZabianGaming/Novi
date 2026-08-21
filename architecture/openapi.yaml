@@ -277,6 +277,23 @@ paths:
       responses:
         "204": { description: Progress removed }
         "400": { description: Invalid progress key }
+  /api/v1/playback/assets/{assetId}/hls/{fileName}:
+    get:
+      operationId: getCompatiblePlaybackArtifact
+      summary: Returns a shared HLS manifest or segment for an incompatible local asset
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: path
+          name: fileName
+          required: true
+          schema: { type: string, pattern: "^(index\\.m3u8|segment-\\d{5}\\.ts)$" }
+      responses:
+        "200": { description: Authenticated HLS artifact }
+        "404": { description: Asset or segment unavailable }
+        "503": { description: Compatible delivery is starting }
   /api/v1/acquisition/torbox/downloads:
     get:
       operationId: listTorBoxDownloads

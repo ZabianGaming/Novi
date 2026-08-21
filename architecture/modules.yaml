@@ -65,7 +65,7 @@ modules:
     publishes: [PlaybackProgressed.v1, PlaybackCompleted.v1]
     consumes: [MediaPromoted.v1]
     tables: [playback_progress]
-    featureFlags: [playback.progress.sync, playback.progress.local-fallback, playback.range-delivery]
+    featureFlags: [playback.progress.sync, playback.progress.local-fallback, playback.range-delivery, playback.hls-fallback, playback.shared-transcode]
   - moduleId: search-indexers
     version: 0.3.0
     owner: search

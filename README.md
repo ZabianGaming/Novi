@@ -40,6 +40,8 @@ Secrets are read only by server routes and are never returned to the browser.
 Requested files are staged under `NOVI_LIBRARY_ROOT` (default `.novi/library`),
 checked for video and audio streams, checksummed, and atomically promoted. Once
 stored, Watch Now prefers the local asset and no longer consumes a TorBox stream.
+Local playback attempts Direct Play first, then shares one cached HLS remux or
+transcode when a browser cannot decode the original container, video, or audio.
 
 For synchronized accounts, configure `SUPABASE_URL`,
 `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `NOVI_OWNER_EMAIL`.

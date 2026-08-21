@@ -8,6 +8,8 @@ const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
 // Local runtime bindings are stable and no longer depend on Sites metadata.
 const d1 = "DB";
 const r2 = "MEDIA";
+const mediaWorkerUrl = process.env.NOVI_MEDIA_WORKER_URL;
+const mediaWorkerToken = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? undefined : "local-development");
 
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
@@ -32,6 +34,10 @@ const localBindingConfig = {
         },
       ]
     : [],
+  vars: {
+    ...(mediaWorkerUrl ? { NOVI_MEDIA_WORKER_URL: mediaWorkerUrl } : {}),
+    ...(mediaWorkerToken ? { NOVI_MEDIA_WORKER_TOKEN: mediaWorkerToken } : {}),
+  },
 };
 
 export default defineConfig(async () => {
@@ -45,9 +51,10 @@ export default defineConfig(async () => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
-    server: isCodexSeatbeltSandbox
-      ? { watch: { useFsEvents: false, usePolling: true } }
-      : undefined,
+    server: {
+      host: "0.0.0.0",
+      ...(isCodexSeatbeltSandbox ? { watch: { useFsEvents: false, usePolling: true } } : {}),
+    },
     plugins: [
       vinext(),
       sites(),
