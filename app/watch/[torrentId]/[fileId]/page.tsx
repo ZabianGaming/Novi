@@ -1,9 +1,18 @@
-/* eslint-disable @next/next/no-html-link-for-pages */
 import { notFound } from "next/navigation";
-import styles from "../../watch.module.css";
+import { NoviPlayer } from "../../player";
+import type { PlaybackContext } from "../../../playback-history";
 
-export default async function WatchPage({ params }: { params: Promise<{ torrentId: string; fileId: string }> }) {
+export default async function WatchPage({ params, searchParams }: { params: Promise<{ torrentId: string; fileId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { torrentId, fileId } = await params;
   if (!/^\d+$/.test(torrentId) || !/^\d+$/.test(fileId)) notFound();
-  return <main className={styles.page}><header><a className={styles.brand} href="/">NOVI</a><a href="/">‹ Back to browse</a></header><section className={styles.player}><video controls autoPlay playsInline src={`/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`}><track kind="captions" srcLang="en" label="Captions" /></video><div><span>Streaming privately through Novi</span><a href="/settings#torbox">Open TorBox queue</a></div></section></main>;
+  const query = await searchParams;
+  const tvdbId = positiveInteger(query.tvdbId);
+  const mediaType = scalar(query.mediaType);
+  const name = scalar(query.name);
+  const context: PlaybackContext | null = tvdbId && (mediaType === "series" || mediaType === "movie") && name ? { tvdbId, mediaType, name: name.slice(0, 240), year: scalar(query.year), seasonNumber: nonNegativeInteger(query.season), episodeNumber: nonNegativeInteger(query.episode), episodeTvdbId: positiveInteger(query.episodeTvdbId), episodeName: scalar(query.episodeName)?.slice(0, 240) || null } : null;
+  return <NoviPlayer torrentId={torrentId} fileId={fileId} context={context} />;
 }
+
+function scalar(value: string | string[] | undefined) { return typeof value === "string" ? value : null; }
+function positiveInteger(value: string | string[] | undefined) { const parsed = Number(scalar(value)); return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null; }
+function nonNegativeInteger(value: string | string[] | undefined) { const raw = scalar(value); if (raw === null) return null; const parsed = Number(raw); return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null; }

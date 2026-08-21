@@ -3,11 +3,15 @@ import { IndexerClientError } from "@/modules/indexers/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
 
 export async function GET(request: Request) {
-  const title = new URL(request.url).searchParams.get("title")?.trim() || "";
-  const jobId = new URL(request.url).searchParams.get("jobId")?.trim() || null;
+  const parameters = new URL(request.url).searchParams;
+  const title = parameters.get("title")?.trim() || "";
+  const jobId = parameters.get("jobId")?.trim() || null;
+  const season = optionalNumber(parameters.get("season"));
+  const episode = optionalNumber(parameters.get("episode"));
   if (title.length < 2 || title.length > 240) return problem(400, "invalid_title", "A valid title is required.");
   if (jobId && !/^\d+$/.test(jobId)) return problem(400, "invalid_job_id", "A valid TorBox job ID is required.");
-  try { return Response.json(await inspectWatch(title, jobId), { headers: { "cache-control": "no-store" } }); }
+  if (season === false || episode === false) return problem(400, "invalid_episode_scope", "Season and episode must be non-negative integers.");
+  try { return Response.json(await inspectWatch(title, jobId, season, episode), { headers: { "cache-control": "no-store" } }); }
   catch (error) { return handled(error); }
 }
 
@@ -28,3 +32,4 @@ async function acquisitionInput(request: Request): Promise<AcquisitionInput | Re
 
 function handled(error: unknown) { if (error instanceof AcquisitionError || error instanceof IndexerClientError || error instanceof TorBoxClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
 function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Watch acquisition error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }
+function optionalNumber(value: string | null): number | null | false { if (value === null || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }

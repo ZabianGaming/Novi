@@ -256,6 +256,34 @@ test("Watch Now follows the submitted TorBox job instead of guessing by title", 
   }
 });
 
+test("episode Watch Now matches the exact season and episode", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    return Response.json({ success: true, data: [
+      { id: 88, name: "Authorized Show S01E02 1080p", download_state: "cached", download_finished: true, files: [{ id: 1, short_name: "Authorized.Show.S01E02.mp4", size: 500, mimetype: "video/mp4" }] },
+      { id: 77, name: "Authorized Show S01E01 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Show.S01E01.mp4", size: 100, mimetype: "video/mp4" }] },
+      { id: 66, name: "Authorized Show S01 Complete", download_state: "cached", download_finished: true, files: [{ id: 8, short_name: "Authorized.Show.S01E01.mp4", size: 900, mimetype: "video/mp4" }] },
+    ] });
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-episode-watch-scope`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch?title=Authorized%20Show&season=1&episode=1"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state, "ready");
+    assert.equal(body.streamHref, "/watch/77/3");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
 test("normalizes a Torznab response without exposing its API key", async () => {
   let requestUrl = "";
   const server = createServer((incoming, outgoing) => {

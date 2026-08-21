@@ -16,15 +16,15 @@ export class AcquisitionError extends Error {
 }
 
 export async function startWatch(input: AcquisitionInput) {
-  const current = await inspectWatch(input.title);
+  const current = await inspectWatch(input.title, null, input.season, input.episode);
   if (current.state === "ready") return current;
   const submitted = await submitBestTorrent(input, false);
   return { state: "preparing" as const, detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
 }
 
-export async function inspectWatch(title: string, jobId?: string | null): Promise<WatchState> {
+export async function inspectWatch(title: string, jobId?: string | null, season?: number | null, episode?: number | null): Promise<WatchState> {
   const downloads = await new TorBoxClient().listDownloads();
-  const match = jobId ? downloads.find((item) => String(item.id) === jobId) ?? findDownload(downloads, title) : findDownload(downloads, title);
+  const match = jobId ? downloads.find((item) => String(item.id) === jobId) ?? findDownload(downloads, title, season, episode) : findDownload(downloads, title, season, episode);
   if (!match) return { state: "missing", detail: "No matching TorBox download exists yet." };
   const file = largestMediaFile(match);
   if (match.ready && file) return { state: "ready", streamHref: `/watch/${match.id}/${file.id}`, progress: 1, detail: "Ready to stream from TorBox." };
@@ -120,7 +120,12 @@ function isRelevantCandidate(candidate: NormalizedIndexerResult, input: Acquisit
   return !input.year || !releaseYears.length || releaseYears.includes(input.year);
 }
 function normalize(value: string) { return value.toLowerCase().replace(/\b(19|20)\d{2}\b/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
-function findDownload(downloads: TorBoxDownload[], title: string) { const words = normalize(title); return words.length > 1 ? downloads.find((item) => normalize(item.name).includes(words)) : undefined; }
+function findDownload(downloads: TorBoxDownload[], title: string, season?: number | null, episode?: number | null) {
+  const words = normalize(title);
+  if (words.length <= 1) return undefined;
+  const scope = season === null || season === undefined ? null : `s${String(season).padStart(2, "0")}${episode === null || episode === undefined ? "" : `e${String(episode).padStart(2, "0")}`}`;
+  return downloads.find((item) => normalize(item.name).includes(words) && (!scope || item.name.toLowerCase().replace(/[^a-z0-9]+/g, "").includes(scope)));
+}
 function largestMediaFile(download: TorBoxDownload) { return download.files.filter((file) => file.streamable).sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0]; }
 function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
 function mediaBinding(): R2Bucket | null { return getRuntimeBindings().MEDIA || null; }

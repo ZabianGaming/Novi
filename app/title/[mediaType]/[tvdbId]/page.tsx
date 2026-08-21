@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
 import { TorBoxClient } from "@/modules/torbox/client";
-import { RequestButton, TitleActions } from "../../../title-actions";
+import { EpisodeActions, RequestButton, TitleActions, type EpisodeActionTarget } from "../../../title-actions";
 import styles from "../../title.module.css";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +22,7 @@ export default async function TitlePage({ params }: Props) {
   catch (error) { if (error instanceof TvdbError && error.status === 404) notFound(); throw error; }
 
   let watchHref: string | null = null;
-  if (getTorBoxConfiguration().configured) {
+  if (mediaType === "movie" && getTorBoxConfiguration().configured) {
     try {
       const downloads = await new TorBoxClient().listDownloads();
       const titleWords = normalize(title.name);
@@ -34,6 +34,7 @@ export default async function TitlePage({ params }: Props) {
   }
 
   const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId };
+  const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name })));
   return (
     <main className={styles.detailPage}>
       <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/settings">Settings</a><a className={styles.back} href="/">‹ Back to browse</a></nav></header>
@@ -47,7 +48,7 @@ export default async function TitlePage({ params }: Props) {
             <div className={styles.metadata}><span>{title.year || "Year unknown"}</span>{title.status ? <span>{title.status}</span> : null}{title.runtime ? <span>{title.runtime} min</span> : null}</div>
             {title.genres.length ? <div className={styles.genres}>{title.genres.map((genre) => <span key={genre}>{genre}</span>)}</div> : null}
             <p className={styles.overview}>{title.overview || "No overview is currently available from TheTVDB."}</p>
-            <TitleActions title={actionTitle} watchHref={watchHref} />
+            <TitleActions title={actionTitle} watchHref={watchHref} episodes={episodeTargets} />
           </div>
         </div>
       </section>
@@ -62,7 +63,7 @@ export default async function TitlePage({ params }: Props) {
                 <article className={styles.episode} key={episode.tvdbId}>
                   <div className={styles.episodeImage}>{episode.imageUrl ? <img src={episode.imageUrl} alt="" loading="lazy" /> : <span>{String(episode.episodeNumber).padStart(2, "0")}</span>}</div>
                   <div className={styles.episodeCopy}><span>S{String(episode.seasonNumber).padStart(2, "0")} E{String(episode.episodeNumber).padStart(2, "0")}{episode.aired ? ` · ${episode.aired}` : ""}</span><h3>{episode.name}</h3>{episode.overview ? <p>{episode.overview}</p> : null}</div>
-                  <RequestButton title={actionTitle} target={{ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, episodeTvdbId: episode.tvdbId }} label="Request" />
+                  <EpisodeActions title={actionTitle} target={{ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name }} />
                 </article>
               ))}</div>
             </details>
