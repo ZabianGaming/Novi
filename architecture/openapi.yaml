@@ -96,6 +96,24 @@ paths:
                   trending: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
                   newReleases: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
         "503": { description: TheTVDB is not configured }
+  /api/v1/metadata/tvdb/title:
+    get:
+      operationId: getTvdbTitle
+      summary: Returns normalized title, season, and episode metadata for playback continuation
+      parameters:
+        - in: query
+          name: mediaType
+          required: true
+          schema: { enum: [series, movie] }
+        - in: query
+          name: tvdbId
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200": { description: English title and episode metadata }
+        "400": { description: Invalid title identity }
+        "404": { description: Title not found }
+        "503": { description: TheTVDB is not configured }
   /api/v1/indexers/definitions:
     get:
       operationId: listIndexerDefinitions

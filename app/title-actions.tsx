@@ -1,12 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, subscribePlaybackHistory, type PlaybackContext, type PlaybackHistoryItem } from "./playback-history";
+import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, subscribePlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
+import { acquireWatch, contextFor, requestLibrary, type ActionTitle, type EpisodeActionTarget, type RequestTarget } from "./acquisition-client";
 import styles from "./title/title.module.css";
-
-export interface ActionTitle { tvdbId: number; mediaType: "series" | "movie"; name: string; year: string | null; imdbId?: string | null; }
-export interface RequestTarget { kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; episodeTvdbId?: number; episodeName?: string; }
-export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; episodeTvdbId: number; episodeName: string; }
 
 export function TitleActions({ title, watchHref, episodes = [] }: { title: ActionTitle; watchHref: string | null; episodes?: EpisodeActionTarget[] }) {
   const history = usePlaybackHistory();
@@ -70,49 +67,7 @@ export function RequestButton({ title, target, label }: { title: ActionTitle; ta
   return <button className={state === "stored" ? styles.requestedButton : styles.smallRequest} type="button" onClick={request} disabled={state === "working"}>{state === "working" ? "Working…" : state === "stored" ? "✓ Stored" : state === "failed" ? "Retry" : label}</button>;
 }
 
-async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void) {
-  update(`Searching indexers for ${scopeLabel(target)}…`);
-  const response = await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(acquisitionBody(title, target)) });
-  const payload = await response.json() as { streamHref?: string; detail?: string; jobId?: string | null };
-  if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
-  if (payload.streamHref) return payload.streamHref;
-  update(payload.detail || "TorBox is preparing the selected release…");
-  for (let attempt = 0; attempt < 40; attempt += 1) {
-    await delay(3_000);
-    const parameters = new URLSearchParams({ title: title.name });
-    if (payload.jobId) parameters.set("jobId", payload.jobId);
-    if (Number.isInteger(target.seasonNumber)) parameters.set("season", String(target.seasonNumber));
-    if (Number.isInteger(target.episodeNumber)) parameters.set("episode", String(target.episodeNumber));
-    const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store" });
-    const next = await status.json() as { streamHref?: string; detail?: string; progress?: number };
-    if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
-    if (next.streamHref) return next.streamHref;
-    update(next.progress === undefined ? next.detail || "TorBox is preparing the release…" : `${next.detail || "TorBox is preparing the release."} ${Math.round(next.progress * 100)}%`);
-  }
-  throw new Error("TorBox is still preparing this title. Try again shortly.");
-}
-
-async function requestLibrary(title: ActionTitle, target: RequestTarget) {
-  try {
-    const response = await fetch("/api/v1/acquisition/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(acquisitionBody(title, target)) });
-    const payload = await response.json() as { id?: string; detail?: string };
-    if (!response.ok || !payload.id) throw new Error(payload.detail || "The library request failed.");
-    for (let attempt = 0; attempt < 80; attempt += 1) {
-      await delay(3_000);
-      const status = await fetch(`/api/v1/acquisition/requests/${payload.id}`, { cache: "no-store" });
-      const next = await status.json() as { state?: string; detail?: string };
-      if (!status.ok || next.state === "failed") throw new Error(next.detail || "The library import failed.");
-      if (next.state === "stored") return `Saved ${scopeLabel(target)} to Novi library storage.`;
-    }
-    return "The request is still downloading. Novi will retain its server-side acquisition record.";
-  } catch (error) { return `${error instanceof Error ? error.message : "The library request failed."} Check Indexers and Storage in Settings.`; }
-}
-
-function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : ""; return { tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null }; }
-function scopeLabel(target: RequestTarget) { return target.kind === "season" ? `season ${target.seasonNumber}` : target.kind === "episode" ? `season ${target.seasonNumber}, episode ${target.episodeNumber}` : "title"; }
-function contextFor(title: ActionTitle, target: RequestTarget): PlaybackContext { return { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId ?? null, seasonNumber: target.seasonNumber ?? null, episodeNumber: target.episodeNumber ?? null, episodeTvdbId: target.episodeTvdbId ?? null, episodeName: target.episodeName ?? null }; }
 function historyTarget(item: PlaybackHistoryItem): EpisodeActionTarget { return { kind: "episode", seasonNumber: item.seasonNumber!, episodeNumber: item.episodeNumber!, episodeTvdbId: item.episodeTvdbId ?? 0, episodeName: item.episodeName || `Episode ${item.episodeNumber}` }; }
 function episodeOrder(left: EpisodeActionTarget, right: EpisodeActionTarget) { const leftSeason = left.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : left.seasonNumber; const rightSeason = right.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : right.seasonNumber; return leftSeason - rightSeason || left.episodeNumber - right.episodeNumber; }
 function progressPercent(item: PlaybackHistoryItem) { return item.durationSeconds ? Math.max(1, Math.min(99, Math.round(item.positionSeconds / item.durationSeconds * 100))) : 0; }
-function delay(milliseconds: number) { return new Promise((resolve) => setTimeout(resolve, milliseconds)); }
 function usePlaybackHistory() { const [history, setHistory] = useState<PlaybackHistoryItem[]>([]); useEffect(() => { const refresh = () => setHistory(readPlaybackHistory()); refresh(); return subscribePlaybackHistory(refresh); }, []); return history; }

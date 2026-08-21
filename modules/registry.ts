@@ -5,8 +5,9 @@ import { tvdbManifest } from "./tvdb/manifest";
 import { torBoxManifest } from "./torbox/manifest";
 import { subtitleManifest } from "./subtitles/manifest";
 import { webShellManifest } from "./web-shell/manifest";
+import { accountManifest } from "./accounts/manifest";
 
-const manifests = [coreManifest, webShellManifest, tvdbManifest, indexerManifest, torBoxManifest, subtitleManifest] as const;
+const manifests = [coreManifest, accountManifest, webShellManifest, tvdbManifest, indexerManifest, torBoxManifest, subtitleManifest] as const;
 
 class ModuleRegistry {
   private readonly modules = new Map<string, ModuleManifest>();

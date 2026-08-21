@@ -6,6 +6,7 @@ import { TorBoxStreams } from "../torbox-streams";
 import { getSubtitleConfiguration } from "@/modules/subtitles/config";
 import { IndexerSettings } from "./indexer-settings";
 import styles from "./settings.module.css";
+import { AccountSettings } from "./account-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,9 @@ export default function SettingsPage() {
   const subtitlesConfigured = subtitleConfiguration.configured;
   return (
     <main className={styles.page}>
-      <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/">Browse</a><a href="#indexers">Indexers</a><a href="#torbox">TorBox</a><a href="#subtitles">Subtitles</a><a href="#storage">Storage</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>
+      <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/">Browse</a><a href="#accounts">Accounts</a><a href="#indexers">Indexers</a><a href="#torbox">TorBox</a><a href="#subtitles">Subtitles</a><a href="#storage">Storage</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>
       <section className={styles.hero}><p>System settings</p><h1>Connect the services behind Novi.</h1><span>Configuration is stored server-side. API keys are encrypted and never returned to the browser.</span></section>
+      <section className={styles.section} id="accounts"><div className={styles.heading}><div><p>Personalization</p><h2>User profiles</h2></div><span>Local profiles establish Novi’s user identity boundary now; authenticated server accounts can adopt the same contract later.</span></div><AccountSettings /></section>
       <section className={styles.section} id="indexers"><div className={styles.heading}><div><p>Search providers</p><h2>Indexers</h2></div><span>Connect an authorized Torznab or Newznab endpoint for each definition you want Novi to search.</span></div><IndexerSettings definitions={getIndexerDefinitions()} /></section>
       <section className={styles.section} id="torbox"><div className={styles.heading}><div><p>Cloud acquisition</p><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate; Request keeps the selected release for library import.</span></div><TorBoxStreams configured={getTorBoxConfiguration().configured} /></section>
       <section className={styles.section} id="subtitles"><div className={styles.heading}><div><p>Accessibility</p><h2>English subtitles</h2></div><span>Novi enables embedded tracks, checks TorBox sidecars, then tries SubDL and optionally OpenSubtitles. Downloaded tracks are cached locally.</span></div><div className={styles.storageCard}><span className={subtitlesConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>{subtitleConfiguration.subDlConfigured ? "SubDL connected" : subtitleConfiguration.openSubtitlesConfigured ? "OpenSubtitles connected" : "Included subtitles only"}</strong><p>{subtitleConfiguration.subDlConfigured ? "Primary external discovery is active with a free 50-download daily quota; cached tracks do not consume the quota again." : subtitleConfiguration.openSubtitlesConfigured ? "OpenSubtitles is active. Add SUBDL_API_KEY for the higher-quota primary provider." : "Add SUBDL_API_KEY to guarantee external discovery when a release has no usable embedded or sidecar subtitle."}</p></div><span>{subtitlesConfigured ? "Connected" : "Setup required"}</span></div></section>

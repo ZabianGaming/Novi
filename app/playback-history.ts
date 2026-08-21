@@ -1,3 +1,5 @@
+import { ACCOUNT_CHANGED_EVENT, accountStorageKey, getActiveAccount } from "@/modules/accounts/client";
+
 export const HISTORY_KEY = "novi:watch-history:v1";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
 
@@ -11,9 +13,11 @@ export interface PlaybackContext {
   episodeNumber?: number | null;
   episodeTvdbId?: number | null;
   episodeName?: string | null;
+  imageUrl?: string | null;
 }
 
 export interface PlaybackHistoryItem extends PlaybackContext {
+  accountId: string;
   key: string;
   playbackHref: string | null;
   positionSeconds: number;
@@ -30,6 +34,7 @@ export function subscribePlaybackHistory(listener: () => void) {
   if (!browserEventsAttached && typeof window !== "undefined") {
     window.addEventListener(HISTORY_CHANGED_EVENT, notifySubscribers);
     window.addEventListener("storage", notifySubscribers);
+    window.addEventListener(ACCOUNT_CHANGED_EVENT, notifySubscribers);
     browserEventsAttached = true;
   }
   return () => {
@@ -37,6 +42,7 @@ export function subscribePlaybackHistory(listener: () => void) {
     if (!subscribers.size && browserEventsAttached) {
       window.removeEventListener(HISTORY_CHANGED_EVENT, notifySubscribers);
       window.removeEventListener("storage", notifySubscribers);
+      window.removeEventListener(ACCOUNT_CHANGED_EVENT, notifySubscribers);
       browserEventsAttached = false;
     }
   };
@@ -51,12 +57,18 @@ export function playbackKey(item: Pick<PlaybackContext, "mediaType" | "tvdbId" |
 export function readPlaybackHistory(): PlaybackHistoryItem[] {
   if (typeof window === "undefined") return [];
   try {
-    const stored = JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]") as unknown;
+    const account = getActiveAccount();
+    const scopedKey = accountStorageKey("watch-history:v1", account.id);
+    const scoped = localStorage.getItem(scopedKey);
+    const legacy = scoped === null ? localStorage.getItem(HISTORY_KEY) : null;
+    if (legacy !== null) localStorage.setItem(scopedKey, legacy);
+    const stored = JSON.parse(scoped ?? legacy ?? "[]") as unknown;
     if (!Array.isArray(stored)) return [];
     return stored.flatMap((value): PlaybackHistoryItem[] => {
       if (!isHistoryItem(value)) return [];
       return [{
         ...value,
+        accountId: account.id,
         key: typeof value.key === "string" ? value.key : playbackKey(value),
         playbackHref: typeof value.playbackHref === "string" ? value.playbackHref : null,
         positionSeconds: finite(value.positionSeconds),
@@ -64,7 +76,7 @@ export function readPlaybackHistory(): PlaybackHistoryItem[] {
         completed: value.completed === true,
       }];
     });
-  } catch { return []; }
+  } catch { localStorage.removeItem(accountStorageKey("watch-history:v1")); return []; }
 }
 
 export function playbackHref(href: string, context: PlaybackContext) {
@@ -76,6 +88,7 @@ export function playbackHref(href: string, context: PlaybackContext) {
   if (Number.isInteger(context.episodeNumber)) parameters.set("episode", String(context.episodeNumber));
   if (Number.isInteger(context.episodeTvdbId)) parameters.set("episodeTvdbId", String(context.episodeTvdbId));
   if (context.episodeName) parameters.set("episodeName", context.episodeName);
+  if (context.imageUrl) parameters.set("imageUrl", context.imageUrl);
   return `${pathname}?${parameters}`;
 }
 
@@ -98,13 +111,13 @@ export function resumable(item: PlaybackHistoryItem | undefined) {
   return Boolean(item && !item.completed && item.playbackHref && item.positionSeconds >= 10 && (!item.durationSeconds || item.durationSeconds - item.positionSeconds > 30));
 }
 
-function writeItem(item: PlaybackHistoryItem) {
+function writeItem(item: Omit<PlaybackHistoryItem, "accountId"> | PlaybackHistoryItem) {
   const history = readPlaybackHistory().filter((candidate) => candidate.key !== item.key);
-  writeHistory([item, ...history].slice(0, 500));
+  writeHistory([{ ...item, accountId: getActiveAccount().id }, ...history].slice(0, 500));
 }
 
 function writeHistory(history: PlaybackHistoryItem[]) {
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  localStorage.setItem(accountStorageKey("watch-history:v1"), JSON.stringify(history));
   window.dispatchEvent(new CustomEvent(HISTORY_CHANGED_EVENT));
 }
 

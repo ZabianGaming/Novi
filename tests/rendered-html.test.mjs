@@ -35,13 +35,14 @@ test("publishes enabled modules through the capability contract", async () => {
   const body = await response.json();
 
   assert.equal(body.apiVersion, "v1");
-  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "web-shell", "metadata-tvdb", "search-indexers", "acquisition-torbox", "subtitles"]);
+  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "web-shell", "metadata-tvdb", "search-indexers", "acquisition-torbox", "subtitles"]);
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
-  assert.equal(body.modules[2].state, "degraded");
-  assert.equal(body.modules[3].state, "enabled");
-  assert.equal(body.modules[4].state, "degraded");
+  assert.equal(body.modules[1].state, "enabled");
+  assert.equal(body.modules[3].state, "degraded");
+  assert.equal(body.modules[4].state, "enabled");
   assert.equal(body.modules[5].state, "degraded");
+  assert.equal(body.modules[6].state, "degraded");
 });
 
 test("reports TVDB configuration without leaking secret fields", async () => {
@@ -87,7 +88,43 @@ test("renders catalog cards as direct title links", async () => {
     const html = await response.text();
     assert.match(html, /href="\/title\/series\/101"/);
     assert.match(html, /href="\/title\/movie\/202"/);
+    assert.match(html, /Continue Watching/);
+    assert.match(html, /href="\/\?tab=series"/);
+    assert.match(html, /href="\/\?tab=movie"/);
     assert.doesNotMatch(html, /fixture-tvdb-secret|fixture-token/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("splits TV shows and movies into filtered catalog tabs", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-tvdb-secret";
+  const currentYear = String(new Date().getUTCFullYear());
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-token" } });
+    if (url.includes("/series/filter")) return Response.json({ status: "success", data: [{ id: 101, name: "Series Only", image: "/series.jpg", year: currentYear, overview: "Series", score: 100 }] });
+    if (url.includes("/movies/filter")) return Response.json({ status: "success", data: [{ id: 202, name: "Movie Only", image: "/movie.jpg", year: currentYear, overview: "Movie", score: 90 }] });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const tv = await request("/?tab=series");
+    const tvHtml = await tv.text();
+    const tvMain = tvHtml.match(/<main[\s\S]*?<\/main>/)?.[0] || "";
+    assert.match(tvMain, /Trending TV shows/);
+    assert.match(tvMain, /Series Only/);
+    assert.doesNotMatch(tvMain, /Movie Only/);
+    assert.match(tvMain, /href="\/\?tab=series" aria-current="page"/);
+    const movies = await request("/?tab=movie");
+    const movieHtml = await movies.text();
+    const movieMain = movieHtml.match(/<main[\s\S]*?<\/main>/)?.[0] || "";
+    assert.match(movieMain, /Trending movies/);
+    assert.match(movieMain, /Movie Only/);
+    assert.doesNotMatch(movieMain, /Series Only/);
+    assert.match(movieMain, /href="\/\?tab=movie" aria-current="page"/);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
@@ -115,6 +152,11 @@ test("renders series and episode metadata from English TVDB translations", async
     assert.match(html, /English Episode/);
     assert.match(html, /English episode overview/);
     assert.doesNotMatch(html, /Nombre no inglés|Episodio extranjero|Sin traducir/);
+    const metadataResponse = await request("/api/v1/metadata/tvdb/title?mediaType=series&tvdbId=101", "application/json");
+    assert.equal(metadataResponse.status, 200);
+    const metadata = await metadataResponse.json();
+    assert.equal(metadata.data.name, "English Series");
+    assert.equal(metadata.data.seasons[0].episodes[0].name, "English Episode");
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
@@ -201,6 +243,8 @@ test("renders an accessible server configuration page", async () => {
   const html = await response.text();
   assert.match(html, /System settings/);
   assert.match(html, /Connect the services behind Novi/);
+  assert.match(html, /User profiles/);
+  assert.match(html, /Add a local profile/);
   assert.match(html, /Indexer/);
   assert.match(html, /TorBox/);
   assert.match(html, /href="\/"/);

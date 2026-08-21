@@ -1,10 +1,12 @@
-import { ContentBrowser } from "./content-browser";
+import { ContentBrowser, type CatalogView } from "./content-browser";
 import { getTvdbConfiguration } from "@/modules/tvdb/config";
 import { TvdbClient, type DiscoverCatalog } from "@/modules/tvdb/client";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const tab = (await searchParams).tab;
+  const view: CatalogView = tab === "series" || tab === "movie" ? tab : "home";
   const configuration = getTvdbConfiguration();
   let catalog: DiscoverCatalog = { trending: [], newReleases: [] };
   let unavailable = false;
@@ -17,5 +19,5 @@ export default async function Home() {
     }
   }
 
-  return <ContentBrowser configured={configuration.configured} unavailable={unavailable} trending={catalog.trending} newReleases={catalog.newReleases} />;
+  return <ContentBrowser configured={configuration.configured} unavailable={unavailable} trending={catalog.trending} newReleases={catalog.newReleases} view={view} />;
 }

@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
 import { TorBoxClient } from "@/modules/torbox/client";
-import { EpisodeActions, RequestButton, TitleActions, type EpisodeActionTarget } from "../../../title-actions";
+import { EpisodeActions, RequestButton, TitleActions } from "../../../title-actions";
+import type { EpisodeActionTarget } from "../../../acquisition-client";
 import styles from "../../title.module.css";
 
 export const dynamic = "force-dynamic";
@@ -33,7 +34,7 @@ export default async function TitlePage({ params }: Props) {
     }
   }
 
-  const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId };
+  const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId, imageUrl: title.imageUrl };
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name })));
   return (
     <main className={styles.detailPage}>
