@@ -10,8 +10,9 @@ export async function GET(request: Request, context: { params: Promise<{ torrent
     const range = request.headers.get("range");
     const upstream = await fetch(source.url, {
       headers: { ...(range ? { range } : {}), "user-agent": "Novi/0.7" },
-      redirect: "error",
+      redirect: "manual",
     });
+    if (upstream.status >= 300 && upstream.status < 400) return problem(502, "torbox_stream_redirect_blocked", "TorBox returned an unexpected stream redirect.");
     if (!upstream.ok && upstream.status !== 206) return problem(502, "torbox_stream_unavailable", "The TorBox stream is currently unavailable.");
     const headers = new Headers({ "cache-control": "private, no-store", "accept-ranges": upstream.headers.get("accept-ranges") || "bytes", "content-type": upstream.headers.get("content-type") || source.mediaType || "application/octet-stream", "x-content-type-options": "nosniff" });
     for (const name of ["content-length", "content-range", "etag", "last-modified"]) { const value = upstream.headers.get(name); if (value) headers.set(name, value); }

@@ -184,6 +184,7 @@ test("proxies byte ranges for a ready TorBox file without exposing its signed UR
     if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/opaque-signed-file" });
     if (url === "https://nexus-test.tb-cdn.io/opaque-signed-file") {
       assert.equal(new Headers(init.headers).get("range"), "bytes=0-4");
+      assert.equal(init.redirect, "manual");
       return new Response("chunk", { status: 206, headers: { "content-type": "video/mp4", "content-range": "bytes 0-4/12", "content-length": "5", "accept-ranges": "bytes" } });
     }
     throw new Error(`Unexpected fetch: ${url}`);
@@ -197,6 +198,34 @@ test("proxies byte ranges for a ready TorBox file without exposing its signed UR
     assert.equal(response.headers.get("content-range"), "bytes 0-4/12");
     assert.equal(await response.text(), "chunk");
     assert.doesNotMatch(JSON.stringify([...response.headers]), /fixture-torbox-secret|opaque-signed-file/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("streams a cached TorBox file when its metadata lookup transiently fails", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?")) return Response.json({ success: false, error: "DATABASE_ERROR", detail: "There was an error processing your request." }, { status: 500 });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/database-fallback" });
+    if (url === "https://nexus-test.tb-cdn.io/database-fallback") {
+      assert.equal(init.redirect, "manual");
+      return new Response("media", { status: 206, headers: { "content-type": "video/mp4", "content-range": "bytes 0-4/12", "content-length": "5" } });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-torbox-metadata-fallback`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/torbox/streams/99/3", { headers: { range: "bytes=0-4" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get("content-type"), "video/mp4");
+    assert.equal(await response.text(), "media");
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;

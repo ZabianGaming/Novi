@@ -61,13 +61,21 @@ export class TorBoxClient {
   }
 
   async getStreamSource(torrentId: number, fileId: number): Promise<{ url: URL; mediaType: string | null; size: number | null }> {
-    const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
-    const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
-    const normalized = record ? normalizeDownload(record)[0] : undefined;
-    const file = normalized?.files.find((candidate) => candidate.id === fileId);
-    if (!normalized || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
-    if (!normalized.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
-    if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+    let file: TorBoxFile | undefined;
+    try {
+      const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
+      const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
+      const normalized = record ? normalizeDownload(record)[0] : undefined;
+      file = normalized?.files.find((candidate) => candidate.id === fileId);
+      if (!normalized || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
+      if (!normalized.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
+      if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+    } catch (error) {
+      // TorBox can transiently fail its metadata lookup for a cached torrent while
+      // requestdl already has the file available. Let requestdl be authoritative
+      // only for that upstream server failure; preserve validation failures.
+      if (!(error instanceof TorBoxClientError) || error.code !== "torbox_request_failed" || error.status < 500) throw error;
+    }
 
     const apiKey = getTorBoxConfiguration().apiKey!;
     const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
@@ -80,7 +88,7 @@ export class TorBoxClient {
     let url: URL;
     try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
     if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
-    return { url, mediaType: file.mediaType, size: file.size };
+    return { url, mediaType: file?.mediaType ?? null, size: file?.size ?? null };
   }
 
   private async call(path: string, init: RequestInit): Promise<TorBoxResponse> {
