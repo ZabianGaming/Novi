@@ -6,6 +6,8 @@ const TOKEN_TTL = 28 * 24 * 60 * 60 * 1000;
 interface ApiResponse<T> { status?: string; data?: T; }
 interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; }
 interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?: number; status?: { name?: string }; genres?: Array<{ name?: string }>; remoteIds?: Array<{ id?: string; sourceName?: string; type?: number }>; episodes?: Array<{ id?: number; name?: string; overview?: string; number?: number; seasonNumber?: number; image?: string; aired?: string; runtime?: number }>; }
+interface TranslationRecord { name?: string; overview?: string; language?: string; }
+interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
 
 export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; overview: string | null; score: number; }
 export interface EpisodeDetail { tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; overview: string | null; imageUrl: string | null; aired: string | null; }
@@ -32,7 +34,7 @@ export class TvdbClient {
   }
 
   async searchCatalog(query: string, limit = 24): Promise<CatalogItem[]> {
-    const records = await this.get<BaseRecord[]>(`search?${new URLSearchParams({ query, limit: String(Math.min(30, Math.max(1, limit))) })}`);
+    const records = await this.get<BaseRecord[]>(`search?${new URLSearchParams({ query, language: "eng", limit: String(Math.min(30, Math.max(1, limit))) })}`);
     return records.flatMap((record): CatalogItem[] => {
       if (record.type !== "series" && record.type !== "movie") return [];
       const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^(series|movie)-/, ""));
@@ -48,15 +50,23 @@ export class TvdbClient {
   async getTitle(mediaType: "series" | "movie", id: number): Promise<TitleDetail> {
     const record = await this.get<ExtendedRecord>(`${mediaType === "series" ? "series" : "movies"}/${id}/extended${mediaType === "series" ? "?meta=episodes&short=true" : ""}`);
     if (!record.id || !record.name) throw new TvdbError("Title not found.", 404, "tvdb_title_not_found");
+    const [englishTitle, englishEpisodePage] = await Promise.all([
+      this.optional<TranslationRecord>(`${mediaType === "series" ? "series" : "movies"}/${id}/translations/eng`),
+      mediaType === "series" ? this.optional<EpisodePage>(`series/${id}/episodes/default/eng?page=0`) : Promise.resolve(null),
+    ]);
+    const englishEpisodes = new Map((englishEpisodePage?.episodes ?? []).flatMap((episode) => episode.id ? [[episode.id, episode]] : []));
     const episodes: EpisodeDetail[] = mediaType === "series" ? (record.episodes ?? []).flatMap((episode): EpisodeDetail[] => {
       if (!episode.id || !Number.isInteger(episode.number) || !Number.isInteger(episode.seasonNumber)) return [];
-      return [{ tvdbId: episode.id, name: episode.name || `Episode ${episode.number}`, seasonNumber: episode.seasonNumber!, episodeNumber: episode.number!, overview: episode.overview || null, imageUrl: artwork(episode.image), aired: episode.aired || null }];
+      const english = englishEpisodes.get(episode.id);
+      return [{ tvdbId: episode.id, name: english?.name || `Episode ${episode.number}`, seasonNumber: episode.seasonNumber!, episodeNumber: episode.number!, overview: english?.overview || null, imageUrl: artwork(episode.image), aired: episode.aired || null }];
     }) : [];
     const seasonNumbers = [...new Set(episodes.map((episode) => episode.seasonNumber))].sort((a, b) => a - b);
     const tmdb = record.remoteIds?.find((remote) => remote.sourceName === "TheMovieDB.com" || remote.type === 10)?.id;
     const imdb = record.remoteIds?.find((remote) => remote.sourceName?.toLowerCase().includes("imdb") || remote.type === 2)?.id;
-    return { ...normalize(record, mediaType), tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null, runtime: record.runtime ?? record.averageRuntime ?? null, status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
+    return { ...normalize(record, mediaType), name: englishTitle?.name || record.name, overview: englishTitle?.overview || null, tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null, runtime: record.runtime ?? record.averageRuntime ?? null, status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
   }
+
+  private async optional<T>(path: string): Promise<T | null> { try { return await this.get<T>(path); } catch (error) { if (error instanceof TvdbError && (error.status === 404 || error.status === 502)) return null; throw error; } }
 
   private async get<T>(path: string): Promise<T> {
     const token = await this.token();

@@ -35,12 +35,13 @@ test("publishes enabled modules through the capability contract", async () => {
   const body = await response.json();
 
   assert.equal(body.apiVersion, "v1");
-  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "web-shell", "metadata-tvdb", "search-indexers", "acquisition-torbox"]);
+  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "web-shell", "metadata-tvdb", "search-indexers", "acquisition-torbox", "subtitles"]);
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
   assert.equal(body.modules[2].state, "degraded");
   assert.equal(body.modules[3].state, "enabled");
   assert.equal(body.modules[4].state, "degraded");
+  assert.equal(body.modules[5].state, "degraded");
 });
 
 test("reports TVDB configuration without leaking secret fields", async () => {
@@ -87,6 +88,33 @@ test("renders catalog cards as direct title links", async () => {
     assert.match(html, /href="\/title\/series\/101"/);
     assert.match(html, /href="\/title\/movie\/202"/);
     assert.doesNotMatch(html, /fixture-tvdb-secret|fixture-token/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("renders series and episode metadata from English TVDB translations", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-tvdb-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-token" } });
+    if (url.includes("/series/101/extended")) return Response.json({ status: "success", data: { id: 101, name: "Nombre no inglés", image: "/show.jpg", year: "2024", overview: "Descripción no inglesa", episodes: [{ id: 1001, name: "Episodio extranjero", overview: "Sin traducir", number: 1, seasonNumber: 1, image: "/episode.jpg", aired: "2024-01-01" }] } });
+    if (url.endsWith("/series/101/translations/eng")) return Response.json({ status: "success", data: { name: "English Series", overview: "English series overview", language: "eng" } });
+    if (url.includes("/series/101/episodes/default/eng")) return Response.json({ status: "success", data: { episodes: [{ id: 1001, name: "English Episode", overview: "English episode overview", number: 1, seasonNumber: 1 }] } });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const response = await request("/title/series/101");
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /English Series/);
+    assert.match(html, /English series overview/);
+    assert.match(html, /English Episode/);
+    assert.match(html, /English episode overview/);
+    assert.doesNotMatch(html, /Nombre no inglés|Episodio extranjero|Sin traducir/);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
@@ -229,6 +257,75 @@ test("streams a cached TorBox file when its metadata lookup transiently fails", 
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("serves an English TorBox sidecar as browser-ready WebVTT", async () => {
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const previousOpenSubtitles = process.env.OPENSUBTITLES_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  delete process.env.OPENSUBTITLES_API_KEY;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 99, name: "Fixture", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Fixture.S01E01.mp4", mimetype: "video/mp4" }, { id: 4, short_name: "Fixture.S01E01.en.srt", mimetype: "application/x-subrip" }] } });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/fixture-subtitle" });
+    if (url === "https://nexus-test.tb-cdn.io/fixture-subtitle") return new Response("1\r\n00:00:01,000 --> 00:00:03,000\r\nHello from Novi.\r\n", { headers: { "content-type": "application/x-subrip" } });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-torbox-subtitle`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/subtitles/english?torrentId=99&fileId=3&mediaType=series&title=Fixture&season=1&episode=1"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type"), /^text\/vtt/);
+    assert.equal(response.headers.get("x-novi-subtitle-source"), "torbox-sidecar");
+    const body = await response.text();
+    assert.match(body, /^WEBVTT/);
+    assert.match(body, /00:00:01\.000 --> 00:00:03\.000/);
+    assert.match(body, /Hello from Novi/);
+    assert.doesNotMatch(body, /fixture-torbox-secret/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+    if (previousOpenSubtitles === undefined) delete process.env.OPENSUBTITLES_API_KEY; else process.env.OPENSUBTITLES_API_KEY = previousOpenSubtitles;
+  }
+});
+
+test("falls back to OpenSubtitles when a TorBox release has no sidecar", async () => {
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const previousOpenSubtitles = process.env.OPENSUBTITLES_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  process.env.OPENSUBTITLES_API_KEY = "fixture-subtitle-secret";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 99, name: "Fixture", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Fixture.Movie.mp4", mimetype: "video/mp4" }] } });
+    if (url.startsWith("https://api.opensubtitles.com/api/v1/subtitles?")) {
+      assert.equal(new Headers(init.headers).get("api-key"), "fixture-subtitle-secret");
+      assert.match(url, /languages=en/);
+      assert.match(url, /imdb_id=1234567/);
+      return Response.json({ data: [{ attributes: { language: "en", download_count: 100, from_trusted: true, files: [{ file_id: 55, file_name: "fixture.srt" }] } }] });
+    }
+    if (url === "https://api.opensubtitles.com/api/v1/download") return Response.json({ link: "https://www.opensubtitles.com/download/fixture.srt", file_name: "fixture.srt" });
+    if (url === "https://www.opensubtitles.com/download/fixture.srt") return new Response("1\n00:00:02,000 --> 00:00:04,000\nExternal subtitle.\n");
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-opensubtitles-fallback`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/subtitles/english?torrentId=99&fileId=3&mediaType=movie&title=Fixture%20Movie&year=2024&imdbId=tt1234567"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-novi-subtitle-source"), "opensubtitles");
+    const body = await response.text();
+    assert.match(body, /External subtitle/);
+    assert.doesNotMatch(body, /fixture-subtitle-secret/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+    if (previousOpenSubtitles === undefined) delete process.env.OPENSUBTITLES_API_KEY; else process.env.OPENSUBTITLES_API_KEY = previousOpenSubtitles;
   }
 });
 

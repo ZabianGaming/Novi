@@ -3,9 +3,10 @@ import { indexerManifest } from "./indexers/manifest";
 import type { ModuleManifest, PublicCapabilityDocument } from "./types";
 import { tvdbManifest } from "./tvdb/manifest";
 import { torBoxManifest } from "./torbox/manifest";
+import { subtitleManifest } from "./subtitles/manifest";
 import { webShellManifest } from "./web-shell/manifest";
 
-const manifests = [coreManifest, webShellManifest, tvdbManifest, indexerManifest, torBoxManifest] as const;
+const manifests = [coreManifest, webShellManifest, tvdbManifest, indexerManifest, torBoxManifest, subtitleManifest] as const;
 
 class ModuleRegistry {
   private readonly modules = new Map<string, ModuleManifest>();

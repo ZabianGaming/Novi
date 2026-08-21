@@ -16,6 +16,8 @@ This repository currently contains the Phase 0 foundation and the first content-
 - seven enabled native public-indexer adapters plus Generic Torznab/Newznab search;
 - a Prowlarr-style Settings UI with encrypted, server-persisted provider configuration;
 - Watch Now indexer selection, TorBox submission, and private player handoff;
+- English-normalized TheTVDB title and episode metadata;
+- source-independent English subtitle resolution from TorBox sidecars and OpenSubtitles;
 - durable Request records and private hosted-library storage for completed imports.
 
 ## Start locally
@@ -42,6 +44,11 @@ the UI or `NOVI_INDEXERS_JSON`.
 TorBox uses `TORBOX_API_KEY` for validated magnet submission, sanitized queue
 status, and private byte-range streaming once TorBox reports a file ready.
 Signed provider URLs and credentials never reach the browser.
+
+Novi always requests English catalog translations from TheTVDB. During playback,
+it first checks the TorBox release for an English `.srt` or `.vtt` sidecar and
+serves it as WebVTT. Set `OPENSUBTITLES_API_KEY` to enable external English
+subtitle discovery when the selected release does not include a sidecar.
 
 Selecting a movie or series opens its full details. Watch Now searches enabled
 native and Torznab providers, submits the best seeded torrent to TorBox, waits for a ready

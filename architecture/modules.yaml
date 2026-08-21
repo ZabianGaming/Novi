@@ -55,3 +55,14 @@ modules:
     consumes: [ContentRequested.v1]
     tables: [acquisitions]
     featureFlags: [acquisition.torbox.health, acquisition.torbox.submit, acquisition.torbox.watch-now, acquisition.torbox.library-import, acquisition.torbox.web-stream]
+  - moduleId: subtitles
+    version: 0.1.0
+    owner: playback
+    required: false
+    dependencies: [core, acquisition-torbox]
+    apiNamespaces: [/api/v1/subtitles]
+    commands: [ResolveEnglishSubtitle]
+    publishes: [SubtitleReady.v1]
+    consumes: [PlaybackStarted.v1, ArtifactReady.v1]
+    tables: []
+    featureFlags: [subtitles.english, subtitles.torbox-sidecar, subtitles.opensubtitles, subtitles.webvtt]

@@ -9,7 +9,8 @@ export default async function WatchPage({ params, searchParams }: { params: Prom
   const tvdbId = positiveInteger(query.tvdbId);
   const mediaType = scalar(query.mediaType);
   const name = scalar(query.name);
-  const context: PlaybackContext | null = tvdbId && (mediaType === "series" || mediaType === "movie") && name ? { tvdbId, mediaType, name: name.slice(0, 240), year: scalar(query.year), seasonNumber: nonNegativeInteger(query.season), episodeNumber: nonNegativeInteger(query.episode), episodeTvdbId: positiveInteger(query.episodeTvdbId), episodeName: scalar(query.episodeName)?.slice(0, 240) || null } : null;
+  const imdbId = scalar(query.imdbId);
+  const context: PlaybackContext | null = tvdbId && (mediaType === "series" || mediaType === "movie") && name ? { tvdbId, mediaType, name: name.slice(0, 240), year: scalar(query.year), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null, seasonNumber: nonNegativeInteger(query.season), episodeNumber: nonNegativeInteger(query.episode), episodeTvdbId: positiveInteger(query.episodeTvdbId), episodeName: scalar(query.episodeName)?.slice(0, 240) || null } : null;
   return <NoviPlayer torrentId={torrentId} fileId={fileId} context={context} />;
 }
 

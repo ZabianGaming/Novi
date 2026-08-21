@@ -77,6 +77,22 @@ export class TorBoxClient {
       if (!(error instanceof TorBoxClientError) || error.code !== "torbox_request_failed" || error.status < 500) throw error;
     }
 
+    return { url: await this.requestDownloadSource(torrentId, fileId), mediaType: file?.mediaType ?? null, size: file?.size ?? null };
+  }
+
+  async getEnglishSubtitleSource(torrentId: number, mediaFileId: number): Promise<{ url: URL; format: "srt" | "vtt"; name: string } | null> {
+    const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
+    const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
+    const normalized = record ? normalizeDownload(record)[0] : undefined;
+    const media = normalized?.files.find((file) => file.id === mediaFileId);
+    if (!normalized || !media || !normalized.ready) return null;
+    const candidates = normalized.files.filter((file) => /\.(srt|vtt)$/i.test(file.name)).sort((left, right) => subtitleScore(right.name, media.name) - subtitleScore(left.name, media.name));
+    const subtitle = candidates[0];
+    if (!subtitle) return null;
+    return { url: await this.requestDownloadSource(torrentId, subtitle.id), format: subtitle.name.toLowerCase().endsWith(".vtt") ? "vtt" : "srt", name: subtitle.name };
+  }
+
+  private async requestDownloadSource(torrentId: number, fileId: number): Promise<URL> {
     const apiKey = getTorBoxConfiguration().apiKey!;
     const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
     const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
@@ -88,7 +104,7 @@ export class TorBoxClient {
     let url: URL;
     try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
     if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
-    return { url, mediaType: file?.mediaType ?? null, size: file?.size ?? null };
+    return url;
   }
 
   private async call(path: string, init: RequestInit): Promise<TorBoxResponse> {
@@ -143,4 +159,13 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
 function isPrivateHost(hostname: string) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   return host === "localhost" || host === "::1" || host.endsWith(".local") || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+}
+
+function subtitleScore(subtitle: string, media: string) {
+  const lower = subtitle.toLowerCase();
+  const english = /(?:^|[._\- ()])(en|eng|english)(?:[._\- ()]|$)/.test(lower) ? 100 : 0;
+  const forced = /(?:^|[._\- ()])forced(?:[._\- ()]|$)/.test(lower) ? -10 : 0;
+  const mediaStem = media.toLowerCase().replace(/\.[^.]+$/, "");
+  const subtitleStem = lower.replace(/\.(srt|vtt)$/, "").replace(/[._\- ](en|eng|english|forced)$/i, "");
+  return english + forced + (subtitleStem === mediaStem ? 50 : 0);
 }
