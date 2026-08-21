@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/PlaybackProgressed.v1",
+  "title": "PlaybackProgressed.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "userId", "progressKey", "positionSeconds", "durationSeconds"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" }, "occurredAt": { "type": "string", "format": "date-time" },
+    "userId": { "type": "string" }, "progressKey": { "type": "string" }, "positionSeconds": { "type": "number", "minimum": 0 }, "durationSeconds": { "type": "number", "minimum": 0 }
+  }
+}

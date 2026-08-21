@@ -15,6 +15,8 @@ export async function ensureNoviSchema(database: D1Database) {
     database.prepare("CREATE INDEX IF NOT EXISTS idx_media_files_asset ON media_files (asset_id)"),
     database.prepare("CREATE TABLE IF NOT EXISTS media_streams (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, stream_index INTEGER NOT NULL, codec_type TEXT NOT NULL, codec_name TEXT NOT NULL, profile TEXT, channels INTEGER, channel_layout TEXT, width INTEGER, height INTEGER, FOREIGN KEY (asset_id) REFERENCES media_assets(id))"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_media_streams_asset ON media_streams (asset_id)"),
+    database.prepare("CREATE TABLE IF NOT EXISTS playback_progress (user_id TEXT NOT NULL, progress_key TEXT NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, name TEXT NOT NULL, year TEXT, imdb_id TEXT, season_number INTEGER, episode_number INTEGER, episode_tvdb_id INTEGER, episode_name TEXT, image_url TEXT, playback_href TEXT, position_seconds REAL NOT NULL, duration_seconds REAL NOT NULL, completed INTEGER NOT NULL, watched_at TEXT NOT NULL, PRIMARY KEY (user_id, progress_key))"),
+    database.prepare("CREATE INDEX IF NOT EXISTS idx_playback_progress_user_watched ON playback_progress (user_id, watched_at DESC)"),
   ]).then(() => undefined);
   initialized.set(database as object, setup);
   try { await setup; } catch (error) { initialized.delete(database as object); throw error; }

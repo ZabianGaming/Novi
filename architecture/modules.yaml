@@ -55,6 +55,17 @@ modules:
     consumes: [ArtifactReady.v1]
     tables: [media_assets, media_files, media_streams]
     featureFlags: [library.local-storage, library.staging, library.ffprobe, library.atomic-promotion, library.range-streaming]
+  - moduleId: playback
+    version: 0.1.0
+    owner: playback
+    required: true
+    dependencies: [core, accounts]
+    apiNamespaces: [/api/v1/playback]
+    commands: [RecordPlaybackProgress, CompletePlayback]
+    publishes: [PlaybackProgressed.v1, PlaybackCompleted.v1]
+    consumes: [MediaPromoted.v1]
+    tables: [playback_progress]
+    featureFlags: [playback.progress.sync, playback.progress.local-fallback, playback.range-delivery]
   - moduleId: search-indexers
     version: 0.3.0
     owner: search

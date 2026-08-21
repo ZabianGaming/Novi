@@ -256,6 +256,27 @@ paths:
         "200": { description: Complete media response }
         "206": { description: Partial media response }
         "404": { description: Asset not found }
+  /api/v1/playback/progress:
+    get:
+      operationId: listPlaybackProgress
+      summary: Lists resume and completion state for the authenticated user
+      responses:
+        "200": { description: Account-scoped playback progress }
+        "401": { description: Authentication required }
+        "503": { description: Progress storage unavailable }
+    put:
+      operationId: savePlaybackProgress
+      summary: Idempotently records the authenticated user's latest progress
+      responses:
+        "200": { description: Progress saved }
+        "400": { description: Invalid progress record }
+        "401": { description: Authentication required }
+    delete:
+      operationId: clearPlaybackProgress
+      summary: Marks an item unwatched by removing the authenticated user's progress record
+      responses:
+        "204": { description: Progress removed }
+        "400": { description: Invalid progress key }
   /api/v1/acquisition/torbox/downloads:
     get:
       operationId: listTorBoxDownloads

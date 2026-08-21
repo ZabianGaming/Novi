@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, subscribePlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
+import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import { acquireWatch, contextFor, requestLibrary, type ActionTitle, type EpisodeActionTarget, type RequestTarget } from "./acquisition-client";
 import styles from "./title/title.module.css";
 
@@ -34,7 +34,7 @@ export function TitleActions({ title, episodes = [] }: { title: ActionTitle; epi
   return <div className={styles.actionArea}><div className={styles.actions}>
     <button className={styles.watchButton} type="button" onClick={watch} disabled={watching || (title.mediaType === "series" && !seriesAction)}><span aria-hidden="true">▶</span> {watching ? "Preparing…" : watchLabel}</button>
     <button className={styles.requestButton} type="button" onClick={request} disabled={requesting}>＋ {requesting ? "Requesting…" : `Request ${title.mediaType === "series" ? "series" : "movie"}`}</button>
-  </div><div className={styles.titleHistory}><span>{title.mediaType === "series" ? `${watchedEpisodes} of ${episodes.length} episodes watched` : movieHistory?.completed ? "✓ Watched" : resumable(movieHistory) ? `${progressPercent(movieHistory!)}% watched` : "Unwatched"}</span>{title.mediaType === "movie" ? <button type="button" onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>{movieHistory?.completed ? "Mark unwatched" : "Mark watched"}</button> : null}</div><p className={styles.availability}>{title.mediaType === "series" ? "Novi resumes an unfinished episode or selects the first unwatched episode." : "Novi resumes unfinished playback and tracks completion on this device."}</p><p className={styles.actionMessage} aria-live="polite">{message}</p></div>;
+  </div><div className={styles.titleHistory}><span>{title.mediaType === "series" ? `${watchedEpisodes} of ${episodes.length} episodes watched` : movieHistory?.completed ? "✓ Watched" : resumable(movieHistory) ? `${progressPercent(movieHistory!)}% watched` : "Unwatched"}</span>{title.mediaType === "movie" ? <button type="button" onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>{movieHistory?.completed ? "Mark unwatched" : "Mark watched"}</button> : null}</div><p className={styles.availability}>{title.mediaType === "series" ? "Novi resumes an unfinished episode or selects the first unwatched episode." : "Novi resumes unfinished playback and syncs completion across signed-in devices."}</p><p className={styles.actionMessage} aria-live="polite">{message}</p></div>;
 }
 
 export function EpisodeActions({ title, target }: { title: ActionTitle; target: EpisodeActionTarget }) {
@@ -68,4 +68,4 @@ export function RequestButton({ title, target, label }: { title: ActionTitle; ta
 function historyTarget(item: PlaybackHistoryItem): EpisodeActionTarget { return { kind: "episode", seasonNumber: item.seasonNumber!, episodeNumber: item.episodeNumber!, episodeTvdbId: item.episodeTvdbId ?? 0, episodeName: item.episodeName || `Episode ${item.episodeNumber}` }; }
 function episodeOrder(left: EpisodeActionTarget, right: EpisodeActionTarget) { const leftSeason = left.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : left.seasonNumber; const rightSeason = right.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : right.seasonNumber; return leftSeason - rightSeason || left.episodeNumber - right.episodeNumber; }
 function progressPercent(item: PlaybackHistoryItem) { return item.durationSeconds ? Math.max(1, Math.min(99, Math.round(item.positionSeconds / item.durationSeconds * 100))) : 0; }
-function usePlaybackHistory() { const [history, setHistory] = useState<PlaybackHistoryItem[]>([]); useEffect(() => { const refresh = () => setHistory(readPlaybackHistory()); refresh(); return subscribePlaybackHistory(refresh); }, []); return history; }
+function usePlaybackHistory() { const [history, setHistory] = useState<PlaybackHistoryItem[]>([]); useEffect(() => { const refresh = () => setHistory(readPlaybackHistory()); refresh(); void syncPlaybackHistory().then(setHistory); return subscribePlaybackHistory(refresh); }, []); return history; }

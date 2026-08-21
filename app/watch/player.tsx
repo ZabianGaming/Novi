@@ -149,7 +149,7 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, context }: { torrent
     setCurrentTime(video.current.currentTime);
     setDuration(mediaDuration);
     updateMediaSessionPosition(video.current.currentTime, mediaDuration, video.current.playbackRate);
-    if (context && Date.now() - lastSaved.current >= 5_000) { lastSaved.current = Date.now(); savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, mediaDuration); }
+    if (context && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, mediaDuration); }
   }
 
   function chooseSubtitles(choice: "english" | "off") {

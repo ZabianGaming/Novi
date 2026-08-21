@@ -37,15 +37,16 @@ test("publishes enabled modules through the capability contract", async () => {
   const body = await response.json();
 
   assert.equal(body.apiVersion, "v1");
-  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "web-shell", "metadata-tvdb", "library-local", "search-indexers", "acquisition-torbox", "subtitles"]);
+  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "web-shell", "metadata-tvdb", "library-local", "playback", "search-indexers", "acquisition-torbox", "subtitles"]);
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
   assert.equal(body.modules[1].state, "enabled");
   assert.equal(body.modules[3].state, "degraded");
   assert.equal(body.modules[4].state, "degraded");
   assert.equal(body.modules[5].state, "enabled");
-  assert.equal(body.modules[6].state, "degraded");
+  assert.equal(body.modules[6].state, "enabled");
   assert.equal(body.modules[7].state, "degraded");
+  assert.equal(body.modules[8].state, "degraded");
 });
 
 test("keeps the architecture module catalog aligned with runtime capabilities", async () => {
@@ -72,6 +73,14 @@ test("does not send invitations while Supabase is unconfigured", async () => {
   const { default: worker } = await import(workerUrl.href);
   const response = await worker.fetch(new Request("http://localhost/api/v1/auth/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "person@example.com" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
   assert.equal(response.status, 503);
+});
+
+test("keeps playback progress behind durable account-scoped storage", async () => {
+  const response = await request("/api/v1/playback/progress", "application/json");
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.detail, "Playback progress storage is unavailable.");
+  assert.doesNotMatch(JSON.stringify(body), /localStorage|cookie|token/i);
 });
 
 test("reports TVDB configuration without leaking secret fields", async () => {

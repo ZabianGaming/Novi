@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { CatalogItem, TitleDetail } from "@/modules/tvdb/client";
 import { DEFAULT_ACCOUNT, type UserAccount } from "@/modules/accounts/model";
 import { getActiveAccount } from "@/modules/accounts/client";
-import { playbackHref, playbackKey, readPlaybackHistory, resumable, subscribePlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
+import { playbackHref, playbackKey, readPlaybackHistory, resumable, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import { acquireWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
 import styles from "./content-browser.module.css";
 
@@ -32,6 +32,8 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   useEffect(() => {
     const refresh = () => { setAccount(getActiveAccount()); setHistory(readPlaybackHistory()); setHistoryLoaded(true); };
     const frame = requestAnimationFrame(refresh);
+    void syncPlaybackHistory().then((items) => { setHistory(items); setHistoryLoaded(true); });
+    void fetch("/api/v1/auth/session", { cache: "no-store" }).then((response) => response.json()).then((value) => { const session = value as { configured?: boolean; user?: { id: string; displayName: string; role: "owner" | "member" } | null }; if (session.configured && session.user) setAccount({ ...session.user, createdAt: new Date().toISOString() }); }).catch(() => undefined);
     const unsubscribe = subscribePlaybackHistory(refresh);
     return () => { cancelAnimationFrame(frame); unsubscribe(); };
   }, []);

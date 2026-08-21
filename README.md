@@ -12,7 +12,7 @@ This repository currently contains the Phase 0 foundation and the first content-
 - machine-readable architecture, API, event, and acceptance contracts;
 - a cinematic, responsive content browser with real Trending and New rails;
 - server-authenticated TheTVDB API v4 movie/series discovery, search, and title details;
-- device-local watch history and personalized recommendations;
+- per-user watch history, cross-device resume, and personalized recommendations;
 - invite-only Supabase authentication with owner-managed server access;
 - seven enabled native public-indexer adapters plus Generic Torznab/Newznab search;
 - a Prowlarr-style Settings UI with encrypted, server-persisted provider configuration;

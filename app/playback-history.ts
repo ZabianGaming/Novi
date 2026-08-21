@@ -103,7 +103,7 @@ export function setPlaybackWatched(context: PlaybackContext, completed: boolean)
   const history = readPlaybackHistory();
   const key = playbackKey(context);
   const current = history.find((item) => item.key === key);
-  if (!completed) return writeHistory(history.filter((item) => item.key !== key));
+  if (!completed) { writeHistory(history.filter((item) => item.key !== key)); void fetch(`/api/v1/playback/progress?key=${encodeURIComponent(key)}`, { method: "DELETE", keepalive: true }).catch(() => undefined); return; }
   writeItem({ ...context, key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() });
 }
 
@@ -113,7 +113,21 @@ export function resumable(item: PlaybackHistoryItem | undefined) {
 
 function writeItem(item: Omit<PlaybackHistoryItem, "accountId"> | PlaybackHistoryItem) {
   const history = readPlaybackHistory().filter((candidate) => candidate.key !== item.key);
-  writeHistory([{ ...item, accountId: getActiveAccount().id }, ...history].slice(0, 500));
+  const saved = { ...item, accountId: getActiveAccount().id };
+  writeHistory([saved, ...history].slice(0, 500));
+  void fetch("/api/v1/playback/progress", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(saved), keepalive: true }).catch(() => undefined);
+}
+
+export async function syncPlaybackHistory() {
+  if (typeof window === "undefined") return readPlaybackHistory();
+  try {
+    const response = await fetch("/api/v1/playback/progress", { cache: "no-store" });
+    if (!response.ok) return readPlaybackHistory();
+    const payload = await response.json() as { items?: PlaybackHistoryItem[] };
+    const local = readPlaybackHistory(); const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem) : [];
+    const merged = [...local, ...remote].sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt)).filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index).slice(0, 500);
+    writeHistory(merged); return merged;
+  } catch { return readPlaybackHistory(); }
 }
 
 function writeHistory(history: PlaybackHistoryItem[]) {
