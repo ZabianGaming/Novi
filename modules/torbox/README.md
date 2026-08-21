@@ -15,5 +15,7 @@ The API key and magnet URI never appear in client-visible results or logs.
 - Playback: a private, byte-preserving range proxy after TorBox reports the file ready
 - Stream guard: coalesces signed-link creation, bounds concurrent connection setup, and opens an account-wide cooldown after the first TorBox CDN rate limit
 - Mobile compatibility: native browser controls receive TorBox's original response body, content length, and byte-range headers without repackaging
+- Browser direct-play profile: prefers MP4, H.264, and AAC and rejects releases advertising Matroska/AVI, HEVC/AV1/Xvid, E-AC-3/AC-3, DTS, TrueHD/Atmos, FLAC, or Opus
+- Resume safety: every Watch Now or Resume action revalidates the TorBox release instead of reopening an incompatible history link
 - Progressive reads: not advertised while the TorBox download is incomplete
 - Provider limitation: TorBox's transcoding/HLS streaming API requires a plan with web-streaming access; Novi's direct proxy cannot make an incompatible codec playable

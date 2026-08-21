@@ -621,7 +621,7 @@ test("Watch Now follows the submitted TorBox job instead of guessing by title", 
   globalThis.fetch = async (input) => {
     const url = String(input);
     assert.match(url, /mylist\?limit=100&bypass_cache=true/);
-    return Response.json({ success: true, data: [{ id: 77, name: "Provider normalized this name differently", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 3, short_name: "feature.mkv", size: 12, mimetype: "video/x-matroska" }] }] });
+    return Response.json({ success: true, data: [{ id: 77, name: "Provider normalized this name differently H264 AAC", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 3, short_name: "feature.mp4", size: 12, mimetype: "video/mp4" }] }] });
   };
   try {
     const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -729,8 +729,8 @@ test("Watch Now searches an indexer and submits its magnet to TorBox", async () 
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
-    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [] });
-    if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Unrelated Movie 2026 1080p</title><guid>wrong-result</guid><enclosure url="magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&amp;dn=Unrelated.Movie" length="1000"/><torznab:attr name="seeders" value="9999"/></item><item><title>Authorized Movie 2026 1080p</title><guid>watch-result</guid><enclosure url="magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&amp;dn=Authorized.Movie" length="1000"/><torznab:attr name="seeders" value="50"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 66, name: "Authorized Movie 2026 HEVC DDP5 1", download_state: "cached", download_finished: true, files: [{ id: 1, short_name: "Authorized.Movie.2026.mkv", size: 1000, mimetype: "video/x-matroska" }] }] });
+    if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Unrelated Movie 2026 1080p</title><guid>wrong-result</guid><enclosure url="magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&amp;dn=Unrelated.Movie" length="1000"/><torznab:attr name="seeders" value="9999"/></item><item><title>Authorized Movie 2026 1080p HEVC DDP5 1</title><guid>incompatible-result</guid><enclosure url="magnet:?xt=urn:btih:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&amp;dn=Authorized.Movie.Incompatible" length="1000"/><torznab:attr name="seeders" value="500"/></item><item><title>Authorized Movie 2026 1080p H264 AAC mp4</title><guid>watch-result</guid><enclosure url="magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&amp;dn=Authorized.Movie" length="1000"/><torznab:attr name="seeders" value="5"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
     if (url.includes("/torrents/createtorrent")) {
       assert.equal(init.method, "POST");
       assert.match(String(init.body.get("magnet")), /^magnet:\?xt=urn:btih:/);

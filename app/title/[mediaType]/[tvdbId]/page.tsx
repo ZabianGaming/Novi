@@ -1,8 +1,6 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
 import { notFound } from "next/navigation";
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
-import { getTorBoxConfiguration } from "@/modules/torbox/config";
-import { TorBoxClient } from "@/modules/torbox/client";
 import { EpisodeActions, RequestButton, TitleActions } from "../../../title-actions";
 import type { EpisodeActionTarget } from "../../../acquisition-client";
 import styles from "../../title.module.css";
@@ -22,18 +20,6 @@ export default async function TitlePage({ params }: Props) {
   try { title = await new TvdbClient().getTitle(mediaType, tvdbId); }
   catch (error) { if (error instanceof TvdbError && error.status === 404) notFound(); throw error; }
 
-  let watchHref: string | null = null;
-  if (mediaType === "movie" && getTorBoxConfiguration().configured) {
-    try {
-      const downloads = await new TorBoxClient().listDownloads();
-      const titleWords = normalize(title.name);
-      const match = titleWords.length > 1 ? downloads.filter((download) => download.ready && normalize(download.name).includes(titleWords)).flatMap((download) => download.files.filter((file) => file.streamable).map((file) => ({ download, file }))).sort((left, right) => (right.file.size ?? 0) - (left.file.size ?? 0))[0] : undefined;
-      if (match) watchHref = `/watch/${match.download.id}/${match.file.id}`;
-    } catch {
-      watchHref = null;
-    }
-  }
-
   const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId, imageUrl: title.imageUrl };
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name })));
   return (
@@ -49,7 +35,7 @@ export default async function TitlePage({ params }: Props) {
             <div className={styles.metadata}><span>{title.year || "Year unknown"}</span>{title.status ? <span>{title.status}</span> : null}{title.runtime ? <span>{title.runtime} min</span> : null}</div>
             {title.genres.length ? <div className={styles.genres}>{title.genres.map((genre) => <span key={genre}>{genre}</span>)}</div> : null}
             <p className={styles.overview}>{title.overview || "No overview is currently available from TheTVDB."}</p>
-            <TitleActions title={actionTitle} watchHref={watchHref} episodes={episodeTargets} />
+            <TitleActions title={actionTitle} episodes={episodeTargets} />
           </div>
         </div>
       </section>
@@ -75,5 +61,3 @@ export default async function TitlePage({ params }: Props) {
     </main>
   );
 }
-
-function normalize(value: string) { return value.toLowerCase().replace(/\b(19|20)\d{2}\b/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }

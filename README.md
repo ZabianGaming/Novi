@@ -57,7 +57,8 @@ WebVTT and cached in private Novi storage so repeat playback does not spend
 another provider download.
 
 Selecting a movie or series opens its full details. Watch Now searches enabled
-native and Torznab providers, submits the best seeded torrent to TorBox, waits for a ready
+native and Torznab providers, selects a browser-direct-play release before considering
+availability and size, submits it to TorBox, waits for a ready
 file, and opens Novi's private player. Request performs the same search but
 retains a durable acquisition record and imports the ready file into Novi's
 configured library storage. Watch history remains private to the active device.

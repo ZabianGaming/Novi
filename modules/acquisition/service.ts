@@ -6,9 +6,10 @@ import { TorBoxClient, TorBoxClientError, type TorBoxDownload } from "../torbox/
 import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
 import { resolveNativeSource } from "../indexers/native";
+import { isBrowserCompatibleDownload, rankBrowserCandidates } from "./playback-profile";
 
 export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; scope: string; query: string; }
-export interface WatchState { state: "ready" | "preparing" | "missing"; streamHref?: string; progress?: number; detail: string; }
+export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; created_at: string; updated_at: string; }
 
 export class AcquisitionError extends Error {
@@ -26,6 +27,7 @@ export async function inspectWatch(title: string, jobId?: string | null, season?
   const downloads = await new TorBoxClient().listDownloads();
   const match = jobId ? downloads.find((item) => String(item.id) === jobId) ?? findDownload(downloads, title, season, episode) : findDownload(downloads, title, season, episode);
   if (!match) return { state: "missing", detail: "No matching TorBox download exists yet." };
+  if (!isBrowserCompatibleDownload(match)) return { state: jobId ? "incompatible" : "missing", detail: "That release uses a container, video codec, or audio codec that web and mobile players cannot reliably decode." };
   const file = largestMediaFile(match);
   if (match.ready && file) return { state: "ready", streamHref: `/watch/${match.id}/${file.id}`, progress: 1, detail: "Ready to stream from TorBox." };
   return { state: "preparing", progress: match.progress, detail: `TorBox is preparing ${match.name}.` };
@@ -87,8 +89,9 @@ export async function progressLibraryRequest(id: string) {
 
 async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean) {
   const response = await searchConfiguredIndexers(input.query, { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode });
-  const candidate = response.results.filter((item) => item.protocol !== "newznab" && item.sourceUrl && isRelevantCandidate(item, input)).sort(candidateScore)[0];
-  if (!candidate?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
+  const relevant = response.results.filter((item) => item.protocol !== "newznab" && item.sourceUrl && isRelevantCandidate(item, input));
+  const candidate = rankBrowserCandidates(relevant)[0];
+  if (!candidate?.sourceUrl) throw new AcquisitionError(relevant.length ? "Indexers found releases, but all advertised a container, video codec, or audio codec that web and mobile players cannot reliably decode." : "No downloadable torrent candidate was returned by the configured indexers.", 404, relevant.length ? "no_browser_compatible_candidate" : "no_acquisition_candidate");
   try {
     const source = candidate.protocol === "native"
       ? await resolveNativeSource(candidate.providerId, candidate.sourceUrl)
@@ -109,7 +112,6 @@ async function resolveConfiguredSource(providerId: string, sourceUrl: string) {
   return new IndexerClient().resolveTorrentSource(indexer, sourceUrl);
 }
 
-function candidateScore(left: NormalizedIndexerResult, right: NormalizedIndexerResult) { return (right.seeders ?? 0) - (left.seeders ?? 0) || (left.size ?? Number.MAX_SAFE_INTEGER) - (right.size ?? Number.MAX_SAFE_INTEGER); }
 function isRelevantCandidate(candidate: NormalizedIndexerResult, input: AcquisitionInput) {
   const release = normalize(candidate.title).split(" ");
   const required = normalize(input.title).split(" ").filter(Boolean);
@@ -124,7 +126,7 @@ function findDownload(downloads: TorBoxDownload[], title: string, season?: numbe
   const words = normalize(title);
   if (words.length <= 1) return undefined;
   const scope = season === null || season === undefined ? null : `s${String(season).padStart(2, "0")}${episode === null || episode === undefined ? "" : `e${String(episode).padStart(2, "0")}`}`;
-  return downloads.find((item) => normalize(item.name).includes(words) && (!scope || item.name.toLowerCase().replace(/[^a-z0-9]+/g, "").includes(scope)));
+  return downloads.find((item) => isBrowserCompatibleDownload(item) && normalize(item.name).includes(words) && (!scope || item.name.toLowerCase().replace(/[^a-z0-9]+/g, "").includes(scope)));
 }
 function largestMediaFile(download: TorBoxDownload) { return download.files.filter((file) => file.streamable).sort((a, b) => (b.size ?? 0) - (a.size ?? 0))[0]; }
 function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }

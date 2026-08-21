@@ -18,8 +18,9 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
     if (Number.isInteger(target.seasonNumber)) parameters.set("season", String(target.seasonNumber));
     if (Number.isInteger(target.episodeNumber)) parameters.set("episode", String(target.episodeNumber));
     const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store" });
-    const next = await status.json() as { streamHref?: string; detail?: string; progress?: number };
+    const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number };
     if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
+    if (next.state === "incompatible") throw new Error(`${next.detail || "The selected release is not browser compatible."} Press Watch Now again to search for a different release.`);
     if (next.streamHref) return next.streamHref;
     update(next.progress === undefined ? next.detail || "TorBox is preparing the release…" : `${next.detail || "TorBox is preparing the release."} ${Math.round(next.progress * 100)}%`);
   }
