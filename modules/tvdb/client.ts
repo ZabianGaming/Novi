@@ -4,7 +4,7 @@ const API = "https://api4.thetvdb.com/v4";
 const ART = "https://artworks.thetvdb.com";
 const TOKEN_TTL = 28 * 24 * 60 * 60 * 1000;
 interface ApiResponse<T> { status?: string; data?: T; }
-interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; }
+interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; }
 interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?: number; status?: { name?: string }; genres?: Array<{ name?: string }>; remoteIds?: Array<{ id?: string; sourceName?: string; type?: number }>; episodes?: Array<{ id?: number; name?: string; overview?: string; number?: number; seasonNumber?: number; image?: string; aired?: string; runtime?: number }>; }
 interface TranslationRecord { name?: string; overview?: string; language?: string; }
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
@@ -35,11 +35,20 @@ export class TvdbClient {
 
   async searchCatalog(query: string, limit = 24): Promise<CatalogItem[]> {
     const records = await this.get<BaseRecord[]>(`search?${new URLSearchParams({ query, language: "eng", limit: String(Math.min(30, Math.max(1, limit))) })}`);
-    return records.flatMap((record): CatalogItem[] => {
+    const translated = await Promise.all(records.map(async (record) => {
+      const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^(series|movie)-/, ""));
+      const isTitle = record.type === "series" || record.type === "movie";
+      const needsEnglish = record.primary_language && record.primary_language !== "eng";
+      const english = isTitle && Number.isSafeInteger(id) && needsEnglish ? await this.optional<TranslationRecord>(`${record.type === "series" ? "series" : "movies"}/${id}/translations/eng`) : null;
+      return { record, english };
+    }));
+    return translated.flatMap(({ record, english }): CatalogItem[] => {
       if (record.type !== "series" && record.type !== "movie") return [];
       const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^(series|movie)-/, ""));
-      if (!Number.isSafeInteger(id) || !(record.name_translated || record.name)) return [];
-      return [{ tvdbId: id, mediaType: record.type, name: record.name_translated || record.name!, slug: record.slug || null, imageUrl: artwork(record.thumbnail || record.primary_image || record.image), year: record.year || null, overview: record.overview || record.overview_translated?.[0] || null, score: record.score || 0 }];
+      const englishName = english?.name || record.translations?.eng || record.name_translated || (record.primary_language === "eng" || !record.primary_language ? record.name : null);
+      if (!Number.isSafeInteger(id) || !englishName) return [];
+      const englishOverview = english?.overview || (record.primary_language === "eng" || !record.primary_language ? record.overview || record.overview_translated?.[0] : null);
+      return [{ tvdbId: id, mediaType: record.type, name: englishName, slug: record.slug || null, imageUrl: artwork(record.thumbnail || record.primary_image || record.image), year: record.year || null, overview: englishOverview || null, score: record.score || 0 }];
     });
   }
 

@@ -121,6 +121,30 @@ test("renders series and episode metadata from English TVDB translations", async
   }
 });
 
+test("returns English TVDB translations in search result cards", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-tvdb-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-token" } });
+    if (url.includes("/search?")) return Response.json({ status: "success", data: [{ tvdb_id: "452039", type: "series", name: "도굴왕", primary_language: "kor", translations: { eng: "Tomb Raider King" }, overview: "한국어 개요", thumbnail: "/show.jpg", year: "2026" }] });
+    if (url.endsWith("/series/452039/translations/eng")) return Response.json({ status: "success", data: { name: "Tomb Raider King", overview: "English overview", language: "eng" } });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=tomb%20raider%20king", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.data[0].name, "Tomb Raider King");
+    assert.equal(body.data[0].overview, "English overview");
+    assert.doesNotMatch(JSON.stringify(body), /도굴왕|한국어/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("publishes safe built-in indexer definitions", async () => {
   const response = await request("/api/v1/indexers/definitions", "application/json");
   assert.equal(response.status, 200);
@@ -377,6 +401,49 @@ test("uses SubDL first and caches the downloaded WebVTT track", async () => {
     assert.match(await second.text(), /Cached SubDL subtitle/);
     assert.equal(downloads, 1);
     assert.doesNotMatch(JSON.stringify([...second.headers]), /fixture-subdl-secret/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+    if (previousOpenSubtitles === undefined) delete process.env.OPENSUBTITLES_API_KEY; else process.env.OPENSUBTITLES_API_KEY = previousOpenSubtitles;
+    if (previousSubDl === undefined) delete process.env.SUBDL_API_KEY; else process.env.SUBDL_API_KEY = previousSubDl;
+  }
+});
+
+test("resolves anime titles through SubDL and converts ASS episodes to WebVTT", async () => {
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const previousOpenSubtitles = process.env.OPENSUBTITLES_API_KEY;
+  const previousSubDl = process.env.SUBDL_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  process.env.SUBDL_API_KEY = "fixture-subdl-secret";
+  delete process.env.OPENSUBTITLES_API_KEY;
+  let subtitleSearches = 0;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 199, name: "Tomb Raider King", download_state: "cached", download_finished: true, files: [{ id: 0, short_name: "Tomb.Raider.King.S01E01.mkv", mimetype: "video/x-matroska" }] } });
+    if (url.startsWith("https://api.subdl.com/api/v2/subtitles/search?")) {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-subdl-secret");
+      subtitleSearches += 1;
+      if (url.includes("sd_id=sd12716556")) return Response.json({ status: true, subtitles: [{ lang: "English", full_season: true, unpack_files: [{ file_n_id: "anime-ass", name: "Tomb Raider King - Episode 01.English.ass", season: 1, episode: 1, language: "EN", format: "ass", url: "/subtitle/anime-ass/file?api_key=fixture-subdl-secret" }] }] });
+      return Response.json({ status: true, subtitles: [] });
+    }
+    if (url.startsWith("https://api.subdl.com/api/v2/movies/search?")) return Response.json({ results: [{ sd_id: "sd12716556", type: "tv", name: "Tomb Raider King", original_name: "도굴왕", year: 2026 }] });
+    if (url.startsWith("https://dl.subdl.com/subtitle/anime-ass/file")) return new Response("[Script Info]\nTitle: Fixture\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.25,0:00:03.50,Default,,0,0,0,,{\\i1}Once again{\\i0}\\Nfrom the end\n");
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-subdl-anime-ass`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/subtitles/english?torrentId=199&fileId=0&mediaType=series&title=Tomb%20Raider%20King&year=2026&imdbId=tt32869308&season=1&episode=1"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-novi-subtitle-source"), "subdl");
+    const body = await response.text();
+    assert.match(body, /^WEBVTT/);
+    assert.match(body, /00:00:01\.250 --> 00:00:03\.500/);
+    assert.match(body, /Once again\nfrom the end/);
+    assert.doesNotMatch(body, /\\i1|fixture-subdl-secret/);
+    assert.equal(subtitleSearches, 2);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;

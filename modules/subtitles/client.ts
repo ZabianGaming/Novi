@@ -57,4 +57,31 @@ export async function subtitleFromTorBox(fetcher: typeof fetch, url: URL, format
 
 export async function limitedSubtitleText(response: Response) { const length = Number(response.headers.get("content-length") || 0); if (length > 10_000_000) throw new SubtitleProviderError("The subtitle file is too large.", 502, "subtitle_too_large"); const text = await response.text(); if (text.length > 10_000_000) throw new SubtitleProviderError("The subtitle file is too large.", 502, "subtitle_too_large"); return text; }
 export function subtitleTextToWebVtt(value: string) { const clean = value.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").replace(/^(\d{1,2}:\d{2}:\d{2}),(\d{3})\s+-->\s+(\d{1,2}:\d{2}:\d{2}),(\d{3})/gm, "$1.$2 --> $3.$4"); return /^WEBVTT/i.test(clean.trimStart()) ? clean : `WEBVTT\n\n${clean}`; }
+export function assSubtitleToWebVtt(value: string) {
+  const lines = value.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n").split("\n");
+  let inEvents = false;
+  let fields = ["layer", "start", "end", "style", "name", "marginl", "marginr", "marginv", "effect", "text"];
+  const cues: string[] = [];
+  for (const line of lines) {
+    const section = line.match(/^\s*\[([^\]]+)]\s*$/);
+    if (section) { inEvents = section[1].toLowerCase() === "events"; continue; }
+    if (!inEvents) continue;
+    const format = line.match(/^\s*Format\s*:\s*(.+)$/i);
+    if (format) { fields = format[1].split(",").map((field) => field.trim().toLowerCase()); continue; }
+    const dialogue = line.match(/^\s*Dialogue\s*:\s*(.+)$/i);
+    if (!dialogue) continue;
+    const values = splitAssFields(dialogue[1], fields.length);
+    const start = values[fields.indexOf("start")];
+    const end = values[fields.indexOf("end")];
+    const rawText = values[fields.indexOf("text")];
+    if (!start || !end || rawText === undefined) continue;
+    const text = rawText.replace(/\{[^}]*}/g, "").replace(/\\[Nn]/g, "\n").replace(/\\h/g, " ").trim();
+    if (text) cues.push(`${assTime(start)} --> ${assTime(end)}\n${escapeWebVttText(text)}`);
+  }
+  return cues.length ? `WEBVTT\n\n${cues.join("\n\n")}\n` : subtitleTextToWebVtt(value);
+}
+
+function splitAssFields(value: string, count: number) { const result: string[] = []; let rest = value; for (let index = 1; index < count; index += 1) { const comma = rest.indexOf(","); if (comma === -1) break; result.push(rest.slice(0, comma).trim()); rest = rest.slice(comma + 1); } result.push(rest.trim()); return result; }
+function assTime(value: string) { const match = value.trim().match(/^(\d+):(\d{2}):(\d{2})[.:](\d{1,3})$/); if (!match) return value.trim(); const fraction = match[4].padEnd(3, "0").slice(0, 3); return `${match[1].padStart(2, "0")}:${match[2]}:${match[3]}.${fraction}`; }
+function escapeWebVttText(value: string) { return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/-->/g, "--&gt;"); }
 function score(attributes: NonNullable<SearchResponse["data"]>[number]["attributes"]) { if (!attributes) return 0; return (attributes.from_trusted ? 100_000 : 0) + (attributes.machine_translated ? -50_000 : 0) + (attributes.ai_translated ? -10_000 : 0) + (attributes.hearing_impaired ? -100 : 0) + (attributes.download_count ?? 0); }
