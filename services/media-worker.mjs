@@ -1,0 +1,120 @@
+import { createServer } from "node:http";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdir, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { dirname, extname, join, resolve } from "node:path";
+import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
+import { pipeline } from "node:stream/promises";
+import { Readable, Transform } from "node:stream";
+import { promisify } from "node:util";
+
+const exec = promisify(execFile);
+const host = "127.0.0.1";
+const port = Number(process.env.NOVI_MEDIA_WORKER_PORT || 3101);
+const root = resolve(process.env.NOVI_LIBRARY_ROOT || ".novi/library");
+const staging = join(root, ".staging");
+const jobsRoot = join(root, ".novi-jobs");
+const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? "" : "local-development");
+const jobs = new Map();
+
+if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
+await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true })]);
+
+const server = createServer(async (request, response) => {
+  try {
+    const url = new URL(request.url || "/", `http://${host}:${port}`);
+    if (request.headers.authorization !== `Bearer ${token}`) return json(response, 401, { error: "unauthorized" });
+    if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
+    if (request.method === "POST" && url.pathname === "/v1/import/jobs") return createImport(request, response);
+    const jobMatch = url.pathname.match(/^\/v1\/import\/jobs\/([a-f0-9-]{36})$/i);
+    if (request.method === "GET" && jobMatch) return json(response, 200, await loadJob(jobMatch[1]) || { id: jobMatch[1], state: "missing" });
+    const assetMatch = url.pathname.match(/^\/v1\/assets\/([a-f0-9-]{36})$/i);
+    if ((request.method === "GET" || request.method === "HEAD") && assetMatch) return streamAsset(request, response, assetMatch[1]);
+    return json(response, 404, { error: "not_found" });
+  } catch (error) { return json(response, 500, { error: "media_worker_failure", detail: error instanceof Error ? error.message : "Unknown media worker failure." }); }
+});
+
+server.listen(port, host, () => process.stdout.write(`Novi media worker: http://${host}:${port} · library ${root}\n`));
+
+async function createImport(request, response) {
+  const input = await body(request);
+  const id = typeof input.id === "string" && /^[a-f0-9-]{36}$/i.test(input.id) ? input.id : null;
+  const sourceUrl = safeSource(input.sourceUrl);
+  const mediaType = input.mediaType === "series" ? "series" : input.mediaType === "movie" ? "movie" : null;
+  const tvdbId = Number(input.tvdbId);
+  const fileName = safeName(input.fileName);
+  if (!id || !sourceUrl || !mediaType || !Number.isSafeInteger(tvdbId) || tvdbId < 1 || !fileName) return json(response, 400, { error: "invalid_import" });
+  const existing = await loadJob(id);
+  if (existing?.state === "stored") return json(response, 200, publicJob(existing));
+  if (!jobs.has(id)) {
+    const target = join(root, mediaType, String(tvdbId), id, fileName);
+    const partial = join(staging, `${id}.partial`);
+    const job = { id, state: "importing", mediaType, tvdbId, fileName, target, partial, bytes: 0, total: null, updatedAt: new Date().toISOString(), detail: "Downloading into Novi staging storage." };
+    jobs.set(id, job);
+    await persist(job);
+    void importMedia(job, sourceUrl).finally(() => jobs.delete(id));
+  }
+  return json(response, 202, publicJob(jobs.get(id) || await loadJob(id)));
+}
+
+async function importMedia(job, sourceUrl) {
+  try {
+    await mkdir(dirname(job.target), { recursive: true });
+    let offset = await size(job.partial);
+    const upstream = await fetch(sourceUrl, { redirect: "manual", headers: offset ? { range: `bytes=${offset}-`, "user-agent": "Novi-Media-Worker/0.1" } : { "user-agent": "Novi-Media-Worker/0.1" }, signal: AbortSignal.timeout(6 * 60 * 60 * 1000) });
+    if (upstream.status >= 300 && upstream.status < 400) throw new Error("The provider returned an unexpected redirect.");
+    if ((!offset && !upstream.ok) || (offset && upstream.status !== 206) || !upstream.body) throw new Error(`The provider could not supply the media file (${upstream.status}).`);
+    const total = totalSize(upstream.headers, offset);
+    job.bytes = offset; job.total = total; job.updatedAt = new Date().toISOString();
+    let lastPersisted = Date.now();
+    const progress = new Transform({ transform(chunk, _encoding, callback) { offset += chunk.length; job.bytes = offset; job.updatedAt = new Date().toISOString(); if (Date.now() - lastPersisted > 5_000) { lastPersisted = Date.now(); void persist(job); } callback(null, chunk); } });
+    await pipeline(Readable.fromWeb(upstream.body), progress, createWriteStream(job.partial, { flags: job.bytes ? "a" : "w" }));
+    job.state = "probing"; job.detail = "Inspecting media streams with FFprobe."; await persist(job);
+    const probe = await probeFile(job.partial);
+    const video = probe.streams?.find((stream) => stream.codec_type === "video");
+    const audio = probe.streams?.find((stream) => stream.codec_type === "audio");
+    if (!video) throw new Error("Verification failed: the file contains no video stream.");
+    if (!audio) throw new Error("Verification failed: the file contains no audio stream.");
+    const checksum = await sha256(job.partial);
+    await rename(job.partial, job.target);
+    await writeFile(`${job.target}.novi.json`, JSON.stringify({ assetId: job.id, mediaType: job.mediaType, tvdbId: job.tvdbId, fileName: job.fileName, checksum, probe, importedAt: new Date().toISOString() }, null, 2));
+    Object.assign(job, { state: "stored", bytes: await size(job.target), total: await size(job.target), checksum, probe: compactProbe(probe), detail: "Verified and atomically promoted into the Novi library.", updatedAt: new Date().toISOString() });
+    await persist(job);
+  } catch (error) { Object.assign(job, { state: "failed", detail: error instanceof Error ? error.message : "Media import failed.", updatedAt: new Date().toISOString() }); await persist(job); }
+}
+
+async function streamAsset(request, response, id) {
+  const job = await loadJob(id);
+  if (!job || job.state !== "stored") return json(response, 404, { error: "asset_not_found" });
+  const information = await stat(job.target);
+  const range = parseRange(request.headers.range, information.size);
+  if (range === false) { response.writeHead(416, { "content-range": `bytes */${information.size}` }); return response.end(); }
+  const start = range?.start ?? 0; const end = range?.end ?? information.size - 1;
+  response.writeHead(range ? 206 : 200, { "accept-ranges": "bytes", "cache-control": "private, no-store", "content-type": mediaType(job.fileName), "content-length": String(end - start + 1), ...(range ? { "content-range": `bytes ${start}-${end}/${information.size}` } : {}) });
+  if (request.method === "HEAD") return response.end();
+  createReadStream(job.target, { start, end }).pipe(response);
+}
+
+async function health() {
+  const [ffprobe, ffmpeg] = await Promise.all([commandVersion("ffprobe"), commandVersion("ffmpeg")]);
+  return { state: ffprobe ? "ready" : "degraded", root, ffprobe, ffmpeg };
+}
+async function commandVersion(command) { try { const { stdout } = await exec(command, ["-version"], { timeout: 5_000 }); return stdout.split("\n")[0]; } catch { return null; } }
+async function probeFile(path) { const { stdout } = await exec("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
+async function sha256(path) { const hash = createHash("sha256"); await pipeline(createReadStream(path), new Transform({ transform(chunk, _encoding, callback) { hash.update(chunk); callback(); } })); return hash.digest("hex"); }
+async function persist(job) { const value = JSON.stringify(publicJob(job)); const target = join(jobsRoot, `${job.id}.json`); await writeFile(`${target}.tmp`, value); await rename(`${target}.tmp`, target); }
+async function loadJob(id) { if (jobs.has(id)) return jobs.get(id); try { return JSON.parse(await readFile(join(jobsRoot, `${id}.json`), "utf8")); } catch { return null; } }
+function publicJob(job) { if (!job) return null; return Object.fromEntries(Object.entries(job).filter(([key]) => key !== "target" && key !== "partial")); }
+async function size(path) { try { return (await stat(path)).size; } catch { return 0; } }
+async function body(request) { let text = ""; for await (const chunk of request) { text += chunk; if (text.length > 65_536) throw new Error("Request body is too large."); } return JSON.parse(text || "{}"); }
+function safeSource(value) { try { const url = new URL(String(value)); if (url.protocol !== "https:" || url.username || url.password || privateHost(url.hostname)) return null; return url; } catch { return null; } }
+function privateHost(hostname) { const host = hostname.toLowerCase(); return host === "localhost" || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host); }
+function safeName(value) { const name = typeof value === "string" ? value.replace(/[^a-z0-9._ -]+/gi, "_").replace(/^\.+/, "").slice(-180) : ""; return name && /\.(mp4|m4v|mkv|webm|mov)$/i.test(name) ? name : null; }
+function totalSize(headers, offset) { const match = headers.get("content-range")?.match(/\/([0-9]+)$/); if (match) return Number(match[1]); const length = Number(headers.get("content-length")); return Number.isFinite(length) ? offset + length : null; }
+function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
+function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : "video/x-matroska"; }
+function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })) }; }
+function json(response, status, value) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store" }); response.end(payload); }
+
+process.on("SIGTERM", () => server.close());
+process.on("SIGINT", () => server.close());

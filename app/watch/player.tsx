@@ -6,7 +6,7 @@ import styles from "./watch.module.css";
 type SubtitleState = { url: string | null; status: string; label: string };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
-export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; fileId: string; context: PlaybackContext | null }) {
+export function NoviPlayer({ torrentId, fileId, sourceHref, context }: { torrentId?: string; fileId?: string; sourceHref?: string; context: PlaybackContext | null }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const externalTrack = useRef<HTMLTrackElement>(null);
@@ -24,7 +24,7 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
   const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
-  const source = `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`;
+  const source = sourceHref || `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`;
   const backHref = context ? `/title/${context.mediaType}/${context.tvdbId}` : "/";
 
   const persist = useCallback((ended = false) => {
@@ -108,7 +108,9 @@ export function NoviPlayer({ torrentId, fileId, context }: { torrentId: string; 
     if (!context) return;
     const controller = new AbortController();
     let objectUrl: string | null = null;
-    const parameters = new URLSearchParams({ torrentId, fileId, tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
+    const parameters = new URLSearchParams({ tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
+    if (torrentId) parameters.set("torrentId", torrentId);
+    if (fileId) parameters.set("fileId", fileId);
     if (context.year) parameters.set("year", context.year);
     if (context.imdbId) parameters.set("imdbId", context.imdbId);
     if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));

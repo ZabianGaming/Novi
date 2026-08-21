@@ -7,6 +7,8 @@ import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
 import { resolveNativeSource } from "../indexers/native";
 import { isBrowserCompatibleDownload, rankBrowserCandidates } from "./playback-profile";
+import { getLocalLibraryConfiguration } from "../library/config";
+import { LocalLibraryClient, type LocalImportJob } from "../library/client";
 
 export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; scope: string; query: string; }
 export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; progress?: number; detail: string; }
@@ -17,6 +19,8 @@ export class AcquisitionError extends Error {
 }
 
 export async function startWatch(input: AcquisitionInput) {
+  const local = await findLocalAsset(input);
+  if (local) return { state: "ready" as const, streamHref: `/watch/local/${local.id}`, progress: 1, detail: "Ready to stream from the Novi library." };
   const current = await inspectWatch(input.title, null, input.season, input.episode);
   if (current.state === "ready") return current;
   const submitted = await submitBestTorrent(input, false);
@@ -36,7 +40,7 @@ export async function inspectWatch(title: string, jobId?: string | null, season?
 export async function startLibraryRequest(input: AcquisitionInput) {
   const database = databaseBinding();
   if (!database) throw new AcquisitionError("Persistent request storage is unavailable.", 503, "request_storage_unavailable");
-  if (!mediaBinding()) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
+  if (!getLocalLibraryConfiguration().configured && !mediaBinding()) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
   await ensureNoviSchema(database);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
@@ -55,7 +59,8 @@ export async function startLibraryRequest(input: AcquisitionInput) {
 export async function progressLibraryRequest(id: string) {
   const database = databaseBinding();
   const media = mediaBinding();
-  if (!database || !media) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
+  const local = getLocalLibraryConfiguration();
+  if (!database || (!local.configured && !media)) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
   await ensureNoviSchema(database);
   const row = await database.prepare("SELECT * FROM acquisitions WHERE id = ? AND mode = 'library'").bind(id).first<AcquisitionRow>();
   if (!row) throw new AcquisitionError("Request not found.", 404, "request_not_found");
@@ -72,6 +77,21 @@ export async function progressLibraryRequest(id: string) {
   await database.prepare("UPDATE acquisitions SET state = 'importing', torrent_id = ?, file_id = ?, detail = 'Copying the ready file into the Novi library.', updated_at = ? WHERE id = ?").bind(match.id, file.id, new Date().toISOString(), id).run();
   try {
     const source = await new TorBoxClient().getStreamSource(match.id, file.id);
+    if (local.configured) {
+      const job = await new LocalLibraryClient().import({ id, sourceUrl: source.url, mediaType: row.media_type === "series" ? "series" : "movie", tvdbId: row.tvdb_id, fileName: safePath(file.name) });
+      if (job.state === "failed") throw new AcquisitionError(job.detail || "Local library verification failed.", 502, "library_import_failed");
+      if (job.state !== "stored") {
+        const progress = job.total && job.bytes !== undefined ? Math.min(0.99, job.bytes / job.total) : match.progress;
+        const detail = job.detail || (job.state === "probing" ? "Verifying media streams." : "Copying the ready file into the Novi library.");
+        await database.prepare("UPDATE acquisitions SET state = 'importing', detail = ?, updated_at = ? WHERE id = ?").bind(detail, new Date().toISOString(), id).run();
+        return { id, state: "importing" as const, progress, detail, title: row.title, scope: row.scope };
+      }
+      await persistLocalAsset(database, row, file.name, source.mediaType, job);
+      const detail = "Verified and saved to the Novi library.";
+      await database.prepare("UPDATE acquisitions SET state = 'stored', storage_key = ?, detail = ?, updated_at = ? WHERE id = ?").bind(`local:${id}`, detail, new Date().toISOString(), id).run();
+      return { id, state: "stored" as const, progress: 1, detail };
+    }
+    if (!media) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
     const response = await fetch(source.url, { redirect: "manual", signal: AbortSignal.timeout(6 * 60 * 60 * 1_000) });
     if (response.status >= 300 && response.status < 400) throw new AcquisitionError("TorBox returned an unexpected library-file redirect.", 502, "library_source_redirect_blocked");
     if (!response.ok || !response.body) throw new AcquisitionError("TorBox could not provide the library file.", 502, "library_source_unavailable");
@@ -85,6 +105,24 @@ export async function progressLibraryRequest(id: string) {
     await database.prepare("UPDATE acquisitions SET state = 'failed', detail = ?, updated_at = ? WHERE id = ?").bind(detail, new Date().toISOString(), id).run();
     throw error;
   }
+}
+
+async function findLocalAsset(input: AcquisitionInput) {
+  const database = databaseBinding();
+  if (!database || !getLocalLibraryConfiguration().configured) return null;
+  await ensureNoviSchema(database);
+  return database.prepare("SELECT id FROM acquisitions WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND mode = 'library' AND state = 'stored' AND storage_key LIKE 'local:%' ORDER BY updated_at DESC LIMIT 1")
+    .bind(input.tvdbId, input.mediaType, input.scope).first<{ id: string }>();
+}
+
+async function persistLocalAsset(database: D1Database, row: AcquisitionRow, fileName: string, contentType: string | null, job: LocalImportJob) {
+  const now = new Date().toISOString();
+  const probe = job.probe;
+  await database.batch([
+    database.prepare("INSERT OR REPLACE INTO media_assets (id, tvdb_id, media_type, scope, state, duration, container, checksum, created_at, updated_at) VALUES (?, ?, ?, ?, 'stored', ?, ?, ?, ?, ?)").bind(row.id, row.tvdb_id, row.media_type, row.scope, probe?.duration ?? null, probe?.format ?? null, job.checksum ?? null, row.created_at, now),
+    database.prepare("INSERT OR REPLACE INTO media_files (id, asset_id, storage_kind, storage_key, file_name, size, media_type, created_at) VALUES (?, ?, 'local', ?, ?, ?, ?, ?)").bind(`${row.id}:file`, row.id, row.id, safePath(fileName), job.bytes ?? null, contentType || "application/octet-stream", now),
+    ...(probe?.streams || []).map((stream) => database.prepare("INSERT OR REPLACE INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, channels, channel_layout, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${row.id}:${stream.index}`, row.id, stream.index, stream.codecType, stream.codecName, stream.profile, stream.channels, stream.channelLayout, stream.width, stream.height)),
+  ]);
 }
 
 async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean) {

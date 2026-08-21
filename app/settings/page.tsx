@@ -8,24 +8,31 @@ import { IndexerSettings } from "./indexer-settings";
 import styles from "./settings.module.css";
 import { AccountSettings } from "./account-settings";
 import { getTvdbCacheStats } from "@/modules/tvdb/cache";
+import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { InviteSettings } from "./invite-settings";
+import { getLocalLibraryConfiguration } from "@/modules/library/config";
 
 export const dynamic = "force-dynamic";
 
-export default function SettingsPage() {
-  const storageConfigured = Boolean(getRuntimeBindings().MEDIA);
+export default async function SettingsPage() {
+  const localLibrary = getLocalLibraryConfiguration();
+  const storageConfigured = localLibrary.configured || Boolean(getRuntimeBindings().MEDIA);
   const subtitleConfiguration = getSubtitleConfiguration();
   const subtitlesConfigured = subtitleConfiguration.configured;
   const metadataCache = getTvdbCacheStats();
+  const auth = getSupabaseAuthConfiguration();
+  const user = await getNoviUser();
   return (
     <main className={styles.page}>
       <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/">Browse</a><a href="#accounts">Accounts</a><a href="#metadata">Metadata</a><a href="#indexers">Indexers</a><a href="#torbox">TorBox</a><a href="#subtitles">Subtitles</a><a href="#storage">Storage</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>
       <section className={styles.hero}><p>System settings</p><h1>Connect the services behind Novi.</h1><span>Configuration is stored server-side. API keys are encrypted and never returned to the browser.</span></section>
-      <section className={styles.section} id="accounts"><div className={styles.heading}><div><p>Personalization</p><h2>User profiles</h2></div><span>Local profiles establish Novi’s user identity boundary now; authenticated server accounts can adopt the same contract later.</span></div><AccountSettings /></section>
+      <section className={styles.section} id="accounts"><div className={styles.heading}><div><p>Identity and access</p><h2>{auth.configured ? "Supabase accounts" : "Local profiles"}</h2></div><span>{auth.configured ? "Only the configured owner and explicitly invited Supabase users can access this server." : "Configure Supabase to synchronize secure accounts and progress across devices."}</span></div>{auth.configured && user && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} /> : <AccountSettings />}</section>
       <section className={styles.section} id="metadata"><div className={styles.heading}><div><p>Catalog performance</p><h2>TVDB metadata cache</h2></div><span>Discovery rails stay fresh for 30 minutes, searches for 15 minutes, title details for 12 hours, and English translations for seven days.</span></div><div className={styles.storageCard}><span className={styles.statusDot} /><div><strong>Layered metadata caching active</strong><p>Repeated pages use memory first and the runtime edge cache when available. Concurrent requests are combined, and stale metadata keeps browsing available during a temporary TVDB outage.</p></div><span>{metadataCache.entries} local entries · {metadataCache.memoryHits + metadataCache.edgeHits} hits</span></div></section>
       <section className={styles.section} id="indexers"><div className={styles.heading}><div><p>Search providers</p><h2>Indexers</h2></div><span>Connect an authorized Torznab or Newznab endpoint for each definition you want Novi to search.</span></div><IndexerSettings definitions={getIndexerDefinitions()} /></section>
       <section className={styles.section} id="torbox"><div className={styles.heading}><div><p>Cloud acquisition</p><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate; Request keeps the selected release for library import.</span></div><TorBoxStreams configured={getTorBoxConfiguration().configured} /></section>
       <section className={styles.section} id="subtitles"><div className={styles.heading}><div><p>Accessibility</p><h2>English subtitles</h2></div><span>Novi enables embedded tracks, checks TorBox sidecars, then tries SubDL and optionally OpenSubtitles. Downloaded tracks are cached locally.</span></div><div className={styles.storageCard}><span className={subtitlesConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>{subtitleConfiguration.subDlConfigured ? "SubDL connected" : subtitleConfiguration.openSubtitlesConfigured ? "OpenSubtitles connected" : "Included subtitles only"}</strong><p>{subtitleConfiguration.subDlConfigured ? "Primary external discovery is active with a free 50-download daily quota; cached tracks do not consume the quota again." : subtitleConfiguration.openSubtitlesConfigured ? "OpenSubtitles is active. Add SUBDL_API_KEY for the higher-quota primary provider." : "Add SUBDL_API_KEY to guarantee external discovery when a release has no usable embedded or sidecar subtitle."}</p></div><span>{subtitlesConfigured ? "Connected" : "Setup required"}</span></div></section>
-      <section className={styles.section} id="storage"><div className={styles.heading}><div><p>Library destination</p><h2>Storage</h2></div></div><div className={styles.storageCard}><span className={storageConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>Novi managed library storage</strong><p>This hosted build stores requested media in private object storage. A self-hosted runtime will map this same library contract to a configured device path.</p></div><span>{storageConfigured ? "Connected" : "Unavailable"}</span></div></section>
+      <section className={styles.section} id="storage"><div className={styles.heading}><div><p>Library destination</p><h2>Storage</h2></div></div><div className={styles.storageCard}><span className={storageConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>{localLibrary.configured ? "Local device library" : "Novi managed library storage"}</strong><p>{localLibrary.configured ? "Requests download sequentially into staging, pass FFprobe video/audio verification, and are atomically promoted before Novi marks them available." : "Private object storage is used when available. Start the local media worker to save and stream media from this server device."}</p></div><span>{storageConfigured ? "Connected" : "Unavailable"}</span></div></section>
       <footer className={styles.footer}>Only configure providers and request content you are authorized to access.</footer>
     </main>
   );

@@ -1,0 +1,44 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { getSupabaseAuthConfiguration } from "./supabase-config";
+
+export interface NoviUser { id: string; email: string; displayName: string; role: "owner" | "member"; }
+
+export async function createSupabaseServerClient() {
+  const configuration = getSupabaseAuthConfiguration();
+  if (!configuration.url || !configuration.publishableKey) return null;
+  const cookieStore = await cookies();
+  return createServerClient(configuration.url, configuration.publishableKey, {
+    cookies: {
+      getAll: () => cookieStore.getAll(),
+      setAll(values) { try { for (const { name, value, options } of values) cookieStore.set(name, value, options); } catch { /* Server Components cannot write refreshed cookies. */ } },
+    },
+  });
+}
+
+export function createSupabaseAdminClient() {
+  const configuration = getSupabaseAuthConfiguration();
+  if (!configuration.url || !configuration.secretKey) return null;
+  return createClient(configuration.url, configuration.secretKey, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
+}
+
+export async function getNoviUser(client?: SupabaseClient | null): Promise<NoviUser | null> {
+  const configuration = getSupabaseAuthConfiguration();
+  if (!configuration.configured) return { id: "local-owner", email: configuration.ownerEmail || "local@novi.invalid", displayName: "Owner", role: "owner" };
+  const supabase = client ?? await createSupabaseServerClient();
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getClaims();
+  if (error || !data?.claims) return null;
+  const claims = data.claims as Record<string, unknown>;
+  const id = typeof claims.sub === "string" ? claims.sub : "";
+  const email = typeof claims.email === "string" ? claims.email.toLowerCase() : "";
+  if (!id || !email) return null;
+  const owner = email === configuration.ownerEmail;
+  const app = claims.app_metadata && typeof claims.app_metadata === "object" ? claims.app_metadata as Record<string, unknown> : {};
+  const invited = app.novi_server_id === configuration.serverId && app.novi_access === true;
+  if (!owner && !invited) return null;
+  const user = claims.user_metadata && typeof claims.user_metadata === "object" ? claims.user_metadata as Record<string, unknown> : {};
+  const displayName = typeof user.display_name === "string" && user.display_name.trim() ? user.display_name.trim().slice(0, 60) : email.split("@")[0];
+  return { id, email, displayName, role: owner ? "owner" : "member" };
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/user-invited.v1.json",
+  "title": "UserInvited.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "actorUserId", "invitedUserId", "serverId"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "actorUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "invitedUserId": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "serverId": { "type": "string", "minLength": 1, "maxLength": 80 }
+  }
+}

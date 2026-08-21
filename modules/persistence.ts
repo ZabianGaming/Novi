@@ -9,6 +9,12 @@ export async function ensureNoviSchema(database: D1Database) {
     database.prepare("CREATE TABLE IF NOT EXISTS native_indexer_settings (id TEXT PRIMARY KEY NOT NULL, enabled INTEGER DEFAULT 1 NOT NULL, priority INTEGER DEFAULT 25 NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE TABLE IF NOT EXISTS acquisitions (id TEXT PRIMARY KEY NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, title TEXT NOT NULL, scope TEXT NOT NULL, query TEXT NOT NULL, mode TEXT NOT NULL, state TEXT NOT NULL, provider_id TEXT, release_title TEXT, torbox_job_id TEXT, torrent_id INTEGER, file_id INTEGER, storage_key TEXT, detail TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_acquisitions_state_updated ON acquisitions (state, updated_at)"),
+    database.prepare("CREATE TABLE IF NOT EXISTS media_assets (id TEXT PRIMARY KEY NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL, duration REAL, container TEXT, checksum TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
+    database.prepare("CREATE INDEX IF NOT EXISTS idx_media_assets_title_scope ON media_assets (tvdb_id, media_type, scope, state)"),
+    database.prepare("CREATE TABLE IF NOT EXISTS media_files (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, storage_kind TEXT NOT NULL, storage_key TEXT NOT NULL, file_name TEXT NOT NULL, size INTEGER, media_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY (asset_id) REFERENCES media_assets(id))"),
+    database.prepare("CREATE INDEX IF NOT EXISTS idx_media_files_asset ON media_files (asset_id)"),
+    database.prepare("CREATE TABLE IF NOT EXISTS media_streams (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, stream_index INTEGER NOT NULL, codec_type TEXT NOT NULL, codec_name TEXT NOT NULL, profile TEXT, channels INTEGER, channel_layout TEXT, width INTEGER, height INTEGER, FOREIGN KEY (asset_id) REFERENCES media_assets(id))"),
+    database.prepare("CREATE INDEX IF NOT EXISTS idx_media_streams_asset ON media_streams (asset_id)"),
   ]).then(() => undefined);
   initialized.set(database as object, setup);
   try { await setup; } catch (error) { initialized.delete(database as object); throw error; }

@@ -1,0 +1,21 @@
+import { getLocalLibraryConfiguration } from "./config";
+
+export interface LocalImportJob { id: string; state: "importing" | "probing" | "stored" | "failed" | "missing"; bytes?: number; total?: number | null; detail?: string; checksum?: string; probe?: { duration: number | null; format: string | null; streams: Array<{ index: number; codecName: string; codecType: string; profile: string | null; channels: number | null; channelLayout: string | null; width: number | null; height: number | null }> }; }
+export class LocalLibraryError extends Error { constructor(message: string, readonly status = 502, readonly code = "local_library_unavailable") { super(message); this.name = "LocalLibraryError"; } }
+
+export class LocalLibraryClient {
+  private readonly configuration = getLocalLibraryConfiguration();
+  async health() { return this.json<Record<string, unknown>>("/health", { method: "GET" }); }
+  async import(input: { id: string; sourceUrl: URL; mediaType: "series" | "movie"; tvdbId: number; fileName: string }) { return this.json<LocalImportJob>("/v1/import/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) }); }
+  async asset(assetId: string, range: string | null) {
+    const response = await this.fetch(`/v1/assets/${encodeURIComponent(assetId)}`, { method: "GET", headers: range ? { range } : {} });
+    if (!response.ok && response.status !== 206) throw new LocalLibraryError("The local media asset is unavailable.", response.status, "local_asset_unavailable");
+    return response;
+  }
+  private async json<T>(path: string, init: RequestInit): Promise<T> { const response = await this.fetch(path, init); const payload = await response.json().catch(() => ({})) as Record<string, unknown>; if (!response.ok) throw new LocalLibraryError(typeof payload.detail === "string" ? payload.detail : "The local media worker is unavailable.", response.status); return payload as T; }
+  private async fetch(path: string, init: RequestInit) {
+    if (!this.configuration.configured) throw new LocalLibraryError("Local library storage is not configured.", 503, "local_library_not_configured");
+    try { return await fetch(`${this.configuration.url}${path}`, { ...init, signal: AbortSignal.timeout(init.method === "POST" ? 30_000 : 15_000), headers: { authorization: `Bearer ${this.configuration.token}`, ...(init.headers || {}) }, redirect: "manual" }); }
+    catch { throw new LocalLibraryError("The local media worker could not be reached."); }
+  }
+}

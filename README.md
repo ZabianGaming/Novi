@@ -13,12 +13,13 @@ This repository currently contains the Phase 0 foundation and the first content-
 - a cinematic, responsive content browser with real Trending and New rails;
 - server-authenticated TheTVDB API v4 movie/series discovery, search, and title details;
 - device-local watch history and personalized recommendations;
+- invite-only Supabase authentication with owner-managed server access;
 - seven enabled native public-indexer adapters plus Generic Torznab/Newznab search;
 - a Prowlarr-style Settings UI with encrypted, server-persisted provider configuration;
 - Watch Now indexer selection, TorBox submission, and private player handoff;
 - English-normalized TheTVDB title and episode metadata;
 - source-independent English subtitle resolution from TorBox sidecars and OpenSubtitles;
-- durable Request records and private hosted-library storage for completed imports.
+- durable Request records plus a loopback-isolated device library with FFprobe verification and local range playback.
 
 ## Start locally
 
@@ -34,6 +35,17 @@ Then open `http://localhost:3000`.
 Copy `.env.example` to `.env.local` and provide `TVDB_API_KEY`. Add
 `TVDB_SUBSCRIBER_PIN` only when the selected TheTVDB access model requires it.
 Secrets are read only by server routes and are never returned to the browser.
+
+`npm run dev` starts both the web app and Novi's loopback-only media worker.
+Requested files are staged under `NOVI_LIBRARY_ROOT` (default `.novi/library`),
+checked for video and audio streams, checksummed, and atomically promoted. Once
+stored, Watch Now prefers the local asset and no longer consumes a TorBox stream.
+
+For synchronized accounts, configure `SUPABASE_URL`,
+`SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `NOVI_OWNER_EMAIL`.
+Novi then blocks all non-public routes unless the user is the owner or has been
+invited from Settings. Keep the secret key server-only and allowlist
+`NOVI_PUBLIC_URL/auth/callback` in Supabase Auth.
 
 1337x, AnimeTosho, Isohunt2, LimeTorrents, ThePirateBay, TorrentDownloads, and
 Torrentio are built in and enabled by default. The Settings UI can enable or
@@ -63,10 +75,9 @@ file, and opens Novi's private player. Request performs the same search but
 retains a durable acquisition record and imports the ready file into Novi's
 configured library storage. Watch history remains private to the active device.
 
-The hosted build uses private object storage because Cloudflare Workers do not
-have a durable device filesystem. The library-storage contract is intentionally
-separate so the self-hosted runtime can map it to an administrator-selected
-device path without changing request behavior.
+Cloud-hosted deployments can retain the private object-storage adapter. The
+self-hosted runtime uses the same library contract through the isolated local
+media worker, keeping filesystem authority out of the web process.
 
 The install-ready catalog includes native provider adapters, Torznab/Newznab, plus compatibility
 presets for Prowlarr, Jackett, and NZBHydra2. Administrators can add unlimited

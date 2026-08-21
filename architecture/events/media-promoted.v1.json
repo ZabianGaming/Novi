@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/MediaPromoted.v1",
+  "title": "MediaPromoted.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "assetId", "storageKind", "storageKey"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "assetId": { "type": "string", "format": "uuid" },
+    "storageKind": { "const": "local" },
+    "storageKey": { "type": "string", "minLength": 1 }
+  }
+}

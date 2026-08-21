@@ -3,6 +3,27 @@ info:
   title: Novi API
   version: 0.3.0
 paths:
+  /api/v1/auth/config:
+    get:
+      operationId: getAuthConfiguration
+      summary: Returns the safe Supabase authentication setup state
+      responses:
+        "200": { description: Public authentication configuration without server secrets }
+  /api/v1/auth/session:
+    get:
+      operationId: getAuthSession
+      summary: Returns the current authorized Novi user
+      responses:
+        "200": { description: Current user or local-owner development fallback }
+  /api/v1/auth/invitations:
+    post:
+      operationId: inviteNoviUser
+      summary: Invites a Supabase user to this Novi server
+      responses:
+        "201": { description: Invitation sent and server access metadata assigned }
+        "401": { description: Authentication required }
+        "403": { description: Owner permission required }
+        "503": { description: Supabase authentication is not configured }
   /api/v1/capabilities:
     get:
       operationId: getCapabilities
@@ -204,6 +225,37 @@ paths:
       responses:
         "200": { description: TorBox configuration or connectivity state }
         "502": { description: Configured TorBox service is unavailable }
+  /api/v1/library/health:
+    get:
+      operationId: getLocalLibraryHealth
+      summary: Reports loopback media-worker and FFprobe availability without exposing its token
+      responses:
+        "200": { description: Local library configuration and health }
+        "502": { description: Configured media worker is unavailable }
+  /api/v1/library/assets:
+    get:
+      operationId: listLocalLibraryAssets
+      summary: Lists verified media assets in the server library
+      responses:
+        "200": { description: Sanitized local asset catalog }
+        "503": { description: Persistent library catalog is unavailable }
+  /api/v1/library/assets/{assetId}/stream:
+    get:
+      operationId: streamLocalLibraryAsset
+      summary: Streams a verified local asset with HTTP byte-range support
+      parameters:
+        - in: path
+          name: assetId
+          required: true
+          schema: { type: string, format: uuid }
+        - in: header
+          name: Range
+          required: false
+          schema: { type: string }
+      responses:
+        "200": { description: Complete media response }
+        "206": { description: Partial media response }
+        "404": { description: Asset not found }
   /api/v1/acquisition/torbox/downloads:
     get:
       operationId: listTorBoxDownloads

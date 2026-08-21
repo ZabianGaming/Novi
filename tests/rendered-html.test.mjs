@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { parse as parseYaml } from "yaml";
 
 async function request(path = "/", accept = "text/html", bindings = {}) {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -35,14 +37,41 @@ test("publishes enabled modules through the capability contract", async () => {
   const body = await response.json();
 
   assert.equal(body.apiVersion, "v1");
-  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "web-shell", "metadata-tvdb", "search-indexers", "acquisition-torbox", "subtitles"]);
+  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "web-shell", "metadata-tvdb", "library-local", "search-indexers", "acquisition-torbox", "subtitles"]);
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
   assert.equal(body.modules[1].state, "enabled");
   assert.equal(body.modules[3].state, "degraded");
-  assert.equal(body.modules[4].state, "enabled");
-  assert.equal(body.modules[5].state, "degraded");
+  assert.equal(body.modules[4].state, "degraded");
+  assert.equal(body.modules[5].state, "enabled");
   assert.equal(body.modules[6].state, "degraded");
+  assert.equal(body.modules[7].state, "degraded");
+});
+
+test("keeps the architecture module catalog aligned with runtime capabilities", async () => {
+  const response = await request("/api/v1/capabilities", "application/json");
+  const runtime = await response.json();
+  const architecture = parseYaml(await readFile(new URL("../architecture/modules.yaml", import.meta.url), "utf8"));
+  assert.deepEqual(architecture.modules.map(({ moduleId, version }) => ({ moduleId, version: String(version) })), runtime.modules.map(({ moduleId, version }) => ({ moduleId, version })));
+});
+
+test("exposes a secret-free Supabase auth setup state", async () => {
+  const configuration = await request("/api/v1/auth/config", "application/json");
+  assert.equal(configuration.status, 200);
+  const body = await configuration.json();
+  assert.deepEqual(body, { provider: "supabase", configured: false, url: null, publishableKey: null });
+  const session = await request("/api/v1/auth/session", "application/json");
+  const sessionBody = await session.json();
+  assert.equal(sessionBody.user.role, "owner");
+  assert.doesNotMatch(JSON.stringify({ body, sessionBody }), /secret|service.role|refresh.token/i);
+});
+
+test("does not send invitations while Supabase is unconfigured", async () => {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-supabase-unconfigured`);
+  const { default: worker } = await import(workerUrl.href);
+  const response = await worker.fetch(new Request("http://localhost/api/v1/auth/invitations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: "person@example.com" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+  assert.equal(response.status, 503);
 });
 
 test("reports TVDB configuration without leaking secret fields", async () => {
@@ -275,7 +304,8 @@ test("renders an accessible server configuration page", async () => {
   const html = await response.text();
   assert.match(html, /System settings/);
   assert.match(html, /Connect the services behind Novi/);
-  assert.match(html, /User profiles/);
+  assert.match(html, /Local profiles/);
+  assert.match(html, /Configure Supabase/);
   assert.match(html, /Add a local profile/);
   assert.match(html, /TVDB metadata cache/);
   assert.match(html, /Layered metadata caching active/);

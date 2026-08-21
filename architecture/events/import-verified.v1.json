@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://novi.local/events/ImportVerified.v1",
+  "title": "ImportVerified.v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["eventId", "occurredAt", "assetId", "checksum", "streams"],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "assetId": { "type": "string", "format": "uuid" },
+    "checksum": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "streams": { "type": "array", "items": { "type": "object" } }
+  }
+}

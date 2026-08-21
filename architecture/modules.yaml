@@ -11,8 +11,19 @@ modules:
     consumes: []
     tables: []
     featureFlags: [core.health, core.capabilities]
+  - moduleId: accounts
+    version: 0.2.0
+    owner: identity
+    required: true
+    dependencies: [core]
+    apiNamespaces: [/api/v1/auth]
+    commands: [CreateProfile, SelectProfile, InviteUser, SignIn, SignOut]
+    publishes: [ActiveProfileChanged.v1, UserInvited.v1]
+    consumes: []
+    tables: []
+    featureFlags: [accounts.local-profile, accounts.scoped-history, accounts.active-profile, accounts.supabase, accounts.invite-only]
   - moduleId: web-shell
-    version: 0.5.0
+    version: 0.3.0
     owner: web
     required: true
     dependencies: [core]
@@ -32,9 +43,20 @@ modules:
     publishes: [MetadataSearchCompleted.v1]
     consumes: []
     tables: []
-    featureFlags: [metadata.tvdb.discover, metadata.tvdb.search, metadata.tvdb.details]
+    featureFlags: [metadata.tvdb.discover, metadata.tvdb.search, metadata.tvdb.details, metadata.tvdb.cache, metadata.tvdb.stale-fallback]
+  - moduleId: library-local
+    version: 0.1.0
+    owner: library
+    required: false
+    dependencies: [core]
+    apiNamespaces: [/api/v1/library]
+    commands: [ImportMedia, ProbeMedia, PromoteMedia, StreamLocalAsset]
+    publishes: [ImportVerified.v1, MediaPromoted.v1]
+    consumes: [ArtifactReady.v1]
+    tables: [media_assets, media_files, media_streams]
+    featureFlags: [library.local-storage, library.staging, library.ffprobe, library.atomic-promotion, library.range-streaming]
   - moduleId: search-indexers
-    version: 0.2.0
+    version: 0.3.0
     owner: search
     required: false
     dependencies: [core]
@@ -45,11 +67,11 @@ modules:
     tables: [indexer_configurations, native_indexer_settings]
     featureFlags: [indexers.definitions, indexers.configuration, indexers.search, indexers.acquire]
   - moduleId: acquisition-torbox
-    version: 0.3.0
+    version: 0.5.0
     owner: acquisition
     required: false
     dependencies: [core, search-indexers]
-    apiNamespaces: [/api/v1/acquisition/torbox]
+    apiNamespaces: [/api/v1/acquisition]
     commands: [StartWatchAcquisition, StartLibraryAcquisition, ImportReadyTorBoxFile, StreamReadyTorBoxFile]
     publishes: [AcquisitionSubmitted.v1]
     consumes: [ContentRequested.v1]
