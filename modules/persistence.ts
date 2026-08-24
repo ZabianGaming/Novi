@@ -4,6 +4,7 @@ export async function ensureNoviSchema(database: D1Database) {
   const existing = initialized.get(database as object);
   if (existing) return existing;
   const setup = database.batch([
+    database.prepare("CREATE TABLE IF NOT EXISTS server_settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE TABLE IF NOT EXISTS indexer_configurations (id TEXT PRIMARY KEY NOT NULL, definition_id TEXT NOT NULL, name TEXT NOT NULL, protocol TEXT NOT NULL, base_url TEXT NOT NULL, encrypted_api_key TEXT NOT NULL, enabled INTEGER DEFAULT 1 NOT NULL, priority INTEGER DEFAULT 25 NOT NULL, categories TEXT DEFAULT '[]' NOT NULL, allow_private_address INTEGER DEFAULT 0 NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_indexer_configurations_enabled_priority ON indexer_configurations (enabled, priority)"),
     database.prepare("CREATE TABLE IF NOT EXISTS native_indexer_settings (id TEXT PRIMARY KEY NOT NULL, enabled INTEGER DEFAULT 1 NOT NULL, priority INTEGER DEFAULT 25 NOT NULL, updated_at TEXT NOT NULL)"),

@@ -7,3 +7,7 @@ export const indexerConfigurations = sqliteTable("indexer_configurations", {
 export const acquisitions = sqliteTable("acquisitions", {
   id: text("id").primaryKey(), tvdbId: integer("tvdb_id").notNull(), mediaType: text("media_type").notNull(), title: text("title").notNull(), scope: text("scope").notNull(), query: text("query").notNull(), mode: text("mode").notNull(), state: text("state").notNull(), providerId: text("provider_id"), releaseTitle: text("release_title"), torboxJobId: text("torbox_job_id"), torrentId: integer("torrent_id"), fileId: integer("file_id"), storageKey: text("storage_key"), detail: text("detail"), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
 }, (table) => [index("idx_acquisitions_state_updated").on(table.state, table.updatedAt)]);
+
+export const serverSettings = sqliteTable("server_settings", {
+  key: text("key").primaryKey(), value: text("value").notNull(), updatedAt: text("updated_at").notNull(),
+});

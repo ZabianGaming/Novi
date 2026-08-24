@@ -6,3 +6,10 @@
 
 .accountRow { display: flex; align-items: center; gap: 12px; }
 .accountRow > button:first-child { flex: 1; }
+
+.libraryPanel { display: grid; gap: 18px; }
+.libraryRule { display: grid; gap: 6px; }
+.libraryHeading { display: flex; flex-direction: column; gap: 2px; margin-bottom: 4px; }
+.libraryPreview { display: block; padding: 8px 10px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); font-size: 0.8rem; overflow-x: auto; white-space: nowrap; }
+.libraryTokens { font-size: 0.8rem; opacity: 0.8; line-height: 1.6; }
+.libraryActions { display: flex; gap: 10px; }
