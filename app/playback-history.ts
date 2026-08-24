@@ -1,5 +1,6 @@
 import { ACCOUNT_CHANGED_EVENT, accountStorageKey, getActiveAccount } from "@/modules/accounts/client";
 import { playbackSearchParams } from "@/modules/playback/href";
+import { bulkProgressPayload } from "@/modules/playback/bulk";
 
 export const HISTORY_KEY = "novi:watch-history:v1";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
@@ -100,6 +101,22 @@ export function setPlaybackWatched(context: PlaybackContext, completed: boolean)
   const current = history.find((item) => item.key === key);
   if (!completed) { writeHistory(history.filter((item) => item.key !== key)); void fetch(`/api/v1/playback/progress?key=${encodeURIComponent(key)}`, { method: "DELETE", keepalive: true }).catch(() => undefined); return; }
   writeItem({ ...context, key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() });
+}
+
+/**
+ * Mark a whole season or series watched or unwatched in one pass. One request
+ * instead of one per episode, so a sixty-episode series does not become sixty
+ * round trips.
+ */
+export function setPlaybackWatchedMany(contexts: PlaybackContext[], completed: boolean) {
+  if (!contexts.length) return;
+  const history = readPlaybackHistory();
+  const payload = bulkProgressPayload(contexts, completed, history, new Date().toISOString());
+  const touched = new Set([...payload.items.map((item) => item.key), ...payload.removedKeys]);
+  const accountId = getActiveAccount().id;
+  const saved = payload.items.map((item) => ({ ...item, accountId })) as PlaybackHistoryItem[];
+  writeHistory([...saved, ...history.filter((item) => !touched.has(item.key))].slice(0, 500));
+  void fetch("/api/v1/playback/progress/bulk", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), keepalive: true }).catch(() => undefined);
 }
 
 export function resumable(item: PlaybackHistoryItem | undefined) {

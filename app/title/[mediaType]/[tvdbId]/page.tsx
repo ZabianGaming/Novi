@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { EpisodeActions, TitleActions } from "../../../title-actions";
 import { RetentionControls } from "../../../retention-controls";
+import { SeasonWatchedToggle } from "../../../season-actions";
 import type { EpisodeActionTarget } from "../../../acquisition-client";
 import styles from "../../title.module.css";
 
@@ -46,7 +47,7 @@ export default async function TitlePage({ params }: Props) {
           <div className={styles.sectionHeading}><div><p className={styles.kicker}>Episode guide</p><h2 id="episodes-title">Seasons & episodes</h2></div><span>{title.seasons.length} seasons</span></div>
           {title.seasons.length ? title.seasons.map((season) => (
             <details className={styles.season} key={season.seasonNumber} open={season.seasonNumber === title.seasons.find((item) => item.seasonNumber > 0)?.seasonNumber}>
-              <summary><div><strong>{season.seasonNumber === 0 ? "Specials" : `Season ${season.seasonNumber}`}</strong><span>{season.episodes.length} episodes</span></div><RetentionControls title={actionTitle} seasonNumber={season.seasonNumber} /></summary>
+              <summary><div><strong>{season.seasonNumber === 0 ? "Specials" : `Season ${season.seasonNumber}`}</strong><span>{season.episodes.length} episodes</span></div><SeasonWatchedToggle title={actionTitle} episodes={season.episodes.map((episode) => ({ kind: "episode" as const, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name }))} /><RetentionControls title={actionTitle} seasonNumber={season.seasonNumber} /></summary>
               <div className={styles.episodeList}>{season.episodes.map((episode) => (
                 <article className={styles.episode} key={episode.tvdbId}>
                   <div className={styles.episodeImage}>{episode.imageUrl ? <img src={episode.imageUrl} alt="" loading="lazy" /> : <span>{String(episode.episodeNumber).padStart(2, "0")}</span>}</div>

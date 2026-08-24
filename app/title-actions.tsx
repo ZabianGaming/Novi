@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
+import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import { acquireWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
 import { RetentionControls } from "./retention-controls";
 import styles from "./title/title.module.css";
@@ -32,7 +32,7 @@ export function TitleActions({ title, episodes = [] }: { title: ActionTitle; epi
   }
   return <div className={styles.actionArea}><div className={styles.actions}>
     <button className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching || (title.mediaType === "series" && !seriesAction)}><span aria-hidden="true">▶</span> {watching ? "Preparing…" : watchLabel}</button>{watchLabel.startsWith("Resume") ? <button className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
-    </div><RetentionControls title={title} /><div className={styles.titleHistory}><span>{title.mediaType === "series" ? `${watchedEpisodes} of ${episodes.length} episodes watched` : movieHistory?.completed ? "✓ Watched" : resumable(movieHistory) ? `${progressPercent(movieHistory!)}% watched` : "Unwatched"}</span>{title.mediaType === "movie" ? <button type="button" onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>{movieHistory?.completed ? "Mark unwatched" : "Mark watched"}</button> : null}</div><p className={styles.availability}>{title.mediaType === "series" ? "Novi resumes an unfinished episode or selects the first unwatched episode." : "Novi resumes unfinished playback and syncs completion across signed-in devices."}</p><p className={styles.actionMessage} aria-live="polite">{message}</p></div>;
+    </div><RetentionControls title={title} /><div className={styles.titleHistory}><span>{title.mediaType === "series" ? `${watchedEpisodes} of ${episodes.length} episodes watched` : movieHistory?.completed ? "✓ Watched" : resumable(movieHistory) ? `${progressPercent(movieHistory!)}% watched` : "Unwatched"}</span>{title.mediaType === "movie" ? <button type="button" onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>{movieHistory?.completed ? "Mark unwatched" : "Mark watched"}</button> : null}{title.mediaType === "series" && episodes.length ? <button type="button" onClick={() => setPlaybackWatchedMany(episodes.map((episode) => contextFor(title, episode)), watchedEpisodes < episodes.length)}>{watchedEpisodes < episodes.length ? "Mark series watched" : "Mark series unwatched"}</button> : null}</div><p className={styles.availability}>{title.mediaType === "series" ? "Novi resumes an unfinished episode or selects the first unwatched episode." : "Novi resumes unfinished playback and syncs completion across signed-in devices."}</p><p className={styles.actionMessage} aria-live="polite">{message}</p></div>;
 }
 
 export function EpisodeActions({ title, target }: { title: ActionTitle; target: EpisodeActionTarget }) {
