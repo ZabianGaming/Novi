@@ -9,6 +9,8 @@ import { resolveNativeSource } from "../indexers/native";
 import { isBrowserCompatibleName, rankBrowserCandidates } from "./playback-profile";
 import { getLocalLibraryConfiguration } from "../library/config";
 import { LocalLibraryClient, type LocalImportJob } from "../library/client";
+import { getLibrarySettings } from "../library/settings";
+import { renderLibraryPath } from "../library/layout";
 
 export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; scope: string; query: string; }
 export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string; progress?: number; detail: string; }
@@ -90,7 +92,9 @@ export async function progressLibraryRequest(id: string) {
   try {
     const source = await new TorBoxClient().getStreamSource(match.id, file.id);
     if (local.configured) {
-      const job = await new LocalLibraryClient().import({ id, sourceUrl: source.url, mediaType: row.media_type === "series" ? "series" : "movie", tvdbId: row.tvdb_id, fileName: safePath(file.name) });
+      const { layout } = await getLibrarySettings();
+      const relativePath = renderLibraryPath(layout, { mediaType: row.media_type === "series" ? "series" : "movie", title: row.title, year: yearFromRow(row), season: requestScope.season, episode: requestScope.episode, episodeTitle: null, tvdbId: row.tvdb_id, sourceFileName: file.name });
+      const job = await new LocalLibraryClient().import({ id, sourceUrl: source.url, mediaType: row.media_type === "series" ? "series" : "movie", tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath });
       if (job.state === "failed") throw new AcquisitionError(job.detail || "Local library verification failed.", 502, "library_import_failed");
       if (job.state !== "stored") {
         const progress = job.total && job.bytes !== undefined ? Math.min(0.99, job.bytes / job.total) : match.progress;
@@ -207,6 +211,7 @@ function scopePatterns(season?: number | null, episode?: number | null) {
 }
 const TITLE_STOP_WORDS = new Set(["a", "an", "and", "of", "the"]);
 function titleTokens(value: string) { return normalize(value).split(" ").filter((token) => token.length > 1 && !TITLE_STOP_WORDS.has(token)); }
+function yearFromRow(row: AcquisitionRow) { return row.title.match(/\b((?:19|20)\d{2})\b/)?.[1] ?? null; }
 function scopeFromQuery(query: string) { const match = query.match(/\bS(\d{1,2})(?:E(\d{1,3}))?\b/i); return { season: match ? Number(match[1]) : null, episode: match?.[2] ? Number(match[2]) : null }; }
 function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
 function mediaBinding(): R2Bucket | null { return getRuntimeBindings().MEDIA || null; }

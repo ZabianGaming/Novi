@@ -8,6 +8,8 @@ import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 import { promisify } from "node:util";
+import { SEGMENT_SECONDS, segmentCount, segmentIndex, segmentName, transcodePlan, vodPlaylist } from "./playback-plan.mjs";
+import { safeRelativePath } from "./library-path.mjs";
 
 const exec = promisify(execFile);
 const host = "127.0.0.1";
@@ -18,17 +20,18 @@ const jobsRoot = join(root, ".novi-jobs");
 const playbackRoot = join(root, ".novi-playback");
 const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? "" : "local-development");
 const jobs = new Map();
-const transcodes = new Map();
-const remoteTranscodes = new Map();
-const remoteLastAccess = new Map();
-const REMOTE_IDLE_MS = 2 * 60 * 1000;
-const REMOTE_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const sessions = new Map();
+const PLAYBACK_IDLE_MS = Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000);
+const PLAYBACK_REAP_MS = Number(process.env.NOVI_PLAYBACK_REAP_MS || 15_000);
+const PLAYBACK_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const SEGMENT_WAIT_MS = Number(process.env.NOVI_PLAYBACK_SEGMENT_WAIT_MS || 30_000);
+const ENCODER_PLAYLIST = ".encoder.m3u8";
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
 await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
-await cleanRemotePlaybackCache();
-const remoteCleanupTimer = setInterval(() => void reapRemotePlayback(), 60_000);
-remoteCleanupTimer.unref();
+await cleanPlaybackCache();
+const playbackCleanupTimer = setInterval(() => void reapPlayback(), PLAYBACK_REAP_MS);
+playbackCleanupTimer.unref();
 
 const server = createServer(async (request, response) => {
   try {
@@ -40,11 +43,16 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && jobMatch) return json(response, 200, await loadJob(jobMatch[1]) || { id: jobMatch[1], state: "missing" });
     const assetMatch = url.pathname.match(/^\/v1\/assets\/([a-f0-9-]{36})$/i);
     if ((request.method === "GET" || request.method === "HEAD") && assetMatch) return streamAsset(request, response, assetMatch[1]);
+    if (request.method === "DELETE" && assetMatch) return deleteAsset(response, assetMatch[1]);
     const playbackMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
-    if (request.method === "GET" && playbackMatch) return streamHls(response, playbackMatch[1], playbackMatch[2]);
+    if (request.method === "GET" && playbackMatch) return streamLocalHls(response, playbackMatch[1], playbackMatch[2]);
+    const stopLocalMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})$/i);
+    if (request.method === "DELETE" && stopLocalMatch) return stopPlayback(response, stopLocalMatch[1]);
     if (request.method === "POST" && url.pathname === "/v1/remote-playback/jobs") return createRemotePlayback(request, response);
     const remotePlaybackMatch = url.pathname.match(/^\/v1\/remote-playback\/(\d+)\/(\d+)\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
     if (request.method === "GET" && remotePlaybackMatch) return streamRemoteHls(response, remotePlaybackMatch[1], remotePlaybackMatch[2], remotePlaybackMatch[3]);
+    const stopRemoteMatch = url.pathname.match(/^\/v1\/remote-playback\/(\d+)\/(\d+)$/i);
+    if (request.method === "DELETE" && stopRemoteMatch) return stopPlayback(response, remoteKey(stopRemoteMatch[1], stopRemoteMatch[2]));
     return json(response, 404, { error: "not_found" });
   } catch (error) { return json(response, 500, { error: "media_worker_failure", detail: error instanceof Error ? error.message : "Unknown media worker failure." }); }
 });
@@ -58,13 +66,15 @@ async function createImport(request, response) {
   const mediaType = input.mediaType === "series" ? "series" : input.mediaType === "movie" ? "movie" : null;
   const tvdbId = Number(input.tvdbId);
   const fileName = safeName(input.fileName);
+  const relativePath = typeof input.relativePath === "string" ? input.relativePath : null;
   if (!id || !sourceUrl || !mediaType || !Number.isSafeInteger(tvdbId) || tvdbId < 1 || !fileName) return json(response, 400, { error: "invalid_import" });
   const existing = await loadJob(id);
   if (existing?.state === "stored") return json(response, 200, publicJob(existing));
   if (!jobs.has(id)) {
-    const target = join(root, mediaType, String(tvdbId), id, fileName);
+    const target = relativePath ? safeRelativePath(relativePath, root) : join(root, mediaType, String(tvdbId), id, fileName);
+    if (!target) return json(response, 400, { error: "invalid_library_path" });
     const partial = join(staging, `${id}.partial`);
-    const job = { id, state: "importing", mediaType, tvdbId, fileName, target, partial, bytes: 0, total: null, updatedAt: new Date().toISOString(), detail: "Downloading into Novi staging storage." };
+    const job = { id, state: "importing", mediaType, tvdbId, fileName, relativePath, target, partial, bytes: 0, total: null, updatedAt: new Date().toISOString(), detail: "Downloading into Novi staging storage." };
     jobs.set(id, job);
     await persist(job);
     void importMedia(job, sourceUrl).finally(() => jobs.delete(id));
@@ -110,19 +120,36 @@ async function streamAsset(request, response, id) {
   createReadStream(job.target, { start, end }).pipe(response);
 }
 
-async function streamHls(response, id, fileName) {
+async function deleteAsset(response, id) {
+  const job = await loadJob(id);
+  if (job?.target) {
+    await rm(job.target, { force: true });
+    await rm(`${job.target}.novi.json`, { force: true });
+    await pruneEmptyParents(dirname(job.target));
+    await persist({ ...job, state: "deleted", detail: "Removed from the Novi library.", updatedAt: new Date().toISOString() });
+  }
+  await rm(join(staging, `${id}.partial`), { force: true });
+  response.writeHead(204, { "cache-control": "no-store" });
+  response.end();
+}
+
+/** Remove directories emptied by a delete, stopping before the library root. */
+async function pruneEmptyParents(directory) {
+  for (let current = directory; current.startsWith(root + "/") && current !== root; current = dirname(current)) {
+    try { if ((await readdir(current)).length) return; await rm(current, { recursive: false, force: true }); } catch { return; }
+  }
+}
+
+/* Compatible (HLS) delivery ------------------------------------------------ */
+
+async function streamLocalHls(response, id, fileName) {
   const job = await loadJob(id);
   if (!job || job.state !== "stored") return json(response, 404, { error: "asset_not_found" });
-  const directory = join(playbackRoot, id);
-  if (fileName === "index.m3u8") {
-    await ensureHls(job, directory);
-    if (!await waitForFile(join(directory, fileName), 20_000)) return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." });
-  }
-  const target = join(directory, fileName);
-  const information = await fileStat(target);
-  if (!information) return json(response, 404, { error: "segment_not_ready" });
-  response.writeHead(200, { "content-type": fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t", "content-length": String(information.size), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=86400", "x-content-type-options": "nosniff" });
-  createReadStream(target).pipe(response);
+  const session = sessions.get(id) ?? { key: id, directory: join(playbackRoot, id), source: job.target, durationSeconds: null, child: null, startIndex: null, pending: 0, lastAccess: Date.now() };
+  session.source = job.target;
+  session.durationSeconds ??= Number(job.probe?.duration) || null;
+  sessions.set(id, session);
+  return playbackArtifact(response, session, fileName);
 }
 
 async function createRemotePlayback(request, response) {
@@ -131,76 +158,199 @@ async function createRemotePlayback(request, response) {
   const fileId = safeNonNegativeInteger(input.fileId);
   const sourceUrl = safeSource(input.sourceUrl);
   if (torrentId === null || fileId === null || !sourceUrl) return json(response, 400, { error: "invalid_remote_playback" });
-  const key = `${torrentId}-${fileId}`;
-  remoteLastAccess.set(key, Date.now());
-  const directory = join(playbackRoot, `torbox-${key}`);
-  const playlist = join(directory, "index.m3u8");
-  if (await fileStat(playlist)) {
-    const complete = (await readFile(playlist, "utf8")).includes("#EXT-X-ENDLIST");
-    if (complete || remoteTranscodes.has(key)) return json(response, 200, { state: "ready", detail: "The shared compatible stream is ready." });
-    await rm(directory, { recursive: true, force: true });
-  }
-  if (!remoteTranscodes.has(key)) {
-    await mkdir(directory, { recursive: true });
-    const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "warning", "-y", "-i", sourceUrl.toString(), "-map", "0:v:0", "-map", "0:a:0?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-ac", "2", "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file", "-hls_segment_filename", join(directory, "segment-%05d.ts"), playlist], { stdio: "ignore" });
-    remoteTranscodes.set(key, child);
-    child.once("exit", () => remoteTranscodes.delete(key));
-  }
-  return json(response, 202, { state: "preparing", detail: "Novi is preparing one shared compatible stream." });
+  const key = remoteKey(torrentId, fileId);
+  const session = sessions.get(key) ?? { key, directory: join(playbackRoot, key), source: sourceUrl.toString(), durationSeconds: null, child: null, startIndex: null, pending: 0, lastAccess: Date.now() };
+  session.source = sourceUrl.toString();
+  session.lastAccess = Date.now();
+  sessions.set(key, session);
+  try { await resolveDuration(session); } catch (error) { return json(response, 502, { error: "remote_playback_unreadable", detail: error instanceof Error ? error.message : "The provider stream could not be inspected." }); }
+  return json(response, 200, { state: "ready", detail: "Novi is delivering one shared compatible stream.", durationSeconds: session.durationSeconds });
 }
 
 async function streamRemoteHls(response, torrentId, fileId, fileName) {
-  remoteLastAccess.set(`${torrentId}-${fileId}`, Date.now());
-  const target = join(playbackRoot, `torbox-${torrentId}-${fileId}`, fileName);
-  if (!await waitForFile(target, fileName === "index.m3u8" ? 20_000 : 8_000)) return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." });
-  const information = await stat(target);
-  response.writeHead(200, { "content-type": fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : "video/mp2t", "content-length": String(information.size), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=86400", "x-content-type-options": "nosniff" });
-  createReadStream(target).pipe(response);
+  const key = remoteKey(torrentId, fileId);
+  const session = sessions.get(key);
+  if (!session) return json(response, 409, { error: "playback_not_prepared", detail: "Prepare the shared compatible stream before requesting artifacts." });
+  return playbackArtifact(response, session, fileName);
 }
 
-async function reapRemotePlayback() {
-  const now = Date.now();
-  for (const [key, child] of remoteTranscodes) if (now - (remoteLastAccess.get(key) ?? now) > REMOTE_IDLE_MS) child.kill("SIGTERM");
-  await cleanRemotePlaybackCache();
+/**
+ * Serve one artifact of a compatible stream.
+ *
+ * The playlist declares the whole runtime and is terminated with
+ * `#EXT-X-ENDLIST` before the encoder has produced it, so players treat
+ * delivery as on-demand. A growing playlist would read as live, and a live
+ * player follows the moving encoder edge rather than the position the viewer
+ * actually left off at.
+ */
+async function playbackArtifact(response, session, fileName) {
+  session.lastAccess = Date.now();
+  session.pending += 1;
+  try {
+    await resolveDuration(session);
+    if (fileName.endsWith(".m3u8")) {
+      await ensurePlaylistEncoder(session);
+      const playlist = vodPlaylist(session.durationSeconds);
+      response.writeHead(200, { "content-type": "application/vnd.apple.mpegurl", "content-length": String(Buffer.byteLength(playlist)), "cache-control": "private, no-cache", "x-content-type-options": "nosniff" });
+      return response.end(playlist);
+    }
+    const index = segmentIndex(fileName);
+    if (index === null || index >= segmentCount(session.durationSeconds)) return json(response, 404, { error: "segment_out_of_range" });
+    const target = join(session.directory, fileName);
+    if (!await fileStat(target)) {
+      await ensureEncoder(session, index);
+      if (!await waitForFile(target, SEGMENT_WAIT_MS, () => { session.lastAccess = Date.now(); })) return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." }, { "retry-after": "3" });
+    }
+    const information = await stat(target);
+    response.writeHead(200, { "content-type": "video/mp2t", "content-length": String(information.size), "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" });
+    createReadStream(target).pipe(response);
+  } catch (error) {
+    return json(response, 502, { error: "playback_unavailable", detail: error instanceof Error ? error.message : "The compatible stream is unavailable." });
+  } finally { session.pending -= 1; session.lastAccess = Date.now(); }
 }
 
-async function cleanRemotePlaybackCache() {
+async function stopPlayback(response, key) {
+  await stopSession(key);
+  response.writeHead(204, { "cache-control": "no-store" });
+  response.end();
+}
+
+async function resolveDuration(session) {
+  if (session.durationSeconds) return session.durationSeconds;
+  const probe = await probeFile(session.source);
+  const duration = Number(probe.format?.duration);
+  if (!Number.isFinite(duration) || duration <= 0) throw new Error("The media runtime could not be determined.");
+  session.durationSeconds = duration;
+  return duration;
+}
+
+/**
+ * Prepare delivery for a playlist request without discarding work in progress:
+ * players may re-read the playlist, and each read must not restart the encoder.
+ */
+async function ensurePlaylistEncoder(session) {
+  if (session.child) return;
+  await discardLegacyWindow(session);
+  const resumeAt = await firstMissingSegment(session);
+  if (resumeAt !== null) await startEncoder(session, resumeAt);
+}
+
+/**
+ * Earlier releases served ffmpeg's own growing `index.m3u8` and let it choose
+ * segment boundaries, so those segments do not line up with the timeline this
+ * worker now advertises. Discard them rather than serve a playlist that lies.
+ */
+async function discardLegacyWindow(session) {
+  if (await fileStat(join(session.directory, "index.m3u8"))) await rm(session.directory, { recursive: true, force: true });
+}
+
+/** Start or move the encoder window so it covers the requested segment. */
+async function ensureEncoder(session, index) {
+  const plan = transcodePlan({ requested: index, running: Boolean(session.child), startIndex: session.startIndex, readyIndex: await windowProgress(session) });
+  if (plan.action === "wait") return;
+  await startEncoder(session, plan.startIndex);
+}
+
+/**
+ * Run an encode window. `-output_ts_offset` stamps each window onto the same
+ * absolute timeline as the playlist, so windows produced by separate runs join
+ * without a seam and already-encoded segments stay usable.
+ */
+async function startEncoder(session, startIndex) {
+  await killEncoder(session);
+  await mkdir(session.directory, { recursive: true });
+  const offset = startIndex * SEGMENT_SECONDS;
+  const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "warning", "-y", ...(offset ? ["-ss", String(offset)] : []), "-i", session.source,
+    "-map", "0:v:0", "-map", "0:a:0?",
+    "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+    "-c:a", "aac", "-b:a", "192k", "-ac", "2",
+    // Uniform segments keep the synthetic playlist honest: every entry is
+    // exactly SEGMENT_SECONDS long, so a declared position is the real one.
+    "-force_key_frames", `expr:gte(t,n_forced*${SEGMENT_SECONDS})`,
+    "-muxdelay", "0", "-output_ts_offset", String(offset),
+    "-f", "hls", "-hls_time", String(SEGMENT_SECONDS), "-hls_list_size", "0", "-hls_playlist_type", "vod",
+    "-hls_flags", "independent_segments+temp_file", "-start_number", String(startIndex),
+    "-hls_segment_filename", join(session.directory, "segment-%05d.ts"), join(session.directory, ENCODER_PLAYLIST)], { stdio: "ignore" });
+  session.child = child;
+  session.startIndex = startIndex;
+  child.once("exit", () => { if (session.child === child) { session.child = null; session.startIndex = null; } });
+}
+
+function killEncoder(session) {
+  const child = session.child;
+  if (!child) return Promise.resolve();
+  session.child = null;
+  session.startIndex = null;
+  return new Promise((resolveKill) => { child.once("exit", resolveKill); child.kill("SIGTERM"); setTimeout(() => { child.kill("SIGKILL"); resolveKill(); }, 2_000).unref(); });
+}
+
+async function stopSession(key) {
+  const session = sessions.get(key);
+  if (!session) return;
+  sessions.delete(key);
+  await killEncoder(session);
+}
+
+/** How far the running encode window has got, ignoring segments cached earlier. */
+async function windowProgress(session) {
+  if (session.startIndex === null) return null;
+  const entries = await readdir(session.directory).catch(() => []);
+  let highest = null;
+  for (const entry of entries) { const index = segmentIndex(entry); if (index !== null && index >= session.startIndex && (highest === null || index > highest)) highest = index; }
+  return highest;
+}
+
+/** The first segment of the runtime that has not been encoded yet. */
+async function firstMissingSegment(session) {
+  const entries = new Set(await readdir(session.directory).catch(() => []));
+  const total = segmentCount(session.durationSeconds);
+  for (let index = 0; index < total; index += 1) if (!entries.has(segmentName(index))) return index;
+  return null;
+}
+
+async function reapPlayback() {
   const now = Date.now();
-  const entries = await readdir(playbackRoot, { withFileTypes: true });
-  await Promise.all(entries.filter((entry) => entry.isDirectory() && /^torbox-\d+-\d+$/.test(entry.name)).map(async (entry) => {
-    const key = entry.name.slice("torbox-".length);
-    if (remoteTranscodes.has(key)) return;
+  for (const [key, session] of [...sessions]) if (!session.pending && now - session.lastAccess > PLAYBACK_IDLE_MS) await stopSession(key);
+  await cleanPlaybackCache();
+}
+
+async function cleanPlaybackCache() {
+  const now = Date.now();
+  const entries = await readdir(playbackRoot, { withFileTypes: true }).catch(() => []);
+  await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
+    if (sessions.has(entry.name)) return;
     const directory = join(playbackRoot, entry.name);
-    const information = await stat(directory);
-    const lastUsed = Math.max(information.mtimeMs, remoteLastAccess.get(key) ?? 0);
-    if (now - lastUsed > REMOTE_CACHE_TTL_MS) await rm(directory, { recursive: true, force: true });
+    const information = await fileStat(directory);
+    if (information && now - information.mtimeMs > PLAYBACK_CACHE_TTL_MS) await rm(directory, { recursive: true, force: true });
   }));
 }
 
-async function ensureHls(job, directory) {
-  if (await fileStat(join(directory, "index.m3u8")) || transcodes.has(job.id)) return;
-  await mkdir(directory, { recursive: true });
-  const video = job.probe?.streams?.find((stream) => stream.codecType === "video");
-  const audio = job.probe?.streams?.find((stream) => stream.codecType === "audio");
-  const codecs = video?.codecName === "h264" ? audio?.codecName === "aac" ? ["-c", "copy"] : ["-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ac", "2"] : ["-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-c:a", "aac", "-b:a", "192k", "-ac", "2"];
-  const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "warning", "-y", "-i", job.target, "-map", "0:v:0", "-map", "0:a:0", ...codecs, "-f", "hls", "-hls_time", "6", "-hls_list_size", "0", "-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file", "-hls_segment_filename", join(directory, "segment-%05d.ts"), join(directory, "index.m3u8")], { stdio: "ignore" });
-  transcodes.set(job.id, child);
-  child.once("exit", () => transcodes.delete(job.id));
-}
+/* ------------------------------------------------------------------------- */
 
 async function health() {
   const [ffprobe, ffmpeg] = await Promise.all([commandVersion("ffprobe"), commandVersion("ffmpeg")]);
-  return { state: ffprobe ? "ready" : "degraded", root, ffprobe, ffmpeg };
+  return { state: ffprobe ? "ready" : "degraded", root, ffprobe, ffmpeg, transcodes: [...sessions.values()].filter((session) => session.child).map(({ key, startIndex, durationSeconds }) => ({ key, startIndex, durationSeconds })) };
 }
 async function commandVersion(command) { try { const { stdout } = await exec(command, ["-version"], { timeout: 5_000 }); return stdout.split("\n")[0]; } catch { return null; } }
 async function probeFile(path) { const { stdout } = await exec("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
 async function sha256(path) { const hash = createHash("sha256"); await pipeline(createReadStream(path), new Transform({ transform(chunk, _encoding, callback) { hash.update(chunk); callback(); } })); return hash.digest("hex"); }
 async function persist(job) { const value = JSON.stringify(publicJob(job)); const target = join(jobsRoot, `${job.id}.json`); await writeFile(`${target}.tmp`, value); await rename(`${target}.tmp`, target); }
-async function loadJob(id) { if (jobs.has(id)) return jobs.get(id); try { const job = JSON.parse(await readFile(join(jobsRoot, `${id}.json`), "utf8")); return { ...job, target: join(root, job.mediaType, String(job.tvdbId), job.id, job.fileName), partial: join(staging, `${job.id}.partial`) }; } catch { return null; } }
+async function loadJob(id) {
+  if (jobs.has(id)) return jobs.get(id);
+  try {
+    const job = JSON.parse(await readFile(join(jobsRoot, `${id}.json`), "utf8"));
+    // Jobs stored before admin-defined layouts have no relativePath, so the legacy
+    // location stays authoritative for them and old assets keep resolving.
+    const target = job.relativePath ? safeRelativePath(job.relativePath, root) : join(root, job.mediaType, String(job.tvdbId), job.id, job.fileName);
+    if (!target) return null;
+    return { ...job, target, partial: join(staging, `${job.id}.partial`) };
+  } catch { return null; }
+}
 function publicJob(job) { if (!job) return null; return Object.fromEntries(Object.entries(job).filter(([key]) => key !== "target" && key !== "partial")); }
+function remoteKey(torrentId, fileId) { return `torbox-${torrentId}-${fileId}`; }
 async function size(path) { try { return (await stat(path)).size; } catch { return 0; } }
 async function fileStat(path) { try { return await stat(path); } catch { return null; } }
-async function waitForFile(path, timeout) { const started = Date.now(); while (Date.now() - started < timeout) { if (await fileStat(path)) return true; await new Promise((resolveWait) => setTimeout(resolveWait, 100)); } return false; }
+async function waitForFile(path, timeout, heartbeat) { const started = Date.now(); while (Date.now() - started < timeout) { if (await fileStat(path)) return true; heartbeat?.(); await new Promise((resolveWait) => setTimeout(resolveWait, 100)); } return false; }
 async function body(request) { let text = ""; for await (const chunk of request) { text += chunk; if (text.length > 65_536) throw new Error("Request body is too large."); } return JSON.parse(text || "{}"); }
 function safeSource(value) { try { const url = new URL(String(value)); if (url.protocol !== "https:" || url.username || url.password || privateHost(url.hostname)) return null; return url; } catch { return null; } }
 function privateHost(hostname) { const host = hostname.toLowerCase(); return host === "localhost" || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host); }
@@ -211,8 +361,8 @@ function totalSize(headers, offset) { const match = headers.get("content-range")
 function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
 function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : "video/x-matroska"; }
 function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })) }; }
-function json(response, status, value) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store" }); response.end(payload); }
+function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(remoteCleanupTimer); for (const child of [...transcodes.values(), ...remoteTranscodes.values()]) child.kill("SIGTERM"); server.close(); }
+function shutdown() { clearInterval(playbackCleanupTimer); for (const session of sessions.values()) session.child?.kill("SIGTERM"); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
