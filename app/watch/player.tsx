@@ -1,16 +1,19 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { playbackStopHref } from "@/modules/playback/stop-href";
 import { playbackKey, readPlaybackHistory, savePlaybackProgress, type PlaybackContext } from "../playback-history";
 import styles from "./watch.module.css";
 
 type SubtitleState = { url: string | null; status: string; label: string };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
-export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, context }: { torrentId?: string; fileId?: string; sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean; context: PlaybackContext | null }) {
+export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, context }: { torrentId?: string; fileId?: string; sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean; resumeFromStart?: boolean; context: PlaybackContext | null }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const externalTrack = useRef<HTMLTrackElement>(null);
   const lastSaved = useRef(0);
+  const detachDelivery = useRef<(() => void) | null>(null);
+  const stopTarget = useRef<string | null>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -38,13 +41,30 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
     }
     void import("hls.js").then(({ default: Hls }) => {
       if (cancelled || !Hls.isSupported()) { media.src = activeSource; media.load(); return; }
-      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30, startPosition: 0 }); destroy = () => hls.destroy();
+      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30, startPosition: 0 }); destroy = () => hls.destroy(); detachDelivery.current = destroy;
       hls.loadSource(activeSource); hls.attachMedia(media);
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (!cancelled) void media.play().catch(() => undefined); });
       hls.on(Hls.Events.ERROR, (_event, data) => { if (!data.fatal) return; if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad(); else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError(); else hls.destroy(); });
     });
-    return () => { cancelled = true; destroy?.(); };
+    return () => { cancelled = true; destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
   }, [compatibleDelivery, fallbackHlsHref, source]);
+
+  useEffect(() => { stopTarget.current = compatibleDelivery ? playbackStopHref(fallbackHlsHref) : null; }, [compatibleDelivery, fallbackHlsHref]);
+
+  /**
+   * Stop pulling media and tell the server to stop producing it. Without this the
+   * shared encoder keeps racing ahead of a viewer who already left. It reads only
+   * refs, so one stable callback stays correct for the life of the player.
+   */
+  const releasePlayback = useCallback(() => {
+    video.current?.pause();
+    detachDelivery.current?.();
+    detachDelivery.current = null;
+    video.current?.removeAttribute("src");
+    const target = stopTarget.current;
+    stopTarget.current = null;
+    if (target) void fetch(target, { method: "DELETE", keepalive: true }).catch(() => undefined);
+  }, []);
 
   const persist = useCallback((ended = false) => {
     if (context && video.current && Number.isFinite(video.current.duration)) savePlaybackProgress(context, window.location.pathname + window.location.search, video.current.currentTime, video.current.duration, ended, !compatibleDelivery);
@@ -52,8 +72,9 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
 
   const closePlayer = useCallback(() => {
     persist();
+    releasePlayback();
     window.location.assign(backHref);
-  }, [backHref, persist]);
+  }, [backHref, persist, releasePlayback]);
 
   const revealControls = useCallback(() => {
     setControlsVisible(true);
@@ -150,8 +171,16 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
   useEffect(() => {
     const save = () => persist();
     window.addEventListener("pagehide", save);
-    return () => { save(); window.removeEventListener("pagehide", save); };
+    document.addEventListener("visibilitychange", save);
+    return () => { save(); window.removeEventListener("pagehide", save); document.removeEventListener("visibilitychange", save); };
   }, [persist]);
+
+  // Releasing is deliberately dependency-free: it must run once, when the player
+  // is genuinely finished, not every time delivery switches source.
+  useEffect(() => {
+    window.addEventListener("pagehide", releasePlayback);
+    return () => { releasePlayback(); window.removeEventListener("pagehide", releasePlayback); };
+  }, [releasePlayback]);
 
   function loaded() {
     if (!video.current) return;
@@ -159,7 +188,7 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
     if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";
     if (!context) return;
     const saved = readPlaybackHistory().find((item) => item.key === playbackKey(context));
-    if (saved && !saved.completed && saved.positionSeconds >= 10 && saved.positionSeconds < video.current.duration - 30) video.current.currentTime = saved.positionSeconds;
+    if (!resumeFromStart && saved && !saved.completed && saved.positionSeconds >= 10 && saved.positionSeconds < video.current.duration - 30) video.current.currentTime = saved.positionSeconds;
   }
 
   function timeChanged() {

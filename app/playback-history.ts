@@ -1,4 +1,5 @@
 import { ACCOUNT_CHANGED_EVENT, accountStorageKey, getActiveAccount } from "@/modules/accounts/client";
+import { playbackSearchParams } from "@/modules/playback/href";
 
 export const HISTORY_KEY = "novi:watch-history:v1";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
@@ -79,17 +80,10 @@ export function readPlaybackHistory(): PlaybackHistoryItem[] {
   } catch { localStorage.removeItem(accountStorageKey("watch-history:v1")); return []; }
 }
 
-export function playbackHref(href: string, context: PlaybackContext) {
+export function playbackHref(href: string, context: PlaybackContext, options: { resume?: boolean } = {}) {
   const [pathname, query = ""] = href.split("?");
   const parameters = new URLSearchParams(query);
-  parameters.set("tvdbId", String(context.tvdbId)); parameters.set("mediaType", context.mediaType); parameters.set("name", context.name);
-  if (context.year) parameters.set("year", context.year);
-  if (context.imdbId) parameters.set("imdbId", context.imdbId);
-  if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
-  if (Number.isInteger(context.episodeNumber)) parameters.set("episode", String(context.episodeNumber));
-  if (Number.isInteger(context.episodeTvdbId)) parameters.set("episodeTvdbId", String(context.episodeTvdbId));
-  if (context.episodeName) parameters.set("episodeName", context.episodeName);
-  if (context.imageUrl) parameters.set("imageUrl", context.imageUrl);
+  for (const [key, value] of playbackSearchParams(context, options)) parameters.set(key, value);
   return `${pathname}?${parameters}`;
 }
 

@@ -24,14 +24,14 @@ export function TitleActions({ title, episodes = [] }: { title: ActionTitle; epi
   const watchTarget = seriesAction?.target || { kind: "title" as const };
   const watchedEpisodes = title.mediaType === "series" ? episodes.filter((episode) => history.find((item) => item.key === playbackKey(contextFor(title, episode)))?.completed).length : 0;
 
-  async function watch() {
+  async function watch(resume = true) {
     setWatching(true);
-    try { const href = await acquireWatch(title, watchTarget, setMessage); window.location.assign(playbackHref(href, contextFor(title, watchTarget))); }
-    catch (error) { setMessage(`${error instanceof Error ? error.message : "Watch Now failed."} Check Indexers in Settings.`); }
+    try { const href = await acquireWatch(title, watchTarget, setMessage); window.location.assign(playbackHref(href, contextFor(title, watchTarget), { resume })); }
+    catch (error) { setMessage(`${error instanceof Error ? error.message : "Playback failed."} Check Indexers in Settings.`); }
     finally { setWatching(false); }
   }
   return <div className={styles.actionArea}><div className={styles.actions}>
-    <button className={styles.watchButton} type="button" onClick={watch} disabled={watching || (title.mediaType === "series" && !seriesAction)}><span aria-hidden="true">▶</span> {watching ? "Preparing…" : watchLabel}</button>
+    <button className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching || (title.mediaType === "series" && !seriesAction)}><span aria-hidden="true">▶</span> {watching ? "Preparing…" : watchLabel}</button>{watchLabel.startsWith("Resume") ? <button className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
     </div><RetentionControls title={title} /><div className={styles.titleHistory}><span>{title.mediaType === "series" ? `${watchedEpisodes} of ${episodes.length} episodes watched` : movieHistory?.completed ? "✓ Watched" : resumable(movieHistory) ? `${progressPercent(movieHistory!)}% watched` : "Unwatched"}</span>{title.mediaType === "movie" ? <button type="button" onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>{movieHistory?.completed ? "Mark unwatched" : "Mark watched"}</button> : null}</div><p className={styles.availability}>{title.mediaType === "series" ? "Novi resumes an unfinished episode or selects the first unwatched episode." : "Novi resumes unfinished playback and syncs completion across signed-in devices."}</p><p className={styles.actionMessage} aria-live="polite">{message}</p></div>;
 }
 
@@ -42,15 +42,15 @@ export function EpisodeActions({ title, target }: { title: ActionTitle; target: 
   const context = contextFor(title, target);
   const item = history.find((candidate) => candidate.key === playbackKey(context));
   const label = resumable(item) ? "Resume" : item?.completed ? "Replay" : "Watch now";
-  async function watch() {
+  async function watch(resume = true) {
     setWatching(true);
-    try { const href = await acquireWatch(title, target, setMessage); window.location.assign(playbackHref(href, context)); }
+    try { const href = await acquireWatch(title, target, setMessage); window.location.assign(playbackHref(href, context, { resume })); }
     catch (error) { setMessage(error instanceof Error ? error.message : "Episode playback failed."); }
     finally { setWatching(false); }
   }
   return <div className={styles.episodeActions}>
     <span className={item?.completed ? styles.watchedState : styles.unwatchedState}>{item?.completed ? "✓ Watched" : resumable(item) ? `${progressPercent(item!)}% watched` : "Unwatched"}</span>
-    <button className={styles.episodeWatch} type="button" onClick={watch} disabled={watching}>▶ {watching ? "Preparing…" : label}</button>
+    <button className={styles.episodeWatch} type="button" onClick={() => void watch(true)} disabled={watching}>▶ {watching ? "Preparing…" : label}</button>{resumable(item) ? <button className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
     <button className={styles.watchedToggle} type="button" onClick={() => setPlaybackWatched(context, !item?.completed)}>{item?.completed ? "Mark unwatched" : "Mark watched"}</button>
     <small className={styles.episodeMessage} aria-live="polite">{message}</small>
   </div>;
