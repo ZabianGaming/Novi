@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { DEFAULT_LIBRARY_LAYOUT, LayoutError, renderLibraryPath, validateLayout } from "../modules/library/layout.ts";
+
+const movie = { mediaType: "movie", title: "Dune", year: "2021", tvdbId: 1, sourceFileName: "Dune.2021.2160p.mkv" };
+const episode = { mediaType: "series", title: "Severance", year: "2022", season: 2, episode: 7, episodeTitle: "Chikhai Bardo", tvdbId: 2, sourceFileName: "sev.s02e07.MKV" };
+
+test("a movie renders into a human-readable folder and file", () => {
+  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, movie), "movies/Dune (2021)/Dune (2021).mkv");
+});
+
+test("an episode zero-pads season and episode numbers", () => {
+  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, episode), "tv/Severance (2022)/Season 02/Severance - S02E07 - Chikhai Bardo.mkv");
+});
+
+test("the source extension is lowercased, and defaults when absent", () => {
+  assert.match(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, { ...movie, sourceFileName: "Dune.MKV" }), /\.mkv$/);
+  assert.match(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, { ...movie, sourceFileName: "noextension" }), /\.bin$/);
+});
+
+test("separators inside a token value cannot create new directories", () => {
+  const path = renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, { ...movie, title: "A/B\\C" });
+  assert.equal(path.split("/").length, 3);
+  assert.match(path, /A-B-C/);
+});
+
+test("traversal inside a token value cannot escape the library", () => {
+  const path = renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, { ...movie, title: "../../etc/passwd" });
+  assert.ok(!path.split("/").includes(".."));
+  assert.ok(path.startsWith("movies/"));
+});
+
+test("a template whose every token is unknown produces no usable name", () => {
+  const layout = { ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "movies", template: "{Nope}/{Nope}" } };
+  assert.throws(() => renderLibraryPath(layout, movie), LayoutError);
+});
+
+test("a windows reserved device name is given a safe suffix", () => {
+  const layout = { ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "movies", template: "{Title}/{Title}{ext}" } };
+  assert.equal(renderLibraryPath(layout, { ...movie, title: "CON" }), "movies/CON_/CON_.mkv");
+});
+
+test("an over-long segment is clamped to 200 characters", () => {
+  const path = renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, { ...movie, title: "x".repeat(400) });
+  for (const segment of path.split("/")) assert.ok(segment.length <= 200, `segment too long: ${segment.length}`);
+});
+
+test("an unknown token renders empty rather than leaking its source text", () => {
+  const layout = { ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "movies", template: "{Title}{Nope}{ext}" } };
+  assert.equal(renderLibraryPath(layout, movie), "movies/Dune.mkv");
+});
+
+test("validateLayout rejects an absolute or escaping folder", () => {
+  assert.throws(() => validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "/etc", template: "{Title}{ext}" } }), LayoutError);
+  assert.throws(() => validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "../out", template: "{Title}{ext}" } }), LayoutError);
+});
+
+test("validateLayout rejects a template deeper than eight segments", () => {
+  assert.throws(() => validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "movies", template: "a/b/c/d/e/f/g/h/i/{Title}{ext}" } }), LayoutError);
+});
+
+test("validateLayout rejects an empty template and a missing media type", () => {
+  assert.throws(() => validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "movies", template: "" } }), LayoutError);
+  assert.throws(() => validateLayout({ movie: DEFAULT_LIBRARY_LAYOUT.movie }), LayoutError);
+});
+
+test("validateLayout returns the defaults unchanged", () => {
+  assert.deepEqual(validateLayout(DEFAULT_LIBRARY_LAYOUT), DEFAULT_LIBRARY_LAYOUT);
+});
