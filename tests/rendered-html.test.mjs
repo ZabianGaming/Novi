@@ -1028,3 +1028,9 @@ test("a failed library import resumes and stores the ready TorBox file", async (
     if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
   }
 });
+
+test("the browse experience never offers a separate library request action", async () => {
+  const response = await request("/");
+  const html = await response.text();
+  assert.doesNotMatch(html, /Request (?:series|movie|season)/i);
+});

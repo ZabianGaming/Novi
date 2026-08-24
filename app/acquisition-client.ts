@@ -28,22 +28,6 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
   throw new Error("TorBox is still preparing this title. Try again shortly.");
 }
 
-export async function requestLibrary(title: ActionTitle, target: RequestTarget) {
-  try {
-    const response = await fetch("/api/v1/acquisition/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(acquisitionBody(title, target)) });
-    const payload = await response.json() as { id?: string; detail?: string };
-    if (!response.ok || !payload.id) throw new Error(payload.detail || "The library request failed.");
-    for (let attempt = 0; attempt < 80; attempt += 1) {
-      await delay(3_000);
-      const status = await fetch(`/api/v1/acquisition/requests/${payload.id}`, { cache: "no-store" });
-      const next = await status.json() as { state?: string; detail?: string };
-      if (!status.ok || next.state === "failed") throw new Error(next.detail || "The library import failed.");
-      if (next.state === "stored") return `Saved ${scopeLabel(target)} to Novi library storage.`;
-    }
-    return "The request is still downloading. Novi will retain its server-side acquisition record.";
-  } catch (error) { return `${error instanceof Error ? error.message : "The library request failed."} Check Indexers and Storage in Settings.`; }
-}
-
 export function contextFor(title: ActionTitle, target: RequestTarget): PlaybackContext { return { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId ?? null, seasonNumber: target.seasonNumber ?? null, episodeNumber: target.episodeNumber ?? null, episodeTvdbId: target.episodeTvdbId ?? null, episodeName: target.episodeName ?? null, imageUrl: title.imageUrl ?? null }; }
 function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : ""; return { tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null }; }
 function scopeLabel(target: RequestTarget) { return target.kind === "season" ? `season ${target.seasonNumber}` : target.kind === "episode" ? `season ${target.seasonNumber}, episode ${target.episodeNumber}` : "title"; }
