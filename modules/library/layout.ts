@@ -26,6 +26,8 @@ export const SAMPLES: LayoutRecord[] = [
 ];
 
 const MEDIA_TYPES: LibraryMediaType[] = ["movie", "series", "audiobook"];
+// Stripping control characters out of a filesystem path is exactly the point here.
+// eslint-disable-next-line no-control-regex
 const CONTROL = /[\x00-\x1f\x7f]/g;
 const ILLEGAL = /[<>:"|?*]/g;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
