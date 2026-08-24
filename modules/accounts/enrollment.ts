@@ -2,6 +2,7 @@ import type { User } from "@supabase/supabase-js";
 import { createSupabaseAdminClient } from "./supabase-server";
 import { getSupabaseAuthConfiguration } from "./supabase-config";
 import { getEnrollmentConfiguration } from "./enrollment-config";
+import { roleForClaims } from "./roles";
 
 export class EnrollmentError extends Error {
   constructor(message: string, readonly status = 502, readonly code = "enrollment_failed") { super(message); this.name = "EnrollmentError"; }
@@ -29,9 +30,23 @@ export async function listServerUsers() {
   if (!auth.configured || !admin) throw new EnrollmentError("Supabase user administration is unavailable.", 503, "supabase_unavailable");
   const users: User[] = [];
   for (let page = 1; page <= 10; page += 1) { const result = await admin.auth.admin.listUsers({ page, perPage: 100 }); if (result.error) throw new EnrollmentError(result.error.message); users.push(...result.data.users); if (result.data.users.length < 100) break; }
-  return users.filter((user) => user.email?.toLowerCase() === auth.ownerEmail || (user.app_metadata?.novi_access === true && user.app_metadata?.novi_server_id === auth.serverId)).map((user) => ({ id: user.id, email: user.email || "", displayName: cleanName(user.user_metadata?.display_name) || user.email?.split("@")[0] || "User", role: user.email?.toLowerCase() === auth.ownerEmail ? "owner" as const : "member" as const, state: user.email_confirmed_at ? "active" as const : "pending" as const, createdAt: user.created_at, lastSignInAt: user.last_sign_in_at || null })).sort((left, right) => left.role === right.role ? left.email.localeCompare(right.email) : left.role === "owner" ? -1 : 1);
+  return users.filter((user) => user.email?.toLowerCase() === auth.ownerEmail || (user.app_metadata?.novi_access === true && user.app_metadata?.novi_server_id === auth.serverId)).map((user) => ({ id: user.id, email: user.email || "", displayName: cleanName(user.user_metadata?.display_name) || user.email?.split("@")[0] || "User", role: roleForClaims(user.email || "", user.app_metadata || {}, auth.ownerEmail), state: user.email_confirmed_at ? "active" as const : "pending" as const, createdAt: user.created_at, lastSignInAt: user.last_sign_in_at || null })).sort((left, right) => rank(left.role) - rank(right.role) || left.email.localeCompare(right.email));
 }
 
+export async function setUserRole(userId: string, role: "admin" | "member") {
+  const auth = getSupabaseAuthConfiguration(); const admin = createSupabaseAdminClient();
+  if (!auth.configured || !admin) throw new EnrollmentError("Supabase user administration is unavailable.", 503, "supabase_unavailable");
+  const found = await admin.auth.admin.getUserById(userId);
+  if (found.error || !found.data.user) throw new EnrollmentError("That user does not exist on this server.", 404, "user_not_found");
+  const user = found.data.user;
+  if ((user.email || "").toLowerCase() === auth.ownerEmail) throw new EnrollmentError("The server owner's role cannot be changed.", 409, "owner_role_immutable");
+  if (user.app_metadata?.novi_server_id !== auth.serverId || user.app_metadata?.novi_access !== true) throw new EnrollmentError("That user does not have access to this server.", 404, "user_not_found");
+  const updated = await admin.auth.admin.updateUserById(userId, { app_metadata: { ...user.app_metadata, novi_role: role } });
+  if (updated.error) throw new EnrollmentError("Novi could not change this user's role.");
+  return { id: userId, role };
+}
+
+function rank(role: "owner" | "admin" | "member") { return role === "owner" ? 0 : role === "admin" ? 1 : 2; }
 async function findUserByEmail(email: string) { const users = await listAllUsers(); return users.find((user) => user.email?.toLowerCase() === email) || null; }
 async function listAllUsers() { const admin = createSupabaseAdminClient(); if (!admin) return []; const users: User[] = []; for (let page = 1; page <= 10; page += 1) { const result = await admin.auth.admin.listUsers({ page, perPage: 100 }); if (result.error) throw new EnrollmentError(result.error.message); users.push(...result.data.users); if (result.data.users.length < 100) break; } return users; }
 
