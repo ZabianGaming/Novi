@@ -1,4 +1,6 @@
-export type AccountRole = "owner" | "member";
+import type { AccountRole } from "./roles";
+
+export type { AccountRole };
 
 export interface UserAccount {
   id: string;
