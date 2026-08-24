@@ -969,6 +969,42 @@ test("the acquisition tick refuses callers without the media worker token", asyn
   const { default: worker } = await import(workerUrl.href);
   const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST" }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
   assert.equal(response.status, 401);
+  const body = await response.json();
+  // Must be the route's own rejection, not a session-auth redirect: the worker
+  // has no user session, so user auth intercepting this would silently stop
+  // every library download.
+  assert.match(body.type, /worker_token_required/);
+});
+
+test("the acquisition tick accepts the media worker token without a user session", async () => {
+  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-token`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST", headers: { authorization: "Bearer fixture-worker-token" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(typeof body.reconciled, "number");
+    assert.equal(typeof body.advanced, "number");
+  } finally {
+    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+  }
+});
+
+test("the acquisition tick rejects a wrong media worker token", async () => {
+  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-wrong-token`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST", headers: { authorization: "Bearer not-the-token" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 401);
+  } finally {
+    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+  }
 });
 
 test("a failed library import resumes and stores the ready TorBox file", async () => {
