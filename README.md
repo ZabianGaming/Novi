@@ -19,7 +19,10 @@ This repository currently contains the Phase 0 foundation and the first content-
 - Watch Now indexer selection, TorBox submission, and private player handoff;
 - English-normalized TheTVDB title and episode metadata;
 - source-independent English subtitle resolution from TorBox sidecars and OpenSubtitles;
-- durable Request records plus a loopback-isolated device library with FFprobe verification and local range playback.
+- one viewer-facing Play action, with admin-only retention policy deciding what is kept on disk;
+- a server-side acquisition queue driven by the media worker, so library downloads continue with every browser closed;
+- admin-defined library folder structure and file naming per media type;
+- a loopback-isolated device library with FFprobe verification and local range playback.
 
 ## Start locally
 

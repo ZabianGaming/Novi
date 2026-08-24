@@ -33,6 +33,30 @@ await cleanPlaybackCache();
 const playbackCleanupTimer = setInterval(() => void reapPlayback(), PLAYBACK_REAP_MS);
 playbackCleanupTimer.unref();
 
+const appUrl = (process.env.NOVI_APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
+const tickMs = Number(process.env.NOVI_ACQUISITION_TICK_MS || 15_000);
+let ticking = false;
+
+/**
+ * Drive the web app's acquisition queue. The worker is the only long-running
+ * process Novi is guaranteed to have, so it owns the heartbeat; all TorBox and
+ * indexer knowledge stays on the web side where it already lives. Library
+ * downloads therefore continue with no browser open anywhere.
+ */
+async function tick() {
+  if (ticking) return;
+  ticking = true;
+  try {
+    const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
+    if (!response.ok) process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`);
+    else await response.arrayBuffer();
+  } catch { /* The web app may still be starting; the next tick retries. */ }
+  finally { ticking = false; }
+}
+
+const acquisitionTimer = setInterval(() => void tick(), tickMs);
+acquisitionTimer.unref();
+
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
@@ -363,6 +387,6 @@ function mediaType(name) { const extension = extname(name).toLowerCase(); return
 function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })) }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(playbackCleanupTimer); for (const session of sessions.values()) session.child?.kill("SIGTERM"); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); for (const session of sessions.values()) session.child?.kill("SIGTERM"); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
