@@ -1,3 +1,4 @@
+import { enqueueRetention } from "@/modules/acquisition/service";
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getLibrarySettings } from "@/modules/library/settings";
@@ -32,7 +33,11 @@ export async function PUT(request: Request) {
   if (!input) return problem(400, "invalid_retention", "The retention policy is invalid.");
   try {
     const policy = await setRetentionPolicy(input, user.id);
-    return Response.json({ policy, enqueued: 0 }, { headers: { "cache-control": "private, no-store" } });
+    // Queue immediately so an admin can close the browser; a temporarily
+    // unavailable queue must not lose the policy they just set.
+    let enqueued = 0;
+    if (policy.keep) { try { enqueued = (await enqueueRetention(policy)).enqueued; } catch { enqueued = 0; } }
+    return Response.json({ policy, enqueued }, { headers: { "cache-control": "private, no-store" } });
   } catch (error) { return error instanceof RetentionError ? problem(error.status, error.code, error.message) : problem(502, "retention_save_failed", "Novi could not save the retention policy."); }
 }
 

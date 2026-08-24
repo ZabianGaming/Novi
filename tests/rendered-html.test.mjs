@@ -945,14 +945,30 @@ test("Watch Now searches an indexer and submits its magnet to TorBox", async () 
   }
 });
 
-test("Request reports unavailable storage instead of pretending to save locally", async () => {
+test("marking media for retention reports unavailable storage instead of pretending to save", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-request-storage`);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-retention-storage`);
   const { default: worker } = await import(workerUrl.href);
-  const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Authorized Movie", year: "2026", scope: "title", query: "Authorized Movie" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+  const response = await worker.fetch(new Request("http://localhost/api/v1/library/retention", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", scope: "title", seasonNumber: null, keep: true, title: "Authorized Movie", year: "2026" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
   assert.equal(response.status, 503);
   const body = await response.json();
-  assert.equal(body.detail, "Persistent request storage is unavailable.");
+  assert.equal(body.detail, "Retention storage is unavailable.");
+});
+
+test("the separate library request endpoint no longer exists for anyone to find", async () => {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-no-request-endpoint`);
+  const { default: worker } = await import(workerUrl.href);
+  const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/requests", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Authorized Movie", scope: "title", query: "Authorized Movie" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+  assert.ok(response.status === 404 || response.status === 405, `expected the endpoint to be gone, got ${response.status}`);
+});
+
+test("the acquisition tick refuses callers without the media worker token", async () => {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-auth`);
+  const { default: worker } = await import(workerUrl.href);
+  const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST" }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+  assert.equal(response.status, 401);
 });
 
 test("a failed library import resumes and stores the ready TorBox file", async () => {

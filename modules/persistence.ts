@@ -11,7 +11,7 @@ export async function ensureNoviSchema(database: D1Database) {
     database.prepare("CREATE TABLE IF NOT EXISTS retention_policies (id TEXT PRIMARY KEY NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, scope TEXT NOT NULL, season_number INTEGER, keep INTEGER NOT NULL, title TEXT NOT NULL, year TEXT, imdb_id TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE UNIQUE INDEX IF NOT EXISTS idx_retention_policies_target ON retention_policies (tvdb_id, media_type, scope, ifnull(season_number, -1))"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_retention_policies_keep ON retention_policies (keep)"),
-    database.prepare("CREATE TABLE IF NOT EXISTS acquisitions (id TEXT PRIMARY KEY NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, title TEXT NOT NULL, scope TEXT NOT NULL, query TEXT NOT NULL, mode TEXT NOT NULL, state TEXT NOT NULL, provider_id TEXT, release_title TEXT, torbox_job_id TEXT, torrent_id INTEGER, file_id INTEGER, storage_key TEXT, detail TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
+    database.prepare("CREATE TABLE IF NOT EXISTS acquisitions (id TEXT PRIMARY KEY NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, title TEXT NOT NULL, scope TEXT NOT NULL, query TEXT NOT NULL, mode TEXT NOT NULL, state TEXT NOT NULL, provider_id TEXT, release_title TEXT, torbox_job_id TEXT, torrent_id INTEGER, file_id INTEGER, storage_key TEXT, detail TEXT, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_acquisitions_state_updated ON acquisitions (state, updated_at)"),
     database.prepare("CREATE TABLE IF NOT EXISTS media_assets (id TEXT PRIMARY KEY NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL, duration REAL, container TEXT, checksum TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_media_assets_title_scope ON media_assets (tvdb_id, media_type, scope, state)"),
@@ -21,7 +21,13 @@ export async function ensureNoviSchema(database: D1Database) {
     database.prepare("CREATE INDEX IF NOT EXISTS idx_media_streams_asset ON media_streams (asset_id)"),
     database.prepare("CREATE TABLE IF NOT EXISTS playback_progress (user_id TEXT NOT NULL, progress_key TEXT NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, name TEXT NOT NULL, year TEXT, imdb_id TEXT, season_number INTEGER, episode_number INTEGER, episode_tvdb_id INTEGER, episode_name TEXT, image_url TEXT, playback_href TEXT, position_seconds REAL NOT NULL, duration_seconds REAL NOT NULL, completed INTEGER NOT NULL, watched_at TEXT NOT NULL, PRIMARY KEY (user_id, progress_key))"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_playback_progress_user_watched ON playback_progress (user_id, watched_at DESC)"),
-  ]).then(() => undefined);
+  ]).then(async () => {
+    // Existing databases predate these columns, and CREATE TABLE IF NOT EXISTS
+    // cannot add them. A duplicate-column error simply means we are up to date.
+    for (const statement of ["ALTER TABLE acquisitions ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0", "ALTER TABLE acquisitions ADD COLUMN next_attempt_at TEXT"]) {
+      try { await database.prepare(statement).run(); } catch { /* The column already exists. */ }
+    }
+  });
   initialized.set(database as object, setup);
   try { await setup; } catch (error) { initialized.delete(database as object); throw error; }
 }

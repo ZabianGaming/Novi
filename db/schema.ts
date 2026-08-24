@@ -5,7 +5,7 @@ export const indexerConfigurations = sqliteTable("indexer_configurations", {
 }, (table) => [index("idx_indexer_configurations_enabled_priority").on(table.enabled, table.priority)]);
 
 export const acquisitions = sqliteTable("acquisitions", {
-  id: text("id").primaryKey(), tvdbId: integer("tvdb_id").notNull(), mediaType: text("media_type").notNull(), title: text("title").notNull(), scope: text("scope").notNull(), query: text("query").notNull(), mode: text("mode").notNull(), state: text("state").notNull(), providerId: text("provider_id"), releaseTitle: text("release_title"), torboxJobId: text("torbox_job_id"), torrentId: integer("torrent_id"), fileId: integer("file_id"), storageKey: text("storage_key"), detail: text("detail"), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
+  id: text("id").primaryKey(), tvdbId: integer("tvdb_id").notNull(), mediaType: text("media_type").notNull(), title: text("title").notNull(), scope: text("scope").notNull(), query: text("query").notNull(), mode: text("mode").notNull(), state: text("state").notNull(), providerId: text("provider_id"), releaseTitle: text("release_title"), torboxJobId: text("torbox_job_id"), torrentId: integer("torrent_id"), fileId: integer("file_id"), storageKey: text("storage_key"), detail: text("detail"), attempts: integer("attempts").notNull().default(0), nextAttemptAt: text("next_attempt_at"), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
 }, (table) => [index("idx_acquisitions_state_updated").on(table.state, table.updatedAt)]);
 
 export const serverSettings = sqliteTable("server_settings", {

@@ -11,6 +11,7 @@ import { getLocalLibraryConfiguration } from "../library/config";
 import { LocalLibraryClient, type LocalImportJob } from "../library/client";
 import { getLibrarySettings } from "../library/settings";
 import { renderLibraryPath } from "../library/layout";
+import { nextAttemptAt, selectRunnable } from "./queue";
 
 export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; scope: string; query: string; }
 export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string; progress?: number; detail: string; }
@@ -121,6 +122,63 @@ export async function progressLibraryRequest(id: string) {
     await database.prepare("UPDATE acquisitions SET state = 'failed', detail = ?, updated_at = ? WHERE id = ?").bind(detail, new Date().toISOString(), id).run();
     throw error;
   }
+}
+
+/**
+ * Queue one kept target for download. Safe to call repeatedly: an already
+ * stored asset or an already live acquisition short-circuits, so the tick can
+ * reconcile every policy on every pass without piling up duplicate work.
+ */
+export async function enqueueRetention(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null }) {
+  const database = databaseBinding();
+  if (!database) throw new AcquisitionError("Persistent request storage is unavailable.", 503, "request_storage_unavailable");
+  await ensureNoviSchema(database);
+  const scope = policy.scope === "season" ? `season ${policy.seasonNumber}` : "title";
+  const suffix = policy.scope === "season" ? ` S${String(policy.seasonNumber).padStart(2, "0")}` : "";
+  const stored = await database.prepare("SELECT id FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND state = 'stored' LIMIT 1").bind(policy.tvdbId, policy.mediaType, scope).first<{ id: string }>();
+  if (stored) return { enqueued: 0 };
+  const live = await database.prepare("SELECT id FROM acquisitions WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND mode = 'library' AND state IN ('searching', 'preparing', 'importing') LIMIT 1").bind(policy.tvdbId, policy.mediaType, scope).first<{ id: string }>();
+  if (live) return { enqueued: 0 };
+  const now = new Date().toISOString();
+  await database.prepare("INSERT INTO acquisitions (id, tvdb_id, media_type, title, scope, query, mode, state, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'library', 'searching', 0, ?, ?)")
+    .bind(crypto.randomUUID(), policy.tvdbId, policy.mediaType, policy.title, scope, `${policy.title}${suffix}`, now, now).run();
+  return { enqueued: 1 };
+}
+
+/**
+ * One pass of the server-side library queue: reconcile retention policies into
+ * acquisitions, then advance a bounded batch of them. Called by the media
+ * worker on a timer, so downloads never depend on a browser being open.
+ */
+export async function runAcquisitionTick() {
+  const database = databaseBinding();
+  if (!database) return { reconciled: 0, advanced: 0, active: 0, failed: 0 };
+  await ensureNoviSchema(database);
+  const { concurrency } = await getLibrarySettings();
+  const now = Date.now();
+  let reconciled = 0;
+  const kept = await database.prepare("SELECT tvdb_id AS tvdbId, media_type AS mediaType, scope, season_number AS seasonNumber, title, year, imdb_id AS imdbId FROM retention_policies WHERE keep = 1").all<Record<string, unknown>>();
+  for (const row of kept.results) {
+    const policy = { tvdbId: Number(row.tvdbId), mediaType: row.mediaType === "series" ? "series" as const : "movie" as const, scope: row.scope === "season" ? "season" as const : "title" as const, seasonNumber: row.seasonNumber === null ? null : Number(row.seasonNumber), title: String(row.title), year: row.year === null ? null : String(row.year), imdbId: row.imdbId === null ? null : String(row.imdbId) };
+    try { reconciled += (await enqueueRetention(policy)).enqueued; } catch { /* One unenqueueable policy must not stop the rest. */ }
+  }
+  const live = await database.prepare("SELECT id, state, next_attempt_at FROM acquisitions WHERE mode = 'library' AND state IN ('searching', 'preparing', 'importing') ORDER BY created_at ASC LIMIT 50").all<{ id: string; state: string; next_attempt_at: string | null }>();
+  let advanced = 0; let failed = 0;
+  for (const row of selectRunnable(live.results, concurrency, now)) {
+    try { await progressLibraryRequest(row.id); advanced += 1; }
+    catch (error) { failed += 1; await bumpAttempts(database, row.id, error instanceof Error ? error.message : "Acquisition failed.", now); }
+  }
+  return { reconciled, advanced, active: live.results.length, failed };
+}
+
+/** Record a failure and either schedule a retry or park the acquisition. */
+async function bumpAttempts(database: D1Database, id: string, detail: string, now: number) {
+  const row = await database.prepare("SELECT attempts FROM acquisitions WHERE id = ?").bind(id).first<{ attempts: number }>();
+  const attempts = (row?.attempts ?? 0) + 1;
+  const retryAt = nextAttemptAt(attempts, now);
+  await database.prepare("UPDATE acquisitions SET attempts = ?, next_attempt_at = ?, state = ?, detail = ?, updated_at = ? WHERE id = ?")
+    .bind(attempts, retryAt, retryAt ? "preparing" : "failed", detail, new Date(now).toISOString(), id).run();
+  return retryAt;
 }
 
 async function findLocalAsset(input: AcquisitionInput) {
