@@ -11,3 +11,7 @@ export const acquisitions = sqliteTable("acquisitions", {
 export const serverSettings = sqliteTable("server_settings", {
   key: text("key").primaryKey(), value: text("value").notNull(), updatedAt: text("updated_at").notNull(),
 });
+
+export const retentionPolicies = sqliteTable("retention_policies", {
+  id: text("id").primaryKey(), tvdbId: integer("tvdb_id").notNull(), mediaType: text("media_type").notNull(), scope: text("scope").notNull(), seasonNumber: integer("season_number"), keep: integer("keep", { mode: "boolean" }).notNull(), title: text("title").notNull(), year: text("year"), imdbId: text("imdb_id"), createdBy: text("created_by").notNull(), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
+}, (table) => [index("idx_retention_policies_keep").on(table.keep)]);
