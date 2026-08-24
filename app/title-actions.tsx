@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
-import { acquireWatch, contextFor, type ActionTitle, type EpisodeActionTarget, type RequestTarget } from "./acquisition-client";
+import { acquireWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
 import { RetentionControls } from "./retention-controls";
 import styles from "./title/title.module.css";
 
