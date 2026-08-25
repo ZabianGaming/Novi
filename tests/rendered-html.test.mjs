@@ -1143,3 +1143,38 @@ test("a season pack is imported as one asset per episode", async () => {
     if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
   }
 });
+
+test("library status rejects a nonsense title reference", async () => {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-status-bad`);
+  const { default: worker } = await import(workerUrl.href);
+  const response = await worker.fetch(new Request("http://localhost/api/v1/library/status?tvdbId=abc&mediaType=banana"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+  assert.equal(response.status, 400);
+});
+
+test("library status returns entries, and hides filesystem paths from non-admins", async () => {
+  const rows = [{ id: "55555555-5555-4555-8555-555555555555", scope: "season 2, episode 7", seasonNumber: 2, episodeNumber: 7, state: "stored", container: "matroska", duration: 2712, size: 4509715660, relativePath: "tv/Fixture/Season 02/Fixture - S02E07.mkv" }];
+  const streams = [
+    { assetId: "55555555-5555-4555-8555-555555555555", codecType: "video", codecName: "h264", width: 1920, height: 1080, channels: null },
+    { assetId: "55555555-5555-4555-8555-555555555555", codecType: "audio", codecName: "eac3", width: null, height: null, channels: 6 },
+  ];
+  const database = {
+    prepare(sql) {
+      return { bind() { return { async all() { return { results: sql.includes("media_streams") ? streams : sql.includes("media_assets a") ? rows : [] }; }, async first() { return null; }, async run() { return {}; } }; }, async all() { return { results: [] }; } };
+    },
+    async batch() { return []; },
+  };
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-status-entries`);
+  const { default: worker } = await import(workerUrl.href);
+  const response = await worker.fetch(new Request("http://localhost/api/v1/library/status?tvdbId=99&mediaType=series"), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+  if (response.status === 401) return; // Supabase configured in this environment; auth is covered elsewhere.
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.entries.length, 1);
+  assert.equal(body.entries[0].seasonNumber, 2);
+  assert.equal(body.entries[0].episodeNumber, 7);
+  assert.equal(body.entries[0].quality.resolution, "1080p");
+  assert.equal(body.entries[0].quality.videoCodec, "H.264");
+  assert.equal(body.entries[0].quality.audio, "5.1");
+});

@@ -4,6 +4,7 @@ import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { EpisodeActions, TitleActions } from "../../../title-actions";
 import { RetentionControls } from "../../../retention-controls";
 import { SeasonWatchedToggle } from "../../../season-actions";
+import { LibraryStatusProvider } from "../../../library-status";
 import type { EpisodeActionTarget } from "../../../acquisition-client";
 import styles from "../../title.module.css";
 
@@ -26,6 +27,7 @@ export default async function TitlePage({ params }: Props) {
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name })));
   return (
     <main className={styles.detailPage}>
+      <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}>
       <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/settings">Settings</a><a className={styles.back} href="/">‹ Back to browse</a></nav></header>
       <section className={styles.detailHero} style={{ "--detail-image": `url("${title.imageUrl || ""}")` } as React.CSSProperties}>
         <div className={styles.detailShade} />
@@ -59,6 +61,7 @@ export default async function TitlePage({ params }: Props) {
           )) : <p className={styles.emptyEpisodes}>TheTVDB has not published an episode guide for this series.</p>}
         </section>
       ) : null}
+      </LibraryStatusProvider>
       <footer className={styles.footer}>Metadata provided by TheTVDB · Playback availability checked privately through TorBox</footer>
     </main>
   );
