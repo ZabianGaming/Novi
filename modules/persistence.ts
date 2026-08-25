@@ -15,7 +15,6 @@ export async function ensureNoviSchema(database: D1Database) {
     database.prepare("CREATE INDEX IF NOT EXISTS idx_acquisitions_state_updated ON acquisitions (state, updated_at)"),
     database.prepare("CREATE TABLE IF NOT EXISTS media_assets (id TEXT PRIMARY KEY NOT NULL, tvdb_id INTEGER NOT NULL, media_type TEXT NOT NULL, scope TEXT NOT NULL, state TEXT NOT NULL, duration REAL, container TEXT, checksum TEXT, acquisition_id TEXT, season_number INTEGER, episode_number INTEGER, verified_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_media_assets_title_scope ON media_assets (tvdb_id, media_type, scope, state)"),
-    database.prepare("CREATE INDEX IF NOT EXISTS idx_media_assets_episode ON media_assets (tvdb_id, media_type, season_number, episode_number)"),
     database.prepare("CREATE TABLE IF NOT EXISTS media_files (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, storage_kind TEXT NOT NULL, storage_key TEXT NOT NULL, file_name TEXT NOT NULL, size INTEGER, media_type TEXT, created_at TEXT NOT NULL, FOREIGN KEY (asset_id) REFERENCES media_assets(id))"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_media_files_asset ON media_files (asset_id)"),
     database.prepare("CREATE TABLE IF NOT EXISTS media_streams (id TEXT PRIMARY KEY NOT NULL, asset_id TEXT NOT NULL, stream_index INTEGER NOT NULL, codec_type TEXT NOT NULL, codec_name TEXT NOT NULL, profile TEXT, channels INTEGER, channel_layout TEXT, width INTEGER, height INTEGER, FOREIGN KEY (asset_id) REFERENCES media_assets(id))"),
@@ -27,6 +26,11 @@ export async function ensureNoviSchema(database: D1Database) {
     // cannot add them. A duplicate-column error simply means we are up to date.
     for (const statement of ["ALTER TABLE acquisitions ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0", "ALTER TABLE acquisitions ADD COLUMN next_attempt_at TEXT", "ALTER TABLE media_assets ADD COLUMN acquisition_id TEXT", "ALTER TABLE media_assets ADD COLUMN season_number INTEGER", "ALTER TABLE media_assets ADD COLUMN episode_number INTEGER", "ALTER TABLE media_assets ADD COLUMN verified_at TEXT"]) {
       try { await database.prepare(statement).run(); } catch { /* The column already exists. */ }
+    }
+    // Indexes over the columns above must come after them: on a database from an
+    // earlier release the column does not exist until the ALTER above runs.
+    for (const statement of ["CREATE INDEX IF NOT EXISTS idx_media_assets_episode ON media_assets (tvdb_id, media_type, season_number, episode_number)"]) {
+      try { await database.prepare(statement).run(); } catch { /* Index creation is best effort. */ }
     }
   });
   initialized.set(database as object, setup);
