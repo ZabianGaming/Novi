@@ -11,6 +11,16 @@
   --brand-deep: #6081ee;
   --brand-ink: #0a0c1a;
   --brand-tint: 154, 165, 240;
+  --brand-soft: #b9bff4;
+  --surface-0: #070815;
+  --surface-1: #101221;
+  --surface-2: #171a2c;
+  --surface-3: #20243a;
+  --text-secondary: #b9bbc8;
+  --text-muted: #9295a6;
+  --success: #83d5aa;
+  --warning: #d8b77a;
+  --danger: #d4a0b0;
   --accent: var(--brand);
 }
 

@@ -5,6 +5,7 @@ export type LibraryLayout = Record<LibraryMediaType, LayoutRule>;
 export interface LayoutRecord {
   mediaType: LibraryMediaType; title: string; year?: string | null; season?: number | null; episode?: number | null;
   episodeTitle?: string | null; tvdbId?: number | null; imdbId?: string | null; author?: string | null; sourceFileName: string;
+  chapter?: number | null; chapterTitle?: string | null;
 }
 
 export class LayoutError extends Error {
@@ -15,14 +16,14 @@ export class LayoutError extends Error {
 export const DEFAULT_LIBRARY_LAYOUT: LibraryLayout = {
   movie: { base: "", folder: "movies", template: "{Title} ({Year})/{Title} ({Year}){ext}" },
   series: { base: "", folder: "tv", template: "{Title} ({Year})/Season {Season:00}/{Title} - S{Season:00}E{Episode:00} - {EpisodeTitle}{ext}" },
-  audiobook: { base: "", folder: "audiobooks", template: "{Author}/{Title}/{Title}{ext}" },
+  audiobook: { base: "", folder: "audiobooks", template: "{Author} - {Title}/{Chapter:000} - {ChapterTitle}{ext}" },
 };
 
 /** Fixed records that prove a layout renders before it is accepted, and that drive the Settings preview. */
 export const SAMPLES: LayoutRecord[] = [
   { mediaType: "movie", title: "Dune", year: "2021", tvdbId: 370504, imdbId: "tt1160419", sourceFileName: "Dune.2021.2160p.mkv" },
   { mediaType: "series", title: "Severance", year: "2022", season: 2, episode: 7, episodeTitle: "Chikhai Bardo", tvdbId: 371980, sourceFileName: "severance.s02e07.mkv" },
-  { mediaType: "audiobook", title: "Project Hail Mary", year: "2021", author: "Andy Weir", sourceFileName: "phm.m4b" },
+  { mediaType: "audiobook", title: "Project Hail Mary", year: "2021", author: "Andy Weir", chapter: 1, chapterTitle: "Project Hail Mary", sourceFileName: "phm.m4b" },
 ];
 
 const MEDIA_TYPES: LibraryMediaType[] = ["movie", "series", "audiobook"];
@@ -56,7 +57,8 @@ export function validateLayout(value: unknown): LibraryLayout {
     // An absent base means "use the server default", which is how a layout saved
     // by an earlier release upgrades silently instead of being discarded.
     const base = typeof rule.base === "string" ? rule.base.trim() : "";
-    if (base && !base.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(base)) throw new LayoutError(`The ${mediaType} base path must be absolute, or empty to use the server default.`);
+    const absoluteBase = base.startsWith("/") || /^[A-Za-z]:[\\/]/.test(base) || /^\\\\[^\\]+\\[^\\]+/.test(base);
+    if (base && !absoluteBase) throw new LayoutError(`The ${mediaType} base path must be absolute, or empty to use the server default.`);
     const folder = typeof rule.folder === "string" ? rule.folder.trim() : "";
     const template = typeof rule.template === "string" ? rule.template.trim() : "";
     if (!folder || !template) throw new LayoutError(`The ${mediaType} layout needs both a folder and a file template.`);
@@ -74,7 +76,7 @@ function tokens(record: LayoutRecord): Record<string, string> {
   return {
     title: record.title || "", year: record.year || "", season: numeric(record.season), episode: numeric(record.episode),
     episodetitle: record.episodeTitle || "", tvdbid: numeric(record.tvdbId), imdbid: record.imdbId || "",
-    author: record.author || "", ext: extensionOf(record.sourceFileName),
+    author: record.author || "", chapter: numeric(record.chapter), chaptertitle: record.chapterTitle || record.title || "", ext: extensionOf(record.sourceFileName),
   };
 }
 

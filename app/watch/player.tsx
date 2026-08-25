@@ -7,7 +7,7 @@ import styles from "./watch.module.css";
 type SubtitleState = { url: string | null; status: string; label: string };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
-export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, context }: { torrentId?: string; fileId?: string; sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean; resumeFromStart?: boolean; context: PlaybackContext | null }) {
+export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, context }: { torrentId?: string; fileId?: string; assetId?: string; sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean; resumeFromStart?: boolean; context: PlaybackContext | null }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const externalTrack = useRef<HTMLTrackElement>(null);
@@ -151,6 +151,7 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
     const parameters = new URLSearchParams({ tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
     if (torrentId) parameters.set("torrentId", torrentId);
     if (fileId) parameters.set("fileId", fileId);
+    if (assetId) parameters.set("assetId", assetId);
     if (context.year) parameters.set("year", context.year);
     if (context.imdbId) parameters.set("imdbId", context.imdbId);
     if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
@@ -158,11 +159,11 @@ export function NoviPlayer({ torrentId, fileId, sourceHref, fallbackHlsHref, pre
     fetch(`/api/v1/subtitles/english?${parameters}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       if (!response.ok) { const problem = await response.json() as { detail?: string }; throw new Error(problem.detail || "English subtitles are unavailable."); }
       objectUrl = URL.createObjectURL(await response.blob());
-      const provider = response.headers.get("x-novi-subtitle-cache") === "hit" ? "Novi cache" : response.headers.get("x-novi-subtitle-source") === "torbox-sidecar" ? "included with release" : response.headers.get("x-novi-subtitle-source") === "subdl" ? "SubDL" : response.headers.get("x-novi-subtitle-source") === "novi-cache" ? "Novi cache" : "OpenSubtitles";
+      const provider = response.headers.get("x-novi-subtitle-cache") === "hit" ? "Novi cache" : response.headers.get("x-novi-subtitle-source") === "embedded" ? "embedded in release" : response.headers.get("x-novi-subtitle-source") === "torbox-sidecar" ? "included with release" : response.headers.get("x-novi-subtitle-source") === "subdl" ? "SubDL" : response.headers.get("x-novi-subtitle-source") === "novi-cache" ? "Novi cache" : "OpenSubtitles";
       setSubtitle({ url: objectUrl, label: `English · ${provider}`, status: `English subtitles ready · ${provider}` });
     }).catch((error) => { if (!controller.signal.aborted) setSubtitle({ url: null, label: "English unavailable", status: error instanceof Error ? error.message : "English subtitles are unavailable." }); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [context, fileId, torrentId]);
+  }, [assetId, context, fileId, torrentId]);
 
   useEffect(() => {
     if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";

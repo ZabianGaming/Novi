@@ -1,0 +1,18 @@
+<service>
+  <id>NoviMediaServer</id>
+  <name>Novi Media Server</name>
+  <description>Novi private media browsing, acquisition, and playback server.</description>
+  <executable>%BASE%\runtime\node.exe</executable>
+  <arguments>"%BASE%\app\novi-service.mjs"</arguments>
+  <workingdirectory>%ProgramData%\Novi</workingdirectory>
+  <env name="NOVI_INSTALL_ROOT" value="%BASE%" />
+  <env name="NOVI_DATA_ROOT" value="%ProgramData%\Novi" />
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="30 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <logpath>%ProgramData%\Novi\logs</logpath>
+  <log mode="roll" />
+</service>

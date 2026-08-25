@@ -9,10 +9,10 @@ interface Settings { layout: LibraryLayout; keepDefault: "none" | "all"; concurr
 const ROWS: Array<{ mediaType: LibraryMediaType; label: string; note: string }> = [
   { mediaType: "movie", label: "Movies", note: "One folder per film keeps artwork and subtitles beside the media." },
   { mediaType: "series", label: "TV", note: "Season folders keep long-running shows navigable." },
-  { mediaType: "audiobook", label: "Audiobooks", note: "Stored for future use. Novi does not acquire audiobooks yet." },
+  { mediaType: "audiobook", label: "Audiobooks", note: "Author–title folders with zero-padded chapter files keep multi-file books in listening order." },
 ];
 
-const TOKENS = "{Title} {Year} {Season} {Episode} {EpisodeTitle} {TvdbId} {ImdbId} {Author} {ext}";
+const TOKENS = "{Title} {Year} {Season} {Episode} {EpisodeTitle} {TvdbId} {ImdbId} {Author} {Chapter} {ChapterTitle} {ext}";
 
 export function LibrarySettings() {
   const [settings, setSettings] = useState<Settings>({ layout: DEFAULT_LIBRARY_LAYOUT, keepDefault: "none", concurrency: 2 });
@@ -43,32 +43,36 @@ export function LibrarySettings() {
     setSaving(false);
   }
 
-  return <form className={styles.libraryPanel} onSubmit={save}>
+  return <form className={styles.libraryPanel} onSubmit={save} aria-busy={!loaded || saving}>
     {ROWS.map(({ mediaType, label, note }, index) => (
-      <div className={styles.libraryRule} key={mediaType}>
-        <div className={styles.libraryHeading}><strong>{label}</strong><small>{note}</small></div>
-        <label htmlFor={`${mediaType}-base`}>Base path</label>
-        <input id={`${mediaType}-base`} value={settings.layout[mediaType].base} onChange={(event) => editRule(mediaType, "base", event.target.value)} placeholder="Server default" spellCheck={false} />
-        <small>Leave blank to use the server&rsquo;s own library folder. The directory must already exist.</small>
-        <label htmlFor={`${mediaType}-folder`}>Folder</label>
-        <input id={`${mediaType}-folder`} value={settings.layout[mediaType].folder} onChange={(event) => editRule(mediaType, "folder", event.target.value)} spellCheck={false} />
-        <label htmlFor={`${mediaType}-template`}>File template</label>
-        <input id={`${mediaType}-template`} value={settings.layout[mediaType].template} onChange={(event) => editRule(mediaType, "template", event.target.value)} spellCheck={false} />
-        <code className={styles.libraryPreview}>{preview(settings.layout, mediaType, index)}</code>
-      </div>
+      <section className={styles.libraryRule} key={mediaType} aria-labelledby={`${mediaType}-rule-title`}>
+        <div className={styles.libraryHeading}><span aria-hidden="true">{mediaType === "movie" ? "M" : mediaType === "series" ? "TV" : "A"}</span><div><strong id={`${mediaType}-rule-title`}>{label}</strong><small>{note}</small></div></div>
+        <div className={styles.libraryFields}>
+          <div className={styles.libraryField}>
+            <div><label htmlFor={`${mediaType}-base`}>Root folder</label><small>Absolute storage location. Leave blank to use the server default.</small></div>
+            <input id={`${mediaType}-base`} value={settings.layout[mediaType].base} onChange={(event) => editRule(mediaType, "base", event.target.value)} placeholder="Server default" spellCheck={false} disabled={!loaded || saving} />
+          </div>
+          <div className={styles.libraryField}>
+            <div><label htmlFor={`${mediaType}-folder`}>Title folder format</label><small>Controls the folder created for each title.</small></div>
+            <input id={`${mediaType}-folder`} value={settings.layout[mediaType].folder} onChange={(event) => editRule(mediaType, "folder", event.target.value)} spellCheck={false} disabled={!loaded || saving} />
+          </div>
+          <div className={styles.libraryField}>
+            <div><label htmlFor={`${mediaType}-template`}>File naming format</label><small>Controls the final filename inside the title folder.</small></div>
+            <input id={`${mediaType}-template`} value={settings.layout[mediaType].template} onChange={(event) => editRule(mediaType, "template", event.target.value)} spellCheck={false} disabled={!loaded || saving} />
+          </div>
+        </div>
+        <div className={styles.libraryPreview}><span>Example path</span><code>{preview(settings.layout, mediaType, index)}</code></div>
+      </section>
     ))}
-    <p className={styles.libraryTokens}>Tokens: <code>{TOKENS}</code><br />Add <code>:00</code> to a number token to zero-pad it, for example <code>{"{Season:00}"}</code>.</p>
-    <div className={styles.libraryRule}>
-      <label htmlFor="keep-default">Keep by default</label>
-      <select id="keep-default" value={settings.keepDefault} onChange={(event) => setSettings((current) => ({ ...current, keepDefault: event.target.value === "all" ? "all" : "none" }))}>
-        <option value="none">Keep nothing unless an admin marks it</option>
-        <option value="all">Keep everything</option>
-      </select>
-      <label htmlFor="concurrency">Simultaneous downloads</label>
-      <input id="concurrency" type="number" min={1} max={8} value={settings.concurrency} onChange={(event) => setSettings((current) => ({ ...current, concurrency: Number(event.target.value) || 1 }))} />
-    </div>
-    <div className={styles.libraryActions}><button type="submit" disabled={saving || !loaded}>{saving ? "Saving…" : "Save layout"}</button></div>
-    <p aria-live="polite">{message || "Novi renames and files every kept download using these templates."}</p>
+    <details className={styles.libraryTokens}><summary>Available naming tokens</summary><p><code>{TOKENS}</code></p><small>Add <code>:00</code> to a number token to zero-pad it, for example <code>{"{Season:00}"}</code>.</small></details>
+    <section className={styles.libraryOptions} aria-labelledby="download-behavior-title">
+      <div className={styles.libraryHeading}><span aria-hidden="true">↓</span><div><strong id="download-behavior-title">Download behavior</strong><small>Server-wide defaults for automatic retention and import capacity.</small></div></div>
+      <div className={styles.libraryFields}>
+        <div className={styles.libraryField}><div><label htmlFor="keep-default">Keep by default</label><small>Individual title and season settings can override this.</small></div><select id="keep-default" value={settings.keepDefault} disabled={!loaded || saving} onChange={(event) => setSettings((current) => ({ ...current, keepDefault: event.target.value === "all" ? "all" : "none" }))}><option value="none">Only content explicitly marked</option><option value="all">All watched content</option></select></div>
+        <div className={styles.libraryField}><div><label htmlFor="concurrency">Simultaneous downloads</label><small>Limit concurrent imports to protect server bandwidth and storage.</small></div><input id="concurrency" type="number" min={1} max={8} value={settings.concurrency} disabled={!loaded || saving} onChange={(event) => setSettings((current) => ({ ...current, concurrency: Number(event.target.value) || 1 }))} /></div>
+      </div>
+    </section>
+    <div className={styles.libraryActions}><p aria-live="polite">{message || "Changes apply to new downloads after saving."}</p><button type="submit" disabled={saving || !loaded}>{saving ? "Saving…" : "Save changes"}</button></div>
   </form>;
 }
 

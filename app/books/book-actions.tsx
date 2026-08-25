@@ -1,0 +1,16 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import type { AudiobookAsset } from "@/modules/audiobooks/store";
+import styles from "./books.module.css";
+
+export function BookActions({ bookId, title, author, authorId, initialAssets }: { bookId: string; title: string; author: string; authorId: string | null; initialAssets: AudiobookAsset[] }) {
+  const [assets, setAssets] = useState(initialAssets); const [state, setState] = useState(initialAssets.some((asset) => asset.state === "stored") ? "available" : "missing"); const [message, setMessage] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [followed, setFollowed] = useState(false);
+  const refresh = useCallback(async () => { const response = await fetch(`/api/v1/audiobooks/acquisition?bookId=${bookId}`, { cache: "no-store" }); if (!response.ok) return; const payload = await response.json() as { state: string; assets?: AudiobookAsset[]; acquisition?: { detail?: string } }; setState(payload.state); setAssets(payload.assets ?? []); setMessage(payload.acquisition?.detail ?? null); }, [bookId]);
+  useEffect(() => { if (!authorId) return; void fetch("/api/v1/audiobooks/follows", { cache: "no-store" }).then((response) => response.json()).then((value) => { const payload = value as { items?: Array<{ authorId: string }> }; setFollowed(Boolean(payload.items?.some((item) => item.authorId === authorId))); }).catch(() => undefined); }, [authorId]);
+  useEffect(() => { if (state !== "preparing" && state !== "importing") return; const timer = setInterval(() => void refresh(), 5000); return () => clearInterval(timer); }, [refresh, state]);
+  async function request() { setBusy(true); setMessage(null); const response = await fetch("/api/v1/audiobooks/acquisition", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookId, title, author }) }); const payload = await response.json() as { state?: string; detail?: string; listenHref?: string }; if (response.ok) { setState(payload.state || "preparing"); setMessage(payload.detail || "Audiobook requested."); if (payload.listenHref) window.location.assign(payload.listenHref); } else setMessage(payload.detail || "The audiobook could not be requested."); setBusy(false); }
+  async function toggleFollow() { if (!authorId) return; const next = !followed; setFollowed(next); const response = await fetch("/api/v1/audiobooks/follows", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ authorId, authorName: author, followed: next }) }); if (!response.ok) setFollowed(!next); }
+  const playable = assets.find((asset) => asset.state === "stored");
+  return <><div className={styles.actions}>{playable ? <a className={styles.primary} href={`/listen/${bookId}/${playable.id}`}>▶ {state === "stored" || state === "available" ? "Listen now" : "Start listening"}</a> : <button className={styles.primary} disabled={busy} onClick={request}>{busy ? "Requesting…" : state === "preparing" || state === "importing" ? "Preparing…" : "Request audiobook"}</button>}{authorId ? <button className={styles.follow} onClick={toggleFollow}>{followed ? "✓ Following author" : "+ Follow author"}</button> : null}</div><p className={styles.message} aria-live="polite">{message}</p></>;
+}

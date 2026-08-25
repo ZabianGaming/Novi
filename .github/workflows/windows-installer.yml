@@ -1,0 +1,36 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.2
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Inno Setup
+        shell: powershell
+        run: choco install innosetup --no-progress -y
+      - name: Build installer
+        shell: powershell
+        run: ./installer/windows/build.ps1 -SkipNpmCi
+      - name: Upload installer and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: novi-windows-x64-${{ github.ref_name }}
+          path: |
+            outputs/windows/*.exe
+            outputs/windows/*.sha256
+          if-no-files-found: error

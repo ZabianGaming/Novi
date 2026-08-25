@@ -10,7 +10,7 @@ Owns native public-provider adapters and federated Torznab/Newznab search. It no
 - Failure behavior: one provider failure is reported without discarding results from healthy providers
 - Local checks: `npm test`
 
-The seven selected public adapters are enabled by default and persist their toggles in `native_indexer_settings`. Provider failures are isolated and visible in the Settings test-search status chips.
+The built-in public adapters are enabled by default and persist their toggles in `native_indexer_settings`. AudiobookBay is a dedicated audiobook-only source adapter and has the highest default priority for audiobook requests. Provider failures are isolated and visible in the Settings test-search status chips.
 
 Novi does not vendor Prowlarr's upstream Cardigann YAML collection. The catalog
 supports unlimited administrator-provided metadata definitions. Arbitrary

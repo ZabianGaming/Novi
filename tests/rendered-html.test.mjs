@@ -37,16 +37,19 @@ test("publishes enabled modules through the capability contract", async () => {
   const body = await response.json();
 
   assert.equal(body.apiVersion, "v1");
-  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "web-shell", "metadata-tvdb", "library-local", "playback", "search-indexers", "acquisition-torbox", "subtitles"]);
+  assert.deepEqual(body.modules.map((module) => module.moduleId), ["core", "accounts", "system-settings", "web-shell", "metadata-tvdb", "library-local", "playback", "search-indexers", "search-profiles", "acquisition-torbox", "subtitles", "audiobooks"]);
   assert.ok(body.modules.every((module) => module.state !== "disabled"));
   assert.ok(body.modules[0].featureFlags.includes("core.capabilities"));
   assert.equal(body.modules[1].state, "enabled");
-  assert.equal(body.modules[3].state, "degraded");
+  assert.equal(body.modules[2].state, "degraded");
   assert.equal(body.modules[4].state, "degraded");
-  assert.equal(body.modules[5].state, "enabled");
+  assert.equal(body.modules[5].state, "degraded");
   assert.equal(body.modules[6].state, "enabled");
-  assert.equal(body.modules[7].state, "degraded");
+  assert.equal(body.modules[7].state, "enabled");
   assert.equal(body.modules[8].state, "degraded");
+  assert.equal(body.modules[9].state, "degraded");
+  assert.equal(body.modules[10].state, "degraded");
+  assert.equal(body.modules[11].state, "enabled");
 });
 
 test("keeps the architecture module catalog aligned with runtime capabilities", async () => {
@@ -54,6 +57,44 @@ test("keeps the architecture module catalog aligned with runtime capabilities", 
   const runtime = await response.json();
   const architecture = parseYaml(await readFile(new URL("../architecture/modules.yaml", import.meta.url), "utf8"));
   assert.deepEqual(architecture.modules.map(({ moduleId, version }) => ({ moduleId, version: String(version) })), runtime.modules.map(({ moduleId, version }) => ({ moduleId, version })));
+});
+
+test("renders the independent Books experience with real metadata links", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("openlibrary.org/trending/weekly.json")) return Response.json({ works: [{ key: "/works/OL123W", title: "Fixture Book", author_name: ["Fixture Author"], author_key: ["OL456A"], first_publish_year: 2024, cover_i: 789, subject: ["Adventure"], edition_count: 4 }] });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const response = await request("/books");
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /Novi Books/);
+    assert.match(html, /Trending Books/);
+    assert.match(html, /Fixture Book/);
+    assert.match(html, /href="\/books\/OL123W"/);
+    assert.match(html, /Books from Authors You Follow/);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("renders a book detail route without passing event handlers across the server boundary", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("openlibrary.org/works/OL987654W.json")) return Response.json({ key: "/works/OL987654W", title: "Detail Fixture", description: "A complete book detail fixture.", covers: [456] });
+    if (url.includes("openlibrary.org/search.json")) return Response.json({ docs: [{ key: "/works/OL987654W", title: "Detail Fixture", author_name: ["Detail Author"], author_key: ["OL654321A"], first_publish_year: 2025, cover_i: 456, subject: ["Fiction"], edition_count: 2 }] });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const response = await request("/books/OL987654W");
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    assert.match(html, /Detail Fixture/);
+    assert.match(html, /Detail Author/);
+    assert.match(html, /Request audiobook/);
+    assert.match(html, /href="\/books#book-search"/);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test("exposes a secret-free Supabase auth setup state", async () => {
@@ -168,10 +209,10 @@ test("caches TVDB discovery across repeated homepage loads", async () => {
     const context = { waitUntil() {}, passThroughOnException() {} };
     const first = await worker.fetch(new Request("http://localhost/"), env, context);
     assert.equal(first.status, 200);
-    assert.equal(filterCalls, 4);
+    assert.equal(filterCalls, 6);
     const second = await worker.fetch(new Request("http://localhost/?tab=series"), env, context);
     assert.equal(second.status, 200);
-    assert.equal(filterCalls, 4, "the second catalog view should not reload TVDB discovery");
+    assert.equal(filterCalls, 6, "the second catalog view should not reload TVDB discovery");
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
@@ -218,9 +259,9 @@ test("renders series and episode metadata from English TVDB translations", async
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-token" } });
-    if (url.includes("/series/101/extended")) return Response.json({ status: "success", data: { id: 101, name: "Nombre no inglés", image: "/show.jpg", year: "2024", overview: "Descripción no inglesa", episodes: [{ id: 1001, name: "Episodio extranjero", overview: "Sin traducir", number: 1, seasonNumber: 1, image: "/episode.jpg", aired: "2024-01-01" }] } });
+    if (url.includes("/series/101/extended")) return Response.json({ status: "success", data: { id: 101, name: "Nombre no inglés", image: "/show.jpg", year: "2024", overview: "Descripción no inglesa", genres: [{ name: "Anime" }], episodes: [{ id: 1003, name: "Temporada nueva", number: 1, seasonNumber: 3, aired: "2026-01-01" }, { id: 1001, name: "Episodio extranjero", overview: "Sin traducir", number: 1, absoluteNumber: 13, seasonNumber: 1, image: "/episode.jpg", aired: "2024-01-01" }, { id: 1000, name: "Especial", number: 1, seasonNumber: 0, aired: "2023-01-01" }] } });
     if (url.endsWith("/series/101/translations/eng")) return Response.json({ status: "success", data: { name: "English Series", overview: "English series overview", language: "eng" } });
-    if (url.includes("/series/101/episodes/default/eng")) return Response.json({ status: "success", data: { episodes: [{ id: 1001, name: "English Episode", overview: "English episode overview", number: 1, seasonNumber: 1 }] } });
+    if (url.includes("/series/101/episodes/default/eng")) return Response.json({ status: "success", data: { episodes: [{ id: 1003, name: "Newest Season", number: 1, seasonNumber: 3 }, { id: 1001, name: "English Episode", overview: "English episode overview", number: 1, seasonNumber: 1 }, { id: 1000, name: "English Special", number: 1, seasonNumber: 0 }] } });
     throw new Error(`Unexpected fetch: ${url}`);
   };
   try {
@@ -231,12 +272,17 @@ test("renders series and episode metadata from English TVDB translations", async
     assert.match(html, /English series overview/);
     assert.match(html, /English Episode/);
     assert.match(html, /English episode overview/);
+    assert.match(html, /Absolute 13/);
+    assert.ok(html.indexOf("Season 3") < html.indexOf("Season 1"));
+    assert.ok(html.indexOf("Season 1") < html.indexOf("Specials"));
     assert.doesNotMatch(html, /Nombre no inglés|Episodio extranjero|Sin traducir/);
     const metadataResponse = await request("/api/v1/metadata/tvdb/title?mediaType=series&tvdbId=101", "application/json");
     assert.equal(metadataResponse.status, 200);
     const metadata = await metadataResponse.json();
     assert.equal(metadata.data.name, "English Series");
-    assert.equal(metadata.data.seasons[0].episodes[0].name, "English Episode");
+    assert.deepEqual(metadata.data.seasons.map((season) => season.seasonNumber), [3, 1, 0]);
+    assert.equal(metadata.data.seasons[1].episodes[0].name, "English Episode");
+    assert.equal(metadata.data.seasons[1].episodes[0].absoluteNumber, 13);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
@@ -267,6 +313,34 @@ test("returns English TVDB translations in search result cards", async () => {
   }
 });
 
+test("search recovers a complete title from a distinctive phrase when TVDB rejects the full query", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const searched = [];
+  process.env.TVDB_API_KEY = "fixture-flexible-search-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-flexible-token" } });
+    if (url.pathname.endsWith("/search")) {
+      const query = url.searchParams.get("query");
+      searched.push(query);
+      return Response.json({ status: "success", data: query === "brand new day" ? [{ tvdb_id: "135896", type: "movie", name: "Spider-Man: Brand New Day", primary_language: "eng", thumbnail: "/brand-new-day.jpg", year: "2026" }] : [] });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=spiderman%20brand%20new%20day&type=movie", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.data[0].name, "Spider-Man: Brand New Day");
+    assert.ok(searched.includes("spiderman brand new day"));
+    assert.ok(searched.includes("brand new day"));
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("renders provider-style playback controls with title and exit actions", async () => {
   const response = await request("/watch/81213903/0?tvdbId=452039&mediaType=series&name=Tomb%20Raider%20King&year=2026&season=1&episode=1&episodeName=Once%20Again%20from%20the%20End");
   assert.equal(response.status, 200);
@@ -287,6 +361,7 @@ test("publishes safe built-in indexer definitions", async () => {
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.deepEqual(body.data.map((definition) => definition.definitionId), [
+    "audiobookbay",
     "1337x",
     "animetosho",
     "isohunt2",
@@ -304,7 +379,7 @@ test("publishes safe built-in indexer definitions", async () => {
   assert.ok(body.data.every((definition) => !JSON.stringify(definition).match(/apiKey|baseUrl/i)));
   assert.equal(body.data.filter((definition) => definition.supportLevel === "catalog-only").length, 1);
   assert.deepEqual(body.data.filter((definition) => definition.defaultEnabled).map((definition) => definition.name), [
-    "1337x", "AnimeTosho", "Isohunt2", "LimeTorrents", "ThePirateBay", "TorrentDownloads", "Torrentio",
+    "AudiobookBay", "1337x", "AnimeTosho", "Isohunt2", "LimeTorrents", "ThePirateBay", "TorrentDownloads", "Torrentio",
   ]);
 });
 
@@ -313,7 +388,8 @@ test("reports built-in indexers without leaking configuration fields", async () 
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.state, "configured");
-  assert.equal(body.providers.length, 7);
+  assert.equal(body.providers.length, 8);
+  assert.equal(body.providers.find((provider) => provider.id === "audiobookbay")?.priority, 10);
   assert.ok(body.providers.every((provider) => provider.protocol === "native" && provider.enabled));
   assert.doesNotMatch(JSON.stringify(body), /apiKey|secret|token/i);
 });
@@ -327,6 +403,8 @@ test("renders an accessible server configuration page", async () => {
   assert.match(html, /Local profiles/);
   assert.match(html, /Configure Supabase/);
   assert.match(html, /Add a local profile/);
+  assert.match(html, /Application setup/);
+  assert.match(html, /Two machine-level values stay outside this screen/);
   assert.match(html, /TVDB metadata cache/);
   assert.match(html, /Layered metadata caching active/);
   assert.match(html, /Indexer/);
@@ -352,7 +430,7 @@ test("searches built-in providers without requiring an external bridge", async (
   const response = await request("/api/v1/indexers/search?query=example", "application/json");
   assert.equal(response.status, 200);
   const body = await response.json();
-  assert.equal(body.providers.length, 7);
+  assert.equal(body.providers.length, 8);
 });
 
 test("rejects invalid TorBox magnets without returning sensitive input", async () => {
@@ -463,6 +541,44 @@ test("streams a cached TorBox file when its metadata lookup transiently fails", 
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("embedded English MKV subtitles are preferred over external providers", async () => {
+  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
+  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const previousSubDl = process.env.SUBDL_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
+  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-media-token";
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  process.env.SUBDL_API_KEY = "must-not-be-used";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?id=555")) return Response.json({ success: true, data: { id: 555, name: "Tomb Raider King S01E02", download_state: "cached", download_finished: true, files: [{ id: 0, short_name: "Tomb.Raider.King.S01E02.mkv", mimetype: "video/x-matroska" }] } });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/tomb-raider-king-e02" });
+    if (url === "http://127.0.0.1:3101/v1/remote-subtitles/english") {
+      assert.equal(new Headers(init.headers).get("authorization"), "Bearer fixture-media-token");
+      assert.match(String(init.body), /tomb-raider-king-e02/);
+      return new Response("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nEmbedded English subtitle.\n", { headers: { "content-type": "text/vtt" } });
+    }
+    throw new Error(`External subtitles must not run when the MKV contains English: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-embedded-mkv-subtitle`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/subtitles/english?torrentId=555&fileId=0&tvdbId=452039&mediaType=series&title=Tomb%20Raider%20King&year=2026&season=1&episode=2"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-novi-subtitle-source"), "embedded");
+    assert.match(await response.text(), /Embedded English subtitle/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
+    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+    if (previousSubDl === undefined) delete process.env.SUBDL_API_KEY; else process.env.SUBDL_API_KEY = previousSubDl;
   }
 });
 
@@ -621,6 +737,41 @@ test("uses SubDL first and caches the downloaded WebVTT track", async () => {
   }
 });
 
+test("SubDL movie fallback resolves the exact title year before choosing a subtitle", async () => {
+  const previousSubDl = process.env.SUBDL_API_KEY;
+  const previousOpenSubtitles = process.env.OPENSUBTITLES_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.SUBDL_API_KEY = "fixture-subdl-secret";
+  delete process.env.OPENSUBTITLES_API_KEY;
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.startsWith("https://api.subdl.com/api/v2/movies/search?")) return Response.json({ results: [
+      { sd_id: "sd2016", type: "movie", name: "Moana", year: 2016, imdb_id: "tt3521164" },
+      { sd_id: "sd2026", type: "movie", name: "Moana", year: 2026, imdb_id: "tt27419466" },
+    ] });
+    if (url.startsWith("https://api.subdl.com/api/v2/subtitles/search?")) {
+      assert.match(url, /sd_id=sd2026/);
+      assert.doesNotMatch(url, /film_name=Moana/);
+      return Response.json({ status: true, subtitles: [{ release_name: "Moana.2026.1080p.CAM.x264-DKS.en1", lang: "English", unpack_files: [{ name: "Moana.2026.1080p.CAM.x264-DKS.en1.srt", release_name: "Moana.2026.1080p.CAM.x264-DKS.en1", language: "EN", format: "srt", url: "/subtitle/moana-2026/file" }] }] });
+    }
+    if (url.startsWith("https://dl.subdl.com/subtitle/moana-2026/file")) return new Response("1\n00:00:01,000 --> 00:00:03,000\nLive-action subtitle.\n");
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-subdl-movie-year-identity`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/subtitles/english?tvdbId=345498&mediaType=movie&title=Moana&year=2026"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-novi-subtitle-source"), "subdl");
+    assert.match(await response.text(), /Live-action subtitle/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousSubDl === undefined) delete process.env.SUBDL_API_KEY; else process.env.SUBDL_API_KEY = previousSubDl;
+    if (previousOpenSubtitles === undefined) delete process.env.OPENSUBTITLES_API_KEY; else process.env.OPENSUBTITLES_API_KEY = previousOpenSubtitles;
+  }
+});
+
 test("resolves anime titles through SubDL and converts ASS episodes to WebVTT", async () => {
   const previousTorBox = process.env.TORBOX_API_KEY;
   const previousOpenSubtitles = process.env.OPENSUBTITLES_API_KEY;
@@ -770,6 +921,140 @@ test("episode Watch Now matches the exact season and episode", async () => {
   }
 });
 
+test("Watch Now rejects auxiliary content even when it is the submitted TorBox job", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    return Response.json({ success: true, data: [
+      { id: 301, name: "Learn to Draw Disney&#039;s Moana - Learn to Draw Moana, Maui, and Other Favorites", download_state: "checking", progress: 0, files: [] },
+      { id: 302, name: "Moana.2026.1080p.WEB-DL.H264.AAC.mp4", download_state: "cached", download_finished: true, files: [{ id: 8, short_name: "Moana.2026.1080p.WEB-DL.H264.AAC.mp4", size: 2_000_000_000, mimetype: "video/mp4" }] },
+    ] });
+  };
+  try {
+    const response = await request("/api/v1/acquisition/watch?title=Moana&year=2026&mediaType=movie&jobId=301", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.streamHref, "/watch/302/8");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("Watch Now rejects an explicitly non-English movie release", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    assert.match(String(input), /mylist\?limit=100&bypass_cache=true/);
+    return Response.json({ success: true, data: [{
+      id: 304,
+      name: "Moana 2026 CAM x264 [Ukr Dub]",
+      download_state: "cached",
+      download_finished: true,
+      files: [{ id: 0, short_name: "Moana.avi", mimetype: "video/x-msvideo" }],
+    }] });
+  };
+  try {
+    const response = await request("/api/v1/acquisition/watch?title=Moana&year=2026&mediaType=movie&jobId=304", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state, "incompatible");
+    assert.match(body.detail, /non-English audio/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("Watch Now stops polling a completed TorBox release with no playable files", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    return Response.json({ success: true, data: [{
+      id: 303,
+      hash: "7d6ef9dcf67183d1ae417879007125ac2c50324e",
+      name: "Moana 2026 1080p HD X264",
+      download_state: "cached",
+      progress: 1,
+      download_finished: true,
+      cached: true,
+      files: [{ id: 9, short_name: "Moana 2026 1080p HD X264.exe", size: 1_200_000_000, mimetype: "application/vnd.microsoft.portable-executable" }],
+    }] });
+  };
+  try {
+    const response = await request("/api/v1/acquisition/watch?title=Moana&year=2026&mediaType=movie&jobId=303", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state, "incompatible");
+    assert.match(body.detail, /no playable media files/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("Watch Now stops polling a submitted TV episode for a movie request", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    return Response.json({ success: true, data: [{ id: 305, hash: "bcf4aef961fa192bd37eaa671af08b46b9a4a415", name: "Te Ao With Moana S07E18 720p WEB-DL AAC2 0 H 264-NTb", download_state: "checking", progress: 0, files: [] }] });
+  };
+  try {
+    const response = await request("/api/v1/acquisition/watch?title=Moana&year=2026&mediaType=movie&jobId=305", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state, "incompatible");
+    assert.match(body.detail, /wrong title, year, or media type/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("Watch Now does not resubmit a TorBox release already proven to contain no media", async () => {
+  const previousIndexers = process.env.NOVI_INDEXERS_JSON;
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const rejectedHash = "7d6ef9dcf67183d1ae417879007125ac2c50324e";
+  const playableHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  process.env.NOVI_INDEXERS_JSON = JSON.stringify([{ id: "watch-indexer", name: "Watch Indexer", protocol: "torznab", baseUrl: "https://indexer.example/api", apiKey: "fixture-indexer-secret", enabled: true, priority: 10, categories: [2000], allowPrivateAddress: false }]);
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 303, hash: rejectedHash, name: "Moana 2026 1080p HD X264", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 9, short_name: "Moana 2026 1080p HD X264.exe", size: 1_200_000_000, mimetype: "application/vnd.microsoft.portable-executable" }] }] });
+    if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Moana 2026 1080p HD X264</title><guid>${rejectedHash}</guid><enclosure url="magnet:?xt=urn:btih:${rejectedHash}&amp;dn=Moana.Bad" length="1200000000"/><torznab:attr name="seeders" value="5000"/></item><item><title>Moana 2026 2160p FULL HD ENGSubs EZTV</title><guid>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</guid><enclosure url="magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&amp;dn=Moana.Hidden.Executable" length="1100000000"/><torznab:attr name="seeders" value="4000"/></item><item><title>Moana 2026 2160p FULL HD ENGSubs EZTV exe</title><guid>cccccccccccccccccccccccccccccccccccccccc</guid><enclosure url="magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc&amp;dn=Moana.Executable" length="1100000000"/><torznab:attr name="seeders" value="3000"/></item><item><title>Moana 2026 1080p WEB-DL H264 AAC mp4</title><guid>${playableHash}</guid><enclosure url="magnet:?xt=urn:btih:${playableHash}&amp;dn=Moana.Good" length="2200000000"/><torznab:attr name="seeders" value="25"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
+    if (url.includes("/torrents/createtorrent")) {
+      assert.match(String(init.body.get("magnet")), new RegExp(playableHash, "i"));
+      assert.doesNotMatch(String(init.body.get("magnet")), new RegExp(rejectedHash, "i"));
+      return Response.json({ success: true, data: { torrent_id: 304 }, detail: "TorBox accepted the replacement download." });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-reject-known-non-media`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Moana", year: "2026", scope: "title", query: "Moana 2026" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 202);
+    const body = await response.json();
+    assert.equal(body.jobId, "304");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousIndexers === undefined) delete process.env.NOVI_INDEXERS_JSON; else process.env.NOVI_INDEXERS_JSON = previousIndexers;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+  }
+});
+
 test("episode Watch Now reuses an incompatible TorBox season pack and selects the requested file", async () => {
   const previousKey = process.env.TORBOX_API_KEY;
   const previousIndexers = process.env.NOVI_INDEXERS_JSON;
@@ -824,6 +1109,32 @@ test("Watch Now reuses a matching in-progress TorBox download", async () => {
   }
 });
 
+test("anime Watch Now prefers an existing Dual Audio absolute-numbered TorBox release", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [
+      { id: 120, name: "Example Anime Japanese Audio 2160p", download_state: "cached", download_finished: true, files: [{ id: 15, short_name: "[Group] Example Anime - 15 [2160p].mkv", size: 9000, mimetype: "video/x-matroska" }] },
+      { id: 121, name: "Example Anime Dual Audio 720p", download_state: "cached", download_finished: true, files: [{ id: 16, short_name: "[Group] Example Anime - 15 [720p].mkv", size: 1000, mimetype: "video/x-matroska" }] },
+    ] });
+    throw new Error(`Indexer search should not run when Dual Audio already exists in TorBox: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-anime-existing-dual`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "series", title: "Example Anime", scope: "season 2, episode 3", query: "Example Anime S02E03", season: 2, episode: 3, absoluteEpisode: 15, isAnime: true }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.streamHref, "/watch/121/16?delivery=hls");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
 test("Watch Now prioritizes a verified local media asset before TorBox and indexers", async () => {
   const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
   const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
@@ -837,7 +1148,11 @@ test("Watch Now prioritizes a verified local media asset before TorBox and index
     },
     async batch() { return []; },
   };
-  globalThis.fetch = async (input) => { throw new Error(`External lookup should not run for a local match: ${String(input)}`); };
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url === "http://127.0.0.1:3101/v1/assets/verify") return Response.json({ results: [{ id: assetId, exists: true, size: 1234 }] });
+    throw new Error(`External lookup should not run for a local match: ${url}`);
+  };
   try {
     const workerUrl = new URL("../dist/server/index.js", import.meta.url);
     workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-prefer-local-asset`);
@@ -938,6 +1253,47 @@ test("Watch Now searches an indexer and submits its magnet to TorBox", async () 
     assert.equal(body.state, "preparing");
     assert.equal(body.jobId, "77");
     assert.doesNotMatch(JSON.stringify(body), /fixture-|magnet:\?/i);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousIndexers === undefined) delete process.env.NOVI_INDEXERS_JSON; else process.env.NOVI_INDEXERS_JSON = previousIndexers;
+    if (previousTorBox === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousTorBox;
+  }
+});
+
+test("episode Watch Now can acquire a full season pack and select its episode", async () => {
+  const previousIndexers = process.env.NOVI_INDEXERS_JSON;
+  const previousTorBox = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.NOVI_INDEXERS_JSON = JSON.stringify([{ id: "pack-indexer", name: "Pack Indexer", protocol: "torznab", baseUrl: "https://indexer.example/api", apiKey: "fixture-indexer-secret", enabled: true, priority: 10, categories: [5000], allowPrivateAddress: false }]);
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  let submitted = false;
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: submitted ? [{ id: 501, name: "Pack Show S05 1080p WEB-DL Complete Season", download_state: "cached", download_finished: true, files: [
+      { id: 11, short_name: "Pack.Show.S05E11.mkv", size: 800, mimetype: "video/x-matroska" },
+      { id: 12, short_name: "Pack.Show.S05E12.mkv", size: 900, mimetype: "video/x-matroska" },
+      { id: 13, short_name: "Pack.Show.S05E13.mkv", size: 850, mimetype: "video/x-matroska" },
+    ] }] : [] });
+    if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Pack Show S05 1080p WEB-DL Complete Season</title><guid>pack-result</guid><enclosure url="magnet:?xt=urn:btih:DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD&amp;dn=Pack.Show.S05" length="3000"/><torznab:attr name="category" value="5000"/><torznab:attr name="seeders" value="12"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
+    if (url.includes("/torrents/createtorrent")) { submitted = true; assert.match(String(init.body.get("magnet")), /DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD/); return Response.json({ success: true, data: { torrent_id: 501 }, detail: "TorBox accepted the season pack." }); }
+    if (url.includes("apibay.org") || url.includes("feed.animetosho.org")) return Response.json([]);
+    if (url.includes("torrentio.strem.fun")) return Response.json({ streams: [] });
+    return new Response("<html></html>", { headers: { "content-type": "text/html" } });
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-season-pack-acquisition`);
+    const { default: worker } = await import(workerUrl.href);
+    const env = { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } };
+    const context = { waitUntil() {}, passThroughOnException() {} };
+    const started = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "series", title: "Pack Show", year: "2025", scope: "season 5, episode 12", query: "Pack Show S05E12", season: 5, episode: 12 }) }), env, context);
+    assert.equal(started.status, 202);
+    assert.equal((await started.json()).jobId, "501");
+    const ready = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch?title=Pack%20Show&mediaType=series&year=2025&season=5&episode=12&jobId=501"), env, context);
+    assert.equal(ready.status, 200);
+    const body = await ready.json();
+    assert.equal(body.state, "ready");
+    assert.equal(body.streamHref, "/watch/501/12?delivery=hls");
   } finally {
     globalThis.fetch = originalFetch;
     if (previousIndexers === undefined) delete process.env.NOVI_INDEXERS_JSON; else process.env.NOVI_INDEXERS_JSON = previousIndexers;
@@ -1059,6 +1415,44 @@ test("a failed library import resumes and stores the ready TorBox file", async (
     assert.equal(body.state, "stored");
     assert.equal(storedBody, "media");
     assert.match(row.storage_key, /^movie\/42\/.+\/Authorized\.Movie\.2026\.mp4$/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+  }
+});
+
+test("a new local request imports a matching TorBox release without searching indexers", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  const requestId = "33333333-3333-4333-8333-333333333333";
+  const row = { id: requestId, tvdb_id: 84, media_type: "movie", title: "Existing Cloud Movie", scope: "title", query: "Existing Cloud Movie", mode: "library", state: "searching", provider_id: null, release_title: null, torbox_job_id: null, torrent_id: null, file_id: null, storage_key: null, detail: null, is_anime: 0, episode_map: "[]", minimum_audio_tier: 0, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+  const database = {
+    prepare(sql) { return { bind(...values) { return {
+      async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
+      async run() { if (sql.includes("provider_id = 'torbox-existing'")) { row.release_title = values[0]; row.torbox_job_id = values[1]; } if (sql.includes("state = 'stored'")) row.state = "stored"; return {}; },
+    }; } }; },
+    async batch() { return []; },
+  };
+  let stored = "";
+  const media = { async put(_key, body) { stored = await new Response(body).text(); } };
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 144, name: "Existing Cloud Movie 1080p", download_state: "cached", download_finished: true, files: [{ id: 2, short_name: "Existing.Cloud.Movie.mp4", size: 5, mimetype: "video/mp4" }] }] });
+    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 144, name: "Existing Cloud Movie 1080p", download_state: "cached", download_finished: true, files: [{ id: 2, short_name: "Existing.Cloud.Movie.mp4", size: 5, mimetype: "video/mp4" }] } });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/existing-cloud-file" });
+    if (url === "https://nexus-test.tb-cdn.io/existing-cloud-file") return new Response("existing-media", { headers: { "content-type": "video/mp4" } });
+    throw new Error(`Indexer search must not run when TorBox already has the release: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-library-existing-torbox`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, MEDIA: media, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).state, "stored");
+    assert.equal(stored, "existing-media");
+    assert.equal(row.torbox_job_id, "144");
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;

@@ -2,6 +2,17 @@ import type { IndexerDefinition } from "./types";
 
 export const builtInIndexerDefinitions: readonly IndexerDefinition[] = [
   {
+    definitionId: "audiobookbay",
+    name: "AudiobookBay",
+    protocol: "native",
+    supportLevel: "native",
+    defaultEnabled: true,
+    description: "Dedicated audiobook catalog search with English filtering and info-hash magnet generation.",
+    configurationHint: "Built in; no API key is required. Novi prefers it for audiobook requests.",
+    defaultCategories: [3030],
+    capabilities: ["search", "book-search"],
+  },
+  {
     definitionId: "1337x",
     name: "1337x",
     protocol: "native",

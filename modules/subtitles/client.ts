@@ -1,9 +1,10 @@
 import { getSubtitleConfiguration } from "./config";
 
 const API = "https://api.opensubtitles.com/api/v1";
-interface SearchResponse { data?: Array<{ attributes?: { language?: string; download_count?: number; from_trusted?: boolean; machine_translated?: boolean; ai_translated?: boolean; hearing_impaired?: boolean; files?: Array<{ file_id?: number; file_name?: string }> } }>; }
+interface SubtitleFeatureDetails { title?: string; movie_name?: string; year?: number; imdb_id?: number | string; }
+interface SearchResponse { data?: Array<{ attributes?: { language?: string; download_count?: number; from_trusted?: boolean; machine_translated?: boolean; ai_translated?: boolean; hearing_impaired?: boolean; feature_details?: SubtitleFeatureDetails; files?: Array<{ file_id?: number; file_name?: string }> } }>; }
 interface DownloadResponse { link?: string; file_name?: string; }
-export interface SubtitleSearchInput { mediaType: "series" | "movie"; title: string; year: string | null; imdbId: string | null; season: number | null; episode: number | null; }
+export interface SubtitleSearchInput { mediaType: "series" | "movie"; title: string; year: string | null; imdbId: string | null; season: number | null; episode: number | null; releaseName?: string | null; }
 
 export class SubtitleProviderError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "SubtitleProviderError"; }
@@ -21,6 +22,7 @@ export class OpenSubtitlesClient {
     if (input.mediaType === "series" && input.season !== null && input.episode !== null) { parameters.set("season_number", String(input.season)); parameters.set("episode_number", String(input.episode)); }
     const search = await this.json<SearchResponse>(`${API}/subtitles?${parameters}`, { method: "GET" });
     const candidate = (search.data ?? []).flatMap((item) => {
+      if (!matchesIdentity(item.attributes?.feature_details, input)) return [];
       const file = item.attributes?.files?.find((entry) => Number.isSafeInteger(entry.file_id));
       return file ? [{ fileId: file.file_id!, score: score(item.attributes) }] : [];
     }).sort((left, right) => right.score - left.score)[0];
@@ -85,3 +87,12 @@ function splitAssFields(value: string, count: number) { const result: string[] =
 function assTime(value: string) { const match = value.trim().match(/^(\d+):(\d{2}):(\d{2})[.:](\d{1,3})$/); if (!match) return value.trim(); const fraction = match[4].padEnd(3, "0").slice(0, 3); return `${match[1].padStart(2, "0")}:${match[2]}:${match[3]}.${fraction}`; }
 function escapeWebVttText(value: string) { return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/-->/g, "--&gt;"); }
 function score(attributes: NonNullable<SearchResponse["data"]>[number]["attributes"]) { if (!attributes) return 0; return (attributes.from_trusted ? 100_000 : 0) + (attributes.machine_translated ? -50_000 : 0) + (attributes.ai_translated ? -10_000 : 0) + (attributes.hearing_impaired ? -100 : 0) + (attributes.download_count ?? 0); }
+function matchesIdentity(details: SubtitleFeatureDetails | undefined, input: SubtitleSearchInput) {
+  if (!details) return true;
+  if (input.year && details.year && details.year !== Number(input.year)) return false;
+  const returnedImdb = details.imdb_id ? String(details.imdb_id).replace(/^tt/i, "") : null;
+  if (input.imdbId && returnedImdb && returnedImdb !== input.imdbId.slice(2)) return false;
+  const returnedTitle = details.title || details.movie_name;
+  return !returnedTitle || normalizeSubtitleTitle(returnedTitle) === normalizeSubtitleTitle(input.title);
+}
+function normalizeSubtitleTitle(value: string) { return value.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\b(?:18|19|20)\d{2}\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim(); }

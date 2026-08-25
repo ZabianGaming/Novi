@@ -1,0 +1,95 @@
+{
+  "releaseCases": [
+    {
+      "name": "Moana 2026 rejects the series, executable, and Ukrainian dub",
+      "profile": "balanced",
+      "request": { "title": "Moana", "year": "2026", "mediaType": "movie", "query": "Moana 2026" },
+      "candidates": [
+        { "title": "Te Ao With Moana S07E18 720p WEB-DL AAC2.0 H.264-NTb", "categories": [208], "seeders": 90, "sizeMiB": 900 },
+        { "title": "Moana 480p (2026).exe", "seeders": 500, "sizeMiB": 700 },
+        { "title": "Moana 2026 CAM x264 [Ukr Dub]", "seeders": 80, "sizeMiB": 1800 },
+        { "title": "Moana 2026 1080p CAM x264-DKS", "seeders": 22, "sizeMiB": 2400 }
+      ],
+      "expected": "Moana 2026 1080p CAM x264-DKS"
+    },
+    {
+      "name": "Spider-Man edition identity beats an older franchise entry",
+      "profile": "balanced",
+      "request": { "title": "Spider-Man Brand New Day", "year": "2026", "mediaType": "movie", "query": "Spider-Man Brand New Day 2026" },
+      "candidates": [
+        { "title": "Spider-Man Homecoming 2017 2160p BluRay", "seeders": 500, "sizeMiB": 12000 },
+        { "title": "Spider-Man Brand New Day 2026 1080p WEB-DL H264 AAC", "seeders": 12, "sizeMiB": 3200 },
+        { "title": "Making Spider-Man Brand New Day Featurette 2026 1080p", "seeders": 70, "sizeMiB": 500 }
+      ],
+      "expected": "Spider-Man Brand New Day 2026 1080p WEB-DL H264 AAC"
+    },
+    {
+      "name": "anime Dual Audio wins before size and seeder preferences",
+      "profile": "compact",
+      "request": { "title": "Tomb Raider King", "year": "2026", "mediaType": "series", "query": "Tomb Raider King S01E02", "season": 1, "episode": 2, "absoluteEpisode": 2, "isAnime": true },
+      "candidates": [
+        { "title": "Tomb Raider King - 02 1080p HEVC Japanese Audio", "seeders": 400, "sizeMiB": 380 },
+        { "title": "Tomb Raider King S01E02 1080p Dual Audio", "seeders": 3, "sizeMiB": 1100 }
+      ],
+      "expected": "Tomb Raider King S01E02 1080p Dual Audio"
+    },
+    {
+      "name": "compact remains a preference when only a large file exists",
+      "profile": "compact",
+      "request": { "title": "Example Movie", "year": "2025", "mediaType": "movie", "query": "Example Movie 2025" },
+      "candidates": [
+        { "title": "Example Movie 2025 1080p BluRay H264 AAC", "seeders": 1, "sizeMiB": 5120 }
+      ],
+      "expected": "Example Movie 2025 1080p BluRay H264 AAC"
+    },
+    {
+      "name": "compact profile selects the efficient release",
+      "profile": "compact",
+      "request": { "title": "Profile Movie", "year": "2025", "mediaType": "movie", "query": "Profile Movie 2025" },
+      "candidates": [
+        { "title": "Profile Movie 2025 2160p Remux H264 AAC", "seeders": 20, "sizeMiB": 22528 },
+        { "title": "Profile Movie 2025 720p WEB-DL H264 AAC", "seeders": 20, "sizeMiB": 700 }
+      ],
+      "expected": "Profile Movie 2025 720p WEB-DL H264 AAC"
+    },
+    {
+      "name": "cinema profile selects the high-quality release",
+      "profile": "cinema",
+      "request": { "title": "Profile Movie", "year": "2025", "mediaType": "movie", "query": "Profile Movie 2025" },
+      "candidates": [
+        { "title": "Profile Movie 2025 2160p Remux H264 AAC", "seeders": 20, "sizeMiB": 22528 },
+        { "title": "Profile Movie 2025 720p WEB-DL H264 AAC", "seeders": 20, "sizeMiB": 700 }
+      ],
+      "expected": "Profile Movie 2025 2160p Remux H264 AAC"
+    }
+  ],
+  "subtitleCases": [
+    {
+      "name": "Moana DKS video selects the DKS-timed subtitle",
+      "input": { "mediaType": "movie", "title": "Moana", "year": "2026", "imdbId": "tt27419466", "season": null, "episode": null, "releaseName": "Moana 2026 1080p CAM x264-DKS [UIndex.org] Moana.2026.1080p.CAM.x264-DKS.mkv" },
+      "results": [
+        { "release_name": "Moana.2026.1080p.CAM.Rip.x264-OnlyFlix.en1", "lang": "English", "file": "Moana.2026.1080p.CAM.Rip.x264-OnlyFlix.en1.srt" },
+        { "release_name": "Moana.2026.1080p.CAM.x264-DKS.en1", "lang": "English", "file": "Moana.2026.1080p.CAM.x264-DKS.en1.srt" }
+      ],
+      "expected": "Moana.2026.1080p.CAM.x264-DKS.en1.srt"
+    },
+    {
+      "name": "Moana 2026 never selects the animated 2016 subtitle",
+      "input": { "mediaType": "movie", "title": "Moana", "year": "2026", "imdbId": "tt27419466", "season": null, "episode": null, "releaseName": "Moana.2026.1080p.CAM.x264-DKS.mkv" },
+      "results": [
+        { "release_name": "Moana.2016.1080p.BluRay", "lang": "English", "file": "Moana.2016.1080p.BluRay.en.srt" },
+        { "release_name": "Moana.2026.1080p.CAM.x264-DKS", "lang": "English", "file": "Moana.2026.1080p.CAM.x264-DKS.en.srt" }
+      ],
+      "expected": "Moana.2026.1080p.CAM.x264-DKS.en.srt"
+    },
+    {
+      "name": "series subtitle selection stays on the requested episode",
+      "input": { "mediaType": "series", "title": "Tomb Raider King", "year": "2026", "imdbId": "tt32869308", "season": 1, "episode": 2, "releaseName": "Tomb.Raider.King.S01E02.1080p.mkv" },
+      "results": [
+        { "release_name": "Tomb Raider King", "lang": "English", "season": 1, "episode": 1, "file": "Tomb.Raider.King.S01E01.en.srt" },
+        { "release_name": "Tomb Raider King", "lang": "English", "season": 1, "episode": 2, "file": "Tomb.Raider.King.S01E02.en.srt" }
+      ],
+      "expected": "Tomb.Raider.King.S01E02.en.srt"
+    }
+  ]
+}

@@ -1,5 +1,7 @@
 # Novi
 
+Novi now includes an independently registered Books area with Open Library discovery, author pages and follows, account-scoped listening progress, ordered multi-file audiobook imports, and a dedicated chapter-aware audio player. Open Library requires no API key; operators should set `OPENLIBRARY_CONTACT_EMAIL` so Novi can identify its low-volume cached API traffic as recommended by the provider.
+
 Novi is a private, modular media platform that unifies browsing, playback,
 requests, acquisition automation, subtitles, and audiobooks behind one
 cinematic interface.
@@ -10,9 +12,10 @@ This repository currently contains the Phase 0 foundation and the first content-
 - dependency validation and enabled/degraded/disabled lifecycle states;
 - `GET /api/v1/capabilities` for capability-aware clients;
 - machine-readable architecture, API, event, and acceptance contracts;
-- a cinematic, responsive content browser with real Trending and New rails;
-- server-authenticated TheTVDB API v4 movie/series discovery, search, and title details;
-- per-user watch history, cross-device resume, and personalized recommendations;
+- a cinematic, responsive content browser with a weekly Trending chart, New rails, and category browsing;
+- server-authenticated TheTVDB API v4 movie/series discovery, genre browsing, and title details;
+- typo-tolerant search that survives accents, punctuation, acronyms, and run-together words;
+- per-user watch history, cross-device resume, and genre-based personalized recommendations;
 - invite-only Supabase authentication with owner-managed server access;
 - seven enabled native public-indexer adapters plus Generic Torznab/Newznab search;
 - a Prowlarr-style Settings UI with encrypted, server-persisted provider configuration;
@@ -24,84 +27,284 @@ This repository currently contains the Phase 0 foundation and the first content-
 - admin-defined library folder structure and file naming per media type;
 - a loopback-isolated device library with FFprobe verification and local range playback.
 
-## Start locally
+## How discovery works
 
-Requires Node.js 22.13 or newer.
+**Trending** is a weekly chart, not an all-time list. Each candidate gets a heat score that is half
+provider rating, three tenths how recent the title is, and two tenths how often this household
+played it in the last fortnight. The same chart is built for the fortnight before, so every card
+reports whether it is `NEW`, up, down, or holding. A small week-stable wobble reshuffles titles that
+are effectively tied, so the row refreshes even on a quiet week.
+
+**Browse by category** covers eighteen TheTVDB genres for both movies and TV at
+`/browse?genre=anime&type=movie`. Anime drops the country filter that would otherwise hide most of
+the catalog.
+
+**For you** reads the genres of the titles this viewer recently finished, weights them by recency
+and completion, and pulls candidates from the three strongest. Each card names the title that earned
+it a place.
+
+**Search** tolerates the way people actually type. Several spellings go to the provider at once, and
+when nothing matches exactly a second round tries the acronym form and word splits — so `spiderman`
+finds Spider-Man, `swat` finds S.W.A.T., `breking bad` finds Breaking Bad, and `leon` finds Léon.
+
+## Installation options
+
+Novi runs natively on Windows, macOS, and Linux. Use the source install when
+developing or when Node and FFmpeg are already managed on the server. The
+Windows installer is the simplest option for a dedicated Windows media server:
+it bundles the runtimes and installs Novi as an automatically starting service.
+
+### Requirements for a source install
+
+- Node.js 22.13 or newer and npm
+- FFmpeg and FFprobe on `PATH`, or their absolute paths in the environment file
+- approximately 1 GB free for dependencies and build output, plus library space
+- network access to the metadata and download providers you configure
+
+Check the installed tools before continuing:
 
 ```bash
-npm install
+node --version
+npm --version
+ffmpeg -version
+ffprobe -version
+```
+
+### Install from source on macOS or Linux
+
+```bash
+git clone https://github.com/ManneredZebra/Novi.git
+cd Novi
+cp .env.example .env.local
+npm ci
 npm run dev
 ```
 
-Then open `http://localhost:3000`.
+### Install from source on Windows
 
-Copy `.env.example` to `.env.local` and provide `TVDB_API_KEY`. Add
-`TVDB_SUBSCRIBER_PIN` only when the selected TheTVDB access model requires it.
-Secrets are read only by server routes and are never returned to the browser.
+Run these commands in PowerShell:
 
-`npm run dev` starts both the web app and Novi's loopback-only media worker.
-Requested files are staged under `NOVI_LIBRARY_ROOT` (default `.novi/library`),
-checked for video and audio streams, checksummed, and atomically promoted. Once
-stored, Watch Now prefers the local asset and no longer consumes a TorBox stream.
-Local playback attempts Direct Play first, then shares one cached HLS remux or
-transcode when a browser cannot decode the original container, video, or audio.
+```powershell
+git clone https://github.com/ManneredZebra/Novi.git
+Set-Location Novi
+Copy-Item .env.example .env.local
+npm ci
+npm run dev
+```
 
-For synchronized accounts, configure `SUPABASE_URL`,
-`SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `NOVI_OWNER_EMAIL`.
-Novi then blocks all non-public routes unless the user is the owner or has been
-invited from Settings. Keep the secret key server-only and allowlist
-`NOVI_PUBLIC_URL/auth/callback` in Supabase Auth.
+Both commands start the web application on all local interfaces at port 3000
+and a loopback-only media worker at port 3101. Open
+`http://localhost:3000`. From another device on the same private network, open
+`http://SERVER-IP:3000` and allow inbound TCP 3000 in the host firewall.
 
-New household users open `/join` and enter this server's URL,
-`NOVI_SERVER_ACCESS_CODE`, and their email. A correct code grants permanent
-access to this `NOVI_SERVER_ID` in Supabase and Resend delivers a one-time
-password setup link. Later devices need only the same email and password. Set
-`RESEND_FROM_EMAIL` to a sender on a verified Resend domain before inviting
-addresses other than the Resend account owner. Authorized and pending users are
-visible to the owner under Settings → Accounts.
+## First-run setup
 
-1337x, AnimeTosho, Isohunt2, LimeTorrents, ThePirateBay, TorrentDownloads, and
-Torrentio are built in and enabled by default. The Settings UI can enable or
-disable each adapter and reports per-provider failures without discarding healthy
-results. Generic authorized Torznab/Newznab endpoints remain supported through
-the UI or `NOVI_INDEXERS_JSON`.
-
-TorBox uses `TORBOX_API_KEY` for validated magnet submission, sanitized queue
-status, and private byte-range streaming once TorBox reports a file ready.
-Novi preserves the upstream byte-range response for native mobile players while
-coalescing signed-link creation and stopping all new TorBox stream requests as
-soon as the provider reports a rate limit. Signed provider URLs and credentials
-never reach the browser.
-
-Novi always requests English catalog translations from TheTVDB. During playback,
-it enables embedded tracks, checks the TorBox release for an English `.srt` or
-`.vtt` sidecar, then uses SubDL and optionally OpenSubtitles. Set
-`SUBDL_API_KEY` for the preferred external provider; `OPENSUBTITLES_API_KEY`
-remains an optional secondary fallback. Downloaded tracks are converted to
-WebVTT and cached in private Novi storage so repeat playback does not spend
-another provider download.
-
-Selecting a movie or series opens its full details. Watch Now searches enabled
-native and Torznab providers, selects a browser-direct-play release before considering
-availability and size, submits it to TorBox, waits for a ready
-file, and opens Novi's private player. Request performs the same search but
-retains a durable acquisition record and imports the ready file into Novi's
-configured library storage. Watch history remains private to the active device.
-
-Cloud-hosted deployments can retain the private object-storage adapter. The
-self-hosted runtime uses the same library contract through the isolated local
-media worker, keeping filesystem authority out of the web process.
-
-The install-ready catalog includes native provider adapters, Torznab/Newznab, plus compatibility
-presets for Prowlarr, Jackett, and NZBHydra2. Administrators can add unlimited
-metadata-only definitions with `NOVI_INDEXER_DEFINITIONS_JSON`. Cardigann
-definitions remain catalog-only until Novi has the isolated runtime needed to
-execute arbitrary login, parsing, and anti-bot rules safely.
-
-## Validate
+Novi intentionally keeps only two bootstrap secrets outside the UI. Generate
+two different values with this cross-platform command:
 
 ```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+```
+
+Put one value in each of these lines in `.env.local`:
+
+```dotenv
+NOVI_CONFIG_ENCRYPTION_KEY=first-generated-value
+NOVI_MEDIA_WORKER_TOKEN=second-generated-value
+```
+
+Do not commit `.env` or `.env.local`; both are ignored. Restart `npm run dev`
+after changing either bootstrap value. Changing the encryption key after saving
+application settings makes those encrypted values unreadable, so back it up.
+
+Sign in as the local Owner, open **Settings → Setup**, and enter provider and
+account values. These settings are encrypted in Novi's database, secret fields
+are never returned to the browser, and saved values override matching `.env`
+values. Leaving a saved secret field blank preserves it; **Clear** removes the
+saved override and returns to the machine environment value when one exists.
+
+Recommended setup order:
+
+1. Add TheTVDB and TorBox under Settings → Setup.
+2. Enable or test native indexers under Settings → Indexers.
+3. Add SubDL and optionally OpenSubtitles.
+4. Set the library paths and naming templates under Settings → Library.
+5. Add Supabase and Resend last, then sign in with the owner email.
+
+The Settings UI accepts these environment-equivalent values:
+
+| Area | Settings | Required for |
+| --- | --- | --- |
+| Metadata | `TVDB_API_KEY`, optional `TVDB_SUBSCRIBER_PIN` | Movie and series browsing |
+| Books | `OPENLIBRARY_CONTACT_EMAIL` | Identifying cached Open Library requests; no API key is required |
+| Acquisition | `TORBOX_API_KEY` | Watch Now, cloud caching, and library imports |
+| Subtitles | `SUBDL_API_KEY`, optional `OPENSUBTITLES_API_KEY` | External English subtitle matching |
+| Accounts | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `NOVI_OWNER_EMAIL` | Synchronized users and progress |
+| Server identity | `NOVI_SERVER_ID`, `NOVI_PUBLIC_URL` | Per-server access and correct callback links |
+| Invitations | `NOVI_SERVER_ACCESS_CODE`, `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Join codes and password-setup email |
+
+Machine/runtime settings remain in `.env.local` because the separate media
+worker must know them before the UI starts:
+
+| Setting | Purpose | Default |
+| --- | --- | --- |
+| `NOVI_CONFIG_ENCRYPTION_KEY` | Encrypts credentials saved in Settings | none; required to save UI credentials |
+| `NOVI_MEDIA_WORKER_TOKEN` | Authenticates web-to-worker requests | development fallback only |
+| `NOVI_LIBRARY_ROOT` | Final media library root | `.novi/library` |
+| `NOVI_FFMPEG_PATH`, `NOVI_FFPROBE_PATH` | Explicit media tool executables | resolved from `PATH` |
+| `NOVI_APP_URL` | Loopback URL the worker calls | `http://127.0.0.1:3000` |
+| `NOVI_ACQUISITION_TICK_MS` | Queue polling interval | `15000` |
+| `NOVI_PLAYBACK_IDLE_MS`, `NOVI_PLAYBACK_REAP_MS`, `NOVI_PLAYBACK_SEGMENT_WAIT_MS` | HLS lifecycle timing | see `.env.example` |
+
+The library root accepts a POSIX path, a Windows drive path such as
+`D:\Media\Novi`, or a UNC path such as `\\media-server\library\Novi`. The user
+running Novi must have read/write access. A Windows service using a UNC share
+must run as a Windows account that has access to that share.
+
+## Account and invitation setup
+
+Create a Supabase project and copy its project URL, publishable key, and secret
+key into Settings → Setup. Set the owner email, a stable server ID, and the URL
+other devices use to reach Novi. Add this exact redirect URL to the Supabase
+Auth allowlist:
+
+```text
+NOVI_PUBLIC_URL/auth/callback
+```
+
+Set a server access code of at least 10 characters. Configure a Resend API key
+and a sender on a verified domain. New users visit `/join`, enter the server URL,
+access code, and email, then follow the password link. Returning users sign in
+with email and password and do not need the code again. Owners and admins can
+review authorized users in Settings → Accounts.
+
+If Supabase is not configured, Novi deliberately uses a local Owner profile so
+the first-run Settings page remains accessible. Once a complete Supabase
+configuration is saved, protected routes require a valid account.
+
+## Indexers, playback, and library behavior
+
+1337x, AnimeTosho, Isohunt2, LimeTorrents, ThePirateBay, TorrentDownloads, and
+Torrentio are built in. Settings can enable, disable, prioritize, and test them
+without failing a complete search when one provider is unavailable. Authorized
+Torznab/Newznab endpoints can also be added in the UI. The optional
+`NOVI_INDEXERS_JSON` and `NOVI_INDEXER_DEFINITIONS_JSON` environment values are
+intended for automated deployments.
+
+Watch Now always prefers a verified local file, then a matching existing TorBox
+download, and only then searches enabled indexers. Request retains the selected
+release and lets the worker import it into local storage. Files are staged,
+FFprobe-checked for both video and audio streams, checksummed, and atomically
+promoted. Local playback attempts Direct Play first and shares a cached HLS
+remux/transcode when the client cannot decode the source.
+
+English subtitles are selected from embedded tracks first, then release
+sidecars, SubDL, and OpenSubtitles. External tracks are converted to WebVTT and
+cached privately. Anime acquisition understands seasonal and absolute episode
+numbers and upgrades Japanese-plus-English-subtitle releases when English or
+dual audio becomes available.
+
+Only configure sources and request content that you are authorized to access.
+
+## Production source deployment
+
+Build and start both production processes:
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+Run Novi under a service manager appropriate for the operating system and set it
+to restart after failure and boot. Preserve `.env.local`, the local SQLite/D1
+state, and `NOVI_LIBRARY_ROOT`. A reverse proxy may provide HTTPS, but Novi must
+still receive byte-range requests unchanged for media playback.
+
+## Windows installer
+
+The 64-bit installer bundles pinned, checksum-verified Node, FFmpeg, FFprobe,
+and WinSW runtimes. It installs `NoviMediaServer`, adds a private-network
+firewall rule for port 3000, and generates the two bootstrap secrets.
+
+Build it on Windows with Inno Setup installed:
+
+```powershell
+npm run build:windows
+```
+
+The installer and SHA-256 checksum appear in `outputs\windows`. Alternatively,
+run the repository's **Windows installer** GitHub Actions workflow and download
+its artifact. Full build, signing, and runtime pinning details are in
+[`installer/windows/README.md`](installer/windows/README.md).
+
+Installed locations:
+
+- application: `C:\Program Files\Novi`
+- configuration, database, and logs: `C:\ProgramData\Novi`
+- default library: `C:\ProgramData\Novi\library`
+- browser: `http://localhost:3000`
+
+The installer preserves ProgramData during upgrades and uninstall. Provider
+credentials should normally be entered in Settings → Setup; edit
+`C:\ProgramData\Novi\.env` only for bootstrap or worker settings, then apply a
+manual change from elevated PowerShell:
+
+```powershell
+Restart-Service NoviMediaServer
+Get-Service NoviMediaServer
+```
+
+## Updates and backups
+
+For a source install, stop Novi, back up its data, then run:
+
+```bash
+git pull --ff-only
+npm ci
+npm run build
+npm start
+```
+
+For Windows, run the newer installer over the existing installation. Back up
+the entire `C:\ProgramData\Novi` directory and any library stored elsewhere.
+At minimum, preserve the bootstrap environment file, `novi.sqlite3`, and the
+media library. The database contains encrypted credentials, so its backup is
+not sufficient without the same `NOVI_CONFIG_ENCRYPTION_KEY`.
+
+## Troubleshooting
+
+- **Setup cannot save:** confirm `NOVI_CONFIG_ENCRYPTION_KEY` is at least 32
+  random characters and restart Novi.
+- **Library worker unavailable:** confirm the same `NOVI_MEDIA_WORKER_TOKEN` is
+  visible to both processes and that loopback port 3101 is free.
+- **FFmpeg/FFprobe unavailable:** run the version checks above or set absolute
+  executable paths and restart the worker.
+- **Other devices cannot connect:** use the server's LAN IP, listen on port 3000,
+  and allow TCP 3000 on private networks.
+- **Invites return to the wrong address:** correct `NOVI_PUBLIC_URL` and the
+  matching Supabase redirect allowlist entry.
+- **A provider is failing:** use its health/test control in Settings; Novi keeps
+  healthy indexer results even when another adapter fails.
+
+## Validation
+
+```bash
+npm run lint
 npm test
+```
+
+Matching contract tests can run without contacting providers:
+
+```bash
+npm run test:matching
+```
+
+The opt-in live simulation queries configured indexers at a controlled rate and
+does not submit anything to TorBox:
+
+```bash
+npm run test:matching:live
 ```
 
 ## Add a feature module

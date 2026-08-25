@@ -1,0 +1,33 @@
+[
+  {
+    "name": "Moana live action",
+    "profile": "balanced",
+    "providers": ["torrentio", "thepiratebay"],
+    "allowNoSelection": true,
+    "request": { "title": "Moana", "year": "2026", "imdbId": "tt27419466", "mediaType": "movie", "query": "Moana 2026" }
+  },
+  {
+    "name": "Dune Part Two",
+    "profile": "cinema",
+    "providers": ["torrentio", "thepiratebay"],
+    "request": { "title": "Dune Part Two", "year": "2024", "imdbId": "tt15239678", "mediaType": "movie", "query": "Dune Part Two 2024" }
+  },
+  {
+    "name": "The Batman remake identity",
+    "profile": "balanced",
+    "providers": ["torrentio", "thepiratebay"],
+    "request": { "title": "The Batman", "year": "2022", "imdbId": "tt1877830", "mediaType": "movie", "query": "The Batman 2022" }
+  },
+  {
+    "name": "How I Met Your Mother exact episode",
+    "profile": "balanced",
+    "providers": ["torrentio", "thepiratebay"],
+    "request": { "title": "How I Met Your Mother", "year": null, "imdbId": "tt0460649", "mediaType": "series", "query": "How I Met Your Mother S05E12", "season": 5, "episode": 12 }
+  },
+  {
+    "name": "Tomb Raider King anime episode and audio",
+    "profile": "compact",
+    "providers": ["torrentio", "animetosho"],
+    "request": { "title": "Tomb Raider King", "year": "2026", "imdbId": "tt32869308", "mediaType": "series", "query": "Tomb Raider King S01E02", "season": 1, "episode": 2, "absoluteEpisode": 2, "isAnime": true }
+  }
+]

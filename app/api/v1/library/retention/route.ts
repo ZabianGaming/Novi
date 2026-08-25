@@ -54,6 +54,8 @@ function retentionInput(value: unknown): RetentionInput | null {
     tvdbId, mediaType, scope, seasonNumber, keep: item.keep === true, title,
     year: typeof item.year === "string" && /^(?:19|20)\d{2}$/.test(item.year) ? item.year : null,
     imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null,
+    isAnime: item.isAnime === true,
+    episodeMap: Array.isArray(item.episodeMap) ? item.episodeMap.flatMap((value) => { const episode = value && typeof value === "object" ? value as Record<string, unknown> : {}; return Number.isSafeInteger(episode.episodeNumber) && Number.isSafeInteger(episode.absoluteNumber) ? [{ episodeNumber: Number(episode.episodeNumber), absoluteNumber: Number(episode.absoluteNumber) }] : []; }).slice(0, 1000) : [],
   };
 }
 

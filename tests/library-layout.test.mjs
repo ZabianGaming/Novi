@@ -4,6 +4,7 @@ import { DEFAULT_LIBRARY_LAYOUT, LayoutError, renderLibraryPath, validateLayout 
 
 const movie = { mediaType: "movie", title: "Dune", year: "2021", tvdbId: 1, sourceFileName: "Dune.2021.2160p.mkv" };
 const episode = { mediaType: "series", title: "Severance", year: "2022", season: 2, episode: 7, episodeTitle: "Chikhai Bardo", tvdbId: 2, sourceFileName: "sev.s02e07.MKV" };
+const audiobook = { mediaType: "audiobook", title: "Project Hail Mary", author: "Andy Weir", chapter: 7, chapterTitle: "The Visitor", sourceFileName: "track07.MP3" };
 
 test("a movie renders into a human-readable folder and file", () => {
   assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, movie), "movies/Dune (2021)/Dune (2021).mkv");
@@ -11,6 +12,10 @@ test("a movie renders into a human-readable folder and file", () => {
 
 test("an episode zero-pads season and episode numbers", () => {
   assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, episode), "tv/Severance (2022)/Season 02/Severance - S02E07 - Chikhai Bardo.mkv");
+});
+
+test("an audiobook uses an author-title folder and zero-padded chapter name", () => {
+  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, audiobook), "audiobooks/Andy Weir - Project Hail Mary/007 - The Visitor.mp3");
 });
 
 test("the source extension is lowercased, and defaults when absent", () => {
@@ -77,6 +82,13 @@ test("a layout rule carries a base and the defaults leave it empty", () => {
 test("a base survives validation unchanged and is trimmed", () => {
   const layout = validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { base: "  /mnt/media/films  ", folder: "movies", template: "{Title}/{Title}{ext}" } });
   assert.equal(layout.movie.base, "/mnt/media/films");
+});
+
+test("a Windows drive or UNC share can be a library base", () => {
+  const drive = validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { base: "D:\\Media\\Films", folder: "movies", template: "{Title}/{Title}{ext}" } });
+  const share = validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { base: "\\\\media-server\\library", folder: "movies", template: "{Title}/{Title}{ext}" } });
+  assert.equal(drive.movie.base, "D:\\Media\\Films");
+  assert.equal(share.movie.base, "\\\\media-server\\library");
 });
 
 test("a base never leaks into the rendered path, which stays relative", () => {

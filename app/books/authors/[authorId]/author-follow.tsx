@@ -1,0 +1,4 @@
+"use client";
+import { useEffect, useState } from "react";
+import styles from "../../books.module.css";
+export function AuthorFollow({ authorId, authorName }: { authorId: string; authorName: string }) { const [followed,setFollowed]=useState(false); useEffect(()=>{void fetch("/api/v1/audiobooks/follows").then(r=>r.json()).then(value=>{const p=value as {items?:Array<{authorId:string}>};setFollowed(Boolean(p.items?.some(i=>i.authorId===authorId)))}).catch(()=>undefined)},[authorId]); async function toggle(){const next=!followed;setFollowed(next);const response=await fetch("/api/v1/audiobooks/follows",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify({authorId,authorName,followed:next})});if(!response.ok)setFollowed(!next)} return <button className={styles.follow} onClick={toggle}>{followed?"✓ Following author":"+ Follow author"}</button> }

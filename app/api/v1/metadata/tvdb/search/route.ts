@@ -2,12 +2,14 @@ import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams.get("query")?.trim() ?? "";
+  const requestedType = new URL(request.url).searchParams.get("type") ?? "all";
   if (query.length < 2 || query.length > 120) {
     return problem(400, "invalid_query", "Search queries must contain between 2 and 120 characters.");
   }
 
   try {
-    const data = await new TvdbClient().searchCatalog(query);
+    const mediaType = requestedType === "movie" || requestedType === "series" ? requestedType : "all";
+    const data = await new TvdbClient().findTitles(query, 36, mediaType);
     return Response.json({ data, attribution: "Metadata provided by TheTVDB" }, {
       headers: { "cache-control": "private, max-age=300" },
     });

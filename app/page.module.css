@@ -194,3 +194,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* Legacy management panels share the current logo palette and text scale. */
+.heroGlow{border-color:rgba(var(--brand-tint),.18)}
+.eyebrow,.sectionKicker{color:var(--brand-bright);font-size:.75rem}
+.torboxAdd>label:first-child{font-size:.75rem}.torboxAdd input[type="text"],.torboxAdd input:not([type]){font-size:.8rem}.torboxAdd>div button{font-size:.75rem}.inlineCheck{font-size:.72rem}
+.formActions button:last-child{border-color:#704959;background:#704959}

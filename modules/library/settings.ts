@@ -13,7 +13,12 @@ export function normalizeConcurrency(value: unknown) {
 /** Turn stored rows into settings, preferring safe defaults over throwing. */
 export function parseLibrarySettings(rows: Record<string, string>): LibrarySettings {
   let layout = DEFAULT_LIBRARY_LAYOUT;
-  try { if (rows.library_layout) layout = validateLayout(JSON.parse(rows.library_layout)); } catch { layout = DEFAULT_LIBRARY_LAYOUT; }
+  try {
+    if (rows.library_layout) {
+      layout = validateLayout(JSON.parse(rows.library_layout));
+      if (layout.audiobook.folder === "audiobooks" && layout.audiobook.template === "{Author}/{Title}/{Title}{ext}") layout = { ...layout, audiobook: DEFAULT_LIBRARY_LAYOUT.audiobook };
+    }
+  } catch { layout = DEFAULT_LIBRARY_LAYOUT; }
   return { layout, keepDefault: rows.library_keep_default === "all" ? "all" : "none", concurrency: rows.library_concurrency ? normalizeConcurrency(rows.library_concurrency) : 2 };
 }
 

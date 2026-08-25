@@ -6,7 +6,7 @@ const MAX_COOLDOWN_MS = 10 * 60 * 1000;
 const MAX_CONNECTIONS_PER_FILE = 3;
 const STREAM_CONNECT_TIMEOUT_MS = 30 * 1000;
 
-interface SourceRecord { url: URL; mediaType: string | null; size: number | null; expiresAt: number; }
+interface SourceRecord { url: URL; mediaType: string | null; size: number | null; releaseName: string | null; fileName: string | null; expiresAt: number; }
 interface Gate { active: number; waiting: Array<() => void>; }
 
 const sources = new Map<string, SourceRecord>();

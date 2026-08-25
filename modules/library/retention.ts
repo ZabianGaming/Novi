@@ -3,12 +3,12 @@ import { ensureNoviSchema } from "../persistence.ts";
 
 export interface RetentionPolicy {
   id: string; tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season";
-  seasonNumber: number | null; keep: boolean; title: string; year: string | null; imdbId: string | null;
+  seasonNumber: number | null; keep: boolean; title: string; year: string | null; imdbId: string | null; isAnime: boolean; episodeMap: Array<{ episodeNumber: number; absoluteNumber: number }>;
 }
 
 export interface RetentionInput {
   tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null;
-  keep: boolean; title: string; year: string | null; imdbId: string | null;
+  keep: boolean; title: string; year: string | null; imdbId: string | null; isAnime: boolean; episodeMap: Array<{ episodeNumber: number; absoluteNumber: number }>;
 }
 
 export class RetentionError extends Error {
@@ -35,8 +35,8 @@ export async function listRetentionPolicies(tvdbId: number, mediaType: "movie" |
   const database = getRuntimeBindings().DB;
   if (!database) return [];
   await ensureNoviSchema(database);
-  const result = await database.prepare("SELECT id, tvdb_id AS tvdbId, media_type AS mediaType, scope, season_number AS seasonNumber, keep, title, year, imdb_id AS imdbId FROM retention_policies WHERE tvdb_id = ? AND media_type = ?").bind(tvdbId, mediaType).all<Record<string, unknown>>();
-  return result.results.map((row) => ({ ...row, keep: row.keep === 1, seasonNumber: row.seasonNumber === null ? null : Number(row.seasonNumber) } as unknown as RetentionPolicy));
+  const result = await database.prepare("SELECT id, tvdb_id AS tvdbId, media_type AS mediaType, scope, season_number AS seasonNumber, keep, title, year, imdb_id AS imdbId, is_anime AS isAnime, episode_map AS episodeMap FROM retention_policies WHERE tvdb_id = ? AND media_type = ?").bind(tvdbId, mediaType).all<Record<string, unknown>>();
+  return result.results.map((row) => ({ ...row, keep: row.keep === 1, isAnime: row.isAnime === 1, episodeMap: parseEpisodeMap(row.episodeMap), seasonNumber: row.seasonNumber === null ? null : Number(row.seasonNumber) } as unknown as RetentionPolicy));
 }
 
 export async function setRetentionPolicy(input: RetentionInput, actorId: string): Promise<RetentionPolicy> {
@@ -46,10 +46,12 @@ export async function setRetentionPolicy(input: RetentionInput, actorId: string)
   if (input.scope === "title" && input.seasonNumber !== null) throw new RetentionError("A title policy may not carry a season number.");
   await ensureNoviSchema(database);
   const now = new Date().toISOString();
-  await database.prepare("INSERT INTO retention_policies (id, tvdb_id, media_type, scope, season_number, keep, title, year, imdb_id, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tvdb_id, media_type, scope, ifnull(season_number, -1)) DO UPDATE SET keep = excluded.keep, title = excluded.title, year = excluded.year, imdb_id = excluded.imdb_id, created_by = excluded.created_by, updated_at = excluded.updated_at")
-    .bind(crypto.randomUUID(), input.tvdbId, input.mediaType, input.scope, input.seasonNumber, input.keep ? 1 : 0, input.title, input.year, input.imdbId, actorId, now, now).run();
+  await database.prepare("INSERT INTO retention_policies (id, tvdb_id, media_type, scope, season_number, keep, title, year, imdb_id, is_anime, episode_map, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(tvdb_id, media_type, scope, ifnull(season_number, -1)) DO UPDATE SET keep = excluded.keep, title = excluded.title, year = excluded.year, imdb_id = excluded.imdb_id, is_anime = excluded.is_anime, episode_map = excluded.episode_map, created_by = excluded.created_by, updated_at = excluded.updated_at")
+    .bind(crypto.randomUUID(), input.tvdbId, input.mediaType, input.scope, input.seasonNumber, input.keep ? 1 : 0, input.title, input.year, input.imdbId, input.isAnime ? 1 : 0, JSON.stringify(input.episodeMap), actorId, now, now).run();
   const stored = await listRetentionPolicies(input.tvdbId, input.mediaType);
   const match = stored.find((policy) => policy.scope === input.scope && policy.seasonNumber === input.seasonNumber);
   if (!match) throw new RetentionError("The retention policy could not be stored.", 502, "retention_write_failed");
   return match;
 }
+
+function parseEpisodeMap(value: unknown) { try { const parsed = JSON.parse(typeof value === "string" ? value : "[]"); return Array.isArray(parsed) ? parsed.filter((item) => item && Number.isSafeInteger(item.episodeNumber) && Number.isSafeInteger(item.absoluteNumber)).map((item) => ({ episodeNumber: Number(item.episodeNumber), absoluteNumber: Number(item.absoluteNumber) })) : []; } catch { return []; } }

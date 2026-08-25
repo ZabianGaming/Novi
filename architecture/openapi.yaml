@@ -1,8 +1,23 @@
 openapi: 3.1.0
 info:
   title: Novi API
-  version: 0.3.0
+  version: 0.4.0
 paths:
+  /api/v1/settings/runtime:
+    get:
+      operationId: listRuntimeConfiguration
+      summary: Lists owner-visible application setup with all secrets masked
+      responses:
+        "200": { description: Allowlisted setting definitions, values for non-secrets, and configuration sources }
+        "403": { description: Administrator access is required }
+    put:
+      operationId: saveRuntimeConfiguration
+      summary: Encrypts application settings or clears saved environment overrides
+      responses:
+        "200": { description: Updated masked application setup }
+        "400": { description: A setting value is invalid }
+        "403": { description: Administrator access is required }
+        "503": { description: Persistent storage or the machine encryption key is unavailable }
   /api/v1/auth/config:
     get:
       operationId: getAuthConfiguration
@@ -89,6 +104,10 @@ paths:
     get:
       operationId: searchTvdbCatalog
       summary: Searches normalized movie and series metadata through TheTVDB
+      description: >-
+        Queries are matched loosely: accents, punctuation, run-together words, acronyms, and
+        small typos are all tolerated. Several spellings are asked of the provider in parallel,
+        then merged and ranked by relevance before any result is returned.
       parameters:
         - in: query
           name: query
@@ -123,23 +142,105 @@ paths:
   /api/v1/metadata/tvdb/discover:
     get:
       operationId: discoverTvdbCatalog
-      summary: Returns real score-ranked Trending and current-year catalog rails
+      summary: Returns the weekly trending chart and current-year catalog rails
+      description: >-
+        Trending is ranked by a heat score blending provider rating, how recent the title is,
+        and how often this household played it in the last fortnight, compared against the
+        fortnight before so each entry reports how it moved.
       responses:
         "200":
-          description: Normalized discovery rails
+          description: Ranked trending chart and normalized new-release rail
           content:
             application/json:
               schema:
                 type: object
-                required: [trending, newReleases]
+                required: [trending, newReleases, upcoming]
                 properties:
-                  trending: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+                  trending: { type: array, items: { $ref: "#/components/schemas/TrendingItem" } }
                   newReleases: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+                  upcoming: { type: array, items: { $ref: "#/components/schemas/CatalogItem" } }
+        "503": { description: TheTVDB is not configured }
+  /api/v1/profiles/search:
+    get:
+      operationId: listSearchProfiles
+      summary: Lists soft release preferences and per-user defaults
+      responses:
+        "200": { description: Search profiles, assignments, and visible server users }
+        "401": { description: Authentication is required }
+    put:
+      operationId: updateSearchProfile
+      summary: Updates quality and file-size preferences for one profile
+      responses:
+        "200": { description: Updated search profile }
+        "400": { description: Invalid profile or slider value }
+        "403": { description: Administrator access is required }
+        "503": { description: Profile storage is unavailable }
+    patch:
+      operationId: assignUserSearchProfile
+      summary: Assigns the default Watch Now search profile for one user
+      responses:
+        "200": { description: Updated user assignment }
+        "400": { description: Invalid user or profile }
+        "403": { description: Administrator access is required }
+        "503": { description: Profile storage is unavailable }
+  /api/v1/metadata/tvdb/genres:
+    get:
+      operationId: listTvdbGenres
+      summary: Lists the categories this server offers for browsing
+      responses:
+        "200":
+          description: Browsable categories in display order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/CatalogGenre" } }
+  /api/v1/metadata/tvdb/browse:
+    get:
+      operationId: browseTvdbGenre
+      summary: Returns one page of the most popular titles in one or more categories
+      parameters:
+        - in: query
+          name: genre
+          required: true
+          description: One category slug, or several separated by commas
+          schema: { type: string }
+        - in: query
+          name: mediaType
+          required: false
+          schema: { enum: [all, series, movie], default: all }
+        - in: query
+          name: offset
+          required: false
+          schema: { type: integer, minimum: 0, default: 0 }
+        - in: query
+          name: limit
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 60, default: 36 }
+      responses:
+        "200":
+          description: Category titles annotated with the categories they belong to
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, genres, offset, limit, attribution]
+                properties:
+                  attribution: { const: "Metadata provided by TheTVDB" }
+                  offset: { type: integer, minimum: 0 }
+                  limit: { type: integer, minimum: 1 }
+                  genres: { type: array, items: { $ref: "#/components/schemas/CatalogGenre" } }
+                  data: { type: array, items: { $ref: "#/components/schemas/GenreCatalogItem" } }
+        "400": { description: No category was supplied }
+        "404": { description: The category is not offered by this server }
         "503": { description: TheTVDB is not configured }
   /api/v1/metadata/tvdb/title:
     get:
       operationId: getTvdbTitle
       summary: Returns normalized title, season, and episode metadata for playback continuation
+      description: Series episodes include seasonal numbering and TheTVDB absolute numbering when available.
       parameters:
         - in: query
           name: mediaType
@@ -385,11 +486,77 @@ paths:
           schema: { type: string, format: uuid }
       responses:
         "200": { description: Preparing, importing, stored, or failed state }
+  /api/v1/audiobooks/search:
+    get:
+      operationId: searchAudiobooks
+      summary: Searches Open Library works for audiobook discovery
+      responses:
+        "200": { description: Normalized book results with authors and cover art }
+        "400": { description: Invalid search query }
+  /api/v1/audiobooks/books/{bookId}:
+    get:
+      operationId: getAudiobook
+      summary: Returns canonical book metadata and ordered local audio assets
+      responses:
+        "200": { description: Book detail, cover, author identities, and chapter assets }
+        "404": { description: Book not found }
+  /api/v1/audiobooks/authors/{authorId}:
+    get:
+      operationId: getAudiobookAuthor
+      summary: Returns an author and links to their cataloged works
+      responses:
+        "200": { description: Author detail and books }
+  /api/v1/audiobooks/follows:
+    get:
+      operationId: listFollowedAuthors
+      summary: Lists authors followed by the current user
+      responses:
+        "200": { description: Account-scoped author follows }
+    put:
+      operationId: setAuthorFollow
+      summary: Follows or unfollows an author for the current user
+      responses:
+        "200": { description: Updated follow state }
+  /api/v1/audiobooks/acquisition:
+    get:
+      operationId: getAudiobookAcquisition
+      summary: Returns local availability and acquisition state for a book
+      responses:
+        "200": { description: Missing, preparing, importing, failed, or available state }
+    post:
+      operationId: requestAudiobook
+      summary: Reuses TorBox or searches authorized providers and queues an ordered local import
+      responses:
+        "200": { description: Audiobook already available }
+        "202": { description: Audiobook acquisition queued }
+        "404": { description: No usable provider result }
+  /api/v1/audiobooks/progress:
+    get:
+      operationId: getListeningProgress
+      summary: Returns stable work-scoped listening progress for the current user
+      responses:
+        "200": { description: Account-scoped listening progress }
+    put:
+      operationId: saveListeningProgress
+      summary: Saves chapter, offset, total position, speed, and completion state
+      responses:
+        "200": { description: Listening progress saved }
+  /api/v1/audiobooks/bookmarks:
+    get:
+      operationId: listAudiobookBookmarks
+      summary: Lists the current user's bookmarks for a book
+      responses:
+        "200": { description: Ordered audiobook bookmarks }
+    post:
+      operationId: createAudiobookBookmark
+      summary: Saves a note at the current chapter position
+      responses:
+        "201": { description: Bookmark created }
 components:
   schemas:
     CatalogItem:
       type: object
-      required: [tvdbId, mediaType, name, slug, imageUrl, year, overview, score]
+      required: [tvdbId, mediaType, name, slug, imageUrl, year, releaseDate, overview, score]
       properties:
         tvdbId: { type: integer, minimum: 1 }
         mediaType: { enum: [series, movie] }
@@ -397,5 +564,32 @@ components:
         slug: { type: [string, "null"] }
         imageUrl: { type: [string, "null"], format: uri }
         year: { type: [string, "null"] }
+        releaseDate: { type: [string, "null"], format: date }
         overview: { type: [string, "null"] }
         score: { type: number }
+    TrendingItem:
+      allOf:
+        - $ref: "#/components/schemas/CatalogItem"
+        - type: object
+          required: [heat, rank, previousRank, movement, delta]
+          properties:
+            heat: { type: number, minimum: 0, maximum: 100 }
+            rank: { type: integer, minimum: 1 }
+            previousRank: { type: [integer, "null"], minimum: 1 }
+            movement: { enum: [new, up, down, steady] }
+            delta: { type: integer }
+    GenreCatalogItem:
+      allOf:
+        - $ref: "#/components/schemas/CatalogItem"
+        - type: object
+          required: [genres]
+          properties:
+            genres: { type: array, items: { type: string } }
+    CatalogGenre:
+      type: object
+      required: [slug, name, tvdbId, worldwide]
+      properties:
+        slug: { type: string }
+        name: { type: string }
+        tvdbId: { type: integer, minimum: 1 }
+        worldwide: { type: boolean }

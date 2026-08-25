@@ -1,6 +1,8 @@
 import { AcquisitionError, inspectWatch, startWatch, type AcquisitionInput } from "@/modules/acquisition/service";
 import { IndexerClientError } from "@/modules/indexers/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -8,21 +10,24 @@ export async function GET(request: Request) {
   const jobId = parameters.get("jobId")?.trim() || null;
   const season = optionalNumber(parameters.get("season"));
   const episode = optionalNumber(parameters.get("episode"));
+  const absoluteEpisode = optionalNumber(parameters.get("absoluteEpisode"));
   const year = parameters.get("year")?.trim() || null;
   const mediaType = parameters.get("mediaType");
+  const isAnime = parameters.get("isAnime") === "1";
   if (title.length < 2 || title.length > 240) return problem(400, "invalid_title", "A valid title is required.");
   if (jobId && !/^\d+$/.test(jobId)) return problem(400, "invalid_job_id", "A valid TorBox job ID is required.");
-  if (season === false || episode === false) return problem(400, "invalid_episode_scope", "Season and episode must be non-negative integers.");
+  if (season === false || episode === false || absoluteEpisode === false) return problem(400, "invalid_episode_scope", "Season, episode, and absolute episode must be non-negative integers.");
   if (year && !/^(?:19|20)\d{2}$/.test(year)) return problem(400, "invalid_year", "A valid release year is required.");
   if (mediaType && mediaType !== "series" && mediaType !== "movie") return problem(400, "invalid_media_type", "A valid media type is required.");
   const normalizedMediaType = mediaType === "series" || mediaType === "movie" ? mediaType : null;
-  try { return Response.json(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType), { headers: { "cache-control": "no-store" } }); }
+  try { return Response.json(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType, absoluteEpisode, isAnime), { headers: { "cache-control": "no-store" } }); }
   catch (error) { return handled(error); }
 }
 
 export async function POST(request: Request) {
   const input = await acquisitionInput(request);
   if (input instanceof Response) return input;
+  const actor = await getNoviUser(); input.userId = actor?.id ?? (!getSupabaseAuthConfiguration().configured ? input.userId : null);
   try { const result = await startWatch(input); return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } }); }
   catch (error) { return handled(error); }
 }
@@ -32,7 +37,7 @@ async function acquisitionInput(request: Request): Promise<AcquisitionInput | Re
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
   if (!Number.isSafeInteger(item.tvdbId) || (item.mediaType !== "series" && item.mediaType !== "movie") || title.length < 1 || title.length > 240 || query.length < 2 || query.length > 240) return problem(400, "invalid_acquisition", "The acquisition request is invalid.");
-  return { tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query };
+  return { tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null };
 }
 
 function handled(error: unknown) { if (error instanceof AcquisitionError || error instanceof IndexerClientError || error instanceof TorBoxClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }

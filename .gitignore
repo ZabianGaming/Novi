@@ -41,3 +41,6 @@ yarn-error.log*
 /outputs/
 /work/
 /.novi/
+
+# Local AI/editor orchestration state is not part of the Novi application.
+/.claude/

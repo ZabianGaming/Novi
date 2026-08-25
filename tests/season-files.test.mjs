@@ -27,6 +27,12 @@ test("a season pack yields one entry per episode, in order", () => {
   assert.deepEqual(selected.map((entry) => entry.file.id), [1, 2, 3]);
 });
 
+test("an absolute-numbered anime pack maps back to seasonal episode numbers", () => {
+  const map = [{ episodeNumber: 1, absoluteNumber: 13 }, { episodeNumber: 2, absoluteNumber: 14 }, { episodeNumber: 3, absoluteNumber: 15 }];
+  const selected = selectSeasonFiles([file(15, "[Group] Show - 15 [1080p].mkv"), file(13, "[Group] Show - 13 [1080p].mkv"), file(14, "Show EP014.mkv")], 2, map);
+  assert.deepEqual(selected.map((entry) => [entry.episodeNumber, entry.file.id]), [[1, 13], [2, 14], [3, 15]]);
+});
+
 test("when one episode appears twice the larger file wins", () => {
   const selected = selectSeasonFiles([file(1, "Show.S02E01.720p.mkv", 500), file(2, "Show.S02E01.1080p.mkv", 5000)], 2);
   assert.equal(selected.length, 1);

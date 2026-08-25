@@ -4,11 +4,11 @@ const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
 interface TorBoxFileRecord { id?: number; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
-interface TorBoxTorrentRecord { id?: number; name?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
+interface TorBoxTorrentRecord { id?: number; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
 export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
-export interface TorBoxDownload { id: number; name: string; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
+export interface TorBoxDownload { id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) {
@@ -60,12 +60,14 @@ export class TorBoxClient {
     return records.flatMap(normalizeDownload);
   }
 
-  async getStreamSource(torrentId: number, fileId: number): Promise<{ url: URL; mediaType: string | null; size: number | null }> {
+  async getStreamSource(torrentId: number, fileId: number): Promise<{ url: URL; mediaType: string | null; size: number | null; releaseName: string | null; fileName: string | null }> {
     let file: TorBoxFile | undefined;
+    let releaseName: string | null = null;
     try {
       const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
       const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
       const normalized = record ? normalizeDownload(record)[0] : undefined;
+      releaseName = normalized?.name ?? null;
       file = normalized?.files.find((candidate) => candidate.id === fileId);
       if (!normalized || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
       if (!normalized.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
@@ -77,7 +79,7 @@ export class TorBoxClient {
       if (!(error instanceof TorBoxClientError) || error.code !== "torbox_request_failed" || error.status < 500) throw error;
     }
 
-    return { url: await this.requestDownloadSource(torrentId, fileId), mediaType: file?.mediaType ?? null, size: file?.size ?? null };
+    return { url: await this.requestDownloadSource(torrentId, fileId), mediaType: file?.mediaType ?? null, size: file?.size ?? null, releaseName, fileName: file?.name ?? null };
   }
 
   async getEnglishSubtitleSource(torrentId: number, mediaFileId: number): Promise<{ url: URL; format: "srt" | "vtt"; name: string } | null> {
@@ -143,7 +145,7 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
   const state = record.download_state || "unknown";
   const ready = record.download_finished === true || record.download_present === true || state === "cached" || state === "completed" || state === "downloaded";
   return [{
-    id: record.id!, name: record.name, state,
+    id: record.id!, name: record.name, hash: typeof record.hash === "string" ? record.hash.toLowerCase() : null, state,
     progress: typeof record.progress === "number" ? Math.min(1, Math.max(0, record.progress)) : ready ? 1 : 0,
     size: typeof record.size === "number" && record.size >= 0 ? record.size : null,
     ready, cached: record.cached === true,
@@ -151,7 +153,7 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
       if (!Number.isSafeInteger(file.id) || !(file.short_name || file.name) || file.infected === true) return [];
       const mediaType = file.mimetype || null;
       const name = file.short_name || file.name!;
-      return [{ id: file.id!, name, size: typeof file.size === "number" && file.size >= 0 ? file.size : null, mediaType, streamable: Boolean(mediaType?.startsWith("video/") || /\.(mkv|mp4|m4v|webm|avi|mov)$/i.test(name)) }];
+      return [{ id: file.id!, name, size: typeof file.size === "number" && file.size >= 0 ? file.size : null, mediaType, streamable: Boolean(mediaType?.startsWith("video/") || mediaType?.startsWith("audio/") || /\.(mkv|mp4|m4v|webm|avi|mov|m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(name)) }];
     }),
   }];
 }

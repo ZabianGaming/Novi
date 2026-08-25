@@ -9,10 +9,10 @@ export async function GET(_request: Request, context: { params: Promise<{ torren
   if (!Number.isSafeInteger(torrentId) || torrentId <= 0 || !Number.isSafeInteger(fileId) || fileId < 0 || !/^(?:index\.m3u8|segment-\d{5}\.ts)$/.test(fileName)) return problem(400, "invalid_playback_artifact", "The playback artifact is invalid.");
   const media = new LocalLibraryClient();
   try {
-    if (fileName === "index.m3u8") {
-      const source = await getGuardedTorBoxSource(torrentId, fileId);
-      await media.prepareRemotePlayback({ torrentId, fileId, sourceUrl: source.url });
-    }
+    // Every artifact prepares the session: the worker owns encoder state, so a
+    // restart mid-playback must not strand a viewer on unservable segments.
+    const source = await getGuardedTorBoxSource(torrentId, fileId);
+    await media.prepareRemotePlayback({ torrentId, fileId, sourceUrl: source.url });
     const upstream = await media.remotePlayback(torrentId, fileId, fileName);
     return hlsArtifactResponse(upstream, fileName, "shared-hls");
   } catch (error) {

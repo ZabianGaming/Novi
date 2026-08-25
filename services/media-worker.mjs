@@ -9,10 +9,12 @@ import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 import { promisify } from "node:util";
 import { SEGMENT_SECONDS, segmentCount, segmentIndex, segmentName, transcodePlan, vodPlaylist } from "./playback-plan.mjs";
-import { safeRelativePath } from "./library-path.mjs";
+import { isPathWithinRoot, safeRelativePath } from "./library-path.mjs";
 import { inspectBase, isSystemPath } from "./library-roots.mjs";
 
 const exec = promisify(execFile);
+const ffmpegCommand = process.env.NOVI_FFMPEG_PATH?.trim() || "ffmpeg";
+const ffprobeCommand = process.env.NOVI_FFPROBE_PATH?.trim() || "ffprobe";
 const host = "127.0.0.1";
 const port = Number(process.env.NOVI_MEDIA_WORKER_PORT || 3101);
 const root = resolve(process.env.NOVI_LIBRARY_ROOT || ".novi/library");
@@ -83,6 +85,9 @@ const server = createServer(async (request, response) => {
     const assetMatch = url.pathname.match(/^\/v1\/assets\/([a-f0-9-]{36})$/i);
     if ((request.method === "GET" || request.method === "HEAD") && assetMatch) return streamAsset(request, response, assetMatch[1]);
     if (request.method === "DELETE" && assetMatch) return deleteAsset(response, assetMatch[1]);
+    const localSubtitleMatch = url.pathname.match(/^\/v1\/assets\/([a-f0-9-]{36})\/subtitles\/english$/i);
+    if (request.method === "GET" && localSubtitleMatch) return streamLocalSubtitle(response, localSubtitleMatch[1]);
+    if (request.method === "POST" && url.pathname === "/v1/remote-subtitles/english") return streamRemoteSubtitle(request, response);
     const playbackMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
     if (request.method === "GET" && playbackMatch) return streamLocalHls(response, playbackMatch[1], playbackMatch[2]);
     const stopLocalMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})$/i);
@@ -102,18 +107,19 @@ async function createImport(request, response) {
   const input = await body(request);
   const id = typeof input.id === "string" && /^[a-f0-9-]{36}$/i.test(input.id) ? input.id : null;
   const sourceUrl = safeSource(input.sourceUrl);
-  const mediaType = input.mediaType === "series" ? "series" : input.mediaType === "movie" ? "movie" : null;
+  const mediaType = input.mediaType === "series" ? "series" : input.mediaType === "movie" ? "movie" : input.mediaType === "audiobook" ? "audiobook" : null;
   const tvdbId = Number(input.tvdbId);
+  const catalogId = typeof input.catalogId === "string" && /^[a-z0-9:_-]{2,80}$/i.test(input.catalogId) ? input.catalogId : null;
   const fileName = safeName(input.fileName);
   const relativePath = typeof input.relativePath === "string" ? input.relativePath : null;
-  if (!id || !sourceUrl || !mediaType || !Number.isSafeInteger(tvdbId) || tvdbId < 1 || !fileName) return json(response, 400, { error: "invalid_import" });
+  if (!id || !sourceUrl || !mediaType || (mediaType === "audiobook" ? !catalogId : !Number.isSafeInteger(tvdbId) || tvdbId < 1) || !fileName) return json(response, 400, { error: "invalid_import" });
   const existing = await loadJob(id);
   if (existing?.state === "stored") return json(response, 200, publicJob(existing));
   if (!jobs.has(id)) {
-    const target = relativePath ? safeRelativePath(relativePath, rootFor(mediaType)) : join(root, mediaType, String(tvdbId), id, fileName);
+    const target = relativePath ? safeRelativePath(relativePath, rootFor(mediaType)) : join(root, mediaType, String(catalogId || tvdbId), id, fileName);
     if (!target) return json(response, 400, { error: "invalid_library_path" });
     const partial = join(staging, `${id}.partial`);
-    const job = { id, state: "importing", mediaType, tvdbId, fileName, relativePath, target, partial, bytes: 0, total: null, updatedAt: new Date().toISOString(), detail: "Downloading into Novi staging storage." };
+    const job = { id, state: "importing", mediaType, tvdbId: Number.isSafeInteger(tvdbId) ? tvdbId : null, catalogId, fileName, relativePath, target, partial, bytes: 0, total: null, updatedAt: new Date().toISOString(), detail: "Downloading into Novi staging storage." };
     jobs.set(id, job);
     await persist(job);
     void importMedia(job, sourceUrl).finally(() => jobs.delete(id));
@@ -137,11 +143,11 @@ async function importMedia(job, sourceUrl) {
     const probe = await probeFile(job.partial);
     const video = probe.streams?.find((stream) => stream.codec_type === "video");
     const audio = probe.streams?.find((stream) => stream.codec_type === "audio");
-    if (!video) throw new Error("Verification failed: the file contains no video stream.");
+    if (job.mediaType !== "audiobook" && !video) throw new Error("Verification failed: the file contains no video stream.");
     if (!audio) throw new Error("Verification failed: the file contains no audio stream.");
     const checksum = await sha256(job.partial);
     await rename(job.partial, job.target);
-    await writeFile(`${job.target}.novi.json`, JSON.stringify({ assetId: job.id, mediaType: job.mediaType, tvdbId: job.tvdbId, fileName: job.fileName, checksum, probe, importedAt: new Date().toISOString() }, null, 2));
+    await writeFile(`${job.target}.novi.json`, JSON.stringify({ assetId: job.id, mediaType: job.mediaType, tvdbId: job.tvdbId, catalogId: job.catalogId, fileName: job.fileName, checksum, probe, importedAt: new Date().toISOString() }, null, 2));
     Object.assign(job, { state: "stored", bytes: await size(job.target), total: await size(job.target), checksum, probe: compactProbe(probe), detail: "Verified and atomically promoted into the Novi library.", updatedAt: new Date().toISOString() });
     await persist(job);
   } catch (error) { Object.assign(job, { state: "failed", detail: error instanceof Error ? error.message : "Media import failed.", updatedAt: new Date().toISOString() }); await persist(job); }
@@ -184,9 +190,40 @@ async function deleteAsset(response, id) {
   response.end();
 }
 
+async function streamLocalSubtitle(response, id) {
+  const job = await loadJob(id);
+  if (!job || job.state !== "stored" || !job.target) return json(response, 404, { error: "asset_not_found" });
+  return subtitleResponse(response, await extractEnglishSubtitle(job.target));
+}
+
+async function streamRemoteSubtitle(request, response) {
+  const input = await body(request);
+  const torrentId = safePositiveInteger(input.torrentId);
+  const fileId = safeNonNegativeInteger(input.fileId);
+  const sourceUrl = safeSource(input.sourceUrl);
+  if (!torrentId || fileId === null || !sourceUrl) return json(response, 400, { error: "invalid_remote_subtitle" });
+  return subtitleResponse(response, await extractEnglishSubtitle(sourceUrl.toString()));
+}
+
+async function extractEnglishSubtitle(source) {
+  for (const selector of ["0:s:m:language:eng", "0:s:m:language:en", "0:s:m:title:English"]) {
+    try {
+      const { stdout } = await exec(ffmpegCommand, ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", source, "-map", selector, "-c:s", "webvtt", "-f", "webvtt", "pipe:1"], { timeout: 60_000, maxBuffer: 10 * 1024 * 1024 });
+      if (/^WEBVTT/m.test(stdout) && stdout.trim().length > 6) return stdout;
+    } catch { /* Try the next standard English language tag. */ }
+  }
+  return null;
+}
+
+function subtitleResponse(response, value) {
+  if (!value) return json(response, 404, { error: "embedded_english_subtitle_not_found" });
+  response.writeHead(200, { "content-type": "text/vtt; charset=utf-8", "content-length": Buffer.byteLength(value), "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" });
+  response.end(value);
+}
+
 /** Remove directories emptied by a delete, stopping before the library root. */
 async function pruneEmptyParents(directory, base) {
-  for (let current = directory; current.startsWith(base + "/") && current !== base; current = dirname(current)) {
+  for (let current = resolve(directory), root = resolve(base); current !== root && isPathWithinRoot(current, root); current = dirname(current)) {
     try { if ((await readdir(current)).length) return; await rm(current, { recursive: false, force: true }); } catch { return; }
   }
 }
@@ -311,7 +348,7 @@ async function startEncoder(session, startIndex) {
   await killEncoder(session);
   await mkdir(session.directory, { recursive: true });
   const offset = startIndex * SEGMENT_SECONDS;
-  const child = spawn("ffmpeg", ["-hide_banner", "-loglevel", "warning", "-y", ...(offset ? ["-ss", String(offset)] : []), "-i", session.source,
+  const child = spawn(ffmpegCommand, ["-hide_banner", "-loglevel", "warning", "-y", ...(offset ? ["-ss", String(offset)] : []), "-i", session.source,
     "-map", "0:v:0", "-map", "0:a:0?",
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "192k", "-ac", "2",
@@ -325,6 +362,7 @@ async function startEncoder(session, startIndex) {
   session.child = child;
   session.startIndex = startIndex;
   child.once("exit", () => { if (session.child === child) { session.child = null; session.startIndex = null; } });
+  child.once("error", () => { if (session.child === child) { session.child = null; session.startIndex = null; } });
 }
 
 function killEncoder(session) {
@@ -332,7 +370,22 @@ function killEncoder(session) {
   if (!child) return Promise.resolve();
   session.child = null;
   session.startIndex = null;
-  return new Promise((resolveKill) => { child.once("exit", resolveKill); child.kill("SIGTERM"); setTimeout(() => { child.kill("SIGKILL"); resolveKill(); }, 2_000).unref(); });
+  return new Promise((resolveKill) => {
+    let settled = false;
+    let forced;
+    const finish = () => { if (settled) return; settled = true; if (forced) clearTimeout(forced); resolveKill(); };
+    child.once("exit", finish);
+    child.once("error", finish);
+    if (!terminateChild(child)) return finish();
+    forced = setTimeout(() => { terminateChild(child, true); finish(); }, 2_000);
+    forced.unref();
+  });
+}
+
+/** Node maps these signals to native process termination on Windows. */
+function terminateChild(child, force = false) {
+  if (!child || child.exitCode !== null) return false;
+  try { return child.kill(force ? "SIGKILL" : "SIGTERM"); } catch { return false; }
 }
 
 async function stopSession(key) {
@@ -379,11 +432,11 @@ async function cleanPlaybackCache() {
 /* ------------------------------------------------------------------------- */
 
 async function health() {
-  const [ffprobe, ffmpeg] = await Promise.all([commandVersion("ffprobe"), commandVersion("ffmpeg")]);
+  const [ffprobe, ffmpeg] = await Promise.all([commandVersion(ffprobeCommand), commandVersion(ffmpegCommand)]);
   return { state: ffprobe ? "ready" : "degraded", root, ffprobe, ffmpeg, transcodes: [...sessions.values()].filter((session) => session.child).map(({ key, startIndex, durationSeconds }) => ({ key, startIndex, durationSeconds })) };
 }
 async function commandVersion(command) { try { const { stdout } = await exec(command, ["-version"], { timeout: 5_000 }); return stdout.split("\n")[0]; } catch { return null; } }
-async function probeFile(path) { const { stdout } = await exec("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
+async function probeFile(path) { const { stdout } = await exec(ffprobeCommand, ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
 async function sha256(path) { const hash = createHash("sha256"); await pipeline(createReadStream(path), new Transform({ transform(chunk, _encoding, callback) { hash.update(chunk); callback(); } })); return hash.digest("hex"); }
 async function persist(job) { const value = JSON.stringify(publicJob(job)); const target = join(jobsRoot, `${job.id}.json`); await writeFile(`${target}.tmp`, value); await rename(`${target}.tmp`, target); }
 async function loadJob(id) {
@@ -405,15 +458,15 @@ async function waitForFile(path, timeout, heartbeat) { const started = Date.now(
 async function body(request) { let text = ""; for await (const chunk of request) { text += chunk; if (text.length > 65_536) throw new Error("Request body is too large."); } return JSON.parse(text || "{}"); }
 function safeSource(value) { try { const url = new URL(String(value)); if (url.protocol !== "https:" || url.username || url.password || privateHost(url.hostname)) return null; return url; } catch { return null; } }
 function privateHost(hostname) { const host = hostname.toLowerCase(); return host === "localhost" || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host); }
-function safeName(value) { const name = typeof value === "string" ? value.replace(/[^a-z0-9._ -]+/gi, "_").replace(/^\.+/, "").slice(-180) : ""; return name && /\.(mp4|m4v|mkv|webm|mov)$/i.test(name) ? name : null; }
+function safeName(value) { const name = typeof value === "string" ? value.replace(/[^a-z0-9._ -]+/gi, "_").replace(/^\.+/, "").slice(-180) : ""; return name && /\.(mp4|m4v|mkv|webm|mov|m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(name) ? name : null; }
 function safePositiveInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number > 0 ? number : null; }
 function safeNonNegativeInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : null; }
 function totalSize(headers, offset) { const match = headers.get("content-range")?.match(/\/([0-9]+)$/); if (match) return Number(match[1]); const length = Number(headers.get("content-length")); return Number.isFinite(length) ? offset + length : null; }
 function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
-function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : "video/x-matroska"; }
-function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })) }; }
+function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : extension === ".m4b" || extension === ".m4a" ? "audio/mp4" : extension === ".mp3" ? "audio/mpeg" : extension === ".aac" ? "audio/aac" : extension === ".flac" ? "audio/flac" : extension === ".ogg" || extension === ".opus" ? "audio/ogg" : "video/x-matroska"; }
+function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })), chapters: (probe.chapters || []).map(({ id, start_time, end_time, tags }) => ({ id: Number(id) || 0, start: Number(start_time) || 0, end: Number(end_time) || 0, title: typeof tags?.title === "string" ? tags.title : null })) }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); for (const session of sessions.values()) session.child?.kill("SIGTERM"); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

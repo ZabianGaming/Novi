@@ -44,3 +44,12 @@
   .releaseResult { grid-template-columns: 1fr 90px; }
   .releaseResult > span:nth-of-type(2), .releaseResult > span:nth-of-type(3) { display: none; }
 }
+
+/* Search and provider diagnostics remain compact without dropping below a readable size. */
+.setupStep>span{font-size:.72rem}.setupStep strong{font-size:.82rem}.setupStep p{font-size:.78rem}
+.primaryAction,.searchForm label,.searchForm button,.indexerSearch button,.searchMessage{font-size:.78rem}
+.result h3{font-size:.9rem}.result div p,.result>p{font-size:.76rem}
+.indexerSetup p{font-size:.78rem}.indexerSetup code{font-size:.74rem}.indexerSetup>span{font-size:.72rem}
+.indexerSearch form label,.indexerMessage{font-size:.76rem}.providerSummary span{font-size:.7rem}
+.summaryFailed{color:var(--danger)}
+.releaseResult h3{font-size:.78rem}.releaseResult p,.releaseResult>span{font-size:.72rem}

@@ -1,6 +1,6 @@
 import { getLocalLibraryConfiguration } from "./config";
 
-export interface LocalImportJob { id: string; state: "importing" | "probing" | "stored" | "failed" | "missing" | "deleted"; bytes?: number; total?: number | null; detail?: string; checksum?: string; probe?: { duration: number | null; format: string | null; streams: Array<{ index: number; codecName: string; codecType: string; profile: string | null; channels: number | null; channelLayout: string | null; width: number | null; height: number | null }> }; }
+export interface LocalImportJob { id: string; state: "importing" | "probing" | "stored" | "failed" | "missing" | "deleted"; bytes?: number; total?: number | null; detail?: string; checksum?: string; probe?: { duration: number | null; format: string | null; streams: Array<{ index: number; codecName: string; codecType: string; profile: string | null; channels: number | null; channelLayout: string | null; width: number | null; height: number | null }>; chapters?: Array<{ id: number; start: number; end: number; title: string | null }> }; }
 export class LocalLibraryError extends Error { constructor(message: string, readonly status = 502, readonly code = "local_library_unavailable") { super(message); this.name = "LocalLibraryError"; } }
 
 export class LocalLibraryClient {
@@ -10,7 +10,8 @@ export class LocalLibraryClient {
   /** Ask the worker which stored assets are still on disk under the current base. */
   async verifyAssets(ids: string[]) { return this.json<{ results: Array<{ id: string; exists: boolean; size: number | null }> }>("/v1/assets/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) }); }
   async health() { return this.json<Record<string, unknown>>("/health", { method: "GET" }); }
-  async import(input: { id: string; sourceUrl: URL; mediaType: "series" | "movie"; tvdbId: number; fileName: string; relativePath: string }) { return this.json<LocalImportJob>("/v1/import/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) }); }
+  async import(input: { id: string; sourceUrl: URL; mediaType: "series" | "movie" | "audiobook"; tvdbId?: number; catalogId?: string; fileName: string; relativePath: string }) { return this.json<LocalImportJob>("/v1/import/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) }); }
+  async importStatus(id: string) { return this.json<LocalImportJob>(`/v1/import/jobs/${encodeURIComponent(id)}`, { method: "GET" }); }
   async asset(assetId: string, range: string | null) {
     const response = await this.fetch(`/v1/assets/${encodeURIComponent(assetId)}`, { method: "GET", headers: range ? { range } : {} });
     if (!response.ok && response.status !== 206) throw new LocalLibraryError("The local media asset is unavailable.", response.status, "local_asset_unavailable");
@@ -34,6 +35,18 @@ export class LocalLibraryClient {
     if (!response.ok) { const payload = await response.json().catch(() => ({})) as { detail?: string }; throw new LocalLibraryError(payload.detail || "The compatible TorBox stream is unavailable.", response.status, response.status === 503 || response.status === 404 ? "playback_preparing" : "remote_playback_unavailable"); }
     return response;
   }
+  async localEnglishSubtitle(assetId: string) {
+    const response = await this.fetch(`/v1/assets/${encodeURIComponent(assetId)}/subtitles/english`, { method: "GET" });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new LocalLibraryError("The embedded local subtitle could not be extracted.", response.status, "embedded_subtitle_unavailable");
+    return response.text();
+  }
+  async remoteEnglishSubtitle(input: { torrentId: number; fileId: number; sourceUrl: URL }) {
+    const response = await this.fetch("/v1/remote-subtitles/english", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new LocalLibraryError("The embedded TorBox subtitle could not be extracted.", response.status, "embedded_subtitle_unavailable");
+    return response.text();
+  }
   /** Release a compatible stream so its encoder stops the moment the viewer does. */
   async stopPlayback(assetId: string) { await this.release(`/v1/playback/${encodeURIComponent(assetId)}`); }
   async stopRemotePlayback(torrentId: number, fileId: number) { await this.release(`/v1/remote-playback/${torrentId}/${fileId}`); }
@@ -41,7 +54,7 @@ export class LocalLibraryClient {
     const response = await this.fetch(path, { method: "DELETE" });
     if (!response.ok && response.status !== 204 && response.status !== 404) throw new LocalLibraryError("The compatible stream could not be released.", response.status, "playback_stop_failed");
   }
-  private async json<T>(path: string, init: RequestInit): Promise<T> { const response = await this.fetch(path, init); const payload = await response.json().catch(() => ({})) as Record<string, unknown>; if (!response.ok) throw new LocalLibraryError(typeof payload.detail === "string" ? payload.detail : "The local media worker is unavailable.", response.status); return payload as T; }
+  private async json<T>(path: string, init: RequestInit): Promise<T> { const response = await this.fetch(path, init); const payload = await response.json().catch(() => ({})) as Record<string, unknown>; if (!response.ok) { const detail = typeof payload.detail === "string" ? payload.detail : typeof payload.error === "string" ? `The media worker rejected the request (${payload.error.replace(/_/g, " ")}).` : "The local media worker returned an unreadable error."; throw new LocalLibraryError(detail, response.status, typeof payload.error === "string" ? payload.error : "local_library_unavailable"); } return payload as T; }
   private async fetch(path: string, init: RequestInit) {
     if (!this.configuration.configured) throw new LocalLibraryError("Local library storage is not configured.", 503, "local_library_not_configured");
     try { return await fetch(`${this.configuration.url}${path}`, { ...init, signal: AbortSignal.timeout(init.method === "POST" ? 30_000 : 15_000), headers: { authorization: `Bearer ${this.configuration.token}`, ...(init.headers || {}) }, redirect: "manual" }); }

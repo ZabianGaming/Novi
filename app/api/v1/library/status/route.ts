@@ -16,9 +16,9 @@ export async function GET(request: Request) {
   const database = getRuntimeBindings().DB;
   if (!database) return Response.json({ entries: [] }, { headers: { "cache-control": "private, no-store" } });
   await ensureNoviSchema(database);
-  const assets = await database.prepare("SELECT a.id, a.scope, a.season_number AS seasonNumber, a.episode_number AS episodeNumber, a.state, a.container, a.duration, f.size, f.storage_key AS relativePath FROM media_assets a LEFT JOIN media_files f ON f.asset_id = a.id WHERE a.tvdb_id = ? AND a.media_type = ?").bind(tvdbId, mediaType).all<Record<string, unknown>>();
+  const assets = await database.prepare("SELECT a.id, a.scope, a.season_number AS seasonNumber, a.episode_number AS episodeNumber, a.state, a.container, a.duration, f.size, f.storage_key AS relativePath FROM media_assets a LEFT JOIN media_files f ON f.asset_id = a.id WHERE a.tvdb_id = ? AND a.media_type = ? AND a.state != 'replaced' ORDER BY a.updated_at DESC").bind(tvdbId, mediaType).all<Record<string, unknown>>();
   if (!assets.results.length) return Response.json({ entries: [] }, { headers: { "cache-control": "private, no-store" } });
-  const streams = await database.prepare("SELECT asset_id AS assetId, codec_type AS codecType, codec_name AS codecName, width, height, channels FROM media_streams WHERE asset_id IN (SELECT id FROM media_assets WHERE tvdb_id = ? AND media_type = ?)").bind(tvdbId, mediaType).all<Record<string, unknown>>();
+  const streams = await database.prepare("SELECT asset_id AS assetId, codec_type AS codecType, codec_name AS codecName, width, height, channels FROM media_streams WHERE asset_id IN (SELECT id FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND state != 'replaced')").bind(tvdbId, mediaType).all<Record<string, unknown>>();
 
   // The database records what Novi believes; the worker reports what is on
   // disk. When they disagree, the disk wins.

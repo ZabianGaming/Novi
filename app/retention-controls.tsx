@@ -12,7 +12,7 @@ interface Asset { id: string; scope: string; state: string }
  * nothing renders for them; the route is the real gate, this only avoids
  * showing controls that would not work.
  */
-export function RetentionControls({ title, seasonNumber = null }: { title: ActionTitle; seasonNumber?: number | null }) {
+export function RetentionControls({ title, seasonNumber = null, episodes = [] }: { title: ActionTitle; seasonNumber?: number | null; episodes?: Array<{ episodeNumber: number; absoluteNumber?: number | null }> }) {
   const [allowed, setAllowed] = useState(false);
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -34,7 +34,7 @@ export function RetentionControls({ title, seasonNumber = null }: { title: Actio
 
   async function toggle() {
     setBusy(true);
-    const response = await fetch("/api/v1/library/retention", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: title.tvdbId, mediaType: title.mediaType, scope, seasonNumber, keep: !policy?.keep, title: title.name, year: title.year, imdbId: title.imdbId ?? null }) });
+    const response = await fetch("/api/v1/library/retention", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: title.tvdbId, mediaType: title.mediaType, scope, seasonNumber, keep: !policy?.keep, title: title.name, year: title.year, imdbId: title.imdbId ?? null, isAnime: title.isAnime === true, episodeMap: episodes.flatMap((episode) => Number.isInteger(episode.absoluteNumber) ? [{ episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber }] : []) }) });
     const payload = await response.json() as { detail?: string; enqueued?: number };
     setMessage(response.ok ? (payload.enqueued ? "Queued. The server downloads this even with every browser closed." : "Saved.") : payload.detail || "The retention change failed.");
     if (response.ok) await load();
@@ -52,8 +52,25 @@ export function RetentionControls({ title, seasonNumber = null }: { title: Actio
 
   if (!allowed) return null;
   return <div className={styles.retention}>
-    <label><input type="checkbox" checked={Boolean(policy?.keep)} disabled={busy} onChange={() => void toggle()} /> Keep on server</label>
-    {asset ? <button type="button" onClick={(event) => { event.preventDefault(); void remove(); }} disabled={busy}>Delete from disk</button> : null}
-    <small aria-live="polite">{message || (asset ? "Stored on this server." : policy?.keep ? "Queued for download." : "Streamed on demand.")}</small>
+    <button
+      className={styles.retentionSwitch}
+      type="button"
+      role="switch"
+      aria-checked={Boolean(policy?.keep)}
+      aria-label={`Keep this ${scopeLabel} on the server`}
+      disabled={busy}
+      onClick={(event) => { event.preventDefault(); void toggle(); }}
+    >
+      <span className={styles.settingIcon} aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 14v5h14v-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </span>
+      <span className={styles.settingCopy}>
+        <strong>Keep on server</strong>
+        <small>{asset ? "A local copy is ready for reliable playback." : policy?.keep ? "Novi will download and retain a local copy." : "Stream on demand without using server storage."}</small>
+      </span>
+      <span className={styles.switchTrack} aria-hidden="true"><span /></span>
+    </button>
+    {asset ? <button className={styles.removeLocal} type="button" onClick={(event) => { event.preventDefault(); void remove(); }} disabled={busy}>Remove local copy</button> : null}
+    {message ? <small className={styles.settingMessage} aria-live="polite">{message}</small> : null}
   </div>;
 }

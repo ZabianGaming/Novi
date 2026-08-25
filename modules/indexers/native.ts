@@ -1,5 +1,6 @@
 import { parse } from "node-html-parser";
 import type { NormalizedIndexerResult } from "./types";
+import { parseAudiobookBayDetail, parseAudiobookBaySearch } from "./audiobookbay.ts";
 
 export interface NativeIndexer {
   id: string;
@@ -11,12 +12,13 @@ export interface NativeIndexer {
 export interface NativeSearchInput {
   query: string;
   imdbId?: string | null;
-  mediaType?: "series" | "movie";
+  mediaType?: "series" | "movie" | "audiobook";
   season?: number | null;
   episode?: number | null;
 }
 
 export const nativeIndexerDefaults: readonly NativeIndexer[] = [
+  { id: "audiobookbay", name: "AudiobookBay", enabled: true, priority: 10 },
   { id: "1337x", name: "1337x", enabled: true, priority: 25 },
   { id: "animetosho", name: "AnimeTosho", enabled: true, priority: 25 },
   { id: "isohunt2", name: "Isohunt2", enabled: true, priority: 25 },
@@ -27,10 +29,14 @@ export const nativeIndexerDefaults: readonly NativeIndexer[] = [
 ] as const;
 
 export class NativeIndexerError extends Error {
-  constructor(message: string, readonly code = "native_indexer_failed", readonly status = 502) { super(message); this.name = "NativeIndexerError"; }
+  readonly code: string;
+  readonly status: number;
+  constructor(message: string, code = "native_indexer_failed", status = 502) { super(message); this.code = code; this.status = status; this.name = "NativeIndexerError"; }
 }
 
 export async function searchNativeIndexer(indexer: NativeIndexer, input: NativeSearchInput, signal?: AbortSignal): Promise<NormalizedIndexerResult[]> {
+  if (indexer.id === "audiobookbay") return input.mediaType === "audiobook" ? searchAudiobookBay(indexer, input.query, signal) : [];
+  if (input.mediaType === "audiobook" && (indexer.id === "torrentio" || indexer.id === "animetosho")) return [];
   switch (indexer.id) {
     case "thepiratebay": return searchPirateBay(indexer, input.query, signal);
     case "animetosho": return searchAnimeTosho(indexer, input.query, signal);
@@ -41,6 +47,22 @@ export async function searchNativeIndexer(indexer: NativeIndexer, input: NativeS
     case "isohunt2": return searchIsohunt(indexer, input.query, signal);
     default: throw new NativeIndexerError(`${indexer.name} has no native adapter.`, "native_adapter_missing");
   }
+}
+
+async function searchAudiobookBay(indexer: NativeIndexer, query: string, signal?: AbortSignal) {
+  const terms = query.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  if (!terms) return [];
+  const url = new URL("https://audiobookbay.lu/"); url.searchParams.set("s", terms);
+  const rows = parseAudiobookBaySearch(await responseText(url, "text/html", signal)).slice(0, 15);
+  const settled = await Promise.allSettled(rows.map(async (row) => {
+    const html = await responseText(new URL(row.href), "text/html", signal);
+    const detail = parseAudiobookBayDetail(html);
+    if (!detail) return null;
+    const traits = [row.format, row.bitrate, detail.unabridged ? "Unabridged" : null].filter(Boolean).join(" ");
+    const title = traits ? `${row.title} [${traits}]` : row.title;
+    return result(indexer, detail.infoHash, title, row.publishedAt ? Date.parse(row.publishedAt) / 1000 : null, row.size, null, null, makeMagnet(detail.infoHash, row.title), [3030]);
+  }));
+  return settled.flatMap((item) => item.status === "fulfilled" && item.value ? [item.value] : []);
 }
 
 export async function resolveNativeSource(providerId: string, source: string): Promise<{ magnet?: string; file?: Uint8Array; filename?: string }> {
