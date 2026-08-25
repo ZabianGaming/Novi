@@ -7,6 +7,8 @@ export class LocalLibraryClient {
   private readonly configuration = getLocalLibraryConfiguration();
   /** Ask the worker to judge a base path; only the worker can see the filesystem. */
   async validateBase(base: string) { return this.json<{ base: string; absolute: boolean; exists: boolean; writable: boolean; allowed: boolean; detail: string }>("/v1/roots/validate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ base }) }); }
+  /** Ask the worker which stored assets are still on disk under the current base. */
+  async verifyAssets(ids: string[]) { return this.json<{ results: Array<{ id: string; exists: boolean; size: number | null }> }>("/v1/assets/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) }); }
   async health() { return this.json<Record<string, unknown>>("/health", { method: "GET" }); }
   async import(input: { id: string; sourceUrl: URL; mediaType: "series" | "movie"; tvdbId: number; fileName: string; relativePath: string }) { return this.json<LocalImportJob>("/v1/import/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) }); }
   async asset(assetId: string, range: string | null) {

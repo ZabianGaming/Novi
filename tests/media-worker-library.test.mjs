@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resolve } from "node:path";
+import { spawn } from "node:child_process";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { safeRelativePath } from "../services/library-path.mjs";
+
+const workerScript = fileURLToPath(new URL("../services/media-worker.mjs", import.meta.url));
 
 const root = resolve("/srv/novi");
 
@@ -26,4 +32,44 @@ test("an empty or non-string path is refused", () => {
 
 test("a path that merely shares a prefix with the root is refused", () => {
   assert.equal(safeRelativePath("../novi-other/file.mkv", root), null);
+});
+
+
+/** Availability must come from the filesystem, not from Novi's own records. */
+test("asset verification reports what is really on disk", async () => {
+  const root = await mkdtemp(join(tmpdir(), "novi-verify-"));
+  const presentId = "33333333-3333-4333-8333-333333333333";
+  const absentId = "44444444-4444-4444-8444-444444444444";
+  const relativePath = "movies/Fixture (2026)/Fixture (2026).mkv";
+  await mkdir(join(root, ".novi-jobs"), { recursive: true });
+  await mkdir(join(root, "movies", "Fixture (2026)"), { recursive: true });
+  await writeFile(join(root, relativePath), "0123456789");
+  await writeFile(join(root, ".novi-jobs", `${presentId}.json`), JSON.stringify({ id: presentId, state: "stored", mediaType: "movie", tvdbId: 1, fileName: "Fixture (2026).mkv", relativePath }));
+  await writeFile(join(root, ".novi-jobs", `${absentId}.json`), JSON.stringify({ id: absentId, state: "stored", mediaType: "movie", tvdbId: 2, fileName: "Gone.mkv", relativePath: "movies/Gone (2026)/Gone (2026).mkv" }));
+
+  const port = 3187;
+  const worker = spawn(process.execPath, [workerScript], {
+    env: { ...process.env, NOVI_LIBRARY_ROOT: root, NOVI_MEDIA_WORKER_PORT: String(port), NOVI_MEDIA_WORKER_TOKEN: "verify-token", NOVI_APP_URL: "http://127.0.0.1:1", NOVI_ACQUISITION_TICK_MS: "3600000" },
+    stdio: ["ignore", "ignore", "pipe"],
+  });
+  try {
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      try { const probe = await fetch(`http://127.0.0.1:${port}/health`, { headers: { authorization: "Bearer verify-token" } }); if (probe.ok) break; } catch { /* still starting */ }
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const response = await fetch(`http://127.0.0.1:${port}/v1/assets/verify`, {
+      method: "POST", headers: { authorization: "Bearer verify-token", "content-type": "application/json" },
+      body: JSON.stringify({ ids: [presentId, absentId] }),
+    });
+    assert.equal(response.status, 200);
+    const { results } = await response.json();
+    const byId = Object.fromEntries(results.map((result) => [result.id, result]));
+    assert.equal(byId[presentId].exists, true);
+    assert.equal(byId[presentId].size, 10);
+    assert.equal(byId[absentId].exists, false);
+    assert.equal(byId[absentId].size, null);
+  } finally {
+    worker.kill("SIGTERM");
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -76,6 +76,7 @@ const server = createServer(async (request, response) => {
     if (request.headers.authorization !== `Bearer ${token}`) return json(response, 401, { error: "unauthorized" });
     if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
     if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
+    if (request.method === "POST" && url.pathname === "/v1/assets/verify") return verifyAssets(request, response);
     if (request.method === "POST" && url.pathname === "/v1/import/jobs") return createImport(request, response);
     const jobMatch = url.pathname.match(/^\/v1\/import\/jobs\/([a-f0-9-]{36})$/i);
     if (request.method === "GET" && jobMatch) return json(response, 200, await loadJob(jobMatch[1]) || { id: jobMatch[1], state: "missing" });
@@ -144,6 +145,18 @@ async function importMedia(job, sourceUrl) {
     Object.assign(job, { state: "stored", bytes: await size(job.target), total: await size(job.target), checksum, probe: compactProbe(probe), detail: "Verified and atomically promoted into the Novi library.", updatedAt: new Date().toISOString() });
     await persist(job);
   } catch (error) { Object.assign(job, { state: "failed", detail: error instanceof Error ? error.message : "Media import failed.", updatedAt: new Date().toISOString() }); await persist(job); }
+}
+
+/** Report what is actually on disk right now. Novi trusts the filesystem, not its own records. */
+async function verifyAssets(request, response) {
+  const input = await body(request);
+  const ids = Array.isArray(input.ids) ? input.ids.filter((id) => typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id)).slice(0, 200) : [];
+  const results = await Promise.all(ids.map(async (id) => {
+    const job = await loadJob(id);
+    const information = job?.target ? await fileStat(job.target) : null;
+    return { id, exists: Boolean(information), size: information ? information.size : null };
+  }));
+  return json(response, 200, { results });
 }
 
 async function streamAsset(request, response, id) {

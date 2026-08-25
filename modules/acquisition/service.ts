@@ -164,10 +164,24 @@ export async function enqueueRetention(policy: { tvdbId: number; mediaType: "mov
  */
 export async function runAcquisitionTick() {
   const database = databaseBinding();
-  if (!database) return { reconciled: 0, advanced: 0, active: 0, failed: 0 };
+  if (!database) return { reconciled: 0, advanced: 0, active: 0, failed: 0, verified: 0 };
   await ensureNoviSchema(database);
   const { concurrency } = await getLibrarySettings();
   const now = Date.now();
+  // Verify before reconciling, so a file that vanished under a changed base is
+  // re-queued in the same pass rather than a tick later.
+  let verified = 0;
+  if (getLocalLibraryConfiguration().configured) {
+    const stale = await database.prepare("SELECT id FROM media_assets WHERE state = 'stored' ORDER BY ifnull(verified_at, '') ASC LIMIT 50").all<{ id: string }>();
+    if (stale.results.length) {
+      try {
+        const { results } = await new LocalLibraryClient().verifyAssets(stale.results.map((asset) => asset.id));
+        const stamp = new Date().toISOString();
+        await database.batch(results.map((result) => database.prepare("UPDATE media_assets SET state = ?, verified_at = ? WHERE id = ?").bind(result.exists ? "stored" : "missing", stamp, result.id)));
+        verified = results.length;
+      } catch { /* The worker may be restarting; the next tick retries. */ }
+    }
+  }
   let reconciled = 0;
   const kept = await database.prepare("SELECT tvdb_id AS tvdbId, media_type AS mediaType, scope, season_number AS seasonNumber, title, year, imdb_id AS imdbId FROM retention_policies WHERE keep = 1").all<Record<string, unknown>>();
   for (const row of kept.results) {
@@ -180,7 +194,7 @@ export async function runAcquisitionTick() {
     try { await progressLibraryRequest(row.id); advanced += 1; }
     catch (error) { failed += 1; await bumpAttempts(database, row.id, error instanceof Error ? error.message : "Acquisition failed.", now); }
   }
-  return { reconciled, advanced, active: live.results.length, failed };
+  return { reconciled, advanced, active: live.results.length, failed, verified };
 }
 
 /** Record a failure and either schedule a retry or park the acquisition. */
