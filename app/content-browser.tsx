@@ -1,6 +1,7 @@
 "use client";
 /* eslint-disable @next/next/no-html-link-for-pages */
 
+import { NoviMark, NoviWordmark } from "./novi-mark";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { CatalogItem, TitleDetail } from "@/modules/tvdb/client";
 import { DEFAULT_ACCOUNT, type UserAccount } from "@/modules/accounts/model";
@@ -85,13 +86,13 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
       <ContentRail title={view === "series" ? "New TV shows" : view === "movie" ? "New movies" : "New this year"} subtitle="Recently released and newly airing" items={visibleNew} />
       {view === "home" ? <section className={styles.railSection} id="for-you" aria-labelledby="for-you-title"><div className={styles.railHeading}><div><h2 id="for-you-title">For you</h2><p>Recommendations for {account.displayName}</p></div></div>{historyLoaded && history.length === 0 ? <div className={styles.recommendationEmpty}><span aria-hidden="true">✦</span><div><h3>Your recommendations start here.</h3><p>Watch a title and Novi will tune this row to the kinds of stories you choose.</p></div></div> : <CardRail items={recommendations} />}</section> : null}
     </div>
-    <footer className={styles.footer}><strong>NOVI</strong><span>Real catalog data from TheTVDB</span><span>Watching as {account.displayName}</span></footer>
+    <footer className={styles.footer}><strong><NoviMark size={18} id="novi-footer" />NOVI</strong><span>Real catalog data from TheTVDB</span><span>Watching as {account.displayName}</span></footer>
     {searchOpen ? <div className={styles.searchLayer} role="dialog" aria-modal="true" aria-label="Search catalog"><div className={styles.searchTop}><form onSubmit={search} className={styles.searchForm}><span aria-hidden="true">⌕</span><label className={styles.srOnly} htmlFor="catalog-search">Search catalog</label><input id="catalog-search" name="query" type="search" minLength={2} maxLength={120} placeholder={view === "series" ? "Search TV shows" : view === "movie" ? "Search movies" : "Titles, movies, and series"} required /><button type="submit" disabled={searching}>{searching ? "Searching…" : "Search"}</button></form><button className={styles.closeSearch} type="button" onClick={() => setSearchOpen(false)} aria-label="Close search">×</button></div><div className={styles.searchResults} aria-live="polite" aria-busy={searching}>{searchMessage ? <p className={styles.searchMessage}>{searchMessage}</p> : null}{searchResults.length ? <CardGrid items={searchResults} /> : null}</div></div> : null}
   </main>;
 }
 
 function Header({ onSearch, searchDisabled = false, view, account }: { onSearch: () => void; searchDisabled?: boolean; view: CatalogView; account: UserAccount }) {
-  return <header className={styles.header}><a className={styles.brand} href="/" aria-label="Novi home">NOVI</a><nav className={styles.nav} aria-label="Catalog navigation"><a href="/" aria-current={view === "home" ? "page" : undefined}>Home</a><a href="/?tab=series" aria-current={view === "series" ? "page" : undefined}>TV Shows</a><a href="/?tab=movie" aria-current={view === "movie" ? "page" : undefined}>Movies</a><a href="/#for-you">For You</a><a href="/settings">Settings</a></nav><button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled}><span aria-hidden="true">⌕</span><span>Search</span></button><a className={styles.profile} href="/settings#accounts" aria-label={`${account.displayName} profile`}><span>{account.displayName.slice(0, 1).toUpperCase()}</span><b>{account.displayName}</b></a></header>;
+  return <header className={styles.header}><a className={styles.brand} href="/" aria-label="Novi home"><NoviWordmark id="novi-header" /></a><nav className={styles.nav} aria-label="Catalog navigation"><a href="/" aria-current={view === "home" ? "page" : undefined}>Home</a><a href="/?tab=series" aria-current={view === "series" ? "page" : undefined}>TV Shows</a><a href="/?tab=movie" aria-current={view === "movie" ? "page" : undefined}>Movies</a><a href="/#for-you">For You</a><a href="/settings">Settings</a></nav><button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled}><span aria-hidden="true">⌕</span><span>Search</span></button><a className={styles.profile} href="/settings#accounts" aria-label={`${account.displayName} profile`}><span>{account.displayName.slice(0, 1).toUpperCase()}</span><b>{account.displayName}</b></a></header>;
 }
 
 function ContinueRail({ items, loaded, busy, message, onNext, account }: { items: ContinueItem[]; loaded: boolean; busy: string | null; message: string | null; onNext: (item: ContinueItem) => void; account: UserAccount }) {

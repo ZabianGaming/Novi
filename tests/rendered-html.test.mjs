@@ -1178,3 +1178,58 @@ test("library status returns entries, and hides filesystem paths from non-admins
   assert.equal(body.entries[0].quality.videoCodec, "H.264");
   assert.equal(body.entries[0].quality.audio, "5.1");
 });
+
+test("the shell renders the Novi mark rather than a bare wordmark", async () => {
+  const response = await request("/");
+  const html = await response.text();
+  assert.match(html, /aria-label="Novi"/, "the inline mark should be present");
+  assert.match(html, /linearGradient/, "the mark carries the brand gradient");
+  assert.match(html, /#6081ee/i, "the gradient uses the logo's deep periwinkle");
+});
+
+test("no shipped stylesheet still carries the old red brand colors", async () => {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const root = fileURLToPath(new URL("../dist/client/assets/", import.meta.url));
+  let files = [];
+  try { files = await readdir(root); } catch { return; } // asset layout differs; the source check below still runs
+  const css = files.filter((name) => name.endsWith(".css"));
+  for (const name of css) {
+    const text = await readFile(join(root, name), "utf8");
+    assert.doesNotMatch(text, /#e50914|#ff4d2e|#ff7258/i, `${name} still contains a red brand color`);
+  }
+});
+
+test("no source stylesheet still carries the old red brand colors", async () => {
+  const { readdir, readFile } = await import("node:fs/promises");
+  const { join } = await import("node:path");
+  const { fileURLToPath } = await import("node:url");
+  const base = fileURLToPath(new URL("../app/", import.meta.url));
+  const found = [];
+  async function walk(directory) {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const full = join(directory, entry.name);
+      if (entry.isDirectory()) await walk(full);
+      else if (entry.name.endsWith(".css")) {
+        const text = await readFile(full, "utf8");
+        if (/#e50914|#ff4d2e|#ff7258|rgba\(\s*229,\s*9,\s*20|rgba\(\s*255,\s*77,\s*46/i.test(text)) found.push(full);
+      }
+    }
+  }
+  await walk(base);
+  assert.deepEqual(found, [], "these stylesheets still use the old red palette");
+});
+
+test("brand assets stay reachable without a session", async () => {
+  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-brand-assets`);
+  const { default: worker } = await import(workerUrl.href);
+  // The login page renders these, so a signed-out visitor must not be redirected
+  // away from them.
+  for (const path of ["/icon.svg", "/novi-logo.png"]) {
+    const response = await worker.fetch(new Request(`http://localhost${path}`), { ASSETS: { fetch: async () => new Response("asset", { status: 200 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.notEqual(response.status, 307, `${path} must not redirect to the login page`);
+    assert.notEqual(response.status, 401, `${path} must not require authentication`);
+  }
+});

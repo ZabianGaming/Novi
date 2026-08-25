@@ -5,6 +5,7 @@ import { EpisodeActions, TitleActions } from "../../../title-actions";
 import { RetentionControls } from "../../../retention-controls";
 import { SeasonWatchedToggle } from "../../../season-actions";
 import { LibraryStatusProvider } from "../../../library-status";
+import { NoviWordmark } from "../../../novi-mark";
 import type { EpisodeActionTarget } from "../../../acquisition-client";
 import styles from "../../title.module.css";
 
@@ -28,7 +29,7 @@ export default async function TitlePage({ params }: Props) {
   return (
     <main className={styles.detailPage}>
       <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}>
-      <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/settings">Settings</a><a className={styles.back} href="/">‹ Back to browse</a></nav></header>
+      <header className={styles.header}><a className={styles.brand} href="/"><NoviWordmark id="novi-title" /></a><nav><a href="/settings">Settings</a><a className={styles.back} href="/">‹ Back to browse</a></nav></header>
       <section className={styles.detailHero} style={{ "--detail-image": `url("${title.imageUrl || ""}")` } as React.CSSProperties}>
         <div className={styles.detailShade} />
         <div className={styles.detailContent}>

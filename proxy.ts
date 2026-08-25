@@ -36,4 +36,6 @@ export async function proxy(request: NextRequest) {
   return NextResponse.redirect(login);
 }
 
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|og.png).*)"] };
+// Brand assets must stay reachable signed-out: the login page itself renders
+// them, and a redirected favicon simply shows no icon.
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|og.png|novi-logo.png).*)"] };

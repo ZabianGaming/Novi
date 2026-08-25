@@ -1,10 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --background: #070708;
+  /* Sampled from the Novi logo: the play-triangle fill, its gradient ends,
+     and the near-black the mark sits on. */
+  --background: #040512;
   --foreground: #f7f7f5;
   --muted: #a7a7aa;
-  --accent: #ff4d2e;
+  --brand: #9aa5f0;
+  --brand-bright: #cbcdf6;
+  --brand-deep: #6081ee;
+  --brand-ink: #0a0c1a;
+  --brand-tint: 154, 165, 240;
+  --accent: var(--brand);
 }
 
 * { box-sizing: border-box; }
@@ -23,4 +30,4 @@ button, a { font: inherit; }
 a { color: inherit; text-decoration: none; }
 button { color: inherit; }
 
-::selection { background: rgba(255, 77, 46, 0.85); color: white; }
+::selection { background: rgba(var(--brand-tint), 0.85); color: var(--brand-ink); }

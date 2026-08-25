@@ -10,5 +10,5 @@ export default async function AccountSetupPage() {
   const configuration = getSupabaseAuthConfiguration();
   if (!configuration.configured || !configuration.url || !configuration.publishableKey) redirect("/");
   if (!await getNoviUser()) redirect("/login");
-  return <main className={styles.page}><section className={styles.card}><Link className={styles.brand} href="/">NOVI</Link><p className={styles.eyebrow}>Invitation accepted</p><h1>Finish your profile.</h1><span>Choose the name and password you will use for this Novi server.</span><SetupClient url={configuration.url} publishableKey={configuration.publishableKey} /></section></main>;
+  return <main className={styles.page}><section className={styles.card}><Link className={styles.brand} href="/" aria-label="Novi"><img src="/novi-logo.png" alt="Novi" width={300} height={106} /></Link><p className={styles.eyebrow}>Invitation accepted</p><h1>Finish your profile.</h1><span>Choose the name and password you will use for this Novi server.</span><SetupClient url={configuration.url} publishableKey={configuration.publishableKey} /></section></main>;
 }

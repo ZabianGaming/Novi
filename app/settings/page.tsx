@@ -12,6 +12,7 @@ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { InviteSettings } from "./invite-settings";
 import { getLocalLibraryConfiguration } from "@/modules/library/config";
+import { NoviWordmark } from "../novi-mark";
 import { isAdmin } from "@/modules/accounts/roles";
 import { LibrarySettings } from "./library-settings";
 
@@ -27,7 +28,7 @@ export default async function SettingsPage() {
   const user = await getNoviUser();
   return (
     <main className={styles.page}>
-      <header className={styles.header}><a className={styles.brand} href="/">NOVI</a><nav><a href="/">Browse</a><a href="#accounts">Accounts</a><a href="#metadata">Metadata</a><a href="#indexers">Indexers</a><a href="#torbox">TorBox</a><a href="#subtitles">Subtitles</a><a href="#library">Library</a><a href="#storage">Storage</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>
+      <header className={styles.header}><a className={styles.brand} href="/"><NoviWordmark id="novi-settings" /></a><nav><a href="/">Browse</a><a href="#accounts">Accounts</a><a href="#metadata">Metadata</a><a href="#indexers">Indexers</a><a href="#torbox">TorBox</a><a href="#subtitles">Subtitles</a><a href="#library">Library</a><a href="#storage">Storage</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>
       <section className={styles.hero}><p>System settings</p><h1>Connect the services behind Novi.</h1><span>Configuration is stored server-side. API keys are encrypted and never returned to the browser.</span></section>
       <section className={styles.section} id="accounts"><div className={styles.heading}><div><p>Identity and access</p><h2>{auth.configured ? "Supabase accounts" : "Local profiles"}</h2></div><span>{auth.configured ? "Users enroll once with this server’s code, then use email and password on every device. Owners can review access and send setup emails." : "Configure Supabase to synchronize secure accounts and progress across devices."}</span></div>{auth.configured && user && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} /> : <AccountSettings />}</section>
       <section className={styles.section} id="metadata"><div className={styles.heading}><div><p>Catalog performance</p><h2>TVDB metadata cache</h2></div><span>Discovery rails stay fresh for 30 minutes, searches for 15 minutes, title details for 12 hours, and English translations for seven days.</span></div><div className={styles.storageCard}><span className={styles.statusDot} /><div><strong>Layered metadata caching active</strong><p>Repeated pages use memory first and the runtime edge cache when available. Concurrent requests are combined, and stale metadata keeps browsing available during a temporary TVDB outage.</p></div><span>{metadataCache.entries} local entries · {metadataCache.memoryHits + metadataCache.edgeHits} hits</span></div></section>
