@@ -59,6 +59,16 @@ export function formatSize(bytes?: number) {
 /** Show what is on the server and how good it is, or say plainly that it streams. */
 export function AvailabilityLine({ entry }: { entry: StatusEntry | null | undefined }) {
   if (!entry || entry.state !== "stored") return <span className={styles.availability}>Streams on demand</span>;
-  const parts = ["✓ On server", entry.quality.resolution, entry.quality.videoCodec, entry.quality.audio, formatSize(entry.quality.sizeBytes)].filter(Boolean);
+  const parts = ["✓ Local file", entry.quality.resolution, entry.quality.videoCodec, entry.quality.audio, formatContainer(entry.quality.container), formatSize(entry.quality.sizeBytes)].filter(Boolean);
   return <span className={styles.availabilityStored} title={entry.path}>{parts.join(" · ")}</span>;
+}
+
+function formatContainer(value?: string) {
+  if (!value) return undefined; const normalized = value.toLowerCase();
+  if (normalized.includes("matroska")) return "MKV";
+  if (normalized.includes("mp4") || normalized.includes("mov")) return "MP4";
+  if (normalized.includes("mpegts")) return "MPEG-TS";
+  if (normalized.includes("avi")) return "AVI";
+  if (normalized.includes("webm")) return "WebM";
+  return value.split(",")[0].toUpperCase();
 }

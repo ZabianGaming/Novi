@@ -20,6 +20,7 @@ import { hasPlausibleMediaIntent } from "./release-match";
 import { evaluateReleaseIdentity } from "./release-identity";
 import { acceptsPlaybackLanguage } from "./release-language";
 import { selectBestRelease } from "./release-selection";
+import { discoverLocalAssets } from "../library/discovery";
 
 export interface AcquisitionInput { tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; scope: string; query: string; userId?: string | null; }
 export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string; progress?: number; detail: string; }
@@ -179,6 +180,14 @@ export async function enqueueRetention(policy: { tvdbId: number; mediaType: "mov
   await ensureNoviSchema(database);
   const scope = policy.scope === "season" ? `season ${policy.seasonNumber}` : "title";
   const suffix = policy.scope === "season" ? ` S${String(policy.seasonNumber).padStart(2, "0")}` : "";
+  if (getLocalLibraryConfiguration().configured) {
+    try {
+      await discoverLocalAssets({
+        tvdbId: policy.tvdbId, mediaType: policy.mediaType, title: policy.title, year: policy.year,
+        episodeMap: policy.scope === "season" && policy.seasonNumber !== null ? (policy.episodeMap ?? []).map((episode) => ({ seasonNumber: policy.seasonNumber!, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber })) : undefined,
+      });
+    } catch { /* A temporarily unavailable scan must not prevent the normal acquisition queue. */ }
+  }
   const stored = policy.scope === "season"
     ? await database.prepare("SELECT id, episode_number AS episodeNumber, audio_tier AS audioTier, upgrade_checked_at AS upgradeCheckedAt FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND season_number = ? AND state = 'stored'").bind(policy.tvdbId, policy.mediaType, policy.seasonNumber).all<{ id: string; episodeNumber: number | null; audioTier: number; upgradeCheckedAt: string | null }>()
     : await database.prepare("SELECT id, episode_number AS episodeNumber, audio_tier AS audioTier, upgrade_checked_at AS upgradeCheckedAt FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND state = 'stored'").bind(policy.tvdbId, policy.mediaType, scope).all<{ id: string; episodeNumber: number | null; audioTier: number; upgradeCheckedAt: string | null }>();
@@ -255,13 +264,17 @@ async function findLocalAsset(input: AcquisitionInput) {
   await ensureNoviSchema(database);
   const asset = await database.prepare("SELECT a.id FROM media_assets a INNER JOIN media_files f ON f.asset_id = a.id AND f.storage_kind = 'local' WHERE a.tvdb_id = ? AND a.media_type = ? AND a.scope = ? AND a.state = 'stored' ORDER BY a.updated_at DESC LIMIT 1")
     .bind(input.tvdbId, input.mediaType, input.scope).first<{ id: string }>();
-  if (!asset) return null;
+  if (asset) {
+    try {
+      const verified = (await new LocalLibraryClient().verifyAssets([asset.id])).results[0];
+      if (verified?.exists) return asset;
+      await database.prepare("UPDATE media_assets SET state = 'missing', verified_at = ?, updated_at = ? WHERE id = ?").bind(new Date().toISOString(), new Date().toISOString(), asset.id).run();
+    } catch { return asset; }
+  }
   try {
-    const verified = (await new LocalLibraryClient().verifyAssets([asset.id])).results[0];
-    if (verified?.exists) return asset;
-    await database.prepare("UPDATE media_assets SET state = 'missing', verified_at = ?, updated_at = ? WHERE id = ?").bind(new Date().toISOString(), new Date().toISOString(), asset.id).run();
-    return null;
-  } catch { return asset; }
+    const discovered = await discoverLocalAssets(input);
+    return discovered.find((item) => item.scope === input.scope) ?? null;
+  } catch { return null; }
 }
 
 interface AssetIdentity { assetId: string; scope: string; seasonNumber: number | null; episodeNumber: number | null; relativePath: string }

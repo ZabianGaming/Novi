@@ -6,6 +6,8 @@ import { getLocalLibraryConfiguration } from "@/modules/library/config";
 import { LocalLibraryClient } from "@/modules/library/client";
 import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { discoverLocalAssets } from "@/modules/library/discovery";
+import { TvdbClient } from "@/modules/tvdb/client";
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to see library availability.");
@@ -16,6 +18,18 @@ export async function GET(request: Request) {
   const database = getRuntimeBindings().DB;
   if (!database) return Response.json({ entries: [] }, { headers: { "cache-control": "private, no-store" } });
   await ensureNoviSchema(database);
+  // Files copied in by another manager have no Novi database row yet. Resolve
+  // canonical metadata server-side, ask the isolated worker to scan safely, and
+  // adopt verified matches before reporting availability.
+  if (getLocalLibraryConfiguration().configured) {
+    try {
+      const title = await new TvdbClient().getTitle(mediaType, tvdbId);
+      await discoverLocalAssets({
+        tvdbId, mediaType, title: title.name, year: title.year,
+        episodeMap: mediaType === "series" ? title.seasons.flatMap((season) => season.episodes.map((episode) => ({ seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber }))) : undefined,
+      });
+    } catch { /* Existing registered assets remain available if discovery or metadata is temporarily unavailable. */ }
+  }
   const assets = await database.prepare("SELECT a.id, a.scope, a.season_number AS seasonNumber, a.episode_number AS episodeNumber, a.state, a.container, a.duration, f.size, f.storage_key AS relativePath FROM media_assets a LEFT JOIN media_files f ON f.asset_id = a.id WHERE a.tvdb_id = ? AND a.media_type = ? AND a.state != 'replaced' ORDER BY a.updated_at DESC").bind(tvdbId, mediaType).all<Record<string, unknown>>();
   if (!assets.results.length) return Response.json({ entries: [] }, { headers: { "cache-control": "private, no-store" } });
   const streams = await database.prepare("SELECT asset_id AS assetId, codec_type AS codecType, codec_name AS codecName, width, height, channels FROM media_streams WHERE asset_id IN (SELECT id FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND state != 'replaced')").bind(tvdbId, mediaType).all<Record<string, unknown>>();

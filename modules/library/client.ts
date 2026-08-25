@@ -1,6 +1,7 @@
 import { getLocalLibraryConfiguration } from "./config";
 
 export interface LocalImportJob { id: string; state: "importing" | "probing" | "stored" | "failed" | "missing" | "deleted"; bytes?: number; total?: number | null; detail?: string; checksum?: string; probe?: { duration: number | null; format: string | null; streams: Array<{ index: number; codecName: string; codecType: string; profile: string | null; channels: number | null; channelLayout: string | null; width: number | null; height: number | null }>; chapters?: Array<{ id: number; start: number; end: number; title: string | null }> }; }
+export interface LocalDiscoveryMatch { id: string; relativePath: string; fileName: string; size: number; modifiedAt: string; seasonNumber: number | null; episodeNumber: number | null; absoluteEpisode: number | null; contentType: string; probe: NonNullable<LocalImportJob["probe"]> }
 export class LocalLibraryError extends Error { constructor(message: string, readonly status = 502, readonly code = "local_library_unavailable") { super(message); this.name = "LocalLibraryError"; } }
 
 export class LocalLibraryClient {
@@ -9,6 +10,11 @@ export class LocalLibraryClient {
   async validateBase(base: string) { return this.json<{ base: string; absolute: boolean; exists: boolean; writable: boolean; allowed: boolean; detail: string }>("/v1/roots/validate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ base }) }); }
   /** Ask the worker which stored assets are still on disk under the current base. */
   async verifyAssets(ids: string[]) { return this.json<{ results: Array<{ id: string; exists: boolean; size: number | null }> }>("/v1/assets/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) }); }
+  /** Find and adopt compatible files that predate Novi's database. */
+  async discover(input: { tvdbId: number; mediaType: "movie" | "series"; title: string; year?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null }) {
+    const { tvdbId, mediaType, title, year, season, episode, absoluteEpisode } = input;
+    return this.json<{ matches: LocalDiscoveryMatch[] }>("/v1/library/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId, mediaType, title, year, season, episode, absoluteEpisode }) });
+  }
   async health() { return this.json<Record<string, unknown>>("/health", { method: "GET" }); }
   async import(input: { id: string; sourceUrl: URL; mediaType: "series" | "movie" | "audiobook"; tvdbId?: number; catalogId?: string; fileName: string; relativePath: string }) { return this.json<LocalImportJob>("/v1/import/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) }); }
   async importStatus(id: string) { return this.json<LocalImportJob>(`/v1/import/jobs/${encodeURIComponent(id)}`, { method: "GET" }); }

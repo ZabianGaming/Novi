@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { spawn } from "node:child_process";
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { link, mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { segmentIndex, segmentName, SEGMENT_SECONDS } from "../services/playback-plan.mjs";
@@ -21,6 +21,9 @@ before(async () => {
   await mkdir(assetDirectory, { recursive: true });
   await mkdir(join(root, ".novi-jobs"), { recursive: true });
   await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `testsrc2=size=1280x720:rate=30:duration=${RUNTIME_SECONDS}`, "-f", "lavfi", "-i", `sine=frequency=440:duration=${RUNTIME_SECONDS}`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", join(assetDirectory, "test.mp4")]);
+  const existingDirectory = join(root, "Movies", "Avengers Endgame (2019)");
+  await mkdir(existingDirectory, { recursive: true });
+  await link(join(assetDirectory, "test.mp4"), join(existingDirectory, "Avengers.Endgame.2019.720p.mp4"));
   await writeFile(join(root, ".novi-jobs", `${ASSET_ID}.json`), JSON.stringify({ id: ASSET_ID, state: "stored", mediaType: "movie", tvdbId: 1, fileName: "test.mp4", probe: { duration: RUNTIME_SECONDS, streams: [{ codecName: "hevc", codecType: "video" }, { codecName: "ac3", codecType: "audio" }] } }));
   port = 3200 + Math.floor(Math.random() * 300);
   worker = spawn(process.execPath, ["services/media-worker.mjs"], { env: { ...process.env, NOVI_LIBRARY_ROOT: root, NOVI_MEDIA_WORKER_PORT: String(port), NOVI_MEDIA_WORKER_TOKEN: TOKEN, NOVI_PLAYBACK_IDLE_MS: String(IDLE_MS), NOVI_PLAYBACK_REAP_MS: "300" }, stdio: "ignore" });
@@ -48,6 +51,21 @@ test("the playlist covers the whole runtime before the encoder has produced it",
   assert.match(playlist, /#EXT-X-PLAYLIST-TYPE:VOD/);
   assert.equal(listed, Math.ceil(RUNTIME_SECONDS / SEGMENT_SECONDS));
   assert.ok(onDisk < listed, `expected an incomplete transcode, found ${onDisk} of ${listed} segments already written`);
+});
+
+test("the worker discovers, probes, and adopts a compatible pre-existing local movie", async () => {
+  const response = await call("/v1/library/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 123, mediaType: "movie", title: "Avengers: Endgame", year: "2019" }) });
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.matches.length, 1);
+  assert.match(body.matches[0].relativePath, /Avengers\.Endgame\.2019\.720p\.mp4$/);
+  assert.equal(body.matches[0].probe.streams.some((stream) => stream.codecType === "video"), true);
+  assert.equal(body.matches[0].probe.streams.some((stream) => stream.codecType === "audio"), true);
+  assert.equal(body.matches[0].probe.streams.find((stream) => stream.codecType === "video").height, 720);
+  assert.ok(body.matches[0].size > 0);
+  const streamed = await call(`/v1/assets/${body.matches[0].id}`, { headers: { range: "bytes=0-31" } });
+  assert.equal(streamed.status, 206);
+  assert.equal((await streamed.arrayBuffer()).byteLength, 32);
 });
 
 test("stopping playback kills the encoder instead of leaving it running", async () => {

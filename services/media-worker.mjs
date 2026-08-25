@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, join, resolve } from "node:path";
+import { dirname, extname, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { spawn } from "node:child_process";
@@ -11,6 +11,7 @@ import { promisify } from "node:util";
 import { SEGMENT_SECONDS, segmentCount, segmentIndex, segmentName, transcodePlan, vodPlaylist } from "./playback-plan.mjs";
 import { isPathWithinRoot, safeRelativePath } from "./library-path.mjs";
 import { inspectBase, isSystemPath } from "./library-roots.mjs";
+import { selectLocalMatches } from "./local-media-match.mjs";
 
 const exec = promisify(execFile);
 const ffmpegCommand = process.env.NOVI_FFMPEG_PATH?.trim() || "ffmpeg";
@@ -29,6 +30,8 @@ function rootFor(mediaType) { const base = roots[mediaType]; return base && !isS
 
 const jobs = new Map();
 const sessions = new Map();
+const discoveryFileCache = new Map();
+const discoveryProbeCache = new Map();
 const PLAYBACK_IDLE_MS = Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000);
 const PLAYBACK_REAP_MS = Number(process.env.NOVI_PLAYBACK_REAP_MS || 15_000);
 const PLAYBACK_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -79,6 +82,7 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
     if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
     if (request.method === "POST" && url.pathname === "/v1/assets/verify") return verifyAssets(request, response);
+    if (request.method === "POST" && url.pathname === "/v1/library/discover") return discoverLocalAssets(request, response);
     if (request.method === "POST" && url.pathname === "/v1/import/jobs") return createImport(request, response);
     const jobMatch = url.pathname.match(/^\/v1\/import\/jobs\/([a-f0-9-]{36})$/i);
     if (request.method === "GET" && jobMatch) return json(response, 200, await loadJob(jobMatch[1]) || { id: jobMatch[1], state: "missing" });
@@ -163,6 +167,83 @@ async function verifyAssets(request, response) {
     return { id, exists: Boolean(information), size: information ? information.size : null };
   }));
   return json(response, 200, { results });
+}
+
+/**
+ * Adopt media that already exists under a configured library root. The worker
+ * owns traversal and probing so the web process never receives an absolute path
+ * or gains general filesystem authority.
+ */
+async function discoverLocalAssets(request, response) {
+  const input = await body(request);
+  const mediaTypeValue = input.mediaType === "movie" || input.mediaType === "series" ? input.mediaType : null;
+  const title = typeof input.title === "string" ? input.title.trim().slice(0, 240) : "";
+  const tvdbId = safePositiveInteger(input.tvdbId);
+  const season = optionalNonNegativeInteger(input.season);
+  const episode = optionalNonNegativeInteger(input.episode);
+  const absoluteEpisode = optionalNonNegativeInteger(input.absoluteEpisode);
+  const year = typeof input.year === "string" && /^(?:18|19|20)\d{2}$/.test(input.year) ? input.year : null;
+  if (!mediaTypeValue || !title || tvdbId === null || season === false || episode === false || absoluteEpisode === false) return json(response, 400, { error: "invalid_discovery" });
+  const base = rootFor(mediaTypeValue);
+  const files = await cachedLibraryFiles(base);
+  const candidates = selectLocalMatches(files, { mediaType: mediaTypeValue, title, year, season, episode, absoluteEpisode }, mediaTypeValue === "movie" || season !== null && episode !== null ? 1 : 500);
+  const matches = (await mapLimit(candidates, 4, async (candidate) => {
+    const target = safeRelativePath(candidate.relativePath, base);
+    if (!target) return null;
+    let probe;
+    try { probe = await cachedProbe(target, candidate); } catch { return null; }
+    const video = probe.streams?.find((stream) => stream.codecType === "video");
+    const audio = probe.streams?.find((stream) => stream.codecType === "audio");
+    if (!video || !audio) return null;
+    const id = discoveredAssetId(mediaTypeValue, candidate.relativePath);
+    const job = { id, state: "stored", mediaType: mediaTypeValue, tvdbId, fileName: candidate.relativePath.split("/").at(-1), relativePath: candidate.relativePath, bytes: candidate.size, total: candidate.size, probe, detail: "Discovered and verified in the existing local library.", updatedAt: new Date().toISOString() };
+    jobs.set(id, { ...job, target, partial: join(staging, `${id}.partial`) });
+    await persist(job);
+    return { id, relativePath: candidate.relativePath, fileName: job.fileName, size: candidate.size, modifiedAt: new Date(candidate.modifiedMs).toISOString(), seasonNumber: candidate.seasonNumber, episodeNumber: candidate.episodeNumber, absoluteEpisode: candidate.absoluteEpisode, probe, contentType: mediaType(job.fileName) };
+  })).filter(Boolean);
+  return json(response, 200, { matches });
+}
+
+async function cachedLibraryFiles(base) {
+  const cached = discoveryFileCache.get(base);
+  if (cached && Date.now() - cached.createdAt < 5_000) return cached.files;
+  const files = []; const pending = [{ directory: base, depth: 0 }]; let visited = 0;
+  while (pending.length && visited < 25_000) {
+    const current = pending.shift();
+    const entries = await readdir(current.directory, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries) {
+      visited += 1; if (visited >= 25_000) break;
+      if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
+      const target = join(current.directory, entry.name);
+      if (entry.isDirectory() && current.depth < 8) { pending.push({ directory: target, depth: current.depth + 1 }); continue; }
+      if (!entry.isFile()) continue;
+      const information = await stat(target).catch(() => null); if (!information) continue;
+      files.push({ relativePath: relative(base, target).split("\\").join("/"), size: information.size, modifiedMs: information.mtimeMs });
+    }
+  }
+  discoveryFileCache.set(base, { createdAt: Date.now(), files });
+  return files;
+}
+
+async function cachedProbe(target, candidate) {
+  const cacheKey = `${target}:${candidate.size}:${candidate.modifiedMs}`;
+  if (discoveryProbeCache.has(cacheKey)) return discoveryProbeCache.get(cacheKey);
+  const probe = compactProbe(await probeFile(target));
+  discoveryProbeCache.set(cacheKey, probe);
+  if (discoveryProbeCache.size > 1_000) discoveryProbeCache.delete(discoveryProbeCache.keys().next().value);
+  return probe;
+}
+
+async function mapLimit(items, concurrency, operation) {
+  const results = new Array(items.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, async () => { while (next < items.length) { const index = next; next += 1; results[index] = await operation(items[index]); } }));
+  return results;
+}
+
+function discoveredAssetId(mediaTypeValue, relativePath) {
+  const hex = createHash("sha256").update(`novi-local-v1\0${mediaTypeValue}\0${relativePath.toLowerCase()}`).digest("hex").slice(0, 32).split("");
+  hex[12] = "5"; hex[16] = "8";
+  return `${hex.slice(0, 8).join("")}-${hex.slice(8, 12).join("")}-${hex.slice(12, 16).join("")}-${hex.slice(16, 20).join("")}-${hex.slice(20).join("")}`;
 }
 
 async function streamAsset(request, response, id) {
@@ -461,9 +542,10 @@ function privateHost(hostname) { const host = hostname.toLowerCase(); return hos
 function safeName(value) { const name = typeof value === "string" ? value.replace(/[^a-z0-9._ -]+/gi, "_").replace(/^\.+/, "").slice(-180) : ""; return name && /\.(mp4|m4v|mkv|webm|mov|m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(name) ? name : null; }
 function safePositiveInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number > 0 ? number : null; }
 function safeNonNegativeInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : null; }
+function optionalNonNegativeInteger(value) { if (value === null || value === undefined || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }
 function totalSize(headers, offset) { const match = headers.get("content-range")?.match(/\/([0-9]+)$/); if (match) return Number(match[1]); const length = Number(headers.get("content-length")); return Number.isFinite(length) ? offset + length : null; }
 function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
-function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : extension === ".m4b" || extension === ".m4a" ? "audio/mp4" : extension === ".mp3" ? "audio/mpeg" : extension === ".aac" ? "audio/aac" : extension === ".flac" ? "audio/flac" : extension === ".ogg" || extension === ".opus" ? "audio/ogg" : "video/x-matroska"; }
+function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : extension === ".avi" ? "video/x-msvideo" : extension === ".ts" || extension === ".m2ts" ? "video/mp2t" : extension === ".m4b" || extension === ".m4a" ? "audio/mp4" : extension === ".mp3" ? "audio/mpeg" : extension === ".aac" ? "audio/aac" : extension === ".flac" ? "audio/flac" : extension === ".ogg" || extension === ".opus" ? "audio/ogg" : "video/x-matroska"; }
 function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })), chapters: (probe.chapters || []).map(({ id, start_time, end_time, tags }) => ({ id: Number(id) || 0, start: Number(start_time) || 0, end: Number(end_time) || 0, title: typeof tags?.title === "string" ? tags.title : null })) }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
