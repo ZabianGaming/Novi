@@ -67,3 +67,25 @@ test("validateLayout rejects an empty template and a missing media type", () => 
 test("validateLayout returns the defaults unchanged", () => {
   assert.deepEqual(validateLayout(DEFAULT_LIBRARY_LAYOUT), DEFAULT_LIBRARY_LAYOUT);
 });
+
+test("a layout rule carries a base and the defaults leave it empty", () => {
+  assert.equal(DEFAULT_LIBRARY_LAYOUT.movie.base, "");
+  assert.equal(DEFAULT_LIBRARY_LAYOUT.series.base, "");
+  assert.equal(DEFAULT_LIBRARY_LAYOUT.audiobook.base, "");
+});
+
+test("a base survives validation unchanged and is trimmed", () => {
+  const layout = validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { base: "  /mnt/media/films  ", folder: "movies", template: "{Title}/{Title}{ext}" } });
+  assert.equal(layout.movie.base, "/mnt/media/films");
+});
+
+test("a base never leaks into the rendered path, which stays relative", () => {
+  const layout = { ...DEFAULT_LIBRARY_LAYOUT, movie: { base: "/mnt/media/films", folder: "movies", template: "{Title}{ext}" } };
+  const path = renderLibraryPath(layout, movie);
+  assert.equal(path, "movies/Dune.mkv");
+  assert.ok(!path.startsWith("/"));
+});
+
+test("a relative base is refused at save time", () => {
+  assert.throws(() => validateLayout({ ...DEFAULT_LIBRARY_LAYOUT, movie: { base: "media/films", folder: "movies", template: "{Title}{ext}" } }), LayoutError);
+});

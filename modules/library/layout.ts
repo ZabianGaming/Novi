@@ -1,5 +1,5 @@
 export type LibraryMediaType = "movie" | "series" | "audiobook";
-export interface LayoutRule { folder: string; template: string }
+export interface LayoutRule { base: string; folder: string; template: string }
 export type LibraryLayout = Record<LibraryMediaType, LayoutRule>;
 
 export interface LayoutRecord {
@@ -13,9 +13,9 @@ export class LayoutError extends Error {
 }
 
 export const DEFAULT_LIBRARY_LAYOUT: LibraryLayout = {
-  movie: { folder: "movies", template: "{Title} ({Year})/{Title} ({Year}){ext}" },
-  series: { folder: "tv", template: "{Title} ({Year})/Season {Season:00}/{Title} - S{Season:00}E{Episode:00} - {EpisodeTitle}{ext}" },
-  audiobook: { folder: "audiobooks", template: "{Author}/{Title}/{Title}{ext}" },
+  movie: { base: "", folder: "movies", template: "{Title} ({Year})/{Title} ({Year}){ext}" },
+  series: { base: "", folder: "tv", template: "{Title} ({Year})/Season {Season:00}/{Title} - S{Season:00}E{Episode:00} - {EpisodeTitle}{ext}" },
+  audiobook: { base: "", folder: "audiobooks", template: "{Author}/{Title}/{Title}{ext}" },
 };
 
 /** Fixed records that prove a layout renders before it is accepted, and that drive the Settings preview. */
@@ -53,6 +53,10 @@ export function validateLayout(value: unknown): LibraryLayout {
   for (const mediaType of MEDIA_TYPES) {
     const rule = document[mediaType] && typeof document[mediaType] === "object" ? document[mediaType] as Record<string, unknown> : null;
     if (!rule) throw new LayoutError(`A layout rule for ${mediaType} is required.`);
+    // An absent base means "use the server default", which is how a layout saved
+    // by an earlier release upgrades silently instead of being discarded.
+    const base = typeof rule.base === "string" ? rule.base.trim() : "";
+    if (base && !base.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(base)) throw new LayoutError(`The ${mediaType} base path must be absolute, or empty to use the server default.`);
     const folder = typeof rule.folder === "string" ? rule.folder.trim() : "";
     const template = typeof rule.template === "string" ? rule.template.trim() : "";
     if (!folder || !template) throw new LayoutError(`The ${mediaType} layout needs both a folder and a file template.`);
@@ -60,7 +64,7 @@ export function validateLayout(value: unknown): LibraryLayout {
     const segments = [...splitSegments(folder), ...splitSegments(template)];
     if (segments.some((segment) => segment === "." || segment === "..")) throw new LayoutError(`The ${mediaType} layout may not contain "." or ".." segments.`);
     if (segments.length > MAX_DEPTH) throw new LayoutError(`The ${mediaType} layout may not be deeper than ${MAX_DEPTH} segments.`);
-    layout[mediaType] = { folder, template };
+    layout[mediaType] = { base, folder, template };
   }
   for (const sample of SAMPLES) renderLibraryPath(layout, sample);
   return layout;

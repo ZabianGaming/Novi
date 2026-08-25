@@ -30,7 +30,7 @@ export function LibrarySettings() {
     }
   }, []);
 
-  function editRule(mediaType: LibraryMediaType, field: "folder" | "template", value: string) {
+  function editRule(mediaType: LibraryMediaType, field: "base" | "folder" | "template", value: string) {
     setSettings((current) => ({ ...current, layout: { ...current.layout, [mediaType]: { ...current.layout[mediaType], [field]: value } } }));
   }
 
@@ -47,11 +47,14 @@ export function LibrarySettings() {
     {ROWS.map(({ mediaType, label, note }, index) => (
       <div className={styles.libraryRule} key={mediaType}>
         <div className={styles.libraryHeading}><strong>{label}</strong><small>{note}</small></div>
+        <label htmlFor={`${mediaType}-base`}>Base path</label>
+        <input id={`${mediaType}-base`} value={settings.layout[mediaType].base} onChange={(event) => editRule(mediaType, "base", event.target.value)} placeholder="Server default" spellCheck={false} />
+        <small>Leave blank to use the server&rsquo;s own library folder. The directory must already exist.</small>
         <label htmlFor={`${mediaType}-folder`}>Folder</label>
         <input id={`${mediaType}-folder`} value={settings.layout[mediaType].folder} onChange={(event) => editRule(mediaType, "folder", event.target.value)} spellCheck={false} />
         <label htmlFor={`${mediaType}-template`}>File template</label>
         <input id={`${mediaType}-template`} value={settings.layout[mediaType].template} onChange={(event) => editRule(mediaType, "template", event.target.value)} spellCheck={false} />
-        <code className={styles.libraryPreview}>{preview(settings.layout, index)}</code>
+        <code className={styles.libraryPreview}>{preview(settings.layout, mediaType, index)}</code>
       </div>
     ))}
     <p className={styles.libraryTokens}>Tokens: <code>{TOKENS}</code><br />Add <code>:00</code> to a number token to zero-pad it, for example <code>{"{Season:00}"}</code>.</p>
@@ -70,7 +73,7 @@ export function LibrarySettings() {
 }
 
 /** Show the admin the real rendered path, or the real reason it will not render. */
-function preview(layout: LibraryLayout, index: number) {
-  try { return renderLibraryPath(layout, SAMPLES[index]); }
+function preview(layout: LibraryLayout, mediaType: LibraryMediaType, index: number) {
+  try { return `${layout[mediaType].base || "<server default>"}/${renderLibraryPath(layout, SAMPLES[index])}`; }
   catch (error) { return error instanceof LayoutError ? `Invalid: ${error.message}` : "Invalid template."; }
 }

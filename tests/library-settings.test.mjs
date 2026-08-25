@@ -39,3 +39,10 @@ test("concurrency is clamped to a range one machine can survive", () => {
   assert.equal(normalizeConcurrency(undefined), 2);
   assert.equal(normalizeConcurrency("3"), 3);
 });
+
+test("a stored layout without bases still parses, defaulting them to empty", () => {
+  const legacy = { movie: { folder: "movies", template: "{Title}/{Title}{ext}" }, series: { folder: "tv", template: "{Title}/{Title}{ext}" }, audiobook: { folder: "audiobooks", template: "{Title}/{Title}{ext}" } };
+  const settings = parseLibrarySettings({ library_layout: JSON.stringify(legacy) });
+  assert.equal(settings.layout.movie.base, "");
+  assert.equal(settings.layout.movie.folder, "movies");
+});
