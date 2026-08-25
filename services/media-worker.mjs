@@ -10,6 +10,7 @@ import { Readable, Transform } from "node:stream";
 import { promisify } from "node:util";
 import { SEGMENT_SECONDS, segmentCount, segmentIndex, segmentName, transcodePlan, vodPlaylist } from "./playback-plan.mjs";
 import { safeRelativePath } from "./library-path.mjs";
+import { inspectBase, isSystemPath } from "./library-roots.mjs";
 
 const exec = promisify(execFile);
 const host = "127.0.0.1";
@@ -19,6 +20,11 @@ const staging = join(root, ".staging");
 const jobsRoot = join(root, ".novi-jobs");
 const playbackRoot = join(root, ".novi-playback");
 const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? "" : "local-development");
+// Filled from each tick response. Until the first tick lands, and for any media
+// type with no configured base, the worker's own root is the answer.
+const roots = { movie: "", series: "", audiobook: "" };
+function rootFor(mediaType) { const base = roots[mediaType]; return base && !isSystemPath(base) ? base : root; }
+
 const jobs = new Map();
 const sessions = new Map();
 const PLAYBACK_IDLE_MS = Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000);
@@ -48,20 +54,28 @@ async function tick() {
   ticking = true;
   try {
     const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
-    if (!response.ok) process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`);
-    else await response.arrayBuffer();
+    if (!response.ok) { process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`); return; }
+    const payload = await response.json().catch(() => null);
+    // The tick is the worker's only channel for learning the configured bases.
+    if (payload && typeof payload.roots === "object" && payload.roots) {
+      for (const mediaType of ["movie", "series", "audiobook"]) {
+        if (typeof payload.roots[mediaType] === "string") roots[mediaType] = payload.roots[mediaType];
+      }
+    }
   } catch { /* The web app may still be starting; the next tick retries. */ }
   finally { ticking = false; }
 }
 
 const acquisitionTimer = setInterval(() => void tick(), tickMs);
 acquisitionTimer.unref();
+void tick();
 
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
     if (request.headers.authorization !== `Bearer ${token}`) return json(response, 401, { error: "unauthorized" });
     if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
+    if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
     if (request.method === "POST" && url.pathname === "/v1/import/jobs") return createImport(request, response);
     const jobMatch = url.pathname.match(/^\/v1\/import\/jobs\/([a-f0-9-]{36})$/i);
     if (request.method === "GET" && jobMatch) return json(response, 200, await loadJob(jobMatch[1]) || { id: jobMatch[1], state: "missing" });
@@ -95,7 +109,7 @@ async function createImport(request, response) {
   const existing = await loadJob(id);
   if (existing?.state === "stored") return json(response, 200, publicJob(existing));
   if (!jobs.has(id)) {
-    const target = relativePath ? safeRelativePath(relativePath, root) : join(root, mediaType, String(tvdbId), id, fileName);
+    const target = relativePath ? safeRelativePath(relativePath, rootFor(mediaType)) : join(root, mediaType, String(tvdbId), id, fileName);
     if (!target) return json(response, 400, { error: "invalid_library_path" });
     const partial = join(staging, `${id}.partial`);
     const job = { id, state: "importing", mediaType, tvdbId, fileName, relativePath, target, partial, bytes: 0, total: null, updatedAt: new Date().toISOString(), detail: "Downloading into Novi staging storage." };
@@ -149,7 +163,7 @@ async function deleteAsset(response, id) {
   if (job?.target) {
     await rm(job.target, { force: true });
     await rm(`${job.target}.novi.json`, { force: true });
-    await pruneEmptyParents(dirname(job.target));
+    await pruneEmptyParents(dirname(job.target), rootFor(job.mediaType));
     await persist({ ...job, state: "deleted", detail: "Removed from the Novi library.", updatedAt: new Date().toISOString() });
   }
   await rm(join(staging, `${id}.partial`), { force: true });
@@ -158,8 +172,8 @@ async function deleteAsset(response, id) {
 }
 
 /** Remove directories emptied by a delete, stopping before the library root. */
-async function pruneEmptyParents(directory) {
-  for (let current = directory; current.startsWith(root + "/") && current !== root; current = dirname(current)) {
+async function pruneEmptyParents(directory, base) {
+  for (let current = directory; current.startsWith(base + "/") && current !== base; current = dirname(current)) {
     try { if ((await readdir(current)).length) return; await rm(current, { recursive: false, force: true }); } catch { return; }
   }
 }
@@ -365,7 +379,7 @@ async function loadJob(id) {
     const job = JSON.parse(await readFile(join(jobsRoot, `${id}.json`), "utf8"));
     // Jobs stored before admin-defined layouts have no relativePath, so the legacy
     // location stays authoritative for them and old assets keep resolving.
-    const target = job.relativePath ? safeRelativePath(job.relativePath, root) : join(root, job.mediaType, String(job.tvdbId), job.id, job.fileName);
+    const target = job.relativePath ? safeRelativePath(job.relativePath, rootFor(job.mediaType)) : join(root, job.mediaType, String(job.tvdbId), job.id, job.fileName);
     if (!target) return null;
     return { ...job, target, partial: join(staging, `${job.id}.partial`) };
   } catch { return null; }
