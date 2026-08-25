@@ -1070,3 +1070,76 @@ test("the browse experience never offers a separate library request action", asy
   const html = await response.text();
   assert.doesNotMatch(html, /Request (?:series|movie|season)/i);
 });
+
+test("a season pack is imported as one asset per episode", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
+  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+  const originalFetch = globalThis.fetch;
+  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
+  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
+  const requestId = "22222222-2222-4222-8222-222222222222";
+  const row = {
+    id: requestId, tvdb_id: 99, media_type: "series", title: "Fixture Show", scope: "season 2", query: "Fixture Show S02",
+    mode: "library", state: "preparing", provider_id: "fixture", release_title: "Fixture Show S02 1080p", torbox_job_id: "88",
+    torrent_id: 88, file_id: null, storage_key: null, detail: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+  };
+  const assetInserts = [];
+  const database = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          if (sql.includes("INSERT OR REPLACE INTO media_assets")) assetInserts.push(values[3]);
+          return {
+            async first() {
+              if (sql.includes("FROM acquisitions")) return { ...row };
+              return null;
+            },
+            async run() {
+              if (sql.startsWith("UPDATE acquisitions")) { row.state = values[0]; row.detail = values[2]; }
+              return {};
+            },
+            async all() { return { results: [] }; },
+          };
+        },
+        async all() { return { results: [] }; },
+      };
+    },
+    async batch() { return []; },
+  };
+  const packFiles = [1, 2, 3].map((episode) => ({ id: episode, short_name: `Fixture.Show.S02E0${episode}.1080p.mkv`, size: 10, mimetype: "video/x-matroska" }));
+  const download = { id: 88, name: "Fixture Show S02 1080p", download_state: "cached", download_finished: true, files: packFiles };
+  const importedPaths = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input);
+    if (url.includes("/torrents/mylist")) return Response.json({ success: true, data: url.includes("?id=") ? download : [download] });
+    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/episode-file" });
+    if (url.endsWith("/v1/import/jobs")) {
+      const body = JSON.parse(String(init.body));
+      importedPaths.push(body.relativePath);
+      return Response.json({ id: body.id, state: "stored", bytes: 10, checksum: "abc", probe: { duration: 100, format: "matroska", streams: [] } });
+    }
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-season-pack`);
+    const { default: worker } = await import(workerUrl.href);
+    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.state, "stored", `expected a stored season, got ${JSON.stringify(body)}`);
+    assert.equal(importedPaths.length, 3, `expected one import job per episode, got ${importedPaths.length}`);
+    for (const [index, path] of importedPaths.entries()) {
+      assert.match(path, new RegExp(`Season 02/.*S02E0${index + 1}`), `unexpected path ${path}`);
+      assert.ok(!path.startsWith("/"), "the rendered path must stay relative to the media type base");
+    }
+    assert.deepEqual(assetInserts, ["season 2, episode 1", "season 2, episode 2", "season 2, episode 3"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
+    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+  }
+});

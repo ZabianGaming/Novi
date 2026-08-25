@@ -7,6 +7,8 @@ import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
 import { resolveNativeSource } from "../indexers/native";
 import { isBrowserCompatibleName, rankBrowserCandidates } from "./playback-profile";
+import { selectSeasonFiles } from "./season-files";
+import { rollUpChildren } from "./children";
 import { getLocalLibraryConfiguration } from "../library/config";
 import { LocalLibraryClient, type LocalImportJob } from "../library/client";
 import { getLibrarySettings } from "../library/settings";
@@ -89,6 +91,16 @@ export async function progressLibraryRequest(id: string) {
     await database.prepare("UPDATE acquisitions SET state = 'preparing', torrent_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(match.id, `TorBox is preparing ${match.name}.`, new Date().toISOString(), id).run();
     return { ...publicRequest(row, match.progress), state: "preparing", detail: `TorBox is preparing ${match.name}.` };
   }
+  // A season keeps every episode as its own asset. A pack with no recognizable
+  // episode names falls through to the single-file path so a mislabeled release
+  // still imports something rather than failing outright.
+  if (local.configured && requestScope.season !== null && requestScope.episode === null) {
+    const episodes = selectSeasonFiles(match.files, requestScope.season);
+    if (episodes.length) {
+      await database.prepare("UPDATE acquisitions SET state = 'importing', torrent_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(match.id, `Importing ${episodes.length} episodes into the Novi library.`, new Date().toISOString(), id).run();
+      return progressSeasonImport(database, row, match, requestScope.season, episodes);
+    }
+  }
   await database.prepare("UPDATE acquisitions SET state = 'importing', torrent_id = ?, file_id = ?, detail = 'Copying the ready file into the Novi library.', updated_at = ? WHERE id = ?").bind(match.id, file.id, new Date().toISOString(), id).run();
   try {
     const source = await new TorBoxClient().getStreamSource(match.id, file.id);
@@ -103,7 +115,7 @@ export async function progressLibraryRequest(id: string) {
         await database.prepare("UPDATE acquisitions SET state = 'importing', detail = ?, updated_at = ? WHERE id = ?").bind(detail, new Date().toISOString(), id).run();
         return { id, state: "importing" as const, progress, detail, title: row.title, scope: row.scope };
       }
-      await persistLocalAsset(database, row, file.name, source.mediaType, job);
+      await persistLocalAsset(database, row, { assetId: id, scope: row.scope, seasonNumber: requestScope.season, episodeNumber: requestScope.episode, relativePath }, file.name, source.mediaType, job);
       const detail = "Verified and saved to the Novi library.";
       await database.prepare("UPDATE acquisitions SET state = 'stored', storage_key = ?, detail = ?, updated_at = ? WHERE id = ?").bind(`local:${id}`, detail, new Date().toISOString(), id).run();
       return { id, state: "stored" as const, progress: 1, detail };
@@ -189,14 +201,61 @@ async function findLocalAsset(input: AcquisitionInput) {
     .bind(input.tvdbId, input.mediaType, input.scope).first<{ id: string }>();
 }
 
-async function persistLocalAsset(database: D1Database, row: AcquisitionRow, fileName: string, contentType: string | null, job: LocalImportJob) {
+interface AssetIdentity { assetId: string; scope: string; seasonNumber: number | null; episodeNumber: number | null; relativePath: string }
+
+/**
+ * Record one stored file. `storage_key` holds the path relative to the media
+ * type's base, never an absolute path, so a base change is picked up simply by
+ * resolving against the current one.
+ */
+async function persistLocalAsset(database: D1Database, row: AcquisitionRow, identity: AssetIdentity, fileName: string, contentType: string | null, job: LocalImportJob) {
   const now = new Date().toISOString();
   const probe = job.probe;
+  const { assetId } = identity;
   await database.batch([
-    database.prepare("INSERT OR REPLACE INTO media_assets (id, tvdb_id, media_type, scope, state, duration, container, checksum, created_at, updated_at) VALUES (?, ?, ?, ?, 'stored', ?, ?, ?, ?, ?)").bind(row.id, row.tvdb_id, row.media_type, row.scope, probe?.duration ?? null, probe?.format ?? null, job.checksum ?? null, row.created_at, now),
-    database.prepare("INSERT OR REPLACE INTO media_files (id, asset_id, storage_kind, storage_key, file_name, size, media_type, created_at) VALUES (?, ?, 'local', ?, ?, ?, ?, ?)").bind(`${row.id}:file`, row.id, row.id, safePath(fileName), job.bytes ?? null, contentType || "application/octet-stream", now),
-    ...(probe?.streams || []).map((stream) => database.prepare("INSERT OR REPLACE INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, channels, channel_layout, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${row.id}:${stream.index}`, row.id, stream.index, stream.codecType, stream.codecName, stream.profile, stream.channels, stream.channelLayout, stream.width, stream.height)),
+    database.prepare("INSERT OR REPLACE INTO media_assets (id, tvdb_id, media_type, scope, state, duration, container, checksum, acquisition_id, season_number, episode_number, verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'stored', ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(assetId, row.tvdb_id, row.media_type, identity.scope, probe?.duration ?? null, probe?.format ?? null, job.checksum ?? null, row.id, identity.seasonNumber, identity.episodeNumber, now, row.created_at, now),
+    database.prepare("INSERT OR REPLACE INTO media_files (id, asset_id, storage_kind, storage_key, file_name, size, media_type, created_at) VALUES (?, ?, 'local', ?, ?, ?, ?, ?)").bind(`${assetId}:file`, assetId, identity.relativePath, safePath(fileName), job.bytes ?? null, contentType || "application/octet-stream", now),
+    ...(probe?.streams || []).map((stream) => database.prepare("INSERT OR REPLACE INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, channels, channel_layout, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${assetId}:${stream.index}`, assetId, stream.index, stream.codecType, stream.codecName, stream.profile, stream.channels, stream.channelLayout, stream.width, stream.height)),
   ]);
+}
+
+/** Record an episode that is still transferring, so the page can show it as pending. */
+async function upsertPendingAsset(database: D1Database, row: AcquisitionRow, identity: AssetIdentity, state: "importing" | "failed") {
+  const now = new Date().toISOString();
+  await database.prepare("INSERT INTO media_assets (id, tvdb_id, media_type, scope, state, acquisition_id, season_number, episode_number, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at")
+    .bind(identity.assetId, row.tvdb_id, row.media_type, identity.scope, state, row.id, identity.seasonNumber, identity.episodeNumber, now, now).run();
+}
+
+/**
+ * Import a season pack as one asset per episode. The worker keeps its
+ * one-job-one-file contract, so resume, verification, and atomic promotion all
+ * work unchanged; this simply creates several jobs instead of one.
+ */
+async function progressSeasonImport(database: D1Database, row: AcquisitionRow, match: TorBoxDownload, season: number, episodes: Array<{ episodeNumber: number; file: { id: number; name: string } }>) {
+  const { layout } = await getLibrarySettings();
+  const client = new LocalLibraryClient();
+  const torbox = new TorBoxClient();
+  const states: string[] = [];
+  for (const { episodeNumber, file } of episodes) {
+    const scope = `season ${season}, episode ${episodeNumber}`;
+    const existing = await database.prepare("SELECT id, state FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND scope = ? LIMIT 1").bind(row.tvdb_id, row.media_type, scope).first<{ id: string; state: string }>();
+    if (existing?.state === "stored") { states.push("stored"); continue; }
+    const assetId = existing?.id ?? crypto.randomUUID();
+    const relativePath = renderLibraryPath(layout, { mediaType: "series", title: row.title, year: yearFromRow(row), season, episode: episodeNumber, episodeTitle: null, tvdbId: row.tvdb_id, sourceFileName: file.name });
+    const identity: AssetIdentity = { assetId, scope, seasonNumber: season, episodeNumber, relativePath };
+    try {
+      const source = await torbox.getStreamSource(match.id, file.id);
+      const job = await client.import({ id: assetId, sourceUrl: source.url, mediaType: "series", tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath });
+      if (job.state === "stored") { await persistLocalAsset(database, row, identity, file.name, source.mediaType, job); states.push("stored"); }
+      else { await upsertPendingAsset(database, row, identity, job.state === "failed" ? "failed" : "importing"); states.push(job.state === "failed" ? "failed" : "importing"); }
+    } catch { await upsertPendingAsset(database, row, identity, "failed"); states.push("failed"); }
+  }
+  const summary = rollUpChildren(states);
+  const detail = summary.state === "stored" ? `Stored ${summary.stored} of ${episodes.length} episodes in the Novi library.`
+    : summary.state === "failed" ? "Every episode in this season failed to import."
+    : `Importing ${episodes.length} episodes. ${summary.stored} done.`;
+  await database.prepare("UPDATE acquisitions SET state = ?, torrent_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(summary.state, match.id, detail, new Date().toISOString(), row.id).run();
+  return { id: row.id, state: summary.state, progress: episodes.length ? summary.stored / episodes.length : 0, detail, title: row.title, scope: row.scope };
 }
 
 async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean) {
