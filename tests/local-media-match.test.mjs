@@ -8,6 +8,7 @@ test("pre-existing movie names tolerate punctuation, folders, and joined words",
   assert.ok(matchLocalMedia("Movies/Avengers Endgame (2019)/Avengers.Endgame.2019.2160p.BluRay.mkv", movie));
   assert.ok(matchLocalMedia("Movies/AvengersEndgame/avengersendgame.1080p.mp4", movie));
   assert.ok(matchLocalMedia("Avengers - Endgame [2019] HEVC.mkv", movie));
+  assert.ok(matchLocalMedia("Avengers - Endgame (2019)/Avengers Endgame (2019) - {IMAX} [DSNP][WEBDL-1080p][EAC3 Atmos 5.1][h264]-MZABI.mkv", movie));
 });
 
 test("local matching rejects another franchise entry, wrong year, episodes, and extras", () => {

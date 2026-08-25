@@ -73,3 +73,56 @@ test("asset verification reports what is really on disk", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("configured media roots survive a worker restart without an acquisition tick", async () => {
+  const workerRoot = await mkdtemp(join(tmpdir(), "novi-root-state-"));
+  const movieRoot = await mkdtemp(join(tmpdir(), "novi-movie-root-"));
+  const assetId = "55555555-5555-4555-8555-555555555555";
+  const relativePath = "Avengers - Endgame (2019)/Avengers Endgame (2019).mkv";
+  await mkdir(join(workerRoot, ".novi-jobs"), { recursive: true });
+  await mkdir(join(movieRoot, "Avengers - Endgame (2019)"), { recursive: true });
+  await writeFile(join(movieRoot, relativePath), "local-avengers-file");
+  await writeFile(join(workerRoot, ".novi-jobs", `${assetId}.json`), JSON.stringify({ id: assetId, state: "stored", mediaType: "movie", tvdbId: 1, fileName: "Avengers Endgame (2019).mkv", relativePath }));
+  const port = 3500 + Math.floor(Math.random() * 300);
+  let worker = startWorker(workerRoot, port);
+  try {
+    await waitForWorker(port);
+    const configured = await workerCall(port, "/v1/roots/configure", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ roots: { movie: movieRoot, series: "", audiobook: "" } }) });
+    assert.equal(configured.status, 200);
+    await stopWorker(worker);
+
+    worker = startWorker(workerRoot, port);
+    await waitForWorker(port);
+    const health = await (await workerCall(port, "/health")).json();
+    assert.equal(health.roots.movie, movieRoot);
+    const verified = await workerCall(port, "/v1/assets/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids: [assetId] }) });
+    assert.equal(verified.status, 200);
+    assert.equal((await verified.json()).results[0].exists, true);
+  } finally {
+    await stopWorker(worker);
+    await rm(workerRoot, { recursive: true, force: true });
+    await rm(movieRoot, { recursive: true, force: true });
+  }
+});
+
+function startWorker(libraryRoot, port) {
+  return spawn(process.execPath, [workerScript], {
+    env: { ...process.env, NOVI_LIBRARY_ROOT: libraryRoot, NOVI_MEDIA_WORKER_PORT: String(port), NOVI_MEDIA_WORKER_TOKEN: "verify-token", NOVI_APP_URL: "http://127.0.0.1:1", NOVI_ACQUISITION_TICK_MS: "3600000" },
+    stdio: "ignore",
+  });
+}
+function workerCall(port, path, init = {}) { return fetch(`http://127.0.0.1:${port}${path}`, { ...init, headers: { authorization: "Bearer verify-token", ...init.headers } }); }
+async function waitForWorker(port) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    try { if ((await workerCall(port, "/health")).ok) return; } catch { /* still starting */ }
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+  }
+  throw new Error("media worker did not start");
+}
+async function stopWorker(worker) {
+  if (!worker || worker.exitCode !== null) return;
+  const exited = new Promise((resolveExit) => worker.once("exit", resolveExit));
+  worker.kill("SIGTERM");
+  await Promise.race([exited, new Promise((resolveWait) => setTimeout(resolveWait, 5_000))]);
+  if (worker.exitCode === null) worker.kill("SIGKILL");
+}

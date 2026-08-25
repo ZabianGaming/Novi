@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, join, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { spawn } from "node:child_process";
@@ -22,9 +22,10 @@ const root = resolve(process.env.NOVI_LIBRARY_ROOT || ".novi/library");
 const staging = join(root, ".staging");
 const jobsRoot = join(root, ".novi-jobs");
 const playbackRoot = join(root, ".novi-playback");
+const rootsFile = join(jobsRoot, "library-roots.json");
 const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? "" : "local-development");
-// Filled from each tick response. Until the first tick lands, and for any media
-// type with no configured base, the worker's own root is the answer.
+// Admin-defined roots are persisted independently from queue polling. Until a
+// root is configured for a media type, the worker's own root is the answer.
 const roots = { movie: "", series: "", audiobook: "" };
 function rootFor(mediaType) { const base = roots[mediaType]; return base && !isSystemPath(base) ? base : root; }
 
@@ -40,6 +41,7 @@ const ENCODER_PLAYLIST = ".encoder.m3u8";
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
 await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
+await restoreRoots();
 await cleanPlaybackCache();
 const playbackCleanupTimer = setInterval(() => void reapPlayback(), PLAYBACK_REAP_MS);
 playbackCleanupTimer.unref();
@@ -60,13 +62,7 @@ async function tick() {
   try {
     const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
     if (!response.ok) { process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`); return; }
-    const payload = await response.json().catch(() => null);
-    // The tick is the worker's only channel for learning the configured bases.
-    if (payload && typeof payload.roots === "object" && payload.roots) {
-      for (const mediaType of ["movie", "series", "audiobook"]) {
-        if (typeof payload.roots[mediaType] === "string") roots[mediaType] = payload.roots[mediaType];
-      }
-    }
+    await response.body?.cancel();
   } catch { /* The web app may still be starting; the next tick retries. */ }
   finally { ticking = false; }
 }
@@ -81,6 +77,7 @@ const server = createServer(async (request, response) => {
     if (request.headers.authorization !== `Bearer ${token}`) return json(response, 401, { error: "unauthorized" });
     if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
     if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
+    if (request.method === "POST" && url.pathname === "/v1/roots/configure") return configureRoots(request, response);
     if (request.method === "POST" && url.pathname === "/v1/assets/verify") return verifyAssets(request, response);
     if (request.method === "POST" && url.pathname === "/v1/library/discover") return discoverLocalAssets(request, response);
     if (request.method === "POST" && url.pathname === "/v1/import/jobs") return createImport(request, response);
@@ -117,6 +114,10 @@ async function createImport(request, response) {
   const fileName = safeName(input.fileName);
   const relativePath = typeof input.relativePath === "string" ? input.relativePath : null;
   if (!id || !sourceUrl || !mediaType || (mediaType === "audiobook" ? !catalogId : !Number.isSafeInteger(tvdbId) || tvdbId < 1) || !fileName) return json(response, 400, { error: "invalid_import" });
+  if (Object.hasOwn(input, "base")) {
+    const configured = await applyRootConfiguration({ [mediaType]: input.base }, true);
+    if (!configured.ok) return json(response, 422, { error: "invalid_library_base", detail: configured.detail });
+  }
   const existing = await loadJob(id);
   if (existing?.state === "stored") return json(response, 200, publicJob(existing));
   if (!jobs.has(id)) {
@@ -184,6 +185,10 @@ async function discoverLocalAssets(request, response) {
   const absoluteEpisode = optionalNonNegativeInteger(input.absoluteEpisode);
   const year = typeof input.year === "string" && /^(?:18|19|20)\d{2}$/.test(input.year) ? input.year : null;
   if (!mediaTypeValue || !title || tvdbId === null || season === false || episode === false || absoluteEpisode === false) return json(response, 400, { error: "invalid_discovery" });
+  if (Object.hasOwn(input, "base")) {
+    const configured = await applyRootConfiguration({ [mediaTypeValue]: input.base }, true);
+    if (!configured.ok) return json(response, 422, { error: "invalid_library_base", detail: configured.detail });
+  }
   const base = rootFor(mediaTypeValue);
   const files = await cachedLibraryFiles(base);
   const candidates = selectLocalMatches(files, { mediaType: mediaTypeValue, title, year, season, episode, absoluteEpisode }, mediaTypeValue === "movie" || season !== null && episode !== null ? 1 : 500);
@@ -202,6 +207,45 @@ async function discoverLocalAssets(request, response) {
     return { id, relativePath: candidate.relativePath, fileName: job.fileName, size: candidate.size, modifiedAt: new Date(candidate.modifiedMs).toISOString(), seasonNumber: candidate.seasonNumber, episodeNumber: candidate.episodeNumber, absoluteEpisode: candidate.absoluteEpisode, probe, contentType: mediaType(job.fileName) };
   })).filter(Boolean);
   return json(response, 200, { matches });
+}
+
+async function configureRoots(request, response) {
+  const input = await body(request);
+  const configured = await applyRootConfiguration(input?.roots, true);
+  if (!configured.ok) return json(response, 422, { error: "invalid_library_base", detail: configured.detail });
+  return json(response, 200, { roots: { ...roots } });
+}
+
+/**
+ * Keep admin-defined roots independent from the acquisition heartbeat. The
+ * worker persists only validated absolute paths (or an empty default marker),
+ * so a restart can resolve existing relative asset records before any tick.
+ */
+async function applyRootConfiguration(input, validate) {
+  if (!input || typeof input !== "object") return { ok: false, detail: "Library roots are required." };
+  const next = { ...roots }; let changed = false;
+  for (const mediaTypeValue of ["movie", "series", "audiobook"]) {
+    if (!Object.hasOwn(input, mediaTypeValue)) continue;
+    const value = typeof input[mediaTypeValue] === "string" ? input[mediaTypeValue].trim() : null;
+    if (value === null) return { ok: false, detail: `${mediaTypeValue}: The library base must be a string.` };
+    if (validate) {
+      const verdict = await inspectBase(value);
+      if (!verdict.allowed) return { ok: false, detail: `${mediaTypeValue}: ${verdict.detail}` };
+    } else if (value && (!isAbsolute(value) || isSystemPath(value))) continue;
+    if (next[mediaTypeValue] !== value) { next[mediaTypeValue] = value; changed = true; }
+  }
+  if (changed) {
+    Object.assign(roots, next);
+    await writeFile(`${rootsFile}.tmp`, JSON.stringify(roots));
+    await rename(`${rootsFile}.tmp`, rootsFile);
+    discoveryFileCache.clear();
+  }
+  return { ok: true };
+}
+
+async function restoreRoots() {
+  try { await applyRootConfiguration(JSON.parse(await readFile(rootsFile, "utf8")), false); }
+  catch { /* First start or unreadable legacy state uses the worker default. */ }
 }
 
 async function cachedLibraryFiles(base) {
@@ -514,7 +558,7 @@ async function cleanPlaybackCache() {
 
 async function health() {
   const [ffprobe, ffmpeg] = await Promise.all([commandVersion(ffprobeCommand), commandVersion(ffmpegCommand)]);
-  return { state: ffprobe ? "ready" : "degraded", root, ffprobe, ffmpeg, transcodes: [...sessions.values()].filter((session) => session.child).map(({ key, startIndex, durationSeconds }) => ({ key, startIndex, durationSeconds })) };
+  return { state: ffprobe ? "ready" : "degraded", root, roots: { ...roots }, ffprobe, ffmpeg, transcodes: [...sessions.values()].filter((session) => session.child).map(({ key, startIndex, durationSeconds }) => ({ key, startIndex, durationSeconds })) };
 }
 async function commandVersion(command) { try { const { stdout } = await exec(command, ["-version"], { timeout: 5_000 }); return stdout.split("\n")[0]; } catch { return null; } }
 async function probeFile(path) { const { stdout } = await exec(ffprobeCommand, ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }

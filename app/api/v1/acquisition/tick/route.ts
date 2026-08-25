@@ -11,8 +11,9 @@ let inFlight: Promise<unknown> | null = null;
 export async function POST(request: Request) {
   const { token } = getLocalLibraryConfiguration();
   if (!token || request.headers.get("authorization") !== `Bearer ${token}`) return problem(401, "worker_token_required", "The acquisition tick requires the media worker token.");
-  // The tick response is the worker's only channel for learning the configured
-  // bases, so a skipped tick must still carry them.
+  // Roots remain in this response for compatibility and diagnostics. Current
+  // workers receive and persist them through discovery/import/layout updates,
+  // so a queue heartbeat can never reset a saved root during startup.
   const { layout } = await getLibrarySettings();
   const roots = { movie: layout.movie.base, series: layout.series.base, audiobook: layout.audiobook.base };
   if (inFlight) return Response.json({ skipped: true, roots }, { headers: { "cache-control": "no-store" } });

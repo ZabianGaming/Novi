@@ -137,8 +137,9 @@ export async function progressLibraryRequest(id: string) {
     const source = await new TorBoxClient().getStreamSource(match.id, file.id);
     if (local.configured) {
       const { layout } = await getLibrarySettings();
-      const relativePath = renderLibraryPath(layout, { mediaType: row.media_type === "series" ? "series" : "movie", title: row.title, year: yearFromRow(row), season: requestScope.season, episode: requestScope.episode, episodeTitle: null, tvdbId: row.tvdb_id, sourceFileName: file.name });
-      const job = await new LocalLibraryClient().import({ id, sourceUrl: source.url, mediaType: row.media_type === "series" ? "series" : "movie", tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath });
+      const libraryMediaType = row.media_type === "series" ? "series" : "movie";
+      const relativePath = renderLibraryPath(layout, { mediaType: libraryMediaType, title: row.title, year: yearFromRow(row), season: requestScope.season, episode: requestScope.episode, episodeTitle: null, tvdbId: row.tvdb_id, sourceFileName: file.name });
+      const job = await new LocalLibraryClient().import({ id, sourceUrl: source.url, mediaType: libraryMediaType, tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath, base: layout[libraryMediaType].base });
       if (job.state === "failed") throw new AcquisitionError(job.detail || "Local library verification failed.", 502, "library_import_failed");
       if (job.state !== "stored") {
         const progress = job.total && job.bytes !== undefined ? Math.min(0.99, job.bytes / job.total) : match.progress;
@@ -321,7 +322,7 @@ async function progressSeasonImport(database: D1Database, row: AcquisitionRow, m
     const identity: AssetIdentity = { assetId, scope, seasonNumber: season, episodeNumber, relativePath };
     try {
       const source = await torbox.getStreamSource(match.id, file.id);
-      const job = await client.import({ id: assetId, sourceUrl: source.url, mediaType: "series", tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath });
+      const job = await client.import({ id: assetId, sourceUrl: source.url, mediaType: "series", tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath, base: layout.series.base });
       if (job.state === "stored") { await persistLocalAsset(database, row, identity, file.name, source.mediaType, job); if (existing?.state === "stored" && existing.id !== assetId) await retireReplacedAsset(database, existing.id); states.push("stored"); }
       else { await upsertPendingAsset(database, row, identity, job.state === "failed" ? "failed" : "importing"); states.push(job.state === "failed" ? "failed" : "importing"); }
     } catch { await upsertPendingAsset(database, row, identity, "failed"); states.push("failed"); }

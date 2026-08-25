@@ -2,6 +2,7 @@ import { LocalLibraryClient, type LocalDiscoveryMatch } from "./client";
 import { getLocalLibraryConfiguration } from "./config";
 import { ensureNoviSchema } from "../persistence";
 import { getRuntimeBindings } from "../runtime";
+import { getLibrarySettings } from "./settings";
 
 export interface LocalDiscoveryInput {
   tvdbId: number;
@@ -25,7 +26,8 @@ export async function discoverLocalAssets(input: LocalDiscoveryInput): Promise<D
   const database = getRuntimeBindings().DB;
   if (!database || !getLocalLibraryConfiguration().configured) return [];
   await ensureNoviSchema(database);
-  const response = await new LocalLibraryClient().discover(input);
+  const { layout } = await getLibrarySettings();
+  const response = await new LocalLibraryClient().discover({ ...input, base: layout[input.mediaType].base });
   const now = new Date().toISOString();
   const adopted: DiscoveredLocalAsset[] = [];
   for (const match of response.matches) {

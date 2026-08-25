@@ -27,6 +27,11 @@ export async function PUT(request: Request) {
       catch { return problem(503, "media_worker_unavailable", "The media worker is unavailable, so base paths cannot be checked."); }
       if (!verdict.allowed) return problem(422, "invalid_library_base", `${mediaType}: ${verdict.detail}`);
     }
+    // Persist the complete map in the worker before the database commit. The
+    // worker can then resolve existing assets immediately after a restart,
+    // without waiting for the acquisition heartbeat.
+    try { await new LocalLibraryClient().configureRoots({ movie: layout.movie.base, series: layout.series.base, audiobook: layout.audiobook.base }); }
+    catch { return problem(503, "media_worker_unavailable", "The media worker could not retain the configured library roots."); }
     return Response.json(await saveLibrarySettings(value), { headers: { "cache-control": "private, no-store" } });
   }
   catch (error) { return error instanceof LayoutError ? problem(error.status, error.code, error.message) : problem(502, "layout_save_failed", "Novi could not save the library layout."); }

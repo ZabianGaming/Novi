@@ -15,6 +15,12 @@ Every match is FFprobe-verified for video and audio before it is registered.
 Once registered, it follows the ordinary local playback path and takes priority
 over TorBox and indexer acquisition.
 
+Admin-defined movie, series, and audiobook roots are sent directly with
+discovery and import work, and the worker persists the validated map beneath
+its private state directory. Existing assets therefore resolve against the
+same roots immediately after a server restart; root selection does not depend
+on the background acquisition tick reaching the web process first.
+
 - Web-to-worker endpoint: `NOVI_MEDIA_WORKER_URL`
 - Optional shared secret: `NOVI_MEDIA_WORKER_TOKEN` (required in production)
 - Device root: `NOVI_LIBRARY_ROOT`, default `.novi/library`

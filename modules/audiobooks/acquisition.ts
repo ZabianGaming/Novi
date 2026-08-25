@@ -83,7 +83,7 @@ async function progressOne(database: D1Database, row: AcquisitionRow, downloads:
   const { layout } = await getLibrarySettings(); const relativePath = renderLibraryPath(layout, { mediaType: "audiobook", title: row.title, author: row.author, chapter: nextIndex + 1, chapterTitle: files.length === 1 ? `${row.title} - ${row.author}` : title, sourceFileName: outputName }); const now = new Date().toISOString();
   await database.prepare("INSERT INTO audiobook_assets (id, book_id, acquisition_id, file_name, relative_path, chapter_index, chapter_title, chapters_json, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '[]', 'importing', ?, ?)").bind(assetId, row.book_id, row.id, outputName, relativePath, nextIndex, title, now, now).run();
   const source = await new TorBoxClient().getStreamSource(download.id, file.id);
-  const job = await new LocalLibraryClient().import({ id: assetId, sourceUrl: source.url, mediaType: "audiobook", catalogId: row.book_id, fileName: outputName, relativePath });
+  const job = await new LocalLibraryClient().import({ id: assetId, sourceUrl: source.url, mediaType: "audiobook", catalogId: row.book_id, fileName: outputName, relativePath, base: layout.audiobook.base });
   if (job.state === "stored") await database.prepare("UPDATE audiobook_assets SET state='stored', duration_seconds=?, chapters_json=?, updated_at=? WHERE id=?").bind(job.probe?.duration ?? null, JSON.stringify(job.probe?.chapters ?? []), new Date().toISOString(), assetId).run();
   await update(database, row.id, "importing", files.length === 1 ? "Importing and verifying the audiobook." : `Importing chapter ${nextIndex + 1} of ${files.length} in order.`); return true;
 }

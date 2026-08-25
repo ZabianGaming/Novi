@@ -56,7 +56,7 @@ modules:
     tables: []
     featureFlags: [metadata.tvdb.discover, metadata.tvdb.search, metadata.tvdb.fuzzy-search, metadata.tvdb.genres, metadata.tvdb.browse, metadata.tvdb.details, metadata.tvdb.absolute-episodes, metadata.tvdb.cache, metadata.tvdb.stale-fallback]
   - moduleId: library-local
-    version: 0.2.0
+    version: 0.3.0
     owner: library
     required: false
     dependencies: [core]
@@ -65,7 +65,7 @@ modules:
     publishes: [ImportVerified.v1, MediaPromoted.v1]
     consumes: [ArtifactReady.v1]
     tables: [media_assets, media_files, media_streams]
-    featureFlags: [library.local-storage, library.discovery, library.staging, library.ffprobe, library.atomic-promotion, library.range-streaming]
+    featureFlags: [library.local-storage, library.discovery, library.persistent-roots, library.staging, library.ffprobe, library.atomic-promotion, library.range-streaming]
   - moduleId: playback
     version: 0.1.0
     owner: playback
