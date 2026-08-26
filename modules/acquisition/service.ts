@@ -4,6 +4,7 @@ import { resolveIndexerConfigurations } from "../indexers/store";
 import { TorBoxClient, TorBoxClientError, type TorBoxDownload } from "../torbox/client";
 import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
+import { upsertCanonicalAsset } from "../media-items/backfill";
 import { resolveNativeSource } from "../indexers/native";
 import { isBrowserCompatibleName } from "./playback-profile";
 import { selectSeasonFiles } from "./season-files";
@@ -294,6 +295,7 @@ async function persistLocalAsset(database: D1Database, row: AcquisitionRow, iden
     database.prepare("INSERT OR REPLACE INTO media_files (id, asset_id, storage_kind, storage_key, file_name, size, media_type, created_at) VALUES (?, ?, 'local', ?, ?, ?, ?, ?)").bind(`${assetId}:file`, assetId, identity.relativePath, safePath(fileName), job.bytes ?? null, contentType || "application/octet-stream", now),
     ...(probe?.streams || []).map((stream) => database.prepare("INSERT OR REPLACE INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, level, bit_rate, sample_rate, channels, channel_layout, width, height, pixel_format, frame_rate, color_transfer, language, title, disposition_default, disposition_forced, disposition_hearing_impaired) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${assetId}:${stream.index}`, assetId, stream.index, stream.codecType, stream.codecName, stream.profile, stream.level ?? null, stream.bitRate ?? null, stream.sampleRate ?? null, stream.channels, stream.channelLayout, stream.width, stream.height, stream.pixelFormat ?? null, stream.frameRate ?? null, stream.colorTransfer ?? null, stream.language ?? null, stream.title ?? null, stream.default ? 1 : 0, stream.forced ? 1 : 0, stream.hearingImpaired ? 1 : 0)),
   ]);
+  await upsertCanonicalAsset(database, assetId);
 }
 
 /** Record an episode that is still transferring, so the page can show it as pending. */

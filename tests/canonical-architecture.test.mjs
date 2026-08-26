@@ -60,7 +60,7 @@ test("legacy backfill is bounded, resumable, and idempotent", async () => {
     assert.equal(second.processed, 0);
     assert.equal(second.complete, true);
     assert.equal((await database.prepare("SELECT count(*) AS count FROM library_items").first()).count, 1);
-    assert.equal((await database.prepare("SELECT provider_key AS providerKey FROM media_sources").first()).providerKey, "file-a");
+    assert.equal((await database.prepare("SELECT provider_key AS providerKey FROM media_sources").first()).providerKey, "asset-a");
     assert.equal((await database.prepare("SELECT source_id AS sourceId FROM media_files WHERE id = 'file-a'").first()).sourceId, "source_local_file_a");
   } finally { await close(); }
 });

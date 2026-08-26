@@ -3,6 +3,7 @@ import type { MediaSource, MediaStream } from "../media-sources/types.ts";
 import type { PlaybackPlan, PlaybackReason, PlaybackReasonCode } from "./plan-types.ts";
 import { selectAudioStream, selectSubtitleStream } from "./stream-selection.ts";
 import { effectivePlaybackPolicy, type PlaybackPolicy } from "./policy.ts";
+import { playbackRenditions } from "./renditions.ts";
 
 export interface PlaybackRequest { audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
@@ -33,7 +34,9 @@ export async function planPlayback(source: MediaSource, profile: DeviceProfile, 
   const signatureInput = { fingerprint: source.fingerprint, profile: profile.profileVersion, method, video: video?.index ?? null, audio: audio?.index ?? null, subtitle: subtitle?.index ?? null, output, maxBitRate: Math.min(policy.maxBitRate, profile.maxStreamingBitRate), hardwarePreference: policy.hardwarePreference, quality: request.quality ?? "auto", compatibility: 1 };
   const signature = await digest(JSON.stringify(signatureInput));
   const subtitleAction = !subtitle ? "none" : subtitleProfile?.method === "embed" ? "external" : subtitleProfile?.method ?? "burn-in";
-  return { id: `plan_${signature.slice(0, 24)}`, method, sourceId: source.id, deviceProfileId: profile.id, selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: subtitle?.index ?? null, outputContainer: output, protocol: method === "direct-play" ? "file" : "hls-fmp4", video: streamPlan(video, method === "video-transcode"), audio: streamPlan(audio, method === "audio-transcode" || method === "video-transcode" && needsAudio), subtitle: { action: subtitleAction, codec: subtitle?.codec ?? null }, maxBitRate: Math.min(policy.maxBitRate, profile.maxStreamingBitRate), reasons, hardwarePreference: policy.hardwarePreference, signature };
+  const maxBitRate = Math.min(policy.maxBitRate, profile.maxStreamingBitRate); const requestedHeight = typeof request.quality === "number" ? request.quality : video?.height ?? 1080;
+  const renditions = method === "video-transcode" ? playbackRenditions(video ? { width: video.width, height: video.height, bitRate: video.bitRate } : null, requestedHeight, maxBitRate, request.quality === "auto" || request.quality === undefined) : [];
+  return { id: `plan_${signature.slice(0, 24)}`, method, sourceId: source.id, deviceProfileId: profile.id, selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: subtitle?.index ?? null, outputContainer: output, protocol: method === "direct-play" ? "file" : "hls-fmp4", video: streamPlan(video, method === "video-transcode"), audio: streamPlan(audio, method === "audio-transcode" || method === "video-transcode" && needsAudio), subtitle: { action: subtitleAction, codec: subtitle?.codec ?? null }, maxBitRate, reasons, hardwarePreference: policy.hardwarePreference, renditions, signature };
 }
 
 export class PlaybackPlanningError extends Error { readonly reasons: PlaybackReason[]; constructor(message: string, reasons: PlaybackReason[]) { super(message); this.name = "PlaybackPlanningError"; this.reasons = reasons; } }

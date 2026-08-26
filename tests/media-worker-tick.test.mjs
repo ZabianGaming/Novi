@@ -38,8 +38,11 @@ test("the media worker drives the acquisition queue with no browser involved", a
 
   try {
     await new Promise((resolve) => setTimeout(resolve, 2_000));
-    assert.ok(hits.length >= 3, `expected repeated ticks, saw ${hits.length}. stderr: ${stderr.slice(0, 300)}`);
-    assert.ok(hits.every((hit) => hit.url === "/api/v1/acquisition/tick" && hit.method === "POST"), "every tick posts to the tick endpoint");
+    const acquisitionHits = hits.filter((hit) => hit.url === "/api/v1/acquisition/tick");
+    const taskHits = hits.filter((hit) => hit.url === "/api/v1/internal/tasks/tick");
+    assert.ok(acquisitionHits.length >= 3, `expected repeated acquisition ticks, saw ${acquisitionHits.length}. stderr: ${stderr.slice(0, 300)}`);
+    assert.ok(taskHits.length >= 1, "the same long-lived worker also drives the durable task host");
+    assert.ok(hits.every((hit) => hit.method === "POST"), "every worker heartbeat uses POST");
     assert.ok(hits.every((hit) => hit.auth === "Bearer probe-token"), "every tick carries the media worker token");
   } finally {
     worker.kill("SIGTERM");

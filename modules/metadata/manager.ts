@@ -19,7 +19,9 @@ export class MetadataManager {
     for (const candidate of candidates) candidate.selected = selected.get(`${candidate.field}:${candidate.language}`) === candidate;
     if (!candidates.length) return { updated: false, values: await new D1MetadataProvenanceRepository(this.database).selected(item.id), failures };
     const repository = new D1MetadataProvenanceRepository(this.database); const stamp = new Date().toISOString();
-    await commitWithEvent(this.database, [...candidates.map((value) => repository.statement(value)), this.database.prepare("UPDATE library_items SET metadata_revision = metadata_revision + 1, updated_at = ? WHERE id = ?").bind(stamp, item.id)], { id: eventId(newOpaqueId("event", "EventId")), type: "library-item-updated.v1", occurredAt: stamp, aggregateType: "library-item", aggregateId: item.id, actorUserId: null, correlationId: crypto.randomUUID(), payload: { itemId: item.id, fields: [...selected.keys()] } });
+    const fields = [...new Set(candidates.map((value) => value.field))];
+    const placeholders = fields.map(() => "?").join(",");
+    await commitWithEvent(this.database, [this.database.prepare(`UPDATE metadata_values SET selected = 0, updated_at = ? WHERE item_id = ? AND language = ? AND field IN (${placeholders})`).bind(stamp, item.id, context.language, ...fields), ...candidates.map((value) => repository.statement(value)), this.database.prepare("UPDATE library_items SET metadata_revision = metadata_revision + 1, updated_at = ? WHERE id = ?").bind(stamp, item.id)], { id: eventId(newOpaqueId("event", "EventId")), type: "library-item-updated.v1", occurredAt: stamp, aggregateType: "library-item", aggregateId: item.id, actorUserId: null, correlationId: crypto.randomUUID(), payload: { itemId: item.id, fields: [...selected.keys()] } });
     return { updated: true, values: [...selected.values()], failures };
   }
 }

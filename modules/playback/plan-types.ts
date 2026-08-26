@@ -1,4 +1,5 @@
 import type { DeviceId, SourceId } from "../domain/ids.ts";
+import type { PlaybackRendition } from "./renditions.ts";
 
 export const PLAYBACK_REASON_CODES = [
   "direct-play-disabled-by-user-policy", "remux-disabled-by-user-policy", "transcoding-disabled-by-user-policy",
@@ -30,6 +31,7 @@ export interface PlaybackPlan {
   maxBitRate: number;
   reasons: PlaybackReason[];
   hardwarePreference: HardwarePreference;
+  renditions: PlaybackRendition[];
   signature: string;
 }
 

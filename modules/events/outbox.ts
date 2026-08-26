@@ -8,7 +8,7 @@ export async function dispatchOutbox(database: D1Database, registry: EventRegist
   for (const event of events) {
     try {
       for (const [consumer, handler] of registry.consumers(event.type as RegisteredEventType)) {
-        if (await repository.claimConsumer(consumer, event.id)) await handler(event);
+        if (!await repository.consumerProcessed(consumer, event.id)) { await handler(event); await repository.markConsumerProcessed(consumer, event.id); }
       }
       await repository.markPublished(event.id); published += 1;
     } catch (error) { await repository.markFailed(event.id, event.attempts, error); failed += 1; }

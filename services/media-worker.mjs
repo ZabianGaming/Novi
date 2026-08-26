@@ -48,7 +48,7 @@ const sourceManager = new SourceManager({
   resolveLocal: async (providerKey) => (await loadJob(providerKey))?.target || null,
   validateRemote: (value) => safeSource(value),
 });
-const transcodeManager = new TranscodeManager({ maximumWeight: Math.max(1, Number(process.env.NOVI_TRANSCODE_WEIGHT || 4)), idleMs: Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000) });
+const transcodeManager = new TranscodeManager({ maximumWeight: Math.max(1, Number(process.env.NOVI_TRANSCODE_WEIGHT || 4)), idleMs: Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000), spawnProcess: (execution) => spawn(ffmpegCommand, execution.args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true }) });
 const discoveryProbeCache = new Map();
 const persistQueues = new Map();
 let libraryIndex = null;
@@ -99,6 +99,23 @@ const acquisitionTimer = setInterval(() => void tick(), tickMs);
 acquisitionTimer.unref();
 void tick();
 
+const taskTickMs = Math.max(5_000, Number(process.env.NOVI_TASK_TICK_MS || 5_000));
+const workerId = `media-worker-${process.pid}`;
+let taskTicking = false;
+async function tickTasks() {
+  if (taskTicking) return;
+  taskTicking = true;
+  try {
+    const response = await fetch(`${appUrl}/api/v1/internal/tasks/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-worker-id": workerId }, signal: AbortSignal.timeout(Math.max(30_000, taskTickMs * 4)) });
+    if (!response.ok) process.stderr.write(`Novi task tick failed: ${response.status}\n`);
+    await response.body?.cancel();
+  } catch { /* The application may still be starting; the next tick retries. */ }
+  finally { taskTicking = false; }
+}
+const taskTimer = setInterval(() => void tickTasks(), taskTickMs);
+taskTimer.unref();
+void tickTasks();
+
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
@@ -113,8 +130,12 @@ const server = createServer(async (request, response) => {
     if (request.method === "DELETE" && sourceHandleMatch) return releaseV2Source(response, sourceHandleMatch[1], url.searchParams.get("sessionId"));
     if (request.method === "POST" && url.pathname === "/internal/v2/probes") return probeV2Source(request, response);
     if (request.method === "POST" && url.pathname === "/internal/v2/transcodes") return subscribeV2Transcode(request, response);
+    const transcodeStatusMatch = url.pathname.match(/^\/internal\/v2\/transcodes\/([a-f0-9]{32,128})$/i);
+    if (request.method === "GET" && transcodeStatusMatch) { const job = transcodeManager.get(transcodeStatusMatch[1]); return job ? json(response, 200, job) : json(response, 404, { error: "transcode_not_found" }); }
     const transcodeReleaseMatch = url.pathname.match(/^\/internal\/v2\/transcodes\/([A-Za-z0-9._:-]{1,128})\/subscriptions\/([A-Za-z0-9._:-]{1,128})$/);
     if (request.method === "DELETE" && transcodeReleaseMatch) return releaseV2Transcode(response, transcodeReleaseMatch[1], transcodeReleaseMatch[2]);
+    const transcodeArtifactMatch = url.pathname.match(/^\/internal\/v2\/transcodes\/([a-f0-9]{32,128})\/artifacts\/((?:[A-Za-z0-9._-]{1,64}\/)?[A-Za-z0-9._-]{1,128})$/i);
+    if ((request.method === "GET" || request.method === "HEAD") && transcodeArtifactMatch) return streamV2TranscodeArtifact(request, response, transcodeArtifactMatch[1], transcodeArtifactMatch[2]);
     if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
     if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
     if (request.method === "POST" && url.pathname === "/v1/roots/configure") return configureRoots(request, response);
@@ -162,10 +183,19 @@ async function probeV2Source(request, response) {
 async function subscribeV2Transcode(request, response) {
   const input = await readJsonBody(request); const handle = sourceManager.privateHandle(input.handleId);
   if (!handle) return json(response, 404, { error: "handle_not_found" });
-  try { const output = join(playbackRoot, input.signature, "index.m3u8"); const execution = createExecutionPlan(input.plan, handle.input, output); return json(response, 201, transcodeManager.subscribe(input.signature, input.sessionId, execution, Number(input.weight) || 1)); }
+  try { const directory = join(playbackRoot, input.signature); await mkdir(directory, { recursive: true }); const renditions = Array.isArray(input.plan?.renditions) ? input.plan.renditions : []; if (renditions.length > 1) await Promise.all(renditions.map((entry) => mkdir(join(directory, entry.id), { recursive: true }))); const output = renditions.length > 1 ? join(directory, "%v", "index.m3u8") : join(directory, "index.m3u8"); const execution = createExecutionPlan(input.plan, handle.input, output); return json(response, 201, transcodeManager.subscribe(input.signature, input.sessionId, execution, Number(input.weight) || 1)); }
   catch (error) { return json(response, error?.code === "transcode_capacity_full" ? 503 : 400, { error: error?.code || "invalid_transcode_plan", detail: error instanceof Error ? error.message : "Transcode planning failed." }); }
 }
 function releaseV2Transcode(response, signature, sessionId) { transcodeManager.release(signature, sessionId); return json(response, 200, { released: true }); }
+async function streamV2TranscodeArtifact(request, response, signature, fileName) {
+  const job = transcodeManager.privateJob(signature); if (!job) return json(response, 404, { error: "transcode_not_found" });
+  const filePath = join(playbackRoot, signature, fileName); if (!isPathWithinRoot(filePath, join(playbackRoot, signature))) return json(response, 400, { error: "invalid_artifact" });
+  const info = await fileStat(filePath); if (!info) return json(response, job.state === "failed" ? 502 : 425, { error: job.state === "failed" ? "transcode_failed" : "transcode_preparing", detail: job.diagnostics.join("").slice(-500) || undefined });
+  const release = transcodeManager.holdRequest(signature); response.once("close", release); response.once("finish", release);
+  const type = fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : fileName.endsWith(".m4s") ? "video/iso.segment" : "video/mp2t";
+  response.writeHead(200, { "content-type": type, "content-length": String(info.size), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
+  if (request.method === "HEAD") return response.end(); createReadStream(filePath).pipe(response);
+}
 
 async function createImport(request, response) {
   const input = await body(request);
@@ -708,6 +738,6 @@ function rationalProbe(value) { if (typeof value !== "string") return numericPro
 function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); clearInterval(taskTimer); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

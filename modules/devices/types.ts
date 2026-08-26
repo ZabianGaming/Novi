@@ -26,5 +26,5 @@ export interface DeviceProfile {
 
 export interface RegisteredDevice {
   id: DeviceId; userId: string; name: string; client: string; clientVersion: string;
-  profile: DeviceProfile; profileVersion: number; lastSeenAt: string; createdAt: string; updatedAt: string;
+  platform: string | null; profile: DeviceProfile; profileVersion: number; capabilityHash: string | null; lastSeenAt: string; lastLanSeenAt: string | null; lastPublicSeenAt: string | null; revokedAt: string | null; createdAt: string; updatedAt: string;
 }

@@ -3,6 +3,7 @@ import { getLocalLibraryConfiguration } from "./config";
 import { ensureNoviSchema } from "../persistence";
 import { getRuntimeBindings } from "../runtime";
 import { getLibrarySettings } from "./settings";
+import { upsertCanonicalAsset } from "../media-items/backfill";
 
 export interface LocalDiscoveryInput {
   tvdbId: number;
@@ -40,6 +41,7 @@ export async function discoverLocalAssets(input: LocalDiscoveryInput): Promise<D
       ...match.probe.streams.map((stream) => database.prepare("INSERT INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, level, bit_rate, sample_rate, channels, channel_layout, width, height, pixel_format, frame_rate, color_transfer, language, title, disposition_default, disposition_forced, disposition_hearing_impaired) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${match.id}:${stream.index}`, match.id, stream.index, stream.codecType, stream.codecName, stream.profile, stream.level ?? null, stream.bitRate ?? null, stream.sampleRate ?? null, stream.channels, stream.channelLayout, stream.width, stream.height, stream.pixelFormat ?? null, stream.frameRate ?? null, stream.colorTransfer ?? null, stream.language ?? null, stream.title ?? null, stream.default ? 1 : 0, stream.forced ? 1 : 0, stream.hearingImpaired ? 1 : 0)),
     ];
     await database.batch(statements);
+    await upsertCanonicalAsset(database, match.id);
     adopted.push({ id: match.id, ...identity });
   }
   return adopted;

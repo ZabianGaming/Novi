@@ -1,6 +1,8 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "@/modules/playback/session-repository";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { LocalLibraryClient } from "@/modules/library/client";
+import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
 
 export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
@@ -11,7 +13,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 }
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to stop playback."); const database = getRuntimeBindings().DB; if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
-  try { const session = await new D1PlaybackSessionRepository(database).transition((await context.params).id, user.id, "stopped"); return session ? new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } }) : problem(404, "session_not_found", "That playback session was not found."); }
+  try { const id = (await context.params).id; const repository = new D1PlaybackSessionRepository(database); const current = await repository.get(id, user.id); if (!current) return problem(404, "session_not_found", "That playback session was not found."); const session = await repository.transition(id, user.id, "stopped"); if (current.sourceHandleId || current.transcodeJobId) { const worker = new LocalLibraryClient(); await Promise.allSettled([...(current.transcodeJobId ? [worker.releaseTranscode(current.plan.signature, id), new D1TranscodeRepository(database).release(id)] : []), ...(current.sourceHandleId ? [worker.releaseSource(current.sourceHandleId, id)] : [])]); } return session ? new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } }) : problem(404, "session_not_found", "That playback session was not found."); }
   catch (error) { return error instanceof InvalidSessionTransitionError ? problem(409, "invalid_session_transition", error.message) : problem(400, "invalid_session", "The playback session is invalid."); }
 }
 function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback session error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

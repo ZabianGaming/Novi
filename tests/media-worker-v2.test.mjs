@@ -16,6 +16,14 @@ test("worker execution arguments come only from validated plan fields", () => {
   assert.throws(() => createExecutionPlan({ method: "video-transcode", videoCodec: "libx264; rm -rf /" }, "input", "output"), /Unsupported video codec/);
 });
 
+test("worker builds one bounded FFmpeg graph for an adaptive HLS ladder", () => {
+  const output = "C:\\Cache\\%v\\index.m3u8";
+  const execution = createExecutionPlan({ method: "video-transcode", videoStream: 2, audioStream: 4, videoCodec: "libx264", audioCodec: "aac", format: "hls", renditions: [{ id: "1080p", width: 1920, height: 1080, bitRate: 8_000_000 }, { id: "720p", width: 1280, height: 720, bitRate: 4_000_000 }] }, "C:\\Media\\movie.mkv", output);
+  assert.ok(execution.args.includes("v:0,a:0,name:1080p v:1,a:1,name:720p"));
+  assert.equal(execution.args.filter((value) => value === "0:2").length, 2);
+  assert.throws(() => createExecutionPlan({ method: "video-transcode", format: "hls", renditions: [{ id: "../escape", width: 1920, height: 1080, bitRate: 1_000_000 }] }, "input", output), /Invalid rendition ID/);
+});
+
 test("opened sources are shared and released only after their final viewer", async () => {
   const manager = new SourceManager({ resolveLocal: async () => "C:\\Media\\movie.mp4", validateRemote: () => null });
   const command = { provider: "local", providerKey: "asset-one", sourceId: "source_one", sessionId: "session_one" };

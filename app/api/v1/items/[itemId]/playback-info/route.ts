@@ -2,12 +2,15 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
 import { D1LibraryItemRepository } from "@/modules/media-items/repository";
-import { D1MediaSourceRepository } from "@/modules/media-sources/repository";
+import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
 import { planPlayback, PlaybackPlanningError } from "@/modules/playback/planner";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { issuePlaybackToken } from "@/modules/playback/tokens";
+import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
 import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { LocalLibraryClient } from "@/modules/library/client";
+import { TorBoxClient } from "@/modules/torbox/client";
 
 interface RequestBody { deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
@@ -17,7 +20,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   let input: RequestBody; try { input = await request.json() as RequestBody; } catch { return problem(400, "invalid_playback_request", "A JSON playback request is required."); }
   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
-  const [item, device, sources] = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), new D1MediaSourceRepository(database).listForItem(itemId(canonicalId), true)]);
+  const [item, device, sources] = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]);
   if (!item) return problem(404, "item_not_found", "That library item is unavailable.");
   if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
   const source = input.sourceId ? sources.find((candidate) => candidate.id === input.sourceId) : sources[0];
@@ -29,9 +32,29 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
     if (!session) throw new Error("Playback session could not be created.");
     await sessions.transition(playSessionId, user.id, "opening");
-    await sessions.transition(playSessionId, user.id, "ready");
-    const token = await issuePlaybackToken(playSessionId, user.id); const query = `?token=${encodeURIComponent(token)}`;
-    return Response.json({ playSessionId, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: source.streams.filter((stream) => stream.type === "audio"), subtitleStreams: source.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store" } });
+    if (plan.method !== "direct-play") {
+      const row = await database.prepare("SELECT provider_key AS providerKey FROM media_sources WHERE id = ?").bind(source.id).first<{ providerKey: string }>(); if (!row) throw new Error("Playback source ownership is unavailable.");
+      let remoteInput: string | undefined;
+      if (source.provider === "torbox") { const match = /^(\d+):(\d+)$/.exec(row.providerKey); if (!match) throw new Error("TorBox source identity is invalid."); remoteInput = (await new TorBoxClient().getStreamSource(Number(match[1]), Number(match[2]))).url.toString(); }
+      if (source.provider === "r2") throw new PlaybackPlanningError("R2 sources currently require Direct Play on this server.", [{ code: "source-requires-opening" }]);
+      const worker = new LocalLibraryClient(); let handle: Awaited<ReturnType<LocalLibraryClient["openSource"]>> | null = null;
+      try {
+        handle = await worker.openSource({ provider: source.provider, providerKey: row.providerKey, sourceId: source.id, sessionId: playSessionId, supportsRange: source.supportsRange, ...(remoteInput ? { input: remoteInput } : {}) });
+        const executionPlan = workerPlan(plan); const weight = transcodeWeight(source);
+        const job = await worker.subscribeTranscode({ handleId: handle.handleId, signature: plan.signature, sessionId: playSessionId, weight, plan: executionPlan });
+        await new D1TranscodeRepository(database).subscribe({ id: job.id, signature: plan.signature, sourceId: source.id, sessionId: playSessionId, state: job.state, weight, plan: executionPlan, artifactPrefix: plan.signature });
+        await sessions.attachRuntimeResources(playSessionId, user.id, { sourceHandleId: handle.handleId, transcodeJobId: job.id });
+      } catch (error) {
+        await sessions.transition(playSessionId, user.id, "failed", error instanceof PlaybackPlanningError ? "playback_not_supported" : "media_worker_open_failed").catch(() => null);
+        await new D1TranscodeRepository(database).release(playSessionId).catch(() => null);
+        await Promise.allSettled([worker.releaseTranscode(plan.signature, playSessionId), ...(handle ? [worker.releaseSource(handle.handleId, playSessionId)] : [])]);
+        throw error;
+      }
+    }
+    const tokenTtlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(playSessionId, user.id, tokenTtlSeconds, { deviceId: device.id }); const query = `?token=${encodeURIComponent(token)}`;
+    return Response.json({ playSessionId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: source.streams.filter((stream) => stream.type === "audio"), subtitleStreams: source.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store" } });
   } catch (error) { return error instanceof PlaybackPlanningError ? problem(409, "playback_not_supported", error.message, { reasons: error.reasons }) : problem(500, "playback_session_failed", "Novi could not create the playback session."); }
 }
 function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
+function workerPlan(plan: Awaited<ReturnType<typeof planPlayback>>) { return { method: plan.method, videoStream: plan.selectedVideoStream ?? 0, audioStream: plan.selectedAudioStream ?? 1, videoCodec: plan.video.action === "transcode" ? "libx264" : "copy", audioCodec: plan.audio.action === "transcode" ? "aac" : "copy", videoBitRate: Math.max(250_000, Math.floor(plan.maxBitRate * .9)), audioBitRate: 192_000, audioChannels: 2, subtitleAction: plan.subtitle.action, format: "hls", segmentSeconds: 6, renditions: plan.renditions }; }
+function transcodeWeight(source: Awaited<ReturnType<ReturnType<typeof createDefaultMediaSourceManager>["resolve"]>>[number]) { const video = source.streams.find((stream) => stream.type === "video"); if ((video?.height ?? 0) > 2160 || (video?.bitDepth ?? 8) > 8) return 4; if ((video?.height ?? 0) > 1080) return 3; return 1; }

@@ -9,6 +9,7 @@ import { conservativeWebProfile } from "../modules/devices/profiles.ts";
 import { planPlayback, PlaybackPlanningError } from "../modules/playback/planner.ts";
 import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "../modules/playback/session-repository.ts";
 import { issuePlaybackToken, verifyPlaybackToken } from "../modules/playback/tokens.ts";
+import { D1TranscodeRepository } from "../modules/playback/transcode-repository.ts";
 
 function source(overrides = {}) { return { id: "source_local_one", itemId: "item_movie_tvdb_1", provider: "local", protocol: "file", displayName: "Movie", container: "mp4", size: 1_000, durationSeconds: 120, overallBitRate: 1_000_000, seekable: true, requiresOpening: false, supportsRange: true, available: true, fingerprint: "source-fingerprint", probeVersion: 1, streams: [{ id: "video", sourceId: "source_local_one", index: 0, type: "video", codec: "h264", profile: null, level: null, bitRate: 800_000, bitDepth: 8, width: 1280, height: 720, frameRate: 24, channels: null, sampleRate: null, language: null, title: null, isDefault: true, isForced: false, isHearingImpaired: false, isAttachment: false }, { id: "audio", sourceId: "source_local_one", index: 1, type: "audio", codec: "aac", profile: null, level: null, bitRate: 128_000, bitDepth: null, width: null, height: null, frameRate: null, channels: 2, sampleRate: 48_000, language: "eng", title: null, isDefault: true, isForced: false, isHearingImpaired: false, isAttachment: false }], ...overrides } }
 
@@ -40,12 +41,21 @@ test("session heartbeats are monotonic and terminal sessions cannot be revived",
     await database.prepare("INSERT INTO devices (id,user_id,name,client,client_version,profile_json,profile_version,last_seen_at,created_at,updated_at) VALUES ('device_web_one','user','Web','Novi','1','{}',1,?,?,?)").bind(stamp, stamp, stamp).run();
     const plan = await planPlayback(source(), conservativeWebProfile("device_web_one")); const repository = new D1PlaybackSessionRepository(database);
     await repository.create({ id: "session_one", userId: "user", deviceId: "device_web_one", itemId: "item_movie_tvdb_1", sourceId: "source_local_one", plan, positionSeconds: 0 });
+    const transcodes = new D1TranscodeRepository(database);
+    await transcodes.subscribe({ id: "transcode_one", signature: plan.signature, sourceId: "source_local_one", sessionId: "session_one", state: "running", weight: 1, plan: { format: "hls" } });
+    assert.equal((await transcodes.getBySignature(plan.signature)).subscribers, 1);
+    await transcodes.observe(plan.signature, { id: "worker_transcode_one", state: "completed", diagnostic: "done" });
+    assert.equal((await transcodes.getBySignature(plan.signature)).state, "completed");
+    await transcodes.release("session_one");
+    assert.equal((await transcodes.getBySignature(plan.signature)).subscribers, 0);
     await repository.transition("session_one", "user", "opening"); await repository.transition("session_one", "user", "ready"); await repository.transition("session_one", "user", "playing");
     await repository.heartbeat("session_one", "user", { sequence: 2, positionSeconds: 20, paused: false });
     await repository.heartbeat("session_one", "user", { sequence: 1, positionSeconds: 5, paused: false });
     assert.equal((await repository.get("session_one", "user")).positionSeconds, 20);
+    await repository.heartbeat("session_one", "user", { sequence: 3, positionSeconds: 8, paused: false });
+    assert.equal((await repository.get("session_one", "user")).positionSeconds, 8);
     await repository.transition("session_one", "user", "stopped");
-    assert.equal((await repository.heartbeat("session_one", "user", { sequence: 3, positionSeconds: 30, paused: false })).state, "stopped");
+    assert.equal((await repository.heartbeat("session_one", "user", { sequence: 4, positionSeconds: 30, paused: false })).state, "stopped");
     await assert.rejects(repository.transition("session_one", "user", "playing"), InvalidSessionTransitionError);
   } finally { database.close(); await rm(root, { recursive: true, force: true }); }
 });

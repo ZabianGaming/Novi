@@ -2,7 +2,7 @@ import { getLocalLibraryConfiguration } from "./config";
 
 export interface LocalImportJob { id: string; state: "importing" | "probing" | "stored" | "failed" | "missing" | "deleted"; bytes?: number; total?: number | null; detail?: string; checksum?: string; probe?: { duration: number | null; bitRate?: number | null; format: string | null; streams: Array<{ index: number; codecName: string; codecType: string; profile: string | null; level?: number | null; bitRate?: number | null; sampleRate?: number | null; channels: number | null; channelLayout: string | null; width: number | null; height: number | null; pixelFormat?: string | null; frameRate?: number | null; colorTransfer?: string | null; language?: string | null; title?: string | null; default?: boolean; forced?: boolean; hearingImpaired?: boolean }>; chapters?: Array<{ id: number; start: number; end: number; title: string | null }> }; }
 export interface LocalDiscoveryMatch { id: string; relativePath: string; fileName: string; size: number; modifiedAt: string; seasonNumber: number | null; episodeNumber: number | null; absoluteEpisode: number | null; contentType: string; probe: NonNullable<LocalImportJob["probe"]> }
-export class LocalLibraryError extends Error { constructor(message: string, readonly status = 502, readonly code = "local_library_unavailable") { super(message); this.name = "LocalLibraryError"; } }
+export class LocalLibraryError extends Error { readonly status: number; readonly code: string; constructor(message: string, status = 502, code = "local_library_unavailable") { super(message); this.name = "LocalLibraryError"; this.status = status; this.code = code; } }
 
 export class LocalLibraryClient {
   private readonly configuration = getLocalLibraryConfiguration();
@@ -20,6 +20,12 @@ export class LocalLibraryClient {
     return this.json<{ matches: LocalDiscoveryMatch[] }>("/v1/library/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId, mediaType, title, year, season, episode, absoluteEpisode, base }) });
   }
   async health() { return this.json<Record<string, unknown>>("/health", { method: "GET" }); }
+  async openSource(input: { provider: "local" | "torbox" | "r2"; providerKey: string; sourceId: string; sessionId: string; supportsRange: boolean; input?: string; expiresAt?: string | null }) { return this.json<{ handleId: string; sourceId: string; expiresAt: string | null; supportsRange: boolean }>("/internal/v2/sources/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); }
+  async subscribeTranscode(input: { handleId: string; signature: string; sessionId: string; weight: number; plan: Record<string, unknown> }) { return this.json<{ id: string; signature: string; state: string }>("/internal/v2/transcodes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); }
+  async transcodeStatus(signature: string) { return this.json<{ id: string; signature: string; state: string; diagnostic: string | null }>(`/internal/v2/transcodes/${encodeURIComponent(signature)}`, { method: "GET" }); }
+  async transcodeArtifact(signature: string, fileName: string) { return this.fetch(`/internal/v2/transcodes/${encodeURIComponent(signature)}/artifacts/${fileName.split("/").map(encodeURIComponent).join("/")}`, { method: "GET" }); }
+  async releaseTranscode(signature: string, sessionId: string) { await this.release(`/internal/v2/transcodes/${encodeURIComponent(signature)}/subscriptions/${encodeURIComponent(sessionId)}`); }
+  async releaseSource(handleId: string, sessionId: string) { await this.release(`/internal/v2/sources/${encodeURIComponent(handleId)}?sessionId=${encodeURIComponent(sessionId)}`); }
   async import(input: { id: string; sourceUrl: URL; mediaType: "series" | "movie" | "audiobook"; tvdbId?: number; catalogId?: string; fileName: string; relativePath: string; base?: string }) { return this.json<LocalImportJob>("/v1/import/jobs", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...input, sourceUrl: input.sourceUrl.toString() }) }); }
   async importStatus(id: string) { return this.json<LocalImportJob>(`/v1/import/jobs/${encodeURIComponent(id)}`, { method: "GET" }); }
   async asset(assetId: string, range: string | null) {
@@ -67,7 +73,7 @@ export class LocalLibraryClient {
   private async json<T>(path: string, init: RequestInit): Promise<T> { const response = await this.fetch(path, init); const payload = await response.json().catch(() => ({})) as Record<string, unknown>; if (!response.ok) { const detail = typeof payload.detail === "string" ? payload.detail : typeof payload.error === "string" ? `The media worker rejected the request (${payload.error.replace(/_/g, " ")}).` : "The local media worker returned an unreadable error."; throw new LocalLibraryError(detail, response.status, typeof payload.error === "string" ? payload.error : "local_library_unavailable"); } return payload as T; }
   private async fetch(path: string, init: RequestInit) {
     if (!this.configuration.configured) throw new LocalLibraryError("Local library storage is not configured.", 503, "local_library_not_configured");
-    try { return await fetch(`${this.configuration.url}${path}`, { ...init, signal: AbortSignal.timeout(init.method === "POST" ? 30_000 : 15_000), headers: { authorization: `Bearer ${this.configuration.token}`, ...(init.headers || {}) }, redirect: "manual" }); }
+    try { return await fetch(`${this.configuration.url}${path}`, { ...init, signal: AbortSignal.timeout(init.method === "POST" ? 30_000 : 15_000), headers: { authorization: `Bearer ${this.configuration.token}`, "x-novi-request-id": `request_${crypto.randomUUID().replaceAll("-", "")}`, ...(init.headers || {}) }, redirect: "manual" }); }
     catch { throw new LocalLibraryError("The local media worker could not be reached."); }
   }
 }

@@ -6,7 +6,7 @@ export type PlaybackSessionState = typeof PLAYBACK_SESSION_STATES[number];
 
 export interface PlaybackSession {
   id: SessionId; userId: string; deviceId: DeviceId; itemId: ItemId; sourceId: SourceId;
-  plan: PlaybackPlan; transcodeJobId: TranscodeJobId | null; state: PlaybackSessionState;
+  plan: PlaybackPlan; sourceHandleId: string | null; transcodeJobId: TranscodeJobId | null; tokenRevision: number; state: PlaybackSessionState;
   positionSeconds: number; lastHeartbeatAt: string; createdAt: string; updatedAt: string; endedAt: string | null;
   failureCode: string | null; clientSequence: number;
 }

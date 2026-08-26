@@ -1,6 +1,8 @@
 import type { TaskDefinition } from "./types.ts";
 
 export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "updatedAt">> = [
+  { taskKey: "architecture.canonical-backfill", name: "Canonical library backfill", description: "Projects legacy media records into canonical items and sources.", defaultTrigger: { manual: true }, enabled: true, maxRuntimeSeconds: 21600, maxAttempts: 3, concurrencyGroup: "architecture" },
+  { taskKey: "architecture.canonical-verify", name: "Canonical consistency", description: "Compares stored legacy assets with canonical available sources.", defaultTrigger: { cron: "daily" }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 3, concurrencyGroup: "architecture" },
   { taskKey: "acquisition.tick", name: "Acquisition queue", description: "Advances pending acquisitions.", defaultTrigger: { everySeconds: 15 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 5, concurrencyGroup: "acquisition" },
   { taskKey: "library.incremental-refresh", name: "Incremental library refresh", description: "Refreshes changed paths only.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 5, concurrencyGroup: "library" },
   { taskKey: "library.full-reconcile", name: "Full library reconciliation", description: "Reconciles each configured root by generation.", defaultTrigger: { cron: "daily" }, enabled: true, maxRuntimeSeconds: 21600, maxAttempts: 3, concurrencyGroup: "library" },
@@ -11,7 +13,9 @@ export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "up
   { taskKey: "trickplay.generate", name: "Trickplay generation", description: "Builds source-keyed preview tiles.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 3600, maxAttempts: 3, concurrencyGroup: "media-background" },
   { taskKey: "playback.expire-sessions", name: "Expire playback sessions", description: "Expires stale viewer sessions.", defaultTrigger: { everySeconds: 60 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
   { taskKey: "playback.clean-cache", name: "Playback cache cleanup", description: "Removes unreferenced playback artifacts.", defaultTrigger: { cron: "hourly" }, enabled: true, maxRuntimeSeconds: 900, maxAttempts: 3, concurrencyGroup: "maintenance" },
+  { taskKey: "playback.reconcile-transcodes", name: "Reconcile transcodes", description: "Reconciles durable transcode state with the media worker.", defaultTrigger: { everySeconds: 30 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
   { taskKey: "jobs.recover-leases", name: "Recover task leases", description: "Requeues abandoned task leases.", defaultTrigger: { everySeconds: 60 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
+  { taskKey: "events.dispatch", name: "Dispatch events", description: "Delivers transactional outbox events to registered consumers.", defaultTrigger: { everySeconds: 5 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 8, concurrencyGroup: "events" },
   { taskKey: "activity.prune", name: "Prune activity", description: "Applies activity retention policy.", defaultTrigger: { cron: "daily" }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 3, concurrencyGroup: "maintenance" },
 ];
 

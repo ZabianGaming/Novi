@@ -27,11 +27,12 @@ export interface DiscoverCatalog { trendingPool: CatalogItem[]; newReleases: Cat
 export interface GenreCatalogItem extends CatalogItem { genres: string[]; }
 interface SearchCandidate extends CatalogItem { needsEnglish: boolean; hasEnglishName: boolean; }
 
-export class TvdbError extends Error { constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "TvdbError"; } }
+export class TvdbError extends Error { readonly status: number; readonly code: string; constructor(message: string, status: number, code: string) { super(message); this.name = "TvdbError"; this.status = status; this.code = code; } }
 let tokenCache: { value: string; expiresAt: number; credentialScope: string } | null = null;
 
 export class TvdbClient {
-  constructor(private readonly fetcher: typeof fetch = fetch) {}
+  private readonly fetcher: typeof fetch;
+  constructor(fetcher: typeof fetch = fetch) { this.fetcher = fetcher; }
 
   /**
    * Gathers the pool a trending chart is built from. Provider score alone only ever surfaces

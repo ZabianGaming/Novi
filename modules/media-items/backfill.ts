@@ -35,10 +35,27 @@ export async function backfillCanonicalLibrary(database: D1Database, batchSize =
   return { processed: assets.results.length, cursor: nextCursor, complete: assets.results.length < batchSize };
 }
 
+export async function upsertCanonicalAsset(database: D1Database, assetId: string) {
+  await ensureNoviSchema(database);
+  const asset = await database.prepare(`SELECT a.id, a.tvdb_id AS tvdbId, a.media_type AS mediaType, a.state, a.duration, a.container, a.checksum,
+      a.season_number AS seasonNumber, a.episode_number AS episodeNumber, q.title, NULL AS year
+    FROM media_assets a LEFT JOIN acquisitions q ON q.id = a.acquisition_id WHERE a.id = ?`).bind(assetId).first<LegacyAssetRow>();
+  if (!asset) return false; await backfillAsset(database, asset); return true;
+}
+
+export async function canonicalConsistency(database: D1Database) {
+  await ensureNoviSchema(database);
+  const legacy = await database.prepare("SELECT count(*) AS count FROM media_assets WHERE state = 'stored'").first<{ count: number }>();
+  const canonical = await database.prepare("SELECT count(DISTINCT f.asset_id) AS count FROM media_files f INNER JOIN media_sources s ON s.id = f.source_id WHERE s.available = 1").first<{ count: number }>();
+  const unprojected = await database.prepare("SELECT count(*) AS count FROM media_assets a WHERE a.state = 'stored' AND NOT EXISTS (SELECT 1 FROM media_files f INNER JOIN media_sources s ON s.id=f.source_id WHERE f.asset_id=a.id AND s.available=1)").first<{ count: number }>();
+  return { legacyStored: Number(legacy?.count ?? 0), canonicalStored: Number(canonical?.count ?? 0), unprojected: Number(unprojected?.count ?? 0), consistent: Number(unprojected?.count ?? 0) === 0 };
+}
+
 async function backfillAsset(database: D1Database, asset: LegacyAssetRow) {
   const stamp = new Date().toISOString();
   const parentId = titleItemId(asset);
   const itemId = assetItemId(asset);
+  const seasonId = itemId !== parentId ? `${parentId}_season_${asset.seasonNumber}` : null;
   const title = asset.title?.trim() || `TVDB ${asset.tvdbId}`;
   const parentKind = asset.mediaType === "series" ? "series" : "movie";
   const itemKind = itemId === parentId ? parentKind : "episode";
@@ -47,9 +64,12 @@ async function backfillAsset(database: D1Database, asset: LegacyAssetRow) {
   statements.push(database.prepare(`INSERT INTO library_items (id, kind, parent_id, preferred_title, sort_title, year, index_number, parent_index_number, runtime_seconds, state, metadata_revision, created_at, updated_at)
     VALUES (?, ?, NULL, ?, ?, ?, NULL, NULL, ?, ?, 1, ?, ?) ON CONFLICT(id) DO UPDATE SET state=excluded.state, runtime_seconds=coalesce(excluded.runtime_seconds, library_items.runtime_seconds), updated_at=excluded.updated_at`)
     .bind(parentId, parentKind, title, title.toLocaleLowerCase(), asset.year ? Number(asset.year) || null : null, itemId === parentId ? asset.duration : null, asset.state === "stored" ? "active" : "unavailable", stamp, stamp));
+  if (seasonId) statements.push(database.prepare(`INSERT INTO library_items (id, kind, parent_id, preferred_title, sort_title, year, index_number, parent_index_number, runtime_seconds, state, metadata_revision, created_at, updated_at)
+    VALUES (?, 'season', ?, ?, ?, ?, ?, NULL, NULL, ?, 1, ?, ?) ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id, preferred_title=excluded.preferred_title, sort_title=excluded.sort_title, state=excluded.state, updated_at=excluded.updated_at`)
+    .bind(seasonId, parentId, `Season ${asset.seasonNumber}`, `${title.toLocaleLowerCase()} season ${asset.seasonNumber}`, asset.year ? Number(asset.year) || null : null, asset.seasonNumber, asset.state === "stored" ? "active" : "unavailable", stamp, stamp));
   if (itemId !== parentId) statements.push(database.prepare(`INSERT INTO library_items (id, kind, parent_id, preferred_title, sort_title, year, index_number, parent_index_number, runtime_seconds, state, metadata_revision, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(id) DO UPDATE SET state=excluded.state, runtime_seconds=coalesce(excluded.runtime_seconds, library_items.runtime_seconds), updated_at=excluded.updated_at`)
-    .bind(itemId, itemKind, parentId, `${title} S${asset.seasonNumber}E${asset.episodeNumber}`, `${title.toLocaleLowerCase()} ${asset.seasonNumber} ${asset.episodeNumber}`, asset.year ? Number(asset.year) || null : null, asset.episodeNumber, asset.seasonNumber, asset.duration, asset.state === "stored" ? "active" : "unavailable", stamp, stamp));
+    .bind(itemId, itemKind, seasonId, `${title} S${asset.seasonNumber}E${asset.episodeNumber}`, `${title.toLocaleLowerCase()} ${asset.seasonNumber} ${asset.episodeNumber}`, asset.year ? Number(asset.year) || null : null, asset.episodeNumber, asset.seasonNumber, asset.duration, asset.state === "stored" ? "active" : "unavailable", stamp, stamp));
   statements.push(database.prepare("INSERT INTO external_ids (item_id, provider, external_id, created_at, updated_at) VALUES (?, 'tvdb', ?, ?, ?) ON CONFLICT(item_id, provider) DO UPDATE SET external_id=excluded.external_id, updated_at=excluded.updated_at").bind(parentId, String(asset.tvdbId), stamp, stamp));
 
   const files = await database.prepare("SELECT id, asset_id AS assetId, storage_kind AS storageKind, file_name AS fileName, size FROM media_files WHERE asset_id = ? ORDER BY id").bind(asset.id).all<LegacyFileRow>();
@@ -58,7 +78,7 @@ async function backfillAsset(database: D1Database, asset: LegacyAssetRow) {
     const fingerprint = asset.checksum || `${file.id}:${file.size ?? 0}`;
     statements.push(database.prepare(`INSERT INTO media_sources (id, item_id, provider, provider_key, protocol, display_name, container, size, duration_seconds, overall_bit_rate, seekable, requires_opening, supports_range, available, fingerprint, probe_version, created_at, updated_at)
       VALUES (?, ?, 'local', ?, 'file', ?, ?, ?, ?, NULL, 1, 0, 1, ?, ?, 1, ?, ?) ON CONFLICT(provider, provider_key) DO UPDATE SET item_id=excluded.item_id, display_name=excluded.display_name, container=excluded.container, size=excluded.size, duration_seconds=excluded.duration_seconds, available=excluded.available, fingerprint=excluded.fingerprint, updated_at=excluded.updated_at`)
-      .bind(sourceId, itemId, file.id, file.fileName, asset.container, file.size, asset.duration, asset.state === "stored" ? 1 : 0, fingerprint, stamp, stamp));
+      .bind(sourceId, itemId, file.assetId, file.fileName, asset.container, file.size, asset.duration, asset.state === "stored" ? 1 : 0, fingerprint, stamp, stamp));
     statements.push(database.prepare("UPDATE media_files SET source_id = ? WHERE id = ?").bind(sourceId, file.id));
     statements.push(database.prepare("UPDATE media_streams SET source_id = ? WHERE asset_id = ?").bind(sourceId, asset.id));
   }
