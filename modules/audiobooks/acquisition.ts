@@ -11,7 +11,7 @@ import { TorBoxClient, type TorBoxDownload } from "../torbox/client";
 import { listBookAssets } from "./store";
 import { audiobookCandidateScore, audiobookDownloadMatchScore, isStalledAudiobookDownload, supportedAudioFiles } from "./matching";
 
-export interface AudiobookRequest { bookId: string; title: string; author: string; userId: string }
+export interface AudiobookRequest { bookId: string; title: string; author: string; authorAliases?: string[]; userId: string }
 interface AcquisitionRow { id: string; book_id: string; title: string; author: string; query: string; state: string; torbox_job_id: string | null; release_title: string | null; detail: string | null }
 
 export class AudiobookAcquisitionError extends Error { constructor(message: string, readonly status = 502, readonly code = "audiobook_acquisition_failed") { super(message); this.name = "AudiobookAcquisitionError"; } }
@@ -24,11 +24,12 @@ export async function requestAudiobook(input: AudiobookRequest) {
   if (live) return { id: live.id, state: live.state, detail: live.detail || "Novi is preparing this audiobook." };
 
   const query = `${input.title} ${input.author} audiobook`;
+  const authorNames = uniqueNames([input.author, ...(input.authorAliases ?? [])]);
   const downloads = await new TorBoxClient().listDownloads();
-  const match = findDownload(downloads, input.title, input.author);
+  const match = findDownloadForAuthors(downloads, input.title, authorNames);
   let jobId: string | null = match ? String(match.id) : null; let releaseTitle = match?.name ?? null; let detail = match ? "Reusing the matching TorBox download." : "Searching configured providers.";
   if (!match) {
-    const replacement = await submitBestCandidate(query, input.title, input.author);
+    const replacement = await submitBestCandidateForAuthors(input.title, authorNames);
     jobId = replacement.jobId; releaseTitle = replacement.releaseTitle; detail = replacement.detail;
   }
   const id = crypto.randomUUID(); const now = new Date().toISOString();
@@ -44,7 +45,7 @@ export async function audiobookStatus(bookId: string) {
 
 export async function runAudiobookTick() {
   const database = getRuntimeBindings().DB; if (!database) return { advanced: 0 }; await ensureNoviSchema(database);
-  const rows = await database.prepare("SELECT id, book_id, title, author, query, state, torbox_job_id, release_title, detail FROM audiobook_acquisitions WHERE state IN ('preparing','importing') ORDER BY created_at ASC LIMIT 10").all<AcquisitionRow>();
+  const rows = await database.prepare("SELECT id, book_id, title, author, query, state, torbox_job_id, release_title, detail FROM audiobook_acquisitions WHERE state IN ('preparing','importing') OR (state='failed' AND detail LIKE 'EXDEV:%') ORDER BY created_at ASC LIMIT 10").all<AcquisitionRow>();
   if (!rows.results.length) return { advanced: 0 };
   const downloads = await new TorBoxClient().listDownloads(); let advanced = 0;
   for (const row of rows.results) {
@@ -68,10 +69,22 @@ async function progressOne(database: D1Database, row: AcquisitionRow, downloads:
   if (!download.ready) { await update(database, row.id, "preparing", `TorBox is preparing ${download.name} · ${Math.round(download.progress * 100)}%.`); return false; }
   const files = supportedAudioFiles(download.files);
   if (!files.length) throw new AudiobookAcquisitionError("The selected release contains no supported audiobook files.", 415, "audiobook_files_missing");
-  const existing = await database.prepare("SELECT id, chapter_index AS chapterIndex, state FROM audiobook_assets WHERE acquisition_id = ? ORDER BY chapter_index").bind(row.id).all<{ id: string; chapterIndex: number; state: string }>();
+  const existing = await database.prepare("SELECT id, file_name AS fileName, chapter_index AS chapterIndex, state FROM audiobook_assets WHERE acquisition_id = ? ORDER BY chapter_index").bind(row.id).all<{ id: string; fileName: string; chapterIndex: number; state: string }>();
   const active = existing.results.find((asset) => asset.state !== "stored");
   if (active) {
     const status = await new LocalLibraryClient().importStatus(active.id);
+    if (status.state === "failed" && /^EXDEV:/.test(status.detail || "")) {
+      const file = files[active.chapterIndex];
+      if (!file) throw new AudiobookAcquisitionError("The audiobook release changed before its import could be retried.");
+      const title = chapterTitle(file.name, active.chapterIndex, files.length);
+      const { layout } = await getLibrarySettings();
+      const relativePath = renderLibraryPath(layout, { mediaType: "audiobook", title: row.title, author: row.author, chapter: active.chapterIndex + 1, chapterTitle: files.length === 1 ? `${row.title} - ${row.author}` : title, sourceFileName: active.fileName });
+      await database.prepare("UPDATE audiobook_assets SET relative_path=?, state='importing', updated_at=? WHERE id=?").bind(relativePath, new Date().toISOString(), active.id).run();
+      const source = await new TorBoxClient().getStreamSource(download.id, file.id);
+      const retry = await new LocalLibraryClient().import({ id: active.id, sourceUrl: source.url, mediaType: "audiobook", catalogId: row.book_id, fileName: active.fileName, relativePath, base: layout.audiobook.base });
+      await update(database, row.id, "importing", retry.detail || "Retrying the audiobook library promotion.");
+      return true;
+    }
     if (status.state === "failed") throw new AudiobookAcquisitionError(status.detail || "An audiobook file failed verification.");
     if (status.state === "stored") await database.prepare("UPDATE audiobook_assets SET state='stored', duration_seconds=?, chapters_json=?, updated_at=? WHERE id=?").bind(status.probe?.duration ?? null, JSON.stringify(status.probe?.chapters ?? []), new Date().toISOString(), active.id).run();
     else { await update(database, row.id, "importing", status.detail || `Importing chapter ${active.chapterIndex + 1} of ${files.length}.`); return true; }
@@ -90,6 +103,16 @@ async function progressOne(database: D1Database, row: AcquisitionRow, downloads:
 
 async function resolveConfigured(providerId: string, sourceUrl: string) { const configuration = (await resolveIndexerConfigurations()).find((item) => item.id === providerId); if (!configuration) throw new AudiobookAcquisitionError("The selected provider is no longer configured."); return new IndexerClient().resolveTorrentSource(configuration, sourceUrl); }
 function findDownload(downloads: TorBoxDownload[], title: string, author: string) { return downloads.map((download) => ({ download, score: audiobookDownloadMatchScore(download, title, author) })).filter((item) => item.score >= 0 && !isStalledAudiobookDownload(item.download)).sort((a, b) => b.score - a.score)[0]?.download; }
+function findDownloadForAuthors(downloads: TorBoxDownload[], title: string, authors: string[]) { return authors.map((author) => findDownload(downloads, title, author)).find(Boolean); }
+async function submitBestCandidateForAuthors(title: string, authors: string[]) {
+  let lastError: unknown = null;
+  for (const author of authors) {
+    try { return await submitBestCandidate(`${title} ${author} audiobook`, title, author); }
+    catch (error) { lastError = error; }
+  }
+  if (lastError instanceof Error) throw lastError;
+  throw new AudiobookAcquisitionError("No usable audiobook release was returned by the configured providers.", 404, "audiobook_release_not_found");
+}
 async function submitBestCandidate(query: string, title: string, author: string, excludedTitles = new Set<string>()) {
   const response = await searchConfiguredIndexers(query, { mediaType: "audiobook" });
   const excluded = new Set([...excludedTitles].map(normalizeReleaseTitle));
@@ -107,6 +130,7 @@ async function submitBestCandidate(query: string, title: string, author: string,
   throw new AudiobookAcquisitionError("No usable audiobook release was returned by the configured providers.", 404, "audiobook_release_not_found");
 }
 function normalizeReleaseTitle(value: string) { return value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+function uniqueNames(values: string[]) { const seen = new Set<string>(); return values.filter((value) => { const key = normalizeReleaseTitle(value); if (!key || seen.has(key)) return false; seen.add(key); return true; }); }
 function chapterTitle(fileName: string, index: number, count: number) { if (count === 1) return "Full book"; const value = fileName.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "").replace(/^\s*(?:cd|disc|part|chapter|track)?\s*\d+[ ._-]*/i, "").replace(/[._]+/g, " ").trim(); return value || `Chapter ${index + 1}`; }
 function normalizedFileName(source: string, bookTitle: string, title: string, index: number, count: number) { const extension = source.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() || ".m4b"; const stem = count === 1 ? `${bookTitle}` : `${String(index + 1).padStart(3, "0")} - ${title}`; return `${stem.replace(/[^a-z0-9 ._'()-]+/gi, "-").replace(/\s+/g, " ").trim()}${extension}`; }
 async function update(database: D1Database, id: string, state: string, detail: string) { await database.prepare("UPDATE audiobook_acquisitions SET state=?, detail=?, updated_at=? WHERE id=?").bind(state, detail, new Date().toISOString(), id).run(); }

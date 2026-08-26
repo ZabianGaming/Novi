@@ -1,4 +1,5 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
+import { redirect } from "next/navigation";
 import { getIndexerDefinitions } from "@/modules/indexers/definitions";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -30,6 +31,7 @@ export default async function SettingsPage() {
   const metadataCache = getTvdbCacheStats();
   const auth = getSupabaseAuthConfiguration();
   const user = await getNoviUser();
+  if (!isAdmin(user)) redirect("/account");
   return (
     <main className={styles.page}>
       <header className={styles.header}><a className={styles.brand} href="/"><NoviWordmark id="novi-settings" /></a><nav><a href="/">Browse</a>{isAdmin(user) ? <a href="#setup">Setup</a> : null}<a href="#accounts">Accounts</a><a href="#profiles">Profiles</a><a href="#metadata">Metadata</a><a href="#indexers">Indexers</a><a href="#torbox">TorBox</a><a href="#subtitles">Subtitles</a><a href="#library">Library</a><a href="#storage">Storage</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>

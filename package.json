@@ -13,7 +13,7 @@
     "build:standalone": "cross-env NOVI_STANDALONE=1 WRANGLER_LOG_PATH=.wrangler/wrangler.log vinext build",
     "build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File installer/windows/build.ps1",
     "start": "concurrently --kill-others --names media,web \"npm:start:media\" \"npm:start:web\"",
-    "start:web": "cross-env NOVI_MEDIA_WORKER_URL=http://127.0.0.1:3101 WRANGLER_LOG_PATH=.wrangler/wrangler.log node --env-file-if-exists=.env --env-file-if-exists=.env.local node_modules/vinext/dist/cli.js start --host 0.0.0.0",
+    "start:web": "cross-env NOVI_MEDIA_WORKER_URL=http://127.0.0.1:3101 WRANGLER_LOG_PATH=.wrangler/wrangler.log node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/start-web.mjs start --host 0.0.0.0",
     "start:media": "cross-env NODE_ENV=production node --env-file-if-exists=.env --env-file-if-exists=.env.local services/media-worker.mjs",
     "test": "cross-env NOVI_AUTH_DISABLED_FOR_TESTS=1 npm run build && cross-env NOVI_AUTH_DISABLED_FOR_TESTS=1 node --test --test-timeout=120000 \"tests/*.test.mjs\"",
     "test:matching": "node --test tests/matching-contracts.test.mjs tests/matching-matrix.test.mjs",

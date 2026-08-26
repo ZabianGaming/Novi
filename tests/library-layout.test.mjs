@@ -7,15 +7,22 @@ const episode = { mediaType: "series", title: "Severance", year: "2022", season:
 const audiobook = { mediaType: "audiobook", title: "Project Hail Mary", author: "Andy Weir", chapter: 7, chapterTitle: "The Visitor", sourceFileName: "track07.MP3" };
 
 test("a movie renders into a human-readable folder and file", () => {
-  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, movie), "movies/Dune (2021)/Dune (2021).mkv");
+  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, movie), "Dune (2021)/Dune (2021).mkv");
 });
 
 test("an episode zero-pads season and episode numbers", () => {
-  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, episode), "tv/Severance (2022)/Season 02/Severance - S02E07 - Chikhai Bardo.mkv");
+  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, episode), "Severance (2022)/Season 02/Severance - S02E07 - Chikhai Bardo.mkv");
 });
 
 test("an audiobook uses an author-title folder and zero-padded chapter name", () => {
-  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, audiobook), "audiobooks/Andy Weir - Project Hail Mary/007 - The Visitor.mp3");
+  assert.equal(renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, audiobook), "Andy Weir - Project Hail Mary/007 - The Visitor.mp3");
+});
+
+test("tokens in a configured media folder are rendered", () => {
+  const layout = structuredClone(DEFAULT_LIBRARY_LAYOUT);
+  layout.audiobook.folder = "{Author} - {Title}";
+  layout.audiobook.template = "{Chapter:000} - {ChapterTitle}{ext}";
+  assert.equal(renderLibraryPath(layout, audiobook), "Andy Weir - Project Hail Mary/007 - The Visitor.mp3");
 });
 
 test("the source extension is lowercased, and defaults when absent", () => {
@@ -25,14 +32,14 @@ test("the source extension is lowercased, and defaults when absent", () => {
 
 test("separators inside a token value cannot create new directories", () => {
   const path = renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, { ...movie, title: "A/B\\C" });
-  assert.equal(path.split("/").length, 3);
+  assert.equal(path.split("/").length, 2);
   assert.match(path, /A-B-C/);
 });
 
 test("traversal inside a token value cannot escape the library", () => {
   const path = renderLibraryPath(DEFAULT_LIBRARY_LAYOUT, { ...movie, title: "../../etc/passwd" });
   assert.ok(!path.split("/").includes(".."));
-  assert.ok(path.startsWith("movies/"));
+  assert.ok(path.endsWith(".mkv"));
 });
 
 test("a template whose every token is unknown produces no usable name", () => {

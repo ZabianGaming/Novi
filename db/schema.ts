@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 export const indexerConfigurations = sqliteTable("indexer_configurations", {
   id: text("id").primaryKey(), definitionId: text("definition_id").notNull(), name: text("name").notNull(), protocol: text("protocol").notNull(), baseUrl: text("base_url").notNull(), encryptedApiKey: text("encrypted_api_key").notNull(), enabled: integer("enabled", { mode: "boolean" }).notNull().default(true), priority: integer("priority").notNull().default(25), categories: text("categories").notNull().default("[]"), allowPrivateAddress: integer("allow_private_address", { mode: "boolean" }).notNull().default(false), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
@@ -31,6 +31,10 @@ export const retentionPolicies = sqliteTable("retention_policies", {
 export const audiobookFollows = sqliteTable("audiobook_follows", {
   userId: text("user_id").notNull(), authorId: text("author_id").notNull(), authorName: text("author_name").notNull(), followedAt: text("followed_at").notNull(),
 }, (table) => [index("idx_audiobook_follows_user").on(table.userId)]);
+
+export const userWatchlist = sqliteTable("user_watchlist", {
+  userId: text("user_id").notNull(), mediaType: text("media_type").notNull(), mediaId: text("media_id").notNull(), title: text("title").notNull(), imageUrl: text("image_url"), year: text("year"), metadataJson: text("metadata_json").notNull().default("{}"), addedAt: text("added_at").notNull(),
+}, (table) => [primaryKey({ columns: [table.userId, table.mediaType, table.mediaId] }), index("idx_user_watchlist_user_type_added").on(table.userId, table.mediaType, table.addedAt)]);
 
 export const audiobookProgress = sqliteTable("audiobook_progress", {
   userId: text("user_id").notNull(), bookId: text("book_id").notNull(), title: text("title").notNull(), author: text("author").notNull(), coverUrl: text("cover_url"), assetId: text("asset_id"), chapterIndex: integer("chapter_index").notNull().default(0), positionSeconds: integer("position_seconds").notNull().default(0), totalPositionSeconds: integer("total_position_seconds").notNull().default(0), durationSeconds: integer("duration_seconds").notNull().default(0), playbackRate: integer("playback_rate").notNull().default(100), completed: integer("completed", { mode: "boolean" }).notNull().default(false), updatedAt: text("updated_at").notNull(),

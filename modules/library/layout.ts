@@ -14,9 +14,9 @@ export class LayoutError extends Error {
 }
 
 export const DEFAULT_LIBRARY_LAYOUT: LibraryLayout = {
-  movie: { base: "", folder: "movies", template: "{Title} ({Year})/{Title} ({Year}){ext}" },
-  series: { base: "", folder: "tv", template: "{Title} ({Year})/Season {Season:00}/{Title} - S{Season:00}E{Episode:00} - {EpisodeTitle}{ext}" },
-  audiobook: { base: "", folder: "audiobooks", template: "{Author} - {Title}/{Chapter:000} - {ChapterTitle}{ext}" },
+  movie: { base: "", folder: "{Title} ({Year})", template: "{Title} ({Year}){ext}" },
+  series: { base: "", folder: "{Title} ({Year})", template: "Season {Season:00}/{Title} - S{Season:00}E{Episode:00} - {EpisodeTitle}{ext}" },
+  audiobook: { base: "", folder: "{Author} - {Title}", template: "{Chapter:000} - {ChapterTitle}{ext}" },
 };
 
 /** Fixed records that prove a layout renders before it is accepted, and that drive the Settings preview. */
@@ -39,8 +39,10 @@ const MAX_DEPTH = 8;
 export function renderLibraryPath(layout: LibraryLayout, record: LayoutRecord) {
   const rule = layout?.[record.mediaType];
   if (!rule) throw new LayoutError(`No library layout is configured for ${record.mediaType}.`);
-  const rendered = substitute(rule.template, tokens(record));
-  const segments = [...splitSegments(rule.folder), ...splitSegments(rendered)].map(safeSegment).filter(Boolean);
+  const values = tokens(record);
+  const renderedFolder = substitute(rule.folder, values);
+  const renderedFile = substitute(rule.template, values);
+  const segments = [...splitSegments(renderedFolder), ...splitSegments(renderedFile)].map(safeSegment).filter(Boolean);
   if (segments.length < 2) throw new LayoutError("The library layout must produce at least a folder and a file name.");
   if (segments.length > MAX_DEPTH) throw new LayoutError(`The library layout may not be deeper than ${MAX_DEPTH} segments.`);
   return segments.join("/");

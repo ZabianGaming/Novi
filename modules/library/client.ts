@@ -10,6 +10,8 @@ export class LocalLibraryClient {
   async validateBase(base: string) { return this.json<{ base: string; absolute: boolean; exists: boolean; writable: boolean; allowed: boolean; detail: string }>("/v1/roots/validate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ base }) }); }
   /** Persist the complete validated root map in the worker for restart-safe asset resolution. */
   async configureRoots(roots: Record<"movie" | "series" | "audiobook", string>) { return this.json<{ roots: typeof roots }>("/v1/roots/configure", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ roots }) }); }
+  /** Keep temporary downloads on an admin-selected local volume. */
+  async configureStaging(path: string) { return this.json<{ path: string }>("/v1/staging/configure", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path }) }); }
   /** Ask the worker which stored assets are still on disk under the current base. */
   async verifyAssets(ids: string[]) { return this.json<{ results: Array<{ id: string; exists: boolean; size: number | null }> }>("/v1/assets/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) }); }
   /** Find and adopt compatible files that predate Novi's database. */

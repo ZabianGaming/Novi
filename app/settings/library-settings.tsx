@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { DEFAULT_LIBRARY_LAYOUT, LayoutError, renderLibraryPath, SAMPLES, type LibraryLayout, type LibraryMediaType } from "@/modules/library/layout";
 import styles from "./settings.module.css";
 
-interface Settings { layout: LibraryLayout; keepDefault: "none" | "all"; concurrency: number }
+interface Settings { layout: LibraryLayout; stagingPath: string; keepDefault: "none" | "all"; concurrency: number }
 
 const ROWS: Array<{ mediaType: LibraryMediaType; label: string; note: string }> = [
   { mediaType: "movie", label: "Movies", note: "One folder per film keeps artwork and subtitles beside the media." },
@@ -15,7 +15,7 @@ const ROWS: Array<{ mediaType: LibraryMediaType; label: string; note: string }> 
 const TOKENS = "{Title} {Year} {Season} {Episode} {EpisodeTitle} {TvdbId} {ImdbId} {Author} {Chapter} {ChapterTitle} {ext}";
 
 export function LibrarySettings() {
-  const [settings, setSettings] = useState<Settings>({ layout: DEFAULT_LIBRARY_LAYOUT, keepDefault: "none", concurrency: 2 });
+  const [settings, setSettings] = useState<Settings>({ layout: DEFAULT_LIBRARY_LAYOUT, stagingPath: "", keepDefault: "none", concurrency: 2 });
   const [loaded, setLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -39,7 +39,7 @@ export function LibrarySettings() {
     const response = await fetch("/api/v1/library/layout", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(settings) });
     const payload = await response.json() as Settings & { detail?: string };
     setMessage(response.ok ? "Library layout saved. New downloads use it immediately." : payload.detail || "The library layout could not be saved.");
-    if (response.ok) setSettings({ layout: payload.layout, keepDefault: payload.keepDefault, concurrency: payload.concurrency });
+    if (response.ok) setSettings({ layout: payload.layout, stagingPath: payload.stagingPath, keepDefault: payload.keepDefault, concurrency: payload.concurrency });
     setSaving(false);
   }
 
@@ -68,6 +68,7 @@ export function LibrarySettings() {
     <section className={styles.libraryOptions} aria-labelledby="download-behavior-title">
       <div className={styles.libraryHeading}><span aria-hidden="true">↓</span><div><strong id="download-behavior-title">Download behavior</strong><small>Server-wide defaults for automatic retention and import capacity.</small></div></div>
       <div className={styles.libraryFields}>
+        <div className={styles.libraryField}><div><label htmlFor="staging-path">Staging folder</label><small>Temporary downloads are written here before verification. Use the same volume as the library to avoid cross-volume copies.</small></div><input id="staging-path" value={settings.stagingPath} disabled={!loaded || saving} placeholder="Server default" spellCheck={false} onChange={(event) => setSettings((current) => ({ ...current, stagingPath: event.target.value }))} /></div>
         <div className={styles.libraryField}><div><label htmlFor="keep-default">Keep by default</label><small>Individual title and season settings can override this.</small></div><select id="keep-default" value={settings.keepDefault} disabled={!loaded || saving} onChange={(event) => setSettings((current) => ({ ...current, keepDefault: event.target.value === "all" ? "all" : "none" }))}><option value="none">Only content explicitly marked</option><option value="all">All watched content</option></select></div>
         <div className={styles.libraryField}><div><label htmlFor="concurrency">Simultaneous downloads</label><small>Limit concurrent imports to protect server bandwidth and storage.</small></div><input id="concurrency" type="number" min={1} max={8} value={settings.concurrency} disabled={!loaded || saving} onChange={(event) => setSettings((current) => ({ ...current, concurrency: Number(event.target.value) || 1 }))} /></div>
       </div>

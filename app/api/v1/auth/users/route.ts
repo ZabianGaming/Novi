@@ -1,8 +1,9 @@
 import { EnrollmentError, listServerUsers, setUserRole } from "@/modules/accounts/enrollment";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { isAdmin } from "@/modules/accounts/roles";
 
 export async function GET() {
-  const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to view server users."); if (actor.role !== "owner") return problem(403, "owner_required", "Only the server owner can view user access.");
+  const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to view server users."); if (!isAdmin(actor)) return problem(403, "admin_required", "Only server administrators can view user access.");
   try { return Response.json({ users: await listServerUsers() }, { headers: { "cache-control": "private, no-store" } }); }
   catch (error) { return error instanceof EnrollmentError ? problem(error.status, error.code, error.message) : problem(502, "user_list_failed", "Novi could not load server users."); }
 }

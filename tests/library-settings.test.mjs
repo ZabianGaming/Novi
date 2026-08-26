@@ -8,14 +8,16 @@ test("an empty settings table yields safe defaults", () => {
   assert.deepEqual(settings.layout, DEFAULT_LIBRARY_LAYOUT);
   assert.equal(settings.keepDefault, "none");
   assert.equal(settings.concurrency, 2);
+  assert.equal(settings.stagingPath, "");
 });
 
 test("stored values override the defaults", () => {
   const layout = { ...DEFAULT_LIBRARY_LAYOUT, movie: { folder: "films", template: "{Title}/{Title}{ext}" } };
-  const settings = parseLibrarySettings({ library_layout: JSON.stringify(layout), library_keep_default: "all", library_concurrency: "5" });
+  const settings = parseLibrarySettings({ library_layout: JSON.stringify(layout), library_staging_path: "D:/Novi/Staging", library_keep_default: "all", library_concurrency: "5" });
   assert.equal(settings.layout.movie.folder, "films");
   assert.equal(settings.keepDefault, "all");
   assert.equal(settings.concurrency, 5);
+  assert.equal(settings.stagingPath, "D:/Novi/Staging");
 });
 
 test("corrupt stored settings fall back to defaults instead of breaking the server", () => {

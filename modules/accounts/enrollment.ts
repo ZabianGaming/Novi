@@ -5,18 +5,25 @@ import { getEnrollmentConfiguration } from "./enrollment-config";
 import { roleForClaims } from "./roles";
 
 export class EnrollmentError extends Error {
-  constructor(message: string, readonly status = 502, readonly code = "enrollment_failed") { super(message); this.name = "EnrollmentError"; }
+  readonly status: number;
+  readonly code: string;
+  constructor(message: string, status = 502, code = "enrollment_failed") { super(message); this.name = "EnrollmentError"; this.status = status; this.code = code; }
 }
 
-export async function provisionPasswordSetup(email: string, displayName = "") {
+export async function provisionPasswordSetup(email: string, displayName = "", publicOrigin?: string) {
   const auth = getSupabaseAuthConfiguration(); const enrollment = getEnrollmentConfiguration(); const admin = createSupabaseAdminClient();
   if (!auth.configured || !admin) throw new EnrollmentError("Supabase account provisioning is unavailable.", 503, "supabase_unavailable");
   if (!enrollment.resendApiKey) throw new EnrollmentError("Resend email delivery is not configured.", 503, "resend_unavailable");
   let existing = await findUserByEmail(email); let created = false;
   if (existing && !existing.email_confirmed_at) { const removed = await admin.auth.admin.deleteUser(existing.id); if (removed.error) throw new EnrollmentError("The pending account could not be refreshed."); existing = null; }
-  const redirect = new URL("/auth/callback", process.env.NOVI_PUBLIC_URL || auth.url!); redirect.searchParams.set("next", "/account/setup");
+  const redirect = new URL("/auth/callback", publicOrigin || process.env.NOVI_PUBLIC_URL || auth.url!); redirect.searchParams.set("next", "/account/setup");
   const generated = await admin.auth.admin.generateLink(existing ? { type: "recovery", email, options: { redirectTo: redirect.toString() } } : { type: "invite", email, options: { redirectTo: redirect.toString(), data: { display_name: displayName || email.split("@")[0] } } });
-  if (generated.error || !generated.data.user || !generated.data.properties?.action_link) throw new EnrollmentError(generated.error?.message || "Supabase could not create the password setup link.");
+  if (generated.error || !generated.data.user || !generated.data.properties?.action_link) throw new EnrollmentError(generated.error ? `Supabase could not create the password setup link: ${generated.error.message}` : "Supabase could not create the password setup link.", 502, "supabase_link_failed");
+  const generatedRedirect = actionRedirect(generated.data.properties.action_link);
+  if (generatedRedirect !== redirect.origin) {
+    if (!existing) await admin.auth.admin.deleteUser(generated.data.user.id);
+    throw new EnrollmentError(`Supabase replaced Novi's public callback with ${generatedRedirect || "an invalid URL"}. Set the Supabase Site URL to ${redirect.origin} and allow ${redirect.origin}/auth/callback in Authentication URL Configuration.`, 503, "supabase_redirect_misconfigured");
+  }
   const user = generated.data.user; created = !existing;
   const authorization = await admin.auth.admin.updateUserById(user.id, { app_metadata: { ...user.app_metadata, novi_access: true, novi_server_id: auth.serverId, novi_role: email === auth.ownerEmail ? "owner" : "member" }, user_metadata: { ...user.user_metadata, display_name: displayName || user.user_metadata?.display_name || email.split("@")[0] } });
   if (authorization.error) { if (created) await admin.auth.admin.deleteUser(user.id); throw new EnrollmentError("Novi could not grant this account server access."); }
@@ -58,3 +65,4 @@ async function sendSetupEmail(email: string, displayName: string, actionLink: st
 function emailHtml(displayName: string, actionLink: string) { return `<!doctype html><html><body style="margin:0;background:#0b0b0b;color:#fff;font-family:Arial,sans-serif"><div style="max-width:560px;margin:auto;padding:48px 24px"><div style="color:#e50914;font-size:30px;font-weight:800;letter-spacing:4px">NOVI</div><h1 style="font-size:28px">Welcome, ${escape(displayName)}.</h1><p style="color:#c7c7c7;line-height:1.6">Your email has been approved for this Novi server. Create your password to finish setting up your account.</p><a href="${escape(actionLink)}" style="display:inline-block;margin:20px 0;padding:14px 22px;border-radius:6px;background:#e50914;color:#fff;text-decoration:none;font-weight:700">Create password</a><p style="color:#777;font-size:13px">This secure link expires and can only be used once. If you did not request access, ignore this email.</p></div></body></html>`; }
 function escape(value: string) { return value.replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[character]!)); }
 function cleanName(value: unknown) { return typeof value === "string" && value.trim() ? value.trim().slice(0, 60) : null; }
+function actionRedirect(actionLink: string) { try { const value = new URL(actionLink).searchParams.get("redirect_to"); return value ? new URL(value).origin : null; } catch { return null; } }

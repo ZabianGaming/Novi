@@ -12,6 +12,7 @@ import { SEGMENT_SECONDS, segmentCount, segmentIndex, segmentName, transcodePlan
 import { isPathWithinRoot, safeRelativePath } from "./library-path.mjs";
 import { inspectBase, isSystemPath } from "./library-roots.mjs";
 import { selectLocalMatches } from "./local-media-match.mjs";
+import { promoteFile } from "./file-promotion.mjs";
 
 const exec = promisify(execFile);
 const ffmpegCommand = process.env.NOVI_FFMPEG_PATH?.trim() || "ffmpeg";
@@ -19,10 +20,12 @@ const ffprobeCommand = process.env.NOVI_FFPROBE_PATH?.trim() || "ffprobe";
 const host = "127.0.0.1";
 const port = Number(process.env.NOVI_MEDIA_WORKER_PORT || 3101);
 const root = resolve(process.env.NOVI_LIBRARY_ROOT || ".novi/library");
-const staging = join(root, ".staging");
+const defaultStaging = join(root, ".staging");
+let staging = defaultStaging;
 const jobsRoot = join(root, ".novi-jobs");
 const playbackRoot = join(root, ".novi-playback");
 const rootsFile = join(jobsRoot, "library-roots.json");
+const stagingFile = join(jobsRoot, "staging-path.json");
 const token = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? "" : "local-development");
 // Admin-defined roots are persisted independently from queue polling. Until a
 // root is configured for a media type, the worker's own root is the answer.
@@ -40,8 +43,10 @@ const SEGMENT_WAIT_MS = Number(process.env.NOVI_PLAYBACK_SEGMENT_WAIT_MS || 30_0
 const ENCODER_PLAYLIST = ".encoder.m3u8";
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
-await Promise.all([mkdir(root, { recursive: true }), mkdir(staging, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
+await Promise.all([mkdir(root, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
 await restoreRoots();
+await restoreStaging();
+await mkdir(staging, { recursive: true });
 await cleanPlaybackCache();
 const playbackCleanupTimer = setInterval(() => void reapPlayback(), PLAYBACK_REAP_MS);
 playbackCleanupTimer.unref();
@@ -78,6 +83,7 @@ const server = createServer(async (request, response) => {
     if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
     if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
     if (request.method === "POST" && url.pathname === "/v1/roots/configure") return configureRoots(request, response);
+    if (request.method === "POST" && url.pathname === "/v1/staging/configure") return configureStaging(request, response);
     if (request.method === "POST" && url.pathname === "/v1/assets/verify") return verifyAssets(request, response);
     if (request.method === "POST" && url.pathname === "/v1/library/discover") return discoverLocalAssets(request, response);
     if (request.method === "POST" && url.pathname === "/v1/import/jobs") return createImport(request, response);
@@ -124,7 +130,8 @@ async function createImport(request, response) {
     const target = relativePath ? safeRelativePath(relativePath, rootFor(mediaType)) : join(root, mediaType, String(catalogId || tvdbId), id, fileName);
     if (!target) return json(response, 400, { error: "invalid_library_path" });
     const partial = join(staging, `${id}.partial`);
-    const job = { id, state: "importing", mediaType, tvdbId: Number.isSafeInteger(tvdbId) ? tvdbId : null, catalogId, fileName, relativePath, target, partial, bytes: 0, total: null, updatedAt: new Date().toISOString(), detail: "Downloading into Novi staging storage." };
+    const resumesPromotion = existing?.state === "failed" && /^EXDEV:/.test(existing.detail || "") && existing.total && existing.bytes === existing.total;
+    const job = { id, state: "importing", mediaType, tvdbId: Number.isSafeInteger(tvdbId) ? tvdbId : null, catalogId, fileName, relativePath, target, partial, bytes: resumesPromotion ? existing.bytes : 0, total: resumesPromotion ? existing.total : null, updatedAt: new Date().toISOString(), detail: resumesPromotion ? "Retrying the verified library promotion." : "Downloading into Novi staging storage." };
     jobs.set(id, job);
     await persist(job);
     void importMedia(job, sourceUrl).finally(() => jobs.delete(id));
@@ -136,14 +143,17 @@ async function importMedia(job, sourceUrl) {
   try {
     await mkdir(dirname(job.target), { recursive: true });
     let offset = await size(job.partial);
-    const upstream = await fetch(sourceUrl, { redirect: "manual", headers: offset ? { range: `bytes=${offset}-`, "user-agent": "Novi-Media-Worker/0.1" } : { "user-agent": "Novi-Media-Worker/0.1" }, signal: AbortSignal.timeout(6 * 60 * 60 * 1000) });
-    if (upstream.status >= 300 && upstream.status < 400) throw new Error("The provider returned an unexpected redirect.");
-    if ((!offset && !upstream.ok) || (offset && upstream.status !== 206) || !upstream.body) throw new Error(`The provider could not supply the media file (${upstream.status}).`);
-    const total = totalSize(upstream.headers, offset);
-    job.bytes = offset; job.total = total; job.updatedAt = new Date().toISOString();
-    let lastPersisted = Date.now();
-    const progress = new Transform({ transform(chunk, _encoding, callback) { offset += chunk.length; job.bytes = offset; job.updatedAt = new Date().toISOString(); if (Date.now() - lastPersisted > 5_000) { lastPersisted = Date.now(); void persist(job); } callback(null, chunk); } });
-    await pipeline(Readable.fromWeb(upstream.body), progress, createWriteStream(job.partial, { flags: job.bytes ? "a" : "w" }));
+    const completePartial = job.total && offset === job.total;
+    if (!completePartial) {
+      const upstream = await fetch(sourceUrl, { redirect: "manual", headers: offset ? { range: `bytes=${offset}-`, "user-agent": "Novi-Media-Worker/0.1" } : { "user-agent": "Novi-Media-Worker/0.1" }, signal: AbortSignal.timeout(6 * 60 * 60 * 1000) });
+      if (upstream.status >= 300 && upstream.status < 400) throw new Error("The provider returned an unexpected redirect.");
+      if ((!offset && !upstream.ok) || (offset && upstream.status !== 206) || !upstream.body) throw new Error(`The provider could not supply the media file (${upstream.status}).`);
+      const total = totalSize(upstream.headers, offset);
+      job.bytes = offset; job.total = total; job.updatedAt = new Date().toISOString();
+      let lastPersisted = Date.now();
+      const progress = new Transform({ transform(chunk, _encoding, callback) { offset += chunk.length; job.bytes = offset; job.updatedAt = new Date().toISOString(); if (Date.now() - lastPersisted > 5_000) { lastPersisted = Date.now(); void persist(job); } callback(null, chunk); } });
+      await pipeline(Readable.fromWeb(upstream.body), progress, createWriteStream(job.partial, { flags: job.bytes ? "a" : "w" }));
+    }
     job.state = "probing"; job.detail = "Inspecting media streams with FFprobe."; await persist(job);
     const probe = await probeFile(job.partial);
     const video = probe.streams?.find((stream) => stream.codec_type === "video");
@@ -151,9 +161,9 @@ async function importMedia(job, sourceUrl) {
     if (job.mediaType !== "audiobook" && !video) throw new Error("Verification failed: the file contains no video stream.");
     if (!audio) throw new Error("Verification failed: the file contains no audio stream.");
     const checksum = await sha256(job.partial);
-    await rename(job.partial, job.target);
+    await promoteFile(job.partial, job.target);
     await writeFile(`${job.target}.novi.json`, JSON.stringify({ assetId: job.id, mediaType: job.mediaType, tvdbId: job.tvdbId, catalogId: job.catalogId, fileName: job.fileName, checksum, probe, importedAt: new Date().toISOString() }, null, 2));
-    Object.assign(job, { state: "stored", bytes: await size(job.target), total: await size(job.target), checksum, probe: compactProbe(probe), detail: "Verified and atomically promoted into the Novi library.", updatedAt: new Date().toISOString() });
+    Object.assign(job, { state: "stored", bytes: await size(job.target), total: await size(job.target), checksum, probe: compactProbe(probe), detail: "Verified and stored in the Novi library.", updatedAt: new Date().toISOString() });
     await persist(job);
   } catch (error) { Object.assign(job, { state: "failed", detail: error instanceof Error ? error.message : "Media import failed.", updatedAt: new Date().toISOString() }); await persist(job); }
 }
@@ -195,13 +205,14 @@ async function discoverLocalAssets(request, response) {
   const matches = (await mapLimit(candidates, 4, async (candidate) => {
     const target = safeRelativePath(candidate.relativePath, base);
     if (!target) return null;
-    let probe;
-    try { probe = await cachedProbe(target, candidate); } catch { return null; }
+    let probe = emptyProbe();
+    let probed = false;
+    try { probe = await cachedProbe(target, candidate); probed = true; } catch { /* Keep the local file visible even when ffprobe is unavailable. */ }
     const video = probe.streams?.find((stream) => stream.codecType === "video");
     const audio = probe.streams?.find((stream) => stream.codecType === "audio");
-    if (!video || !audio) return null;
+    if (probed && (!video || !audio)) return null;
     const id = discoveredAssetId(mediaTypeValue, candidate.relativePath);
-    const job = { id, state: "stored", mediaType: mediaTypeValue, tvdbId, fileName: candidate.relativePath.split("/").at(-1), relativePath: candidate.relativePath, bytes: candidate.size, total: candidate.size, probe, detail: "Discovered and verified in the existing local library.", updatedAt: new Date().toISOString() };
+    const job = { id, state: "stored", mediaType: mediaTypeValue, tvdbId, fileName: candidate.relativePath.split("/").at(-1), relativePath: candidate.relativePath, bytes: candidate.size, total: candidate.size, probe, detail: probed ? "Discovered and verified in the existing local library." : "Discovered in the existing local library; media stream details are pending.", updatedAt: new Date().toISOString() };
     jobs.set(id, { ...job, target, partial: join(staging, `${id}.partial`) });
     await persist(job);
     return { id, relativePath: candidate.relativePath, fileName: job.fileName, size: candidate.size, modifiedAt: new Date(candidate.modifiedMs).toISOString(), seasonNumber: candidate.seasonNumber, episodeNumber: candidate.episodeNumber, absoluteEpisode: candidate.absoluteEpisode, probe, contentType: mediaType(job.fileName) };
@@ -214,6 +225,21 @@ async function configureRoots(request, response) {
   const configured = await applyRootConfiguration(input?.roots, true);
   if (!configured.ok) return json(response, 422, { error: "invalid_library_base", detail: configured.detail });
   return json(response, 200, { roots: { ...roots } });
+}
+
+async function configureStaging(request, response) {
+  const input = await body(request);
+  const value = typeof input?.path === "string" ? input.path.trim() : null;
+  if (value === null) return json(response, 422, { error: "invalid_staging_path", detail: "The staging path must be a string." });
+  if (value) {
+    const verdict = await inspectBase(value);
+    if (!verdict.allowed) return json(response, 422, { error: "invalid_staging_path", detail: verdict.detail });
+  }
+  staging = value ? resolve(value) : defaultStaging;
+  await mkdir(staging, { recursive: true });
+  await writeFile(`${stagingFile}.tmp`, JSON.stringify({ path: value }));
+  await rename(`${stagingFile}.tmp`, stagingFile);
+  return json(response, 200, { path: value });
 }
 
 /**
@@ -246,6 +272,13 @@ async function applyRootConfiguration(input, validate) {
 async function restoreRoots() {
   try { await applyRootConfiguration(JSON.parse(await readFile(rootsFile, "utf8")), false); }
   catch { /* First start or unreadable legacy state uses the worker default. */ }
+}
+
+async function restoreStaging() {
+  try {
+    const value = JSON.parse(await readFile(stagingFile, "utf8"))?.path;
+    if (typeof value === "string" && value && isAbsolute(value) && !isSystemPath(value)) staging = resolve(value);
+  } catch { /* First start or unreadable legacy state uses the worker default. */ }
 }
 
 async function cachedLibraryFiles(base) {
@@ -310,7 +343,7 @@ async function deleteAsset(response, id) {
     await pruneEmptyParents(dirname(job.target), rootFor(job.mediaType));
     await persist({ ...job, state: "deleted", detail: "Removed from the Novi library.", updatedAt: new Date().toISOString() });
   }
-  await rm(join(staging, `${id}.partial`), { force: true });
+  await rm(job?.partial || join(staging, `${id}.partial`), { force: true });
   response.writeHead(204, { "cache-control": "no-store" });
   response.end();
 }
@@ -558,7 +591,7 @@ async function cleanPlaybackCache() {
 
 async function health() {
   const [ffprobe, ffmpeg] = await Promise.all([commandVersion(ffprobeCommand), commandVersion(ffmpegCommand)]);
-  return { state: ffprobe ? "ready" : "degraded", root, roots: { ...roots }, ffprobe, ffmpeg, transcodes: [...sessions.values()].filter((session) => session.child).map(({ key, startIndex, durationSeconds }) => ({ key, startIndex, durationSeconds })) };
+  return { state: ffprobe ? "ready" : "degraded", root, roots: { ...roots }, staging, ffprobe, ffmpeg, transcodes: [...sessions.values()].filter((session) => session.child).map(({ key, startIndex, durationSeconds }) => ({ key, startIndex, durationSeconds })) };
 }
 async function commandVersion(command) { try { const { stdout } = await exec(command, ["-version"], { timeout: 5_000 }); return stdout.split("\n")[0]; } catch { return null; } }
 async function probeFile(path) { const { stdout } = await exec(ffprobeCommand, ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
@@ -591,6 +624,7 @@ function totalSize(headers, offset) { const match = headers.get("content-range")
 function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
 function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : extension === ".avi" ? "video/x-msvideo" : extension === ".ts" || extension === ".m2ts" ? "video/mp2t" : extension === ".m4b" || extension === ".m4a" ? "audio/mp4" : extension === ".mp3" ? "audio/mpeg" : extension === ".aac" ? "audio/aac" : extension === ".flac" ? "audio/flac" : extension === ".ogg" || extension === ".opus" ? "audio/ogg" : "video/x-matroska"; }
 function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })), chapters: (probe.chapters || []).map(({ id, start_time, end_time, tags }) => ({ id: Number(id) || 0, start: Number(start_time) || 0, end: Number(end_time) || 0, title: typeof tags?.title === "string" ? tags.title : null })) }; }
+function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
 function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }

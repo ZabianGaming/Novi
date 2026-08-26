@@ -16,6 +16,7 @@ import { playbackHref, playbackKey, readPlaybackHistory, resumable, subscribePla
 import { acquireWatch, contextFor, type ActionTitle, type EpisodeActionTarget, type RequestTarget } from "./acquisition-client";
 import styles from "./content-browser.module.css";
 import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
+import type { WatchlistItem } from "@/modules/watchlist/store";
 
 export type CatalogView = "home" | "series" | "movie";
 
@@ -31,6 +32,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   const [continueMessage, setContinueMessage] = useState<string | null>(null);
   const [taste, setTaste] = useState<{ token: string; items: RecommendedTitle[] } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [watchlist, setWatchlist] = useState<CatalogItem[]>([]);
 
   const visibleTrending = useMemo(() => trending[view] ?? [], [trending, view]);
   const visibleNew = useMemo(() => filterView(newReleases, view), [newReleases, view]);
@@ -45,6 +47,8 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
     const unsubscribe = subscribePlaybackHistory(refresh);
     return () => { cancelAnimationFrame(frame); unsubscribe(); };
   }, []);
+
+  useEffect(() => { let cancelled = false; void fetch("/api/v1/watchlist", { cache: "no-store" }).then((response) => response.json()).then((value) => { const payload = value as { items?: WatchlistItem[] }; if (!cancelled) setWatchlist((payload.items ?? []).flatMap(watchlistCatalogItem)); }).catch(() => undefined); return () => { cancelled = true; }; }, []);
 
   useEffect(() => {
     if (!historyLoaded) return;
@@ -65,6 +69,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   }, [configured, history, historyLoaded, taste?.token, tasteToken, view]);
 
   const visibleContinue = useMemo(() => continueItems.filter((item) => view === "home" || item.mediaType === view), [continueItems, view]);
+  const visibleWatchlist = useMemo(() => watchlist.filter((item) => view === "home" || item.mediaType === view), [watchlist, view]);
   const hero = visibleTrending[0] ?? visibleNew[0] ?? visibleUpcoming[0] ?? null;
   const heroUpcoming = hero ? isUpcomingRelease(hero) : false;
 
@@ -85,6 +90,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
     <section className={styles.hero} style={{ "--hero-image": `url("${hero.imageUrl}")` } as React.CSSProperties}><div className={styles.heroShade} /><div className={styles.heroContent}><p className={styles.eyebrow}>{heroUpcoming ? `Coming ${releaseLabel(hero.releaseDate) || hero.year || "soon"}` : view === "series" ? "Number one TV show this week" : view === "movie" ? "Number one movie this week" : "Number one on Novi this week"}</p><h1>{hero.name}</h1><div className={styles.meta}><span>{hero.year || "Year unknown"}</span><span>{hero.mediaType === "series" ? "Series" : "Movie"}</span><span>TVDB</span></div>{hero.overview ? <p className={styles.heroOverview}>{hero.overview}</p> : null}<div className={styles.heroActions}><a className={styles.primaryAction} href={titleHref(hero)}>View details</a><a className={styles.secondaryAction} href={titleHref(hero)}>{heroUpcoming ? "See release details" : "Request or watch"} <span aria-hidden="true">›</span></a></div></div></section>
     <div className={styles.rails}>
       <ContinueRail items={visibleContinue} loaded={historyLoaded} busy={continueBusy} message={continueMessage} onNext={continueNext} account={account} />
+      <section className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div>{visibleWatchlist.length ? <CardRail items={visibleWatchlist} label="watchlist titles" /> : <div className={styles.continueEmpty}>Star a title on its details page and it will appear here.</div>}</section>
       <section className={styles.railSection} id="trending" aria-labelledby="trending-title">
         <div className={styles.railHeading}><div><h2 id="trending-title">{view === "series" ? "Trending TV shows" : view === "movie" ? "Trending movies" : "Trending this week"}</h2><p>Ranked by rating, how new it is, and what this household is watching</p></div><span>Week of {weekLabel()}</span></div>
         <CardRail items={visibleTrending} label="trending titles" />
@@ -164,6 +170,7 @@ async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: 
 }
 
 function filterView(items: CatalogItem[], view: CatalogView) { return view === "home" ? items : items.filter((item) => item.mediaType === view); }
+function watchlistCatalogItem(item: WatchlistItem): CatalogItem[] { if (item.mediaType !== "movie" && item.mediaType !== "series") return []; return [{ tvdbId: Number(item.mediaId), mediaType: item.mediaType, name: item.title, slug: null, imageUrl: item.imageUrl, year: item.year, releaseDate: typeof item.metadata.releaseDate === "string" ? item.metadata.releaseDate : null, overview: typeof item.metadata.overview === "string" ? item.metadata.overview : null, score: 0 }]; }
 function progressPercent(item: PlaybackHistoryItem) { return item.durationSeconds ? Math.max(1, Math.min(99, Math.round(item.positionSeconds / item.durationSeconds * 100))) : 0; }
 function weekLabel() { return new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
 async function fetchLocalEpisodeKeys(tvdbId: number) { try { const response = await fetch(`/api/v1/library/status?tvdbId=${tvdbId}&mediaType=series`, { cache: "no-store" }); if (!response.ok) return new Set<string>(); const payload = await response.json() as { entries?: Array<{ seasonNumber: number | null; episodeNumber: number | null; state: string }> }; return new Set((payload.entries ?? []).filter((entry) => entry.state === "stored" && entry.seasonNumber !== null && entry.episodeNumber !== null).map((entry) => `${entry.seasonNumber}:${entry.episodeNumber}`)); } catch { return new Set<string>(); } }

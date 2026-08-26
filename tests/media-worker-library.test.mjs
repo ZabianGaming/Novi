@@ -105,9 +105,58 @@ test("configured media roots survive a worker restart without an acquisition tic
   }
 });
 
-function startWorker(libraryRoot, port) {
+test("a configured staging directory survives a worker restart", async () => {
+  const workerRoot = await mkdtemp(join(tmpdir(), "novi-root-state-"));
+  const stagingRoot = await mkdtemp(join(tmpdir(), "novi-staging-root-"));
+  const port = 4200 + Math.floor(Math.random() * 300);
+  let worker = startWorker(workerRoot, port);
+  try {
+    await waitForWorker(port);
+    const configured = await workerCall(port, "/v1/staging/configure", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ path: stagingRoot }) });
+    assert.equal(configured.status, 200);
+    await stopWorker(worker);
+
+    worker = startWorker(workerRoot, port);
+    await waitForWorker(port);
+    const health = await (await workerCall(port, "/health")).json();
+    assert.equal(health.staging, stagingRoot);
+  } finally {
+    await stopWorker(worker);
+    await rm(workerRoot, { recursive: true, force: true });
+    await rm(stagingRoot, { recursive: true, force: true });
+  }
+});
+
+test("local discovery adopts a matched movie even when stream probing is unavailable", async () => {
+  const workerRoot = await mkdtemp(join(tmpdir(), "novi-root-state-"));
+  const movieRoot = await mkdtemp(join(tmpdir(), "novi-movie-root-"));
+  const relativePath = "Avengers - Endgame (2019)/Avengers Endgame (2019) - {IMAX} [DSNP][WEBDL-1080p][EAC3 Atmos 5.1][h264]-MZABI.mkv";
+  await mkdir(join(movieRoot, "Avengers - Endgame (2019)"), { recursive: true });
+  await writeFile(join(movieRoot, relativePath), "local-avengers-file");
+  const port = 3800 + Math.floor(Math.random() * 300);
+  const worker = startWorker(workerRoot, port, { NOVI_FFPROBE_PATH: "novi-missing-ffprobe" });
+  try {
+    await waitForWorker(port);
+    const response = await workerCall(port, "/v1/library/discover", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ tvdbId: 1267, mediaType: "movie", title: "Avengers: Endgame", year: "2019", base: movieRoot }),
+    });
+    assert.equal(response.status, 200);
+    const { matches } = await response.json();
+    assert.equal(matches.length, 1);
+    assert.equal(matches[0].relativePath, relativePath.split("\\").join("/"));
+    assert.deepEqual(matches[0].probe.streams, []);
+  } finally {
+    await stopWorker(worker);
+    await rm(workerRoot, { recursive: true, force: true });
+    await rm(movieRoot, { recursive: true, force: true });
+  }
+});
+
+function startWorker(libraryRoot, port, environment = {}) {
   return spawn(process.execPath, [workerScript], {
-    env: { ...process.env, NOVI_LIBRARY_ROOT: libraryRoot, NOVI_MEDIA_WORKER_PORT: String(port), NOVI_MEDIA_WORKER_TOKEN: "verify-token", NOVI_APP_URL: "http://127.0.0.1:1", NOVI_ACQUISITION_TICK_MS: "3600000" },
+    env: { ...process.env, ...environment, NOVI_LIBRARY_ROOT: libraryRoot, NOVI_MEDIA_WORKER_PORT: String(port), NOVI_MEDIA_WORKER_TOKEN: "verify-token", NOVI_APP_URL: "http://127.0.0.1:1", NOVI_ACQUISITION_TICK_MS: "3600000" },
     stdio: "ignore",
   });
 }

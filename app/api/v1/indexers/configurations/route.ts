@@ -1,10 +1,14 @@
+import { isAdmin } from "@/modules/accounts/roles";
+import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { deleteIndexerConfiguration, IndexerStoreError, listSanitizedConfigurations, saveIndexerConfiguration, setIndexerEnabled } from "@/modules/indexers/store";
 
 export async function GET() {
+  if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
   return Response.json({ configurations: await listSanitizedConfigurations() }, { headers: { "cache-control": "no-store" } });
 }
 
 export async function POST(request: Request) {
+  if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
   let input: unknown;
   try { input = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
   const value = input && typeof input === "object" ? input as Record<string, unknown> : {};
@@ -24,6 +28,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
   const id = new URL(request.url).searchParams.get("id")?.trim() || "";
   if (!/^[a-z][a-z0-9-]{1,63}$/.test(id)) return problem(400, "invalid_indexer_id", "Indexer ID is invalid.");
   try { await deleteIndexerConfiguration(id); return new Response(null, { status: 204 }); }
@@ -31,6 +36,7 @@ export async function DELETE(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
   let input: unknown; try { input = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
   const value = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const id = text(value.id);

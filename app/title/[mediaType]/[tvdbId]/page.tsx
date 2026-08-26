@@ -24,12 +24,12 @@ export default async function TitlePage({ params }: Props) {
   try { title = await new TvdbClient().getTitle(mediaType, tvdbId); }
   catch (error) { if (error instanceof TvdbError && error.status === 404) notFound(); throw error; }
 
-  const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, releaseDate: title.releaseDate, imdbId: title.imdbId, imageUrl: title.imageUrl, isAnime: title.genres.some((genre) => genre.toLowerCase() === "anime") };
+  const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, releaseDate: title.releaseDate, imdbId: title.imdbId, imageUrl: title.imageUrl, overview: title.overview, isAnime: title.genres.some((genre) => genre.toLowerCase() === "anime") };
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, releaseDate: episode.aired })));
   return (
     <main className={styles.detailPage}>
       <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}>
-      <header className={styles.header}><a className={styles.brand} href="/"><NoviWordmark id="novi-title" /></a><nav><a href="/settings">Settings</a><a className={styles.back} href="/">‹ Back to browse</a></nav></header>
+      <header className={styles.header}><a className={styles.brand} href="/"><NoviWordmark id="novi-title" /></a><nav><a href={`/?tab=${title.mediaType}#watchlist`}>My List</a><a href="/settings">Settings</a><a className={styles.back} href={`/?tab=${title.mediaType}`}>‹ Back to browse</a></nav></header>
       <section className={styles.detailHero} style={{ "--detail-image": `url("${title.imageUrl || ""}")` } as React.CSSProperties}>
         <div className={styles.detailShade} />
         <div className={styles.detailContent}>

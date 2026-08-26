@@ -1,7 +1,7 @@
 import type { PlaybackContext } from "./playback-history";
 import { getActiveAccount } from "@/modules/accounts/client";
 
-export interface ActionTitle { tvdbId: number; mediaType: "series" | "movie"; name: string; year: string | null; releaseDate?: string | null; imdbId?: string | null; imageUrl?: string | null; isAnime?: boolean; }
+export interface ActionTitle { tvdbId: number; mediaType: "series" | "movie"; name: string; year: string | null; releaseDate?: string | null; imdbId?: string | null; imageUrl?: string | null; overview?: string | null; isAnime?: boolean; }
 export interface RequestTarget { kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 

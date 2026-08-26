@@ -9,7 +9,9 @@ const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
 const d1 = "DB";
 const r2 = "MEDIA";
 const mediaWorkerUrl = process.env.NOVI_MEDIA_WORKER_URL;
-const mediaWorkerToken = process.env.NOVI_MEDIA_WORKER_TOKEN || (process.env.NODE_ENV === "production" ? undefined : "local-development");
+const mediaWorkerToken =
+  process.env.NOVI_MEDIA_WORKER_TOKEN ||
+  (process.env.NODE_ENV === "production" ? undefined : "local-development");
 
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
@@ -51,9 +53,20 @@ export default defineConfig(async () => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    // `next/link` resolves to a client-marked vinext shim. Pre-bundling it can
+    // make Vite publish mixed React optimizer generations during a cold start.
+    optimizeDeps: {
+      exclude: ["next/link"],
+      // Authenticated app routes pull this vinext compatibility shim lazily.
+      // Bundle it at startup so opening the first title cannot rotate React.
+      include: ["next/router"],
+    },
     server: {
       host: "0.0.0.0",
-      ...(isCodexSeatbeltSandbox ? { watch: { useFsEvents: false, usePolling: true } } : {}),
+      allowedHosts: ["novi.matt-flix.win"],
+      ...(isCodexSeatbeltSandbox
+        ? { watch: { useFsEvents: false, usePolling: true } }
+        : {}),
     },
     plugins: [
       vinext(),

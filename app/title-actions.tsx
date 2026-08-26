@@ -7,6 +7,7 @@ import { RetentionControls } from "./retention-controls";
 import { AvailabilityLine, entryFor, storedEpisodeCount, useLibraryEntries } from "./library-status";
 import styles from "./title/title.module.css";
 import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
+import { WatchlistButton } from "./watchlist-button";
 
 export function TitleActions({ title, episodes = [] }: { title: ActionTitle; episodes?: EpisodeActionTarget[] }) {
   const history = usePlaybackHistory();
@@ -41,6 +42,7 @@ export function TitleActions({ title, episodes = [] }: { title: ActionTitle; epi
     <div className={styles.actions}>
       {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <button className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching}><span aria-hidden="true">▶</span> {watching ? "Preparing…" : watchLabel}</button> : null}
       {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
+      <WatchlistButton className={styles.watchlistButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, metadata: { releaseDate: title.releaseDate ?? null, overview: title.overview ?? null } }} />
     </div>
     {unreleasedMovie ? <p className={styles.availability}>Coming {releaseLabel(title.releaseDate) || title.year || "soon"}. Watch Now appears if a local file is added.</p> : null}
     <div className={styles.titleStatus}>

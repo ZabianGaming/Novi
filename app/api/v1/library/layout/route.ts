@@ -19,6 +19,7 @@ export async function PUT(request: Request) {
     // Only the worker can see the filesystem, so it judges every base before we
     // commit a layout that would send downloads somewhere unusable.
     const layout = validateLayout((value as Record<string, unknown> | null)?.layout);
+    const stagingPath = typeof (value as Record<string, unknown> | null)?.stagingPath === "string" ? String((value as Record<string, unknown>).stagingPath).trim() : "";
     for (const mediaType of ["movie", "series", "audiobook"] as LibraryMediaType[]) {
       const base = layout[mediaType].base;
       if (!base) continue;
@@ -27,11 +28,21 @@ export async function PUT(request: Request) {
       catch { return problem(503, "media_worker_unavailable", "The media worker is unavailable, so base paths cannot be checked."); }
       if (!verdict.allowed) return problem(422, "invalid_library_base", `${mediaType}: ${verdict.detail}`);
     }
+    if (stagingPath) {
+      if (!getLocalLibraryConfiguration().configured) return problem(503, "media_worker_unavailable", "The media worker is unavailable, so the staging path cannot be checked.");
+      let verdict; try { verdict = await new LocalLibraryClient().validateBase(stagingPath); }
+      catch { return problem(503, "media_worker_unavailable", "The media worker is unavailable, so the staging path cannot be checked."); }
+      if (!verdict.allowed) return problem(422, "invalid_staging_path", `Staging: ${verdict.detail}`);
+    }
     // Persist the complete map in the worker before the database commit. The
     // worker can then resolve existing assets immediately after a restart,
     // without waiting for the acquisition heartbeat.
-    try { await new LocalLibraryClient().configureRoots({ movie: layout.movie.base, series: layout.series.base, audiobook: layout.audiobook.base }); }
-    catch { return problem(503, "media_worker_unavailable", "The media worker could not retain the configured library roots."); }
+    try {
+      const client = new LocalLibraryClient();
+      await client.configureRoots({ movie: layout.movie.base, series: layout.series.base, audiobook: layout.audiobook.base });
+      await client.configureStaging(stagingPath);
+    }
+    catch { return problem(503, "media_worker_unavailable", "The media worker could not retain the configured library and staging paths."); }
     return Response.json(await saveLibrarySettings(value), { headers: { "cache-control": "private, no-store" } });
   }
   catch (error) { return error instanceof LayoutError ? problem(error.status, error.code, error.message) : problem(502, "layout_save_failed", "Novi could not save the library layout."); }

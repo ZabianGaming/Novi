@@ -19,6 +19,7 @@
 .sectionHeading>span{font-size:.82rem;color:var(--text-muted)}
 .season summary span{font-size:.78rem;color:var(--text-muted)}
 .smallRequest,.requestedButton{font-size:.76rem}
+.watchlistButton{display:inline-flex;align-items:center;gap:9px;border:1px solid rgba(255,255,255,.26);border-radius:6px;padding:13px 19px;background:rgba(35,36,40,.72);color:#f7f7f7;font-weight:750;font-size:.88rem;cursor:pointer}.watchlistButton[aria-pressed="true"]{color:#ffd66b;border-color:rgba(255,214,107,.6)}.watchlistButton:disabled{opacity:.6;cursor:wait}@media(max-width:760px){.watchlistButton{justify-content:center;flex:1}}
 .episodeCopy>span{color:var(--brand-bright);font-size:.74rem}
 .episodeCopy h3{font-size:1rem}.episodeCopy p{font-size:.82rem;color:var(--text-secondary)}
 .episodeWatch,.episodeWatchedButton{font-size:.75rem}

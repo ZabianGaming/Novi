@@ -22,7 +22,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHls
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
-  const [nativeControls, setNativeControls] = useState(false);
+  const nativeControls = false;
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
@@ -101,14 +101,6 @@ export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHls
     const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", onFullscreen);
     return () => document.removeEventListener("fullscreenchange", onFullscreen);
-  }, []);
-
-  useEffect(() => {
-    const mobilePlayback = window.matchMedia("(hover: none) and (pointer: coarse), (max-width: 820px)");
-    const updatePlaybackMode = () => setNativeControls(mobilePlayback.matches);
-    updatePlaybackMode();
-    mobilePlayback.addEventListener("change", updatePlaybackMode);
-    return () => mobilePlayback.removeEventListener("change", updatePlaybackMode);
   }, []);
 
   useEffect(() => {
