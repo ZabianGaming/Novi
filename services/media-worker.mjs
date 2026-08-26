@@ -15,6 +15,12 @@ import { selectLocalMatches } from "./local-media-match.mjs";
 import { promoteFile } from "./file-promotion.mjs";
 import { LibraryIndex } from "./library-index.mjs";
 import { selectSubtitleStream } from "./subtitle-stream.mjs";
+import { authenticateWorkerRequest, readJsonBody } from "./media-router.mjs";
+import { MediaProbe } from "./media-probe.mjs";
+import { WorkerCapabilities } from "./worker-capabilities.mjs";
+import { SourceManager } from "./source-manager.mjs";
+import { TranscodeManager } from "./transcode-manager.mjs";
+import { createExecutionPlan } from "./ffmpeg-planner.mjs";
 
 const exec = promisify(execFile);
 const ffmpegCommand = process.env.NOVI_FFMPEG_PATH?.trim() || "ffmpeg";
@@ -36,6 +42,13 @@ function rootFor(mediaType) { const base = roots[mediaType]; return base && !isS
 
 const jobs = new Map();
 const sessions = new Map();
+const mediaProbe = new MediaProbe(ffprobeCommand);
+const workerCapabilities = new WorkerCapabilities(ffmpegCommand, ffprobeCommand);
+const sourceManager = new SourceManager({
+  resolveLocal: async (providerKey) => (await loadJob(providerKey))?.target || null,
+  validateRemote: (value) => safeSource(value),
+});
+const transcodeManager = new TranscodeManager({ maximumWeight: Math.max(1, Number(process.env.NOVI_TRANSCODE_WEIGHT || 4)), idleMs: Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000) });
 const discoveryProbeCache = new Map();
 const persistQueues = new Map();
 let libraryIndex = null;
@@ -89,7 +102,19 @@ void tick();
 const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
-    if (request.headers.authorization !== `Bearer ${token}`) return json(response, 401, { error: "unauthorized" });
+    if (!authenticateWorkerRequest(request, token)) return json(response, 401, { error: "unauthorized" });
+    if (request.method === "GET" && url.pathname === "/internal/v2/health/live") return json(response, 200, { live: true, checkedAt: new Date().toISOString() });
+    if (request.method === "GET" && url.pathname === "/internal/v2/health/ready") { const capabilities = await workerCapabilities.inspect(); return json(response, capabilities.ready ? 200 : 503, { ready: capabilities.ready, checkedAt: capabilities.checkedAt }); }
+    if (request.method === "GET" && url.pathname === "/internal/v2/capabilities") return json(response, 200, await workerCapabilities.inspect());
+    if (request.method === "POST" && url.pathname === "/internal/v2/sources/open") return openV2Source(request, response);
+    const renewSourceMatch = url.pathname.match(/^\/internal\/v2\/sources\/([A-Za-z0-9._:-]{1,128})\/renew$/);
+    if (request.method === "POST" && renewSourceMatch) return renewV2Source(request, response, renewSourceMatch[1]);
+    const sourceHandleMatch = url.pathname.match(/^\/internal\/v2\/sources\/([A-Za-z0-9._:-]{1,128})$/);
+    if (request.method === "DELETE" && sourceHandleMatch) return releaseV2Source(response, sourceHandleMatch[1], url.searchParams.get("sessionId"));
+    if (request.method === "POST" && url.pathname === "/internal/v2/probes") return probeV2Source(request, response);
+    if (request.method === "POST" && url.pathname === "/internal/v2/transcodes") return subscribeV2Transcode(request, response);
+    const transcodeReleaseMatch = url.pathname.match(/^\/internal\/v2\/transcodes\/([A-Za-z0-9._:-]{1,128})\/subscriptions\/([A-Za-z0-9._:-]{1,128})$/);
+    if (request.method === "DELETE" && transcodeReleaseMatch) return releaseV2Transcode(response, transcodeReleaseMatch[1], transcodeReleaseMatch[2]);
     if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
     if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
     if (request.method === "POST" && url.pathname === "/v1/roots/configure") return configureRoots(request, response);
@@ -119,6 +144,28 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, host, () => process.stdout.write(`Novi media worker: http://${host}:${port} · library ${root}\n`));
+
+async function openV2Source(request, response) {
+  try { return json(response, 201, await sourceManager.open(await readJsonBody(request))); }
+  catch (error) { return json(response, 400, { error: error?.code || "source_open_failed", detail: error instanceof Error ? error.message : "Source opening failed." }); }
+}
+async function renewV2Source(request, response, handleId) {
+  try { return json(response, 200, sourceManager.renew(handleId, await readJsonBody(request))); }
+  catch (error) { return json(response, 404, { error: error?.code || "source_renew_failed", detail: error instanceof Error ? error.message : "Source renewal failed." }); }
+}
+function releaseV2Source(response, handleId, sessionId) { if (!sessionId) return json(response, 400, { error: "session_required" }); sourceManager.release(handleId, sessionId); return json(response, 200, { released: true }); }
+async function probeV2Source(request, response) {
+  const input = await readJsonBody(request); const handle = sourceManager.privateHandle(input.handleId);
+  if (!handle) return json(response, 404, { error: "handle_not_found" });
+  try { return json(response, 200, await mediaProbe.probe(handle.input)); } catch (error) { return json(response, 422, { error: "probe_failed", detail: error instanceof Error ? error.message : "Probe failed." }); }
+}
+async function subscribeV2Transcode(request, response) {
+  const input = await readJsonBody(request); const handle = sourceManager.privateHandle(input.handleId);
+  if (!handle) return json(response, 404, { error: "handle_not_found" });
+  try { const output = join(playbackRoot, input.signature, "index.m3u8"); const execution = createExecutionPlan(input.plan, handle.input, output); return json(response, 201, transcodeManager.subscribe(input.signature, input.sessionId, execution, Number(input.weight) || 1)); }
+  catch (error) { return json(response, error?.code === "transcode_capacity_full" ? 503 : 400, { error: error?.code || "invalid_transcode_plan", detail: error instanceof Error ? error.message : "Transcode planning failed." }); }
+}
+function releaseV2Transcode(response, signature, sessionId) { transcodeManager.release(signature, sessionId); return json(response, 200, { released: true }); }
 
 async function createImport(request, response) {
   const input = await body(request);
@@ -661,6 +708,6 @@ function rationalProbe(value) { if (typeof value !== "string") return numericPro
 function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); libraryIndex.close(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

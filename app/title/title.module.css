@@ -28,3 +28,5 @@
 .settingCopy strong{font-size:.82rem}.settingCopy small{font-size:.74rem;color:var(--text-secondary)}
 .settingAction,.removeLocal,.settingMessage{font-size:.72rem}
 .removeLocal{color:var(--danger)}
+.episode{scroll-margin-top:24px}
+.episode:target{margin-inline:-12px;padding-inline:12px;border-color:var(--brand-bright);border-radius:8px;background:color-mix(in srgb,var(--brand-bright) 9%,transparent);outline:2px solid color-mix(in srgb,var(--brand-bright) 45%,transparent);outline-offset:2px}

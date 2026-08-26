@@ -12,8 +12,8 @@ import { CatalogHeader } from "./catalog-header";
 import { CatalogSearch } from "./catalog-search";
 import { CardRail, titleHref } from "./catalog-card";
 import { fetchTitleDetail, loadRecommendations } from "./recommendations-client";
-import { playbackHref, playbackKey, readPlaybackHistory, resumable, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
-import { acquireWatch, contextFor, type ActionTitle, type EpisodeActionTarget, type RequestTarget } from "./acquisition-client";
+import { playbackKey, readPlaybackHistory, resumable, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
+import type { ActionTitle, EpisodeActionTarget, RequestTarget } from "./acquisition-client";
 import styles from "./content-browser.module.css";
 import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
 import type { WatchlistItem } from "@/modules/watchlist/store";
@@ -28,8 +28,6 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   const [history, setHistory] = useState<PlaybackHistoryItem[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
-  const [continueBusy, setContinueBusy] = useState<string | null>(null);
-  const [continueMessage, setContinueMessage] = useState<string | null>(null);
   const [taste, setTaste] = useState<{ token: string; items: RecommendedTitle[] } | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [watchlist, setWatchlist] = useState<CatalogItem[]>([]);
@@ -73,15 +71,6 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   const hero = visibleTrending[0] ?? visibleNew[0] ?? visibleUpcoming[0] ?? null;
   const heroUpcoming = hero ? isUpcomingRelease(hero) : false;
 
-  async function continueNext(item: ContinueItem) {
-    if (!item.title || !item.target) return;
-    setContinueBusy(item.id); setContinueMessage(null);
-    try {
-      const href = await acquireWatch(item.title, item.target, setContinueMessage);
-      window.location.assign(playbackHref(href, contextFor(item.title, item.target)));
-    } catch (error) { setContinueMessage(error instanceof Error ? error.message : "Novi could not prepare the next episode."); setContinueBusy(null); }
-  }
-
   if (!configured) return <main className={styles.setupPage}><CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} searchDisabled /><section className={styles.setupCard}><span className={styles.setupMark}>N</span><p className={styles.eyebrow}>Catalog setup</p><h1>Connect TheTVDB to begin browsing.</h1><p>Novi only displays real metadata. Add <code>TVDB_API_KEY</code> to the server environment, then reload this page.</p><a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">Get a TheTVDB API key <span aria-hidden="true">↗</span></a><small>Metadata provided by TheTVDB · Credentials remain server-side</small></section></main>;
   if (unavailable || !hero) return <main className={styles.setupPage}><CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} /><section className={styles.setupCard}><span className={styles.setupMark}>N</span><p className={styles.eyebrow}>Catalog unavailable</p><h1>We couldn’t load the catalog.</h1><p>TheTVDB is configured, but its catalog could not be reached. Try reloading in a moment.</p></section></main>;
 
@@ -89,7 +78,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
     <CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} />
     <section className={styles.hero} style={{ "--hero-image": `url("${hero.imageUrl}")` } as React.CSSProperties}><div className={styles.heroShade} /><div className={styles.heroContent}><p className={styles.eyebrow}>{heroUpcoming ? `Coming ${releaseLabel(hero.releaseDate) || hero.year || "soon"}` : view === "series" ? "Number one TV show this week" : view === "movie" ? "Number one movie this week" : "Number one on Novi this week"}</p><h1>{hero.name}</h1><div className={styles.meta}><span>{hero.year || "Year unknown"}</span><span>{hero.mediaType === "series" ? "Series" : "Movie"}</span><span>TVDB</span></div>{hero.overview ? <p className={styles.heroOverview}>{hero.overview}</p> : null}<div className={styles.heroActions}><a className={styles.primaryAction} href={titleHref(hero)}>View details</a><a className={styles.secondaryAction} href={titleHref(hero)}>{heroUpcoming ? "See release details" : "Request or watch"} <span aria-hidden="true">›</span></a></div></div></section>
     <div className={styles.rails}>
-      <ContinueRail items={visibleContinue} loaded={historyLoaded} busy={continueBusy} message={continueMessage} onNext={continueNext} account={account} />
+      <ContinueRail items={visibleContinue} loaded={historyLoaded} account={account} />
       <section className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div>{visibleWatchlist.length ? <CardRail items={visibleWatchlist} label="watchlist titles" /> : <div className={styles.continueEmpty}>Star a title on its details page and it will appear here.</div>}</section>
       <section className={styles.railSection} id="trending" aria-labelledby="trending-title">
         <div className={styles.railHeading}><div><h2 id="trending-title">{view === "series" ? "Trending TV shows" : view === "movie" ? "Trending movies" : "Trending this week"}</h2><p>Ranked by rating, how new it is, and what this household is watching</p></div><span>Week of {weekLabel()}</span></div>
@@ -124,13 +113,18 @@ function CategoryRail({ genres, view }: { genres: readonly CatalogGenre[]; view:
   </section>;
 }
 
-function ContinueRail({ items, loaded, busy, message, onNext, account }: { items: ContinueItem[]; loaded: boolean; busy: string | null; message: string | null; onNext: (item: ContinueItem) => void; account: UserAccount }) {
-  return <section className={styles.railSection} id="continue-watching" aria-labelledby="continue-title"><div className={styles.railHeading}><div><h2 id="continue-title">Continue Watching</h2><p>Resume or play the next episode for {account.displayName}</p></div>{items.length ? <span>{items.length} titles</span> : null}</div>{loaded && !items.length ? <div className={styles.continueEmpty}>Titles you start will appear here for this profile.</div> : <div className={styles.continueRail}>{items.map((item) => <ContinueCard key={item.id} item={item} busy={busy === item.id} onNext={onNext} />)}</div>}{message ? <p className={styles.continueMessage} aria-live="polite">{message}</p> : null}</section>;
+function ContinueRail({ items, loaded, account }: { items: ContinueItem[]; loaded: boolean; account: UserAccount }) {
+  return <section className={styles.railSection} id="continue-watching" aria-labelledby="continue-title"><div className={styles.railHeading}><div><h2 id="continue-title">Continue Watching</h2><p>Open details and choose how to continue for {account.displayName}</p></div>{items.length ? <span>{items.length} titles</span> : null}</div>{loaded && !items.length ? <div className={styles.continueEmpty}>Titles you start will appear here for this profile.</div> : <div className={styles.continueRail}>{items.map((item) => <ContinueCard key={item.id} item={item} />)}</div>}</section>;
 }
 
-function ContinueCard({ item, busy, onNext }: { item: ContinueItem; busy: boolean; onNext: (item: ContinueItem) => void }) {
+function ContinueCard({ item }: { item: ContinueItem }) {
   const body = <><div className={styles.continueImage}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}<i>{item.mediaType === "series" ? "Series" : "Movie"}</i>{item.progress !== null ? <em><b style={{ width: `${item.progress}%` }} /></em> : null}</div><div className={styles.continueCopy}><span>{item.label}</span><h3>{item.name}</h3><p>{item.detail}</p></div></>;
-  return <button className={styles.continueCard} type="button" disabled={busy} onClick={() => onNext(item)} aria-label={`${item.label}: ${item.name}`}>{body}{busy ? <strong>Preparing…</strong> : null}</button>;
+  return <a className={styles.continueCard} href={continueDetailsHref(item)} aria-label={`View details for ${item.name}: ${item.label}`}>{body}</a>;
+}
+
+function continueDetailsHref(item: ContinueItem) {
+  const base = titleHref(item);
+  return item.target.kind === "episode" ? `${base}?season=${item.target.seasonNumber}&episode=${item.target.episodeNumber}#episode-s${item.target.seasonNumber}-e${item.target.episodeNumber}` : base;
 }
 
 async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[]): Promise<ContinueItem[]> {

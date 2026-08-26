@@ -10,7 +10,7 @@ export abstract class DatabaseMediaSourceProvider implements MediaSourceProvider
 
   constructor(providerId: MediaSourceProviderId, database: D1Database) { this.providerId = providerId; this.database = database; this.sources = new D1MediaSourceRepository(database); }
   supports(reference: MediaReference) { return !reference.provider || reference.provider === this.providerId; }
-  async resolve(reference: MediaReference, _context: SourceContext) { return (await this.sources.listForItem(reference.itemId, true)).filter((source) => source.provider === this.providerId && (!reference.sourceId || source.id === reference.sourceId)); }
+  async resolve(reference: MediaReference, context: SourceContext) { void context; return (await this.sources.listForItem(reference.itemId, true)).filter((source) => source.provider === this.providerId && (!reference.sourceId || source.id === reference.sourceId)); }
   async open(source: MediaSource, context: OpenSourceContext): Promise<OpenSourceCommand> {
     if (source.provider !== this.providerId) throw new TypeError(`Source does not belong to ${this.providerId}.`);
     await ensureNoviSchema(this.database);
@@ -23,6 +23,6 @@ export abstract class DatabaseMediaSourceProvider implements MediaSourceProvider
     if (!source) throw new Error("Media source no longer exists.");
     return this.open(source, context);
   }
-  async close(_handle: OpenedMediaSource) {}
+  async close(handle: OpenedMediaSource) { void handle; }
   abstract health(): Promise<ProviderHealth>;
 }

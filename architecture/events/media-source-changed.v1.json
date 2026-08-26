@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://novi.local/events/media-source-changed.v1","title":"media-source-changed.v1","type":"object","additionalProperties":false,"required":["sourceId","itemId"],"properties":{"sourceId":{"type":"string"},"itemId":{"type":"string"},"available":{"type":"boolean"}}}

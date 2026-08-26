@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://novi.local/events/media-probe-completed.v1","title":"media-probe-completed.v1","type":"object","additionalProperties":false,"required":["sourceId","fingerprint","probeVersion"],"properties":{"sourceId":{"type":"string"},"fingerprint":{"type":"string"},"probeVersion":{"type":"integer","minimum":1}}}

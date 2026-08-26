@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://novi.local/events/library-item-removed.v1","title":"library-item-removed.v1","type":"object","additionalProperties":false,"required":["itemId"],"properties":{"itemId":{"type":"string"},"reason":{"type":"string"}}}

@@ -6,6 +6,7 @@ import { D1MediaSourceRepository } from "@/modules/media-sources/repository";
 import { planPlayback, PlaybackPlanningError } from "@/modules/playback/planner";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { issuePlaybackToken } from "@/modules/playback/tokens";
+import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
 
 interface RequestBody { deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
@@ -22,7 +23,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   const source = input.sourceId ? sources.find((candidate) => candidate.id === input.sourceId) : sources[0];
   if (!source) return problem(409, "source_unavailable", "No available source can play this item.");
   try {
-    const plan = await planPlayback(source, device.profile, input); const playSessionId = `session_${crypto.randomUUID().replaceAll("-", "")}`;
+    const settings = await loadPlaybackSettings(database);
+    const plan = await planPlayback(source, device.profile, input, { maxBitRate: settings.maximumBitRate, hardwarePreference: settings.hardwareAcceleration }); const playSessionId = `session_${crypto.randomUUID().replaceAll("-", "")}`;
     const sessions = new D1PlaybackSessionRepository(database);
     const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
     if (!session) throw new Error("Playback session could not be created.");

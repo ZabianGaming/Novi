@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://novi.local/events/transcode-started.v1","title":"transcode-started.v1","type":"object","additionalProperties":false,"required":["transcodeId","signature"],"properties":{"transcodeId":{"type":"string"},"signature":{"type":"string"},"hardware":{"type":"string"}}}

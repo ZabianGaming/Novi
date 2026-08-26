@@ -317,3 +317,27 @@ npm run test:matching:live
 
 Modules communicate through published commands, events, APIs, and feature
 flags—not private module state. See `architecture/decisions/0001-modular-monolith.md`.
+## Canonical media-server architecture
+
+Novi now follows Jellyfin's established media-server boundaries while keeping
+Novi's own product behavior and integrations. A stable library item owns one or
+more provider-neutral media sources; local files, TorBox objects, and R2 objects
+therefore pass through the same source selection and playback planning model.
+Device profiles describe browser capabilities, and every viewer receives an
+independent, scoped playback session even when compatible viewers safely share
+the same reference-counted transcode job.
+
+The planner distinguishes Direct Play, remux, audio transcode, and video
+transcode. FFmpeg commands are produced from an immutable plan, hardware
+acceleration is detected and self-tested before use, software fallback remains
+available, and adaptive HLS and trickplay are policy-controlled. The media
+worker exposes authenticated readiness, capabilities, probing, source, and
+transcode endpoints under `/internal/v2`.
+
+Library maintenance uses debounced incremental filesystem events for normal
+operation and generation-safe reconciliation for repair. Scheduled work has
+definitions, leased runs, progress, cancellation, history, retry/dead-letter
+state, and event-outbox delivery. Administrators can inspect devices, tasks,
+activity, system health, and active playback from Settings. Continue Watching
+and Continue Listening always open the relevant details page; media starts only
+after an explicit action there.

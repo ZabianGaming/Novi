@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://novi.local/events/task-progressed.v1","title":"task-progressed.v1","type":"object","additionalProperties":false,"required":["runId","taskKey","progress"],"properties":{"runId":{"type":"string"},"taskKey":{"type":"string"},"progress":{"type":"number","minimum":0,"maximum":1},"detail":{"type":"string"}}}

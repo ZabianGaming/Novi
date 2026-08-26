@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://novi.local/events/transcode-failed.v1","title":"transcode-failed.v1","type":"object","additionalProperties":false,"required":["transcodeId","failureCode"],"properties":{"transcodeId":{"type":"string"},"failureCode":{"type":"string"},"softwareFallback":{"type":"boolean"}}}

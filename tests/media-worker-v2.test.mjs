@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createExecutionPlan } from "../services/ffmpeg-planner.mjs";
+import { masterPlaylist, renditionLadder } from "../services/hls-master.mjs";
+import { LibraryEventCoalescer } from "../services/library-monitor.mjs";
+import { needsProbe, reconciliationUpdates, sourceFingerprint } from "../services/library-refresh.mjs";
+import { normalizeProbe } from "../services/media-probe.mjs";
+import { SourceManager } from "../services/source-manager.mjs";
+import { TranscodeAdmissionError, TranscodeManager } from "../services/transcode-manager.mjs";
+import { trickplayVtt } from "../services/trickplay-worker.mjs";
+
+test("worker execution arguments come only from validated plan fields", () => {
+  const execution = createExecutionPlan({ method: "audio-transcode", videoStream: 0, audioStream: 1, audioCodec: "aac", format: "hls", segmentSeconds: 6 }, "C:\\Media\\movie.mkv", "C:\\Cache\\index.m3u8");
+  assert.deepEqual(execution.args.slice(0, 6), ["-hide_banner", "-nostdin", "-y", "-i", "C:\\Media\\movie.mkv", "-map"]);
+  assert.ok(execution.args.includes("copy")); assert.ok(execution.args.includes("aac"));
+  assert.throws(() => createExecutionPlan({ method: "video-transcode", videoCodec: "libx264; rm -rf /" }, "input", "output"), /Unsupported video codec/);
+});
+
+test("opened sources are shared and released only after their final viewer", async () => {
+  const manager = new SourceManager({ resolveLocal: async () => "C:\\Media\\movie.mp4", validateRemote: () => null });
+  const command = { provider: "local", providerKey: "asset-one", sourceId: "source_one", sessionId: "session_one" };
+  const first = await manager.open(command); const second = await manager.open({ ...command, sessionId: "session_two" });
+  assert.equal(first.handleId, second.handleId); assert.equal(manager.release(first.handleId, "session_one"), false); assert.equal(manager.release(first.handleId, "session_two"), true);
+});
+
+test("shared transcodes preserve active subscribers and enforce weighted admission", () => {
+  const manager = new TranscodeManager({ maximumWeight: 2, idleMs: 0 }); const signature = "a".repeat(64);
+  const first = manager.subscribe(signature, "viewer-one", { args: [] }, 2); const second = manager.subscribe(signature, "viewer-two", { args: [] }, 2);
+  assert.equal(first.id, second.id); assert.equal(second.subscribers, 2);
+  assert.throws(() => manager.subscribe("b".repeat(64), "viewer-three", { args: [] }, 1), TranscodeAdmissionError);
+  manager.release(signature, "viewer-one"); assert.equal(manager.reap().length, 0); manager.release(signature, "viewer-two"); assert.equal(manager.reap().length, 1);
+});
+
+test("adaptive HLS never upscales and publishes accurate variants", () => {
+  const ladder = renditionLadder({ width: 1920, height: 1080, bitRate: 10_000_000 });
+  assert.deepEqual(ladder.map((item) => item.height), [1080, 720, 480]);
+  const playlist = masterPlaylist(ladder); assert.match(playlist, /RESOLUTION=1920x1080/); assert.match(playlist, /720p\/index\.m3u8/);
+  assert.ok(renditionLadder({ width: 1280, height: 720, bitRate: 4_000_000 }).every((item) => item.height <= 720));
+});
+
+test("trickplay maps timestamps to deterministic sprite coordinates", () => {
+  const value = trickplayVtt({ durationSeconds: 25, intervalSeconds: 10, tileWidth: 160, tileHeight: 90, columns: 2, rows: 2 });
+  assert.match(value, /00:00:10\.000 --> 00:00:20\.000/); assert.match(value, /#xywh=160,0,160,90/);
+});
+
+test("library events remain root-relative and collapse under their parent", () => {
+  const events = new LibraryEventCoalescer({ debounceMs: 0, ignored: [/\.novi-playback/] });
+  assert.equal(events.add("movies", "C:\\Media", "C:\\Media\\Movie\\file.mkv", "changed"), true);
+  assert.equal(events.add("movies", "C:\\Media", "C:\\Media\\Movie", "changed"), true);
+  assert.equal(events.add("movies", "C:\\Media", "C:\\Windows\\secret", "changed"), false);
+  assert.deepEqual(events.drain().map((event) => event.relativePath), ["Movie"]);
+});
+
+test("reconciliation only marks missing files after a completed generation", () => {
+  const rows = [{ rootKey: "movies", relativePath: "gone.mkv", scanGeneration: "old", missingSince: null }];
+  assert.deepEqual(reconciliationUpdates(rows, [], "new", false), []);
+  assert.equal(reconciliationUpdates(rows, [], "new", true)[0].state, "missing");
+  assert.equal(needsProbe({ size: 10, modifiedMs: 1, probeVersion: 2 }, { size: 10, modifiedMs: 1 }, 2), false);
+  assert.equal(sourceFingerprint({ rootKey: "movies", relativePath: "one.mkv", size: 10, modifiedMs: 1 }), "movies:one.mkv:10:1:");
+});
+
+test("probe normalization retains the stream facts required by planning", () => {
+  const probe = normalizeProbe({ format: { duration: "60", bit_rate: "1000" }, streams: [{ index: 0, codec_name: "hevc", codec_type: "video", bits_per_raw_sample: "10", color_primaries: "bt2020", disposition: { default: 1 } }] });
+  assert.equal(probe.probeVersion, 2); assert.equal(probe.streams[0].bitDepth, 10); assert.equal(probe.streams[0].colorPrimaries, "bt2020"); assert.equal(probe.streams[0].default, true);
+});

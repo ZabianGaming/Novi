@@ -56,27 +56,27 @@ modules:
     tables: []
     featureFlags: [metadata.tvdb.discover, metadata.tvdb.search, metadata.tvdb.fuzzy-search, metadata.tvdb.genres, metadata.tvdb.browse, metadata.tvdb.details, metadata.tvdb.absolute-episodes, metadata.tvdb.cache, metadata.tvdb.stale-fallback]
   - moduleId: library-local
-    version: 0.3.0
+    version: 0.4.0
     owner: library
     required: false
     dependencies: [core]
     apiNamespaces: [/api/v1/library]
-    commands: [DiscoverLocalMedia, ImportMedia, ProbeMedia, PromoteMedia, StreamLocalAsset]
-    publishes: [ImportVerified.v1, MediaPromoted.v1]
-    consumes: [ArtifactReady.v1]
-    tables: [media_assets, media_files, media_streams]
-    featureFlags: [library.local-storage, library.discovery, library.persistent-roots, library.staging, library.ffprobe, library.atomic-promotion, library.range-streaming]
+    commands: [DiscoverLocalMedia, RefreshLibrary, ReconcileLibrary, ImportMedia, ProbeMedia, PromoteMedia, StreamLocalAsset, GenerateTrickplay]
+    publishes: [ImportVerified.v1, MediaPromoted.v1, LibraryItemAdded.v1, LibraryItemUpdated.v1, LibraryItemRemoved.v1, LibraryPathChanged.v1, MediaProbeCompleted.v1, MediaSourceChanged.v1]
+    consumes: [ArtifactReady.v1, TaskProgressed.v1]
+    tables: [library_items, external_ids, metadata_values, media_sources, media_assets, media_files, media_streams, trickplay_sets, trickplay_tiles]
+    featureFlags: [library.canonical-items, library.media-source-manager, library.local-storage, library.discovery, library.incremental-refresh, library.full-reconciliation, library.persistent-roots, library.staging, library.ffprobe, library.atomic-promotion, library.range-streaming, library.trickplay]
   - moduleId: playback
-    version: 0.1.0
+    version: 0.2.0
     owner: playback
     required: true
     dependencies: [core, accounts]
-    apiNamespaces: [/api/v1/playback]
-    commands: [RecordPlaybackProgress, CompletePlayback]
-    publishes: [PlaybackProgressed.v1, PlaybackCompleted.v1]
-    consumes: [MediaPromoted.v1]
-    tables: [playback_progress]
-    featureFlags: [playback.progress.sync, playback.progress.local-fallback, playback.range-delivery, playback.hls-fallback, playback.shared-transcode]
+    apiNamespaces: [/api/v1/devices, /api/v1/items, /api/v1/playback]
+    commands: [RegisterDevice, RevokeDevice, PlanPlayback, StartPlaybackSession, HeartbeatPlaybackSession, StopPlaybackSession, RecordPlaybackProgress, CompletePlayback]
+    publishes: [PlaybackStarted.v1, PlaybackPaused.v1, PlaybackStopped.v1, PlaybackProgressed.v1, PlaybackCompleted.v1, TranscodeStarted.v1, TranscodeFailed.v1]
+    consumes: [MediaPromoted.v1, MediaSourceChanged.v1]
+    tables: [devices, playback_sessions, playback_progress, transcode_jobs]
+    featureFlags: [playback.device-profiles, playback.deterministic-planning, playback.scoped-tokens, playback.sessions, playback.direct-play, playback.remux, playback.audio-transcode, playback.video-transcode, playback.adaptive-hls, playback.hardware-acceleration, playback.progress.sync, playback.progress.local-fallback, playback.range-delivery, playback.hls-fallback, playback.shared-transcode]
   - moduleId: search-indexers
     version: 0.3.0
     owner: search

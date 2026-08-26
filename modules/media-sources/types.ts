@@ -58,5 +58,5 @@ export interface OpenedMediaSource {
 export interface PublicMediaSourceDto extends Omit<MediaSource, "streams"> { streams: Array<Omit<MediaStream, "sourceId">> }
 
 export function toPublicMediaSource(source: MediaSource): PublicMediaSourceDto {
-  return { ...source, streams: source.streams.map(({ sourceId: _sourceId, ...stream }) => stream) };
+  return { ...source, streams: source.streams.map((value) => { const { sourceId, ...stream } = value; void sourceId; return stream; }) };
 }

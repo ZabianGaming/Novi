@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable react-hooks/refs */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playbackStopHref } from "@/modules/playback/stop-href";
 import { playbackKey, readPlaybackHistory, savePlaybackProgress, type PlaybackContext } from "../playback-history";
@@ -25,6 +26,9 @@ export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHls
   const nativeControls = false;
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsPanel, setSettingsPanel] = useState<"quality" | "audio" | "subtitles" | "information">("quality");
+  const [preview, setPreview] = useState<{ time: number; left: number } | null>(null);
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
   const [compatibleDelivery, setCompatibleDelivery] = useState(preferCompatibleDelivery);
   const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
@@ -79,14 +83,14 @@ export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHls
   const revealControls = useCallback(() => {
     setControlsVisible(true);
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
-    if (playing && !subtitlesOpen) controlsTimer.current = setTimeout(() => setControlsVisible(false), 2_800);
-  }, [playing, subtitlesOpen]);
+    if (playing && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => setControlsVisible(false), 2_800);
+  }, [playing, settingsOpen, subtitlesOpen]);
 
   useEffect(() => {
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
-    if (playing && controlsVisible && !subtitlesOpen) controlsTimer.current = setTimeout(() => setControlsVisible(false), 2_800);
+    if (playing && controlsVisible && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => setControlsVisible(false), 2_800);
     return () => { if (controlsTimer.current) clearTimeout(controlsTimer.current); };
-  }, [controlsVisible, playing, subtitlesOpen]);
+  }, [controlsVisible, playing, settingsOpen, subtitlesOpen]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -201,6 +205,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHls
   }
 
   function seek(value: number) { if (video.current && Number.isFinite(value)) { video.current.currentTime = value; setCurrentTime(value); } }
+  function previewSeek(event: React.PointerEvent<HTMLInputElement>) { const bounds = event.currentTarget.getBoundingClientRect(); const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)); setPreview({ time: duration * fraction, left: fraction * 100 }); }
   function changeVolume(value: number) { if (video.current) { video.current.volume = value; video.current.muted = value === 0; setVolume(value); setMuted(value === 0); } }
   function toggleMute() { if (video.current) { video.current.muted = !video.current.muted; setMuted(video.current.muted); } }
   async function toggleFullscreen() {
@@ -223,11 +228,11 @@ export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHls
       </video>
       {waiting ? <div className={styles.spinner} role="status" aria-label="Buffering" /> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button> : null}
-      {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || !playing || subtitlesOpen ? styles.chromeVisible : ""}`}>
+      {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || !playing || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button></div>
         <div className={styles.centerControl}><button type="button" onClick={() => void togglePlayback(video.current)} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button></div>
         <div className={styles.bottomBar}>
-          <input className={styles.seek} type="range" min="0" max={Math.max(duration, 0.01)} step="0.1" value={Math.min(currentTime, Math.max(duration, 0.01))} onChange={(event) => seek(Number(event.target.value))} aria-label="Playback position" style={{ "--progress": `${duration ? currentTime / duration * 100 : 0}%` } as React.CSSProperties} />
+          <div className={styles.seekShell}>{preview ? <output className={styles.seekPreview} style={{ left: `${preview.left}%` }}>{formatTime(preview.time)}</output> : null}<input className={styles.seek} type="range" min="0" max={Math.max(duration, 0.01)} step="0.1" value={Math.min(currentTime, Math.max(duration, 0.01))} onChange={(event) => seek(Number(event.target.value))} onPointerMove={previewSeek} onPointerLeave={() => setPreview(null)} aria-label="Playback position" style={{ "--progress": `${duration ? currentTime / duration * 100 : 0}%` } as React.CSSProperties} /></div>
           <div className={styles.controlRow}>
             <button type="button" onClick={() => void togglePlayback(video.current)} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button>
             <button type="button" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}><PlayerIcon name={muted || volume === 0 ? "muted" : "volume"} /></button>
@@ -236,6 +241,10 @@ export function NoviPlayer({ torrentId, fileId, assetId, sourceHref, fallbackHls
             <div className={styles.subtitleControl}>
               {subtitlesOpen ? <div className={styles.subtitleMenu} role="menu" aria-label="Subtitles"><strong>Subtitles</strong><button type="button" role="menuitemradio" aria-checked={subtitleChoice === "off"} onClick={() => chooseSubtitles("off")}><span>Off</span>{subtitleChoice === "off" ? <b>✓</b> : null}</button><button type="button" role="menuitemradio" aria-checked={subtitleChoice === "english"} disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}><span>{subtitle.label}</span>{subtitleChoice === "english" && subtitle.url ? <b>✓</b> : null}</button><small>{subtitle.status}</small></div> : null}
               <button className={subtitleChoice === "english" && subtitle.url ? styles.activeControl : ""} type="button" onClick={() => { setSubtitlesOpen((open) => !open); revealControls(); }} aria-label="Choose subtitles" aria-haspopup="menu" aria-expanded={subtitlesOpen}>CC</button>
+            </div>
+            <div className={styles.subtitleControl}>
+              {settingsOpen ? <div className={styles.playbackMenu} role="dialog" aria-label="Playback settings"><nav aria-label="Playback settings sections">{(["quality","audio","subtitles","information"] as const).map((panel) => <button key={panel} type="button" aria-pressed={settingsPanel === panel} onClick={() => setSettingsPanel(panel)}>{panel === "information" ? "Info" : panel[0].toUpperCase() + panel.slice(1)}</button>)}</nav>{settingsPanel === "quality" ? <div><strong>Quality</strong><button type="button" aria-pressed={!compatibleDelivery} onClick={() => setCompatibleDelivery(false)}>Original when compatible {!compatibleDelivery ? <b>✓</b> : null}</button><button type="button" aria-pressed={compatibleDelivery} disabled={!fallbackHlsHref} onClick={() => setCompatibleDelivery(true)}>Auto · compatible HLS {compatibleDelivery ? <b>✓</b> : null}</button></div> : settingsPanel === "audio" ? <div><strong>Audio</strong><button type="button" aria-pressed>Automatic · preferred language <b>✓</b></button><small>Additional tracks appear when the session API reports them.</small></div> : settingsPanel === "subtitles" ? <div><strong>Subtitles</strong><button type="button" onClick={() => chooseSubtitles("off")}>Off {subtitleChoice === "off" ? <b>✓</b> : null}</button><button type="button" disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}>{subtitle.label} {subtitleChoice === "english" && subtitle.url ? <b>✓</b> : null}</button></div> : <div><strong>Playback information</strong><dl><div><dt>Delivery</dt><dd>{compatibleDelivery ? "Compatible HLS" : "Direct Play"}</dd></div><div><dt>Source</dt><dd>{assetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>Compatibility route</dd></div></dl></div>}</div> : null}
+              <button type="button" onClick={() => { setSettingsOpen((open) => !open); setSubtitlesOpen(false); revealControls(); }} aria-label="Playback settings" aria-haspopup="dialog" aria-expanded={settingsOpen}>⚙</button>
             </div>
             <button type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit full screen" : "Enter full screen"}><PlayerIcon name={fullscreen ? "collapse" : "expand"} /></button>
           </div>

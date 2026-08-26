@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Novi API
-  version: 0.4.0
+  version: 0.5.0
 paths:
   /api/v1/settings/runtime:
     get:
@@ -552,6 +552,95 @@ paths:
       summary: Saves a note at the current chapter position
       responses:
         "201": { description: Bookmark created }
+  /api/v1/devices/register:
+    post:
+      operationId: registerPlaybackDevice
+      summary: Registers or refreshes a versioned device playback profile
+      responses:
+        "201": { description: Registered device and normalized capabilities }
+        "400": { description: Invalid device profile }
+  /api/v1/devices:
+    get:
+      operationId: listPlaybackDevices
+      summary: Lists playback devices owned by the current user
+      responses:
+        "200": { description: Registered devices ordered by last use }
+  /api/v1/devices/{deviceId}:
+    delete:
+      operationId: revokePlaybackDevice
+      summary: Revokes a device and expires its active playback sessions
+      parameters:
+        - { name: deviceId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Device revoked }
+  /api/v1/items/{itemId}/playback-info:
+    post:
+      operationId: createPlaybackSession
+      summary: Selects a source, creates a deterministic playback plan, and opens a viewer session
+      parameters:
+        - { name: itemId, in: path, required: true, schema: { type: string } }
+      responses:
+        "201": { description: Scoped session URLs, selected streams, qualities, and planning reasons }
+        "409": { description: No policy-compliant playback plan is available }
+  /api/v1/playback/sessions/{sessionId}:
+    put:
+      operationId: heartbeatPlaybackSession
+      summary: Applies an ordered playback position and paused-state heartbeat
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Updated playback session }
+    delete:
+      operationId: stopPlaybackSession
+      summary: Stops one viewer session and releases its shared transcode subscription
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Session stopped }
+  /api/v1/playback/sessions/{sessionId}/stream:
+    get:
+      operationId: streamPlaybackSession
+      summary: Delivers a signed direct-play response with byte-range support
+      responses:
+        "200": { description: Complete source response }
+        "206": { description: Partial source response }
+  /api/v1/playback/sessions/{sessionId}/master.m3u8:
+    get:
+      operationId: getPlaybackMasterPlaylist
+      summary: Returns the signed adaptive HLS master playlist for a session
+      responses:
+        "200": { description: HLS master playlist }
+  /api/v1/events:
+    get:
+      operationId: subscribeToNoviEvents
+      summary: Streams authorized task, library, playback, and activity invalidations over SSE
+      responses:
+        "200": { description: Server-sent event stream with keepalive and reconnect identifiers }
+  /api/v1/admin/tasks:
+    get:
+      operationId: listScheduledTasks
+      summary: Lists task definitions and recent execution history
+      responses:
+        "200": { description: Scheduled tasks and runs }
+        "403": { description: Administrator access required }
+  /api/v1/admin/system/health:
+    get:
+      operationId: getSystemHealth
+      summary: Returns aggregate readiness and sanitized dependency health
+      responses:
+        "200": { description: System and dependency health }
+  /api/v1/admin/system/metrics:
+    get:
+      operationId: getSystemMetrics
+      summary: Returns process and subsystem counters for administrators
+      responses:
+        "200": { description: Current metrics snapshot }
+  /api/v1/admin/activity:
+    get:
+      operationId: listActivity
+      summary: Lists sanitized operational activity records
+      responses:
+        "200": { description: Recent activity records }
 components:
   schemas:
     CatalogItem:

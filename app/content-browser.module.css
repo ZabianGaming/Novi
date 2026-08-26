@@ -74,7 +74,7 @@
 
 .continueRail{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(290px,29vw,440px);gap:14px;overflow-x:auto;padding:10px clamp(24px,4vw,72px) 24px;scrollbar-width:none}
 .continueRail::-webkit-scrollbar{display:none}
-.continueCard{position:relative;min-width:0;overflow:hidden;padding:0;border:1px solid #292a30;border-radius:9px;background:#15161a;color:#fff;text-align:left;cursor:pointer;transition:transform .2s ease,border-color .2s ease}
+.continueCard{position:relative;display:block;min-width:0;overflow:hidden;padding:0;border:1px solid #292a30;border-radius:9px;background:#15161a;color:#fff;text-align:left;text-decoration:none;cursor:pointer;transition:transform .2s ease,border-color .2s ease}
 .continueCard:hover,.continueCard:focus-visible{transform:translateY(-5px);border-color:#555761;outline:none}
 .continueImage{position:relative;aspect-ratio:16/8.5;background:linear-gradient(135deg,#282a31,#111216);overflow:hidden}
 .continueImage img{display:block;width:100%;height:100%;object-fit:cover}

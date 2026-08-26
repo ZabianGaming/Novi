@@ -1,0 +1,1 @@
+{"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"https://novi.local/events/playback-started.v1","title":"playback-started.v1","type":"object","additionalProperties":false,"required":["sessionId","itemId"],"properties":{"sessionId":{"type":"string"},"itemId":{"type":"string"},"method":{"type":"string"}}}
