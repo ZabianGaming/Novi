@@ -37,6 +37,41 @@ const BASE_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS idx_audiobook_assets_book_chapter ON audiobook_assets (book_id, chapter_index)",
 ];
 
+const ARCHITECTURE_SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS library_items (id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, parent_id TEXT, preferred_title TEXT NOT NULL, sort_title TEXT NOT NULL, year INTEGER, index_number INTEGER, parent_index_number INTEGER, runtime_seconds REAL, state TEXT NOT NULL, metadata_revision INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS idx_library_items_parent_kind_index ON library_items (parent_id, kind, index_number)",
+  "CREATE INDEX IF NOT EXISTS idx_library_items_kind_sort ON library_items (kind, sort_title)",
+  "CREATE INDEX IF NOT EXISTS idx_library_items_state_updated ON library_items (state, updated_at)",
+  "CREATE TABLE IF NOT EXISTS external_ids (item_id TEXT NOT NULL, provider TEXT NOT NULL, external_id TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (item_id, provider), FOREIGN KEY (item_id) REFERENCES library_items(id))",
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_external_ids_provider_id ON external_ids (provider, external_id)",
+  "CREATE TABLE IF NOT EXISTS media_sources (id TEXT PRIMARY KEY NOT NULL, item_id TEXT NOT NULL, provider TEXT NOT NULL, provider_key TEXT NOT NULL, protocol TEXT NOT NULL, display_name TEXT NOT NULL, container TEXT, size INTEGER, duration_seconds REAL, overall_bit_rate INTEGER, seekable INTEGER NOT NULL DEFAULT 1, requires_opening INTEGER NOT NULL DEFAULT 0, supports_range INTEGER NOT NULL DEFAULT 1, available INTEGER NOT NULL DEFAULT 1, fingerprint TEXT NOT NULL, probe_version INTEGER NOT NULL DEFAULT 1, last_probed_at TEXT, last_error TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, FOREIGN KEY (item_id) REFERENCES library_items(id))",
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_media_sources_provider_key ON media_sources (provider, provider_key)",
+  "CREATE INDEX IF NOT EXISTS idx_media_sources_item_available ON media_sources (item_id, available)",
+  "CREATE INDEX IF NOT EXISTS idx_media_sources_fingerprint_probe ON media_sources (fingerprint, probe_version)",
+  "CREATE TABLE IF NOT EXISTS metadata_values (item_id TEXT NOT NULL, field TEXT NOT NULL, language TEXT NOT NULL, value_json TEXT NOT NULL, provider TEXT NOT NULL, confidence REAL NOT NULL DEFAULT 1, provider_revision TEXT, fetched_at TEXT NOT NULL, selected INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (item_id, field, language, provider), FOREIGN KEY (item_id) REFERENCES library_items(id))",
+  "CREATE INDEX IF NOT EXISTS idx_metadata_values_item_selected ON metadata_values (item_id, selected)",
+  "CREATE TABLE IF NOT EXISTS devices (id TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, client TEXT NOT NULL, client_version TEXT NOT NULL, profile_json TEXT NOT NULL, profile_version INTEGER NOT NULL DEFAULT 1, last_seen_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (user_id, id))",
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_devices_id ON devices (id)",
+  "CREATE INDEX IF NOT EXISTS idx_devices_user_seen ON devices (user_id, last_seen_at DESC)",
+  "CREATE TABLE IF NOT EXISTS playback_sessions (id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL, device_id TEXT NOT NULL, item_id TEXT NOT NULL, source_id TEXT NOT NULL, plan_json TEXT NOT NULL, plan_signature TEXT NOT NULL, transcode_job_id TEXT, state TEXT NOT NULL, position_seconds REAL NOT NULL DEFAULT 0, client_sequence INTEGER NOT NULL DEFAULT 0, failure_code TEXT, last_heartbeat_at TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, ended_at TEXT)",
+  "CREATE INDEX IF NOT EXISTS idx_playback_sessions_user_state_updated ON playback_sessions (user_id, state, updated_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_playback_sessions_transcode_state ON playback_sessions (transcode_job_id, state)",
+  "CREATE INDEX IF NOT EXISTS idx_playback_sessions_heartbeat_state ON playback_sessions (last_heartbeat_at, state)",
+  "CREATE TABLE IF NOT EXISTS task_definitions (task_key TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL, default_trigger_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, max_runtime_seconds INTEGER NOT NULL, max_attempts INTEGER NOT NULL, concurrency_group TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  "CREATE TABLE IF NOT EXISTS task_history (id TEXT PRIMARY KEY NOT NULL, job_run_id TEXT NOT NULL, task_key TEXT NOT NULL, status TEXT NOT NULL, trigger TEXT NOT NULL, started_at TEXT, ended_at TEXT, duration_ms INTEGER, detail TEXT, error_code TEXT, error_stack TEXT, created_at TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS idx_task_history_key_started ON task_history (task_key, started_at DESC)",
+  "CREATE TABLE IF NOT EXISTS event_outbox (id TEXT PRIMARY KEY NOT NULL, event_type TEXT NOT NULL, event_version INTEGER NOT NULL, aggregate_type TEXT NOT NULL, aggregate_id TEXT NOT NULL, actor_user_id TEXT, correlation_id TEXT NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL, published_at TEXT, attempts INTEGER NOT NULL DEFAULT 0, next_attempt_at TEXT NOT NULL, last_error TEXT)",
+  "CREATE INDEX IF NOT EXISTS idx_event_outbox_delivery ON event_outbox (published_at, next_attempt_at, created_at)",
+  "CREATE INDEX IF NOT EXISTS idx_event_outbox_aggregate ON event_outbox (aggregate_type, aggregate_id, created_at)",
+  "CREATE TABLE IF NOT EXISTS event_consumers (consumer TEXT NOT NULL, event_id TEXT NOT NULL, processed_at TEXT NOT NULL, PRIMARY KEY (consumer, event_id))",
+  "CREATE TABLE IF NOT EXISTS activity_log (id TEXT PRIMARY KEY NOT NULL, severity TEXT NOT NULL, category TEXT NOT NULL, event_type TEXT NOT NULL, user_id TEXT, device_id TEXT, item_id TEXT, session_id TEXT, task_run_id TEXT, message TEXT NOT NULL, detail_json TEXT, created_at TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS idx_activity_log_created ON activity_log (created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_activity_log_category_created ON activity_log (category, created_at DESC)",
+  "CREATE INDEX IF NOT EXISTS idx_activity_log_severity_created ON activity_log (severity, created_at DESC)",
+  "CREATE TABLE IF NOT EXISTS trickplay_sets (id TEXT PRIMARY KEY NOT NULL, source_id TEXT NOT NULL, source_fingerprint TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, interval_seconds INTEGER NOT NULL, tile_columns INTEGER NOT NULL, tile_rows INTEGER NOT NULL, image_count INTEGER NOT NULL, artifact_prefix TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  "CREATE UNIQUE INDEX IF NOT EXISTS idx_trickplay_source_fingerprint_width ON trickplay_sets (source_id, source_fingerprint, width)",
+];
+
 const LEGACY_COLUMNS: Record<string, Record<string, string>> = {
   acquisitions: { attempts: "INTEGER NOT NULL DEFAULT 0", next_attempt_at: "TEXT", is_anime: "INTEGER NOT NULL DEFAULT 0", episode_map: "TEXT NOT NULL DEFAULT '[]'", minimum_audio_tier: "INTEGER NOT NULL DEFAULT 0" },
   retention_policies: { is_anime: "INTEGER NOT NULL DEFAULT 0", episode_map: "TEXT NOT NULL DEFAULT '[]'" },
@@ -47,6 +82,13 @@ const LEGACY_COLUMNS: Record<string, Record<string, string>> = {
 const MEDIA_STREAM_COLUMNS: Record<string, string> = {
   level: "INTEGER", bit_rate: "INTEGER", sample_rate: "INTEGER", pixel_format: "TEXT", frame_rate: "REAL", color_transfer: "TEXT", language: "TEXT", title: "TEXT",
   disposition_default: "INTEGER NOT NULL DEFAULT 0", disposition_forced: "INTEGER NOT NULL DEFAULT 0", disposition_hearing_impaired: "INTEGER NOT NULL DEFAULT 0",
+};
+
+const CANONICAL_RELATIONSHIP_COLUMNS: Record<string, Record<string, string>> = {
+  media_files: { source_id: "TEXT", root_key: "TEXT", relative_path: "TEXT", modified_ms: "REAL", inode_or_file_id: "TEXT" },
+  media_streams: { source_id: "TEXT", bit_depth: "INTEGER", color_primaries: "TEXT", color_space: "TEXT", chroma_location: "TEXT", field_order: "TEXT", sample_aspect_ratio: "TEXT", codec_tag: "TEXT", is_attachment: "INTEGER NOT NULL DEFAULT 0", raw_disposition_json: "TEXT" },
+  job_runs: { cancel_requested_at: "TEXT", worker_id: "TEXT", deadline_at: "TEXT", result_json: "TEXT", parent_run_id: "TEXT", error_code: "TEXT" },
+  library_files: { source_id: "TEXT", missing_since: "TEXT", inode_or_file_id: "TEXT" },
 };
 
 const MIGRATIONS: Migration[] = [
@@ -62,6 +104,7 @@ const MIGRATIONS: Migration[] = [
     database.prepare("CREATE TABLE IF NOT EXISTS library_files (root_key TEXT NOT NULL, relative_path TEXT NOT NULL, size INTEGER NOT NULL, modified_ms REAL NOT NULL, scan_generation TEXT NOT NULL, probe_json TEXT, probe_version INTEGER NOT NULL DEFAULT 1, last_error TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (root_key, relative_path))"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_library_files_generation ON library_files (root_key, scan_generation)"),
   ] },
+  { id: "20260826_jellyfin_architecture_relationships", statements: (database) => missingColumnStatements(database, CANONICAL_RELATIONSHIP_COLUMNS) },
 ];
 
 export async function ensureNoviSchema(database: D1Database) {
@@ -73,7 +116,7 @@ export async function ensureNoviSchema(database: D1Database) {
 }
 
 async function initialize(database: D1Database) {
-  await database.batch(BASE_SCHEMA.map((sql) => database.prepare(sql)));
+  await database.batch([...BASE_SCHEMA, ...ARCHITECTURE_SCHEMA].map((sql) => database.prepare(sql)));
   const applied = new Set((await database.prepare("SELECT id FROM novi_schema_migrations").all<{ id: string }>()).results.map((row) => row.id));
   for (const migration of MIGRATIONS) {
     if (applied.has(migration.id)) continue;

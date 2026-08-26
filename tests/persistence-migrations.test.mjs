@@ -13,9 +13,12 @@ test("schema migrations are versioned and idempotent", async () => {
     await ensureNoviSchema(database);
     await ensureNoviSchema(database);
     const migrations = (await database.prepare("SELECT id FROM novi_schema_migrations ORDER BY id").all()).results;
-    assert.deepEqual(migrations.map((row) => row.id), ["20260825_legacy_columns", "20260826_durable_job_claims", "20260826_durable_jobs", "20260826_library_inventory", "20260826_media_capabilities"]);
+    assert.deepEqual(migrations.map((row) => row.id), ["20260825_legacy_columns", "20260826_durable_job_claims", "20260826_durable_jobs", "20260826_jellyfin_architecture_relationships", "20260826_library_inventory", "20260826_media_capabilities"]);
     const columns = (await database.prepare("PRAGMA table_info('media_streams')").all()).results.map((row) => row.name);
     assert.ok(columns.includes("color_transfer"));
     assert.ok(columns.includes("disposition_forced"));
+    assert.ok(columns.includes("source_id"));
+    const tables = (await database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all()).results.map((row) => row.name);
+    for (const table of ["library_items", "external_ids", "media_sources", "devices", "playback_sessions", "task_definitions", "task_history", "event_outbox", "event_consumers", "activity_log", "trickplay_sets"]) assert.ok(tables.includes(table), `${table} should exist`);
   } finally { database.close(); await rm(root, { recursive: true, force: true }); }
 });
