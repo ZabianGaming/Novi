@@ -29,4 +29,4 @@ export class TranscodeManager {
 }
 export class TranscodeAdmissionError extends Error { constructor() { super("Transcode capacity is currently full."); this.code = "transcode_capacity_full"; } }
 function snapshot(job) { return { id: job.id, signature: job.signature, state: job.state, weight: job.weight, subscribers: job.subscribers.size, requests: job.requests, exitCode: job.exitCode, diagnostic: job.diagnostics.join("").slice(-2_000) || null, lastActiveAt: new Date(job.lastActiveAt).toISOString() }; }
-function terminate(child) { if (!child || child.killed) return; try { child.kill("SIGTERM"); } catch {} }
+function terminate(child) { if (!child || child.killed) return; try { child.kill("SIGTERM"); } catch { /* Process may already have exited. */ } }

@@ -74,6 +74,8 @@ const ARCHITECTURE_SCHEMA = [
   "CREATE INDEX IF NOT EXISTS idx_activity_log_severity_created ON activity_log (severity, created_at DESC)",
   "CREATE TABLE IF NOT EXISTS trickplay_sets (id TEXT PRIMARY KEY NOT NULL, source_id TEXT NOT NULL, source_fingerprint TEXT NOT NULL, width INTEGER NOT NULL, height INTEGER NOT NULL, interval_seconds INTEGER NOT NULL, tile_columns INTEGER NOT NULL, tile_rows INTEGER NOT NULL, image_count INTEGER NOT NULL, artifact_prefix TEXT NOT NULL, state TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
   "CREATE UNIQUE INDEX IF NOT EXISTS idx_trickplay_source_fingerprint_width ON trickplay_sets (source_id, source_fingerprint, width)",
+  "CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY NOT NULL, format_version INTEGER NOT NULL, state TEXT NOT NULL, checksum TEXT NOT NULL, size_bytes INTEGER NOT NULL, reason TEXT NOT NULL, payload_json TEXT NOT NULL, verified_at TEXT, restored_at TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  "CREATE INDEX IF NOT EXISTS idx_backups_created ON backups (created_at DESC)",
 ];
 
 const LEGACY_COLUMNS: Record<string, Record<string, string>> = {
@@ -123,6 +125,10 @@ const MIGRATIONS: Migration[] = [
     database.prepare("CREATE INDEX IF NOT EXISTS idx_transcode_subscriptions_active ON transcode_subscriptions (job_id, released_at)"),
   ] },
   { id: "20260826_transcode_worker_identity", statements: (database) => missingColumnStatements(database, { transcode_jobs: { worker_job_id: "TEXT" } }) },
+  { id: "20260826_verified_backups", statements: async (database) => [
+    database.prepare("CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY NOT NULL, format_version INTEGER NOT NULL, state TEXT NOT NULL, checksum TEXT NOT NULL, size_bytes INTEGER NOT NULL, reason TEXT NOT NULL, payload_json TEXT NOT NULL, verified_at TEXT, restored_at TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
+    database.prepare("CREATE INDEX IF NOT EXISTS idx_backups_created ON backups (created_at DESC)"),
+  ] },
 ];
 
 export async function ensureNoviSchema(database: D1Database) {

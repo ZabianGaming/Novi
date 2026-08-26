@@ -62,7 +62,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     let cancelled = false; let destroy: (() => void) | null = null;
     if (canonicalItemId && !sessionDelivery) return;
     const activeSource = sessionDelivery?.url ?? (compatibleDelivery && fallbackHlsHref ? fallbackHlsHref : source);
-    setWaiting(true);
+    queueMicrotask(() => { if (!cancelled) setWaiting(true); });
     if (!compatibleDelivery || !fallbackHlsHref || media.canPlayType("application/vnd.apple.mpegurl")) {
       media.src = activeSource; media.load(); void media.play().catch(() => undefined); return;
     }

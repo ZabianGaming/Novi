@@ -1,4 +1,3 @@
-import { ensureNoviSchema } from "../persistence.ts";
 import { seedTaskDefinitions } from "./repository.ts";
 
 interface DefinitionRow { taskKey: string; triggerJson: string; maxRuntimeSeconds: number }

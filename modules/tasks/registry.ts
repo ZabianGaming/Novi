@@ -17,6 +17,7 @@ export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "up
   { taskKey: "jobs.recover-leases", name: "Recover task leases", description: "Requeues abandoned task leases.", defaultTrigger: { everySeconds: 60 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
   { taskKey: "events.dispatch", name: "Dispatch events", description: "Delivers transactional outbox events to registered consumers.", defaultTrigger: { everySeconds: 5 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 8, concurrencyGroup: "events" },
   { taskKey: "activity.prune", name: "Prune activity", description: "Applies activity retention policy.", defaultTrigger: { cron: "daily" }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 3, concurrencyGroup: "maintenance" },
+  { taskKey: "backup.create", name: "Verified server backup", description: "Creates and verifies a versioned metadata and settings backup.", defaultTrigger: { cron: "daily" }, enabled: true, maxRuntimeSeconds: 900, maxAttempts: 3, concurrencyGroup: "backup" },
 ];
 
 export function taskDefinition(taskKey: string) { return DEFAULT_TASKS.find((task) => task.taskKey === taskKey) ?? null; }

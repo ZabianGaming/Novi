@@ -71,5 +71,6 @@ export function createDefaultTaskExecutors(database: D1Database) {
     const result = await database.prepare("DELETE FROM activity_log WHERE created_at < ?").bind(cutoff).run();
     return { deleted: Number(result.meta.changes ?? 0), cutoff };
   });
+  registry.register("backup.create", async (_payload, context) => { await context.heartbeat(0.1, "Creating a verified server backup."); const { BackupService } = await import("../backups/service.ts"); const service = new BackupService(database); const backup = await service.create("scheduled"); const pruned = await service.prune(10); return { id: backup?.id, state: backup?.state, pruned }; });
   return registry;
 }
