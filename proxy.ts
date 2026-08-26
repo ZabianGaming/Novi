@@ -1,15 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAuthConfiguration } from "./modules/accounts/supabase-config";
+import { requestGuard } from "./modules/security/request-policy";
 
 // The acquisition tick is called by the loopback media worker, which holds the
 // shared worker token rather than a user session. It authenticates itself in the
 // route handler, so user auth must not intercept it first.
-const PUBLIC_PATHS = ["/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/enroll", "/api/v1/acquisition/tick"];
+const PUBLIC_PATHS = ["/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/enroll", "/api/v1/acquisition/tick", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
 
 export async function proxy(request: NextRequest) {
+  const blocked = requestGuard(request); if (blocked) return secure(blocked, request);
   const configuration = getSupabaseAuthConfiguration();
-  if (!configuration.configured || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) return NextResponse.next();
+  if (!configuration.configured || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) return secure(NextResponse.next(), request);
   let response = NextResponse.next({ request });
   const supabase = createServerClient(configuration.url!, configuration.publishableKey!, {
     cookies: {
@@ -27,14 +29,16 @@ export async function proxy(request: NextRequest) {
   const email = typeof claims?.email === "string" ? claims.email.toLowerCase() : "";
   const app = claims?.app_metadata && typeof claims.app_metadata === "object" ? claims.app_metadata as Record<string, unknown> : {};
   const allowed = !error && Boolean(claims?.sub) && (email === configuration.ownerEmail || (app.novi_access === true && app.novi_server_id === configuration.serverId));
-  if (allowed) return response;
-  if (request.nextUrl.pathname.startsWith("/api/")) return Response.json({ type: "https://novi.local/problems/authentication-required", title: "Authentication required", status: 401, detail: "Sign in with an invited Novi account." }, { status: 401, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
+  if (allowed) return secure(response, request);
+  if (request.nextUrl.pathname.startsWith("/api/")) return secure(Response.json({ type: "https://novi.local/problems/authentication-required", title: "Authentication required", status: 401, detail: "Sign in with an invited Novi account." }, { status: 401, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }), request);
   const login = request.nextUrl.clone();
   login.pathname = "/login";
   login.search = "";
   login.searchParams.set("returnTo", `${request.nextUrl.pathname}${request.nextUrl.search}`);
-  return NextResponse.redirect(login);
+  return secure(NextResponse.redirect(login), request);
 }
+
+function secure<T extends Response>(response:T,request:NextRequest){response.headers.set("x-content-type-options","nosniff");response.headers.set("referrer-policy","same-origin");response.headers.set("permissions-policy","camera=(), microphone=(), geolocation=()");response.headers.set("x-frame-options","SAMEORIGIN");response.headers.set("content-security-policy","frame-ancestors 'self'");response.headers.set("x-novi-request-id",request.headers.get("x-novi-request-id")?.match(/^[A-Za-z0-9._:-]{8,128}$/)?.[0]||crypto.randomUUID());return response}
 
 // Brand assets must stay reachable signed-out: the login page itself renders
 // them, and a redirected favicon simply shows no icon.

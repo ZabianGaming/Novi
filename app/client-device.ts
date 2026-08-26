@@ -19,6 +19,11 @@ export function measuredWebDevice() {
       supportsHdr10: matchMedia("(dynamic-range: high)").matches && media.canPlayType('video/mp4; codecs="hvc1.2.4.L153.B0"') !== "",
       supportsHlg: matchMedia("(dynamic-range: high)").matches,
       supportsDolbyVision: false,
+      directPlayProfiles: [{
+        container: ["mp4","m4a","m4b","mp3","aac","flac","ogg","opus","webm"],
+        videoCodecs: [media.canPlayType('video/mp4; codecs="avc1.42E01E"')?"h264":null,media.canPlayType('video/mp4; codecs="hvc1"')?"hevc":null,media.canPlayType('video/webm; codecs="vp9"')?"vp9":null,media.canPlayType('video/mp4; codecs="av01.0.05M.08"')?"av1":null].filter((value):value is string=>Boolean(value)),
+        audioCodecs: [media.canPlayType('audio/mp4; codecs="mp4a.40.2"')?"aac":null,media.canPlayType('audio/mpeg')?"mp3":null,media.canPlayType('audio/flac')?"flac":null,media.canPlayType('audio/ogg; codecs="opus"')?"opus":null].filter((value):value is string=>Boolean(value)),conditions:[],
+      }],
     },
   };
 }

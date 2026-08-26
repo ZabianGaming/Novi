@@ -41,6 +41,7 @@ test("session heartbeats are monotonic and terminal sessions cannot be revived",
     await database.prepare("INSERT INTO devices (id,user_id,name,client,client_version,profile_json,profile_version,last_seen_at,created_at,updated_at) VALUES ('device_web_one','user','Web','Novi','1','{}',1,?,?,?)").bind(stamp, stamp, stamp).run();
     const plan = await planPlayback(source(), conservativeWebProfile("device_web_one")); const repository = new D1PlaybackSessionRepository(database);
     await repository.create({ id: "session_one", userId: "user", deviceId: "device_web_one", itemId: "item_movie_tvdb_1", sourceId: "source_local_one", plan, positionSeconds: 0 });
+    const rotated=await repository.rotateToken("session_one","user");assert.equal(rotated.tokenRevision,2);
     const transcodes = new D1TranscodeRepository(database);
     await transcodes.subscribe({ id: "transcode_one", signature: plan.signature, sourceId: "source_local_one", sessionId: "session_one", state: "running", weight: 1, plan: { format: "hls" } });
     assert.equal((await transcodes.getBySignature(plan.signature)).subscribers, 1);

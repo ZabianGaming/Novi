@@ -1,13 +1,16 @@
 import { ensureNoviSchema } from "../persistence.ts";
 import { getRuntimeBindings } from "../runtime.ts";
+import { registerAudiobookPlaybackSource } from "../media-sources/transient-registration.ts";
 
-export interface AudiobookAsset { id: string; bookId: string; fileName: string; chapterIndex: number; chapterTitle: string; durationSeconds: number | null; state: string; streamHref: string; embeddedChapters: Array<{ id: number; start: number; end: number; title: string | null }> }
+export interface AudiobookAsset { id: string; itemId: string; bookId: string; fileName: string; chapterIndex: number; chapterTitle: string; durationSeconds: number | null; state: string; streamHref: string; embeddedChapters: Array<{ id: number; start: number; end: number; title: string | null }> }
 export interface ListeningProgress { bookId: string; title: string; author: string; coverUrl: string | null; assetId: string | null; chapterIndex: number; positionSeconds: number; totalPositionSeconds: number; durationSeconds: number; playbackRate: number; completed: boolean; updatedAt: string }
 
-export async function listBookAssets(bookId: string): Promise<AudiobookAsset[]> {
+export async function listBookAssets(bookId: string, bookTitle = bookId): Promise<AudiobookAsset[]> {
   const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
   const result = await database.prepare("SELECT id, book_id AS bookId, file_name AS fileName, chapter_index AS chapterIndex, chapter_title AS chapterTitle, chapters_json AS chaptersJson, duration_seconds AS durationSeconds, state FROM audiobook_assets WHERE book_id = ? ORDER BY chapter_index ASC").bind(bookId).all<Record<string, unknown>>();
-  return result.results.map((row) => ({ ...row, chapterIndex: Number(row.chapterIndex), durationSeconds: row.durationSeconds === null ? null : Number(row.durationSeconds), embeddedChapters: parseChapters(row.chaptersJson), streamHref: `/api/v1/library/assets/${row.id}/stream` } as AudiobookAsset));
+  const assets = result.results.map((row) => ({ ...row, itemId: "", chapterIndex: Number(row.chapterIndex), durationSeconds: row.durationSeconds === null ? null : Number(row.durationSeconds), embeddedChapters: parseChapters(row.chaptersJson), streamHref: `/api/v1/library/assets/${row.id}/stream` } as AudiobookAsset));
+  for (const asset of assets.filter((entry) => entry.state === "stored")) asset.itemId = await registerAudiobookPlaybackSource(database, { bookId, title: bookTitle, assetId: asset.id, fileName: asset.fileName, chapterIndex: asset.chapterIndex, chapterTitle: asset.chapterTitle, durationSeconds: asset.durationSeconds });
+  return assets;
 }
 
 export async function listFollows(userId: string) {

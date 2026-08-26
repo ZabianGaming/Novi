@@ -21,6 +21,7 @@ import { WorkerCapabilities } from "./worker-capabilities.mjs";
 import { SourceManager } from "./source-manager.mjs";
 import { TranscodeManager } from "./transcode-manager.mjs";
 import { createExecutionPlan } from "./ffmpeg-planner.mjs";
+import { MdnsAdvertiser } from "./mdns-advertiser.mjs";
 
 const exec = promisify(execFile);
 const ffmpegCommand = process.env.NOVI_FFMPEG_PATH?.trim() || "ffmpeg";
@@ -115,6 +116,9 @@ async function tickTasks() {
 const taskTimer = setInterval(() => void tickTasks(), taskTickMs);
 taskTimer.unref();
 void tickTasks();
+const appOrigin = new URL(appUrl); let mdns = process.env.NOVI_LAN_DISCOVERY_ENABLED === "0"||process.env.NOVI_AUTH_DISABLED_FOR_TESTS==="1" ? null : new MdnsAdvertiser({ serverId: process.env.NOVI_SERVER_ID || "novi-local", serverName: process.env.NOVI_SERVER_NAME || "Novi", port: Number(appOrigin.port || (appOrigin.protocol === "https:" ? 443 : 80)), secure: appOrigin.protocol === "https:", revision: Number(process.env.NOVI_CONNECTION_REVISION || 1) }).start();
+async function refreshDiscovery(){try{const response=await fetch(`${appUrl}/api/v1/internal/network/discovery`,{headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(5_000)});if(!response.ok)return;const value=await response.json();if(!value.enabled){mdns?.close();mdns=null;return}if(!mdns)mdns=new MdnsAdvertiser(value).start();else mdns.update(value)}catch{/* Settings refresh retries without interrupting media service. */}}
+const discoveryTimer=process.env.NOVI_AUTH_DISABLED_FOR_TESTS==="1"?null:setInterval(()=>void refreshDiscovery(),30_000);discoveryTimer?.unref();if(discoveryTimer)void refreshDiscovery();
 
 const server = createServer(async (request, response) => {
   try {
@@ -738,6 +742,6 @@ function rationalProbe(value) { if (typeof value !== "string") return numericPro
 function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); clearInterval(taskTimer); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); clearInterval(taskTimer); if(discoveryTimer)clearInterval(discoveryTimer); mdns?.close(); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

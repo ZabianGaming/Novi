@@ -6,6 +6,8 @@ export class LocalLibraryError extends Error { readonly status: number; readonly
 
 export class LocalLibraryClient {
   private readonly configuration = getLocalLibraryConfiguration();
+  private readonly requestId:string;
+  constructor(requestId?:string){this.requestId=requestId?.match(/^[A-Za-z0-9._:-]{8,128}$/)?.[0]||`request_${crypto.randomUUID().replaceAll("-","")}`;}
   /** Ask the worker to judge a base path; only the worker can see the filesystem. */
   async validateBase(base: string) { return this.json<{ base: string; absolute: boolean; exists: boolean; writable: boolean; allowed: boolean; detail: string }>("/v1/roots/validate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ base }) }); }
   /** Persist the complete validated root map in the worker for restart-safe asset resolution. */
@@ -73,7 +75,7 @@ export class LocalLibraryClient {
   private async json<T>(path: string, init: RequestInit): Promise<T> { const response = await this.fetch(path, init); const payload = await response.json().catch(() => ({})) as Record<string, unknown>; if (!response.ok) { const detail = typeof payload.detail === "string" ? payload.detail : typeof payload.error === "string" ? `The media worker rejected the request (${payload.error.replace(/_/g, " ")}).` : "The local media worker returned an unreadable error."; throw new LocalLibraryError(detail, response.status, typeof payload.error === "string" ? payload.error : "local_library_unavailable"); } return payload as T; }
   private async fetch(path: string, init: RequestInit) {
     if (!this.configuration.configured) throw new LocalLibraryError("Local library storage is not configured.", 503, "local_library_not_configured");
-    try { return await fetch(`${this.configuration.url}${path}`, { ...init, signal: AbortSignal.timeout(init.method === "POST" ? 30_000 : 15_000), headers: { authorization: `Bearer ${this.configuration.token}`, "x-novi-request-id": `request_${crypto.randomUUID().replaceAll("-", "")}`, ...(init.headers || {}) }, redirect: "manual" }); }
+    try { return await fetch(`${this.configuration.url}${path}`, { ...init, signal: AbortSignal.timeout(init.method === "POST" ? 30_000 : 15_000), headers: { authorization: `Bearer ${this.configuration.token}`, "x-novi-request-id": this.requestId, ...(init.headers || {}) }, redirect: "manual" }); }
     catch { throw new LocalLibraryError("The local media worker could not be reached."); }
   }
 }

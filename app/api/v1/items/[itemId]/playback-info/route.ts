@@ -15,6 +15,7 @@ import { TorBoxClient } from "@/modules/torbox/client";
 interface RequestBody { deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
+  const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to start playback.");
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
@@ -37,7 +38,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       let remoteInput: string | undefined;
       if (source.provider === "torbox") { const match = /^(\d+):(\d+)$/.exec(row.providerKey); if (!match) throw new Error("TorBox source identity is invalid."); remoteInput = (await new TorBoxClient().getStreamSource(Number(match[1]), Number(match[2]))).url.toString(); }
       if (source.provider === "r2") throw new PlaybackPlanningError("R2 sources currently require Direct Play on this server.", [{ code: "source-requires-opening" }]);
-      const worker = new LocalLibraryClient(); let handle: Awaited<ReturnType<LocalLibraryClient["openSource"]>> | null = null;
+      const worker = new LocalLibraryClient(correlationId); let handle: Awaited<ReturnType<LocalLibraryClient["openSource"]>> | null = null;
       try {
         handle = await worker.openSource({ provider: source.provider, providerKey: row.providerKey, sourceId: source.id, sessionId: playSessionId, supportsRange: source.supportsRange, ...(remoteInput ? { input: remoteInput } : {}) });
         const executionPlan = workerPlan(plan); const weight = transcodeWeight(source);
@@ -51,8 +52,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
         throw error;
       }
     }
-    const tokenTtlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(playSessionId, user.id, tokenTtlSeconds, { deviceId: device.id }); const query = `?token=${encodeURIComponent(token)}`;
-    return Response.json({ playSessionId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: source.streams.filter((stream) => stream.type === "audio"), subtitleStreams: source.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store" } });
+    const tokenTtlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(playSessionId, user.id, tokenTtlSeconds, { deviceId: device.id, revision: session.tokenRevision }); const query = `?token=${encodeURIComponent(token)}`;
+    return Response.json({ playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: source.streams.filter((stream) => stream.type === "audio"), subtitleStreams: source.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
   } catch (error) { return error instanceof PlaybackPlanningError ? problem(409, "playback_not_supported", error.message, { reasons: error.reasons }) : problem(500, "playback_session_failed", "Novi could not create the playback session."); }
 }
 function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

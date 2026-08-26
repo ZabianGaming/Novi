@@ -9,7 +9,7 @@ import { parseSingleByteRange } from "./range.ts";
 export async function authorizedDelivery(database: D1Database, request: Request, sessionId: string) {
   const token = new URL(request.url).searchParams.get("token") || request.headers.get("x-novi-playback-token") || "";
   const payload = await verifyPlaybackToken(token, sessionId); if (!payload) return null;
-  const session = await new D1PlaybackSessionRepository(database).get(sessionId, payload.userId); if (!session || ["stopped", "completed", "failed", "expired"].includes(session.state)) return null;
+  const session = await new D1PlaybackSessionRepository(database).get(sessionId, payload.userId); if (!session || session.tokenRevision !== payload.revision || (payload.deviceId !== null && payload.deviceId !== session.deviceId) || ["stopped", "completed", "failed", "expired"].includes(session.state)) return null;
   await ensureNoviSchema(database);
   const source = await database.prepare("SELECT provider, provider_key AS providerKey, display_name AS displayName FROM media_sources WHERE id = ? AND available = 1").bind(session.sourceId).first<{ provider: string; providerKey: string; displayName: string }>();
   return source ? { payload, session, source } : null;
@@ -18,8 +18,9 @@ export async function authorizedDelivery(database: D1Database, request: Request,
 export async function directResponse(database: D1Database, request: Request, source: { provider: string; providerKey: string }) {
   if (source.provider === "local") {
     const asset = await database.prepare("SELECT asset_id AS assetId FROM media_files WHERE id = ? OR asset_id = ? LIMIT 1").bind(source.providerKey, source.providerKey).first<{ assetId: string }>();
-    if (!asset) throw new Error("Local source mapping is unavailable.");
-    return proxy(await new LocalLibraryClient().asset(asset.assetId, request.headers.get("range")), "local-library");
+    const audiobook = asset ? null : await database.prepare("SELECT id AS assetId FROM audiobook_assets WHERE id = ? AND state = 'stored'").bind(source.providerKey).first<{ assetId: string }>();
+    const resolved = asset ?? audiobook; if (!resolved) throw new Error("Local source mapping is unavailable.");
+    return proxy(await new LocalLibraryClient().asset(resolved.assetId, request.headers.get("range")), "local-library");
   }
   if (source.provider === "torbox") {
     const match = /^(\d+):(\d+)$/.exec(source.providerKey); if (!match) throw new Error("TorBox source mapping is invalid.");

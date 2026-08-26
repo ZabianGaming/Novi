@@ -46,6 +46,11 @@ export class D1PlaybackSessionRepository {
     await this.database.prepare("UPDATE playback_sessions SET state = ?, position_seconds = ?, client_sequence = ?, last_heartbeat_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND client_sequence < ?").bind(next, Math.max(0, input.positionSeconds), input.sequence, stamp, stamp, current.id, userId, input.sequence).run();
     return this.get(id, userId);
   }
+  async rotateToken(id: string, userId: string) {
+    const stamp = new Date().toISOString();
+    const result = await this.database.prepare("UPDATE playback_sessions SET token_revision = token_revision + 1, updated_at = ? WHERE id = ? AND user_id = ? AND state IN ('created','opening','ready','playing','paused')").bind(stamp, sessionId(id), userId).run();
+    return Number(result.meta.changes ?? 0) === 1 ? this.get(id, userId) : null;
+  }
   async attachRuntimeResources(id: string, userId: string, input: { sourceHandleId: string; transcodeJobId: string }) { const stamp = new Date().toISOString(); await this.database.prepare("UPDATE playback_sessions SET source_handle_id = ?, transcode_job_id = ?, updated_at = ? WHERE id = ? AND user_id = ? AND state = 'opening'").bind(input.sourceHandleId, transcodeJobId(input.transcodeJobId), stamp, sessionId(id), userId).run(); return this.get(id, userId); }
   async expireStale(staleBefore: string) { const stamp = new Date().toISOString(); const result = await this.database.prepare("UPDATE playback_sessions SET state = 'expired', ended_at = ?, updated_at = ? WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ?").bind(stamp, stamp, staleBefore).run(); await this.refreshActiveMetric(); return Number(result.meta.changes ?? 0); }
   private async refreshActiveMetric() { const row = await this.database.prepare("SELECT count(*) AS count FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused')").first<{ count: number }>(); setMetric("playback_sessions_active", Number(row?.count ?? 0)); }
