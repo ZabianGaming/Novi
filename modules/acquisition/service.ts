@@ -46,7 +46,7 @@ export async function inspectWatch(title: string, jobId?: string | null, season?
 }
 
 function inspectDownloads(downloads: TorBoxDownload[], title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null, absoluteEpisode?: number | null, isAnime = false): WatchState {
-  const matchingYear = mediaType === "movie" ? year : null;
+  const matchingYear = mediaType === "movie" ? year ?? null : null;
   const exact = jobId ? downloads.find((item) => String(item.id) === jobId) : null;
   if (exact?.ready && !selectMediaFile(exact, season, episode, absoluteEpisode)) return { state: "incompatible", jobId: String(exact.id), progress: 1, detail: "The selected release contains no playable media files. Novi is searching for a different release." };
   const exactMatch = exact ? evaluateReleaseIdentity(exact.name, { title, year: matchingYear, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [], true) : null;
@@ -292,7 +292,7 @@ async function persistLocalAsset(database: D1Database, row: AcquisitionRow, iden
   await database.batch([
     database.prepare("INSERT OR REPLACE INTO media_assets (id, tvdb_id, media_type, scope, state, duration, container, checksum, acquisition_id, season_number, episode_number, audio_tier, verified_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'stored', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(assetId, row.tvdb_id, row.media_type, identity.scope, probe?.duration ?? null, probe?.format ?? null, job.checksum ?? null, row.id, identity.seasonNumber, identity.episodeNumber, row.is_anime ? animeAudioTier(`${row.release_title || ""} ${fileName}`) : 0, now, row.created_at, now),
     database.prepare("INSERT OR REPLACE INTO media_files (id, asset_id, storage_kind, storage_key, file_name, size, media_type, created_at) VALUES (?, ?, 'local', ?, ?, ?, ?, ?)").bind(`${assetId}:file`, assetId, identity.relativePath, safePath(fileName), job.bytes ?? null, contentType || "application/octet-stream", now),
-    ...(probe?.streams || []).map((stream) => database.prepare("INSERT OR REPLACE INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, channels, channel_layout, width, height) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${assetId}:${stream.index}`, assetId, stream.index, stream.codecType, stream.codecName, stream.profile, stream.channels, stream.channelLayout, stream.width, stream.height)),
+    ...(probe?.streams || []).map((stream) => database.prepare("INSERT OR REPLACE INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, level, bit_rate, sample_rate, channels, channel_layout, width, height, pixel_format, frame_rate, color_transfer, language, title, disposition_default, disposition_forced, disposition_hearing_impaired) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${assetId}:${stream.index}`, assetId, stream.index, stream.codecType, stream.codecName, stream.profile, stream.level ?? null, stream.bitRate ?? null, stream.sampleRate ?? null, stream.channels, stream.channelLayout, stream.width, stream.height, stream.pixelFormat ?? null, stream.frameRate ?? null, stream.colorTransfer ?? null, stream.language ?? null, stream.title ?? null, stream.default ? 1 : 0, stream.forced ? 1 : 0, stream.hearingImpaired ? 1 : 0)),
   ]);
 }
 

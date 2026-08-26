@@ -1144,7 +1144,7 @@ test("Watch Now prioritizes a verified local media asset before TorBox and index
   const assetId = "22222222-2222-4222-8222-222222222222";
   const database = {
     prepare(sql) {
-      return { bind() { return { async first() { return sql.includes("FROM media_assets") ? { id: assetId } : null; }, async run() { return {}; } }; } };
+      return { bind() { return { async first() { return sql.includes("FROM media_assets") ? { id: assetId } : null; }, async all() { return { results: [] }; }, async run() { return {}; } }; }, async all() { return { results: [] }; } };
     },
     async batch() { return []; },
   };
@@ -1378,7 +1378,8 @@ test("a failed library import resumes and stores the ready TorBox file", async (
       return {
         bind(...values) {
           return {
-            async first() { return sql.startsWith("SELECT") ? { ...row } : null; },
+            async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
+            async all() { return { results: [] }; },
             async run() {
               if (sql.includes("state = 'preparing'")) row.state = "preparing";
               if (sql.includes("state = 'importing'")) row.state = "importing";
@@ -1387,7 +1388,7 @@ test("a failed library import resumes and stores the ready TorBox file", async (
               return {};
             },
           };
-        },
+        }, async all() { return { results: [] }; },
       };
     },
     async batch() { return []; },
@@ -1430,8 +1431,9 @@ test("a new local request imports a matching TorBox release without searching in
   const database = {
     prepare(sql) { return { bind(...values) { return {
       async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
+      async all() { return { results: [] }; },
       async run() { if (sql.includes("provider_id = 'torbox-existing'")) { row.release_title = values[0]; row.torbox_job_id = values[1]; } if (sql.includes("state = 'stored'")) row.state = "stored"; return {}; },
-    }; } }; },
+    }; }, async all() { return { results: [] }; } }; },
     async batch() { return []; },
   };
   let stored = "";

@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { spawn } from "node:child_process";
@@ -13,6 +13,8 @@ import { isPathWithinRoot, safeRelativePath } from "./library-path.mjs";
 import { inspectBase, isSystemPath } from "./library-roots.mjs";
 import { selectLocalMatches } from "./local-media-match.mjs";
 import { promoteFile } from "./file-promotion.mjs";
+import { LibraryIndex } from "./library-index.mjs";
+import { selectSubtitleStream } from "./subtitle-stream.mjs";
 
 const exec = promisify(execFile);
 const ffmpegCommand = process.env.NOVI_FFMPEG_PATH?.trim() || "ffmpeg";
@@ -34,12 +36,15 @@ function rootFor(mediaType) { const base = roots[mediaType]; return base && !isS
 
 const jobs = new Map();
 const sessions = new Map();
-const discoveryFileCache = new Map();
 const discoveryProbeCache = new Map();
+const persistQueues = new Map();
+let libraryIndex = null;
 const PLAYBACK_IDLE_MS = Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000);
 const PLAYBACK_REAP_MS = Number(process.env.NOVI_PLAYBACK_REAP_MS || 15_000);
 const PLAYBACK_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const SEGMENT_WAIT_MS = Number(process.env.NOVI_PLAYBACK_SEGMENT_WAIT_MS || 30_000);
+const MAX_TRANSCODES = Math.max(1, Number(process.env.NOVI_MAX_TRANSCODES || 2));
+const TRANSCODE_PRESET = /^(?:ultrafast|superfast|veryfast|faster|fast|medium)$/.test(process.env.NOVI_TRANSCODE_PRESET || "") ? process.env.NOVI_TRANSCODE_PRESET : "veryfast";
 const ENCODER_PLAYLIST = ".encoder.m3u8";
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
@@ -47,6 +52,8 @@ await Promise.all([mkdir(root, { recursive: true }), mkdir(jobsRoot, { recursive
 await restoreRoots();
 await restoreStaging();
 await mkdir(staging, { recursive: true });
+libraryIndex = new LibraryIndex(join(jobsRoot, "library-index"));
+await libraryIndex.configure(Object.values(roots).filter(Boolean));
 await cleanPlaybackCache();
 const playbackCleanupTimer = setInterval(() => void reapPlayback(), PLAYBACK_REAP_MS);
 playbackCleanupTimer.unref();
@@ -54,6 +61,7 @@ playbackCleanupTimer.unref();
 const appUrl = (process.env.NOVI_APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
 const tickMs = Number(process.env.NOVI_ACQUISITION_TICK_MS || 15_000);
 let ticking = false;
+let acquisitionTickKey = null;
 
 /**
  * Drive the web app's acquisition queue. The worker is the only long-running
@@ -65,9 +73,11 @@ async function tick() {
   if (ticking) return;
   ticking = true;
   try {
-    const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
+    acquisitionTickKey ||= `worker-${Date.now()}-${process.pid}`;
+    const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-idempotency-key": acquisitionTickKey }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
     if (!response.ok) { process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`); return; }
     await response.body?.cancel();
+    acquisitionTickKey = null;
   } catch { /* The web app may still be starting; the next tick retries. */ }
   finally { ticking = false; }
 }
@@ -264,7 +274,7 @@ async function applyRootConfiguration(input, validate) {
     Object.assign(roots, next);
     await writeFile(`${rootsFile}.tmp`, JSON.stringify(roots));
     await rename(`${rootsFile}.tmp`, rootsFile);
-    discoveryFileCache.clear();
+    await libraryIndex?.configure(Object.values(roots).filter(Boolean));
   }
   return { ok: true };
 }
@@ -282,24 +292,7 @@ async function restoreStaging() {
 }
 
 async function cachedLibraryFiles(base) {
-  const cached = discoveryFileCache.get(base);
-  if (cached && Date.now() - cached.createdAt < 5_000) return cached.files;
-  const files = []; const pending = [{ directory: base, depth: 0 }]; let visited = 0;
-  while (pending.length && visited < 25_000) {
-    const current = pending.shift();
-    const entries = await readdir(current.directory, { withFileTypes: true }).catch(() => []);
-    for (const entry of entries) {
-      visited += 1; if (visited >= 25_000) break;
-      if (entry.name.startsWith(".") || entry.isSymbolicLink()) continue;
-      const target = join(current.directory, entry.name);
-      if (entry.isDirectory() && current.depth < 8) { pending.push({ directory: target, depth: current.depth + 1 }); continue; }
-      if (!entry.isFile()) continue;
-      const information = await stat(target).catch(() => null); if (!information) continue;
-      files.push({ relativePath: relative(base, target).split("\\").join("/"), size: information.size, modifiedMs: information.mtimeMs });
-    }
-  }
-  discoveryFileCache.set(base, { createdAt: Date.now(), files });
-  return files;
+  return libraryIndex.files(base);
 }
 
 async function cachedProbe(target, candidate) {
@@ -364,12 +357,11 @@ async function streamRemoteSubtitle(request, response) {
 }
 
 async function extractEnglishSubtitle(source) {
-  for (const selector of ["0:s:m:language:eng", "0:s:m:language:en", "0:s:m:title:English"]) {
-    try {
-      const { stdout } = await exec(ffmpegCommand, ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", source, "-map", selector, "-c:s", "webvtt", "-f", "webvtt", "pipe:1"], { timeout: 60_000, maxBuffer: 10 * 1024 * 1024 });
-      if (/^WEBVTT/m.test(stdout) && stdout.trim().length > 6) return stdout;
-    } catch { /* Try the next standard English language tag. */ }
-  }
+  const probe = await probeFile(source);
+  const selected = selectSubtitleStream(probe.streams || [], { languages: ["eng", "en"], preferForced: false, preferHearingImpaired: false });
+  if (!selected) return null;
+  try { const { stdout } = await exec(ffmpegCommand, ["-nostdin", "-hide_banner", "-loglevel", "error", "-i", source, "-map", `0:${selected.index}`, "-c:s", "webvtt", "-f", "webvtt", "pipe:1"], { timeout: 60_000, maxBuffer: 10 * 1024 * 1024 }); if (/^WEBVTT/m.test(stdout) && stdout.trim().length > 6) return stdout; }
+  catch { /* The selected embedded stream is unreadable or cannot be converted. */ }
   return null;
 }
 
@@ -445,7 +437,10 @@ async function playbackArtifact(response, session, fileName) {
     const target = join(session.directory, fileName);
     if (!await fileStat(target)) {
       await ensureEncoder(session, index);
-      if (!await waitForFile(target, SEGMENT_WAIT_MS, () => { session.lastAccess = Date.now(); })) return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." }, { "retry-after": "3" });
+      if (!await waitForFile(target, SEGMENT_WAIT_MS, () => { session.lastAccess = Date.now(); }, () => session.lastError)) {
+        if (session.lastError) throw new Error(session.lastError);
+        return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." }, { "retry-after": "3" });
+      }
     }
     const information = await stat(target);
     response.writeHead(200, { "content-type": "video/mp2t", "content-length": String(information.size), "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" });
@@ -475,10 +470,12 @@ async function resolveDuration(session) {
  * players may re-read the playlist, and each read must not restart the encoder.
  */
 async function ensurePlaylistEncoder(session) {
-  if (session.child) return;
-  await discardLegacyWindow(session);
-  const resumeAt = await firstMissingSegment(session);
-  if (resumeAt !== null) await startEncoder(session, resumeAt);
+  await withSessionLock(session, async () => {
+    if (session.child) return;
+    await discardLegacyWindow(session);
+    const resumeAt = await firstMissingSegment(session);
+    if (resumeAt !== null) await startEncoder(session, resumeAt);
+  });
 }
 
 /**
@@ -492,9 +489,11 @@ async function discardLegacyWindow(session) {
 
 /** Start or move the encoder window so it covers the requested segment. */
 async function ensureEncoder(session, index) {
-  const plan = transcodePlan({ requested: index, running: Boolean(session.child), startIndex: session.startIndex, readyIndex: await windowProgress(session) });
-  if (plan.action === "wait") return;
-  await startEncoder(session, plan.startIndex);
+  await withSessionLock(session, async () => {
+    const plan = transcodePlan({ requested: index, running: Boolean(session.child), startIndex: session.startIndex, readyIndex: await windowProgress(session) });
+    if (plan.action === "wait") return;
+    await startEncoder(session, plan.startIndex);
+  });
 }
 
 /**
@@ -504,11 +503,12 @@ async function ensureEncoder(session, index) {
  */
 async function startEncoder(session, startIndex) {
   await killEncoder(session);
+  await admitTranscode(session);
   await mkdir(session.directory, { recursive: true });
   const offset = startIndex * SEGMENT_SECONDS;
-  const child = spawn(ffmpegCommand, ["-hide_banner", "-loglevel", "warning", "-y", ...(offset ? ["-ss", String(offset)] : []), "-i", session.source,
+  const child = spawn(ffmpegCommand, ["-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:2", "-y", ...(offset ? ["-ss", String(offset)] : []), "-i", session.source,
     "-map", "0:v:0", "-map", "0:a:0?",
-    "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p",
+    "-c:v", "libx264", "-preset", TRANSCODE_PRESET, "-crf", "21", "-pix_fmt", "yuv420p",
     "-c:a", "aac", "-b:a", "192k", "-ac", "2",
     // Uniform segments keep the synthetic playlist honest: every entry is
     // exactly SEGMENT_SECONDS long, so a declared position is the real one.
@@ -516,11 +516,34 @@ async function startEncoder(session, startIndex) {
     "-muxdelay", "0", "-output_ts_offset", String(offset),
     "-f", "hls", "-hls_time", String(SEGMENT_SECONDS), "-hls_list_size", "0", "-hls_playlist_type", "vod",
     "-hls_flags", "independent_segments+temp_file", "-start_number", String(startIndex),
-    "-hls_segment_filename", join(session.directory, "segment-%05d.ts"), join(session.directory, ENCODER_PLAYLIST)], { stdio: "ignore" });
+    "-hls_segment_filename", join(session.directory, "segment-%05d.ts"), join(session.directory, ENCODER_PLAYLIST)], { stdio: ["ignore", "ignore", "pipe"] });
   session.child = child;
   session.startIndex = startIndex;
-  child.once("exit", () => { if (session.child === child) { session.child = null; session.startIndex = null; } });
-  child.once("error", () => { if (session.child === child) { session.child = null; session.startIndex = null; } });
+  session.encoderStartedAt = Date.now();
+  session.lastObservedProgress = null;
+  session.lastError = null;
+  session.stderr = "";
+  child.stderr?.on("data", (chunk) => { session.stderr = `${session.stderr}${String(chunk)}`.slice(-16_384); });
+  child.once("exit", (code, signal) => { if (session.child === child) { if (code && code !== 0) session.lastError = `FFmpeg exited with code ${code}${signal ? ` (${signal})` : ""}: ${session.stderr.trim().slice(-2_000)}`; session.child = null; session.startIndex = null; } });
+  child.once("error", (error) => { if (session.child === child) { session.lastError = `FFmpeg could not start: ${error.message}`; session.child = null; session.startIndex = null; } });
+}
+
+async function admitTranscode(session) {
+  let active = [...sessions.values()].filter((candidate) => candidate !== session && candidate.child);
+  while (active.length >= MAX_TRANSCODES) {
+    const idle = active.filter((candidate) => !candidate.pending && !candidate.lock).sort((left, right) => left.lastAccess - right.lastAccess)[0];
+    if (!idle) throw new Error(`The transcode limit (${MAX_TRANSCODES}) is busy. Try again shortly.`);
+    await stopSession(idle.key);
+    active = [...sessions.values()].filter((candidate) => candidate !== session && candidate.child);
+  }
+}
+
+async function withSessionLock(session, operation) {
+  while (session.lock) await session.lock;
+  let release;
+  session.lock = new Promise((resolveLock) => { release = resolveLock; });
+  try { return await operation(); }
+  finally { session.lock = null; release(); }
 }
 
 function killEncoder(session) {
@@ -550,7 +573,7 @@ async function stopSession(key) {
   const session = sessions.get(key);
   if (!session) return;
   sessions.delete(key);
-  await killEncoder(session);
+  await withSessionLock(session, () => killEncoder(session));
 }
 
 /** How far the running encode window has got, ignoring segments cached earlier. */
@@ -572,7 +595,10 @@ async function firstMissingSegment(session) {
 
 async function reapPlayback() {
   const now = Date.now();
-  for (const [key, session] of [...sessions]) if (!session.pending && now - session.lastAccess > PLAYBACK_IDLE_MS) await stopSession(key);
+  for (const [key, session] of [...sessions]) {
+    if (session.child && now - session.encoderStartedAt < Math.max(8_000, PLAYBACK_IDLE_MS)) continue;
+    if (!session.pending && now - session.lastAccess > PLAYBACK_IDLE_MS) await stopSession(key);
+  }
   await cleanPlaybackCache();
 }
 
@@ -591,12 +617,18 @@ async function cleanPlaybackCache() {
 
 async function health() {
   const [ffprobe, ffmpeg] = await Promise.all([commandVersion(ffprobeCommand), commandVersion(ffmpegCommand)]);
-  return { state: ffprobe ? "ready" : "degraded", root, roots: { ...roots }, staging, ffprobe, ffmpeg, transcodes: [...sessions.values()].filter((session) => session.child).map(({ key, startIndex, durationSeconds }) => ({ key, startIndex, durationSeconds })) };
+  return { state: ffprobe && ffmpeg ? "ready" : "degraded", root, roots: { ...roots }, staging, ffprobe, ffmpeg, libraryIndexes: libraryIndex.status(), transcodeLimit: MAX_TRANSCODES, transcodes: [...sessions.values()].map(({ key, startIndex, durationSeconds, child, pending, lastError, stderr }) => ({ key, active: Boolean(child), pending, startIndex, durationSeconds, lastError: lastError || null, diagnostic: stderr?.trim().slice(-2_000) || null })) };
 }
 async function commandVersion(command) { try { const { stdout } = await exec(command, ["-version"], { timeout: 5_000 }); return stdout.split("\n")[0]; } catch { return null; } }
 async function probeFile(path) { const { stdout } = await exec(ffprobeCommand, ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
 async function sha256(path) { const hash = createHash("sha256"); await pipeline(createReadStream(path), new Transform({ transform(chunk, _encoding, callback) { hash.update(chunk); callback(); } })); return hash.digest("hex"); }
-async function persist(job) { const value = JSON.stringify(publicJob(job)); const target = join(jobsRoot, `${job.id}.json`); await writeFile(`${target}.tmp`, value); await rename(`${target}.tmp`, target); }
+async function persist(job) {
+  const value = JSON.stringify(publicJob(job)); const target = join(jobsRoot, `${job.id}.json`);
+  const previous = persistQueues.get(job.id) || Promise.resolve();
+  const queued = previous.catch(() => {}).then(async () => { await writeFile(`${target}.tmp`, value); await rename(`${target}.tmp`, target); });
+  persistQueues.set(job.id, queued);
+  try { await queued; } finally { if (persistQueues.get(job.id) === queued) persistQueues.delete(job.id); }
+}
 async function loadJob(id) {
   if (jobs.has(id)) return jobs.get(id);
   try {
@@ -612,7 +644,7 @@ function publicJob(job) { if (!job) return null; return Object.fromEntries(Objec
 function remoteKey(torrentId, fileId) { return `torbox-${torrentId}-${fileId}`; }
 async function size(path) { try { return (await stat(path)).size; } catch { return 0; } }
 async function fileStat(path) { try { return await stat(path); } catch { return null; } }
-async function waitForFile(path, timeout, heartbeat) { const started = Date.now(); while (Date.now() - started < timeout) { if (await fileStat(path)) return true; heartbeat?.(); await new Promise((resolveWait) => setTimeout(resolveWait, 100)); } return false; }
+async function waitForFile(path, timeout, heartbeat, failure) { const started = Date.now(); while (Date.now() - started < timeout) { if (await fileStat(path)) return true; if (failure?.()) return false; heartbeat?.(); await new Promise((resolveWait) => setTimeout(resolveWait, 100)); } return false; }
 async function body(request) { let text = ""; for await (const chunk of request) { text += chunk; if (text.length > 65_536) throw new Error("Request body is too large."); } return JSON.parse(text || "{}"); }
 function safeSource(value) { try { const url = new URL(String(value)); if (url.protocol !== "https:" || url.username || url.password || privateHost(url.hostname)) return null; return url; } catch { return null; } }
 function privateHost(hostname) { const host = hostname.toLowerCase(); return host === "localhost" || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host); }
@@ -623,10 +655,12 @@ function optionalNonNegativeInteger(value) { if (value === null || value === und
 function totalSize(headers, offset) { const match = headers.get("content-range")?.match(/\/([0-9]+)$/); if (match) return Number(match[1]); const length = Number(headers.get("content-length")); return Number.isFinite(length) ? offset + length : null; }
 function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
 function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : extension === ".avi" ? "video/x-msvideo" : extension === ".ts" || extension === ".m2ts" ? "video/mp2t" : extension === ".m4b" || extension === ".m4a" ? "audio/mp4" : extension === ".mp3" ? "audio/mpeg" : extension === ".aac" ? "audio/aac" : extension === ".flac" ? "audio/flac" : extension === ".ogg" || extension === ".opus" ? "audio/ogg" : "video/x-matroska"; }
-function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, format: probe.format?.format_name || null, streams: (probe.streams || []).map(({ index, codec_name, codec_type, profile, channels, channel_layout, width, height }) => ({ index, codecName: codec_name, codecType: codec_type, profile: profile || null, channels: channels || null, channelLayout: channel_layout || null, width: width || null, height: height || null })), chapters: (probe.chapters || []).map(({ id, start_time, end_time, tags }) => ({ id: Number(id) || 0, start: Number(start_time) || 0, end: Number(end_time) || 0, title: typeof tags?.title === "string" ? tags.title : null })) }; }
+function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, bitRate: numericProbe(probe.format?.bit_rate), format: probe.format?.format_name || null, streams: (probe.streams || []).map((stream) => ({ index: stream.index, codecName: stream.codec_name, codecType: stream.codec_type, profile: stream.profile || null, level: numericProbe(stream.level), bitRate: numericProbe(stream.bit_rate), sampleRate: numericProbe(stream.sample_rate), channels: numericProbe(stream.channels), channelLayout: stream.channel_layout || null, width: numericProbe(stream.width), height: numericProbe(stream.height), pixelFormat: stream.pix_fmt || null, frameRate: rationalProbe(stream.avg_frame_rate || stream.r_frame_rate), colorTransfer: stream.color_transfer || null, language: typeof stream.tags?.language === "string" ? stream.tags.language.toLowerCase() : null, title: typeof stream.tags?.title === "string" ? stream.tags.title : null, default: Boolean(stream.disposition?.default), forced: Boolean(stream.disposition?.forced), hearingImpaired: Boolean(stream.disposition?.hearing_impaired) })), chapters: (probe.chapters || []).map(({ id, start_time, end_time, tags }) => ({ id: Number(id) || 0, start: Number(start_time) || 0, end: Number(end_time) || 0, title: typeof tags?.title === "string" ? tags.title : null })) }; }
+function numericProbe(value) { const number = Number(value); return Number.isFinite(number) ? number : null; }
+function rationalProbe(value) { if (typeof value !== "string") return numericProbe(value); const [rawNumerator, rawDenominator] = value.split("/"); const numerator = Number(rawNumerator); const denominator = Number(rawDenominator || 1); return Number.isFinite(numerator) && Number.isFinite(denominator) && denominator ? numerator / denominator : null; }
 function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); libraryIndex.close(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

@@ -1,4 +1,4 @@
-import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const indexerConfigurations = sqliteTable("indexer_configurations", {
   id: text("id").primaryKey(), definitionId: text("definition_id").notNull(), name: text("name").notNull(), protocol: text("protocol").notNull(), baseUrl: text("base_url").notNull(), encryptedApiKey: text("encrypted_api_key").notNull(), enabled: integer("enabled", { mode: "boolean" }).notNull().default(true), priority: integer("priority").notNull().default(25), categories: text("categories").notNull().default("[]"), allowPrivateAddress: integer("allow_private_address", { mode: "boolean" }).notNull().default(false), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
@@ -11,6 +11,18 @@ export const acquisitions = sqliteTable("acquisitions", {
 export const mediaAssets = sqliteTable("media_assets", {
   id: text("id").primaryKey(), tvdbId: integer("tvdb_id").notNull(), mediaType: text("media_type").notNull(), scope: text("scope").notNull(), state: text("state").notNull(), duration: integer("duration"), container: text("container"), checksum: text("checksum"), acquisitionId: text("acquisition_id"), seasonNumber: integer("season_number"), episodeNumber: integer("episode_number"), audioTier: integer("audio_tier").notNull().default(0), upgradeCheckedAt: text("upgrade_checked_at"), verifiedAt: text("verified_at"), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
 }, (table) => [index("idx_media_assets_episode").on(table.tvdbId, table.mediaType, table.seasonNumber, table.episodeNumber)]);
+
+export const schemaMigrations = sqliteTable("novi_schema_migrations", {
+  id: text("id").primaryKey(), appliedAt: text("applied_at").notNull(),
+});
+
+export const jobRuns = sqliteTable("job_runs", {
+  id: text("id").primaryKey(), taskKey: text("task_key").notNull(), idempotencyKey: text("idempotency_key").notNull(), claimToken: text("claim_token"), state: text("state").notNull(), progress: real("progress").notNull().default(0), attempts: integer("attempts").notNull().default(0), availableAt: text("available_at").notNull(), startedAt: text("started_at"), completedAt: text("completed_at"), heartbeatAt: text("heartbeat_at"), detail: text("detail"), payloadJson: text("payload_json").notNull().default("{}"), createdAt: text("created_at").notNull(), updatedAt: text("updated_at").notNull(),
+}, (table) => [uniqueIndex("idx_job_runs_idempotency").on(table.taskKey, table.idempotencyKey), index("idx_job_runs_ready").on(table.state, table.availableAt, table.createdAt)]);
+
+export const libraryFiles = sqliteTable("library_files", {
+  rootKey: text("root_key").notNull(), relativePath: text("relative_path").notNull(), size: integer("size").notNull(), modifiedMs: real("modified_ms").notNull(), scanGeneration: text("scan_generation").notNull(), probeJson: text("probe_json"), probeVersion: integer("probe_version").notNull().default(1), lastError: text("last_error"), updatedAt: text("updated_at").notNull(),
+}, (table) => [primaryKey({ columns: [table.rootKey, table.relativePath] }), index("idx_library_files_generation").on(table.rootKey, table.scanGeneration)]);
 
 export const serverSettings = sqliteTable("server_settings", {
   key: text("key").primaryKey(), value: text("value").notNull(), updatedAt: text("updated_at").notNull(),

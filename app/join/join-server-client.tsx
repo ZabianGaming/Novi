@@ -1,14 +1,11 @@
 "use client";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import styles from "./join.module.css";
 
 export function JoinServerClient({ available, publicUrl }: { available: boolean; publicUrl: string }) {
   const [message, setMessage] = useState(available ? "The access code is used only for initial enrollment." : "This server has not enabled enrollment yet.");
   const [working, setWorking] = useState(false);
   const [sent, setSent] = useState(false);
-  const [serverUrl, setServerUrl] = useState(publicUrl);
-
-  useEffect(() => { setServerUrl(window.location.origin); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,7 +24,7 @@ export function JoinServerClient({ available, publicUrl }: { available: boolean;
     finally { setWorking(false); }
   }
 
-  return <form className={styles.form} onSubmit={submit} suppressHydrationWarning><input name="serverUrl" type="hidden" value={serverUrl} /><label suppressHydrationWarning>Server access code<input name="accessCode" type="password" minLength={10} maxLength={128} required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} suppressHydrationWarning /></label><label suppressHydrationWarning>Email address<input name="email" type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} suppressHydrationWarning /></label><button type="submit" disabled={!available || working || sent}>{working ? "Checking access..." : sent ? "Email sent" : "Create account"}</button><p aria-live="polite">{message}</p></form>;
+  return <form className={styles.form} onSubmit={submit} suppressHydrationWarning><input name="serverUrl" type="hidden" value={publicUrl} readOnly /><label suppressHydrationWarning>Server access code<input name="accessCode" type="password" minLength={10} maxLength={128} required autoComplete="one-time-code" autoCapitalize="none" spellCheck={false} suppressHydrationWarning /></label><label suppressHydrationWarning>Email address<input name="email" type="email" required autoComplete="email" inputMode="email" autoCapitalize="none" spellCheck={false} suppressHydrationWarning /></label><button type="submit" disabled={!available || working || sent}>{working ? "Checking access..." : sent ? "Email sent" : "Create account"}</button><p aria-live="polite">{message}</p></form>;
 }
 
 async function responsePayload(response: Response) {

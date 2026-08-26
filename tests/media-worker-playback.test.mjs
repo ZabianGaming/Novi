@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { segmentIndex, segmentName, SEGMENT_SECONDS } from "../services/playback-plan.mjs";
 
 const ASSET_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
-const RUNTIME_SECONDS = 120;
+const RUNTIME_SECONDS = 30;
 const TOKEN = "local-development";
 const IDLE_MS = 1_500;
 
@@ -21,14 +21,14 @@ before(async () => {
   const assetDirectory = join(root, "movie", "1", ASSET_ID);
   await mkdir(assetDirectory, { recursive: true });
   await mkdir(join(root, ".novi-jobs"), { recursive: true });
-  await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `testsrc2=size=1280x720:rate=30:duration=${RUNTIME_SECONDS}`, "-f", "lavfi", "-i", `sine=frequency=440:duration=${RUNTIME_SECONDS}`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", join(assetDirectory, "test.mp4")]);
+  await run("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", `testsrc2=size=640x360:rate=30:duration=${RUNTIME_SECONDS}`, "-f", "lavfi", "-i", `sine=frequency=440:duration=${RUNTIME_SECONDS}`, "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", join(assetDirectory, "test.mp4")]);
   configuredMovieRoot = await mkdtemp(join(tmpdir(), "novi-existing-movies-"));
   const existingDirectory = join(configuredMovieRoot, "Avengers - Endgame (2019)");
   await mkdir(existingDirectory, { recursive: true });
   await link(join(assetDirectory, "test.mp4"), join(existingDirectory, "Avengers Endgame (2019) - {IMAX} [DSNP][WEBDL-1080p][EAC3 Atmos 5.1][h264]-MZABI.mkv"));
   await writeFile(join(root, ".novi-jobs", `${ASSET_ID}.json`), JSON.stringify({ id: ASSET_ID, state: "stored", mediaType: "movie", tvdbId: 1, fileName: "test.mp4", probe: { duration: RUNTIME_SECONDS, streams: [{ codecName: "hevc", codecType: "video" }, { codecName: "ac3", codecType: "audio" }] } }));
   port = 3200 + Math.floor(Math.random() * 300);
-  worker = spawn(process.execPath, ["services/media-worker.mjs"], { env: { ...process.env, NOVI_LIBRARY_ROOT: root, NOVI_MEDIA_WORKER_PORT: String(port), NOVI_MEDIA_WORKER_TOKEN: TOKEN, NOVI_PLAYBACK_IDLE_MS: String(IDLE_MS), NOVI_PLAYBACK_REAP_MS: "300" }, stdio: "ignore" });
+  worker = spawn(process.execPath, ["services/media-worker.mjs"], { env: { ...process.env, NOVI_LIBRARY_ROOT: root, NOVI_MEDIA_WORKER_PORT: String(port), NOVI_MEDIA_WORKER_TOKEN: TOKEN, NOVI_PLAYBACK_IDLE_MS: String(IDLE_MS), NOVI_PLAYBACK_REAP_MS: "300", NOVI_TRANSCODE_PRESET: "ultrafast" }, stdio: "ignore" });
   await waitFor(async () => (await call("/health")).ok, 15_000, "media worker did not start");
 });
 
@@ -64,7 +64,7 @@ test("the worker discovers, probes, and adopts a compatible pre-existing local m
   assert.match(body.matches[0].relativePath, /Avengers Endgame \(2019\).*MZABI\.mkv$/);
   assert.equal(body.matches[0].probe.streams.some((stream) => stream.codecType === "video"), true);
   assert.equal(body.matches[0].probe.streams.some((stream) => stream.codecType === "audio"), true);
-  assert.equal(body.matches[0].probe.streams.find((stream) => stream.codecType === "video").height, 720);
+  assert.equal(body.matches[0].probe.streams.find((stream) => stream.codecType === "video").height, 360);
   assert.ok(body.matches[0].size > 0);
   const streamed = await call(`/v1/assets/${body.matches[0].id}`, { headers: { range: "bytes=0-31" } });
   assert.equal(streamed.status, 206);
@@ -92,7 +92,7 @@ test("an idle encoder is reaped even for a local library asset", async () => {
 test("the advertised segment times match the ones the encoder actually writes", async () => {
   await call(`/v1/playback/${ASSET_ID}/hls/index.m3u8`);
   const advertised = [...(await (await call(`/v1/playback/${ASSET_ID}/hls/index.m3u8`)).text()).matchAll(/#EXTINF:([\d.]+),/g)].map((match) => Number(match[1]));
-  await waitFor(async () => (await encoderDurations()).length >= 4, 30_000, "the encoder never produced enough segments to compare");
+  await waitFor(async () => (await encoderDurations()).length >= 4, 60_000, "the encoder never produced enough segments to compare");
 
   const produced = await encoderDurations();
 

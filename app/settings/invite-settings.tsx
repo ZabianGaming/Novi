@@ -19,7 +19,7 @@ export function InviteSettings({ user, url, publishableKey }: { user: { displayN
     setUsers(result.users || []);
   }
 
-  useEffect(() => { if (admin) void refreshUsers(); }, [admin]);
+  useEffect(() => { if (!admin) return; const timer = setTimeout(() => void refreshUsers(), 0); return () => clearTimeout(timer); }, [admin]);
 
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

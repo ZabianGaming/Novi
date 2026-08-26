@@ -3,26 +3,27 @@ import { test } from "node:test";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { posix } from "node:path";
 import { inspectBase, isSystemPath } from "../services/library-roots.mjs";
 
 test("system directories are never acceptable as a library base", () => {
   for (const path of ["/", "/etc", "/usr", "/bin", "/sbin", "/boot", "/dev", "/proc", "/sys", "/System", "/Library", "/Applications"]) {
-    assert.equal(isSystemPath(path), true, `${path} should be refused`);
+    assert.equal(isSystemPath(path, { pathApi: posix, platform: "linux", environment: {} }), true, `${path} should be refused`);
   }
 });
 
 test("a subdirectory of a system directory is still refused", () => {
-  assert.equal(isSystemPath("/etc/novi"), true);
-  assert.equal(isSystemPath("/usr/local/media"), true);
+  assert.equal(isSystemPath("/etc/novi", { pathApi: posix, platform: "linux", environment: {} }), true);
+  assert.equal(isSystemPath("/usr/local/media", { pathApi: posix, platform: "linux", environment: {} }), true);
 });
 
 test("an ordinary media path is not a system path", () => {
   // /var is intentionally allowed: /var/lib is a normal data location on Linux,
   // and macOS puts temporary directories under it.
-  assert.equal(isSystemPath("/var/lib/media"), false);
-  assert.equal(isSystemPath("/mnt/media"), false);
-  assert.equal(isSystemPath("/Volumes/Big Disk/media"), false);
-  assert.equal(isSystemPath("/home/matt/media"), false);
+  assert.equal(isSystemPath("/var/lib/media", { pathApi: posix, platform: "linux", environment: {} }), false);
+  assert.equal(isSystemPath("/mnt/media", { pathApi: posix, platform: "linux", environment: {} }), false);
+  assert.equal(isSystemPath("/Volumes/Big Disk/media", { pathApi: posix, platform: "linux", environment: {} }), false);
+  assert.equal(isSystemPath("/home/matt/media", { pathApi: posix, platform: "linux", environment: {} }), false);
 });
 
 test("a real writable directory is accepted", async () => {

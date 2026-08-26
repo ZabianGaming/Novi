@@ -24,7 +24,7 @@ function candidateScore(file: SubDlFile, result: SubDlResult, input: SubtitleMat
   if (!english) return 0;
   if (input.mediaType === "movie") {
     const identity = `${file.release_name || ""} ${result.release_name || ""} ${file.name || ""}`;
-    const years = identity.match(/\b(?:18|19|20)\d{2}\b/g) ?? [];
+    const years: string[] = [...(identity.match(/\b(?:18|19|20)\d{2}\b/g) ?? [])];
     if (input.year && years.length && !years.includes(input.year)) return 0;
     if (!resolvedIdentity && input.year && !years.includes(input.year)) return 0;
     return english + (file.hi || result.hi ? 0 : 10) + (input.year && years.includes(input.year) ? 100 : 0) + releaseAffinity(input.releaseName, identity);
