@@ -23,12 +23,12 @@ export interface DiscoveredLocalAsset { id: string; scope: string; seasonNumber:
  * ordinary asset tables. From this point onward playback uses the same local
  * path as a file imported by Novi.
  */
-export async function discoverLocalAssets(input: LocalDiscoveryInput): Promise<DiscoveredLocalAsset[]> {
+export async function discoverLocalAssets(input: LocalDiscoveryInput, options: { cachedOnly?: boolean } = {}): Promise<DiscoveredLocalAsset[]> {
   const database = getRuntimeBindings().DB;
   if (!database || !getLocalLibraryConfiguration().configured) return [];
   await ensureNoviSchema(database);
   const { layout } = await getLibrarySettings();
-  const response = await new LocalLibraryClient().discover({ ...input, base: layout[input.mediaType].base });
+  const response = await new LocalLibraryClient().discover({ ...input, base: layout[input.mediaType].base, cachedOnly: options.cachedOnly });
   const now = new Date().toISOString();
   const adopted: DiscoveredLocalAsset[] = [];
   for (const match of response.matches) {

@@ -14,3 +14,15 @@ test("library scans fail instead of publishing a silently truncated inventory", 
   const root = await mkdtemp(join(tmpdir(), "novi-index-limit-")); const snapshots = await mkdtemp(join(tmpdir(), "novi-index-state-")); const index = new LibraryIndex(snapshots, { maxEntries: 1 });
   try { await writeFile(join(root, "one.mkv"), "1"); await writeFile(join(root, "two.mkv"), "2"); await assert.rejects(index.files(root), /safe limit/); } finally { index.close(); await rm(root, { recursive: true, force: true }); await rm(snapshots, { recursive: true, force: true }); }
 });
+test("cached library reads return the durable snapshot before a reconciliation finishes", async () => {
+  const root = await mkdtemp(join(tmpdir(), "novi-index-cached-root-")); const snapshots = await mkdtemp(join(tmpdir(), "novi-index-cached-state-"));
+  const initial = new LibraryIndex(snapshots, { debounceMs: 20, reconcileMs: 60_000 });
+  try { await writeFile(join(root, "indexed.mkv"), "media"); await initial.files(root); } finally { initial.close(); }
+  await writeFile(join(root, "new.mkv"), "media");
+  const restored = new LibraryIndex(snapshots, { debounceMs: 20, reconcileMs: 60_000 });
+  try {
+    assert.deepEqual((await restored.cachedFiles(root)).map((file) => file.relativePath), ["indexed.mkv"]);
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100));
+    assert.deepEqual((await restored.files(root)).map((file) => file.relativePath), ["indexed.mkv", "new.mkv"]);
+  } finally { restored.close(); await rm(root, { recursive: true, force: true }); await rm(snapshots, { recursive: true, force: true }); }
+});

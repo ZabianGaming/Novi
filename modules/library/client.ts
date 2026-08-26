@@ -17,9 +17,9 @@ export class LocalLibraryClient {
   /** Ask the worker which stored assets are still on disk under the current base. */
   async verifyAssets(ids: string[]) { return this.json<{ results: Array<{ id: string; exists: boolean; size: number | null }> }>("/v1/assets/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) }); }
   /** Find and adopt compatible files that predate Novi's database. */
-  async discover(input: { tvdbId: number; mediaType: "movie" | "series"; title: string; year?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; base?: string }) {
-    const { tvdbId, mediaType, title, year, season, episode, absoluteEpisode, base } = input;
-    return this.json<{ matches: LocalDiscoveryMatch[] }>("/v1/library/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId, mediaType, title, year, season, episode, absoluteEpisode, base }) });
+  async discover(input: { tvdbId: number; mediaType: "movie" | "series"; title: string; year?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; base?: string; cachedOnly?: boolean }) {
+    const { tvdbId, mediaType, title, year, season, episode, absoluteEpisode, base, cachedOnly } = input;
+    return this.json<{ matches: LocalDiscoveryMatch[] }>("/v1/library/discover", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId, mediaType, title, year, season, episode, absoluteEpisode, base, ...(cachedOnly ? { cachedOnly: true } : {}) }) });
   }
   async health() { return this.json<Record<string, unknown>>("/health", { method: "GET" }); }
   async openSource(input: { provider: "local" | "torbox" | "r2"; providerKey: string; sourceId: string; sessionId: string; supportsRange: boolean; input?: string; expiresAt?: string | null }) { return this.json<{ handleId: string; sourceId: string; expiresAt: string | null; supportsRange: boolean }>("/internal/v2/sources/open", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); }

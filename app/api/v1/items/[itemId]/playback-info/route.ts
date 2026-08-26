@@ -9,8 +9,8 @@ import { issuePlaybackToken } from "@/modules/playback/tokens";
 import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
 import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { LocalLibraryClient } from "@/modules/library/client";
-import { TorBoxClient } from "@/modules/torbox/client";
+import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
 
 interface RequestBody { deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
@@ -51,7 +51,11 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       } catch { /* The safe incomplete-probe plan below still transcodes unknown codecs. */ }
     }
     const settings = await loadPlaybackSettings(database);
-    plan = await planPlayback(planningSource, device.profile, input, { maxBitRate: settings.maximumBitRate, hardwarePreference: settings.hardwareAcceleration, adaptiveHls: settings.adaptiveHls && source.provider !== "torbox" });
+    // Start remote 4K sources at a software-safe rendition. Explicit quality
+    // choices still win, but Auto should become playable before maximizing
+    // resolution, as Jellyfin's real-time transcode policy does.
+    const planningInput = source.provider === "torbox" && (input.quality === undefined || input.quality === "auto") ? { ...input, quality: 720 as const } : input;
+    plan = await planPlayback(planningSource, device.profile, planningInput, { maxBitRate: settings.maximumBitRate, hardwarePreference: settings.hardwareAcceleration, adaptiveHls: settings.adaptiveHls && source.provider !== "torbox" });
     const sessions = new D1PlaybackSessionRepository(database);
     const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
     if (!session) throw new Error("Playback session could not be created.");
@@ -63,7 +67,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       if (source.provider === "r2") throw new PlaybackPlanningError("R2 sources currently require Direct Play on this server.", [{ code: "source-requires-opening" }]);
       try {
         handle ??= await worker.openSource({ provider: source.provider, providerKey: row.providerKey, sourceId: source.id, sessionId: playSessionId, supportsRange: source.supportsRange, ...(remoteInput ? { input: remoteInput } : {}) });
-        const executionPlan = workerPlan(plan); const weight = transcodeWeight(planningSource);
+        const executionPlan = workerPlan(plan, source.provider); const weight = transcodeWeight(planningSource);
         const job = await worker.subscribeTranscode({ handleId: handle.handleId, signature: plan.signature, sessionId: playSessionId, weight, plan: executionPlan });
         await new D1TranscodeRepository(database).subscribe({ id: job.id, signature: plan.signature, sourceId: source.id, sessionId: playSessionId, state: job.state, weight, plan: executionPlan, artifactPrefix: plan.signature });
         await sessions.attachRuntimeResources(playSessionId, user.id, { sourceHandleId: handle.handleId, transcodeJobId: job.id });
@@ -80,14 +84,29 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     return Response.json({ playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
   } catch (error) {
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
-    return error instanceof PlaybackPlanningError ? problem(409, "playback_not_supported", error.message, { reasons: error.reasons }) : problem(500, "playback_session_failed", "Novi could not create the playback session.");
+    if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
+    if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message);
+    return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }
 }
 function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
-function workerPlan(plan: Awaited<ReturnType<typeof planPlayback>>) { return { method: plan.method, videoStream: plan.selectedVideoStream ?? 0, audioStream: plan.selectedAudioStream ?? 1, videoCodec: plan.video.action === "transcode" ? "libx264" : "copy", audioCodec: plan.audio.action === "transcode" ? "aac" : "copy", videoBitRate: Math.max(250_000, Math.floor(plan.maxBitRate * .9)), audioBitRate: 192_000, audioChannels: 2, subtitleAction: plan.subtitle.action, format: "hls", segmentSeconds: 6, renditions: plan.renditions }; }
+function workerPlan(plan: Awaited<ReturnType<typeof planPlayback>>, provider: MediaSource["provider"]) { return { method: plan.method, videoStream: plan.selectedVideoStream ?? 0, audioStream: plan.selectedAudioStream ?? 1, videoCodec: plan.video.action === "transcode" ? "libx264" : "copy", audioCodec: plan.audio.action === "transcode" ? "aac" : "copy", videoBitRate: Math.max(250_000, Math.floor(plan.maxBitRate * .9)), audioBitRate: 192_000, audioChannels: 2, subtitleAction: plan.subtitle.action, format: "hls", segmentSeconds: 6, preset: provider === "torbox" && plan.video.action === "transcode" ? "ultrafast" : "veryfast", renditions: plan.renditions }; }
 function transcodeWeight(source: Awaited<ReturnType<ReturnType<typeof createDefaultMediaSourceManager>["resolve"]>>[number]) { const video = source.streams.find((stream) => stream.type === "video"); if ((video?.height ?? 0) > 2160 || (video?.bitDepth ?? 8) > 8) return 4; if ((video?.height ?? 0) > 1080) return 3; return 1; }
 async function sourceOwnership(database: D1Database, id: string) { const row = await database.prepare("SELECT provider_key AS providerKey FROM media_sources WHERE id = ?").bind(id).first<{ providerKey: string }>(); if (!row) throw new Error("Playback source ownership is unavailable."); return row; }
-async function torboxInput(providerKey: string) { const match = /^(\d+):(\d+)$/.exec(providerKey); if (!match) throw new Error("TorBox source identity is invalid."); return (await new TorBoxClient().getStreamSource(Number(match[1]), Number(match[2]))).url.toString(); }
+async function torboxInput(providerKey: string) {
+  const match = /^(\d+):(\d+)$/.exec(providerKey); if (!match) throw new Error("TorBox source identity is invalid.");
+  const client = new TorBoxClient(); let lastError: unknown;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try { return (await client.getStreamSource(Number(match[1]), Number(match[2]))).url.toString(); }
+    catch (error) {
+      lastError = error;
+      const retryable = error instanceof TorBoxClientError && (error.status >= 500 || error.status === 429);
+      if (!retryable || attempt === 2) throw error;
+      await new Promise((resolveWait) => setTimeout(resolveWait, 250 * 2 ** attempt));
+    }
+  }
+  throw lastError;
+}
 function applyProbe(source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>): MediaSource {
   const validTypes = new Set<MediaStreamType>(["video", "audio", "subtitle", "attachment", "data"]);
   const streams: MediaStream[] = probe.streams.filter((stream) => validTypes.has(stream.codecType as MediaStreamType)).map((stream) => ({ id: `${source.id}:probe:${stream.index}`, sourceId: source.id, index: stream.index, type: stream.codecType as MediaStreamType, codec: stream.codecName, profile: stream.profile, level: stream.level ?? null, bitRate: stream.bitRate ?? null, bitDepth: stream.bitDepth ?? null, width: stream.width, height: stream.height, frameRate: stream.frameRate ?? null, channels: stream.channels, sampleRate: stream.sampleRate ?? null, language: stream.language ?? null, title: stream.title ?? null, isDefault: stream.default === true, isForced: stream.forced === true, isHearingImpaired: stream.hearingImpaired === true, isAttachment: stream.codecType === "attachment" }));

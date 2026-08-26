@@ -15,6 +15,12 @@ export class LibraryIndex {
     for (const base of wanted) if (!this.entries.has(base)) { const entry = { base, files: [], dirty: true, scanning: null, watcher: null, debounce: null, coalescer: new LibraryEventCoalescer({ debounceMs: this.debounceMs, ignored: [/(?:^|\/)\.novi-(?:playback|jobs|backups)(?:\/|$)/, /(?:^|\/)\.staging(?:\/|$)/] }), warnings: [], lastScanAt: null, targetedRefreshes: 0 }; this.entries.set(base, entry); await this.load(entry); this.startWatcher(entry); }
   }
   async files(base) { const target = resolve(base); await this.configure([...this.entries.keys(), target]); const entry = this.entries.get(target); if (entry.dirty || !entry.lastScanAt) await this.reconcile(entry); return entry.files; }
+  /**
+   * Return the durable in-memory snapshot without putting a filesystem walk on
+   * an interactive request. A stale or empty snapshot is refreshed in the
+   * background for the next lookup.
+   */
+  async cachedFiles(base) { const target = resolve(base); await this.configure([...this.entries.keys(), target]); const entry = this.entries.get(target); if (entry.dirty || !entry.lastScanAt) void this.reconcile(entry).catch((error) => this.warn(entry, error, "Background library reconciliation failed.")); return entry.files; }
   status() { return [...this.entries.values()].map(({ base, files, dirty, warnings, lastScanAt, targetedRefreshes }) => ({ base, files: files.length, dirty, warnings, lastScanAt, targetedRefreshes })); }
   close() { clearInterval(this.timer); for (const entry of this.entries.values()) { entry.watcher?.close(); clearTimeout(entry.debounce); } this.entries.clear(); }
   async reconcile(entry) { if (entry.scanning) return entry.scanning; entry.scanning = this.scan(entry).finally(() => { entry.scanning = null; }); return entry.scanning; }

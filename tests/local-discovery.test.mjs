@@ -67,7 +67,7 @@ test("verified pre-existing media is adopted into the normal local asset tables"
   assert.equal(response.status, 200, `${JSON.stringify(playback)}; worker requests: ${JSON.stringify(workerRequests)}`);
   assert.equal(playback.streamHref, `/watch/local/${assetId}`);
   assert.match(playback.detail, /Novi library/);
-  assert.deepEqual(workerRequests, [{ url: "http://127.0.0.1:3101/v1/library/discover", authorization: "Bearer fixture-media-token", body: { tvdbId: 1267, mediaType: "movie", title: "Avengers: Endgame", year: "2019", season: null, episode: null, absoluteEpisode: null, base: "" } }]);
+  assert.deepEqual(workerRequests, [{ url: "http://127.0.0.1:3101/v1/library/discover", authorization: "Bearer fixture-media-token", body: { tvdbId: 1267, mediaType: "movie", title: "Avengers: Endgame", year: "2019", season: null, episode: null, absoluteEpisode: null, base: "", cachedOnly: true } }]);
   const asset = await database.prepare("SELECT tvdb_id, media_type, state, container, duration FROM media_assets WHERE id = ?").bind(assetId).first();
   assert.deepEqual(asset, { tvdb_id: 1267, media_type: "movie", state: "stored", container: "matroska,webm", duration: 10860 });
   const file = await database.prepare("SELECT storage_kind, storage_key, file_name, size, media_type FROM media_files WHERE asset_id = ?").bind(assetId).first();

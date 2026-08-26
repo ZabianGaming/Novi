@@ -197,7 +197,18 @@ async function streamV2TranscodeArtifact(request, response, signature, fileName)
   const info = await fileStat(filePath); if (!info) return json(response, job.state === "failed" ? 502 : 425, { error: job.state === "failed" ? "transcode_failed" : "transcode_preparing", detail: job.diagnostics.join("").slice(-500) || undefined });
   const release = transcodeManager.holdRequest(signature); response.once("close", release); response.once("finish", release);
   const type = fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : fileName.endsWith(".m4s") ? "video/iso.segment" : "video/mp2t";
-  response.writeHead(200, { "content-type": type, "content-length": String(info.size), "cache-control": fileName.endsWith(".m3u8") ? "private, no-cache" : "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
+  if (fileName.endsWith(".m3u8")) {
+    // FFmpeg publishes event playlists by atomically replacing this file. On
+    // Windows, keeping a read stream open prevents that rename and freezes the
+    // client on an old segment list. Buffer the tiny manifest and close its
+    // handle before sending any bytes.
+    let manifest = null;
+    try { manifest = request.method === "HEAD" ? null : await readFile(filePath); }
+    catch { return json(response, 425, { error: "transcode_preparing" }); }
+    response.writeHead(200, { "content-type": type, "content-length": String(manifest?.length ?? info.size), "cache-control": "private, no-cache", "x-content-type-options": "nosniff" });
+    return response.end(manifest ?? undefined);
+  }
+  response.writeHead(200, { "content-type": type, "content-length": String(info.size), "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
   if (request.method === "HEAD") return response.end(); createReadStream(filePath).pipe(response);
 }
 
@@ -291,7 +302,7 @@ async function discoverLocalAssets(request, response) {
     if (!configured.ok) return json(response, 422, { error: "invalid_library_base", detail: configured.detail });
   }
   const base = rootFor(mediaTypeValue);
-  const files = await cachedLibraryFiles(base);
+  const files = await cachedLibraryFiles(base, input.cachedOnly === true);
   const candidates = selectLocalMatches(files, { mediaType: mediaTypeValue, title, year, season, episode, absoluteEpisode }, mediaTypeValue === "movie" || season !== null && episode !== null ? 1 : 500);
   const matches = (await mapLimit(candidates, 4, async (candidate) => {
     const target = safeRelativePath(candidate.relativePath, base);
@@ -372,8 +383,8 @@ async function restoreStaging() {
   } catch { /* First start or unreadable legacy state uses the worker default. */ }
 }
 
-async function cachedLibraryFiles(base) {
-  return libraryIndex.files(base);
+async function cachedLibraryFiles(base, cachedOnly = false) {
+  return cachedOnly ? libraryIndex.cachedFiles(base) : libraryIndex.files(base);
 }
 
 async function cachedProbe(target, candidate) {

@@ -289,7 +289,9 @@ async function findLocalAsset(input: AcquisitionInput) {
     } catch { return asset; }
   }
   try {
-    const discovered = await discoverLocalAssets(input);
+    // Watch Now must never wait for a recursive disk walk. Consult the durable
+    // worker index and let a stale index reconcile asynchronously.
+    const discovered = await discoverLocalAssets(input, { cachedOnly: true });
     return discovered.find((item) => item.scope === input.scope) ?? null;
   } catch { return null; }
 }
