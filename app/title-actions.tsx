@@ -9,7 +9,7 @@ import styles from "./title/title.module.css";
 import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
 import { WatchlistButton } from "./watchlist-button";
 
-export function TitleActions({ title, episodes = [] }: { title: ActionTitle; episodes?: EpisodeActionTarget[] }) {
+export function TitleActions({ title, episodes = [], canManageRetention = false }: { title: ActionTitle; episodes?: EpisodeActionTarget[]; canManageRetention?: boolean }) {
   const history = usePlaybackHistory();
   const libraryEntries = useLibraryEntries();
   const [message, setMessage] = useState<string | null>(null);
@@ -50,7 +50,7 @@ export function TitleActions({ title, episodes = [] }: { title: ActionTitle; epi
       <span>{title.mediaType === "series" ? `${watchedEpisodes} of ${episodes.length} episodes watched` : movieHistory?.completed ? "Watched" : resumable(movieHistory) ? `${progressPercent(movieHistory!)}% watched` : "Unwatched"}</span>
     </div>
     <div className={styles.titleSettings}>
-      <RetentionControls title={title} />
+      {canManageRetention ? <RetentionControls title={title} /> : null}
       {title.mediaType === "movie" ? <button className={`${styles.watchedControl} ${movieHistory?.completed ? styles.watchedControlActive : ""}`} type="button" aria-pressed={Boolean(movieHistory?.completed)} onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>
         <span className={styles.settingIcon} aria-hidden="true">✓</span>
         <span className={styles.settingCopy}><strong>{movieHistory?.completed ? "Movie watched" : "Mark movie as watched"}</strong><small>{movieHistory?.completed ? "This title is complete in your history." : resumable(movieHistory) ? `Currently ${progressPercent(movieHistory!)}% complete.` : "Update your personal watch history."}</small></span>

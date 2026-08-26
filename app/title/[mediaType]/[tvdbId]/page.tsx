@@ -1,6 +1,8 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
 import { notFound } from "next/navigation";
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { isAdmin } from "@/modules/accounts/roles";
 import { EpisodeActions, TitleActions } from "../../../title-actions";
 import { RetentionControls } from "../../../retention-controls";
 import { SeasonWatchedToggle } from "../../../season-actions";
@@ -23,6 +25,7 @@ export default async function TitlePage({ params }: Props) {
   let title;
   try { title = await new TvdbClient().getTitle(mediaType, tvdbId); }
   catch (error) { if (error instanceof TvdbError && error.status === 404) notFound(); throw error; }
+  const canManageRetention = isAdmin(await getNoviUser());
 
   const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, releaseDate: title.releaseDate, imdbId: title.imdbId, imageUrl: title.imageUrl, overview: title.overview, isAnime: title.genres.some((genre) => genre.toLowerCase() === "anime") };
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, releaseDate: episode.aired })));
@@ -40,7 +43,7 @@ export default async function TitlePage({ params }: Props) {
             <div className={styles.metadata}><span>{title.year || "Year unknown"}</span>{title.status ? <span>{title.status}</span> : null}{title.runtime ? <span>{title.runtime} min</span> : null}</div>
             {title.genres.length ? <div className={styles.genres}>{title.genres.map((genre) => <span key={genre}>{genre}</span>)}</div> : null}
             <p className={styles.overview}>{title.overview || "No overview is currently available from TheTVDB."}</p>
-            <TitleActions title={actionTitle} episodes={episodeTargets} />
+            <TitleActions title={actionTitle} episodes={episodeTargets} canManageRetention={canManageRetention} />
           </div>
         </div>
       </section>
@@ -53,7 +56,7 @@ export default async function TitlePage({ params }: Props) {
               <summary><div><strong>{season.seasonNumber === 0 ? "Specials" : `Season ${season.seasonNumber}`}</strong><span>{season.episodes.length} episodes</span></div></summary>
               <div className={styles.seasonToolbar} aria-label={`${season.seasonNumber === 0 ? "Specials" : `Season ${season.seasonNumber}`} settings`}>
                 <SeasonWatchedToggle title={actionTitle} episodes={season.episodes.map((episode) => ({ kind: "episode" as const, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name }))} />
-                <RetentionControls title={actionTitle} seasonNumber={season.seasonNumber} episodes={season.episodes} />
+                {canManageRetention ? <RetentionControls title={actionTitle} seasonNumber={season.seasonNumber} episodes={season.episodes} /> : null}
               </div>
               <div className={styles.episodeList}>{season.episodes.map((episode) => (
                 <article className={styles.episode} key={episode.tvdbId}>

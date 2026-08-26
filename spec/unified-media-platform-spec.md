@@ -4,6 +4,8 @@ Status: Draft v0.1
 Date: 2026-08-21  
 Audience: product, design, server, web, playback, infrastructure, and native-client teams
 
+Implementation companion: `spec/jellyfin-architecture-adoption-spec.md` defines the coordinated Novi 0.11 media-source, playback-session, library-refresh, task, event, transcoding, observability, and UI milestone.
+
 ## 1. Purpose
 
 Build one self-hosted media platform that combines:
@@ -210,6 +212,8 @@ Home rows are composed server-side from permitted items only:
 - Requested by You
 - Available Now
 - genre, collection, cast/crew and editorial rows
+
+Continue Watching and Continue Listening cards navigate to the content's details page; they never start playback as a side effect of clicking the card. Episodic cards open the series details with the relevant season and episode in context, and audiobook cards open the book details with the saved position available. Resume, Play, Listen, episode, and chapter actions remain explicit controls on the details page.
 
 Search returns the union of local library and remote metadata results, deduplicated by canonical identity. Local availability and request state decorate each result.
 

@@ -13,7 +13,7 @@ interface Asset { id: string; scope: string; state: string }
  * showing controls that would not work.
  */
 export function RetentionControls({ title, seasonNumber = null, episodes = [] }: { title: ActionTitle; seasonNumber?: number | null; episodes?: Array<{ episodeNumber: number; absoluteNumber?: number | null }> }) {
-  const [allowed, setAllowed] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
   const [busy, setBusy] = useState(false);
@@ -24,10 +24,14 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
   const asset = assets.find((item) => item.scope === scopeLabel && item.state === "stored");
 
   const load = useCallback(async () => {
-    const response = await fetch(`/api/v1/library/retention?tvdbId=${title.tvdbId}&mediaType=${title.mediaType}`, { cache: "no-store" });
-    if (!response.ok) { setAllowed(false); return; }
-    const payload = await response.json() as { policies?: Policy[]; assets?: Asset[] };
-    setAllowed(true); setPolicies(payload.policies ?? []); setAssets(payload.assets ?? []);
+    try {
+      const response = await fetch(`/api/v1/library/retention?tvdbId=${title.tvdbId}&mediaType=${title.mediaType}`, { cache: "no-store" });
+      if (!response.ok) { setStatus("unavailable"); return; }
+      const payload = await response.json() as { policies?: Policy[]; assets?: Asset[] };
+      setPolicies(payload.policies ?? []); setAssets(payload.assets ?? []); setStatus("ready");
+    } catch {
+      setStatus("unavailable");
+    }
   }, [title.mediaType, title.tvdbId]);
 
   useEffect(() => { const frame = requestAnimationFrame(() => { void load(); }); return () => cancelAnimationFrame(frame); }, [load]);
@@ -50,15 +54,14 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
     setBusy(false);
   }
 
-  if (!allowed) return null;
-  return <div className={styles.retention}>
+  return <div className={styles.retention} aria-busy={status === "loading"}>
     <button
       className={styles.retentionSwitch}
       type="button"
       role="switch"
       aria-checked={Boolean(policy?.keep)}
       aria-label={`Keep this ${scopeLabel} on the server`}
-      disabled={busy}
+      disabled={busy || status !== "ready"}
       onClick={(event) => { event.preventDefault(); void toggle(); }}
     >
       <span className={styles.settingIcon} aria-hidden="true">
@@ -66,7 +69,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
       </span>
       <span className={styles.settingCopy}>
         <strong>Keep on server</strong>
-        <small>{asset ? "A local copy is ready for reliable playback." : policy?.keep ? "Novi will download and retain a local copy." : "Stream on demand without using server storage."}</small>
+        <small>{status === "loading" ? "Checking server retention…" : status === "unavailable" ? "Retention settings are currently unavailable." : asset ? "A local copy is ready for reliable playback." : policy?.keep ? "Novi will download and retain a local copy." : "Stream on demand without using server storage."}</small>
       </span>
       <span className={styles.switchTrack} aria-hidden="true"><span /></span>
     </button>
