@@ -42,15 +42,16 @@ export async function startWatch(input: AcquisitionInput) {
 }
 
 export async function inspectWatch(title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null, absoluteEpisode?: number | null, isAnime = false): Promise<WatchState> {
-  const downloads = await new TorBoxClient().listDownloads();
-  return inspectDownloads(downloads, title, jobId, season, episode, year, mediaType, absoluteEpisode, isAnime);
+  const client=new TorBoxClient();const exact=jobId?await client.getDownload(Number(jobId)):null;
+  let exactResult:WatchState|null=null;if(exact){exactResult=inspectDownloads([exact],title,jobId,season,episode,year,mediaType,absoluteEpisode,isAnime);if(exactResult.state!=="incompatible"&&exactResult.state!=="missing")return exactResult;}
+  const fallback=inspectDownloads(await client.listDownloads(), title, null, season, episode, year, mediaType, absoluteEpisode, isAnime);return fallback.state==="missing"&&exactResult?.state==="incompatible"?exactResult:fallback;
 }
 
 function inspectDownloads(downloads: TorBoxDownload[], title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null, absoluteEpisode?: number | null, isAnime = false): WatchState {
   const matchingYear = mediaType === "movie" ? year ?? null : null;
   const exact = jobId ? downloads.find((item) => String(item.id) === jobId) : null;
   if (exact?.ready && !selectMediaFile(exact, season, episode, absoluteEpisode)) return { state: "incompatible", jobId: String(exact.id), progress: 1, detail: "The selected release contains no playable media files. Novi is searching for a different release." };
-  const exactMatch = exact ? evaluateReleaseIdentity(exact.name, { title, year: matchingYear, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [], true) : null;
+  const exactMatch = exact ? evaluateReleaseIdentity(`${exact.name} ${exact.files.filter((file)=>file.streamable).map((file)=>file.name).join(" ")}`, { title, year: matchingYear, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [], true) : null;
   if (exact && exactMatch && !exactMatch.accepted) return { state: "incompatible", jobId: String(exact.id), progress: exact.progress, detail: "The selected release resolves to the wrong title, year, or media type. Novi is searching for a different release." };
   if (exact && !acceptsPlaybackLanguage(`${exact.name} ${exact.files.map((file) => file.name).join(" ")}`, isAnime)) return { state: "incompatible", jobId: String(exact.id), progress: exact.progress, detail: "The selected release explicitly uses non-English audio. Novi is searching for an English release." };
   const submitted = exact && exactMatch?.accepted && hasPlausibleMediaIntent(`${exact.name} ${exact.files.map((file) => file.name).join(" ")}`, title, mediaType ?? "series", matchingYear) ? exact : null;

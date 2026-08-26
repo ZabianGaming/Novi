@@ -821,7 +821,7 @@ test("Watch Now follows the submitted TorBox job instead of guessing by title", 
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input) => {
     const url = String(input);
-    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    assert.match(url, /mylist\?(?:id=\d+|limit=1000&offset=0)&bypass_cache=true/);
     return Response.json({ success: true, data: [{ id: 77, name: "Provider normalized this name differently H264 AAC", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 3, short_name: "feature.mp4", size: 12, mimetype: "video/mp4" }] }] });
   };
   try {
@@ -845,7 +845,7 @@ test("Watch Now routes incompatible TorBox media through shared compatible HLS",
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input) => {
     const url = String(input);
-    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    assert.match(url, /mylist\?(?:id=\d+|limit=1000&offset=0)&bypass_cache=true/);
     return Response.json({ success: true, data: [{ id: 91, name: "Expected Movie 2160p HEVC DDP5 1", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 4, short_name: "Expected.Movie.2160p.HEVC.mkv", size: 12, mimetype: "video/x-matroska" }] }] });
   };
   try {
@@ -899,7 +899,7 @@ test("episode Watch Now matches the exact season and episode", async () => {
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input) => {
     const url = String(input);
-    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    assert.match(url, /mylist\?(?:id=\d+|limit=1000&offset=0)&bypass_cache=true/);
     return Response.json({ success: true, data: [
       { id: 88, name: "Authorized Show S01E02 1080p", download_state: "cached", download_finished: true, files: [{ id: 1, short_name: "Authorized.Show.S01E02.mp4", size: 500, mimetype: "video/mp4" }] },
       { id: 77, name: "Authorized Show S01E01 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Show.S01E01.mp4", size: 100, mimetype: "video/mp4" }] },
@@ -927,7 +927,7 @@ test("Watch Now rejects auxiliary content even when it is the submitted TorBox j
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input) => {
     const url = String(input);
-    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    assert.match(url, /mylist\?(?:id=\d+|limit=1000&offset=0)&bypass_cache=true/);
     return Response.json({ success: true, data: [
       { id: 301, name: "Learn to Draw Disney&#039;s Moana - Learn to Draw Moana, Maui, and Other Favorites", download_state: "checking", progress: 0, files: [] },
       { id: 302, name: "Moana.2026.1080p.WEB-DL.H264.AAC.mp4", download_state: "cached", download_finished: true, files: [{ id: 8, short_name: "Moana.2026.1080p.WEB-DL.H264.AAC.mp4", size: 2_000_000_000, mimetype: "video/mp4" }] },
@@ -949,7 +949,7 @@ test("Watch Now rejects an explicitly non-English movie release", async () => {
   const originalFetch = globalThis.fetch;
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input) => {
-    assert.match(String(input), /mylist\?limit=100&bypass_cache=true/);
+    assert.match(String(input), /mylist\?(?:id=\d+|limit=1000&offset=0)&bypass_cache=true/);
     return Response.json({ success: true, data: [{
       id: 304,
       name: "Moana 2026 CAM x264 [Ukr Dub]",
@@ -976,7 +976,7 @@ test("Watch Now stops polling a completed TorBox release with no playable files"
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input) => {
     const url = String(input);
-    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    assert.match(url, /mylist\?(?:id=\d+|limit=1000&offset=0)&bypass_cache=true/);
     return Response.json({ success: true, data: [{
       id: 303,
       hash: "7d6ef9dcf67183d1ae417879007125ac2c50324e",
@@ -1006,7 +1006,7 @@ test("Watch Now stops polling a submitted TV episode for a movie request", async
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input) => {
     const url = String(input);
-    assert.match(url, /mylist\?limit=100&bypass_cache=true/);
+    assert.match(url, /mylist\?(?:id=\d+|limit=1000&offset=0)&bypass_cache=true/);
     return Response.json({ success: true, data: [{ id: 305, hash: "bcf4aef961fa192bd37eaa671af08b46b9a4a415", name: "Te Ao With Moana S07E18 720p WEB-DL AAC2 0 H 264-NTb", download_state: "checking", progress: 0, files: [] }] });
   };
   try {
@@ -1269,7 +1269,7 @@ test("episode Watch Now can acquire a full season pack and select its episode", 
   let submitted = false;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
-    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: submitted ? [{ id: 501, name: "Pack Show S05 1080p WEB-DL Complete Season", download_state: "cached", download_finished: true, files: [
+    if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: submitted ? [{ id: 501, name: "Pack Show S05 1080p WEB-DL Complete Season", download_state: "cached", download_finished: true, files: [
       { id: 11, short_name: "Pack.Show.S05E11.mkv", size: 800, mimetype: "video/x-matroska" },
       { id: 12, short_name: "Pack.Show.S05E12.mkv", size: 900, mimetype: "video/x-matroska" },
       { id: 13, short_name: "Pack.Show.S05E13.mkv", size: 850, mimetype: "video/x-matroska" },

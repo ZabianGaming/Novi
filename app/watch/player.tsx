@@ -78,7 +78,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     }
     void import("hls.js").then(({ default: Hls }) => {
       if (cancelled || !Hls.isSupported()) { media.src = activeSource; media.load(); return; }
-      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30, startPosition: 0 }); destroy = () => hls.destroy(); detachDelivery.current = destroy;
+      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30, startPosition: 0, manifestLoadingMaxRetry:8, manifestLoadingRetryDelay:500, manifestLoadingMaxRetryTimeout:4_000, levelLoadingMaxRetry:8, levelLoadingRetryDelay:500, fragLoadingMaxRetry:8, fragLoadingRetryDelay:500 }); destroy = () => hls.destroy(); detachDelivery.current = destroy;
       hls.loadSource(activeSource); hls.attachMedia(media);
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (!cancelled) void media.play().catch(() => undefined); });
       hls.on(Hls.Events.ERROR, (_event, data) => { if (!data.fatal) return; if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad(); else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError(); else hls.destroy(); });

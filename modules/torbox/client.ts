@@ -1,24 +1,27 @@
-import { getTorBoxConfiguration } from "./config";
+import { getTorBoxConfiguration } from "./config.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
-interface TorBoxFileRecord { id?: number; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
-interface TorBoxTorrentRecord { id?: number; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
+interface TorBoxFileRecord { id?: number | string; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
+interface TorBoxTorrentRecord { id?: number | string; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
 export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
 export interface TorBoxDownload { id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
-  constructor(message: string, readonly status: number, readonly code: string) {
+  readonly status:number;readonly code:string;
+  constructor(message: string, status: number, code: string) {
     super(message);
     this.name = "TorBoxClientError";
+    this.status=status;this.code=code;
   }
 }
 
 export class TorBoxClient {
-  constructor(private readonly fetcher: typeof fetch = fetch) {}
+  private readonly fetcher:typeof fetch;
+  constructor(fetcher: typeof fetch = fetch) {this.fetcher=fetcher;}
 
   async health(): Promise<{ state: "connected" }> {
     await this.call("user/me?settings=false", { method: "GET" });
@@ -55,9 +58,15 @@ export class TorBoxClient {
   }
 
   async listDownloads(): Promise<TorBoxDownload[]> {
-    const payload = await this.call("torrents/mylist?limit=100&bypass_cache=true", { method: "GET" });
+    const payload = await this.call("torrents/mylist?limit=1000&offset=0&bypass_cache=true", { method: "GET" });
     const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
     return records.flatMap(normalizeDownload);
+  }
+
+  async getDownload(torrentId: number): Promise<TorBoxDownload | null> {
+    if (!Number.isSafeInteger(torrentId) || torrentId < 1) return null;
+    try { const payload=await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`,{method:"GET"});const record=(Array.isArray(payload.data)?payload.data[0]:payload.data) as TorBoxTorrentRecord|undefined;return record?normalizeDownload(record)[0]??null:null; }
+    catch(error){if(error instanceof TorBoxClientError&&error.status===404)return null;throw error;}
   }
 
   async getStreamSource(torrentId: number, fileId: number): Promise<{ url: URL; mediaType: string | null; size: number | null; releaseName: string | null; fileName: string | null }> {
@@ -141,22 +150,23 @@ function isMagnet(value: string) {
 }
 
 function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
-  if (!Number.isSafeInteger(record.id) || !record.name) return [];
+  const id=integerId(record.id,false);if (id===null || !record.name) return [];
   const state = record.download_state || "unknown";
   const ready = record.download_finished === true || record.download_present === true || state === "cached" || state === "completed" || state === "downloaded";
   return [{
-    id: record.id!, name: record.name, hash: typeof record.hash === "string" ? record.hash.toLowerCase() : null, state,
+    id, name: record.name, hash: typeof record.hash === "string" ? record.hash.toLowerCase() : null, state,
     progress: typeof record.progress === "number" ? Math.min(1, Math.max(0, record.progress)) : ready ? 1 : 0,
     size: typeof record.size === "number" && record.size >= 0 ? record.size : null,
     ready, cached: record.cached === true,
     files: (record.files ?? []).flatMap((file): TorBoxFile[] => {
-      if (!Number.isSafeInteger(file.id) || !(file.short_name || file.name) || file.infected === true) return [];
+      const fileId=integerId(file.id,true);if (fileId===null || !(file.short_name || file.name) || file.infected === true) return [];
       const mediaType = file.mimetype || null;
       const name = file.short_name || file.name!;
-      return [{ id: file.id!, name, size: typeof file.size === "number" && file.size >= 0 ? file.size : null, mediaType, streamable: Boolean(mediaType?.startsWith("video/") || mediaType?.startsWith("audio/") || /\.(mkv|mp4|m4v|webm|avi|mov|m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(name)) }];
+      return [{ id:fileId, name, size: typeof file.size === "number" && file.size >= 0 ? file.size : null, mediaType, streamable: Boolean(mediaType?.startsWith("video/") || mediaType?.startsWith("audio/") || /\.(mkv|mp4|m4v|webm|avi|mov|m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(name)) }];
     }),
   }];
 }
+function integerId(value:number|string|undefined,allowZero:boolean){const number=typeof value==="string"&&/^\d+$/.test(value)?Number(value):value;return Number.isSafeInteger(number)&&Number(number)>=(allowZero?0:1)?Number(number):null}
 
 function isPrivateHost(hostname: string) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");

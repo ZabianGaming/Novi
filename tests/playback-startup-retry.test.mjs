@@ -1,0 +1,5 @@
+import assert from "node:assert/strict";
+import {test} from "node:test";
+import {LocalLibraryClient} from "../modules/library/client.ts";
+
+test("initial transcode manifests wait through the worker preparation race",async()=>{const previousUrl=process.env.NOVI_MEDIA_WORKER_URL;const previousToken=process.env.NOVI_MEDIA_WORKER_TOKEN;const originalFetch=globalThis.fetch;process.env.NOVI_MEDIA_WORKER_URL="http://127.0.0.1:3101";process.env.NOVI_MEDIA_WORKER_TOKEN="fixture-token";let calls=0;globalThis.fetch=async()=>{calls+=1;return calls<3?Response.json({error:"transcode_preparing"},{status:425}):new Response("#EXTM3U\n",{status:200,headers:{"content-type":"application/vnd.apple.mpegurl"}})};try{const response=await new LocalLibraryClient("request_retry_test").transcodeArtifact("a".repeat(64),"index.m3u8",2_000);assert.equal(response.status,200);assert.equal(calls,3)}finally{globalThis.fetch=originalFetch;if(previousUrl===undefined)delete process.env.NOVI_MEDIA_WORKER_URL;else process.env.NOVI_MEDIA_WORKER_URL=previousUrl;if(previousToken===undefined)delete process.env.NOVI_MEDIA_WORKER_TOKEN;else process.env.NOVI_MEDIA_WORKER_TOKEN=previousToken}});
