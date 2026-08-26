@@ -30,13 +30,14 @@ test("an unprobed video source transcodes instead of copying unknown codecs", as
 });
 
 test("a probed 4K HEVC TorBox source becomes one device-bounded H264 rendition", async () => {
-  const hevc = { ...source().streams[0], codec: "hevc", width: 3840, height: 1608, bitRate: 6_000_000 };
+  const hevc = { ...source().streams[0], codec: "hevc", width: 3840, height: 1608, bitRate: null };
   const surround = { ...source().streams[1], channels: 6 };
-  const plan = await planPlayback(source({ provider: "torbox", container: "mkv", streams: [hevc, surround] }), conservativeWebProfile("device_web_one"), {}, { adaptiveHls: false });
+  const plan = await planPlayback(source({ provider: "torbox", container: "mkv", overallBitRate: 6_400_000, streams: [hevc, surround] }), conservativeWebProfile("device_web_one"), {}, { adaptiveHls: false });
   assert.equal(plan.method, "video-transcode");
   assert.equal(plan.video.codec, "h264");
   assert.equal(plan.audio.codec, "aac");
   assert.deepEqual(plan.renditions.map(({ width, height }) => ({ width, height })), [{ width: 1920, height: 804 }]);
+  assert.equal(plan.renditions[0].bitRate, 6_400_000);
   assert.ok(plan.reasons.some((reason) => reason.code === "selected-video-stream-unsupported"));
 });
 
