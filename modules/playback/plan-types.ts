@@ -4,6 +4,7 @@ import type { PlaybackRendition } from "./renditions.ts";
 export const PLAYBACK_REASON_CODES = [
   "direct-play-disabled-by-user-policy", "remux-disabled-by-user-policy", "transcoding-disabled-by-user-policy",
   "network-bitrate-limit", "container-profile-failed", "video-bit-depth-unsupported", "video-frame-rate-unsupported",
+  "media-probe-incomplete", "selected-video-stream-unsupported",
   "dolby-vision-unsupported", "audio-sample-rate-unsupported", "selected-audio-stream-unsupported",
   "selected-subtitle-requires-conversion", "source-not-seekable", "source-requires-opening",
   "hardware-path-unavailable", "software-fallback-selected",
@@ -41,6 +42,8 @@ export const PLAYBACK_REASON_MESSAGES: Record<PlaybackReasonCode, string> = {
   "transcoding-disabled-by-user-policy": "Transcoding is disabled by your playback policy.",
   "network-bitrate-limit": "The source exceeds the active network bitrate limit.",
   "container-profile-failed": "This device does not support the source container.",
+  "media-probe-incomplete": "The source must be analyzed before Novi can choose a safe playback method.",
+  "selected-video-stream-unsupported": "This device cannot decode the selected video codec.",
   "video-bit-depth-unsupported": "This device does not support the source video bit depth.",
   "video-frame-rate-unsupported": "This device does not support the source frame rate.",
   "dolby-vision-unsupported": "This device does not support the source Dolby Vision profile.",

@@ -20,6 +20,26 @@ test("deterministic playback planning chooses direct play and stable signatures"
   assert.notEqual(first.signature, (await planPlayback(source({ fingerprint: "changed" }), profile)).signature);
 });
 
+test("an unprobed video source transcodes instead of copying unknown codecs", async () => {
+  const plan = await planPlayback(source({ container: "mkv", streams: [] }), conservativeWebProfile("device_web_one"));
+  assert.equal(plan.method, "video-transcode");
+  assert.equal(plan.video.action, "transcode");
+  assert.equal(plan.audio.action, "transcode");
+  assert.equal(plan.renditions.length, 1, "unknown media should not fan out into an expensive adaptive ladder");
+  assert.ok(plan.reasons.some((reason) => reason.code === "media-probe-incomplete"));
+});
+
+test("a probed 4K HEVC TorBox source becomes one device-bounded H264 rendition", async () => {
+  const hevc = { ...source().streams[0], codec: "hevc", width: 3840, height: 1608, bitRate: 6_000_000 };
+  const surround = { ...source().streams[1], channels: 6 };
+  const plan = await planPlayback(source({ provider: "torbox", container: "mkv", streams: [hevc, surround] }), conservativeWebProfile("device_web_one"), {}, { adaptiveHls: false });
+  assert.equal(plan.method, "video-transcode");
+  assert.equal(plan.video.codec, "h264");
+  assert.equal(plan.audio.codec, "aac");
+  assert.deepEqual(plan.renditions.map(({ width, height }) => ({ width, height })), [{ width: 1920, height: 804 }]);
+  assert.ok(plan.reasons.some((reason) => reason.code === "selected-video-stream-unsupported"));
+});
+
 test("transcoding policy fails with a stable reason instead of silently violating policy", async () => {
   const profile = conservativeWebProfile("device_web_one");
   await assert.rejects(planPlayback(source({ container: "mkv", streams: [{ ...source().streams[0], codec: "hevc" }] }), profile, { allowTranscoding: false, allowRemux: false }), (error) => error instanceof PlaybackPlanningError && error.reasons.some((reason) => reason.code === "transcoding-disabled-by-user-policy"));

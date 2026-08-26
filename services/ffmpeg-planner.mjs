@@ -11,7 +11,7 @@ export function createExecutionPlan(plan, input, output) {
   const renditions = validateRenditions(plan.renditions);
   if (format === "hls" && plan.method === "video-transcode" && renditions.length > 1) return adaptiveHlsPlan(plan, input, output, videoCodec, audioCodec, renditions);
   const args = ["-hide_banner", "-nostdin", "-y", "-i", input, "-map", `0:${integer(plan.videoStream ?? 0)}`, "-map", `0:${integer(plan.audioStream ?? 1)}`, "-c:v", videoCodec, "-c:a", audioCodec];
-  if (videoCodec !== "copy") args.push("-preset", preset(plan.preset), "-b:v", `${bitrate(plan.videoBitRate, 8_000_000)}`);
+  if (videoCodec !== "copy") { const rendition = renditions[0]; args.push("-preset", preset(plan.preset), "-b:v", `${rendition?.bitRate ?? bitrate(plan.videoBitRate, 8_000_000)}`); if (rendition) args.push("-vf", `scale=${rendition.width}:${rendition.height}:force_original_aspect_ratio=decrease`); }
   if (audioCodec !== "copy") args.push("-b:a", `${bitrate(plan.audioBitRate, 192_000)}`, "-ac", `${integer(plan.audioChannels ?? 2, 1, 8)}`);
   if (plan.subtitleAction === "burn-in") throw new TypeError("Burn-in requires a separately validated filter plan.");
   // EVENT publishes the playlist after the first segment instead of holding it

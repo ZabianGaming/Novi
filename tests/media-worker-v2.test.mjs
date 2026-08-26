@@ -26,6 +26,12 @@ test("worker builds one bounded FFmpeg graph for an adaptive HLS ladder", () => 
   assert.throws(() => createExecutionPlan({ method: "video-transcode", format: "hls", renditions: [{ id: "../escape", width: 1920, height: 1080, bitRate: 1_000_000 }] }, "input", output), /Invalid rendition ID/);
 });
 
+test("a single HLS rendition scales once instead of transcoding the 4K source unchanged", () => {
+  const execution = createExecutionPlan({ method: "video-transcode", videoStream: 0, audioStream: 1, videoCodec: "libx264", audioCodec: "aac", format: "hls", renditions: [{ id: "1080p", width: 1920, height: 1080, bitRate: 8_000_000 }] }, "C:\\Media\\movie.mkv", "C:\\Cache\\index.m3u8");
+  assert.ok(execution.args.includes("scale=1920:1080:force_original_aspect_ratio=decrease"));
+  assert.equal(execution.args[execution.args.indexOf("-b:v") + 1], "8000000");
+});
+
 test("opened sources are shared and released only after their final viewer", async () => {
   const manager = new SourceManager({ resolveLocal: async () => "C:\\Media\\movie.mp4", validateRemote: () => null });
   const command = { provider: "local", providerKey: "asset-one", sourceId: "source_one", sessionId: "session_one" };
