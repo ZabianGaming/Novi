@@ -22,6 +22,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionRequest = useRef<AbortController | null>(null);
   const pendingSeek = useRef<number | null>(null);
+  const startupRetryCount = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -38,6 +39,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
   const [compatibleDelivery, setCompatibleDelivery] = useState(preferCompatibleDelivery);
   const [sessionDelivery, setSessionDelivery] = useState<SessionDelivery | null>(null);
+  const [deliveryRevision, setDeliveryRevision] = useState(0);
+  const [playbackNotice, setPlaybackNotice] = useState<string | null>(null);
   const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
   const source = sourceHref || `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`;
   const backHref = context ? `/title/${context.mediaType}/${context.tvdbId}` : "/";
@@ -68,23 +71,35 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
 
   useEffect(() => {
     const media = video.current; if (!media) return;
-    let cancelled = false; let destroy: (() => void) | null = null;
+    let cancelled = false; let destroy: (() => void) | null = null; let restartTimer: ReturnType<typeof setTimeout> | null = null;
     if (canonicalItemId && !sessionDelivery) return;
     const activeSource = sessionDelivery?.url ?? (compatibleDelivery && fallbackHlsHref ? fallbackHlsHref : source);
-    queueMicrotask(() => { if (!cancelled) setWaiting(true); });
+    const retryDelivery = (reason: string) => {
+      if (cancelled || restartTimer) return;
+      if (startupRetryCount.current >= 5) { setWaiting(false); setPlaybackNotice("Novi could not start this stream. Try Play again in a moment."); return; }
+      const delayMs = Math.min(1_000 * 2 ** startupRetryCount.current, 8_000); startupRetryCount.current += 1;
+      setWaiting(true); setPlaybackNotice(reason);
+      restartTimer = setTimeout(() => { if (!cancelled) setDeliveryRevision((value) => value + 1); }, delayMs);
+    };
+    queueMicrotask(() => { if (!cancelled) { setWaiting(true); setPlaybackNotice(startupRetryCount.current ? "Reconnecting to the stream…" : "Preparing the stream…"); } });
+    const startupWatchdog = setTimeout(() => { if (!cancelled && media.readyState < HTMLMediaElement.HAVE_METADATA) retryDelivery("The stream is still preparing. Reconnecting…"); }, 25_000);
     const isHls = /\.m3u8(?:\?|$)/i.test(activeSource);
     if (!isHls || media.canPlayType("application/vnd.apple.mpegurl")) {
-      media.src = activeSource; media.load(); void media.play().catch(() => undefined); return;
+      media.src = activeSource; media.load(); void media.play().catch(() => undefined);
+      const nativeError = () => retryDelivery("The stream was not ready. Reconnecting…"); media.addEventListener("error", nativeError, { once: true });
+      destroy = () => media.removeEventListener("error", nativeError); detachDelivery.current = destroy;
+      return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
     }
     void import("hls.js").then(({ default: Hls }) => {
       if (cancelled || !Hls.isSupported()) { media.src = activeSource; media.load(); return; }
-      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30, startPosition: 0, manifestLoadingMaxRetry:8, manifestLoadingRetryDelay:500, manifestLoadingMaxRetryTimeout:4_000, levelLoadingMaxRetry:8, levelLoadingRetryDelay:500, fragLoadingMaxRetry:8, fragLoadingRetryDelay:500 }); destroy = () => hls.destroy(); detachDelivery.current = destroy;
-      hls.loadSource(activeSource); hls.attachMedia(media);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => { if (!cancelled) void media.play().catch(() => undefined); });
-      hls.on(Hls.Events.ERROR, (_event, data) => { if (!data.fatal) return; if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad(); else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError(); else hls.destroy(); });
+      const hls = new Hls({ enableWorker: true, backBufferLength: 90, maxBufferLength: 30, startPosition: 0, manifestLoadingMaxRetry:12, manifestLoadingRetryDelay:750, manifestLoadingMaxRetryTimeout:8_000, levelLoadingMaxRetry:12, levelLoadingRetryDelay:750, levelLoadingMaxRetryTimeout:8_000, fragLoadingMaxRetry:10, fragLoadingRetryDelay:750 }); destroy = () => hls.destroy(); detachDelivery.current = destroy;
+      hls.attachMedia(media);
+      hls.on(Hls.Events.MEDIA_ATTACHED, () => { if (!cancelled) hls.loadSource(activeSource); });
+      hls.on(Hls.Events.MANIFEST_PARSED, () => { if (!cancelled) { setPlaybackNotice("Starting playback…"); void media.play().catch(() => undefined); } });
+      hls.on(Hls.Events.ERROR, (_event, data) => { if (!data.fatal) return; if (data.type === Hls.ErrorTypes.NETWORK_ERROR) retryDelivery("The stream is still preparing. Reconnecting…"); else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError(); else retryDelivery("Playback needs to reconnect…"); });
     });
-    return () => { cancelled = true; destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
-  }, [canonicalItemId, compatibleDelivery, fallbackHlsHref, sessionDelivery, source]);
+    return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
+  }, [canonicalItemId, compatibleDelivery, deliveryRevision, fallbackHlsHref, sessionDelivery, source]);
 
   useEffect(() => { stopTarget.current = sessionDelivery?.id ? `/api/v1/playback/sessions/${sessionDelivery.id}` : compatibleDelivery ? playbackStopHref(fallbackHlsHref) : null; }, [compatibleDelivery, fallbackHlsHref, sessionDelivery]);
 
@@ -220,6 +235,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
 
   function loaded() {
     if (!video.current) return;
+    startupRetryCount.current = 0; setPlaybackNotice("Starting playback…");
     setDuration(Number.isFinite(video.current.duration) ? video.current.duration : 0);
     if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";
     if(pendingSeek.current!==null){video.current.currentTime=Math.max(0,pendingSeek.current);pendingSeek.current=null;return}
@@ -263,10 +279,10 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     <section ref={player} className={styles.player} onPointerMove={revealControls} onPointerDown={revealControls} onMouseLeave={() => playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={video} autoPlay playsInline controls={nativeControls} preload="metadata" data-mobile-native-controls="enabled" onError={() => { if (fallbackHlsHref && !compatibleDelivery) setCompatibleDelivery(true); }} onClick={nativeControls ? undefined : () => void togglePlayback(video.current)} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => setWaiting(true)} onPlaying={() => setWaiting(false)} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
+      <video ref={video} autoPlay playsInline controls={nativeControls} preload="metadata" data-mobile-native-controls="enabled" onError={() => { if (fallbackHlsHref && !compatibleDelivery) setCompatibleDelivery(true); }} onClick={nativeControls ? undefined : () => void togglePlayback(video.current)} onLoadedMetadata={loaded} onTimeUpdate={timeChanged} onPlay={() => { setPlaying(true); setControlsVisible(true); setWaiting(false); setPlaybackNotice(null); startupRetryCount.current = 0; if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { setWaiting(true); setPlaybackNotice("Buffering…"); }} onPlaying={() => { setWaiting(false); setPlaybackNotice(null); startupRetryCount.current = 0; }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
-      {waiting ? <div className={styles.spinner} role="status" aria-label="Buffering" /> : null}
+      {waiting ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{playbackNotice || "Buffering…"}</span></div> : playbackNotice ? <div className={styles.playbackNotice} role="alert">{playbackNotice}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button> : null}
       {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || !playing || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details">×</button></div>

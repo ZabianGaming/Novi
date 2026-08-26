@@ -1,4 +1,4 @@
-import { AcquisitionError, inspectWatch, startWatch, type AcquisitionInput } from "@/modules/acquisition/service";
+import { AcquisitionError, inspectLocalWatch, inspectTorBoxWatch, inspectWatch, startWatch, type AcquisitionInput } from "@/modules/acquisition/service";
 import { IndexerClientError } from "@/modules/indexers/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
@@ -28,16 +28,20 @@ export async function POST(request: Request) {
   const input = await acquisitionInput(request);
   if (input instanceof Response) return input;
   const actor = await getNoviUser(); input.userId = actor?.id ?? (!getSupabaseAuthConfiguration().configured ? input.userId : null);
-  try { const result = await startWatch(input); return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } }); }
+  try {
+    const result = input.phase === "local" ? await inspectLocalWatch(input) : input.phase === "torbox" ? await inspectTorBoxWatch(input) : await startWatch(input);
+    return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } });
+  }
   catch (error) { return handled(error); }
 }
 
-async function acquisitionInput(request: Request): Promise<AcquisitionInput | Response> {
+async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" }) | Response> {
   let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
   if (!Number.isSafeInteger(item.tvdbId) || (item.mediaType !== "series" && item.mediaType !== "movie") || title.length < 1 || title.length > 240 || query.length < 2 || query.length > 240) return problem(400, "invalid_acquisition", "The acquisition request is invalid.");
-  return { tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null };
+  const phase = item.phase === "local" || item.phase === "torbox" || item.phase === "acquire" ? item.phase : "acquire";
+  return { tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase };
 }
 
 function handled(error: unknown) { if (error instanceof AcquisitionError || error instanceof IndexerClientError || error instanceof TorBoxClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }

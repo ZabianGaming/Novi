@@ -13,6 +13,7 @@ test("worker execution arguments come only from validated plan fields", () => {
   const execution = createExecutionPlan({ method: "audio-transcode", videoStream: 0, audioStream: 1, audioCodec: "aac", format: "hls", segmentSeconds: 6 }, "C:\\Media\\movie.mkv", "C:\\Cache\\index.m3u8");
   assert.deepEqual(execution.args.slice(0, 6), ["-hide_banner", "-nostdin", "-y", "-i", "C:\\Media\\movie.mkv", "-map"]);
   assert.ok(execution.args.includes("copy")); assert.ok(execution.args.includes("aac"));
+  assert.equal(execution.args[execution.args.indexOf("-hls_playlist_type") + 1], "event", "the first segments must be playable before a movie finishes encoding");
   assert.throws(() => createExecutionPlan({ method: "video-transcode", videoCodec: "libx264; rm -rf /" }, "input", "output"), /Unsupported video codec/);
 });
 
@@ -20,6 +21,7 @@ test("worker builds one bounded FFmpeg graph for an adaptive HLS ladder", () => 
   const output = "C:\\Cache\\%v\\index.m3u8";
   const execution = createExecutionPlan({ method: "video-transcode", videoStream: 2, audioStream: 4, videoCodec: "libx264", audioCodec: "aac", format: "hls", renditions: [{ id: "1080p", width: 1920, height: 1080, bitRate: 8_000_000 }, { id: "720p", width: 1280, height: 720, bitRate: 4_000_000 }] }, "C:\\Media\\movie.mkv", output);
   assert.ok(execution.args.includes("v:0,a:0,name:1080p v:1,a:1,name:720p"));
+  assert.equal(execution.args[execution.args.indexOf("-hls_playlist_type") + 1], "event");
   assert.equal(execution.args.filter((value) => value === "0:2").length, 2);
   assert.throws(() => createExecutionPlan({ method: "video-transcode", format: "hls", renditions: [{ id: "../escape", width: 1920, height: 1080, bitRate: 1_000_000 }] }, "input", output), /Invalid rendition ID/);
 });

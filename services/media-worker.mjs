@@ -595,7 +595,7 @@ async function startEncoder(session, startIndex) {
     // exactly SEGMENT_SECONDS long, so a declared position is the real one.
     "-force_key_frames", `expr:gte(t,n_forced*${SEGMENT_SECONDS})`,
     "-muxdelay", "0", "-output_ts_offset", String(offset),
-    "-f", "hls", "-hls_time", String(SEGMENT_SECONDS), "-hls_list_size", "0", "-hls_playlist_type", "vod",
+    "-f", "hls", "-hls_time", String(SEGMENT_SECONDS), "-hls_list_size", "0", "-hls_playlist_type", "event",
     "-hls_flags", "independent_segments+temp_file", "-start_number", String(startIndex),
     "-hls_segment_filename", join(session.directory, "segment-%05d.ts"), join(session.directory, ENCODER_PLAYLIST)], { stdio: ["ignore", "ignore", "pipe"] });
   session.child = child;

@@ -14,7 +14,10 @@ export function createExecutionPlan(plan, input, output) {
   if (videoCodec !== "copy") args.push("-preset", preset(plan.preset), "-b:v", `${bitrate(plan.videoBitRate, 8_000_000)}`);
   if (audioCodec !== "copy") args.push("-b:a", `${bitrate(plan.audioBitRate, 192_000)}`, "-ac", `${integer(plan.audioChannels ?? 2, 1, 8)}`);
   if (plan.subtitleAction === "burn-in") throw new TypeError("Burn-in requires a separately validated filter plan.");
-  if (format === "hls") args.push("-f", "hls", "-hls_time", `${integer(plan.segmentSeconds ?? 6, 2, 10)}`, "-hls_playlist_type", "vod"); else args.push("-f", format);
+  // EVENT publishes the playlist after the first segment instead of holding it
+  // until the complete input is muxed. FFmpeg still appends ENDLIST on success,
+  // so completed media remains ordinary seekable on-demand HLS.
+  if (format === "hls") args.push("-f", "hls", "-hls_time", `${integer(plan.segmentSeconds ?? 6, 2, 10)}`, "-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file"); else args.push("-f", format);
   args.push(output); return { version: 1, method: plan.method, args, input, output, videoCodec, audioCodec, format };
 }
 function adaptiveHlsPlan(plan, input, output, videoCodec, audioCodec, renditions) {
@@ -25,7 +28,7 @@ function adaptiveHlsPlan(plan, input, output, videoCodec, audioCodec, renditions
     if (audioCodec !== "copy") args.push(`-b:a:${index}`, `${bitrate(plan.audioBitRate, 192_000)}`, `-ac:a:${index}`, `${integer(plan.audioChannels ?? 2, 1, 8)}`);
   }
   const map = renditions.map((rendition, index) => `v:${index},a:${index},name:${rendition.id}`).join(" ");
-  args.push("-f", "hls", "-hls_time", `${integer(plan.segmentSeconds ?? 6, 2, 10)}`, "-hls_playlist_type", "vod", "-hls_flags", "independent_segments+temp_file", "-var_stream_map", map, "-hls_segment_filename", output.replace(/index\.m3u8$/i, "segment-%05d.ts"), output);
+  args.push("-f", "hls", "-hls_time", `${integer(plan.segmentSeconds ?? 6, 2, 10)}`, "-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file", "-var_stream_map", map, "-hls_segment_filename", output.replace(/index\.m3u8$/i, "segment-%05d.ts"), output);
   return { version: 1, method: plan.method, args, input, output, videoCodec, audioCodec, format: "hls", renditions };
 }
 function validateRenditions(value) {

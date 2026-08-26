@@ -6,13 +6,30 @@ export interface RequestTarget { kind: "title" | "season" | "episode"; seasonNum
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
 export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void) {
-  update(`Searching indexers for ${scopeLabel(target)}…`);
-  const request = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(acquisitionBody(title, target)) };
-  let response = await fetch("/api/v1/acquisition/watch", request);
-  let payload = await response.json() as { streamHref?: string; detail?: string; jobId?: string | null };
-  if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
+  const body = acquisitionBody(title, target);
+  update("Checking the Novi library for a local file…");
+  let payload = await postWatch({ ...body, phase: "local" });
+  if (payload.streamHref) return payload.streamHref;
+
+  update("Checking TorBox for an existing copy…");
+  payload = await postWatch({ ...body, phase: "torbox" });
+  if (payload.streamHref) return payload.streamHref;
+  if (payload.state === "preparing") {
+    update(payload.detail || "TorBox already has this title and is preparing it…");
+    return pollWatch(title, target, payload, update);
+  }
+
+  update(`No existing copy found. Searching indexers for ${scopeLabel(target)}…`);
+  payload = await postWatch({ ...body, phase: "acquire" });
   if (payload.streamHref) return payload.streamHref;
   update(payload.detail || "TorBox is preparing the selected release…");
+  return pollWatch(title, target, payload, update, body);
+}
+
+type WatchPayload = { state?: string; streamHref?: string; detail?: string; jobId?: string | null; progress?: number };
+
+async function pollWatch(title: ActionTitle, target: RequestTarget, initial: WatchPayload, update: (message: string) => void, retryBody = acquisitionBody(title, target)) {
+  let payload = initial;
   let rejectedReleases = 0;
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await delay(3_000);
@@ -30,9 +47,7 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
       if (rejectedReleases >= 4) throw new Error("Novi rejected several releases because they contained no playable media. No safe playable match is currently available.");
       rejectedReleases += 1;
       update(`Rejected an invalid release. Searching for another match (${rejectedReleases}/5)…`);
-      response = await fetch("/api/v1/acquisition/watch", request);
-      payload = await response.json() as { streamHref?: string; detail?: string; jobId?: string | null };
-      if (!response.ok) throw new Error(payload.detail || "Novi could not find another playable release.");
+      payload = await postWatch({ ...retryBody, phase: "acquire" });
       if (payload.streamHref) return payload.streamHref;
       continue;
     }
@@ -40,6 +55,13 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
     update(next.progress === undefined ? next.detail || "TorBox is preparing the release…" : `${next.detail || "TorBox is preparing the release."} ${Math.round(next.progress * 100)}%`);
   }
   throw new Error("TorBox is still preparing this title. Try again shortly.");
+}
+
+async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "local" | "torbox" | "acquire" }): Promise<WatchPayload> {
+  const response = await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const payload = await response.json() as WatchPayload;
+  if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
+  return payload;
 }
 
 export function contextFor(title: ActionTitle, target: RequestTarget): PlaybackContext { return { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId ?? null, seasonNumber: target.seasonNumber ?? null, episodeNumber: target.episodeNumber ?? null, episodeTvdbId: target.episodeTvdbId ?? null, episodeName: target.episodeName ?? null, imageUrl: title.imageUrl ?? null }; }

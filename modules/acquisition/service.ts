@@ -32,13 +32,27 @@ export class AcquisitionError extends Error {
 }
 
 export async function startWatch(input: AcquisitionInput) {
-  const local = await findLocalAsset(input);
-  if (local) return { state: "ready" as const, streamHref: `/watch/local/${local.id}`, progress: 1, detail: "Ready to stream from the Novi library." };
+  const local = await inspectLocalWatch(input);
+  if (local.state === "ready") return local;
   const downloads = await new TorBoxClient().listDownloads();
   const current = inspectDownloads(downloads, input.title, null, input.season, input.episode, input.year, input.mediaType, input.absoluteEpisode, input.isAnime);
   if (current.state !== "missing") return current;
   const submitted = await submitBestTorrent(input, false, downloads);
   return { state: "preparing" as const, detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
+}
+
+/** Resolve only server-owned media so clients can report the acquisition phases accurately. */
+export async function inspectLocalWatch(input: AcquisitionInput): Promise<WatchState> {
+  const local = await findLocalAsset(input);
+  return local
+    ? { state: "ready", streamHref: `/watch/local/${local.id}`, progress: 1, detail: "Ready to stream from the Novi library." }
+    : { state: "missing", detail: "No matching file is stored in the Novi library." };
+}
+
+/** Resolve only existing TorBox work; this never contacts an indexer or submits a torrent. */
+export async function inspectTorBoxWatch(input: AcquisitionInput): Promise<WatchState> {
+  const downloads = await new TorBoxClient().listDownloads();
+  return inspectDownloads(downloads, input.title, null, input.season, input.episode, input.year, input.mediaType, input.absoluteEpisode, input.isAnime);
 }
 
 export async function inspectWatch(title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null, absoluteEpisode?: number | null, isAnime = false): Promise<WatchState> {

@@ -47,6 +47,6 @@ export async function hlsArtifact(database: D1Database, source: { provider: stri
   throw new Error("This source does not support compatible HLS delivery.");
 }
 
-export async function transcodeArtifact(signature: string, fileName: string) { return proxy(await new LocalLibraryClient().transcodeArtifact(signature, fileName, fileName.endsWith("index.m3u8")?12_000:0), "media-worker"); }
+export async function transcodeArtifact(signature: string, fileName: string) { return proxy(await new LocalLibraryClient().transcodeArtifact(signature, fileName, fileName.endsWith("index.m3u8")?30_000:0), "media-worker"); }
 
 function proxy(upstream: Response, provider: string, fallbackType?: string | null) { const headers = new Headers({ "cache-control": "private, no-store", "accept-ranges": upstream.headers.get("accept-ranges") || "bytes", "content-type": upstream.headers.get("content-type") || fallbackType || "application/octet-stream", "x-content-type-options": "nosniff", "x-novi-media-source": provider }); for (const name of ["content-length", "content-range", "etag", "last-modified"]) { const value = upstream.headers.get(name); if (value) headers.set(name, value); } return new Response(upstream.body, { status: upstream.status, headers }); }
