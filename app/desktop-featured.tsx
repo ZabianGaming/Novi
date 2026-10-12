@@ -73,7 +73,7 @@ export function DesktopFeatured({ trending, releases, fallback }: {
 
   useEffect(() => {
     if (!desktop || paused || hovered || focused || !visible || picks.length < 2) return;
-    const timer = window.setInterval(() => setIndex((value) => (value + 1) % picks.length), 9000);
+    const timer = window.setInterval(() => setIndex((value) => (value + 1) % picks.length), 20000);
     return () => window.clearInterval(timer);
   }, [desktop, paused, hovered, focused, visible, picks.length, index]);
 
@@ -91,9 +91,9 @@ export function DesktopFeatured({ trending, releases, fallback }: {
     <div className={styles.shade} />
     <div className={styles.content} role="group" aria-roledescription="slide" aria-label={`${currentIndex + 1} of ${picks.length}`}>
       <p className={styles.label}>{upcoming ? "Coming soon" : "Featured picks"}</p>
-      <h1>{item.name}</h1>
+      <h1 title={item.name}>{item.name}</h1>
       <p className={styles.metadata}>{item.year || "Year unknown"}<span>·</span>{item.mediaType === "series" ? "TV series" : "Movie"}</p>
-      {item.overview ? <p className={styles.overview}>{item.overview}</p> : null}
+      <p className={styles.overview}>{item.overview || ""}</p>
       <div className={styles.actions}>
         <a className={styles.primary} href={titleHref(item)}><MobileIcon name="play" />{upcoming ? "See release details" : "Request or watch"}</a>
         <a className={styles.secondary} href={titleHref(item)}>View details</a>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-12 — Stable featured slide sizing
+
+- Normalize desktop banner height and reserve three title/description lines,
+  including titles with no synopsis, to keep actions and carousel controls steady.
+- Change automatic slide rotation from nine to twenty seconds; preserve pause,
+  interaction and reduced-motion behavior.
+
 ## 2026-10-12 — Landscape artwork for desktop features
 
 - Added an authenticated, cached TheTVDB backdrop endpoint using extended artwork
