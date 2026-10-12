@@ -56,7 +56,7 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
     <div className={styles.actions}>
       <div className={styles.primaryActions}>
       {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <button className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching}><WatchIcon /> {watching ? "Preparing…" : watchLabel}</button> : null}
-      {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
+      {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
       {watching && launchPlayback ? <button className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
       </div>
       <div className={styles.secondaryActions}>
@@ -66,11 +66,11 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
     </div>
     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
     {unreleasedMovie ? <p className={styles.availability}>Coming {releaseLabel(title.releaseDate) || title.year || "soon"}. Watch Now appears if a local file is added.</p> : null}
-    <div className={styles.titleStatus}>
+    <div data-title-status className={styles.titleStatus}>
       {title.mediaType === "movie" ? <AvailabilityLine entry={entryFor(libraryEntries, null, null)} /> : <span>{storedEpisodeCount(libraryEntries)} of {episodes.length} episodes on server</span>}
       <span>{title.mediaType === "series" ? `${watchedEpisodes} of ${episodes.length} episodes watched` : movieHistory?.completed ? "Watched" : resumable(movieHistory) ? `${progressPercent(movieHistory!)}% watched` : "Unwatched"}</span>
     </div>
-    <details className={styles.titleOptions}><summary>Title options</summary><div className={styles.titleSettings}>
+    <details id="title-management" className={styles.titleOptions}><summary>Title options</summary>{!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.mobileRestart} type="button" disabled={watching} onClick={() => void watch(false)}>Start over</button> : null}<div className={styles.titleSettings}>
       {canManageRetention ? <RetentionControls title={title} /> : null}
       {title.mediaType === "movie" ? <button className={`${styles.watchedControl} ${movieHistory?.completed ? styles.watchedControlActive : ""}`} type="button" aria-pressed={Boolean(movieHistory?.completed)} onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>
         <span className={styles.settingIcon} aria-hidden="true">✓</span>
@@ -112,10 +112,10 @@ function EpisodeActionsContent({ title, target }: { title: ActionTitle; target: 
     catch (error) { setMessage(error instanceof Error ? error.message : "Episode playback failed."); }
     finally { setWatching(false); }
   }
-  return <div className={styles.episodeActions}>
+  return <div data-episode-actions className={styles.episodeActions}>
     <span className={item?.completed ? styles.watchedState : styles.unwatchedState}>{item?.completed ? "✓ Watched" : resumable(item) ? `${progressPercent(item!)}% watched` : "Unwatched"}</span>
     <AvailabilityLine entry={libraryEntry} />
-    {!unreleased ? <button className={styles.episodeWatch} type="button" onClick={() => void watch(true)} disabled={watching}><WatchIcon /> {watching ? "Preparing…" : label}</button> : <small>Available {releaseLabel(target.releaseDate) || "after release"}</small>}{!unreleased && resumable(item) ? <button className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
+    {!unreleased ? <button data-episode-play className={styles.episodeWatch} type="button" onClick={() => void watch(true)} disabled={watching}><WatchIcon /> {watching ? "Preparing…" : label}</button> : <small>Available {releaseLabel(target.releaseDate) || "after release"}</small>}{!unreleased && resumable(item) ? <button data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
     {watching && launchPlayback ? <button className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
     <button className={styles.episodeWatchedButton} type="button" onClick={() => setPlaybackWatched(context, !item?.completed)}>{item?.completed ? "Mark unwatched" : "Mark watched"}</button>
     <small className={styles.episodeMessage} aria-live="polite">{message}</small>

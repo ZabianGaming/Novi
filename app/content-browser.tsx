@@ -10,6 +10,9 @@ import { getActiveAccount } from "@/modules/accounts/client";
 import { NoviMark } from "./novi-mark";
 import { CatalogHeader } from "./catalog-header";
 import { CatalogSearch } from "./catalog-search";
+import { MobileCatalog } from "./mobile-catalog";
+import { MobileFeatured } from "./mobile-featured";
+import mobile from "./mobile.module.css";
 import { CardRail, titleHref } from "./catalog-card";
 import { fetchTitleDetail, loadRecommendations } from "./recommendations-client";
 import { playbackKey, readPlaybackHistory, resumable, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
@@ -20,16 +23,16 @@ import type { WatchlistItem } from "@/modules/watchlist/store";
 
 export type CatalogView = "home" | "series" | "movie";
 
-interface Props { configured: boolean; unavailable: boolean; trending: Record<CatalogView, TrendingItem[]>; newReleases: CatalogItem[]; upcoming: CatalogItem[]; genres: readonly CatalogGenre[]; view: CatalogView }
+interface Props { configured: boolean; unavailable: boolean; trending: Record<CatalogView, TrendingItem[]>; newReleases: CatalogItem[]; upcoming: CatalogItem[]; genres: readonly CatalogGenre[]; view: CatalogView; initialSearchOpen?: boolean }
 interface ContinueItem { id: string; tvdbId: number; mediaType: CatalogItem["mediaType"]; name: string; imageUrl: string | null; year: string | null; label: string; detail: string; progress: number | null; title: ActionTitle; target: RequestTarget }
 
-export function ContentBrowser({ configured, unavailable, trending, newReleases, upcoming, genres, view }: Props) {
+export function ContentBrowser({ configured, unavailable, trending, newReleases, upcoming, genres, view, initialSearchOpen = false }: Props) {
   const [account, setAccount] = useState<UserAccount>(DEFAULT_ACCOUNT);
   const [history, setHistory] = useState<PlaybackHistoryItem[]>([]);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
   const [taste, setTaste] = useState<{ token: string; items: RecommendedTitle[] } | null>(null);
-  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(initialSearchOpen);
   const [watchlist, setWatchlist] = useState<CatalogItem[]>([]);
 
   const visibleTrending = useMemo(() => trending[view] ?? [], [trending, view]);
@@ -74,38 +77,39 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   if (!configured) return <main className={styles.setupPage}><CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} searchDisabled /><section className={styles.setupCard}><span className={styles.setupMark}>N</span><p className={styles.eyebrow}>Catalog setup</p><h1>Connect TheTVDB to begin browsing.</h1><p>Novi only displays real metadata. Add <code>TVDB_API_KEY</code> to the server environment, then reload this page.</p><a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">Get a TheTVDB API key <span aria-hidden="true">↗</span></a><small>Metadata provided by TheTVDB · Credentials remain server-side</small></section></main>;
   if (unavailable || !hero) return <main className={styles.setupPage}><CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} /><section className={styles.setupCard}><span className={styles.setupMark}>N</span><p className={styles.eyebrow}>Catalog unavailable</p><h1>We couldn’t load the catalog.</h1><p>TheTVDB is configured, but its catalog could not be reached. Try reloading in a moment.</p></section></main>;
 
-  return <main className={styles.browser} id="top">
+  return <main className={`${styles.browser} ${view === "home" ? mobile.homePage : mobile.mediaPage}`} id="top">
     <CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} />
-    <section className={styles.hero} style={{ "--hero-image": `url("${hero.imageUrl}")` } as React.CSSProperties}><div className={styles.heroShade} /><div className={styles.heroContent}><p className={styles.eyebrow}>{heroUpcoming ? `Coming ${releaseLabel(hero.releaseDate) || hero.year || "soon"}` : view === "series" ? "Number one TV show this week" : view === "movie" ? "Number one movie this week" : "Number one on Novi this week"}</p><h1>{hero.name}</h1><div className={styles.meta}><span>{hero.year || "Year unknown"}</span><span>{hero.mediaType === "series" ? "Series" : "Movie"}</span><span>TVDB</span></div>{hero.overview ? <p className={styles.heroOverview}>{hero.overview}</p> : null}<div className={styles.heroActions}><a className={styles.primaryAction} href={titleHref(hero)}>View details</a><a className={styles.secondaryAction} href={titleHref(hero)}>{heroUpcoming ? "See release details" : "Request or watch"} <span aria-hidden="true">›</span></a></div></div></section>
-    <div className={styles.rails}>
+    {view === "home" ? <MobileFeatured items={visibleContinue} fallback={hero} /> : <MobileCatalog view={view} popular={visibleTrending} recent={visibleNew} />}
+    <section data-catalog-hero className={styles.hero} style={{ "--hero-image": `url("${hero.imageUrl}")` } as React.CSSProperties}><div className={styles.heroShade} /><div className={styles.heroContent}><p className={styles.eyebrow}>{heroUpcoming ? `Coming ${releaseLabel(hero.releaseDate) || hero.year || "soon"}` : view === "series" ? "Number one TV show this week" : view === "movie" ? "Number one movie this week" : "Number one on Novi this week"}</p><h1>{hero.name}</h1><div className={styles.meta}><span>{hero.year || "Year unknown"}</span><span>{hero.mediaType === "series" ? "Series" : "Movie"}</span><span>TVDB</span></div>{hero.overview ? <p className={styles.heroOverview}>{hero.overview}</p> : null}<div className={styles.heroActions}><a className={styles.primaryAction} href={titleHref(hero)}>View details</a><a className={styles.secondaryAction} href={titleHref(hero)}>{heroUpcoming ? "See release details" : "Request or watch"} <span aria-hidden="true">›</span></a></div></div></section>
+    <div data-catalog-rails className={styles.rails}>
       <ContinueRail items={visibleContinue} loaded={historyLoaded} account={account} />
-      <section className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div>{visibleWatchlist.length ? <CardRail items={visibleWatchlist} label="watchlist titles" /> : <div className={styles.continueEmpty}>Star a title on its details page and it will appear here.</div>}</section>
-      <section className={styles.railSection} id="trending" aria-labelledby="trending-title">
+      <section data-catalog-row className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div>{visibleWatchlist.length ? <CardRail items={visibleWatchlist} label="watchlist titles" /> : <div className={styles.continueEmpty}>Star a title on its details page and it will appear here.</div>}</section>
+      <section data-catalog-row className={styles.railSection} id="trending" aria-labelledby="trending-title">
         <div className={styles.railHeading}><div><h2 id="trending-title">{view === "series" ? "Trending TV shows" : view === "movie" ? "Trending movies" : "Trending this week"}</h2><p>Ranked by rating, how new it is, and what this household is watching</p></div><span>Week of {weekLabel()}</span></div>
         <CardRail items={visibleTrending} label="trending titles" />
       </section>
       <CategoryRail genres={genres} view={view} />
-      <section className={styles.railSection} id="new" aria-labelledby="new-title">
+      <section data-catalog-row className={styles.railSection} id="new" aria-labelledby="new-title">
         <div className={styles.railHeading}><div><h2 id="new-title">{view === "series" ? "New TV shows" : view === "movie" ? "New movies" : "New this year"}</h2><p>Recently released and newly airing</p></div><span>{visibleNew.length} titles</span></div>
         <CardRail items={visibleNew} label="new titles" />
       </section>
-      <section className={styles.railSection} id="for-you" aria-labelledby="for-you-title">
+      <section data-catalog-row className={styles.railSection} id="for-you" aria-labelledby="for-you-title">
         <div className={styles.railHeading}><div><h2 id="for-you-title">For you</h2><p>Chosen from the genres {account.displayName} actually finishes</p></div>{recommendations.length ? <span>{recommendations.length} titles</span> : null}</div>
         {historyLoaded && !history.length ? <div className={styles.recommendationEmpty}><span aria-hidden="true">✦</span><div><h3>Your recommendations start here.</h3><p>Watch a title and Novi will tune this row to the kinds of stories you choose.</p></div></div>
           : recommending ? <div className={styles.recommendationEmpty}><span aria-hidden="true">✦</span><div><h3>Reading your watch history…</h3><p>Novi is working out which genres you keep coming back to.</p></div></div>
           : recommendations.length ? <CardRail items={recommendations} label="recommendations" />
           : <div className={styles.recommendationEmpty}><span aria-hidden="true">✦</span><div><h3>Not enough to go on yet.</h3><p>Finish a title or two and this row will fill with more of what you like.</p></div></div>}
       </section>
-      {visibleUpcoming.length ? <section className={styles.railSection} id="upcoming" aria-labelledby="upcoming-title"><div className={styles.railHeading}><div><h2 id="upcoming-title">Upcoming</h2><p>Announced movies and shows with a future premiere date</p></div><span>{visibleUpcoming.length} titles</span></div><CardRail items={visibleUpcoming} label="upcoming titles" /></section> : null}
+      {visibleUpcoming.length ? <section data-catalog-row className={styles.railSection} id="upcoming" aria-labelledby="upcoming-title"><div className={styles.railHeading}><div><h2 id="upcoming-title">Upcoming</h2><p>Announced movies and shows with a future premiere date</p></div><span>{visibleUpcoming.length} titles</span></div><CardRail items={visibleUpcoming} label="upcoming titles" /></section> : null}
     </div>
-    <footer className={styles.footer}><strong><NoviMark size={18} id="novi-footer" />NOVI</strong><span>Real catalog data from TheTVDB</span><span>Watching as {account.displayName}</span></footer>
-    {searchOpen ? <CatalogSearch scope={view === "home" ? "all" : view} onClose={() => setSearchOpen(false)} /> : null}
+    <footer data-catalog-footer className={styles.footer}><strong><NoviMark size={18} id="novi-footer" />NOVI</strong><span>Real catalog data from TheTVDB</span><span>Watching as {account.displayName}</span></footer>
+    {searchOpen ? <CatalogSearch suggestions={visibleTrending.slice(0, 4).map((item) => item.name)} scope={view === "home" ? "all" : view} onClose={() => setSearchOpen(false)} /> : null}
   </main>;
 }
 
 function CategoryRail({ genres, view }: { genres: readonly CatalogGenre[]; view: CatalogView }) {
   const suffix = view === "home" ? "" : `&type=${view}`;
-  return <section className={styles.railSection} id="categories" aria-labelledby="categories-title">
+  return <section data-catalog-row className={styles.railSection} id="categories" aria-labelledby="categories-title">
     <div className={styles.railHeading}><div><h2 id="categories-title">Browse by category</h2><p>Every genre TheTVDB tracks, for movies and TV alike</p></div><a className={styles.railLink} href={`/browse${view === "home" ? "" : `?genre=${genres[0]?.slug ?? "action"}${suffix}`}`}>See all <b aria-hidden="true">›</b></a></div>
     <nav className={styles.chipRow} aria-label="Categories">
       {genres.map((genre) => <a key={genre.slug} className={styles.chip} href={`/browse?genre=${genre.slug}${suffix}`}>{genre.name}</a>)}
@@ -114,12 +118,12 @@ function CategoryRail({ genres, view }: { genres: readonly CatalogGenre[]; view:
 }
 
 function ContinueRail({ items, loaded, account }: { items: ContinueItem[]; loaded: boolean; account: UserAccount }) {
-  return <section className={styles.railSection} id="continue-watching" aria-labelledby="continue-title"><div className={styles.railHeading}><div><h2 id="continue-title">Continue Watching</h2><p>Open details and choose how to continue for {account.displayName}</p></div>{items.length ? <span>{items.length} titles</span> : null}</div>{loaded && !items.length ? <div className={styles.continueEmpty}>Titles you start will appear here for this profile.</div> : <div className={styles.continueRail}>{items.map((item) => <ContinueCard key={item.id} item={item} />)}</div>}</section>;
+  return <section data-catalog-row className={styles.railSection} id="continue-watching" aria-labelledby="continue-title"><div className={styles.railHeading}><div><h2 id="continue-title">Continue Watching</h2><p>Open details and choose how to continue for {account.displayName}</p></div>{items.length ? <span>{items.length} titles</span> : null}</div>{loaded && !items.length ? <div className={styles.continueEmpty}>Titles you start will appear here for this profile.</div> : <div data-continue-rail className={styles.continueRail}>{items.map((item) => <ContinueCard key={item.id} item={item} />)}</div>}</section>;
 }
 
 function ContinueCard({ item }: { item: ContinueItem }) {
   const body = <><div className={styles.continueImage}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}<i>{item.mediaType === "series" ? "Series" : "Movie"}</i>{item.progress !== null ? <em><b style={{ width: `${item.progress}%` }} /></em> : null}</div><div className={styles.continueCopy}><span>{item.label}</span><h3>{item.name}</h3><p>{item.detail}</p></div></>;
-  return <a className={styles.continueCard} href={continueDetailsHref(item)} aria-label={`View details for ${item.name}: ${item.label}`}>{body}</a>;
+  return <a data-continue-card className={styles.continueCard} href={continueDetailsHref(item)} aria-label={`View details for ${item.name}: ${item.label}`}>{body}</a>;
 }
 
 function continueDetailsHref(item: ContinueItem) {

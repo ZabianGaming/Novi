@@ -70,3 +70,4 @@
   .seasonSection{padding:12px 20px 28px}.episodeHeading{margin-bottom:12px}.episodeHeading h2{font-size:1.3rem}.episode{grid-template-columns:110px minmax(0,1fr);gap:12px;padding:12px}.episodeCopy h3{font-size:.9rem;margin-top:3px}.episodeCopy p{display:-webkit-box;font-size:.78rem}.episodeCopy>span{font-size:.64rem}.episodeActions{grid-column:1/-1}.episodeWatch,.episodeWatchedButton{min-height:44px}.episode:target{padding:12px}.episodeImage{align-self:start}.seasonToolbar{grid-template-columns:1fr}
 }
 @media(min-width:761px) and (max-width:1050px){.episode{grid-template-columns:150px minmax(0,1fr)}.episodeActions{grid-column:2;max-width:320px}}
+.mobileRestart{display:none}@media(max-width:720px){.mobileRestart{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;margin-bottom:12px;border:1px solid rgba(var(--brand-tint),.2);border-radius:6px;background:var(--surface-1);color:var(--text-primary);font-size:.85rem;cursor:pointer}}

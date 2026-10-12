@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-12 — Mobile catalog redesign
+
+- Applied the supplied mobile reference across Home, TV/movie browsing, title
+  details, Watchlist, Playlists, Profile, search and the More menu.
+- Added a compact header and four-button bottom navigation, a Continue Watching
+  feature with real Resume actions, compact poster rails, TV thumbnail lists and
+  three-column movie grids. Long titles still wrap.
+- Added mobile Episodes/About/Related tabs, season selection and playable episode
+  thumbnails while retaining title-page preparation status and cancellation.
+- Added authenticated Watchlist and watch-history pages, profile/settings links,
+  account-scoped recent title searches and release-date/popularity/name sorting.
+  Filters sort the loaded catalog; this is not a complete-library search index.
+- Preserved desktop layouts, existing account ownership and media delivery.
+  Unimplemented reference controls are omitted; this does not add theme settings,
+  actor/director search, global collection browsing or an install manifest.
+- Validation: production build and all 561 tests passed; TypeScript and scoped
+  lint passed (image-optimization warnings remain). Browser checks covered
+  320px/390px layouts, navigation, search, title tabs/seasons, playlist dialogs,
+  profile expansion and desktop details. Physical iPhone review remains required.
+
 ## 2026-10-12 — Family development update
 
 ### Browsing and organization

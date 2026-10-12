@@ -40,7 +40,7 @@ export function BrowseView({ configured, unavailable, genres, genre, mediaType, 
     finally { setLoading(false); }
   }
 
-  return <main className={styles.browsePage}>
+  return <main data-mobile-browse className={styles.browsePage}>
     <CatalogHeader section="browse" account={account} onSearch={() => setSearchOpen(true)} searchDisabled={!configured} />
     <section className={styles.browseHead}>
       <p className={styles.eyebrow}>Browse by category</p>

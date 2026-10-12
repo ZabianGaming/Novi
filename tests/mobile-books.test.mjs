@@ -5,13 +5,17 @@ import test from "node:test";
 test("mobile catalog navigation exposes primary destinations and a More sheet", async () => {
   const css = await readFile(new URL("../app/content-browser.module.css", import.meta.url), "utf8");
   const header = await readFile(new URL("../app/catalog-header.tsx", import.meta.url), "utf8");
-  assert.match(css, /grid-template-columns:repeat\(5,minmax\(0,1fr\)\)/);
+  const shell = await readFile(new URL("../app/mobile-shell.module.css", import.meta.url), "utf8");
+  assert.match(shell, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
   assert.match(css, /\.mobileNav\{position:fixed/);
   assert.match(css, /\.mobileMenuBackdrop\{/);
-  assert.match(header, /<\/header>\s*<nav className=\{styles\.mobileNav\}/);
-  assert.match(header, />More<\/button>/);
-  assert.match(header, /Browse all/);
-  assert.match(header, /Server settings/);
+  assert.match(header, /<MobileBottomNav section=\{section\}/);
+  for (const destination of ["My Watchlist", "Playlists", "My Profile"]) assert.match(header, new RegExp(destination));
+  assert.match(header, /aria-label="More navigation"/);
+  assert.match(header, /menu\.current/);
+  assert.match(header, /Browse All/);
+  assert.match(header, /Server Settings/);
+  assert.match(header, /href="\/books"/);
 });
 
 test("book pages use compact mobile grids and safe bottom spacing", async () => {

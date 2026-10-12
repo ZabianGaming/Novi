@@ -9,7 +9,8 @@ import { getRuntimeBindings } from "@/modules/runtime";
 export const dynamic = "force-dynamic";
 
 export default async function Home({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const tab = (await searchParams).tab;
+  const parameters = await searchParams;
+  const tab = parameters.tab;
   const view: CatalogView = tab === "series" || tab === "movie" ? tab : "home";
   const configuration = getTvdbConfiguration();
   let trending: Record<CatalogView, TrendingItem[]> = { home: [], series: [], movie: [] };
@@ -33,5 +34,5 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     }
   }
 
-  return <ContentBrowser configured={configuration.configured} unavailable={unavailable} trending={trending} newReleases={newReleases} upcoming={upcoming} genres={CATALOG_GENRES} view={view} />;
+  return <ContentBrowser initialSearchOpen={parameters.search === "1"} configured={configuration.configured} unavailable={unavailable} trending={trending} newReleases={newReleases} upcoming={upcoming} genres={CATALOG_GENRES} view={view} />;
 }

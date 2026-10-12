@@ -6,6 +6,7 @@ import type { PlaylistSummary, PlaylistItem } from "@/modules/playlists/store";
 import { CatalogHeader } from "../catalog-header";
 import { PlaylistDialog, playlistRequest } from "./dialog";
 import styles from "./playlists.module.css";
+import { MobileIcon } from "../mobile-icon";
 
 type Edit = { kind: "create" } | { kind: "rename" | "delete"; playlist: PlaylistSummary };
 
@@ -19,7 +20,7 @@ export function PlaylistLibrary({ account }: { account: UserAccount }) {
   useEffect(() => {
     const controller = new AbortController();
     void playlistRequest<{ playlists: PlaylistSummary[] }>("/api/v1/playlists", { signal: controller.signal }).then((value) => {
-      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : value.playlists[0]?.id ?? null);
+      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : window.matchMedia("(max-width:720px)").matches ? null : value.playlists[0]?.id ?? null);
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Playlists could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -61,18 +62,19 @@ export function PlaylistLibrary({ account }: { account: UserAccount }) {
   }
 
   return <main className={styles.page}>
-    <CatalogHeader section="playlists" account={account} />
-    <div className={styles.pageHeading}><div><h1>Playlists</h1><p>Keep movies and series together in your own collections.</p></div><button className={styles.primaryButton} type="button" disabled={loading || busy} onClick={() => openEditor({ kind: "create" })}>New playlist</button></div>
+    <CatalogHeader section="playlists" account={account} mobileTitle="Playlists" />
+    <div className={styles.pageHeading}><div><h1>Playlists</h1><p>Keep movies and series together in your own collections.</p></div><button className={styles.primaryButton} type="button" aria-label="New playlist" disabled={loading || busy} onClick={() => openEditor({ kind: "create" })}><MobileIcon name="plus" /><span>New playlist</span></button></div>
     {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={retryLoad}>Retry</button></div> : loading ? <p className={styles.muted} role="status">Loading playlists…</p> : !playlists.length ? <div className={styles.empty}><h2>No playlists yet</h2><p>Create a playlist here, or use Add to playlist on any movie or series.</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.library}>
-      <nav className={styles.collectionList} aria-label="Your playlists">{playlists.map((playlist) => <button key={playlist.id} type="button" aria-current={selectedId === playlist.id ? "page" : undefined} onClick={() => selectPlaylist(playlist.id)} disabled={busy}><span>{playlist.name}</span><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></button>)}</nav>
-      <section className={styles.collection} aria-busy={loadingItems} aria-labelledby="playlist-heading">
+      <nav className={styles.collectionList} aria-label="Your playlists">{playlists.map((playlist) => <button key={playlist.id} type="button" aria-current={selectedId === playlist.id ? "page" : undefined} onClick={() => selectPlaylist(playlist.id)} disabled={busy}><span className={styles.listIcon}><MobileIcon name="list" /></span><span className={styles.playlistCopy}><span>{playlist.name}</span><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></span><span className={styles.listIcon}><MobileIcon name="chevron" /></span></button>)}</nav>
+      {selectedId ? <section className={styles.collection} aria-busy={loadingItems} aria-labelledby="playlist-heading">
+        <button className={styles.mobileBack} type="button" onClick={() => setSelectedId(null)}><MobileIcon name="back" />All playlists</button>
         <div className={styles.collectionHeading}><div><h2 id="playlist-heading">{selected?.name}</h2><span>{selected?.itemCount ?? 0} {selected?.itemCount === 1 ? "title" : "titles"}</span></div><div className={styles.collectionActions}><button className={styles.secondaryButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "rename", playlist: selected })}>Rename</button><button className={styles.textButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "delete", playlist: selected })}>Delete playlist</button></div></div>
         {itemError ? <p className={styles.error} role="alert">{itemError} <button className={styles.textButton} type="button" onClick={retryLoad}>Retry</button></p> : null}
         {loadingItems ? <p className={styles.muted} role="status">Loading titles…</p> : !items.length && !itemError ? <div className={styles.empty}><p>This playlist is empty. Open a title and choose Add to playlist to save it here.</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.titleGrid}>{items.map((item) => <article className={styles.titleCard} key={`${item.mediaType}:${item.mediaId}`}>
           <a href={`/title/${item.mediaType}/${item.mediaId}`}><div className={styles.poster}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.title.slice(0, 1)}</span>}</div><h3>{item.title}</h3><p>{item.mediaType === "series" ? "TV series" : "Movie"}{item.year ? ` · ${item.year}` : ""}</p></a>
           <button className={styles.textButton} type="button" disabled={busy} onClick={() => void remove(item)} aria-label={`Remove ${item.title} from ${selected?.name}`}>Remove</button>
         </article>)}</div>}
-      </section>
+      </section> : null}
     </div>}
     <PlaylistDialog open={edit !== null} title={edit?.kind === "rename" ? "Rename playlist" : edit?.kind === "delete" ? "Delete playlist" : "New playlist"} onDismiss={() => setEdit(null)} dismissible={!busy}>
       <form onSubmit={(event) => void save(event)}>

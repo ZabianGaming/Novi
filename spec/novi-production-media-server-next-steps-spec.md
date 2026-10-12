@@ -1,12 +1,21 @@
 # Novi Production Media Server — Next-Steps Implementation Specification
 
-## Current delivery scope — 2026-10-07
+## Current delivery scope — 2026-10-12
 
 [MASTER_GOALS.md](../MASTER_GOALS.md) replaces the coordinated public-release framing with incremental private-family milestones. Keep the technical contracts below as design references; versions, proposed release gates and route/table existence do not establish operational completeness.
 
 Priorities are fail-closed invite-only authentication, server identity/profile consistency and per-user TorBox credentials; supervised services and off-host tested backups; private remote HTTPS access; retained local/NAS media with verified local-first playback; installable iOS web experience; then remote-first TV client/device pairing. External hosting and native clients are planned, not deployed. Local/R2/TorBox source adapters and retention plumbing already exist, so storage work should validate and finish that path rather than introduce a second one. Backup coverage still needs playback progress and an off-host restore drill.
 
 The current local branch includes owner-confirmed pause/quality fixes, player controls, user-owned playlists, compact title/home layouts, release-ordered collection rows and optional TMDB recommendations. Live TMDB and new device integrations still need real-account/device validation. Detailed status and acceptance checks live in the master roadmap.
+
+The mobile reference redesign now includes compact four-button navigation,
+Continue Watching playback, TV lists/movie grids, title tabs and episode shortcuts,
+dedicated Watchlist/history, Profile, search history and a More menu. It retains
+existing media delivery and account ownership. Catalog filters sort loaded titles;
+recent searches stay in account-scoped browser storage. Appearance settings,
+actor/director search, global collection browsing and installable-client lifecycle
+remain future work. Phone-size browser checks passed; physical iPhone review is
+still required.
 
 Status: Proposed for implementation  
 Date: 2026-08-26  
