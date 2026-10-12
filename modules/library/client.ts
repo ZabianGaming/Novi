@@ -1,3 +1,4 @@
+import type { DownloadExport } from "../downloads/model";
 import { getLocalLibraryConfiguration } from "./config.ts";
 
 export interface LocalImportJob { id: string; state: "importing" | "probing" | "stored" | "failed" | "missing" | "deleted"; bytes?: number; total?: number | null; detail?: string; checksum?: string; probe?: { duration: number | null; size?: number | null; bitRate?: number | null; format: string | null; streams: Array<{ index: number; codecName: string; codecType: string; profile: string | null; level?: number | null; bitRate?: number | null; bitDepth?: number | null; sampleRate?: number | null; channels: number | null; channelLayout: string | null; width: number | null; height: number | null; pixelFormat?: string | null; frameRate?: number | null; colorTransfer?: string | null; language?: string | null; title?: string | null; default?: boolean; forced?: boolean; hearingImpaired?: boolean }>; chapters?: Array<{ id: number; start: number; end: number; title: string | null }> }; }
@@ -8,6 +9,17 @@ export class LocalLibraryClient {
   private readonly configuration = getLocalLibraryConfiguration();
   private readonly requestId:string;
   constructor(requestId?:string){this.requestId=requestId?.match(/^[A-Za-z0-9._:-]{8,128}$/)?.[0]||`request_${crypto.randomUUID().replaceAll("-","")}`;}
+  async createDownload(owner: string, input: { handleId: string; fileName: string }) { return this.json<DownloadExport>(`/v1/downloads?owner=${encodeURIComponent(owner)}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) }); }
+  async downloadStatus(owner: string, id: string) { return this.json<DownloadExport>(`/v1/downloads/${encodeURIComponent(id)}?owner=${encodeURIComponent(owner)}`, { method: "GET" }); }
+  async downloadFile(owner: string, id: string, range: string | null, head = false, signal?: AbortSignal) {
+    if (!this.configuration.configured) throw new LocalLibraryError("Media worker unavailable.", 503);
+    const controller = new AbortController(); const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      // Time out connection setup, not an entire multi-gigabyte response body.
+      return await fetch(`${this.configuration.url}/v1/downloads/${encodeURIComponent(id)}/file?owner=${encodeURIComponent(owner)}`, { method: head ? "HEAD" : "GET", redirect: "manual", signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal, headers: { authorization: `Bearer ${this.configuration.token}`, "x-novi-request-id": this.requestId, ...(range ? { range } : {}) } });
+    } finally { clearTimeout(timeout); }
+  }
+  async removeDownload(owner: string, id: string) { await this.downloadStatus(owner, id); return this.release(`/v1/downloads/${encodeURIComponent(id)}?owner=${encodeURIComponent(owner)}`); }
   /** Ask the worker to judge a base path; only the worker can see the filesystem. */
   async validateBase(base: string) { return this.json<{ base: string; absolute: boolean; exists: boolean; writable: boolean; allowed: boolean; detail: string }>("/v1/roots/validate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ base }) }); }
   /** Persist the complete validated root map in the worker for restart-safe asset resolution. */

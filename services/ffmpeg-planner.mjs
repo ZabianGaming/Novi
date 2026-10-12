@@ -19,13 +19,14 @@ export function createExecutionPlan(plan, input, output) {
   const onDemand = format === "hls" && plan.method === "video-transcode" && videoCodec !== "copy" && durationSeconds !== null;
   if (format === "hls" && plan.method === "video-transcode" && renditions.length > 1) return { ...adaptiveHlsPlan(plan, input, output, videoCodec, audioCodec, renditions), durationSeconds, segmentSeconds, onDemand };
   const args = ["-hide_banner", "-nostdin", "-y", "-i", input, "-map", `0:${integer(plan.videoStream ?? 0)}`, "-map", `0:${integer(plan.audioStream ?? 1)}`, "-c:v", videoCodec, "-c:a", audioCodec];
-  if (videoCodec !== "copy") { const rendition = renditions[0]; const limit = rendition?.bitRate ?? bitrate(plan.videoBitRate, 8_000_000); args.push("-preset", preset(plan.preset), "-crf", "21", "-maxrate", `${limit}`, "-bufsize", `${limit * 2}`, "-pix_fmt", "yuv420p"); if (rendition) args.push("-vf", `scale=${rendition.width}:${rendition.height}:force_original_aspect_ratio=decrease`); if (format === "hls") args.push("-force_key_frames", `expr:gte(t,n_forced*${segmentSeconds})`, "-sc_threshold", "0"); }
+  if (videoCodec !== "copy") { const rendition = renditions[0]; const limit = rendition?.bitRate ?? bitrate(plan.videoBitRate, 8_000_000); args.push("-preset", preset(plan.preset), "-crf", "21", "-maxrate", `${limit}`, "-bufsize", `${limit * 2}`, "-pix_fmt", "yuv420p"); if (rendition) args.push("-vf", `scale=${rendition.width}:${rendition.height}:force_original_aspect_ratio=decrease${format === "mp4" ? ":force_divisible_by=2" : ""}`); if (format === "hls") args.push("-force_key_frames", `expr:gte(t,n_forced*${segmentSeconds})`, "-sc_threshold", "0"); }
   if (audioCodec !== "copy") args.push("-b:a", `${bitrate(plan.audioBitRate, 192_000)}`, "-ac", `${integer(plan.audioChannels ?? 2, 1, 8)}`);
   if (plan.subtitleAction === "burn-in") throw new TypeError("Burn-in requires a separately validated filter plan.");
   // EVENT is the encoder's internal progress manifest. For known-duration
   // video conversions the worker serves a fixed VOD timeline to viewers.
   if (fragmented) args.push("-tag:v", "hvc1", "-hls_segment_type", "fmp4", "-hls_fmp4_init_filename", "init.mp4");
   if (format === "hls") args.push("-f", "hls", "-hls_time", `${segmentSeconds}`, "-hls_playlist_type", "event", "-hls_flags", "independent_segments+temp_file", "-hls_segment_filename", output.replace(/index\.m3u8$/i, `segment-%05d.${fragmented ? "m4s" : "ts"}`)); else args.push("-f", format);
+  if (format === "mp4") args.push("-movflags", "+faststart", "-progress", "pipe:2", "-nostats");
   args.push(output); return { version: 1, method: plan.method, args, input, output, videoCodec, audioCodec, format, durationSeconds, segmentSeconds, onDemand };
 }
 function adaptiveHlsPlan(plan, input, output, videoCodec, audioCodec, renditions) {

@@ -20,6 +20,7 @@ import { MediaProbe } from "./media-probe.mjs";
 import { WorkerCapabilities } from "./worker-capabilities.mjs";
 import { SourceManager } from "./source-manager.mjs";
 import { TranscodeManager } from "./transcode-manager.mjs";
+import { DownloadManager } from "./download-manager.mjs";
 import { createExecutionPlan } from "./ffmpeg-planner.mjs";
 import { MdnsAdvertiser } from "./mdns-advertiser.mjs";
 
@@ -50,6 +51,9 @@ const sourceManager = new SourceManager({
   validateRemote: (value) => safeSource(value),
 });
 const transcodeManager = new TranscodeManager({ maximumWeight: Math.max(1, Number(process.env.NOVI_TRANSCODE_WEIGHT || 4)), idleMs: Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000), spawnProcess: (execution) => spawn(ffmpegCommand, execution.args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true }) });
+const downloadManager = new DownloadManager({ directory: join(root, ".novi-downloads"), probe: mediaProbe, canStart: () => transcodeManager.activeWeight() < transcodeManager.maximumWeight, spawnProcess: (execution) => spawn(ffmpegCommand, execution.args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true }) });
+await downloadManager.initialize();
+const downloadCleanupTimer = setInterval(() => void downloadManager.cleanup().catch(() => {}), 60000); downloadCleanupTimer.unref();
 const discoveryProbeCache = new Map();
 const persistQueues = new Map();
 let libraryIndex = null;
@@ -124,6 +128,7 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || "/", `http://${host}:${port}`);
     if (!authenticateWorkerRequest(request, token)) return json(response, 401, { error: "unauthorized" });
+    if (url.pathname.startsWith("/v1/downloads")) return handleDownload(request, response, url);
     if (request.method === "GET" && url.pathname === "/internal/v2/health/live") return json(response, 200, { live: true, checkedAt: new Date().toISOString() });
     if (request.method === "GET" && url.pathname === "/internal/v2/health/ready") { const capabilities = await workerCapabilities.inspect(); return json(response, capabilities.ready ? 200 : 503, { ready: capabilities.ready, checkedAt: capabilities.checkedAt }); }
     if (request.method === "GET" && url.pathname === "/internal/v2/capabilities") return json(response, 200, await workerCapabilities.inspect());
@@ -438,6 +443,35 @@ function discoveredAssetId(mediaTypeValue, relativePath) {
   const hex = createHash("sha256").update(`novi-local-v1\0${mediaTypeValue}\0${relativePath.toLowerCase()}`).digest("hex").slice(0, 32).split("");
   hex[12] = "5"; hex[16] = "8";
   return `${hex.slice(0, 8).join("")}-${hex.slice(8, 12).join("")}-${hex.slice(12, 16).join("")}-${hex.slice(16, 20).join("")}-${hex.slice(20).join("")}`;
+}
+
+async function handleDownload(request, response, url) {
+  const owner = url.searchParams.get("owner") || "";
+  if (!owner || owner.length > 128) return json(response, 400, { error: "download_owner_required" });
+  if (url.pathname === "/v1/downloads" && request.method === "GET") return json(response, 200, { items: downloadManager.list(owner) });
+  if (url.pathname === "/v1/downloads" && request.method === "POST") {
+    const input = await readJsonBody(request); const handle = sourceManager.privateHandle(input.handleId);
+    if (!handle) return json(response, 404, { error: "source_unavailable" });
+    try { return json(response, 201, await downloadManager.create({ owner, input: handle.input, fileName: input.fileName })); }
+    catch (error) { return json(response, error.status || 400, { error: "download_unavailable", detail: "Download conversion capacity is full or the source is unavailable." }); }
+  }
+  const match = /^\/v1\/downloads\/([a-f0-9-]{36})(\/file)?$/i.exec(url.pathname);
+  const job = match ? downloadManager.get(match[1], owner) : null;
+  if (!job) return json(response, 404, { error: "download_not_found" });
+  if (!match[2] && request.method === "GET") return json(response, 200, job);
+  if (!match[2] && request.method === "DELETE") { await downloadManager.remove(job.id, owner); response.writeHead(204); return response.end(); }
+  if (match[2] && ["GET", "HEAD"].includes(request.method)) {
+    if (job.state !== "ready") return json(response, 409, { error: "download_not_ready" });
+    const path = downloadManager.path(job.id); const info = await stat(path);
+    const range = parseRange(request.headers.range, info.size);
+    if (range === false) { response.writeHead(416, { "content-range": `bytes */${info.size}` }); return response.end(); }
+    const start = range?.start || 0; const end = range?.end ?? info.size - 1;
+    response.writeHead(range ? 206 : 200, { "content-type": "video/mp4", "content-length": String(end - start + 1), "cache-control": "private, no-store", "accept-ranges": "bytes", ...(range ? { "content-range": `bytes ${start}-${end}/${info.size}` } : {}) });
+    if (request.method === "HEAD") return response.end();
+    const stream = createReadStream(path, { start, end });
+    response.once("close", () => stream.destroy()); stream.once("error", () => response.destroy()); stream.pipe(response); return;
+  }
+  return json(response, 405, { error: "method_not_allowed" });
 }
 
 async function streamAsset(request, response, id) {
@@ -785,6 +819,6 @@ function rationalProbe(value) { if (typeof value !== "string") return numericPro
 function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); clearInterval(taskTimer); if(discoveryTimer)clearInterval(discoveryTimer); mdns?.close(); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(downloadCleanupTimer); downloadManager.close(); clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); clearInterval(taskTimer); if(discoveryTimer)clearInterval(discoveryTimer); mdns?.close(); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

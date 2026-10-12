@@ -1,0 +1,1 @@
+export interface DownloadExport { id: string; fileName: string; state: "preparing" | "converting" | "ready" | "failed" | "cancelled"; progress: number | null; size: number | null; detail: string; createdAt: string }

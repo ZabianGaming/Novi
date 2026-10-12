@@ -19,9 +19,9 @@ export default async function AccountPage() {
   if (!user) redirect("/login?returnTo=%2Faccount");
   const auth = getSupabaseAuthConfiguration();
   const links: Array<{ label: string; href: string; icon: MobileIconName }> = [
-    { label: "Watch History", href: "/account/history", icon: "clock" }, { label: "Continue Watching", href: "/#continue-watching", icon: "play" },
+    { label: "Downloads", href: "/downloads", icon: "download" }, { label: "Watch History", href: "/account/history", icon: "clock" }, { label: "Continue Watching", href: "/#continue-watching", icon: "play" },
     { label: auth.configured ? "Account & Access" : "Manage Profiles", href: "#profile-settings", icon: "users" },
-    ...(isAdmin(user) ? [{ label: "Downloads", href: "/settings#torbox", icon: "download" as const }, { label: "Subtitles & Audio", href: "/settings#subtitles", icon: "list" as const }, { label: "Server Settings", href: "/settings", icon: "settings" as const }] : [])
+    ...(isAdmin(user) ? [{ label: "Subtitles & Audio", href: "/settings#subtitles", icon: "list" as const }, { label: "Server Settings", href: "/settings", icon: "settings" as const }] : [])
   ];
   return <main className={styles.page}><div className={mobile.mobileOnly}><CatalogHeader section="account" account={{ id: user.id, displayName: user.displayName, role: user.role, createdAt: "" }} mobileTitle="My Profile" /></div><header className={mobile.desktopOnly}><Link href="/" aria-label="Novi home"><NoviWordmark id="novi-account" /></Link><Link href="/">Back to browse</Link></header><section className={styles.content}>
     <div className={mobile.desktopOnly}><p>Account</p><h1>{user.displayName}</h1><span>{user.email} · {user.role}</span></div>

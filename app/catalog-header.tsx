@@ -44,6 +44,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
         <a href="/books" aria-current={section === "books" ? "page" : undefined}>Books</a>
         <a href={watchlistHref}>My List</a>
         <a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}>Playlists</a>
+        <a href="/downloads">Downloads</a>
         <a href="/browse" aria-current={section === "browse" ? "page" : undefined}>Browse</a>
         <a href="/#for-you">For You</a>
         {admin ? <a href="/settings">Settings</a> : null}
@@ -53,7 +54,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
       <button className={shell.more} type="button" aria-label="More navigation" aria-expanded={moreOpen} aria-controls="mobile-more-menu" onClick={() => setMoreOpen(true)}><MobileIcon name="more" /></button>
     </header>
     <MobileBottomNav section={section} />
-    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />Server Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
+    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/downloads"><MobileIcon name="download" />Downloads</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />Server Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
   </>;
 }
 

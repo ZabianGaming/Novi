@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-12 — Download videos to device Files
+
+- Added movie/episode download actions and a user/device Downloads page with
+  preparation/transfer progress, cancellation, retry and explicit Save to Files.
+- Added owner-checked complete MP4 exports, H.264/AAC conversion/copy, fast-start,
+  bounded retention/capacity, disk checks and range/attachment streaming. Existing
+  cache-first acquisition and playback session lifecycle remain separate.
+- Stream to temporary browser storage with a dedicated-worker fallback for older
+  Safari. Completed staging can survive reload; unfinished transfers retry from
+  the start. Keep the page open; browser-managed fallback progress stays in the browser.
+- Real FFmpeg/ownership tests and browser staging/reload checks passed. Physical
+  iPhone share-sheet and large-file verification remain; subtitles/HDR export and
+  offline playback within Novi are not included. See `docs/device-downloads.md`.
+- Final build and all 568 tests passed, with TypeScript and scoped lint checks.
+  The local media worker was restarted and its download API returned healthy.
+
 ## 2026-10-12 — Prevent featured artwork flashes
 
 - Keep the artwork area neutral while the landscape lookup is pending instead of
