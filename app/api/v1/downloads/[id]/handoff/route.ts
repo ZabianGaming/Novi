@@ -10,6 +10,6 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (!job) return Response.json({ detail: "The prepared file expired or is unavailable. Start again." }, { status: 410 });
     if (job.state !== "ready") return Response.json({ detail: "Prepare this file again before downloading." }, { status: 409 });
     const ticket = await issueDownloadTicket(id, user.id);
-    return Response.json({ href: `/downloads/${id}/save?ticket=${encodeURIComponent(ticket)}` }, { headers: { "cache-control": "private, no-store" } });
+    return Response.json({ href: `/downloads/${id}/save?ticket=${encodeURIComponent(ticket)}`, fileHref: `/api/v1/downloads/${id}/file?ticket=${encodeURIComponent(ticket)}`, fileName: job.fileName }, { headers: { "cache-control": "private, no-store" } });
   } catch { return Response.json({ detail: "The prepared file or signing configuration is unavailable. Start again or contact the server owner." }, { status: 503 }); }
 }

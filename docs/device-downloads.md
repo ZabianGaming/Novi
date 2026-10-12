@@ -8,13 +8,13 @@ Updated 2026-10-12 after physical-iPhone testing.
 2. Downloads tracks server preparation. Its saved **Prefer device-compatible
    sources** setting favors H.264/SDR release hints for new acquisitions; matching
    and cache priority remain. FFprobe validates actual codecs.
-3. Choose **Open download page** when ready. Open that page in Safari, tap Download
-   MP4, accept the prompt, then check Safari Downloads and Files. If the Home Screen
-   app shows no prompt, use Copy link for Safari and paste it into Safari.
+3. Tap **Download MP4** directly beside a ready file. If the Home Screen app does
+   not show a prompt, use **Copy link for Safari** and paste into Safari; the link
+   downloads the file directly without an intermediate page.
 4. Ensure the file is local under On My iPhone, or fully downloaded from iCloud.
 
 Safari owns transfer progress. Novi cannot report native byte progress or confirm
-that a file was saved. It reports preparation and that a download page was opened.
+that a file was saved. It reports preparation and that a download was requested.
 
 ## Why the save path changed
 

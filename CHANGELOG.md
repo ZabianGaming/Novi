@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-12 — Direct download actions beside each file
+
+- Put an authenticated, short-lived Download MP4 link directly on each prepared
+  row, preserving the original click gesture and removing the intermediate page.
+- Put Copy link for Safari beside it; copied links also download the file directly.
+  Keep explicit Home Screen app limitations and browser-owned transfer progress.
+- Build/all 570 tests, TypeScript and scoped lint passed. The row link downloaded
+  the real 58,898-byte browser fixture without an intermediate page.
+
 ## 2026-10-12 — Native iPhone download handoff
 
 - Replace whole-video browser staging/file sharing with native Safari downloads.
