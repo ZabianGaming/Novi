@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-12 — Restore desktop movie discovery rows
+
+- Removed the mobile tabs' native hidden attribute from responsive title panels.
+  Desktop now displays loaded collection and recommendation rows below the title;
+  mobile continues to show them only in its Related tab.
+- Verified live collection/recommendation visibility on desktop and mobile tab
+  switching, including resizing between the two layouts.
+
 ## 2026-10-12 — Mobile More menu contrast
 
 - Set the native More dialog's foreground to the theme's primary text color,
