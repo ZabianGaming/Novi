@@ -5,34 +5,34 @@ export interface ActionTitle { tvdbId: number; mediaType: "series" | "movie"; na
 export interface RequestTarget { kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void) {
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal) {
   const body = acquisitionBody(title, target);
   update("Checking the Novi library for a local file…");
-  let payload = await postWatch({ ...body, phase: "local" });
+  let payload = await postWatch({ ...body, phase: "local" }, signal);
   if (payload.streamHref) return payload.streamHref;
 
   update("Checking TorBox for an existing copy…");
-  payload = await postWatch({ ...body, phase: "torbox" });
+  payload = await postWatch({ ...body, phase: "torbox" }, signal);
   if (payload.streamHref) return payload.streamHref;
   if (payload.state === "preparing") {
     update(payload.detail || "TorBox already has this title and is preparing it…");
-    return pollWatch(title, target, payload, update);
+    return pollWatch(title, target, payload, update, body, signal);
   }
 
-  update(`No existing copy found. Searching indexers for ${scopeLabel(target)}…`);
-  payload = await postWatch({ ...body, phase: "acquire" });
+  update(`Searching indexers and checking TorBox’s cache for ${scopeLabel(target)}…`);
+  payload = await postWatch({ ...body, phase: "acquire" }, signal);
   if (payload.streamHref) return payload.streamHref;
   update(payload.detail || "TorBox is preparing the selected release…");
-  return pollWatch(title, target, payload, update, body);
+  return pollWatch(title, target, payload, update, body, signal);
 }
 
 type WatchPayload = { state?: string; streamHref?: string; detail?: string; jobId?: string | null; progress?: number };
 
-async function pollWatch(title: ActionTitle, target: RequestTarget, initial: WatchPayload, update: (message: string) => void, retryBody = acquisitionBody(title, target)) {
+async function pollWatch(title: ActionTitle, target: RequestTarget, initial: WatchPayload, update: (message: string) => void, retryBody = acquisitionBody(title, target), signal?: AbortSignal) {
   let payload = initial;
   let rejectedReleases = 0;
   for (let attempt = 0; attempt < 40; attempt += 1) {
-    await delay(3_000);
+    await delay(3_000, signal);
     const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType });
     if (title.isAnime) parameters.set("isAnime", "1");
     if (title.year) parameters.set("year", title.year);
@@ -40,14 +40,14 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     if (Number.isInteger(target.seasonNumber)) parameters.set("season", String(target.seasonNumber));
     if (Number.isInteger(target.episodeNumber)) parameters.set("episode", String(target.episodeNumber));
     if (Number.isInteger(target.absoluteNumber)) parameters.set("absoluteEpisode", String(target.absoluteNumber));
-    const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store" });
+    const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store", signal });
     const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number };
     if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
     if (next.state === "incompatible") {
       if (rejectedReleases >= 4) throw new Error("Novi rejected several releases because they contained no playable media. No safe playable match is currently available.");
       rejectedReleases += 1;
       update(`Rejected an invalid release. Searching for another match (${rejectedReleases}/5)…`);
-      payload = await postWatch({ ...retryBody, phase: "acquire" });
+      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal);
       if (payload.streamHref) return payload.streamHref;
       continue;
     }
@@ -57,8 +57,8 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
   throw new Error("TorBox is still preparing this title. Try again shortly.");
 }
 
-async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "local" | "torbox" | "acquire" }): Promise<WatchPayload> {
-  const response = await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "local" | "torbox" | "acquire" }, signal?: AbortSignal): Promise<WatchPayload> {
+  const response = await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
   const payload = await response.json() as WatchPayload;
   if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
   return payload;
@@ -67,4 +67,11 @@ async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "lo
 export function contextFor(title: ActionTitle, target: RequestTarget): PlaybackContext { return { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId ?? null, seasonNumber: target.seasonNumber ?? null, episodeNumber: target.episodeNumber ?? null, episodeTvdbId: target.episodeTvdbId ?? null, episodeName: target.episodeName ?? null, imageUrl: title.imageUrl ?? null }; }
 function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : title.mediaType === "movie" && title.year ? ` ${title.year}` : ""; return { tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null, absoluteEpisode: target.absoluteNumber ?? null, isAnime: title.isAnime === true, userId: getActiveAccount().id }; }
 function scopeLabel(target: RequestTarget) { return target.kind === "season" ? `season ${target.seasonNumber}` : target.kind === "episode" ? `season ${target.seasonNumber}, episode ${target.episodeNumber}` : "title"; }
-function delay(milliseconds: number) { return new Promise((resolve) => setTimeout(resolve, milliseconds)); }
+function delay(milliseconds: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) { reject(signal.reason); return; }
+    const cancel = () => { clearTimeout(timer); reject(signal?.reason); };
+    const timer = setTimeout(() => { signal?.removeEventListener("abort", cancel); resolve(); }, milliseconds);
+    signal?.addEventListener("abort", cancel, { once: true });
+  });
+}

@@ -1031,6 +1031,7 @@ test("Watch Now does not resubmit a TorBox release already proven to contain no 
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
+    if (url.includes("/torrents/checkcached?")) return Response.json({ success: true, data: {} });
     if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 303, hash: rejectedHash, name: "Moana 2026 1080p HD X264", download_state: "cached", progress: 1, download_finished: true, cached: true, files: [{ id: 9, short_name: "Moana 2026 1080p HD X264.exe", size: 1_200_000_000, mimetype: "application/vnd.microsoft.portable-executable" }] }] });
     if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Moana 2026 1080p HD X264</title><guid>${rejectedHash}</guid><enclosure url="magnet:?xt=urn:btih:${rejectedHash}&amp;dn=Moana.Bad" length="1200000000"/><torznab:attr name="seeders" value="5000"/></item><item><title>Moana 2026 2160p FULL HD ENGSubs EZTV</title><guid>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</guid><enclosure url="magnet:?xt=urn:btih:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb&amp;dn=Moana.Hidden.Executable" length="1100000000"/><torznab:attr name="seeders" value="4000"/></item><item><title>Moana 2026 2160p FULL HD ENGSubs EZTV exe</title><guid>cccccccccccccccccccccccccccccccccccccccc</guid><enclosure url="magnet:?xt=urn:btih:cccccccccccccccccccccccccccccccccccccccc&amp;dn=Moana.Executable" length="1100000000"/><torznab:attr name="seeders" value="3000"/></item><item><title>Moana 2026 1080p WEB-DL H264 AAC mp4</title><guid>${playableHash}</guid><enclosure url="magnet:?xt=urn:btih:${playableHash}&amp;dn=Moana.Good" length="2200000000"/><torznab:attr name="seeders" value="25"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
     if (url.includes("/torrents/createtorrent")) {
@@ -1232,6 +1233,7 @@ test("Watch Now searches an indexer and submits its magnet to TorBox", async () 
   process.env.TORBOX_API_KEY = "fixture-torbox-secret";
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
+    if (url.includes("/torrents/checkcached?")) return Response.json({ success: true, data: {} });
     if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [] });
     if (url.startsWith("https://indexer.example/api")) return new Response(`<?xml version="1.0"?><rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>Unrelated Movie 2026 1080p</title><guid>wrong-result</guid><enclosure url="magnet:?xt=urn:btih:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB&amp;dn=Unrelated.Movie" length="1000"/><torznab:attr name="seeders" value="9999"/></item><item><title>Authorized Movie 2026 1080p HEVC DDP5 1</title><guid>incompatible-result</guid><enclosure url="magnet:?xt=urn:btih:CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC&amp;dn=Authorized.Movie.Incompatible" length="1000"/><torznab:attr name="seeders" value="500"/></item><item><title>Authorized Movie 2026 1080p H264 AAC mp4</title><guid>watch-result</guid><enclosure url="magnet:?xt=urn:btih:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&amp;dn=Authorized.Movie" length="1000"/><torznab:attr name="seeders" value="5"/></item></channel></rss>`, { headers: { "content-type": "application/xml" } });
     if (url.includes("/torrents/createtorrent")) {
@@ -1269,6 +1271,7 @@ test("episode Watch Now can acquire a full season pack and select its episode", 
   let submitted = false;
   globalThis.fetch = async (input, init = {}) => {
     const url = String(input);
+    if (url.includes("/torrents/checkcached?")) return Response.json({ success: true, data: {} });
     if (url.includes("/torrents/mylist?")) return Response.json({ success: true, data: submitted ? [{ id: 501, name: "Pack Show S05 1080p WEB-DL Complete Season", download_state: "cached", download_finished: true, files: [
       { id: 11, short_name: "Pack.Show.S05E11.mkv", size: 800, mimetype: "video/x-matroska" },
       { id: 12, short_name: "Pack.Show.S05E12.mkv", size: 900, mimetype: "video/x-matroska" },

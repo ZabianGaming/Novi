@@ -22,6 +22,10 @@ export interface ReleaseSelectionInput {
 
 /** The production acquisition decision, kept pure so fixture tests exercise the exact same path. */
 export function selectBestRelease(candidates: NormalizedIndexerResult[], input: ReleaseSelectionInput, profile: SearchProfile, rejectedDownloads: TorBoxDownload[] = []) {
+  return rankEligibleReleases(candidates, input, profile, rejectedDownloads)[0] ?? null;
+}
+
+export function rankEligibleReleases(candidates: NormalizedIndexerResult[], input: ReleaseSelectionInput, profile: SearchProfile, rejectedDownloads: TorBoxDownload[] = []) {
   const unsafeIdentities = new Set(candidates.filter((item) => hasUnsafePayloadMarker(item.title)).map((item) => payloadStem(item.title)));
   const eligible = candidates.filter((item) => item.protocol !== "newznab"
     && Boolean(item.sourceUrl)
@@ -29,7 +33,7 @@ export function selectBestRelease(candidates: NormalizedIndexerResult[], input: 
     && !unsafeIdentities.has(payloadStem(item.title))
     && !matchesRejectedDownload(item, rejectedDownloads)
     && (!input.minimumAudioTier || animeAudioTier(item.title) >= input.minimumAudioTier));
-  return rankBrowserCandidates(eligible, profile, { isAnime: input.isAnime })[0] ?? null;
+  return rankBrowserCandidates(eligible, profile, { isAnime: input.isAnime });
 }
 
 export function isRelevantRelease(candidate: NormalizedIndexerResult, input: ReleaseSelectionInput) {

@@ -63,6 +63,22 @@ export class TorBoxClient {
     return records.flatMap(normalizeDownload);
   }
 
+  /** Check provider cache without adding anything to the account. */
+  async cachedHashes(hashes: string[]): Promise<Set<string>> {
+    const unique = [...new Set(hashes.map((hash) => hash.toLowerCase()))].filter((hash) => /^[a-f0-9]{40}$/.test(hash));
+    const cached = new Set<string>();
+    for (let offset = 0; offset < unique.length; offset += 100) {
+      const batch = unique.slice(offset, offset + 100);
+      const query = new URLSearchParams({ hash: batch.join(","), format: "object", list_files: "false" });
+      const payload = await this.call(`torrents/checkcached?${query}`, { method: "GET" });
+      if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) throw new TorBoxClientError("TorBox returned an invalid cache response.", 502, "torbox_invalid_cache_response");
+      for (const [hash, entry] of Object.entries(payload.data)) {
+        if (entry && typeof entry === "object" && batch.includes(hash.toLowerCase())) cached.add(hash.toLowerCase());
+      }
+    }
+    return cached;
+  }
+
   async getDownload(torrentId: number): Promise<TorBoxDownload | null> {
     if (!Number.isSafeInteger(torrentId) || torrentId < 1) return null;
     try { const payload=await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`,{method:"GET"});const record=(Array.isArray(payload.data)?payload.data[0]:payload.data) as TorBoxTorrentRecord|undefined;return record?normalizeDownload(record)[0]??null:null; }
