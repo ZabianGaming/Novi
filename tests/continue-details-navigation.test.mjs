@@ -4,6 +4,7 @@ import test from "node:test";
 
 const browser = await readFile(new URL("../app/content-browser.tsx", import.meta.url), "utf8");
 const titlePage = await readFile(new URL("../app/title/[mediaType]/[tvdbId]/page.tsx", import.meta.url), "utf8");
+const episodeGuide = await readFile(new URL("../app/title/series-episodes.tsx", import.meta.url), "utf8");
 const books = await readFile(new URL("../app/books/book-ui.tsx", import.meta.url), "utf8");
 
 test("Continue Watching links to contextual details instead of starting playback", () => {
@@ -15,8 +16,8 @@ test("Continue Watching links to contextual details instead of starting playback
 
 test("title details open and identify the requested continuation episode", () => {
   assert.match(titlePage, /searchParams\?: Promise<\{ season\?: string; episode\?: string \}>/);
-  assert.match(titlePage, /open=\{selectedSeason !== null \? season\.seasonNumber === selectedSeason/);
-  assert.match(titlePage, /id=\{`episode-s\$\{episode\.seasonNumber\}-e\$\{episode\.episodeNumber\}`\}/);
+  assert.match(titlePage, /selectedSeason=\{selectedSeason\} selectedEpisode=\{selectedEpisode\}/);
+  assert.match(episodeGuide, /id=\{`episode-s\$\{episode\.seasonNumber\}-e\$\{episode\.episodeNumber\}`\}/);
 });
 
 test("Continue Listening remains a semantic book-details link", () => {

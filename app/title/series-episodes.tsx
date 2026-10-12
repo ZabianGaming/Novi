@@ -1,0 +1,44 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { TitleDetail } from "@/modules/tvdb/client";
+import type { ActionTitle } from "../acquisition-client";
+import { EpisodeActions } from "../title-actions";
+import { RetentionControls } from "../retention-controls";
+import { SeasonWatchedToggle } from "../season-actions";
+import { readPlaybackHistory, subscribePlaybackHistory } from "../playback-history";
+import { preferredSeason } from "./episode-season";
+import styles from "./title.module.css";
+
+export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode, canManageRetention }: { title: ActionTitle; seasons: TitleDetail["seasons"]; selectedSeason: number | null; selectedEpisode: number | null; canManageRetention: boolean }) {
+  const [seasonNumber, setSeasonNumber] = useState(() => preferredSeason(seasons.map((season) => season.seasonNumber), selectedSeason, title.tvdbId));
+  const manuallySelected = useRef(false);
+  const sorted = [...seasons].sort((a, b) => a.seasonNumber === 0 ? 1 : b.seasonNumber === 0 ? -1 : a.seasonNumber - b.seasonNumber);
+  const season = seasons.find((entry) => entry.seasonNumber === seasonNumber);
+  useEffect(() => {
+    const update = () => { if (!manuallySelected.current) setSeasonNumber(preferredSeason(seasons.map((entry) => entry.seasonNumber), selectedSeason, title.tvdbId, readPlaybackHistory())); };
+    update(); return subscribePlaybackHistory(update);
+  }, [seasons, selectedSeason, title.tvdbId]);
+
+  return <section className={styles.seasonSection} aria-labelledby="episodes-title">
+    <div className={styles.episodeHeading}><h2 id="episodes-title">Episodes</h2><span>{seasons.length} seasons</span></div>
+    {season ? <>
+      <div className={styles.seasonPicker}>
+        <div><label htmlFor={`season-picker-${title.tvdbId}`}>Season</label><select id={`season-picker-${title.tvdbId}`} value={seasonNumber ?? ""} onChange={(event) => { manuallySelected.current = true; setSeasonNumber(Number(event.target.value)); }}>{sorted.map((entry) => <option key={entry.seasonNumber} value={entry.seasonNumber}>{entry.seasonNumber === 0 ? "Specials" : `Season ${entry.seasonNumber}`}</option>)}</select></div>
+        <span>{season.episodes.length} episodes</span>
+      </div>
+      <div className={styles.episodeList}>{[...season.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber).map((episode) => <article className={styles.episode} id={`episode-s${episode.seasonNumber}-e${episode.episodeNumber}`} key={episode.tvdbId} aria-label={selectedSeason === episode.seasonNumber && selectedEpisode === episode.episodeNumber ? `Continue with ${episode.name}` : undefined}>
+        <div className={styles.episodeImage}>{episode.imageUrl ? <img src={episode.imageUrl} alt="" loading="lazy" /> : <span>{String(episode.episodeNumber).padStart(2, "0")}</span>}</div>
+        <div className={styles.episodeCopy}><span>S{episode.seasonNumber} E{episode.episodeNumber}{episode.absoluteNumber !== null ? ` · Absolute ${episode.absoluteNumber}` : ""}{episode.aired ? ` · ${episode.aired}` : ""}</span><h3>{episode.name}</h3>{episode.overview ? <p>{episode.overview}</p> : null}</div>
+        <EpisodeActions title={title} target={{ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, releaseDate: episode.aired }} />
+      </article>)}</div>
+      <details className={styles.titleOptions} key={season.seasonNumber}>
+        <summary>Season options</summary>
+        <div className={styles.seasonToolbar} aria-label={`Season ${season.seasonNumber} settings`}>
+          <SeasonWatchedToggle title={title} episodes={season.episodes.map((episode) => ({ kind: "episode" as const, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name }))} />
+          {canManageRetention ? <RetentionControls title={title} seasonNumber={season.seasonNumber} episodes={season.episodes} /> : null}
+        </div>
+      </details>
+    </> : <p className={styles.emptyEpisodes}>TheTVDB has not published an episode guide for this series.</p>}
+  </section>;
+}

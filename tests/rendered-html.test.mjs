@@ -273,8 +273,9 @@ test("renders series and episode metadata from English TVDB translations", async
     assert.match(html, /English Episode/);
     assert.match(html, /English episode overview/);
     assert.match(html, /Absolute 13/);
-    assert.ok(html.indexOf("Season 3") < html.indexOf("Season 1"));
-    assert.ok(html.indexOf("Season 1") < html.indexOf("Specials"));
+    const seasonPicker = html.match(/<select[\s\S]*?<\/select>/)?.[0] || "";
+    assert.ok(seasonPicker.indexOf("Season 1") < seasonPicker.indexOf("Season 3"));
+    assert.ok(seasonPicker.indexOf("Season 3") < seasonPicker.indexOf("Specials"));
     assert.doesNotMatch(html, /Nombre no inglés|Episodio extranjero|Sin traducir/);
     const metadataResponse = await request("/api/v1/metadata/tvdb/title?mediaType=series&tvdbId=101", "application/json");
     assert.equal(metadataResponse.status, 200);
