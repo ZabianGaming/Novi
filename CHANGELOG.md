@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-12 — Cleaner homepage rows
+
+- Removed ranking numbers and movement overlays from catalog artwork while
+  retaining the Trending row's ranking order.
+- Hide Continue Watching and My Watchlist independently when the current view
+  has no items, including during initial loading; populated rows remain visible.
+
 ## 2026-10-12 — Manual server handoff guide
 
 - Documented cloning the development branch, consistent persistent-state backup,

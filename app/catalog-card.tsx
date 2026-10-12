@@ -53,7 +53,6 @@ export function ContentCard({ item }: { item: CardItem }) {
     <a href={titleHref(item)} aria-label={`View details for ${item.name}`}>
       <div className={styles.poster}>
         {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}
-        {item.rank ? <span className={styles.rankBadge}><b>{item.rank}</b><Movement movement={item.movement} delta={item.delta} /></span> : null}
         <span data-card-type className={styles.cardType}>{item.mediaType === "series" ? "Series" : "Movie"}</span>
       </div>
       <div className={styles.cardBody}>
@@ -64,12 +63,4 @@ export function ContentCard({ item }: { item: CardItem }) {
       </div>
     </a>
   </article>;
-}
-
-function Movement({ movement, delta = 0 }: { movement?: CardItem["movement"]; delta?: number }) {
-  if (!movement) return null;
-  if (movement === "new") return <i className={styles.movementNew} title="New on the chart this week">NEW</i>;
-  if (movement === "steady") return <i className={styles.movementSteady} title="Holding its place this week">—</i>;
-  const up = movement === "up";
-  return <i className={up ? styles.movementUp : styles.movementDown} title={`${up ? "Up" : "Down"} ${Math.abs(delta)} since last week`}>{up ? "▲" : "▼"}{Math.abs(delta)}</i>;
 }
