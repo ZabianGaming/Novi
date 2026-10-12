@@ -4,6 +4,7 @@ import { CATALOG_GENRES, findGenre, genreFilterPath, type CatalogGenre } from ".
 import { fallbackVariants, queryVariants } from "../discovery/search-query.ts";
 import { hasExactMatch, rankResults } from "../discovery/search-rank.ts";
 import { isUpcomingRelease } from "./release.ts";
+import { selectBackdrop, type TvdbArtwork, type TvdbArtworkType } from "./backdrop.ts";
 
 const API = "https://api4.thetvdb.com/v4";
 const ART = "https://artworks.thetvdb.com";
@@ -34,6 +35,16 @@ let tokenCache: { value: string; expiresAt: number; credentialScope: string } | 
 export class TvdbClient {
   private readonly fetcher: typeof fetch;
   constructor(fetcher: typeof fetch = fetch) { this.fetcher = fetcher; }
+
+  async getBackdrop(mediaType: "movie" | "series", id: number) {
+    const [record, types] = await Promise.all([
+      this.get<{ artworks?: TvdbArtwork[] }>(`${mediaType === "movie" ? "movies" : "series"}/${id}/extended`),
+      this.get<TvdbArtworkType[]>("artwork/types"),
+    ]);
+    const selected = selectBackdrop(record.artworks || [], types, mediaType);
+    const imageUrl = selected?.image ? artwork(selected.image) : null;
+    return imageUrl ? { imageUrl, width: selected!.width!, height: selected!.height! } : null;
+  }
 
   /**
    * Gathers the pool a trending chart is built from. Provider score alone only ever surfaces

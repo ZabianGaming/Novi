@@ -23,9 +23,36 @@ export function DesktopFeatured({ trending, releases, fallback }: {
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(true);
   const [desktop, setDesktop] = useState(false);
+  const [backdrops, setBackdrops] = useState<Record<string, { imageUrl: string; width: number } | null>>({});
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
   const currentIndex = index % picks.length;
   const item = picks[currentIndex];
   const upcoming = isUpcomingRelease(item);
+  const artworkKey = `${item.mediaType}:${item.tvdbId}`;
+  const backdrop = backdrops[artworkKey];
+  const artworkUrl = backdrop?.imageUrl || item.imageUrl;
+  const landscape = Boolean(backdrop);
+
+  useEffect(() => {
+    if (!desktop) return;
+    const controller = new AbortController();
+    const candidates = [picks[currentIndex], picks[(currentIndex + 1) % picks.length]];
+    for (const pick of candidates.filter((candidate, position) => position === 0 || candidate !== candidates[0])) {
+      const key = `${pick.mediaType}:${pick.tvdbId}`;
+      if (backdrops[key] !== undefined) continue;
+      void fetch(`/api/v1/metadata/backdrop?mediaType=${pick.mediaType}&tvdbId=${pick.tvdbId}`, { signal: controller.signal })
+        .then(async (response) => {
+          if (!response.ok) return null;
+          const result = await response.json() as { backdrop: { imageUrl: string; width: number } | null };
+          return result.backdrop;
+        }).then((value) => {
+          if (!controller.signal.aborted) setBackdrops((current) => ({ ...current, [key]: value }));
+        }).catch(() => undefined);
+    }
+    return () => controller.abort();
+    // Keep requests stable while results arrive; a new slide fetches its next pick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [desktop, picks, currentIndex]);
 
   useEffect(() => {
     const screen = window.matchMedia("(min-width: 721px)");
@@ -55,8 +82,12 @@ export function DesktopFeatured({ trending, releases, fallback }: {
     onFocusCapture={() => setFocused(true)} onBlurCapture={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
     }}>
-    <div key={`${item.mediaType}:${item.tvdbId}`} className={styles.artwork}
-      style={{ backgroundImage: item.imageUrl ? `url("${item.imageUrl}")` : undefined }} />
+    <div key={artworkKey} className={`${styles.artwork} ${landscape ? styles.landscape : styles.poster}`}>
+      {artworkUrl && !brokenImages[artworkUrl] ? <img src={artworkUrl} alt="" onError={() => {
+        setBrokenImages((current) => ({ ...current, [artworkUrl]: true }));
+        if (landscape) setBackdrops((current) => ({ ...current, [artworkKey]: null }));
+      }} style={landscape ? { maxWidth: backdrop!.width } : undefined} /> : null}
+    </div>
     <div className={styles.shade} />
     <div className={styles.content} role="group" aria-roledescription="slide" aria-label={`${currentIndex + 1} of ${picks.length}`}>
       <p className={styles.label}>{upcoming ? "Coming soon" : "Featured picks"}</p>

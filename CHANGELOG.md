@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-12 — Landscape artwork for desktop features
+
+- Added an authenticated, cached TheTVDB backdrop endpoint using extended artwork
+  and provider artwork types. Select full-size movie/series backgrounds of at least
+  1280×720, preferring text-free artwork; reject posters, previews and thin banners.
+- Fetch the current and next desktop feature's backdrop without delaying catalog
+  loading. Show landscape images without cropping; retain a contained poster when
+  no suitable backdrop exists or an image fails. Mobile artwork remains unchanged.
+- Live metadata confirmed 18 Spider-Noir backgrounds with 1920×1080 candidates.
+  An isolated browser preview verified full-resolution loading and contained sizing.
+  Build/full 564-test suite, TypeScript and scoped lint passed; 69 focused checks
+  also passed after adding movie/series endpoint and invalid-ID coverage.
+
 ## 2026-10-12 — Rotating desktop featured banner
 
 - Replaced the fixed weekly desktop feature with a larger artwork-led banner,

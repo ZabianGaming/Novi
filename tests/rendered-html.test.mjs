@@ -160,6 +160,33 @@ test("rejects catalog discovery cleanly while TVDB is unconfigured", async () =>
   assert.doesNotMatch(JSON.stringify(body), /apiKey|subscriberPin|token/i);
 });
 
+test("backdrop endpoint returns full-size series and movie backgrounds and validates IDs", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-backdrop-secret";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ data: { token: "fixture-art-token" } });
+    if (url.endsWith("/artwork/types")) return Response.json({ data: [{ id: 3, name: "Background", recordType: "series" }, { id: 15, name: "Background", recordType: "movie" }] });
+    if (url.endsWith("/series/101/extended") || url.endsWith("/movies/202/extended")) return Response.json({ data: { artworks: [{ type: url.includes("/series/") ? 3 : 15, image: "/full-background.jpg", thumbnail: "/small-thumbnail.jpg", width: 1920, height: 1080, includesText: false }] } });
+    throw new Error(`Unexpected fetch: ${url}`);
+  };
+  try {
+    for (const query of ["mediaType=series&tvdbId=101", "mediaType=movie&tvdbId=202"]) {
+      const response = await request(`/api/v1/metadata/backdrop?${query}`);
+      assert.equal(response.status, 200);
+      const value = await response.json();
+      assert.equal(value.backdrop.imageUrl, "https://artworks.thetvdb.com/full-background.jpg");
+      assert.equal(value.backdrop.width, 1920);
+    }
+    assert.equal((await request("/api/v1/metadata/backdrop?mediaType=book&tvdbId=1")).status, 400);
+    assert.equal((await request("/api/v1/metadata/backdrop?mediaType=movie&tvdbId=-1")).status, 400);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("renders catalog cards as direct title links", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;
