@@ -1,5 +1,13 @@
 # Jellyfin Architecture Adoption — Implementation Specification
 
+## Current household adoption scope — 2026-10-07
+
+Use [MASTER_GOALS.md](../MASTER_GOALS.md) for current priorities, verified status and acceptance checks. Novi is a private family tool; the historical coordinated-release plan below remains architecture guidance, not a claim that every workstream has shipped or a requirement to release publicly.
+
+Reuse the existing source manager (available local files before R2/TorBox), playback/device contracts, retention jobs and diagnostics. Next work must close auth/config fail-open behavior, profile/provider-account isolation, unattended service recovery, backup completeness and real-device playback validation. Hardware acceleration and subtitle burn-in require execution-path checks. iOS starts with an authenticated Home Screen web app; TV clients need pairing and directional remote navigation, not merely a desktop UI wrapper. TorBox remains the first acquisition provider; local/NAS retention is the next storage target.
+
+Current catalog additions include official release-ordered movie collections, optional movie-specific TMDB recommendations with TheTVDB genre fallback, and persistent per-user playlists. See `docs/movie-discovery.md` for provider behavior and limitations.
+
 Status: Approved for implementation  
 Date: 2026-08-26  
 Target release: Novi 0.11  

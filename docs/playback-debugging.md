@@ -1,0 +1,71 @@
+# Playback debugging
+
+## Local diagnostics
+
+- The web terminal contains Vite, request, and build errors. Terminal output is
+  not automatically persisted by the development commands.
+- The media worker captures bounded FFmpeg diagnostics in memory. Task
+  reconciliation copies observed transcode diagnostics into the database.
+- Settings exposes playback sessions, transcodes, activity, tasks, and health.
+  The corresponding admin endpoints include `/api/v1/admin/playback/sessions`,
+  `/api/v1/admin/playback/transcodes`, and `/api/v1/admin/activity`.
+- Development database state lives under `.wrangler/state/v3/d1`. Production
+  Node startup defaults to `.novi/novi.sqlite3`. Inspect only the required tables
+  when debugging; server settings contain encrypted credentials.
+- The local worker restarted during this investigation writes stdout and stderr
+  under `.novi/logs/media-worker-*.log`. Its process ID is recorded in
+  `.novi/logs/media-worker.pid`. These files are ignored by Git. Starting the
+  worker with the usual `npm run dev:media` returns to terminal-only output.
+
+## Pause and quality fixes — 2026-10-06
+
+The session-based worker previously served an unfinished FFmpeg EVENT playlist
+directly to browsers. The moving live timeline could advance native HLS playback
+after a pause. Known-duration video conversions now expose a complete VOD
+timeline while the encoder continues writing segments. Forced keyframes keep
+the advertised segment boundaries aligned, and pending segment requests wait
+for the encoder. Remux/audio conversions retain their actual encoder manifests
+because copied video has source-dependent keyframe spacing.
+
+TorBox Auto previously selected 720p unconditionally and used the compressed
+source bitrate as the H264 output budget. Recent playback records showed a
+1080p output limited to 897,783 bits/second with the ultrafast preset. Auto now
+uses source/device resolution limits, H264 has a resolution-based budget capped
+by policy, and software conversion uses veryfast with CRF 21 and a bitrate cap.
+Explicit lower quality choices trigger resizing. Output rendition dimensions
+and bitrate budgets participate in the shared job signature.
+
+Validation: production build, TypeScript, 510 regression tests, a real FFmpeg
+1080p conversion with aligned segments, and generated-media pause/resume checks
+through both hls.js and native HLS. Both browser checks measured zero change in
+the paused position on resumption. Full test output is locally available at
+`.novi/playback-test-run.log`. No TorBox download was added for validation.
+
+For changes to `services/*.mjs`, restart the media worker. The web development
+server reloads application modules; reload the player and start a new playback
+session to apply a changed plan.
+# Client and delivery diagnostics (2026-10-12)
+
+Fresh playback sessions send bounded browser events to the server activity log.
+Categories: `playback-client`, `playback-delivery`, and `playback-server`.
+Inspect them through `/api/v1/admin/activity?category=playback-client&limit=100`
+(administrator access), or the existing activity viewer.
+
+Client events include metadata/data readiness, waiting/stalled/seeking, autoplay
+outcomes, media error codes, hls.js errors, and ten-second no-progress samples.
+Snapshots contain position, ready/network state, buffered ranges, video dimensions
+and decoded frame count when the browser exposes it. Events are batched; no
+timeupdate stream, signed source URLs, tokens, or raw browser error messages are
+uploaded. The endpoint verifies session ownership, limits payload/event sizes and
+uses an allowlist for stored details. Late events can arrive after closing.
+
+Delivery diagnostics record initial manifest/init/first-segment response status,
+latency and declared byte count, plus slow (five seconds or more) or failed
+artifact responses. These record server response preparation, not proof that
+the phone received every byte. Native Safari does not expose all HLS requests to
+JavaScript; pair delivery records with the client's buffer and error snapshots.
+Session startup failures record the worker error code and status separately.
+
+Logs apply to new attempts after refreshing Novi; past Safari events cannot be
+reconstructed. Diagnostic failure does not interrupt video playback.
+

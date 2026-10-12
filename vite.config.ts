@@ -1,5 +1,5 @@
 import vinext from "vinext";
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { sites } from "./build/sites-vite-plugin";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
@@ -42,7 +42,11 @@ const localBindingConfig = {
   },
 };
 
-export default defineConfig(async () => {
+export default defineConfig(async ({ mode }) => {
+  // Read the per-machine hostname allowlist again when Vite reloads its config.
+  const fileEnvironment = loadEnv(mode, process.cwd(), "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS");
+  const additionalHosts = (process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS || fileEnvironment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS || "")
+    .split(",").map((host) => host.trim()).filter(Boolean);
   // Keep Wrangler and Miniflare state project-local. These are non-secret tool
   // settings; application environment belongs in ignored `.env*` files.
   process.env.WRANGLER_WRITE_LOGS ??= "false";
@@ -63,7 +67,7 @@ export default defineConfig(async () => {
     },
     server: {
       host: "0.0.0.0",
-      allowedHosts: ["novi.matt-flix.win"],
+      allowedHosts: ["novi.matt-flix.win", ...additionalHosts],
       ...(isCodexSeatbeltSandbox
         ? { watch: { useFsEvents: false, usePolling: true } }
         : {}),
