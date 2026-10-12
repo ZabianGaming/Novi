@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-12 — Blend featured artwork into the background
+
+- Extend landscape artwork slightly left with a restrained 10% enlargement and
+  fade its actual left edge using a gradient mask, eliminating the visible seam.
+- Preserve the right page gutter, slide height, action placement and 20-second
+  rotation. Clip artwork within its frame; poster fallback remains unchanged.
+- Verified the gradient mask and preserved right margin in the browser preview.
+
 ## 2026-10-12 — Desktop playback action and artwork spacing
 
 - Give the title-page Watch/Resume button a purple active appearance, hover/press
