@@ -23,12 +23,14 @@ export async function planPlayback(source: MediaSource, profile: DeviceProfile, 
   if (!direct) reasons.push(reason("container-profile-failed"));
   if (incompleteProbe) reasons.push(reason("media-probe-incomplete"));
   if (!videoCodecSupported) reasons.push(reason("selected-video-stream-unsupported"));
+  if (video?.height && typeof request.quality === "number" && request.quality < video.height) reasons.push(reason("requested-resolution-limit"));
+  if (video && ((video.width ?? 0) > profile.maxWidth || (video.height ?? 0) > profile.maxHeight)) reasons.push(reason("device-resolution-limit"));
   if (video?.bitDepth && video.bitDepth > 8 && !profile.supportsHdr10) reasons.push(reason("video-bit-depth-unsupported"));
   if (audio?.sampleRate && audio.sampleRate > 192_000) reasons.push(reason("audio-sample-rate-unsupported"));
   const subtitleProfile = subtitle ? profile.subtitleProfiles.find((candidate) => candidate.format === normalize(subtitle.codec)) : null;
   if (subtitle && (!subtitleProfile || ["convert", "burn-in"].includes(subtitleProfile.method))) reasons.push(reason("selected-subtitle-requires-conversion"));
 
-  const needsVideo = incompleteProbe || !videoCodecSupported || reasons.some((entry) => ["video-bit-depth-unsupported", "network-bitrate-limit"].includes(entry.code)) || subtitleProfile?.method === "burn-in";
+  const needsVideo = incompleteProbe || !videoCodecSupported || reasons.some((entry) => ["video-bit-depth-unsupported", "network-bitrate-limit", "requested-resolution-limit", "device-resolution-limit"].includes(entry.code)) || subtitleProfile?.method === "burn-in";
   const needsAudio = incompleteProbe || !audioCodecSupported || Boolean(audio?.channels && audio.channels > (profile.transcodingProfiles[0]?.maxAudioChannels ?? 2));
   const needsContainer = !direct;
   let method: PlaybackPlan["method"] = needsVideo ? "video-transcode" : needsAudio ? "audio-transcode" : needsContainer ? "remux" : "direct-play";
@@ -37,11 +39,11 @@ export async function planPlayback(source: MediaSource, profile: DeviceProfile, 
   if ((method === "audio-transcode" || method === "video-transcode") && !policy.allowTranscoding) { reasons.push(reason("transcoding-disabled-by-user-policy")); throw new PlaybackPlanningError("No allowed playback method can satisfy this device.", reasons); }
   const output = method === "direct-play" ? normalize(source.container) || "mp4" : "mp4";
   const adaptiveHls = policyInput.adaptiveHls !== false;
-  const signatureInput = { fingerprint: source.fingerprint, profile: profile.profileVersion, method, video: video?.index ?? null, audio: audio?.index ?? null, subtitle: subtitle?.index ?? null, output, maxBitRate: Math.min(policy.maxBitRate, profile.maxStreamingBitRate), hardwarePreference: policy.hardwarePreference, quality: request.quality ?? "auto", adaptiveHls, compatibility: 1 };
-  const signature = await digest(JSON.stringify(signatureInput));
   const subtitleAction = !subtitle ? "none" : subtitleProfile?.method === "embed" ? "external" : subtitleProfile?.method ?? "burn-in";
   const maxBitRate = Math.min(policy.maxBitRate, profile.maxStreamingBitRate); const widthLimitedHeight = video?.width && video.height ? Math.max(2, Math.floor(profile.maxWidth * video.height / video.width / 2) * 2) : profile.maxHeight; const deviceHeight = Math.min(profile.maxHeight, widthLimitedHeight); const requestedHeight = Math.min(deviceHeight, typeof request.quality === "number" ? request.quality : video?.height ?? deviceHeight);
   const renditions = method === "video-transcode" ? playbackRenditions(video ? { width: video.width, height: video.height, bitRate: video.bitRate ?? source.overallBitRate } : null, requestedHeight, maxBitRate, adaptiveHls && Boolean(video) && (request.quality === "auto" || request.quality === undefined)) : [];
+  const signatureInput = { fingerprint: source.fingerprint, profile: profile.profileVersion, method, video: video?.index ?? null, audio: audio?.index ?? null, subtitle: subtitle?.index ?? null, subtitleAction, output, maxBitRate, hardwarePreference: policy.hardwarePreference, quality: request.quality ?? "auto", adaptiveHls, renditions, compatibility: 3 };
+  const signature = await digest(JSON.stringify(signatureInput));
   return { id: `plan_${signature.slice(0, 24)}`, method, sourceId: source.id, deviceProfileId: profile.id, selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: subtitle?.index ?? null, outputContainer: output, protocol: method === "direct-play" ? "file" : "hls-fmp4", video: streamPlan(video, method === "video-transcode"), audio: streamPlan(audio, method === "audio-transcode" || method === "video-transcode" && needsAudio), subtitle: { action: subtitleAction, codec: subtitle?.codec ?? null }, maxBitRate, reasons, hardwarePreference: policy.hardwarePreference, renditions, signature };
 }
 

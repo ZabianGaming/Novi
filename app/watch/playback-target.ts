@@ -1,0 +1,31 @@
+import type { PlaybackContext } from "../playback-history";
+
+export type WatchPlaybackProps = {
+  torrentId?: string; fileId?: string; assetId?: string; canonicalItemId?: string | null;
+  sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean;
+  resumeFromStart?: boolean; context: PlaybackContext | null;
+};
+
+/** Only local Novi watch routes can be resolved; never fetch a caller-supplied URL. */
+export function parsePlaybackTarget(href: string): WatchPlaybackProps {
+  if (!href.startsWith("/watch/") || href.includes("\\")) throw new Error("Invalid playback address.");
+  const url = new URL(href, "https://novi.invalid");
+  const torbox = /^\/watch\/(\d+)\/(\d+)$/.exec(url.pathname);
+  const local = /^\/watch\/local\/([a-f0-9-]{36})$/i.exec(url.pathname);
+  if (!torbox && !local) throw new Error("Invalid playback address.");
+  const query = url.searchParams;
+  const integer = (key: string, minimum: number) => { const raw = query.get(key); const value = Number(raw); return raw !== null && Number.isSafeInteger(value) && value >= minimum ? value : null; };
+  const tvdbId = integer("tvdbId", 1); const mediaType = query.get("mediaType"); const name = query.get("name");
+  const imdbId = query.get("imdbId"); let imageUrl: string | null = null;
+  try { const image = new URL(query.get("imageUrl") || ""); if (image.protocol === "https:") imageUrl = image.toString(); } catch { /* Optional image. */ }
+  const context: PlaybackContext | null = tvdbId && (mediaType === "movie" || mediaType === "series") && name ? {
+    tvdbId, mediaType, name: name.slice(0, 240), year: query.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null,
+    seasonNumber: integer("season", 0), episodeNumber: integer("episode", 0), episodeTvdbId: integer("episodeTvdbId", 1), episodeName: query.get("episodeName")?.slice(0, 240) || null, imageUrl,
+  } : null;
+  return { ...(torbox ? { torrentId: torbox[1], fileId: torbox[2] } : { assetId: local![1] }), context, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: query.get("delivery") === "hls" };
+}
+
+export function standaloneCloseAction(backHref: string, referrer: string, origin: string): "back" | "replace" {
+  try { const previous = new URL(referrer); const target = new URL(backHref, origin); return previous.origin === origin && previous.pathname === target.pathname ? "back" : "replace"; }
+  catch { return "replace"; }
+}

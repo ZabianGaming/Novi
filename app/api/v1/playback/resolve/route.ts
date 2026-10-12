@@ -1,0 +1,13 @@
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { parsePlaybackTarget } from "@/app/watch/playback-target";
+import { resolveWatchPlayback } from "@/modules/playback/watch-props";
+
+export async function POST(request: Request) {
+  const headers = { "cache-control": "private, no-store" };
+  if (!await getNoviUser()) return Response.json({ detail: "Sign in to play this title." }, { status: 401, headers });
+  let href: string;
+  try { const input = await request.json() as { href?: unknown } | null; if (typeof input?.href !== "string" || input.href.length > 8000) throw new Error(); href = input.href; parsePlaybackTarget(href); }
+  catch { return Response.json({ detail: "A valid Novi playback address is required." }, { status: 400, headers }); }
+  try { return Response.json(await resolveWatchPlayback(href), { headers }); }
+  catch { return Response.json({ detail: "Novi could not prepare this title. Try again." }, { status: 503, headers }); }
+}

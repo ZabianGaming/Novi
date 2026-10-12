@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { EventEmitter } from "node:events";
 import { createExecutionPlan } from "../services/ffmpeg-planner.mjs";
 import { masterPlaylist, renditionLadder } from "../services/hls-master.mjs";
 import { LibraryEventCoalescer } from "../services/library-monitor.mjs";
@@ -8,6 +9,26 @@ import { normalizeProbe } from "../services/media-probe.mjs";
 import { SourceManager } from "../services/source-manager.mjs";
 import { TranscodeAdmissionError, TranscodeManager } from "../services/transcode-manager.mjs";
 import { trickplayVtt } from "../services/trickplay-worker.mjs";
+
+test("completed cache regeneration preserves viewers and never restarts active encoders", () => {
+  const children = [];
+  const manager = new TranscodeManager({ spawnProcess: () => { const child = new EventEmitter(); children.push(child); return child; } });
+  const signature = "e".repeat(64); const original = manager.subscribe(signature, "one", { args: ["original"] });
+  manager.subscribe(signature, "two", { args: [] });
+  assert.equal(manager.restartCompleted(signature, { args: ["replacement"] }), false);
+  assert.equal(children.length, 1); assert.equal(manager.protectsCache(signature), true);
+  children[0].emit("close", 0);
+  assert.equal(manager.restartCompleted(signature, { args: ["replacement"] }), true);
+  assert.equal(children.length, 2); assert.equal(manager.get(signature).id, original.id);
+  assert.equal(manager.get(signature).subscribers, 2);
+  manager.release(signature, "one"); manager.release(signature, "two");
+  assert.equal(manager.protectsCache(signature), true, "encoder output cannot be evicted while still running");
+  children[1].emit("close", 0);
+  assert.equal(manager.protectsCache(signature), false);
+  const release = manager.holdRequest(signature);
+  assert.equal(manager.protectsCache(signature), true, "an in-flight segment protects completed cache");
+  release(); assert.equal(manager.protectsCache(signature), false);
+});
 
 test("worker execution arguments come only from validated plan fields", () => {
   const execution = createExecutionPlan({ method: "audio-transcode", videoStream: 0, audioStream: 1, audioCodec: "aac", format: "hls", segmentSeconds: 6 }, "C:\\Media\\movie.mkv", "C:\\Cache\\index.m3u8");
@@ -29,7 +50,8 @@ test("worker builds one bounded FFmpeg graph for an adaptive HLS ladder", () => 
 test("a single HLS rendition scales once instead of transcoding the 4K source unchanged", () => {
   const execution = createExecutionPlan({ method: "video-transcode", videoStream: 0, audioStream: 1, videoCodec: "libx264", audioCodec: "aac", format: "hls", renditions: [{ id: "1080p", width: 1920, height: 1080, bitRate: 8_000_000 }] }, "C:\\Media\\movie.mkv", "C:\\Cache\\index.m3u8");
   assert.ok(execution.args.includes("scale=1920:1080:force_original_aspect_ratio=decrease"));
-  assert.equal(execution.args[execution.args.indexOf("-b:v") + 1], "8000000");
+  assert.equal(execution.args[execution.args.indexOf("-maxrate") + 1], "8000000");
+  assert.equal(execution.args[execution.args.indexOf("-crf") + 1], "21");
 });
 
 test("opened sources are shared and released only after their final viewer", async () => {

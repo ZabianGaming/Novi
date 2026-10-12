@@ -1,0 +1,36 @@
+export function mediaDiagnosticSnapshot(media: HTMLVideoElement) {
+  const buffered: number[][] = [];
+  try { for (let index = Math.max(0, media.buffered.length - 3); index < media.buffered.length; index++) buffered.push([media.buffered.start(index), media.buffered.end(index)]); } catch { /* Buffer ranges can change while reading. */ }
+  let decodedFrames: number | undefined;
+  try { decodedFrames = media.getVideoPlaybackQuality?.().totalVideoFrames ?? (media as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount; } catch { /* Optional browser API. */ }
+  return { position: media.currentTime, duration: Number.isFinite(media.duration) ? media.duration : null, readyState: media.readyState, networkState: media.networkState,
+    paused: media.paused, ended: media.ended, seeking: media.seeking, errorCode: media.error?.code ?? null,
+    videoWidth: media.videoWidth, videoHeight: media.videoHeight, decodedFrames, buffered,
+    delivery: media.currentSrc.startsWith("blob:") ? "mse" : /\.m3u8(?:\?|$)/i.test(media.currentSrc) ? "native-hls" : "file" };
+}
+
+/** Batch sparse events and sample stalls; never send timeupdate events or source URLs. */
+export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: string, send: typeof fetch = fetch) {
+  const started = performance.now(); let count = 0; let queue: Record<string, unknown>[] = []; let disposed = false;
+  let previousPosition = media.currentTime;
+  const flush = () => {
+    if (!queue.length) return;
+    const events = queue; queue = [];
+    void send(`/api/v1/playback/sessions/${encodeURIComponent(sessionId)}/diagnostics`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ events }), keepalive: true }).catch(() => undefined);
+  };
+  const record = (event: string, extra: Record<string, unknown> = {}) => {
+    if (disposed || count >= 100) return;
+    count++; queue.push({ ...extra, ...mediaDiagnosticSnapshot(media), event, elapsedMs: Math.round(performance.now() - started), visibility: typeof document === "undefined" ? "unknown" : document.visibilityState });
+    if (queue.length >= 8 || event === "error" || event === "play-blocked" || event === "hls-error") flush();
+  };
+  const events = ["loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied"];
+  const listeners = events.map((event) => { const listener = () => record(event); media.addEventListener(event, listener); return { event, listener }; });
+  const timer = setInterval(flush, 5_000);
+  const stalled = setInterval(() => {
+    if (!media.paused && !media.ended && Math.abs(media.currentTime - previousPosition) < .1) record("no-progress");
+    else if (!media.paused && media.readyState < 3) record("no-progress");
+    previousPosition = media.currentTime;
+  }, 10_000);
+  record("attached");
+  return { record, dispose() { if (disposed) return; flush(); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); } };
+}

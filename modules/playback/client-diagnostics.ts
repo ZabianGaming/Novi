@@ -1,0 +1,19 @@
+export const PLAYBACK_DIAGNOSTIC_EVENTS = new Set(["attached", "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied", "no-progress", "play-started", "play-blocked", "play-failed", "play-interrupted", "hls-error"]);
+
+/** Accept only bounded playback facts, never URLs, tokens or raw error messages. */
+export function validatePlaybackDiagnostics(input: unknown) {
+  if (!input || typeof input !== "object" || !("events" in input) || !Array.isArray(input.events) || !input.events.length || input.events.length > 8) throw new Error("Invalid diagnostics.");
+  return input.events.map((value: unknown) => {
+    if (!value || typeof value !== "object") throw new Error("Invalid event.");
+    const row = value as Record<string, unknown>;
+    if (typeof row.event !== "string" || !PLAYBACK_DIAGNOSTIC_EVENTS.has(row.event)) throw new Error("Invalid event.");
+    const detail: Record<string, unknown> = {};
+    for (const key of ["elapsedMs", "position", "duration", "readyState", "networkState", "errorCode", "videoWidth", "videoHeight", "decodedFrames"]) {
+      const number = row[key]; if (typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 1e12) detail[key] = number;
+    }
+    for (const key of ["paused", "ended", "seeking", "fatal"]) if (typeof row[key] === "boolean") detail[key] = row[key];
+    for (const key of ["delivery", "hlsType", "hlsDetails", "visibility"]) if (typeof row[key] === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(row[key] as string)) detail[key] = row[key];
+    if (Array.isArray(row.buffered)) detail.buffered = row.buffered.slice(-3).filter((range) => Array.isArray(range) && range.length === 2 && range.every((number) => typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 604800) && range[1] >= range[0]);
+    return { event: row.event, detail };
+  });
+}

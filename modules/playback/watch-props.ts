@@ -1,0 +1,23 @@
+import { parsePlaybackTarget, type WatchPlaybackProps } from "@/app/watch/playback-target";
+import { getRuntimeBindings } from "@/modules/runtime";
+import { TorBoxClient } from "@/modules/torbox/client";
+import { registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
+import { localAssetPrefersCompatibleDelivery } from "@/modules/library/playback-compatibility";
+
+export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackProps> {
+  const props = parsePlaybackTarget(href); const { context, assetId, torrentId, fileId } = props;
+  if (assetId) {
+    return { ...props, sourceHref: `/api/v1/library/assets/${assetId}/stream`, fallbackHlsHref: `/api/v1/playback/assets/${assetId}/hls/index.m3u8`,
+      preferCompatibleDelivery: await localAssetPrefersCompatibleDelivery(assetId),
+      canonicalItemId: context ? context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}` : null };
+  }
+  let canonicalItemId: string | null = null; const database = getRuntimeBindings().DB;
+  if (database && context) {
+    try {
+      const download = (await new TorBoxClient().listDownloads()).find((item) => String(item.id) === torrentId);
+      const file = download?.files.find((item) => String(item.id) === fileId);
+      canonicalItemId = await registerTorboxPlaybackSource(database, { tvdbId: context.tvdbId, mediaType: context.mediaType, title: context.name, seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, torrentId: Number(torrentId), fileId: Number(fileId), fileName: file?.name });
+    } catch { /* Existing compatibility route remains available. */ }
+  }
+  return { ...props, canonicalItemId, fallbackHlsHref: `/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
+}

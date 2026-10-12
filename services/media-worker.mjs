@@ -187,26 +187,58 @@ async function probeV2Source(request, response) {
 async function subscribeV2Transcode(request, response) {
   const input = await readJsonBody(request); const handle = sourceManager.privateHandle(input.handleId);
   if (!handle) return json(response, 404, { error: "handle_not_found" });
-  try { const directory = join(playbackRoot, input.signature); await mkdir(directory, { recursive: true }); const renditions = Array.isArray(input.plan?.renditions) ? input.plan.renditions : []; if (renditions.length > 1) await Promise.all(renditions.map((entry) => mkdir(join(directory, entry.id), { recursive: true }))); const output = renditions.length > 1 ? join(directory, "%v", "index.m3u8") : join(directory, "index.m3u8"); const execution = createExecutionPlan(input.plan, handle.input, output); return json(response, 201, transcodeManager.subscribe(input.signature, input.sessionId, execution, Number(input.weight) || 1)); }
+  try {
+    const directory = join(playbackRoot, input.signature); await mkdir(directory, { recursive: true });
+    const renditions = Array.isArray(input.plan?.renditions) ? input.plan.renditions : [];
+    if (renditions.length > 1) await Promise.all(renditions.map((entry) => mkdir(join(directory, entry.id), { recursive: true })));
+    const output = renditions.length > 1 ? join(directory, "%v", "index.m3u8") : join(directory, "index.m3u8");
+    const execution = createExecutionPlan(input.plan, handle.input, output);
+    if (transcodeManager.privateJob(input.signature)?.state === "completed") {
+      const manifests = execution.renditions?.length > 1 ? execution.renditions.map((entry) => join(directory, entry.id, "index.m3u8")) : [output];
+      const required = execution.args.includes("-hls_fmp4_init_filename") ? [...manifests, join(directory, "init.mp4")] : manifests;
+      const artifacts = await Promise.all(required.map(fileStat));
+      if (artifacts.some((info) => !info?.isFile() || !info.size)) transcodeManager.restartCompleted(input.signature, execution);
+    }
+    return json(response, 201, transcodeManager.subscribe(input.signature, input.sessionId, execution, Number(input.weight) || 1));
+  }
   catch (error) { return json(response, error?.code === "transcode_capacity_full" ? 503 : 400, { error: error?.code || "invalid_transcode_plan", detail: error instanceof Error ? error.message : "Transcode planning failed." }); }
 }
 function releaseV2Transcode(response, signature, sessionId) { transcodeManager.release(signature, sessionId); return json(response, 200, { released: true }); }
 async function streamV2TranscodeArtifact(request, response, signature, fileName) {
   const job = transcodeManager.privateJob(signature); if (!job) return json(response, 404, { error: "transcode_not_found" });
   const filePath = join(playbackRoot, signature, fileName); if (!isPathWithinRoot(filePath, join(playbackRoot, signature))) return json(response, 400, { error: "invalid_artifact" });
-  const info = await fileStat(filePath); if (!info) return json(response, job.state === "failed" ? 502 : 425, { error: job.state === "failed" ? "transcode_failed" : "transcode_preparing", detail: job.diagnostics.join("").slice(-500) || undefined });
   const release = transcodeManager.holdRequest(signature); response.once("close", release); response.once("finish", release);
-  const type = fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : fileName.endsWith(".m4s") ? "video/iso.segment" : "video/mp2t";
+  if (fileName.endsWith("index.m3u8") && job.executionPlan.onDemand && job.state !== "failed") {
+    // A growing EVENT playlist is treated as live by browsers. Publish the
+    // whole movie timeline while FFmpeg continues producing fixed segments.
+    const manifest = Buffer.from(vodPlaylist(job.executionPlan.durationSeconds, job.executionPlan.segmentSeconds));
+    response.writeHead(200, { "content-type": "application/vnd.apple.mpegurl", "content-length": String(manifest.length), "cache-control": "private, no-cache", "x-content-type-options": "nosniff" });
+    return response.end(request.method === "HEAD" ? undefined : manifest);
+  }
+  let info = await fileStat(filePath);
+  const deadline = Date.now() + SEGMENT_WAIT_MS;
+  // Native HLS does not reliably retry 425 responses for init/segment files.
+  // Wait for every active job, including video copies with converted audio.
+  while ((!info || info.size === 0) && ["starting", "running"].includes(job.state) && Date.now() < deadline && !response.destroyed) {
+    await new Promise((resolveWait) => setTimeout(resolveWait, 100)); info = await fileStat(filePath);
+  }
+  if (response.destroyed) return;
+  if (!info || info.size === 0) return json(response, job.state === "failed" ? 502 : job.state === "completed" ? 404 : 425, { error: job.state === "failed" ? "transcode_failed" : job.state === "completed" ? "artifact_not_found" : "transcode_preparing", detail: job.diagnostics.join("").slice(-500) || undefined });
+  const type = fileName.endsWith(".m3u8") ? "application/vnd.apple.mpegurl" : fileName.endsWith(".mp4") ? "video/mp4" : fileName.endsWith(".m4s") ? "video/iso.segment" : "video/mp2t";
   if (fileName.endsWith(".m3u8")) {
     // FFmpeg publishes event playlists by atomically replacing this file. On
     // Windows, keeping a read stream open prevents that rename and freezes the
     // client on an old segment list. Buffer the tiny manifest and close its
     // handle before sending any bytes.
     let manifest = null;
-    try { manifest = request.method === "HEAD" ? null : await readFile(filePath); }
+    try {
+      manifest = await readFile(filePath);
+      const text = manifest.toString("utf8");
+      if (!text.includes("#EXT-X-START:")) manifest = Buffer.from(text.replace(/^#EXTM3U\r?\n/, "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n"));
+    }
     catch { return json(response, 425, { error: "transcode_preparing" }); }
     response.writeHead(200, { "content-type": type, "content-length": String(manifest?.length ?? info.size), "cache-control": "private, no-cache", "x-content-type-options": "nosniff" });
-    return response.end(manifest ?? undefined);
+    return response.end(request.method === "HEAD" ? undefined : manifest);
   }
   response.writeHead(200, { "content-type": type, "content-length": String(info.size), "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" });
   if (request.method === "HEAD") return response.end(); createReadStream(filePath).pipe(response);
@@ -698,10 +730,10 @@ async function cleanPlaybackCache() {
   const now = Date.now();
   const entries = await readdir(playbackRoot, { withFileTypes: true }).catch(() => []);
   await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    if (sessions.has(entry.name)) return;
+    if (sessions.has(entry.name) || transcodeManager.protectsCache(entry.name)) return;
     const directory = join(playbackRoot, entry.name);
     const information = await fileStat(directory);
-    if (information && now - information.mtimeMs > PLAYBACK_CACHE_TTL_MS) await rm(directory, { recursive: true, force: true });
+    if (information && now - information.mtimeMs > PLAYBACK_CACHE_TTL_MS && !transcodeManager.protectsCache(entry.name)) await rm(directory, { recursive: true, force: true });
   }));
 }
 

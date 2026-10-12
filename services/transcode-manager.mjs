@@ -16,6 +16,19 @@ export class TranscodeManager {
   closeAll() { for (const job of this.jobs.values()) terminate(job.child); this.jobs.clear(); }
   get(signature) { const job = this.jobs.get(signature); return job ? snapshot(job) : null; }
   privateJob(signature) { return this.jobs.get(signature) ?? null; }
+  // Cache eviction can remove completed output while its in-memory job survives.
+  // Reuse the job and subscribers, but regenerate only a known completed job.
+  restartCompleted(signature, executionPlan) {
+    const job = this.jobs.get(signature);
+    if (!job || job.state !== "completed") return false;
+    if (!job.subscribers.size && !job.requests && this.activeWeight() + job.weight > this.maximumWeight) throw new TranscodeAdmissionError();
+    job.executionPlan = executionPlan; job.exitCode = null; job.diagnostics = []; job.lastActiveAt = Date.now();
+    this.start(job); return true;
+  }
+  protectsCache(signature) {
+    const job = this.jobs.get(signature);
+    return Boolean(job && (job.subscribers.size || job.requests || ["planned", "starting", "running"].includes(job.state)));
+  }
   start(job) {
     if (!this.spawnProcess) return;
     try {

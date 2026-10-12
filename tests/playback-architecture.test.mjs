@@ -37,7 +37,7 @@ test("a probed 4K HEVC TorBox source becomes one device-bounded H264 rendition",
   assert.equal(plan.video.codec, "h264");
   assert.equal(plan.audio.codec, "aac");
   assert.deepEqual(plan.renditions.map(({ width, height }) => ({ width, height })), [{ width: 1920, height: 804 }]);
-  assert.equal(plan.renditions[0].bitRate, 6_400_000);
+  assert.equal(plan.renditions[0].bitRate, 8_000_000);
   assert.ok(plan.reasons.some((reason) => reason.code === "selected-video-stream-unsupported"));
 });
 
