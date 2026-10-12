@@ -47,7 +47,7 @@ export default async function SettingsPage() {
       {isAdmin(user) ? <section className={styles.section} id="library"><div className={styles.heading}><div><p>Library organization</p><h2>Folders and naming</h2></div><span>Novi renames and files every kept download using these templates. Viewers never see this.</span></div><LibrarySettings /></section> : null}
       <section className={styles.section} id="storage"><div className={styles.heading}><div><p>Library destination</p><h2>Storage</h2></div></div><div className={styles.storageCard}><span className={storageConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>{localLibrary.configured ? "Local device library" : "Novi managed library storage"}</strong><p>{localLibrary.configured ? "Requests download sequentially into staging, pass FFprobe video/audio verification, and are atomically promoted before Novi marks them available." : "Private object storage is used when available. Start the local media worker to save and stream media from this server device."}</p></div><span>{storageConfigured ? "Connected" : "Unavailable"}</span></div></section>
       <OperationsSettings />
-      <footer className={styles.footer}>Only configure providers and request content you are authorized to access.</footer>
+      <footer className={styles.footer}>Only configure providers and request content you are authorized to access. <a href="/credits">Metadata credits</a></footer>
     </main>
   );
 }

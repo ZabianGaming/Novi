@@ -4,7 +4,7 @@ const FORMAT_VERSION = 1;
 const TABLES = [
   "server_settings", "search_profiles", "user_search_profiles", "indexer_configurations", "native_indexer_settings", "retention_policies",
   "acquisitions", "media_assets", "library_items", "external_ids", "media_sources", "media_files", "media_streams", "metadata_values",
-  "audiobook_follows", "user_watchlist", "audiobook_progress", "audiobook_bookmarks", "audiobook_acquisitions", "audiobook_assets", "devices",
+  "audiobook_follows", "user_watchlist", "audiobook_progress", "audiobook_bookmarks", "audiobook_acquisitions", "audiobook_assets", "devices", "user_playlists", "user_playlist_items",
 ] as const;
 const CHILD_FIRST = [...TABLES].reverse();
 
@@ -53,5 +53,14 @@ export class BackupError extends Error { readonly code: string; constructor(code
 const SELECT_BACKUP = "SELECT id, format_version AS formatVersion, state, checksum, size_bytes AS sizeBytes, reason, verified_at AS verifiedAt, restored_at AS restoredAt, created_by AS createdBy, created_at AS createdAt, updated_at AS updatedAt FROM backups";
 function backupId(value: string) { if (!/^backup_[a-f0-9]{32}$/.test(value)) throw new BackupError("invalid_backup_id", "A valid backup ID is required."); return value; }
 function safeReason(value: string) { return value.replace(/[\r\n]/g, " ").trim().slice(0, 160) || "manual"; }
-function parsePayload(value: string): BackupPayload { let payload: BackupPayload; try { payload = JSON.parse(value) as BackupPayload; } catch { throw new BackupError("backup_invalid", "The backup manifest is not valid JSON."); } if (payload.formatVersion !== FORMAT_VERSION || payload.mediaPolicy !== "references-only" || !payload.tables || typeof payload.tables !== "object" || TABLES.some((table) => !Array.isArray(payload.tables[table]))) throw new BackupError("backup_version_unsupported", "The backup manifest is incomplete or unsupported."); return payload; }
+function parsePayload(value: string): BackupPayload {
+  let payload: BackupPayload;
+  try { payload = JSON.parse(value) as BackupPayload; } catch { throw new BackupError("backup_invalid", "The backup manifest is not valid JSON."); }
+  if (payload?.formatVersion !== FORMAT_VERSION || payload.mediaPolicy !== "references-only" || !payload.tables || typeof payload.tables !== "object") throw new BackupError("backup_version_unsupported", "The backup manifest is incomplete or unsupported.");
+  // Backups made before playlists existed remain valid. They restore the
+  // original snapshot with empty playlist tables, after taking a safety backup.
+  for (const table of ["user_playlists", "user_playlist_items"]) if (!(table in payload.tables)) payload.tables[table] = [];
+  if (TABLES.some((table) => !Array.isArray(payload.tables[table]))) throw new BackupError("backup_version_unsupported", "The backup manifest is incomplete or unsupported.");
+  return payload;
+}
 async function sha256(value: string) { const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)); return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join(""); }

@@ -98,6 +98,11 @@ const CANONICAL_RELATIONSHIP_COLUMNS: Record<string, Record<string, string>> = {
 };
 
 const MIGRATIONS: Migration[] = [
+  { id: "20261006_user_playlists", statements: async (database) => [
+    database.prepare("CREATE TABLE IF NOT EXISTS user_playlists (id TEXT PRIMARY KEY NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
+    database.prepare("CREATE INDEX IF NOT EXISTS idx_user_playlists_user_updated ON user_playlists (user_id, updated_at DESC)"),
+    database.prepare("CREATE TABLE IF NOT EXISTS user_playlist_items (playlist_id TEXT NOT NULL, media_type TEXT NOT NULL, media_id TEXT NOT NULL, title TEXT NOT NULL, image_url TEXT, year TEXT, overview TEXT, added_at TEXT NOT NULL, PRIMARY KEY (playlist_id, media_type, media_id), FOREIGN KEY (playlist_id) REFERENCES user_playlists(id) ON DELETE CASCADE)"),
+  ] },
   { id: "20260825_legacy_columns", statements: (database) => missingColumnStatements(database, LEGACY_COLUMNS) },
   { id: "20260826_media_capabilities", statements: (database) => missingColumnStatements(database, { media_streams: MEDIA_STREAM_COLUMNS }) },
   { id: "20260826_durable_jobs", statements: async (database) => [

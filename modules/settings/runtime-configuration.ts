@@ -21,6 +21,7 @@ export interface SanitizedRuntimeSetting extends RuntimeSettingDefinition {
 export const runtimeSettingDefinitions: readonly RuntimeSettingDefinition[] = [
   { key: "TVDB_API_KEY", label: "TheTVDB API key", group: "Metadata", description: "Catalog discovery, details, artwork, seasons, and episodes.", secret: true },
   { key: "TVDB_SUBSCRIBER_PIN", label: "TheTVDB subscriber PIN", group: "Metadata", description: "Only required by subscriber-supported TheTVDB project keys.", secret: true },
+  { key: "TMDB_READ_ACCESS_TOKEN", label: "TMDB read access token", group: "Metadata", description: "Optional movie recommendations. Uses the API Read Access Token from TMDB; TheTVDB supplies collections and related genre picks without it.", secret: true },
   { key: "OPENLIBRARY_CONTACT_EMAIL", label: "Open Library contact email", group: "Metadata", description: "Identifies this server's polite, cached audiobook metadata traffic.", secret: false, placeholder: "owner@example.com" },
   { key: "TORBOX_API_KEY", label: "TorBox API key", group: "Acquisition", description: "Submits selected releases and provides private streaming/download access.", secret: true },
   { key: "SUBDL_API_KEY", label: "SubDL API key", group: "Subtitles", description: "Preferred external English subtitle provider.", secret: true },

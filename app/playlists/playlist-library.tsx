@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import type { UserAccount } from "@/modules/accounts/model";
+import type { PlaylistSummary, PlaylistItem } from "@/modules/playlists/store";
+import { CatalogHeader } from "../catalog-header";
+import { PlaylistDialog, playlistRequest } from "./dialog";
+import styles from "./playlists.module.css";
+
+type Edit = { kind: "create" } | { kind: "rename" | "delete"; playlist: PlaylistSummary };
+
+export function PlaylistLibrary({ account }: { account: UserAccount }) {
+  const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]); const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [items, setItems] = useState<PlaylistItem[]>([]); const [loading, setLoading] = useState(true); const [loadingItems, setLoadingItems] = useState(true);
+  const [error, setError] = useState(""); const [itemError, setItemError] = useState(""); const [retry, setRetry] = useState(0);
+  const [edit, setEdit] = useState<Edit | null>(null); const [name, setName] = useState(""); const [busy, setBusy] = useState(false); const [editError, setEditError] = useState("");
+  const selected = playlists.find((playlist) => playlist.id === selectedId) ?? null;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void playlistRequest<{ playlists: PlaylistSummary[] }>("/api/v1/playlists", { signal: controller.signal }).then((value) => {
+      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : value.playlists[0]?.id ?? null);
+    }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Playlists could not be loaded."); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [retry]);
+
+  useEffect(() => {
+    if (!selectedId) return; const controller = new AbortController();
+    void playlistRequest<{ playlist: PlaylistSummary; items: PlaylistItem[] }>(`/api/v1/playlists/${selectedId}`, { signal: controller.signal })
+      .then((value) => setItems(value.items)).catch((failure) => { if (!controller.signal.aborted) setItemError(failure instanceof Error ? failure.message : "The playlist could not be loaded."); })
+      .finally(() => { if (!controller.signal.aborted) setLoadingItems(false); });
+    return () => controller.abort();
+  }, [selectedId, retry]);
+
+  function openEditor(value: Edit) { setEditError(""); setName(value.kind === "create" ? "" : value.playlist.name); setEdit(value); }
+  function selectPlaylist(id: string | null) { if (id !== selectedId) { setItems([]); setItemError(""); setLoadingItems(id !== null); setSelectedId(id); } }
+  function retryLoad() { setLoading(true); setError(""); setItems([]); setItemError(""); setLoadingItems(selectedId !== null); setRetry((value) => value + 1); }
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (!edit || busy) return; setBusy(true); setEditError("");
+    try {
+      if (edit.kind === "delete") {
+        await playlistRequest(`/api/v1/playlists/${edit.playlist.id}`, { method: "DELETE" });
+        const remaining = playlists.filter((playlist) => playlist.id !== edit.playlist.id); setPlaylists(remaining); selectPlaylist(remaining[0]?.id ?? null);
+      } else {
+        const { playlist } = await playlistRequest<{ playlist: PlaylistSummary }>(edit.kind === "create" ? "/api/v1/playlists" : `/api/v1/playlists/${edit.playlist.id}`, { method: edit.kind === "create" ? "POST" : "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: name.trim() }) });
+        setPlaylists((rows) => edit.kind === "create" ? [playlist, ...rows] : rows.map((row) => row.id === playlist.id ? playlist : row)); selectPlaylist(playlist.id);
+      }
+      setEdit(null);
+    } catch (failure) { setEditError(failure instanceof Error ? failure.message : "The playlist could not be updated."); }
+    finally { setBusy(false); }
+  }
+  async function remove(item: PlaylistItem) {
+    if (!selectedId || busy) return; setBusy(true); setItemError(""); const playlistId = selectedId;
+    try {
+      await playlistRequest(`/api/v1/playlists/${playlistId}/items`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ mediaType: item.mediaType, mediaId: item.mediaId }) });
+      setItems((rows) => rows.filter((row) => row.mediaType !== item.mediaType || row.mediaId !== item.mediaId));
+      setPlaylists((rows) => rows.map((row) => row.id === playlistId ? { ...row, itemCount: Math.max(0, row.itemCount - 1) } : row));
+    } catch (failure) { setItemError(failure instanceof Error ? failure.message : "This title could not be removed."); }
+    finally { setBusy(false); }
+  }
+
+  return <main className={styles.page}>
+    <CatalogHeader section="playlists" account={account} />
+    <div className={styles.pageHeading}><div><h1>Playlists</h1><p>Keep movies and series together in your own collections.</p></div><button className={styles.primaryButton} type="button" disabled={loading || busy} onClick={() => openEditor({ kind: "create" })}>New playlist</button></div>
+    {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={retryLoad}>Retry</button></div> : loading ? <p className={styles.muted} role="status">Loading playlists…</p> : !playlists.length ? <div className={styles.empty}><h2>No playlists yet</h2><p>Create a playlist here, or use Add to playlist on any movie or series.</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.library}>
+      <nav className={styles.collectionList} aria-label="Your playlists">{playlists.map((playlist) => <button key={playlist.id} type="button" aria-current={selectedId === playlist.id ? "page" : undefined} onClick={() => selectPlaylist(playlist.id)} disabled={busy}><span>{playlist.name}</span><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></button>)}</nav>
+      <section className={styles.collection} aria-busy={loadingItems} aria-labelledby="playlist-heading">
+        <div className={styles.collectionHeading}><div><h2 id="playlist-heading">{selected?.name}</h2><span>{selected?.itemCount ?? 0} {selected?.itemCount === 1 ? "title" : "titles"}</span></div><div className={styles.collectionActions}><button className={styles.secondaryButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "rename", playlist: selected })}>Rename</button><button className={styles.textButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "delete", playlist: selected })}>Delete playlist</button></div></div>
+        {itemError ? <p className={styles.error} role="alert">{itemError} <button className={styles.textButton} type="button" onClick={retryLoad}>Retry</button></p> : null}
+        {loadingItems ? <p className={styles.muted} role="status">Loading titles…</p> : !items.length && !itemError ? <div className={styles.empty}><p>This playlist is empty. Open a title and choose Add to playlist to save it here.</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.titleGrid}>{items.map((item) => <article className={styles.titleCard} key={`${item.mediaType}:${item.mediaId}`}>
+          <a href={`/title/${item.mediaType}/${item.mediaId}`}><div className={styles.poster}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.title.slice(0, 1)}</span>}</div><h3>{item.title}</h3><p>{item.mediaType === "series" ? "TV series" : "Movie"}{item.year ? ` · ${item.year}` : ""}</p></a>
+          <button className={styles.textButton} type="button" disabled={busy} onClick={() => void remove(item)} aria-label={`Remove ${item.title} from ${selected?.name}`}>Remove</button>
+        </article>)}</div>}
+      </section>
+    </div>}
+    <PlaylistDialog open={edit !== null} title={edit?.kind === "rename" ? "Rename playlist" : edit?.kind === "delete" ? "Delete playlist" : "New playlist"} onDismiss={() => setEdit(null)} dismissible={!busy}>
+      <form onSubmit={(event) => void save(event)}>
+        {edit?.kind === "delete" ? <p className={styles.dialogSubtitle}>Delete “{edit.playlist.name}”? This removes the collection and its saved references. Your media files and watchlist are kept.</p> : <div className={styles.newPlaylistForm}><label htmlFor="playlist-name">Playlist name</label><input id="playlist-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required disabled={busy} /></div>}
+        {editError ? <p className={styles.error} role="alert">{editError}</p> : null}
+        <div className={styles.formActions}><button className={styles.secondaryButton} type="button" onClick={() => setEdit(null)} disabled={busy}>Cancel</button><button className={edit?.kind === "delete" ? styles.dangerButton : styles.primaryButton} disabled={busy || (edit?.kind !== "delete" && !name.trim())}>{busy ? "Saving…" : edit?.kind === "delete" ? "Delete playlist" : edit?.kind === "rename" ? "Save name" : "Create playlist"}</button></div>
+      </form>
+    </PlaylistDialog>
+  </main>;
+}

@@ -1,0 +1,19 @@
+import { getNoviUser } from "../accounts/supabase-server";
+import { PlaylistError } from "./store";
+
+export type PlaylistContext = { params: Promise<{ playlistId: string }> };
+export function json(value: unknown, status = 200) { return Response.json(value, { status, headers: { "cache-control": "private, no-store" } }); }
+export async function body(request: Request): Promise<Record<string, unknown>> {
+  // Bound streamed bodies as well as requests with Content-Length.
+  if (Number(request.headers.get("content-length")) > 16384) throw new PlaylistError(413, "Request is too large.");
+  const reader = request.body?.getReader(); if (!reader) throw new PlaylistError(400, "A JSON object is required.");
+  let length = 0; const chunks: Uint8Array[] = [];
+  try { while (true) { const { done, value } = await reader.read(); if (done) break; length += value.length; if (length > 16384) { await reader.cancel(); throw new PlaylistError(413, "Request is too large."); } chunks.push(value); } }
+  finally { reader.releaseLock(); }
+  try { const bytes = new Uint8Array(length); let offset = 0; for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.length; } const value = JSON.parse(new TextDecoder().decode(bytes)); if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(); return value; }
+  catch { throw new PlaylistError(400, "A valid JSON object is required."); }
+}
+export async function authenticated(action: (userId: string) => Promise<Response>): Promise<Response> {
+  try { const user = await getNoviUser(); if (!user) throw new PlaylistError(401, "Sign in to manage playlists."); return await action(user.id); }
+  catch (error) { const status = error instanceof PlaylistError ? error.status : 500; return Response.json({ title: "Playlist error", status, detail: error instanceof PlaylistError ? error.message : "Unable to update playlists. Please try again." }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
+}

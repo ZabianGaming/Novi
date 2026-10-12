@@ -6,7 +6,7 @@ import type { UserAccount } from "@/modules/accounts/model";
 import { NoviWordmark } from "./novi-mark";
 import styles from "./content-browser.module.css";
 
-export type CatalogSection = "home" | "series" | "movie" | "books" | "browse";
+export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists";
 
 export function CatalogHeader({ section, account, onSearch, searchDisabled = false }: { section: CatalogSection; account: UserAccount; onSearch?: () => void; searchDisabled?: boolean }) {
   const [viewer, setViewer] = useState(account);
@@ -32,6 +32,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
         <a href="/?tab=movie" aria-current={section === "movie" ? "page" : undefined}>Movies</a>
         <a href="/books" aria-current={section === "books" ? "page" : undefined}>Books</a>
         <a href={watchlistHref}>My List</a>
+        <a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}>Playlists</a>
         <a href="/browse" aria-current={section === "browse" ? "page" : undefined}>Browse</a>
         <a href="/#for-you">For You</a>
         {admin ? <a href="/settings">Settings</a> : null}
@@ -46,6 +47,6 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
       <a href="/books" aria-current={section === "books" ? "page" : undefined}>Books</a>
       <button className={styles.moreButton} type="button" onClick={() => setMoreOpen(true)} aria-expanded={moreOpen} aria-controls="mobile-more-menu">More</button>
     </nav>
-    {moreOpen ? <div className={styles.mobileMenuBackdrop}><section className={styles.mobileMenu} id="mobile-more-menu" role="dialog" aria-modal="true" aria-label="More navigation"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href={watchlistHref}>My List</a><a href="/browse">Browse all</a><a href="/#for-you">For You</a><a href="/account">Account</a>{admin ? <a href="/settings">Server settings</a> : null}</section></div> : null}
+    {moreOpen ? <div className={styles.mobileMenuBackdrop}><section className={styles.mobileMenu} id="mobile-more-menu" role="dialog" aria-modal="true" aria-label="More navigation"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href={watchlistHref}>My List</a><a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}>Playlists</a><a href="/browse">Browse all</a><a href="/#for-you">For You</a><a href="/account">Account</a>{admin ? <a href="/settings">Server settings</a> : null}</section></div> : null}
   </>;
 }

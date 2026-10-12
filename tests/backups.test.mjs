@@ -29,3 +29,17 @@ test("backup verification detects payload corruption before restore", async () =
     await assert.rejects(service.restore(backup.id), (error) => error instanceof BackupError && error.code === "backup_corrupt");
   } finally { database.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test("backups created before playlists existed still restore successfully", async () => {
+  const root = await mkdtemp(join(tmpdir(), "novi-backup-legacy-")); const database = createLocalD1(join(root, "novi.sqlite3"));
+  try {
+    const service = new BackupService(database); const backup = await service.create("legacy fixture");
+    const payload = JSON.parse((await service.download(backup.id)).payloadJson);
+    delete payload.tables.user_playlists; delete payload.tables.user_playlist_items;
+    const json = JSON.stringify(payload); const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(json)));
+    const checksum = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+    await database.prepare("UPDATE backups SET payload_json=?,checksum=? WHERE id=?").bind(json, checksum, backup.id).run();
+    await service.restore(backup.id);
+    assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM user_playlists").first()).count, 0);
+  } finally { database.close(); await rm(root, { recursive: true, force: true }); }
+});

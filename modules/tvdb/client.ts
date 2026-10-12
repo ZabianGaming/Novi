@@ -14,7 +14,8 @@ const SEARCH_FETCH_LIMIT = 60;
 const MAX_BROWSE_GENRES = 4;
 const MAX_FALLBACK_QUERIES = 8;
 interface ApiResponse<T> { status?: string; data?: T; }
-interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; first_air_time?: string; first_release?: string; firstRelease?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; }
+export interface MovieCollectionReference { id: number; name: string; isOfficial: boolean; }
+interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; first_air_time?: string; first_release?: string; firstRelease?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; lists?: MovieCollectionReference[]; }
 interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?: number; status?: { name?: string }; genres?: Array<{ name?: string }>; releases?: Array<{ date?: string; country?: string }>; remoteIds?: Array<{ id?: string; sourceName?: string; type?: number }>; episodes?: Array<{ id?: number; name?: string; overview?: string; number?: number; absoluteNumber?: number | null; seasonNumber?: number; image?: string; aired?: string; runtime?: number }>; }
 interface TranslationRecord { name?: string; overview?: string; language?: string; }
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
@@ -89,6 +90,24 @@ export class TvdbClient {
   }
 
   listGenres() { return CATALOG_GENRES; }
+
+  async movieCollections(id: number): Promise<MovieCollectionReference[]> {
+    const record = await this.get<ExtendedRecord>(`movies/${id}/extended`);
+    return (record.lists ?? []).filter((list) => Number.isSafeInteger(list.id) && list.id > 0);
+  }
+
+  async movieCollectionIds(id: number): Promise<number[]> {
+    const list = await this.get<{ entities?: Array<{ movieId?: number | null }> }>(`lists/${id}/extended`);
+    return [...new Set((list.entities ?? []).flatMap((entity) => entity.movieId && Number.isSafeInteger(entity.movieId) && entity.movieId > 0 ? [entity.movieId] : []))];
+  }
+
+  async movieByImdbId(id: string): Promise<CatalogItem | null> {
+    if (!/^tt\d{7,10}$/.test(id)) return null;
+    const records = await this.get<BaseRecord[]>(`search?${new URLSearchParams({ remote_id: id, type: "movie", language: "eng", limit: "5" })}`);
+    const record = records.find((item) => item.type === "movie");
+    const tvdbId = Number(record?.tvdb_id ?? String(record?.id ?? "").replace(/^movie-/, ""));
+    return Number.isSafeInteger(tvdbId) && tvdbId > 0 ? this.getTitle("movie", tvdbId) : null;
+  }
 
   async searchCatalog(query: string, limit = 24): Promise<CatalogItem[]> {
     return this.englishOnly(await this.rawSearch(query, limit));
