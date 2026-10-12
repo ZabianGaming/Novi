@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-12 — Desktop playback action and artwork spacing
+
+- Give the title-page Watch/Resume button a purple active appearance, hover/press
+  feedback and visible keyboard focus. Preserve disabled preparation behavior and
+  respect reduced-motion preferences; mobile styling remains unchanged.
+- Match featured artwork's right inset to the content's left page gutter,
+  including the contained-poster fallback.
+
 ## 2026-10-12 — Stable featured slide sizing
 
 - Normalize desktop banner height and reserve three title/description lines,
