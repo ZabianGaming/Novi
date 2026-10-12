@@ -1,4 +1,5 @@
 .more,.pageTitle{display:none}
+.moreDialog{color:var(--text-primary)}
 @media(max-width:720px){.header>a[aria-label="Novi home"] svg{width:28px!important;height:28px!important;flex:none}.header>a[aria-label="Novi home"]{gap:8px;font-size:.9rem;letter-spacing:.26em}.footer.footer a{font-size:.75rem}}
 @media(max-width:720px){.moreDialog>section{padding-bottom:86px!important}}
 :global([data-card-year]){display:none}

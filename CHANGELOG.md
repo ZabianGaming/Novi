@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-12 — Mobile More menu contrast
+
+- Set the native More dialog's foreground to the theme's primary text color,
+  overriding the browser's default black dialog text on dark surfaces.
+
 ## 2026-10-12 — Mobile catalog redesign
 
 - Applied the supplied mobile reference across Home, TV/movie browsing, title
