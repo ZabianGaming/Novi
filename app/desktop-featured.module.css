@@ -1,0 +1,23 @@
+.hero{position:relative;isolation:isolate;min-height:clamp(440px,58vh,600px);padding:148px var(--page-gutter) 92px;display:flex;align-items:center;overflow:hidden;background:var(--surface-0)}
+.artwork{position:absolute;z-index:-2;inset:0 0 0 22%;background-size:cover;background-position:center 30%;animation:reveal .45s ease-out}
+.shade{position:absolute;z-index:-1;inset:0;background:linear-gradient(90deg,var(--surface-0) 4%,rgba(8,12,23,.94) 25%,rgba(8,12,23,.62) 48%,rgba(8,12,23,.08) 78%),linear-gradient(0deg,var(--surface-0),transparent 40%)}
+.content{max-width:min(620px,54%)}
+.label{font-size:.75rem;letter-spacing:.13em;text-transform:uppercase;color:var(--brand-soft);font-weight:700;margin:0 0 14px}
+.content h1{font-size:clamp(2.3rem,3.8vw,4.4rem);line-height:1.04;letter-spacing:-.04em;margin:0 0 16px;text-wrap:balance;overflow-wrap:anywhere}
+.metadata{display:flex;gap:10px;font-size:.84rem;color:var(--text-secondary);margin:0 0 14px}
+.overview{max-width:510px;font-size:.98rem;line-height:1.6;color:var(--text-secondary);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin:0}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.actions a{display:inline-flex;gap:9px;align-items:center;justify-content:center;min-height:46px;border-radius:5px;padding:12px 20px;font-size:.88rem;font-weight:700}
+.primary{background:#f6f7fb;color:#0b1120}
+.secondary{border:1px solid rgba(255,255,255,.5);background:rgba(10,16,28,.5);color:var(--text-primary)}
+.actions a:hover{filter:brightness(.9)}
+.controls{position:absolute;bottom:22px;left:var(--page-gutter);display:flex;align-items:center;gap:8px}
+.controls button{border:0;background:transparent;color:var(--text-secondary);cursor:pointer;min-height:44px}
+.arrow{display:grid;place-items:center;width:44px}
+.dots{display:flex;gap:2px}.dots button{width:30px;padding:0;display:grid;place-items:center}.dots span{width:6px;height:6px;border-radius:50%;background:var(--text-muted)}.dots button[aria-pressed=true] span{width:19px;border-radius:3px;background:var(--brand-bright)}
+.pause{font-size:.75rem;padding:8px 12px;border-left:1px solid rgba(255,255,255,.18)!important;margin-left:8px}
+.hero a:focus-visible,.controls button:focus-visible{outline:2px solid var(--brand-bright);outline-offset:3px}
+@keyframes reveal{from{opacity:.5}to{opacity:1}}
+@media(max-width:1000px){.hero{padding-top:128px}.content{max-width:65%}.content h1{font-size:2.8rem}}
+@media(max-width:720px){.hero{display:none}}
+@media(prefers-reduced-motion:reduce){.artwork{animation:none}}

@@ -178,7 +178,9 @@ test("renders catalog cards as direct title links", async () => {
     const html = await response.text();
     assert.match(html, /href="\/title\/series\/101"/);
     assert.match(html, /href="\/title\/movie\/202"/);
-    assert.match(html, /Continue Watching/);
+    assert.doesNotMatch(html, /id="continue-watching"|id="watchlist"/);
+    assert.match(html, /aria-label="Featured titles"/);
+    assert.match(html, /Next featured title/);
     assert.match(html, /href="\/\?tab=series"/);
     assert.match(html, /href="\/\?tab=movie"/);
     assert.doesNotMatch(html, /fixture-tvdb-secret|fixture-token/);

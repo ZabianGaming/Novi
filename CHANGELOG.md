@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-12 — Rotating desktop featured banner
+
+- Replaced the fixed weekly desktop feature with a larger artwork-led banner,
+  compact metadata/actions and up to eight deduplicated picks drawn from Trending
+  and new releases. Known future releases are excluded when released picks exist.
+- Rotate every nine seconds with previous/next, direct selection and pause controls.
+  Pause on hover, keyboard focus and hidden tabs; reduced-motion users start paused.
+  Rotation runs only at desktop widths. Mobile's feature remains unchanged.
+- Added selection coverage and updated the rendered-homepage check for the recently
+  requested empty-row hiding. TypeScript and scoped lint pass; browser preview
+  checks cover rotation, manual controls and long-title layout. Live authenticated
+  artwork review requires a signed-in browser.
+
 ## 2026-10-12 — Cleaner homepage rows
 
 - Removed ranking numbers and movement overlays from catalog artwork while

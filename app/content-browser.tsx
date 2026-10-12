@@ -12,13 +12,14 @@ import { CatalogHeader } from "./catalog-header";
 import { CatalogSearch } from "./catalog-search";
 import { MobileCatalog } from "./mobile-catalog";
 import { MobileFeatured } from "./mobile-featured";
+import { DesktopFeatured } from "./desktop-featured";
 import mobile from "./mobile.module.css";
 import { CardRail, titleHref } from "./catalog-card";
 import { fetchTitleDetail, loadRecommendations } from "./recommendations-client";
 import { playbackKey, readPlaybackHistory, resumable, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import type { ActionTitle, EpisodeActionTarget, RequestTarget } from "./acquisition-client";
 import styles from "./content-browser.module.css";
-import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
+import { isUpcomingRelease } from "@/modules/tvdb/release";
 import type { WatchlistItem } from "@/modules/watchlist/store";
 
 export type CatalogView = "home" | "series" | "movie";
@@ -72,7 +73,6 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   const visibleContinue = useMemo(() => continueItems.filter((item) => view === "home" || item.mediaType === view), [continueItems, view]);
   const visibleWatchlist = useMemo(() => watchlist.filter((item) => view === "home" || item.mediaType === view), [watchlist, view]);
   const hero = visibleTrending[0] ?? visibleNew[0] ?? visibleUpcoming[0] ?? null;
-  const heroUpcoming = hero ? isUpcomingRelease(hero) : false;
 
   if (!configured) return <main className={styles.setupPage}><CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} searchDisabled /><section className={styles.setupCard}><span className={styles.setupMark}>N</span><p className={styles.eyebrow}>Catalog setup</p><h1>Connect TheTVDB to begin browsing.</h1><p>Novi only displays real metadata. Add <code>TVDB_API_KEY</code> to the server environment, then reload this page.</p><a href="https://thetvdb.com/api-information" target="_blank" rel="noreferrer">Get a TheTVDB API key <span aria-hidden="true">↗</span></a><small>Metadata provided by TheTVDB · Credentials remain server-side</small></section></main>;
   if (unavailable || !hero) return <main className={styles.setupPage}><CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} /><section className={styles.setupCard}><span className={styles.setupMark}>N</span><p className={styles.eyebrow}>Catalog unavailable</p><h1>We couldn’t load the catalog.</h1><p>TheTVDB is configured, but its catalog could not be reached. Try reloading in a moment.</p></section></main>;
@@ -80,7 +80,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   return <main className={`${styles.browser} ${view === "home" ? mobile.homePage : mobile.mediaPage}`} id="top">
     <CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} />
     {view === "home" ? <MobileFeatured items={visibleContinue} fallback={hero} /> : <MobileCatalog view={view} popular={visibleTrending} recent={visibleNew} />}
-    <section data-catalog-hero className={styles.hero} style={{ "--hero-image": `url("${hero.imageUrl}")` } as React.CSSProperties}><div className={styles.heroShade} /><div className={styles.heroContent}><p className={styles.eyebrow}>{heroUpcoming ? `Coming ${releaseLabel(hero.releaseDate) || hero.year || "soon"}` : view === "series" ? "Number one TV show this week" : view === "movie" ? "Number one movie this week" : "Number one on Novi this week"}</p><h1>{hero.name}</h1><div className={styles.meta}><span>{hero.year || "Year unknown"}</span><span>{hero.mediaType === "series" ? "Series" : "Movie"}</span><span>TVDB</span></div>{hero.overview ? <p className={styles.heroOverview}>{hero.overview}</p> : null}<div className={styles.heroActions}><a className={styles.primaryAction} href={titleHref(hero)}>View details</a><a className={styles.secondaryAction} href={titleHref(hero)}>{heroUpcoming ? "See release details" : "Request or watch"} <span aria-hidden="true">›</span></a></div></div></section>
+    <DesktopFeatured trending={visibleTrending} releases={visibleNew} fallback={hero} />
     <div data-catalog-rails className={styles.rails}>
       {visibleContinue.length ? <ContinueRail items={visibleContinue} account={account} /> : null}
       {visibleWatchlist.length ? <section data-catalog-row className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div><CardRail items={visibleWatchlist} label="watchlist titles" /></section> : null}
