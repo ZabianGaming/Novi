@@ -5,8 +5,8 @@ export interface ActionTitle { tvdbId: number; mediaType: "series" | "movie"; na
 export interface RequestTarget { kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal) {
-  const body = acquisitionBody(title, target);
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { preferCompatible?: boolean } = {}) {
+  const body = { ...acquisitionBody(title, target), preferCompatible: options.preferCompatible === true };
   update("Checking the Novi library for a local file…");
   let payload = await postWatch({ ...body, phase: "local" }, signal);
   if (payload.streamHref) return payload.streamHref;

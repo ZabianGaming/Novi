@@ -56,10 +56,11 @@ export class DownloadManager {
       const copyVideo = video.codecName === "h264" && video.pixelFormat === "yuv420p" && video.level !== null && video.level <= 41 && video.width > 0 && video.width <= 1920 && video.height > 0 && video.height <= 1080;
       const width = Math.max(2, Math.floor(Math.min(video.width || 1920, 1920) / 2) * 2);
       const height = Math.max(2, Math.floor(Math.min(video.height || 1080, 1080) / 2) * 2);
-      const plan = { method: copyVideo ? "audio-transcode" : "video-transcode", format: "mp4", videoCodec: "libx264", audioCodec: "aac", videoStream: video.index, audioStream: audio.index, audioChannels: 2, audioBitRate: 160000, durationSeconds: probe.duration, preset: "veryfast", renditions: [{ id: "download", width, height, bitRate: 5000000 }] };
+      const copyAudio = audio.codecName === "aac" && audio.channels <= 2;
+      const plan = { method: copyVideo && copyAudio ? "remux" : copyVideo ? "audio-transcode" : "video-transcode", format: "mp4", videoCodec: "libx264", audioCodec: "aac", videoStream: video.index, audioStream: audio.index, audioChannels: 2, audioBitRate: 160000, durationSeconds: probe.duration, preset: "veryfast", renditions: [{ id: "download", width, height, bitRate: 5000000 }] };
       const execution = createExecutionPlan(plan, input, this.path(job.id));
       if (!copyVideo) execution.args.splice(execution.args.length - 1, 0, "-r", "30", "-profile:v", "high", "-level:v", "4.1");
-      job.state = "converting"; job.detail = copyVideo ? "Preparing an MP4 with compatible audio…" : "Converting to an iPhone-compatible MP4…";
+      job.state = "converting"; job.detail = copyVideo && copyAudio ? "Packaging compatible video and audio without re-encoding…" : copyVideo ? "Copying compatible video and converting audio…" : "Converting to an iPhone-compatible MP4…";
       await this.persist(job);
       const child = this.spawnProcess(execution); this.children.set(job.id, child);
       let pending = ""; let lastWrite = 0;

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-12 — Native iPhone download handoff
+
+- Replace whole-video browser staging/file sharing with native Safari downloads.
+  Track server preparation only; provide a download page and copy-link fallback
+  for Home Screen app restrictions. Existing prepared exports remain usable.
+- Issue one-hour, file/owner-bound signed links so Safari can fetch a single export
+  without inheriting app cookies; retain ownership and readiness checks.
+- Add a saved H.264/SDR source preference while retaining matching/cache priority.
+  Package compatible H.264/AAC without re-encoding. Add ticket/preference tests.
+- Physical-device retesting is required; the large-file share crash is consistent
+  with memory pressure but the exact Safari failure is unconfirmed.
+- Build/all 570 tests, TypeScript and scoped lint passed. The actual 1.08 GB export
+  passed cookie-free HEAD/range/attachment checks; invalid tickets returned 401.
+
 ## 2026-10-12 — Download videos to device Files
 
 - Added movie/episode download actions and a user/device Downloads page with
