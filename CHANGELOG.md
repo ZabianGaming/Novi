@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-12 — Prevent featured artwork flashes
+
+- Keep the artwork area neutral while the landscape lookup is pending instead of
+  briefly displaying a poster. Preload/decode the current and next backgrounds
+  before displaying them; use posters only after a missing/failed background result.
+- Preserve slide timing, controls and stable sizing.
+
 ## 2026-10-12 — Blend featured artwork into the background
 
 - Extend landscape artwork slightly left with a restrained 10% enlargement and

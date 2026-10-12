@@ -30,7 +30,8 @@ export function DesktopFeatured({ trending, releases, fallback }: {
   const upcoming = isUpcomingRelease(item);
   const artworkKey = `${item.mediaType}:${item.tvdbId}`;
   const backdrop = backdrops[artworkKey];
-  const artworkUrl = backdrop?.imageUrl || item.imageUrl;
+  // Undefined means the lookup is pending; null means the poster fallback is final.
+  const artworkUrl = backdrop === undefined ? null : backdrop?.imageUrl || item.imageUrl;
   const landscape = Boolean(backdrop);
 
   useEffect(() => {
@@ -44,10 +45,17 @@ export function DesktopFeatured({ trending, releases, fallback }: {
         .then(async (response) => {
           if (!response.ok) return null;
           const result = await response.json() as { backdrop: { imageUrl: string; width: number } | null };
+          if (result.backdrop) {
+            const image = new Image();
+            image.src = result.backdrop.imageUrl;
+            try { await image.decode(); } catch { return null; }
+          }
           return result.backdrop;
         }).then((value) => {
           if (!controller.signal.aborted) setBackdrops((current) => ({ ...current, [key]: value }));
-        }).catch(() => undefined);
+        }).catch(() => {
+          if (!controller.signal.aborted) setBackdrops((current) => ({ ...current, [key]: null }));
+        });
     }
     return () => controller.abort();
     // Keep requests stable while results arrive; a new slide fetches its next pick.
