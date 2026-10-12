@@ -105,6 +105,10 @@ Acceptance: installed client pairs safely, navigates with only the remote, plays
 
 ## Recommended next work
 
+Manual host migration is documented in [the server handoff guide](docs/server-handoff.md).
+An automated exporter/importer is not implemented; complete backup coverage and a
+real destination-machine restore drill remain required.
+
 1. Harden authentication and settle user/profile/TorBox ownership.
 2. Supervise the server, verify backups, then enable private remote HTTPS access.
 3. Test and finish retained local/NAS media playback.

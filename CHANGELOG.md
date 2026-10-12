@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-12 — Manual server handoff guide
+
+- Documented cloning the development branch, consistent persistent-state backup,
+  credential/identity preservation, optional ownership transfer, destination paths,
+  private Tailscale Serve setup, Supabase callbacks, verification and rollback.
+- Distinguished development D1 state from production SQLite and noted incomplete
+  application-backup coverage and saved-settings precedence over environment values.
+- Linked the guide from the roadmap; no migration script or live configuration
+  changes were made.
+
 ## 2026-10-12 — Restore desktop movie discovery rows
 
 - Removed the mobile tabs' native hidden attribute from responsive title panels.
