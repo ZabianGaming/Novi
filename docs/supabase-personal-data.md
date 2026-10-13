@@ -15,9 +15,12 @@ schema.
    Normal personal-data requests use the signed-in user's cookie JWT with the
    publishable key. A service-role key must not be used for these queries.
 
-Live GET probes on 2026-10-13 report the four tables and both RPCs missing
-from the configured project. Apply the full SQL file before testing cloud saves.
-Live signed-in, two-device acceptance is still required.
+Applied successfully in the configured Novi project through the Supabase SQL
+Editor on 2026-10-13. Live GET probes confirm all four tables are reachable; both
+RPCs exist and reject requests without a user identity. A read-only catalog query
+confirmed RLS enabled and forced, one owner policy on each table, authenticated
+access and no anonymous read permission. Live signed-in, two-device acceptance
+is still required.
 
 ## Storage contract
 

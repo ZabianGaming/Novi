@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-13 — Apply hosted Supabase personal-data setup
+
+- Execute the checked-in SQL setup in the configured Novi Supabase project.
+  Dashboard reports success; no legacy data was imported or existing accounts changed.
+- Confirm all four tables through live empty GET requests and both RPCs through
+  identity-less probes that are correctly rejected. Read-only PostgreSQL catalog
+  checks confirm enabled/forced RLS, owner policies and no anonymous read privileges.
+- Update setup status. Signed-in cross-device saves/resume still need acceptance testing.
+
 ## 2026-10-13 — Fix offline module loading in development
 
 - Load shared offline modules through a native HTML module script rather than
