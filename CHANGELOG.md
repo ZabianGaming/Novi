@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-12 — iPhone download handoff test buttons
+
+- Added Download in VLC, Play in VLC and experimental Open in Safari alongside
+  direct Download MP4 and Copy download link on prepared files.
+- Preserve the private signed URL and filename through VLC URL encoding; only
+  offer the Safari-specific scheme for HTTPS. Report an attempt, not confirmed launch.
+- Include app-installation/confirmation/expiry guidance; no automatic redirects.
+- Build/all 572 tests, TypeScript and scoped lint passed; mobile layout and URL
+  encoding checked. VLC/Safari app launches require physical-iPhone testing.
+
 ## 2026-10-12 — Direct download actions beside each file
 
 - Put an authenticated, short-lived Download MP4 link directly on each prepared

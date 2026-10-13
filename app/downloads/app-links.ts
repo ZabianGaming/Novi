@@ -1,0 +1,10 @@
+export function downloadAppLinks(fileHref: string, fileName: string, origin: string) {
+  const url = new URL(fileHref, origin);
+  if (url.origin !== new URL(origin).origin || !["http:", "https:"].includes(url.protocol)) throw new Error("Invalid download origin.");
+  const encoded = encodeURIComponent(url.href);
+  return {
+    vlcPlay: `vlc-x-callback://x-callback-url/stream?url=${encoded}`,
+    vlcDownload: `vlc-x-callback://x-callback-url/download?url=${encoded}&filename=${encodeURIComponent(fileName)}`,
+    safari: url.protocol === "https:" ? url.href.replace(/^https:/, "x-safari-https:") : null,
+  };
+}

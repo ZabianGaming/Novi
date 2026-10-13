@@ -27,6 +27,19 @@ never deletes files already saved to Files. Download history is device/origin sc
 
 ## Handoff security
 
+### iPhone launch experiments
+
+Each prepared row includes Download MP4, Download in VLC, Play in VLC, Open in Safari,
+and Copy download link. VLC links use its `vlc-x-callback` download/stream actions;
+the entire signed HTTPS URL and download filename are encoded as parameters.
+Safari uses the undocumented `x-safari-https` scheme and is disabled on HTTP origins.
+These options require physical-iPhone testing; iOS may prompt, reject the scheme or
+stay in the app. Novi cannot detect VLC installation or confirm app launch and does
+not automatically redirect after a timeout. Copy download link remains a fallback.
+
+References: [VideoLAN download scheme](https://mailman.videolan.org/pipermail/vlc-devel/2014-October/100020.html),
+[Safari scheme report](https://bugs.webkit.org/show_bug.cgi?id=240025).
+
 The authenticated endpoint checks ownership/readiness before issuing an HMAC-signed
 link valid for one hour, bound to one export and owner. Only exact GET/HEAD save/file
 routes bypass cookie login with a ticket; they verify signature, binding, expiry and

@@ -7,3 +7,4 @@
 @media(max-width:720px){.page{padding:78px 16px 100px}.page>h1{display:none}.row{grid-template-columns:1fr}.notice{font-size:.83rem}.actions{margin-top:4px}}
 .savePage>h1{display:block}
 .nativeAction{display:flex;flex-wrap:wrap;gap:8px}.nativeAction>p{flex-basis:100%;max-width:340px}
+.nativeAction .launchHelp{font-size:.75rem;color:var(--text-muted);line-height:1.5;margin-top:4px}
