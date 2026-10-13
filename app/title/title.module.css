@@ -79,3 +79,16 @@
   .primaryActions .watchButton:disabled{opacity:.55;cursor:wait;box-shadow:none;transform:none}
 }
 @media(prefers-reduced-motion:reduce){.primaryActions .watchButton{transition:none}.primaryActions .watchButton:hover:not(:disabled){transform:none}}
+/* Artwork keeps its width and top anchor as Title options expands. */
+.detailHero{background-size:100% 100%,100% auto;background-position:center top;background-repeat:no-repeat}
+.seasonPicker label{font-size:.95rem;font-weight:750;color:var(--foreground)}
+.episode{grid-template-columns:200px minmax(0,1fr) 190px;padding:18px;gap:20px;align-items:center;border-color:rgba(var(--brand-tint),.2);border-radius:10px}
+.episodeCopy h3{font-size:1.08rem;margin:6px 0 8px}.episodeCopy p{-webkit-line-clamp:3;line-height:1.6}
+.episodeActions{grid-template-columns:1fr;gap:8px}
+.episodeActions button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:40px;border:1px solid rgba(var(--brand-tint),.28);border-radius:7px;padding:9px 12px;font:inherit;font-size:.82rem;font-weight:650;cursor:pointer;background:var(--surface-2);color:var(--foreground)}
+.episodeActions .episodeWatch{background:var(--brand-bright);color:var(--brand-ink);border-color:transparent}.episodeActions .episodeWatch:hover:not(:disabled){background:var(--brand)}
+.episodeActions button:hover:not(:disabled){border-color:var(--brand);background:var(--surface-3)}.episodeActions button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.episodeActions button:disabled{opacity:.5;cursor:wait}
+.episodeActions .episodeWatchedButton[aria-pressed=true]{border-color:var(--success);color:var(--success)}
+.episodeActions>span{font-size:.68rem}.episodeMessage:empty{display:none}
+@media(min-width:761px) and (max-width:1050px){.episode{grid-template-columns:150px minmax(0,1fr)}.episodeActions{grid-column:2;max-width:320px}}
+@media(max-width:760px){.episode{grid-template-columns:110px minmax(0,1fr);padding:12px;gap:12px}.episodeCopy h3{font-size:.94rem}.episodeActions{grid-column:1/-1;grid-template-columns:1fr 1fr}.episodeActions button{min-height:44px}}

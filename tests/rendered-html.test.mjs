@@ -332,7 +332,7 @@ test("renders series and episode metadata from English TVDB translations", async
     assert.match(html, /English series overview/);
     assert.match(html, /English Episode/);
     assert.match(html, /English episode overview/);
-    assert.match(html, /Absolute 13/);
+    assert.doesNotMatch(html, /Absolute 13/);
     const seasonPicker = html.match(/<select[\s\S]*?<\/select>/)?.[0] || "";
     assert.ok(seasonPicker.indexOf("Season 1") < seasonPicker.indexOf("Season 3"));
     assert.ok(seasonPicker.indexOf("Season 3") < seasonPicker.indexOf("Specials"));

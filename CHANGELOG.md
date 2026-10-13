@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-12 — Settings forms and title/episode cleanup
+
+- Give settings actions, including backup creation and task Run, the same neutral
+  button style with consistent spacing, focus, hover and disabled states.
+- Clean up account cards and invitation fields with visible labels, separate
+  rounded inputs and a matching Send invite button; preserve admin permissions.
+- Remove redundant title availability/watch-status and resume-explanation text.
+  Anchor landscape artwork at the top with width-based sizing, so opening Title
+  options reveals more artwork without resizing or shifting it.
+- Remove displayed absolute episode numbers while retaining acquisition metadata.
+  Refresh episode cards and Play/Download/Mark watched controls, and enlarge/bolden
+  the Season label. Browser checks covered desktop/mobile layouts and stable
+  background sizing while expanding options.
+- Build/all 579 tests, TypeScript and scoped lint passed.
+
 ## 2026-10-12 — Landscape title backgrounds and card quick actions
 
 - Use TheTVDB landscape backgrounds on movie/series title pages, retaining the

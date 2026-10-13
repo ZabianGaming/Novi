@@ -34,7 +34,7 @@ test("the invitation API and UI allow administrator roles", async () => {
   assert.match(usersRoute, /GET\(\)[\s\S]*isAdmin\(actor\)/);
   assert.match(usersRoute, /PATCH\(request: Request\)[\s\S]*actor\.role !== "owner"/);
   assert.match(ui, /user\.role === "admin"/);
-  assert.match(ui, /admin \? <form onSubmit=\{invite\}>/);
+  assert.match(ui, /admin \? <form\b[^>]*onSubmit=\{invite\}/);
 });
 
 test("account setup refuses Supabase links that fall back to a local Site URL", async () => {
