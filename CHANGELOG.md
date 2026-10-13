@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-13 — Mobile Featured carousel
+
+- Replace the single mobile hero with centered, swipeable cards and neighboring
+  artwork peeks. Mix resume entries with deduplicated featured/recent picks so
+  fresh accounts also get multiple slides. Keep desktop Featured behavior intact.
+- Include descriptions, watchlist/playlist quick actions, stable-height cards
+  and slide dots. Preserve resume/preparation handling; movies offer Play now,
+  while series without resume context open their episode chooser.
+- Verify dot navigation, horizontal scrolling, long-title action visibility and
+  page width in a 390x844 browser fixture. TypeScript, production build and existing
+  featured-selection/rendered-page regressions pass; lint has no errors.
+
 ## 2026-10-13 — Give mobile navigation more bottom clearance
 
 - Increase shared bottom-navigation tap targets to 64px and icons to 24px.

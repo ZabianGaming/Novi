@@ -79,7 +79,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
 
   return <main className={`${styles.browser} ${view === "home" ? mobile.homePage : mobile.mediaPage}`} id="top">
     <CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} />
-    {view === "home" ? <MobileFeatured items={visibleContinue} fallback={hero} /> : <MobileCatalog view={view} popular={visibleTrending} recent={visibleNew} />}
+    {view === "home" ? <MobileFeatured items={visibleContinue} trending={visibleTrending} releases={visibleNew} fallback={hero} /> : <MobileCatalog view={view} popular={visibleTrending} recent={visibleNew} />}
     <DesktopFeatured trending={visibleTrending} releases={visibleNew} fallback={hero} />
     <div data-catalog-rails className={styles.rails}>
       {visibleContinue.length ? <ContinueRail items={visibleContinue} account={account} /> : null}
