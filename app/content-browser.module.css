@@ -168,7 +168,7 @@
 .recommendationEmpty{margin-left:var(--page-gutter);margin-right:var(--page-gutter)}
 .chipRow{padding-left:var(--page-gutter);padding-right:var(--page-gutter)}
 .browseHead{padding-left:var(--page-gutter);padding-right:var(--page-gutter);padding-top:96px}
-.browseBody{padding-left:var(--page-gutter);padding-right:var(--page-gutter);padding-bottom:96px}
+.browseBody{padding-left:var(--page-gutter);padding-right:var(--page-gutter);padding-bottom:calc(112px + env(safe-area-inset-bottom))}
 .browseBody .cardGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .searchChips{margin-left:0;margin-right:0}
 }

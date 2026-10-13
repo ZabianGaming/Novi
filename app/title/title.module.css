@@ -30,7 +30,7 @@
 .removeLocal{color:var(--danger)}
 .episode{scroll-margin-top:108px}
 .episode:target{margin-inline:-12px;padding-inline:12px;border-color:var(--brand-bright);border-radius:8px;background:color-mix(in srgb,var(--brand-bright) 9%,transparent);outline:2px solid color-mix(in srgb,var(--brand-bright) 45%,transparent);outline-offset:2px}
-@media(max-width:760px){.detailHero{padding:104px 22px 38px}.detailContent{grid-template-columns:1fr}.detailPoster{width:clamp(128px,34vw,170px);margin-bottom:24px}.detailPage{padding-bottom:calc(72px + env(safe-area-inset-bottom))}.episode{scroll-margin-top:92px}}
+@media(max-width:760px){.detailHero{padding:104px 22px 38px}.detailContent{grid-template-columns:1fr}.detailPoster{width:clamp(128px,34vw,170px);margin-bottom:24px}.detailPage{padding-bottom:calc(92px + env(safe-area-inset-bottom))}.episode{scroll-margin-top:92px}}
 @media(min-width:761px) and (max-width:1000px){.titleSettings{grid-template-columns:1fr}}
 .relatedMovies{--page-gutter:clamp(24px,4vw,72px);padding-bottom:24px;min-width:0}
 .relatedStatus{padding:0 var(--page-gutter);color:var(--text-secondary);font-size:.9rem;line-height:1.5}

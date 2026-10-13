@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-13 — Give mobile navigation more bottom clearance
+
+- Increase shared bottom-navigation tap targets to 64px and icons to 24px.
+  Add an 18px bottom buffer in addition to the device safe-area inset.
+- Increase title/catalog/More-menu content clearance for the taller navigation.
+- Verify the actual shared component at a 390x844 browser viewport: four 64px
+  targets and 18px bottom clearance without a device inset. Physical iPhone
+  safe-area acceptance remains with the owner.
+
 ## 2026-10-13 — Apply hosted Supabase personal-data setup
 
 - Execute the checked-in SQL setup in the configured Novi Supabase project.
