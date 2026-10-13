@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-html-link-for-pages */
 import { redirect } from "next/navigation";
 import { getIndexerDefinitions } from "@/modules/indexers/definitions";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
@@ -13,7 +12,8 @@ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { InviteSettings } from "./invite-settings";
 import { getLocalLibraryConfiguration } from "@/modules/library/config";
-import { NoviWordmark } from "../novi-mark";
+import { CatalogHeader } from "../catalog-header";
+import { SettingsNavigation } from "./settings-navigation";
 import { isAdmin } from "@/modules/accounts/roles";
 import { LibrarySettings } from "./library-settings";
 import { SearchProfileSettings } from "./search-profile-settings";
@@ -35,7 +35,8 @@ export default async function SettingsPage() {
   if (!isAdmin(user)) redirect("/account");
   return (
     <main className={styles.page}>
-      <header className={styles.header}><a className={styles.brand} href="/"><NoviWordmark id="novi-settings" /></a><nav><a href="/">Browse</a><a href="#overview">Overview</a><a href="#network-connections">Network</a><a href="#library">Libraries</a><a href="#playback-transcoding">Playback</a><a href="#devices">Devices</a><a href="#tasks">Tasks</a><a href="#backups">Backups</a><a href="#activity">Activity</a><a href="#system">System</a></nav><a className={styles.back} href="/">‹ Back to browse</a></header>
+      <CatalogHeader section="settings" account={{ id: user!.id, displayName: user!.displayName, role: user!.role, createdAt: "" }} mobileTitle="System Settings" />
+      <SettingsNavigation />
       <section className={styles.hero}><p>System settings</p><h1>Connect the services behind Novi.</h1><span>Configuration is stored server-side. API keys are encrypted and never returned to the browser.</span></section>
       {isAdmin(user) ? <section className={styles.section} id="setup"><div className={styles.heading}><div><p>First-run configuration</p><h2>Application setup</h2></div><span>Enter provider and account values here instead of maintaining them in an environment file. Saved settings override matching environment values.</span></div><RuntimeSettings /></section> : null}
       <section className={styles.section} id="accounts"><div className={styles.heading}><div><p>Identity and access</p><h2>{auth.configured ? "Supabase accounts" : "Local profiles"}</h2></div><span>{auth.configured ? "Users enroll once with this server’s code, then use email and password on every device. Owners can review access and send setup emails." : "Configure Supabase to synchronize secure accounts and progress across devices."}</span></div>{auth.configured && user && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} /> : <AccountSettings />}</section>

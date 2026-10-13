@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
 :root {
+  --novi-header-height: 84px;
   /* Sampled from the Novi logo: the play-triangle fill, its gradient ends,
      and the near-black the mark sits on. */
   --background: #040512;
@@ -27,6 +28,7 @@
 * { box-sizing: border-box; }
 
 html { scroll-behavior: smooth; background: var(--background); }
+@media(max-width:720px){:root{--novi-header-height:58px}}
 
 body {
   margin: 0;

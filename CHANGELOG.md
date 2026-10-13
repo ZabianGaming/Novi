@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-12 — Universal navigation and sticky settings sections
+
+- Replace Account and System Settings desktop header variants with the shared
+  CatalogHeader used throughout Novi; remove their conflicting logo/header CSS.
+- Keep settings section links in a separate sticky, horizontally scrollable row
+  below the standard navbar, with links to every settings section and matching
+  anchor offsets so section headings stay visible.
+- Share navbar height across responsive layouts; retain mobile navigation and
+  highlight Settings on its page. Verify desktop/mobile layout and section jumps.
+- Production build, TypeScript and scoped lint passed. Browser layout checks
+  confirmed both bars remain visible and mobile section jumps clear them without
+  horizontal page overflow.
+
 ## 2026-10-12 — Offline Files player and resume sync
 
 - Add Offline Player to Downloads, My Profile and More. Open a local video from

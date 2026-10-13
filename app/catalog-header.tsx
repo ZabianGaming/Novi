@@ -8,11 +8,11 @@ import { MobileIcon } from "./mobile-icon";
 import styles from "./content-browser.module.css";
 import shell from "./mobile-shell.module.css";
 
-export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "watchlist" | "account";
+export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "watchlist" | "account" | "settings";
 
 export function CatalogHeader({ section, account, onSearch, searchDisabled = false, mobileTitle }: { section: CatalogSection; account: UserAccount; onSearch?: () => void; searchDisabled?: boolean; mobileTitle?: string }) {
   const [viewer, setViewer] = useState(account);
-  const [admin, setAdmin] = useState(false);
+  const [admin, setAdmin] = useState(account.role === "owner" || account.role === "admin");
   const [moreOpen, setMoreOpen] = useState(false);
   const menu = useRef<HTMLDialogElement>(null);
   const watchlistHref = section === "books" ? "/books#watchlist" : section === "series" ? "/?tab=series#watchlist" : section === "movie" ? "/?tab=movie#watchlist" : "/#watchlist";
@@ -47,7 +47,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
         <a href="/downloads">Downloads</a>
         <a href="/browse" aria-current={section === "browse" ? "page" : undefined}>Browse</a>
         <a href="/#for-you">For You</a>
-        {admin ? <a href="/settings">Settings</a> : null}
+        {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}>Settings</a> : null}
       </nav>
       {onSearch ? <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></button> : <a className={styles.searchButton} href={section === "books" ? "/books#book-search" : "/?search=1"} aria-disabled={searchDisabled || undefined} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></a>}
       <a className={styles.profile} href="/account" aria-label={`${viewer.displayName} account`}><span>{viewer.displayName.slice(0, 1).toUpperCase()}</span><b>{viewer.displayName}</b></a>
@@ -63,6 +63,6 @@ export function MobileBottomNav({ section }: { section: CatalogSection }) {
       <a href="/" aria-current={["home","series","movie","books","browse"].includes(section) ? "page" : undefined}><MobileIcon name="home" /><span>Home</span></a>
       <a href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}><MobileIcon name="heart" /><span>My Watchlist</span></a>
       <a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}><MobileIcon name="list" /><span>Playlists</span></a>
-      <a href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" /><span>My Profile</span></a>
+      <a href="/account" aria-current={["account","settings"].includes(section) ? "page" : undefined}><MobileIcon name="user" /><span>My Profile</span></a>
     </nav>;
 }
