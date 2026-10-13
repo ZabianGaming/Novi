@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-12 — Settings sidebar hierarchy
+
+- Indent settings links beneath their group headings to clarify the hierarchy.
+- CSS diff checked; existing pane behavior and mobile selector are unchanged.
+
 ## 2026-10-12 — Grouped settings panes and consistent backup actions
 
 - Replace the scrolling settings list and secondary top bar with a grouped left
