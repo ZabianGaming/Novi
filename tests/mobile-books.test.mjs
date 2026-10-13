@@ -14,7 +14,7 @@ test("mobile catalog navigation exposes primary destinations and a More sheet", 
   assert.match(header, /aria-label="More navigation"/);
   assert.match(header, /menu\.current/);
   assert.match(header, /Browse All/);
-  assert.match(header, /Server Settings/);
+  assert.match(header, /href="\/settings"/);
   assert.match(header, /href="\/books"/);
 });
 

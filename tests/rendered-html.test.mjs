@@ -4,6 +4,7 @@ import { once } from "node:events";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { parse as parseYaml } from "yaml";
+import { parse as parseHtml } from "node-html-parser";
 
 async function request(path = "/", accept = "text/html", bindings = {}) {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -429,7 +430,12 @@ test("renders an accessible server configuration page", async () => {
   assert.equal(response.status, 200);
   const html = await response.text();
   assert.match(html, /System settings/);
-  assert.match(html, /Connect the services behind Novi/);
+  const document = parseHtml(html);
+  assert.ok(document.querySelector('nav[aria-label="Settings sections"]'));
+  const visiblePanes = document.querySelectorAll('[role="region"]').filter((pane) => !pane.hasAttribute("hidden"));
+  assert.equal(visiblePanes.length, 1);
+  assert.equal(visiblePanes[0].getAttribute("aria-label"), "Overview");
+  assert.ok(document.querySelector('[role="region"][aria-label="Backups"]').hasAttribute("hidden"));
   assert.match(html, /Local profiles/);
   assert.match(html, /Configure Supabase/);
   assert.match(html, /Add a local profile/);

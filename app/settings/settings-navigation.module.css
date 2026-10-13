@@ -1,5 +1,0 @@
-.navigation{position:sticky;top:var(--novi-header-height);z-index:25;display:flex;align-items:center;gap:4px;height:48px;padding:0 clamp(16px,4vw,72px);overflow-x:auto;white-space:nowrap;background:var(--surface-1);border-bottom:1px solid rgba(var(--brand-tint),.18);scrollbar-width:thin;scrollbar-color:var(--surface-3) var(--surface-1)}
-.navigation a{display:inline-flex;align-items:center;flex:none;min-height:40px;padding:8px 12px;color:var(--text-secondary);font-size:.82rem;border-radius:4px}
-.navigation a:hover{background:var(--surface-2);color:var(--foreground)}
-.navigation a:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;background:var(--surface-2);color:var(--foreground)}
-@media(max-width:720px){.navigation{padding-inline:10px}.navigation a{padding-inline:10px}}

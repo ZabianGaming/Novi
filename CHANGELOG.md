@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-12 — Grouped settings panes and consistent backup actions
+
+- Replace the scrolling settings list and secondary top bar with a grouped left
+  sidebar and one visible pane. Keep all existing settings and admin permissions;
+  preserve unsaved forms when switching panes, hash links and Back navigation.
+- Use a compact grouped section selector on phones. Keep the standard shared
+  navbar and make the desktop sidebar independently scrollable.
+- Style backup Download, Verify and Restore as matching buttons with spacing,
+  hover/focus and disabled states. Keep restore confirmation and API behavior.
+- Browser checks cover direct links, one-pane visibility, Back navigation,
+  preserved playback edits and mobile layout. Update rendered-page checks for
+  the new pane structure and the prior navbar label change.
+- Build/all 578 tests, TypeScript and scoped lint passed.
+
 ## 2026-10-12 — Simplified catalog navigation and account dropdown
 
 - Standard navbar now contains Home, TV Shows, Movies, Books, My Watchlist,
