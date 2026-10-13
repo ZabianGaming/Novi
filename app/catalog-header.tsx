@@ -1,12 +1,13 @@
 "use client";
 /* eslint-disable @next/next/no-html-link-for-pages */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { UserAccount } from "@/modules/accounts/model";
 import { NoviWordmark } from "./novi-mark";
 import { MobileIcon } from "./mobile-icon";
 import styles from "./content-browser.module.css";
 import shell from "./mobile-shell.module.css";
+import accountMenu from "./account-menu.module.css";
 
 export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "watchlist" | "account" | "settings";
 
@@ -14,8 +15,28 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
   const [viewer, setViewer] = useState(account);
   const [admin, setAdmin] = useState(account.role === "owner" || account.role === "admin");
   const [moreOpen, setMoreOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountMenuId = useId();
+  const accountContainer = useRef<HTMLDivElement>(null);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
-  const watchlistHref = section === "books" ? "/books#watchlist" : section === "series" ? "/?tab=series#watchlist" : section === "movie" ? "/?tab=movie#watchlist" : "/#watchlist";
+
+  useEffect(() => {
+    if (!accountOpen) return;
+    function outside(event: PointerEvent) {
+      if (event.target instanceof Node && !accountContainer.current?.contains(event.target)) setAccountOpen(false);
+    }
+    function focusOutside(event: FocusEvent) {
+      if (event.target instanceof Node && !accountContainer.current?.contains(event.target)) setAccountOpen(false);
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === "Escape") { setAccountOpen(false); accountTrigger.current?.focus(); }
+    }
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", focusOutside);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", outside); document.removeEventListener("focusin", focusOutside); document.removeEventListener("keydown", escape); };
+  }, [accountOpen]);
 
   useEffect(() => {
     void fetch("/api/v1/auth/session", { cache: "no-store" }).then((response) => response.json()).then((value) => {
@@ -42,19 +63,23 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
         <a href="/?tab=series" aria-current={section === "series" ? "page" : undefined}>TV Shows</a>
         <a href="/?tab=movie" aria-current={section === "movie" ? "page" : undefined}>Movies</a>
         <a href="/books" aria-current={section === "books" ? "page" : undefined}>Books</a>
-        <a href={watchlistHref}>My List</a>
+        <a href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}>My Watchlist</a>
         <a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}>Playlists</a>
-        <a href="/downloads">Downloads</a>
         <a href="/browse" aria-current={section === "browse" ? "page" : undefined}>Browse</a>
-        <a href="/#for-you">For You</a>
-        {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}>Settings</a> : null}
       </nav>
       {onSearch ? <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></button> : <a className={styles.searchButton} href={section === "books" ? "/books#book-search" : "/?search=1"} aria-disabled={searchDisabled || undefined} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></a>}
-      <a className={styles.profile} href="/account" aria-label={`${viewer.displayName} account`}><span>{viewer.displayName.slice(0, 1).toUpperCase()}</span><b>{viewer.displayName}</b></a>
+      <div className={accountMenu.container} ref={accountContainer}>
+        <button ref={accountTrigger} className={`${styles.profile} ${accountMenu.trigger}`} type="button" aria-label={`${viewer.displayName} account options`} aria-expanded={accountOpen} aria-controls={accountMenuId} onClick={() => setAccountOpen(!accountOpen)}><span>{viewer.displayName.slice(0, 1).toUpperCase()}</span><b>{viewer.displayName}</b><MobileIcon name="chevron" /></button>
+        {accountOpen ? <nav id={accountMenuId} className={accountMenu.dropdown} aria-label="Account options">
+          <a href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</a>
+          <a href="/downloads"><MobileIcon name="download" />My Downloads</a>
+          {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />Settings</a> : null}
+        </nav> : null}
+      </div>
       <button className={shell.more} type="button" aria-label="More navigation" aria-expanded={moreOpen} aria-controls="mobile-more-menu" onClick={() => setMoreOpen(true)}><MobileIcon name="more" /></button>
     </header>
     <MobileBottomNav section={section} />
-    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/downloads"><MobileIcon name="download" />Downloads</a><a href="/offline.html"><MobileIcon name="play" />Offline Player</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />Server Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
+    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/downloads"><MobileIcon name="download" />My Downloads</a><a href="/offline.html"><MobileIcon name="play" />Offline Player</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
   </>;
 }
 

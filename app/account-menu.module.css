@@ -1,0 +1,11 @@
+.container{position:relative;flex:none}
+.trigger{min-height:44px;padding:4px 0;border:0;background:transparent;cursor:pointer;white-space:nowrap}
+.trigger>svg{width:14px;height:14px;transform:rotate(90deg);color:var(--text-secondary)}
+.trigger[aria-expanded=true]>svg{transform:rotate(-90deg)}
+.trigger:focus-visible{outline:2px solid var(--brand);outline-offset:4px;border-radius:4px}
+.dropdown{position:absolute;right:0;top:calc(100% + 10px);width:200px;padding:6px;display:grid;gap:2px;border:1px solid rgba(var(--brand-tint),.22);border-radius:8px;background:var(--surface-1);box-shadow:0 12px 28px rgba(0,0,0,.3);color:var(--foreground)}
+.dropdown a{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border-radius:4px;font-size:.84rem}
+.dropdown a svg{width:18px;height:18px;color:var(--brand-soft)}
+.dropdown a:hover,.dropdown a[aria-current=page]{background:var(--surface-2)}
+.dropdown a:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;background:var(--surface-2)}
+@media(max-width:720px){.trigger{padding:0;min-width:32px}.trigger>b,.trigger>svg{display:none}.trigger>span{width:32px;height:32px;font-size:.82rem}.dropdown{top:calc(100% + 6px);max-width:calc(100vw - 28px)}}

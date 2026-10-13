@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-12 — Simplified catalog navigation and account dropdown
+
+- Standard navbar now contains Home, TV Shows, Movies, Books, My Watchlist,
+  Playlists and Browse. My Watchlist opens the dedicated watchlist page.
+- Username opens My Profile, My Downloads and admin-only Settings, in that order.
+  Remove For You and move Downloads/Settings out of the main navigation.
+- Support keyboard focus, Escape and outside-click dismissal; retain mobile
+  access and existing server-side settings permissions.
+- Build, TypeScript and scoped lint passed. Browser checks verified link order,
+  keyboard navigation, dismissal and mobile layout without horizontal overflow.
+
 ## 2026-10-12 — Universal navigation and sticky settings sections
 
 - Replace Account and System Settings desktop header variants with the shared
