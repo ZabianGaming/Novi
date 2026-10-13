@@ -12,8 +12,18 @@ export async function proxy(request: NextRequest) {
   const blocked = requestGuard(request); if (blocked) return secure(blocked, request);
   const configuration = getSupabaseAuthConfiguration();
   const offlineAsset = ["/offline.html", "/offline-player.css", "/offline-player.js", "/offline-core.js", "/offline-sync.js", "/offline-sw.js"].includes(request.nextUrl.pathname) && ["GET", "HEAD"].includes(request.method);
+  // Check configuration before any operational/token-authenticated exceptions.
+  // An absent key must never turn a family server into an anonymous owner server.
+  if (!configuration.configured && !configuration.testMode) {
+    const setupRead = ["GET", "HEAD"].includes(request.method) && ["/login", "/api/v1/auth/config", "/api/v1/auth/session"].includes(request.nextUrl.pathname);
+    if (setupRead || offlineAsset) { const result = secure(NextResponse.next(), request); result.headers.set("cache-control", "private, no-store"); return result; }
+    if (request.nextUrl.pathname.startsWith("/api/") || !["GET", "HEAD"].includes(request.method)) return secure(Response.json({ type: "https://novi.local/problems/auth-configuration-unavailable", title: "Authentication setup required", status: 503, detail: "The server's authentication configuration is incomplete. Ask the owner to restore it." }, { status: 503, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }), request);
+    const login = request.nextUrl.clone(); login.pathname = "/login"; login.search = "";
+    login.searchParams.set("returnTo", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    const result = secure(NextResponse.redirect(login), request); result.headers.set("cache-control", "private, no-store"); return result;
+  }
   const downloadHandoff = request.method === "GET" || request.method === "HEAD" ? (/^\/downloads\/[a-f0-9-]{36}\/save$/i.test(request.nextUrl.pathname) || /^\/api\/v1\/downloads\/[a-f0-9-]{36}\/file$/i.test(request.nextUrl.pathname)) && request.nextUrl.searchParams.has("ticket") : false;
-  if (!configuration.configured || offlineAsset || downloadHandoff || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
+  if (configuration.testMode || offlineAsset || downloadHandoff || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(configuration.url!, configuration.publishableKey!, {
     cookies: {

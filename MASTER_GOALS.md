@@ -22,7 +22,7 @@ Novi is a useful local alpha. The web catalog, movie/series details, TorBox play
 | Movie collection rows | Implemented | Official TheTVDB membership, release order, current title excluded, Star Trek groups combined, arbitrary unofficial lists ignored. |
 | Movie recommendations | Implemented with optional provider | TMDB movie recommendations when a read token is configured; TheTVDB related genres otherwise. Exact IMDb → TVDB mapping; no watch history sent to TMDB. Live TMDB integration still needs a token and verification. |
 | Compact homepage feature | Implemented | Content-sized feature replaces the previous 78vh / 72vh presentation. |
-| Real family accounts | Partial / priority 1 | Supabase invitations and roles exist. Missing config currently grants local owner access; that is a remote-access blocker. |
+| Real family accounts | Implemented; lifecycle/account-isolation QA remains | Supabase invitations and roles exist. Missing/partial config now locks server access; local-owner identity is reserved for explicit automated tests. Family session/revocation tests remain. |
 | Per-user TorBox accounts | Planned | Settings can swap the server-wide key. This is not per-user credential selection or concurrent account isolation. |
 | TorBox cache-first acquisition | Implemented; fixture-validated 2026-10-12 | Local/ready copies first, then suitable cached search results, then unfinished/new downloads. See [cache priority](docs/torbox-cache-priority.md). |
 | Playback-first title pages | Implemented 2026-10-12 | Prominent Watch/Resume, Watchlist/Playlist actions, compact mobile overview, season picker and episode cards; preparation stays on the title page. |
@@ -39,7 +39,7 @@ Novi is a useful local alpha. The web catalog, movie/series details, TorBox play
 
 ### 1. Identity, household profiles and secrets
 
-- [ ] Require an explicit local setup mode; missing or partial auth configuration must fail closed in normal operation. Test both page and API access, including streaming routes.
+- [x] Missing or partial Supabase configuration fails closed in normal operation. APIs are locked and pages show setup instructions; synthetic local-owner access is reserved for the explicit automated-test flag. No implicit local setup bypass.
 - [ ] Finish invite-only family enrollment, owner/member permissions, logout and device revocation. Disable open self-registration.
 - [ ] Reconcile browser-local profiles with authenticated server identities. Watch progress, watchlist and playlists must agree on who is watching across devices.
 - [ ] Test expired access-token refresh, app relaunch, idle sessions, password changes and revocation. Persist sessions securely without promising permanent login.

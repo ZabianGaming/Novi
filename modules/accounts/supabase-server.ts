@@ -26,7 +26,8 @@ export function createSupabaseAdminClient() {
 
 export async function getNoviUser(client?: SupabaseClient | null): Promise<NoviUser | null> {
   const configuration = getSupabaseAuthConfiguration();
-  if (!configuration.configured) return { id: "local-owner", email: configuration.ownerEmail || "local@novi.invalid", displayName: "Owner", role: "owner" };
+  if (configuration.testMode) return { id: "local-owner", email: "local@novi.invalid", displayName: "Owner", role: "owner" };
+  if (!configuration.configured) return null;
   const supabase = client ?? await createSupabaseServerClient();
   if (!supabase) return null;
   const { data, error } = await supabase.auth.getClaims();

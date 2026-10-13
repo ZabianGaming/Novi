@@ -5,11 +5,22 @@ sessions. `NOVI_OWNER_EMAIL` identifies the server owner; every other user must
 be invited by that owner and receive server-only `app_metadata` matching
 `NOVI_SERVER_ID`. User-editable metadata is never trusted for authorization.
 
-When Supabase is not fully configured, Novi retains its local Owner profile for
-development. Required production settings are `SUPABASE_URL`,
+When Supabase is not fully configured, Novi blocks server access. Required
+settings are `SUPABASE_URL`,
 `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `NOVI_OWNER_EMAIL`.
 `NOVI_PUBLIC_URL` controls invitation callbacks and must also be allowlisted in
 the Supabase Auth redirect configuration.
+
+Protected APIs return 503; pages redirect to the setup message at `/login`.
+This lock also precedes worker/playback and signed-download exceptions. The
+public offline player can still open an already-saved local file; it grants no
+server access. Restore the configuration in `.env.local` or the persisted
+server settings, preserving `NOVI_SERVER_ID` and encryption keys, then restart.
+The existing database/accounts are not reset by a configuration failure.
+
+`NOVI_AUTH_DISABLED_FOR_TESTS=1` is reserved for the automated test harness. It
+explicitly enables a synthetic local owner and must never be set on a hosted
+server. There is no implicit development/local-owner mode in normal operation.
 
 One-time enrollment uses `NOVI_SERVER_ACCESS_CODE`. A new user submits that
 code, the server URL, and an email at `/join`. Novi validates the code only on

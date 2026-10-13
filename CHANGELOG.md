@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-12 — Fail closed on incomplete Supabase configuration
+
+- Remove implicit local-owner authentication and the middleware's missing-config
+  bypass. Normal pages redirect to setup instructions; protected APIs return
+  uncached 503 errors before playback, worker and signed-download exceptions.
+- Preserve read-only setup/session endpoints and the public offline player shell.
+  Synthetic owner access is restricted to exact NOVI_AUTH_DISABLED_FOR_TESTS=1;
+  it is not a normal local/development mode. Existing data and credentials remain.
+- Remove Continue locally from sign-in and mark incomplete account configuration
+  unhealthy. Document recovery and update the roadmap.
+- Build/all 581 tests passed; targeted checks cover missing/invalid settings,
+  blocked operational paths, configured anonymous rejection and explicit test mode.
+  Live server still reports configured auth and no anonymous owner session.
+- Final focused auth checks, TypeScript and scoped lint passed, including blocked
+  POST login and ticket-bearing download-save pages.
+
 ## 2026-10-12 — Settings forms and title/episode cleanup
 
 - Give settings actions, including backup creation and task Run, the same neutral
