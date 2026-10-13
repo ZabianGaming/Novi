@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-13 — Supabase personal-data storage
+
+- Route video history/progress, watchlists and playlists to the existing Supabase
+  project under the authenticated account JWT; no production local fallback or
+  import of old test data. Add transactional SQL setup with per-user RLS, playlist
+  ownership constraints and timestamp-aware progress writes.
+- Start fresh account-scoped browser/offline caches. Queue normal playback progress
+  for retry as well as Files playback; reject account changes during sync.
+  Cloud history is authoritative except for pending device writes.
+- Document cloud backup/host handoff responsibilities. Audiobook listening data,
+  provider credentials and operational server data remain local.
+- Build and 588 regression tests passed, plus two added browser/API tests; scoped
+  lint and TypeScript passed. PostgreSQL tests exercise actual RLS and rollback.
+- Hosted SQL setup is pending: GET probes report missing tables/functions. Normal
+  personal-data requests return unavailable until the full migration is applied.
+
 ## 2026-10-12 — Fail closed on incomplete Supabase configuration
 
 - Remove implicit local-owner authentication and the middleware's missing-config

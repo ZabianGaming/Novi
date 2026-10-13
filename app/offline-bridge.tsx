@@ -12,8 +12,8 @@ export function OfflineBridge() {
       if (!navigator.onLine || disposed) return;
       try {
         const offline = await import(/* @vite-ignore */ path) as { syncOfflineProgress: () => Promise<{ synced?: number }> };
-        const result = await offline.syncOfflineProgress();
-        if (result.synced && !disposed) await syncPlaybackHistory();
+        await offline.syncOfflineProgress();
+        if (!disposed) await syncPlaybackHistory();
       } catch { /* The durable outbox remains available in the offline player. */ }
     }
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/offline-sw.js").catch(() => undefined);

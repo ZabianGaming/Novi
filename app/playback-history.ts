@@ -1,8 +1,8 @@
-import { ACCOUNT_CHANGED_EVENT, accountStorageKey, getActiveAccount } from "@/modules/accounts/client";
+import { ACCOUNT_CHANGED_EVENT } from "@/modules/accounts/client";
 import { playbackSearchParams } from "@/modules/playback/href";
 import { bulkProgressPayload } from "@/modules/playback/bulk";
 
-export const HISTORY_KEY = "novi:watch-history:v1";
+export const HISTORY_KEY = "novi:watch-history:v2";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
 
 export interface PlaybackContext {
@@ -59,18 +59,15 @@ export function playbackKey(item: Pick<PlaybackContext, "mediaType" | "tvdbId" |
 export function readPlaybackHistory(): PlaybackHistoryItem[] {
   if (typeof window === "undefined") return [];
   try {
-    const account = getActiveAccount();
-    const scopedKey = accountStorageKey("watch-history:v1", account.id);
-    const scoped = localStorage.getItem(scopedKey);
-    const legacy = scoped === null ? localStorage.getItem(HISTORY_KEY) : null;
-    if (legacy !== null) localStorage.setItem(scopedKey, legacy);
-    const stored = JSON.parse(scoped ?? legacy ?? "[]") as unknown;
+    const owner = currentOwner();
+    if (!owner) return [];
+    const stored = JSON.parse(localStorage.getItem(`${HISTORY_KEY}:${owner}`) ?? "[]") as unknown;
     if (!Array.isArray(stored)) return [];
     return stored.flatMap((value): PlaybackHistoryItem[] => {
       if (!isHistoryItem(value)) return [];
       return [{
         ...value,
-        accountId: account.id,
+        accountId: owner,
         key: typeof value.key === "string" ? value.key : playbackKey(value),
         playbackHref: typeof value.playbackHref === "string" ? value.playbackHref : null,
         positionSeconds: finite(value.positionSeconds),
@@ -78,7 +75,7 @@ export function readPlaybackHistory(): PlaybackHistoryItem[] {
         completed: value.completed === true,
       }];
     });
-  } catch { localStorage.removeItem(accountStorageKey("watch-history:v1")); return []; }
+  } catch { return []; }
 }
 
 export function playbackHref(href: string, context: PlaybackContext, options: { resume?: boolean } = {}) {
@@ -99,7 +96,7 @@ export function setPlaybackWatched(context: PlaybackContext, completed: boolean)
   const history = readPlaybackHistory();
   const key = playbackKey(context);
   const current = history.find((item) => item.key === key);
-  if (!completed) { writeHistory(history.filter((item) => item.key !== key)); void fetch(`/api/v1/playback/progress?key=${encodeURIComponent(key)}`, { method: "DELETE", keepalive: true }).catch(() => undefined); return; }
+  if (!completed) { void removeItems([key]); return; }
   writeItem({ ...context, key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() });
 }
 
@@ -112,38 +109,78 @@ export function setPlaybackWatchedMany(contexts: PlaybackContext[], completed: b
   if (!contexts.length) return;
   const history = readPlaybackHistory();
   const payload = bulkProgressPayload(contexts, completed, history, new Date().toISOString());
-  const touched = new Set([...payload.items.map((item) => item.key), ...payload.removedKeys]);
-  const accountId = getActiveAccount().id;
-  const saved = payload.items.map((item) => ({ ...item, accountId })) as PlaybackHistoryItem[];
-  writeHistory([...saved, ...history.filter((item) => !touched.has(item.key))].slice(0, 500));
-  void fetch("/api/v1/playback/progress/bulk", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), keepalive: true }).catch(() => undefined);
+  void saveMany(payload.items as Omit<PlaybackHistoryItem, "accountId">[], payload.removedKeys);
+
 }
 
 export function resumable(item: PlaybackHistoryItem | undefined) {
   return Boolean(item && !item.completed && item.playbackHref && item.positionSeconds >= 10 && (!item.durationSeconds || item.durationSeconds - item.positionSeconds > 30));
 }
 
-function writeItem(item: Omit<PlaybackHistoryItem, "accountId"> | PlaybackHistoryItem) {
-  const history = readPlaybackHistory().filter((candidate) => candidate.key !== item.key);
-  const saved = { ...item, accountId: getActiveAccount().id };
-  writeHistory([saved, ...history].slice(0, 500));
-  void fetch("/api/v1/playback/progress", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(saved), keepalive: true }).catch(() => undefined);
+function currentOwner(): string | null {
+  try { return JSON.parse(localStorage.getItem("novi:offline:profile:v2") || "null")?.id || null; } catch { return null; }
 }
-
-export async function syncPlaybackHistory() {
-  if (typeof window === "undefined") return readPlaybackHistory();
+type OfflineCore = {
+  queueProgress: (owner: string, item: unknown) => void;
+  pendingSnapshot: (owner: string) => { items: Record<string, PlaybackHistoryItem>; storageKeys: string[] };
+  acknowledgeProgress: (snapshot: { storageKeys: string[] }) => void;
+};
+async function offlineCore() {
+  const path = "/offline-core.js";
+  return await import(/* @vite-ignore */ path) as OfflineCore;
+}
+async function resolveOwner() {
+  // Pin writes to the cached authenticated identity; the API rejects a changed login.
+  const cached = currentOwner(); if (cached) return cached;
+  const response = await fetch("/api/v1/auth/session", { cache: "no-store" });
+  if (!response.ok) return null;
+  const { user } = await response.json() as { user?: { id: string; displayName: string } };
+  if (!user?.id) return null;
+  localStorage.setItem("novi:offline:profile:v2", JSON.stringify({ id: user.id, name: user.displayName }));
+  return user.id as string;
+}
+function writeItem(item: Omit<PlaybackHistoryItem, "accountId"> | PlaybackHistoryItem) {
+  void saveMany([item], []);
+}
+async function removeItems(keys: string[]) { await saveMany([], keys); }
+async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removedKeys: string[]) {
   try {
-    const response = await fetch("/api/v1/playback/progress", { cache: "no-store" });
+    const owner = await resolveOwner(); if (!owner) return;
+    const core = await offlineCore();
+    for (const item of items) core.queueProgress(owner, item);
+    const touched = new Set([...items.map((item) => item.key), ...removedKeys]);
+    const history = currentOwner() === owner ? readPlaybackHistory() : [];
+    writeHistory([...items.map((item) => ({ ...item, accountId: owner })), ...history.filter((item) => !touched.has(item.key))].slice(0, 500), owner);
+    // Snapshot only these records. Concurrent newer writes must survive acknowledgement.
+    const snapshot = core.pendingSnapshot(owner);
+    const storageKeys = snapshot.storageKeys.filter((storageKey) => {
+      try {
+        const record = JSON.parse(localStorage.getItem(storageKey) || "null");
+        return removedKeys.includes(record?.key) || items.some((item) => item.key === record?.key && item.watchedAt === record?.watchedAt);
+      } catch { return false; }
+    });
+    const response = await fetch("/api/v1/playback/progress/bulk", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ items, removedKeys, expectedUserId: owner }), keepalive: true });
+    if (response.ok) core.acknowledgeProgress({ storageKeys });
+    // Failed viewing progress stays queued; manual unwatch actions require a connection.
+  } catch { /* Saving must not interrupt playback; the outbox retries when online. */ }
+}
+export async function syncPlaybackHistory() {
+  if (typeof window === "undefined") return [];
+  try {
+    const owner = await resolveOwner(); if (!owner) return [];
+    const response = await fetch(`/api/v1/playback/progress?expectedUserId=${encodeURIComponent(owner)}`, { cache: "no-store" });
     if (!response.ok) return readPlaybackHistory();
-    const payload = await response.json() as { items?: PlaybackHistoryItem[] };
-    const local = readPlaybackHistory(); const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem) : [];
-    const merged = [...local, ...remote].sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt)).filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index).slice(0, 500);
-    writeHistory(merged); return merged;
+    const payload = await response.json() as { userId?: string; items?: PlaybackHistoryItem[] };
+    if (payload.userId !== owner || currentOwner() !== owner) return readPlaybackHistory();
+    const core = await offlineCore();
+    const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem) : [];
+    const pending = Object.values(core.pendingSnapshot(owner).items).filter(isHistoryItem);
+    const merged = [...pending, ...remote].sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt)).filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index).map((item) => ({ ...item, accountId: owner })).slice(0, 500);
+    writeHistory(merged, owner); return merged;
   } catch { return readPlaybackHistory(); }
 }
-
-function writeHistory(history: PlaybackHistoryItem[]) {
-  localStorage.setItem(accountStorageKey("watch-history:v1"), JSON.stringify(history));
+function writeHistory(history: PlaybackHistoryItem[], owner: string) {
+  localStorage.setItem(`${HISTORY_KEY}:${owner}`, JSON.stringify(history));
   window.dispatchEvent(new CustomEvent(HISTORY_CHANGED_EVENT));
 }
 

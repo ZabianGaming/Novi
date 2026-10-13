@@ -1,4 +1,5 @@
 import { getNoviUser } from "../accounts/supabase-server";
+import { personalDataProblem } from "../accounts/personal-data-error";
 import { PlaylistError } from "./store";
 
 export type PlaylistContext = { params: Promise<{ playlistId: string }> };
@@ -15,5 +16,5 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
 }
 export async function authenticated(action: (userId: string) => Promise<Response>): Promise<Response> {
   try { const user = await getNoviUser(); if (!user) throw new PlaylistError(401, "Sign in to manage playlists."); return await action(user.id); }
-  catch (error) { const status = error instanceof PlaylistError ? error.status : 500; return Response.json({ title: "Playlist error", status, detail: error instanceof PlaylistError ? error.message : "Unable to update playlists. Please try again." }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
+  catch (error) { if (!(error instanceof PlaylistError)) return personalDataProblem(error, "Playlist error"); const status = error.status; return Response.json({ title: "Playlist error", status, detail: error.message }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
 }

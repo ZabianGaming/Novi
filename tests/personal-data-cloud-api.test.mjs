@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+// Exercise the compiled production paths with cookie authentication and a mocked
+// Supabase HTTP boundary. SQL/RLS itself is tested in the PGlite suite.
+test('personal-data APIs use the authenticated JWT, never the admin key or local DB', async () => {
+  const names = ['NOVI_AUTH_DISABLED_FOR_TESTS','SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','SUPABASE_SECRET_KEY','NOVI_OWNER_EMAIL'];
+  const env = Object.fromEntries(names.map(name => [name, process.env[name]]));
+  const originalFetch = globalThis.fetch;
+  delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
+  Object.assign(process.env, { SUPABASE_URL:'https://fixture.supabase.co', SUPABASE_PUBLISHABLE_KEY:'fixture-publishable-key', SUPABASE_SECRET_KEY:'fixture-server-secret', NOVI_OWNER_EMAIL:'owner@example.com' });
+  const userId = '11111111-1111-4111-8111-111111111111';
+  const part = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token = `${part({alg:'HS256',typ:'JWT'})}.${part({sub:userId,email:'owner@example.com',exp:Math.floor(Date.now()/1000)+3600,iat:Math.floor(Date.now()/1000),role:'authenticated',app_metadata:{},user_metadata:{}})}.${Buffer.from('fixture-signature').toString('base64url')}`;
+  const session = { access_token:token,refresh_token:'fixture-refresh',expires_at:Math.floor(Date.now()/1000)+3600,expires_in:3600,token_type:'bearer',user:{id:userId,email:'owner@example.com'} };
+  const cookie = `sb-fixture-auth-token=base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`;
+  const calls = []; let missing = false;
+  globalThis.fetch = async (input, options={}) => {
+    const url = new URL(typeof input === 'string' ? input : input.url || String(input));
+    assert.equal(url.origin,'https://fixture.supabase.co');
+    const headers = new Headers(options.headers || input.headers);
+    assert.equal(headers.get('authorization'),`Bearer ${token}`);
+    assert.equal(headers.get('apikey'),'fixture-publishable-key');
+    if (url.pathname === '/auth/v1/user') return Response.json(session.user);
+    calls.push({url,body:options.body && JSON.parse(options.body)});
+    if (missing) return Response.json({code:'PGRST205',message:'missing fixture'}, {status:404});
+    if (url.pathname.endsWith('/rpc/novi_save_progress')) return new Response(null,{status:204});
+    if (url.pathname.endsWith('/rpc/novi_set_playlist_item')) return Response.json(false);
+    if (url.pathname.endsWith('/novi_playlists')) return Response.json([{id:'playlist_fixture',name:'Favorites',created_at:'2026-10-13T00:00:00Z',updated_at:'2026-10-13T00:00:00Z',novi_playlist_items:[{media_type:'movie',media_id:'123'}]}]);
+    return Response.json([]);
+  };
+  try {
+    const {default:worker} = await import('../dist/server/index.js?cloud-api');
+    const request = (path,body) => worker.fetch(new Request(`http://localhost${path}`,{method:body?'PUT':'GET',headers:{cookie,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});
+    let response = await request('/api/v1/playback/progress');
+    assert.equal(response.status,200,await response.clone().text());
+    assert.equal((await response.json()).userId,userId);
+    response = await request('/api/v1/watchlist'); assert.equal(response.status,200);
+    response = await request('/api/v1/playlists?mediaType=movie&mediaId=123'); assert.equal(response.status,200);
+    const lists = await response.json(); assert.equal(lists.playlists[0].containsItem,true);
+    const item = {key:'movie:123',tvdbId:123,mediaType:'movie',name:'Movie',year:null,positionSeconds:20,durationSeconds:300,completed:false,watchedAt:'2026-10-13T00:00:00.000Z'};
+    response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:userId}); assert.equal(response.status,200,await response.clone().text());
+    assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_save_progress');
+    assert.equal(calls.at(-1).body.items[0].key,item.key);
+    const before = calls.length;
+    response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:'another-user'}); assert.equal(response.status,409); assert.equal(calls.length,before);
+    missing = true;
+    response = await request('/api/v1/watchlist'); assert.equal(response.status,503); assert.match((await response.json()).detail,/SQL/);
+    for (const call of calls.filter(call=>!call.url.pathname.includes('/rpc/'))) assert.equal(call.url.searchParams.get('user_id'),`eq.${userId}`);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const name of names) { if(env[name]===undefined) delete process.env[name]; else process.env[name]=env[name]; }
+  }
+});

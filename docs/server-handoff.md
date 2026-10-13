@@ -1,6 +1,6 @@
 # Moving Novi to another server
 
-Last reviewed: 2026-10-12. Applies to the family branch `codex/local-backend`.
+Last reviewed: 2026-10-13. Applies to the family branch `codex/local-backend`.
 This is a manual handoff guide; no migration script has been implemented.
 
 ## What changes, and what stays the same
@@ -17,8 +17,11 @@ This is a manual handoff guide; no migration script has been implemented.
 | Database and media | Transfer separately; GitHub does not contain these. |
 | Local paths, hostnames, hardware settings | Review for the destination computer. |
 
-Supabase handles identity; Novi's database holds application data such as playlists
-and watchlists. Keeping Supabase alone does not preserve all Novi data.
+Supabase handles identity and, after the [personal-data SQL setup](supabase-personal-data.md),
+video progress, watchlists and playlists. Keeping the same project and user IDs
+preserves these across host changes. Novi's local database still holds server
+settings, library/jobs, provider configuration and audiobook listening data;
+transfer that database separately. Cloud data needs its own Supabase backup plan.
 
 ## 1. Inventory the old host
 
@@ -146,7 +149,7 @@ users must retain matching server metadata. This does not transfer ownership of 
 Supabase project, GitHub repository, Tailscale tailnet or provider subscriptions.
 
 Ensure `NOVI_AUTH_DISABLED_FOR_TESTS` is not set for normal operation. Current Novi
-falls back to local-owner access when Supabase configuration is incomplete: verify
+fails closed when Supabase configuration is incomplete: verify
 signed-out requests are blocked rather than assuming configuration enabled auth.
 
 ## 5. Set up the new endpoint
@@ -231,9 +234,10 @@ and restart behavior. Turn off sleep while serving; test recovery after reboot.
 - [ ] Effective URL, server ID, owner and credential sources are correct in Settings.
 - [ ] Signed-out/private-window access requires login; owner and an invited member
   can sign in with appropriate access. Test setup/invitation links when used.
-- [ ] Existing playlists, watchlists, movie/episode progress and retention settings
-  appear under the correct users. New Supabase IDs do not automatically adopt old
-  `local-owner` data; identity migration is separate if auth is being enabled now.
+- [ ] Cloud playlists, watchlists and movie/episode progress appear under the same
+  authenticated users. Verify the personal-data schema is installed in the retained
+  Supabase project. Old local test data is not imported. Verify local retention
+  settings separately after transferring the server database.
 - [ ] TVDB browsing, collection rows and recommendations work.
 - [ ] TorBox playback, external subtitles, seeking and resume work.
 - [ ] Retained files play from available storage; paths and NAS permissions resolve.

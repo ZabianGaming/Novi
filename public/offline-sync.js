@@ -18,8 +18,7 @@ export async function refreshOfflineProfile() {
   const library = new Map(Object.values(previous).filter(validContext).map((item) => [contextKey(item), item]));
   for (const item of [...progress.filter(validContext), ...downloadContexts(downloads)]) library.set(contextKey(item), { ...library.get(contextKey(item)), ...item });
   store(user.id, "library", Object.fromEntries(library));
-  const known = load(user.id, "known-progress");
-  for (const item of progress) if (!known[item.key] || Date.parse(item.watchedAt) >= Date.parse(known[item.key].watchedAt)) known[item.key] = item;
+  const known = Object.fromEntries(progress.map((item) => [item.key, item]));
   store(user.id, "known-progress", known);
   return { user, progress };
 }

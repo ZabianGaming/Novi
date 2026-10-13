@@ -41,7 +41,7 @@ Novi is a useful local alpha. The web catalog, movie/series details, TorBox play
 
 - [x] Missing or partial Supabase configuration fails closed in normal operation. APIs are locked and pages show setup instructions; synthetic local-owner access is reserved for the explicit automated-test flag. No implicit local setup bypass.
 - [ ] Finish invite-only family enrollment, owner/member permissions, logout and device revocation. Disable open self-registration.
-- [ ] Reconcile browser-local profiles with authenticated server identities. Watch progress, watchlist and playlists must agree on who is watching across devices.
+- [x] Move video progress, watchlists and playlists to account-owned Supabase tables with RLS; scope fresh device caches and pending progress to authenticated identities. Live two-device acceptance remains: see [personal data](docs/supabase-personal-data.md).
 - [ ] Test expired access-token refresh, app relaunch, idle sessions, password changes and revocation. Persist sessions securely without promising permanent login.
 - [ ] Encrypt provider credentials at rest; keep keys and signed URLs out of the browser, logs and exported diagnostics. Preserve and separately back up the configuration encryption key.
 - [ ] Add TorBox credential selection by signed-in user, with an explicit optional household default. Isolate provider torrent IDs, cached checks, signed links and jobs by account; do not interrupt other users when an account changes.
@@ -57,7 +57,7 @@ Acceptance: two invited users have independent playlists/progress/provider accou
 - [ ] Measure host upload speed and transcoding capacity with multiple viewers. Set remote bitrate and concurrent job limits; avoid exhausting the host.
 - [ ] If a TV cannot use the private network, evaluate a supported private-network path or, after hardening, a domain with Caddy HTTPS reverse proxy. Restrict app access to invited users. Avoid exposing development/worker ports.
 - [ ] Add persistent bounded/redacted logs and useful failure diagnostics, health checks and job recovery after reboot.
-- [ ] Export backups off the server, include playback progress (currently absent from `BackupService` table list), preserve encryption keys, and perform a restore drill. Database-stored snapshots alone do not cover disk/server failure.
+- [ ] Export backups off the server, back up Supabase personal data separately from local server snapshots, preserve encryption keys, and perform a restore drill. Database-stored snapshots alone do not cover disk/server failure.
 
 Acceptance: family member can sign in and resume from outside the LAN over HTTPS; reboot recovers services and jobs; uninvited users and worker-port requests fail; restore recovers personal organization and progress.
 

@@ -1,5 +1,5 @@
-export const PROFILE_KEY = "novi:offline:profile:v1";
-const key = (owner, type) => `novi:offline:${owner}:${type}:v1`;
+export const PROFILE_KEY = "novi:offline:profile:v2";
+const key = (owner, type) => `novi:offline:${owner}:${type}:v2`;
 export function load(owner, type) { if (type === "pending") return pendingSnapshot(owner).items; try { const value = JSON.parse(localStorage.getItem(key(owner, type)) || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } }
 export function store(owner, type, value) { localStorage.setItem(key(owner, type), JSON.stringify(value)); }
 // Immutable entries prevent sync cleanup in one tab from removing another tab's
