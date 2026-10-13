@@ -5,7 +5,7 @@ import type { PlaylistInput, PlaylistSummary } from "@/modules/playlists/store";
 import { PlaylistDialog, playlistRequest } from "./dialog";
 import styles from "./playlists.module.css";
 
-export function PlaylistButton({ item, className }: { item: PlaylistInput; className: string }) {
+export function PlaylistButton({ item, className, iconOnly = false }: { item: PlaylistInput; className: string; iconOnly?: boolean }) {
   const [open, setOpen] = useState(false); const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [loading, setLoading] = useState(false); const [busy, setBusy] = useState(false); const [creating, setCreating] = useState(false);
   const [name, setName] = useState(""); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [retry, setRetry] = useState(0);
@@ -44,7 +44,7 @@ export function PlaylistButton({ item, className }: { item: PlaylistInput; class
   }
 
   return <>
-    <button className={className} type="button" onClick={() => { setCreating(false); setName(""); setLoading(true); setError(""); setMessage(""); setOpen(true); }} aria-haspopup="dialog"><span aria-hidden="true">＋</span> Add to playlist</button>
+    <button className={className} type="button" aria-label={iconOnly ? `Add ${item.title} to playlist` : undefined} title="Add to playlist" onClick={() => { setCreating(false); setName(""); setLoading(true); setError(""); setMessage(""); setOpen(true); }} aria-haspopup="dialog">{iconOnly ? <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 6h9M12 12h9M12 18h9M5 8v8M1 12h8" /></svg> : <><span aria-hidden="true">＋</span> Add to playlist</>}</button>
     <PlaylistDialog open={open} title="Add to playlist" onDismiss={() => setOpen(false)} dismissible={!busy}>
       <p className={styles.dialogSubtitle}>{item.title}</p>
       <div className={styles.pickerList} aria-busy={loading || busy}>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
 import styles from "./content-browser.module.css";
 import { releaseLabel } from "@/modules/tvdb/release";
+import { CardQuickActions } from "./card-quick-actions";
 
 export interface CardItem extends CatalogItem {
   rank?: number;
@@ -50,6 +51,7 @@ export function CardGrid({ items }: { items: CardItem[] }) {
 
 export function ContentCard({ item }: { item: CardItem }) {
   return <article data-mobile-card className={styles.card}>
+    <CardQuickActions item={item} />
     <a href={titleHref(item)} aria-label={`View details for ${item.name}`}>
       <div className={styles.poster}>
         {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}

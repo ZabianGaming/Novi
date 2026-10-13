@@ -206,12 +206,42 @@ test("renders catalog cards as direct title links", async () => {
     const html = await response.text();
     assert.match(html, /href="\/title\/series\/101"/);
     assert.match(html, /href="\/title\/movie\/202"/);
+    const document = parseHtml(html);
+    assert.ok(document.querySelector('button[aria-label="Add Fixture Movie to watchlist"]'));
+    assert.ok(document.querySelector('button[aria-label="Add Fixture Movie to playlist"]'));
+    assert.equal(document.querySelectorAll("article a button").length, 0);
     assert.doesNotMatch(html, /id="continue-watching"|id="watchlist"/);
     assert.match(html, /aria-label="Featured titles"/);
     assert.match(html, /Next featured title/);
     assert.match(html, /href="\/\?tab=series"/);
     assert.match(html, /href="\/\?tab=movie"/);
     assert.doesNotMatch(html, /fixture-tvdb-secret|fixture-token/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("title backgrounds use landscape artwork and never stretch the portrait fallback", async () => {
+  const previousKey = process.env.TVDB_API_KEY, originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-title-landscape-key";
+  globalThis.fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ data: { token: "fixture-landscape-token" } });
+    if (url.endsWith("/artwork/types")) return Response.json({ data: [{ id: 3, name: "Background", recordType: "series" }, { id: 15, name: "Background", recordType: "movie" }] });
+    const match = /\/(series|movies)\/(990[123])\/extended/.exec(url);
+    if (match) return Response.json({ data: { id: Number(match[2]), name: "Landscape fixture", image: "/portrait-poster.jpg", artworks: match[2] === "9903" ? [] : [{ type: match[1] === "series" ? 3 : 15, image: "/landscape-background.jpg", width: 1920, height: 1080 }] } });
+    return Response.json({ data: {} });
+  };
+  try {
+    for (const path of ["/title/movie/9901", "/title/series/9902", "/title/movie/9903"]) {
+      const response = await request(path); assert.equal(response.status, 200);
+      const document = parseHtml(await response.text());
+      const background = document.querySelector('section[style*="--detail-image"]').getAttribute("style");
+      assert.doesNotMatch(background, /portrait-poster/);
+      assert.match(background, path.endsWith("9903") ? /--detail-image:none/ : /landscape-background\.jpg/);
+      assert.ok(document.querySelector('img[src="https://artworks.thetvdb.com/portrait-poster.jpg"]'));
+    }
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;

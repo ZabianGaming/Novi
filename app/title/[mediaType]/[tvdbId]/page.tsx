@@ -26,10 +26,12 @@ export default async function TitlePage({ params, searchParams }: Props) {
   const tvdbId = Number(raw.tvdbId);
   if (!Number.isSafeInteger(tvdbId) || tvdbId < 1) notFound();
 
+  const client = new TvdbClient();
   let title;
-  try { title = await new TvdbClient().getTitle(mediaType, tvdbId); }
+  try { title = await client.getTitle(mediaType, tvdbId); }
   catch (error) { if (error instanceof TvdbError && error.status === 404) notFound(); throw error; }
   const user = await getNoviUser();
+  const backdrop = await client.getBackdrop(mediaType, tvdbId).catch(() => null);
   const canManageRetention = isAdmin(user);
   const continuation = await searchParams;
   const selectedSeason = continuation?.season && /^\d+$/.test(continuation.season) ? Number(continuation.season) : null;
@@ -41,7 +43,7 @@ export default async function TitlePage({ params, searchParams }: Props) {
     <main className={`${styles.detailPage} ${mobile.page}`}>
       <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}>
       <CatalogHeader section={mediaType} account={user ? { id: user.id, displayName: user.displayName, role: user.role, createdAt: "" } : DEFAULT_ACCOUNT} />
-      <section className={`${styles.detailHero} ${mobile.hero}`} style={{ "--detail-image": `url("${title.imageUrl || ""}")` } as React.CSSProperties}>
+      <section className={`${styles.detailHero} ${mobile.hero}`} style={{ "--detail-image": backdrop ? `url("${backdrop.imageUrl}")` : "none" } as React.CSSProperties}>
         <MobileTitleBar mediaType={mediaType} />
         <div className={styles.detailShade} />
         <div className={styles.detailContent}>

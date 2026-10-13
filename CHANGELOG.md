@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-12 — Landscape title backgrounds and card quick actions
+
+- Use TheTVDB landscape backgrounds on movie/series title pages, retaining the
+  portrait poster separately. Missing landscape artwork uses the faded surface
+  instead of stretching a poster or flashing a temporary portrait background.
+- Add star and playlist quick actions to shared media cards and mobile catalog
+  grids/lists. Reuse existing account-owned watchlist and playlist controls;
+  keep buttons outside title links, with hover/focus and saved-star highlights.
+- Share concurrent watchlist lookups, synchronize duplicate saved-star buttons,
+  and recover from failed updates instead of leaving the control stuck busy.
+- Build/all 579 tests and TypeScript passed; scoped lint had only existing image
+  warnings. Browser checks verified watchlist saving, playlist membership,
+  unchanged navigation and mobile layout without overflow.
+
 ## 2026-10-12 — Settings sidebar hierarchy
 
 - Indent settings links beneath their group headings to clarify the hierarchy.

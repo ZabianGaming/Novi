@@ -1,0 +1,12 @@
+.actions{position:absolute;z-index:3;top:8px;right:8px;display:flex;gap:6px}
+.button{display:grid;place-items:center;width:40px;height:40px;padding:8px;border:1px solid rgba(var(--brand-tint),.28);border-radius:7px;background:rgba(7,10,22,.94);color:#f5f6fb;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+.button svg{width:23px;height:23px;flex:none}
+.button:hover:not(:disabled){background:var(--surface-3);border-color:var(--brand);transform:translateY(-1px)}
+.button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.button[aria-pressed=true]{color:var(--brand-bright);background:#242c49;border-color:var(--brand)}
+.button:disabled{opacity:.65;cursor:wait}
+.inline{position:static;flex:none;margin-left:auto;flex-direction:column}
+.mobileCard{position:relative;min-width:0}
+.rowLink{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+@media(max-width:720px){.actions{gap:4px;top:5px;right:5px}.button{width:36px;height:40px;padding:7px}.button svg{width:21px;height:21px}}
+@media(prefers-reduced-motion:reduce){.button{transition:none}.button:hover:not(:disabled){transform:none}}
