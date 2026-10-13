@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-12 — Safari as the standard iPhone download action
+
+- Download MP4 now uses the owner-tested Safari handoff on HTTPS iPhone/iPad;
+  desktop and HTTP origins retain direct browser downloading. Remove redundant
+  Open in Safari while retaining experimental VLC options and Copy download link.
+- Add redacted file-request/rejection diagnostics with status and client agent,
+  without signed URLs, to distinguish future VLC handoff failures from HTTP failures.
+- Owner subsequently confirmed VLC downloads do appear. Label it Download copy
+  in VLC and explain that a URL handoff fetches a separate copy; use Files sharing
+  to open a file already saved by Safari. Existing prepared exports are reused.
+- Build/all 573 tests, TypeScript and scoped lint passed. Mobile download-row layout
+  checked; the Safari path itself was confirmed by the owner on the physical iPhone.
+
 ## 2026-10-12 — iPhone download handoff test buttons
 
 - Added Download in VLC, Play in VLC and experimental Open in Safari alongside

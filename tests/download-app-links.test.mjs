@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { downloadAppLinks } from "../app/downloads/app-links.ts";
+import { downloadAppLinks, isAppleMobile } from "../app/downloads/app-links.ts";
 test("VLC app links encode the entire signed URL and filename without losing query parameters", () => {
   const path = "/api/v1/downloads/example/file?ticket=abc.def&extra=1";
   const links = downloadAppLinks(path, "Episode & Movie.mp4", "https://novi.example");
@@ -14,4 +14,10 @@ test("VLC app links encode the entire signed URL and filename without losing que
 test("Safari experiments require HTTPS and app links reject another origin", () => {
   assert.equal(downloadAppLinks("/file?ticket=example", "test.mp4", "http://localhost:3000").safari, null);
   assert.throws(() => downloadAppLinks("https://another.example/file", "test.mp4", "https://novi.example"));
+});
+test("Safari default applies to iPhones and iPads without redirecting desktop downloads", () => {
+  assert.equal(isAppleMobile("Mozilla iPhone Safari", "iPhone", 5), true);
+  assert.equal(isAppleMobile("Mozilla Macintosh Safari", "MacIntel", 5), true);
+  assert.equal(isAppleMobile("Mozilla Macintosh Safari", "MacIntel", 0), false);
+  assert.equal(isAppleMobile("Mozilla Windows Chrome", "Win32", 0), false);
 });

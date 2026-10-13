@@ -8,3 +8,4 @@ export function downloadAppLinks(fileHref: string, fileName: string, origin: str
     safari: url.protocol === "https:" ? url.href.replace(/^https:/, "x-safari-https:") : null,
   };
 }
+export function isAppleMobile(userAgent: string, platform: string, touchPoints: number) { return /iPhone|iPad|iPod/i.test(userAgent) || (platform === "MacIntel" && touchPoints > 1); }

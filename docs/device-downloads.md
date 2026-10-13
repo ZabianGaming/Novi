@@ -8,7 +8,8 @@ Updated 2026-10-12 after physical-iPhone testing.
 2. Downloads tracks server preparation. Its saved **Prefer device-compatible
    sources** setting favors H.264/SDR release hints for new acquisitions; matching
    and cache priority remain. FFprobe validates actual codecs.
-3. Tap **Download MP4** directly beside a ready file. If the Home Screen app does
+3. Tap **Download MP4** directly beside a ready file. On HTTPS iPhone/iPad this uses
+   the tested Safari-specific handoff. If the Home Screen app does
    not show a prompt, use **Copy link for Safari** and paste into Safari; the link
    downloads the file directly without an intermediate page.
 4. Ensure the file is local under On My iPhone, or fully downloaded from iCloud.
@@ -29,13 +30,22 @@ never deletes files already saved to Files. Download history is device/origin sc
 
 ### iPhone launch experiments
 
-Each prepared row includes Download MP4, Download in VLC, Play in VLC, Open in Safari,
+Each prepared row includes Download MP4, Download in VLC, Play in VLC,
 and Copy download link. VLC links use its `vlc-x-callback` download/stream actions;
 the entire signed HTTPS URL and download filename are encoded as parameters.
-Safari uses the undocumented `x-safari-https` scheme and is disabled on HTTP origins.
+The primary download action uses `x-safari-https` on HTTPS iPhone/iPad, which the owner
+confirmed works. Desktop and HTTP origins retain direct native-browser downloads.
 These options require physical-iPhone testing; iOS may prompt, reject the scheme or
 stay in the app. Novi cannot detect VLC installation or confirm app launch and does
 not automatically redirect after a timeout. Copy download link remains a fallback.
+
+Owner testing confirmed VLC playback, VLC downloading and the Safari handoff work.
+VLC downloads may appear after the app opens at its previous screen. Download copy
+in VLC fetches its own copy of the prepared server file; it cannot reuse a Safari
+or browser-staged file. It does not require server conversion again. To avoid
+another network transfer for an already saved file, use Files → Share → VLC; iOS
+may still import/copy it into VLC's storage. Native request diagnostics record
+method/status/client without the signed URL for future download troubleshooting.
 
 References: [VideoLAN download scheme](https://mailman.videolan.org/pipermail/vlc-devel/2014-October/100020.html),
 [Safari scheme report](https://bugs.webkit.org/show_bug.cgi?id=240025).
