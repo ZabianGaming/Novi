@@ -1,6 +1,7 @@
 import { ACCOUNT_CHANGED_EVENT } from "@/modules/accounts/client";
 import { playbackSearchParams } from "@/modules/playback/href";
 import { bulkProgressPayload } from "@/modules/playback/bulk";
+import { loadOfflineModules } from "./offline-modules";
 
 export const HISTORY_KEY = "novi:watch-history:v2";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
@@ -126,8 +127,7 @@ type OfflineCore = {
   acknowledgeProgress: (snapshot: { storageKeys: string[] }) => void;
 };
 async function offlineCore() {
-  const path = "/offline-core.js";
-  return await import(/* @vite-ignore */ path) as OfflineCore;
+  return (await loadOfflineModules()).core as OfflineCore;
 }
 async function resolveOwner() {
   // Pin writes to the cached authenticated identity; the API rejects a changed login.

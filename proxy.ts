@@ -11,7 +11,7 @@ const PUBLIC_PATHS = ["/login", "/join", "/auth/callback", "/api/v1/auth/config"
 export async function proxy(request: NextRequest) {
   const blocked = requestGuard(request); if (blocked) return secure(blocked, request);
   const configuration = getSupabaseAuthConfiguration();
-  const offlineAsset = ["/offline.html", "/offline-player.css", "/offline-player.js", "/offline-core.js", "/offline-sync.js", "/offline-sw.js"].includes(request.nextUrl.pathname) && ["GET", "HEAD"].includes(request.method);
+  const offlineAsset = ["/offline.html", "/offline-player.css", "/offline-player.js", "/offline-core.js", "/offline-sync.js", "/offline-app.js", "/offline-sw.js"].includes(request.nextUrl.pathname) && ["GET", "HEAD"].includes(request.method);
   // Check configuration before any operational/token-authenticated exceptions.
   // An absent key must never turn a family server into an anonymous owner server.
   if (!configuration.configured && !configuration.testMode) {

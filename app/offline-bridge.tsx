@@ -2,16 +2,16 @@
 
 import { useEffect } from "react";
 import { syncPlaybackHistory } from "./playback-history";
+import { loadOfflineModules } from "./offline-modules";
 
 /** Cache only the public player shell; account history remains authenticated. */
 export function OfflineBridge() {
   useEffect(() => {
     let disposed = false;
-    const path = "/offline-sync.js";
     async function sync() {
       if (!navigator.onLine || disposed) return;
       try {
-        const offline = await import(/* @vite-ignore */ path) as { syncOfflineProgress: () => Promise<{ synced?: number }> };
+        const offline = await loadOfflineModules();
         await offline.syncOfflineProgress();
         if (!disposed) await syncPlaybackHistory();
       } catch { /* The durable outbox remains available in the offline player. */ }

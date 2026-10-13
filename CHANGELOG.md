@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-13 — Fix offline module loading in development
+
+- Load shared offline modules through a native HTML module script rather than
+  importing public assets from application source. Vite had rewritten those URLs
+  with an import query, causing the mobile development build-error overlay.
+- Share one load across sync/history callers and allow retries after a load error.
+  Keep the static bridge reachable signed out; authenticated APIs remain protected.
+- Production build, nine focused loader/history/offline/auth tests, TypeScript
+  and scoped lint passed.
+  Running dev-server module requests return 200 without the public-import rewrite.
+
 ## 2026-10-13 — Supabase personal-data storage
 
 - Route video history/progress, watchlists and playlists to the existing Supabase
