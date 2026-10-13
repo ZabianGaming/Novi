@@ -2,6 +2,12 @@
 
 ## Current delivery scope — 2026-10-12
 
+The offline Files player now has a cached public shell, local file playback and
+confirmed title/episode progress queued for its original authenticated account.
+Reconnection sync preserves newer server positions; the authenticated catalog is
+not cached. See [offline player](../docs/offline-player.md). Physical iPhone
+airplane-mode and Files acceptance remain pending.
+
 [MASTER_GOALS.md](../MASTER_GOALS.md) replaces the coordinated public-release framing with incremental private-family milestones. Keep the technical contracts below as design references; versions, proposed release gates and route/table existence do not establish operational completeness.
 
 Priorities are fail-closed invite-only authentication, server identity/profile consistency and per-user TorBox credentials; supervised services and off-host tested backups; private remote HTTPS access; retained local/NAS media with verified local-first playback; installable iOS web experience; then remote-first TV client/device pairing. External hosting and native clients are planned, not deployed. Local/R2/TorBox source adapters and retention plumbing already exist, so storage work should validate and finish that path rather than introduce a second one. Backup coverage still needs playback progress and an off-host restore drill.

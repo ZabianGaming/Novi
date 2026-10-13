@@ -10,6 +10,7 @@ export async function PUT(request: Request) {
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
   let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_progress", "A JSON progress batch is required."); }
   const body = value && typeof value === "object" ? value as Record<string, unknown> : {};
+  if (body.expectedUserId !== undefined && body.expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep offline progress for its original account.");
   const rawItems = Array.isArray(body.items) ? body.items : [];
   const rawKeys = Array.isArray(body.removedKeys) ? body.removedKeys : [];
   if (rawItems.length + rawKeys.length > 500) return problem(413, "progress_batch_too_large", "A progress batch may cover at most 500 entries.");

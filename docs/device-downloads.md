@@ -65,8 +65,9 @@ H.264/AAC stereo packages without re-encoding. H.264 with other audio copies vid
 and converts audio; other SDR video converts to H.264 up to 1080p without upscaling.
 Packaging still transfers source bytes to the server. Release names are hints,
 not codec guarantees; disable the preference to use normal acquisition selection.
-Subtitles and HDR tone mapping remain unsupported. Files viewing progress does not
-sync back. One conversion runs at a time; retention limits are three prepared/active
+Subtitles and HDR tone mapping remain unsupported. Viewing through Safari, Files or
+VLC does not sync progress back. Use the [Novi offline player](offline-player.md) to
+open the saved file and sync its confirmed title/episode progress. One conversion runs at a time; retention limits are three prepared/active
 exports per user and ten server-wide, expiring after 24 hours. Use Start again for
 expired copies. Server preparation can continue while the page is closed; Retry
 checks its export. Cancel removes the export, not the cached TorBox source.

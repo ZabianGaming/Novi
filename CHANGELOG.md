@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-12 — Offline Files player and resume sync
+
+- Add Offline Player to Downloads, My Profile and More. Open a local video from
+  Files directly, confirm its movie/episode match, resume and seek offline.
+- Cache only the public player shell; offline app navigation opens that player.
+  Media stays in Files without another download, memory copy or upload.
+- Save local progress and a durable account-scoped outbox. Sync on app launch,
+  reconnection or manually; verify owner on history reads/writes, preserve original
+  watch timestamps and newer server progress, retain failed/concurrent writes.
+- Document setup, browser-storage limits and physical iPhone acceptance steps.
+  Browser fixture verified playback/resume with the server stopped and reconnection
+  sync. Build/all 577 tests passed, plus a focused resume regression check after
+  final review; TypeScript and scoped lint passed. Physical iPhone testing remains.
+
 ## 2026-10-12 — Safari as the standard iPhone download action
 
 - Download MP4 now uses the owner-tested Safari handoff on HTTPS iPhone/iPad;

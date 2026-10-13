@@ -79,6 +79,7 @@ export function DownloadsView({ account }: { account: UserAccount }) {
     replace(rows.current.filter((item) => item.id !== row.id));
   }
   return <main className={styles.page}><CatalogHeader section="account" account={account} mobileTitle="Downloads" /><h1>Downloads</h1>
+    <p className={styles.notice}><a href="/offline.html">Open offline player</a> to watch a saved video from Files and sync its resume position when you reconnect. Open it once online before travelling.</p>
     <p className={styles.notice}>Novi prepares an MP4 on the server. Tap Download MP4 beside the file. If the Home Screen app shows no download prompt, use Copy link for Safari, paste into Safari, and confirm its download prompt. Safari manages transfer progress; this page tracks preparation only. Home Screen web apps may not show download prompts. Subtitles are not included yet. Keep the prepared copy until Safari finishes downloading.</p>
     <label className={styles.preference}><input type="checkbox" checked={preferCompatible} onChange={(event) => { setPreferCompatible(event.target.checked); localStorage.setItem(`novi:download-compatible:${account.id}`, String(event.target.checked)); }} />Prefer device-compatible sources for new downloads</label>
     <p className={styles.notice}>Prefer H.264/SDR releases to reduce conversion. Release names are hints; Novi verifies the actual codecs. Cached-source priority remains in place.</p>
