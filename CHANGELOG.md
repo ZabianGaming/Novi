@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-13 — Render homepage personal rows before first paint
+
+- Load the authenticated watchlist and playback history alongside catalog discovery
+  and resolve Continue Watching on the server. Seed client state from that response
+  instead of inserting personal rows after the homepage has appeared.
+- Reuse continuation/progress logic across server and client; avoid duplicate initial
+  personal-row requests. Watchlist changes still refresh the row after user actions.
+- Mark personalized homepage responses private/no-store. Regression coverage verifies
+  saved/resume titles in initial HTML, row order and exclusion of another user’s data.
+- Production build, all 600 tests, TypeScript and scoped lint passed.
+  Existing image lint warning remains.
+
 ## 2026-10-13 — Flatter mobile episode rows
 
 - Replace mobile episode cards with thin-divided rows: thumbnail playback on the

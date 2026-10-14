@@ -15,26 +15,26 @@ import { MobileFeatured } from "./mobile-featured";
 import { DesktopFeatured } from "./desktop-featured";
 import mobile from "./mobile.module.css";
 import { CardRail, titleHref } from "./catalog-card";
-import { fetchTitleDetail, loadRecommendations } from "./recommendations-client";
-import { playbackKey, readPlaybackHistory, resumable, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
-import type { ActionTitle, EpisodeActionTarget, RequestTarget } from "./acquisition-client";
+import { loadRecommendations } from "./recommendations-client";
+import { readPlaybackHistory, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import styles from "./content-browser.module.css";
-import { isUpcomingRelease } from "@/modules/tvdb/release";
 import type { WatchlistItem } from "@/modules/watchlist/store";
+
+import { resolveContinueWatching, watchlistCatalogItem, type ContinueItem } from "./home-personal-rows";
 
 export type CatalogView = "home" | "series" | "movie";
 
-interface Props { configured: boolean; unavailable: boolean; trending: Record<CatalogView, TrendingItem[]>; newReleases: CatalogItem[]; upcoming: CatalogItem[]; genres: readonly CatalogGenre[]; view: CatalogView; initialSearchOpen?: boolean }
-interface ContinueItem { id: string; tvdbId: number; mediaType: CatalogItem["mediaType"]; name: string; imageUrl: string | null; year: string | null; label: string; detail: string; progress: number | null; title: ActionTitle; target: RequestTarget }
+interface Props { configured: boolean; unavailable: boolean; trending: Record<CatalogView, TrendingItem[]>; newReleases: CatalogItem[]; upcoming: CatalogItem[]; genres: readonly CatalogGenre[]; view: CatalogView; initialSearchOpen?: boolean; initialWatchlist?: WatchlistItem[]; initialHistory?: PlaybackHistoryItem[]; initialContinueItems?: ContinueItem[]; initialAccount?: UserAccount }
 
-export function ContentBrowser({ configured, unavailable, trending, newReleases, upcoming, genres, view, initialSearchOpen = false }: Props) {
-  const [account, setAccount] = useState<UserAccount>(DEFAULT_ACCOUNT);
-  const [history, setHistory] = useState<PlaybackHistoryItem[]>([]);
-  const [historyLoaded, setHistoryLoaded] = useState(false);
-  const [continueItems, setContinueItems] = useState<ContinueItem[]>([]);
+
+export function ContentBrowser({ configured, unavailable, trending, newReleases, upcoming, genres, view, initialSearchOpen = false, initialWatchlist, initialHistory, initialContinueItems, initialAccount }: Props) {
+  const [account, setAccount] = useState<UserAccount>(initialAccount ?? DEFAULT_ACCOUNT);
+  const [history, setHistory] = useState<PlaybackHistoryItem[]>(initialHistory ?? []);
+  const [historyLoaded, setHistoryLoaded] = useState(initialHistory !== undefined);
+  const [continueItems, setContinueItems] = useState<ContinueItem[]>(initialContinueItems ?? []);
   const [taste, setTaste] = useState<{ token: string; items: RecommendedTitle[] } | null>(null);
   const [searchOpen, setSearchOpen] = useState(initialSearchOpen);
-  const [watchlist, setWatchlist] = useState<CatalogItem[]>([]);
+  const [watchlist, setWatchlist] = useState<CatalogItem[]>(() => (initialWatchlist ?? []).flatMap(watchlistCatalogItem));
 
   const visibleTrending = useMemo(() => trending[view] ?? [], [trending, view]);
   const visibleNew = useMemo(() => filterView(newReleases, view), [newReleases, view]);
@@ -42,22 +42,28 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   const catalog = useMemo(() => [...visibleTrending, ...visibleNew, ...visibleUpcoming], [visibleNew, visibleTrending, visibleUpcoming]);
 
   useEffect(() => {
-    const refresh = () => { setAccount(getActiveAccount()); setHistory(readPlaybackHistory()); setHistoryLoaded(true); };
-    const frame = requestAnimationFrame(refresh);
-    void syncPlaybackHistory().then((items) => { setHistory(items); setHistoryLoaded(true); });
+    const refresh = () => { if (!initialAccount) setAccount(getActiveAccount()); setHistory(readPlaybackHistory()); setHistoryLoaded(true); };
+    const frame = initialHistory === undefined ? requestAnimationFrame(refresh) : null;
+    if (initialHistory === undefined) void syncPlaybackHistory().then((items) => { setHistory(items); setHistoryLoaded(true); });
     void fetch("/api/v1/auth/session", { cache: "no-store" }).then((response) => response.json()).then((value) => { const session = value as { configured?: boolean; user?: { id: string; displayName: string; role: "owner" | "member" } | null }; if (session.configured && session.user) setAccount({ ...session.user, createdAt: new Date().toISOString() }); }).catch(() => undefined);
     const unsubscribe = subscribePlaybackHistory(refresh);
-    return () => { cancelAnimationFrame(frame); unsubscribe(); };
-  }, []);
-
-  useEffect(() => { let cancelled = false; void fetch("/api/v1/watchlist", { cache: "no-store" }).then((response) => response.json()).then((value) => { const payload = value as { items?: WatchlistItem[] }; if (!cancelled) setWatchlist((payload.items ?? []).flatMap(watchlistCatalogItem)); }).catch(() => undefined); return () => { cancelled = true; }; }, []);
+    return () => { if (frame !== null) cancelAnimationFrame(frame); unsubscribe(); };
+  }, [initialAccount, initialHistory]);
 
   useEffect(() => {
-    if (!historyLoaded) return;
+    let cancelled = false;
+    const refresh = () => { void fetch("/api/v1/watchlist", { cache:"no-store" }).then(async response => { if(!response.ok) throw new Error("Watchlist unavailable"); return response.json(); }).then(value => { if(!cancelled) setWatchlist(((value as {items?:WatchlistItem[]}).items ?? []).flatMap(watchlistCatalogItem)); }).catch(() => undefined); };
+    if(initialWatchlist === undefined) refresh();
+    window.addEventListener("novi:watchlist-changed",refresh);
+    return () => { cancelled=true; window.removeEventListener("novi:watchlist-changed",refresh); };
+  }, [initialWatchlist]);
+
+  useEffect(() => {
+    if (!historyLoaded || (history === initialHistory && initialContinueItems !== undefined)) return;
     let cancelled = false;
     resolveContinueWatching(history, catalog).then((items) => { if (!cancelled) setContinueItems(items); });
     return () => { cancelled = true; };
-  }, [catalog, history, historyLoaded]);
+  }, [catalog, history, historyLoaded, initialHistory, initialContinueItems]);
 
   const tasteToken = useMemo(() => `${view}|${history.map((item) => `${item.key}@${item.watchedAt}`).sort().join(",")}`, [history, view]);
   const recommendations = taste?.token === tasteToken ? taste.items : [];
@@ -131,44 +137,5 @@ function continueDetailsHref(item: ContinueItem) {
   return item.target.kind === "episode" ? `${base}?season=${item.target.seasonNumber}&episode=${item.target.episodeNumber}#episode-s${item.target.seasonNumber}-e${item.target.episodeNumber}` : base;
 }
 
-async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[]): Promise<ContinueItem[]> {
-  const latest = [...history].sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt));
-  const groups = [...new Map(latest.map((item) => [`${item.mediaType}:${item.tvdbId}`, latest.filter((candidate) => candidate.mediaType === item.mediaType && candidate.tvdbId === item.tvdbId)])).entries()].slice(0, 20);
-  const items = await Promise.all(groups.map(async ([, titleHistory]): Promise<ContinueItem | null> => {
-    const recent = titleHistory[0];
-    const catalogItem = catalog.find((item) => item.mediaType === recent.mediaType && item.tvdbId === recent.tvdbId);
-    if (recent.mediaType === "movie") {
-      const progress = titleHistory.find(resumable);
-      if (!progress?.playbackHref) return null;
-      const metadata = await fetchTitleDetail("movie", progress.tvdbId);
-      const title: ActionTitle = { tvdbId: progress.tvdbId, mediaType: "movie", name: progress.name, year: progress.year, releaseDate: metadata?.releaseDate, imdbId: progress.imdbId, imageUrl: progress.imageUrl || catalogItem?.imageUrl || metadata?.imageUrl || null, isAnime: metadata?.genres.some((genre) => genre.toLowerCase() === "anime") };
-      return { id: progress.key, tvdbId: progress.tvdbId, mediaType: "movie", name: progress.name, imageUrl: title.imageUrl || null, year: progress.year, label: "Resume movie", detail: `${progressPercent(progress)}% watched`, progress: progressPercent(progress), title, target: { kind: "title" } };
-    }
-    const progress = titleHistory.find(resumable);
-    if (progress?.playbackHref) {
-      const metadata = await fetchTitleDetail("series", progress.tvdbId);
-      const episode = metadata?.seasons.flatMap((season) => season.episodes).find((item) => item.seasonNumber === progress.seasonNumber && item.episodeNumber === progress.episodeNumber);
-      const title: ActionTitle = { tvdbId: progress.tvdbId, mediaType: "series", name: progress.name, year: progress.year, releaseDate: metadata?.releaseDate, imdbId: progress.imdbId || metadata?.imdbId, imageUrl: progress.imageUrl || catalogItem?.imageUrl || metadata?.imageUrl || null, isAnime: metadata?.genres.some((genre) => genre.toLowerCase() === "anime") };
-      const target: EpisodeActionTarget = { kind: "episode", seasonNumber: progress.seasonNumber!, episodeNumber: progress.episodeNumber!, absoluteNumber: episode?.absoluteNumber, episodeTvdbId: progress.episodeTvdbId || episode?.tvdbId || 0, episodeName: progress.episodeName || episode?.name || `Episode ${progress.episodeNumber}`, releaseDate: episode?.aired };
-      return { id: progress.key, tvdbId: progress.tvdbId, mediaType: "series", name: progress.name, imageUrl: title.imageUrl || null, year: progress.year, label: "Resume episode", detail: `S${progress.seasonNumber} E${progress.episodeNumber}${episode?.absoluteNumber !== null && episode?.absoluteNumber !== undefined ? ` · Absolute ${episode.absoluteNumber}` : ""} · ${target.episodeName}`, progress: progressPercent(progress), title, target };
-    }
-    if (!titleHistory.some((item) => item.completed)) return null;
-    const detail = await fetchTitleDetail("series", recent.tvdbId);
-    if (!detail) return null;
-    const local = await fetchLocalEpisodeKeys(detail.tvdbId);
-    const completed = new Set(titleHistory.filter((item) => item.completed).map((item) => item.key));
-    const episodes = detail.seasons.flatMap((season) => season.episodes).filter((episode) => episode.seasonNumber > 0 && (!isUpcomingRelease({ releaseDate: episode.aired }) || local.has(`${episode.seasonNumber}:${episode.episodeNumber}`))).sort((left, right) => left.seasonNumber - right.seasonNumber || left.episodeNumber - right.episodeNumber);
-    const next = episodes.find((episode) => !completed.has(playbackKey({ mediaType: "series", tvdbId: detail.tvdbId, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber })));
-    if (!next) return null;
-    const title: ActionTitle = { tvdbId: detail.tvdbId, mediaType: "series", name: detail.name, year: detail.year, releaseDate: detail.releaseDate, imdbId: detail.imdbId, imageUrl: detail.imageUrl, isAnime: detail.genres.some((genre) => genre.toLowerCase() === "anime") };
-    const target: EpisodeActionTarget = { kind: "episode", seasonNumber: next.seasonNumber, episodeNumber: next.episodeNumber, absoluteNumber: next.absoluteNumber, episodeTvdbId: next.tvdbId, episodeName: next.name, releaseDate: next.aired };
-    return { id: `next:${detail.tvdbId}:${next.tvdbId}`, tvdbId: detail.tvdbId, mediaType: "series", name: detail.name, imageUrl: detail.imageUrl, year: detail.year, label: "Watch next episode", detail: `S${next.seasonNumber} E${next.episodeNumber} · ${next.name}`, progress: null, title, target };
-  }));
-  return items.filter((item): item is ContinueItem => Boolean(item));
-}
-
 function filterView(items: CatalogItem[], view: CatalogView) { return view === "home" ? items : items.filter((item) => item.mediaType === view); }
-function watchlistCatalogItem(item: WatchlistItem): CatalogItem[] { if (item.mediaType !== "movie" && item.mediaType !== "series") return []; return [{ tvdbId: Number(item.mediaId), mediaType: item.mediaType, name: item.title, slug: null, imageUrl: item.imageUrl, year: item.year, releaseDate: typeof item.metadata.releaseDate === "string" ? item.metadata.releaseDate : null, overview: typeof item.metadata.overview === "string" ? item.metadata.overview : null, score: 0 }]; }
-function progressPercent(item: PlaybackHistoryItem) { return item.durationSeconds ? Math.max(1, Math.min(99, Math.round(item.positionSeconds / item.durationSeconds * 100))) : 0; }
 function weekLabel() { return new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }); }
-async function fetchLocalEpisodeKeys(tvdbId: number) { try { const response = await fetch(`/api/v1/library/status?tvdbId=${tvdbId}&mediaType=series`, { cache: "no-store" }); if (!response.ok) return new Set<string>(); const payload = await response.json() as { entries?: Array<{ seasonNumber: number | null; episodeNumber: number | null; state: string }> }; return new Set((payload.entries ?? []).filter((entry) => entry.state === "stored" && entry.seasonNumber !== null && entry.episodeNumber !== null).map((entry) => `${entry.seasonNumber}:${entry.episodeNumber}`)); } catch { return new Set<string>(); } }

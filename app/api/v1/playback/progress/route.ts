@@ -1,9 +1,10 @@
+import { listPlaybackProgress } from "@/modules/playback/progress-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/playback/progress-record";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
-import { cloudListProgress, cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
+import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 
 export async function GET(request: Request) {
@@ -11,15 +12,8 @@ export async function GET(request: Request) {
   if (!user) return problem(401, "authentication_required", "Sign in to load playback progress.");
   const expectedUserId = new URL(request.url).searchParams.get("expectedUserId");
   if (expectedUserId !== null && expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep offline progress for its original account.");
-  if (!getSupabaseAuthConfiguration().testMode) {
-    try { return Response.json({ userId: user.id, items: await cloudListProgress(user.id) }, { headers: { "cache-control": "private, no-store" } }); }
-    catch (error) { return personalDataProblem(error, "Playback progress error"); }
-  }
-  const database = getRuntimeBindings().DB;
-  if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
-  await ensureNoviSchema(database);
-  const result = await database.prepare("SELECT progress_key AS key, tvdb_id AS tvdbId, media_type AS mediaType, name, year, imdb_id AS imdbId, season_number AS seasonNumber, episode_number AS episodeNumber, episode_tvdb_id AS episodeTvdbId, episode_name AS episodeName, image_url AS imageUrl, playback_href AS playbackHref, position_seconds AS positionSeconds, duration_seconds AS durationSeconds, completed, watched_at AS watchedAt FROM playback_progress WHERE user_id = ? ORDER BY watched_at DESC LIMIT 500").bind(user.id).all();
-  return Response.json({ userId: user.id, items: result.results.map((item) => ({ ...item, accountId: user.id, completed: item.completed === 1 })) }, { headers: { "cache-control": "private, no-store" } });
+  try { return Response.json({userId:user.id,items:await listPlaybackProgress(user.id)}, {headers:{"cache-control":"private, no-store"}}); }
+  catch(error) { return personalDataProblem(error,"Playback progress error"); }
 }
 
 export async function PUT(request: Request) {
