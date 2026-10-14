@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { PlaylistInput, PlaylistSummary } from "@/modules/playlists/store";
 import { PlaylistDialog, playlistRequest } from "./dialog";
 import styles from "./playlists.module.css";
 
 export function PlaylistButton({ item, className, iconOnly = false }: { item: PlaylistInput; className: string; iconOnly?: boolean }) {
+  const pickerId = useId();
   const [open, setOpen] = useState(false); const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]);
   const [loading, setLoading] = useState(false); const [busy, setBusy] = useState(false); const [creating, setCreating] = useState(false);
   const [name, setName] = useState(""); const [message, setMessage] = useState(""); const [error, setError] = useState(""); const [retry, setRetry] = useState(0);
@@ -48,15 +49,15 @@ export function PlaylistButton({ item, className, iconOnly = false }: { item: Pl
     <PlaylistDialog open={open} title="Add to playlist" onDismiss={() => setOpen(false)} dismissible={!busy}>
       <p className={styles.dialogSubtitle}>{item.title}</p>
       <div className={styles.pickerList} aria-busy={loading || busy}>
-        {loading ? <p className={styles.muted}>Loading playlists…</p> : playlists.length ? playlists.map((playlist) => <label className={styles.pickerRow} key={playlist.id} htmlFor={`save-${playlist.id}`}>
-          <input id={`save-${playlist.id}`} aria-label={`Save ${item.title} in ${playlist.name}`} type="checkbox" checked={playlist.containsItem} disabled={busy} onChange={(event) => { membershipFocus.current = event.currentTarget; void toggle(playlist, event.target.checked); }} />
+        {loading ? <p className={styles.muted}>Loading playlists…</p> : playlists.length ? playlists.map((playlist) => <label className={styles.pickerRow} key={playlist.id} htmlFor={`${pickerId}-save-${playlist.id}`} aria-disabled={busy}>
+          <input id={`${pickerId}-save-${playlist.id}`} aria-label={`Save ${item.title} in ${playlist.name}`} type="checkbox" checked={playlist.containsItem} disabled={busy} onChange={(event) => { membershipFocus.current = event.currentTarget; void toggle(playlist, event.target.checked); }} />
           <span><strong>{playlist.name}</strong><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></span>
         </label>) : !error ? <p className={styles.muted}>You haven’t created any playlists yet.</p> : null}
       </div>
       <p className={error ? styles.error : styles.message} role={error ? "alert" : "status"}>{error || message}</p>
       {error && !playlists.length ? <button className={styles.secondaryButton} type="button" onClick={() => { setLoading(true); setError(""); setRetry((value) => value + 1); }} disabled={busy}>Retry</button> : null}
       {creating ? <form className={styles.newPlaylistForm} onSubmit={(event) => void create(event)}>
-        <label htmlFor="new-title-playlist">Playlist name</label><input ref={nameInput} id="new-title-playlist" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required disabled={busy} />
+        <label htmlFor={`${pickerId}-new-title-playlist`}>Playlist name</label><input ref={nameInput} id={`${pickerId}-new-title-playlist`} value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required disabled={busy} />
         <div className={styles.formActions}><button className={styles.secondaryButton} type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button><button className={styles.primaryButton} disabled={busy || !name.trim()}>{busy ? "Saving…" : "Create and add"}</button></div>
       </form> : <div className={styles.dialogFooter}><button className={styles.secondaryButton} type="button" onClick={() => setCreating(true)} disabled={busy || loading}>New playlist</button><button className={styles.primaryButton} type="button" disabled={busy} onClick={() => setOpen(false)}>Done</button></div>}
     </PlaylistDialog>

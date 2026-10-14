@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-14 — Clickable playlist picker rows
+
+- Give each title's playlist picker unique checkbox and new-playlist input IDs so
+  clicking a playlist name toggles the current title, even when other dialogs exist.
+- Highlight the full row on hover and keyboard focus, with consistent row padding
+  and a waiting cursor while saving. Native checkbox keyboard behavior remains.
+- Verified name/count clicks and keyboard toggling in a two-dialog browser fixture;
+  TypeScript, scoped lint and diff checks passed.
+
 ## 2026-10-13 — Render homepage personal rows before first paint
 
 - Load the authenticated watchlist and playback history alongside catalog discovery
