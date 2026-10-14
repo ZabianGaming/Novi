@@ -2,8 +2,8 @@
 
 Video playback progress, watchlists, and playlists use the existing Supabase
 project and signed-in account. This starts fresh cloud tables; it does not import
-old SQLite/D1 records. Audiobook progress and other server data are outside this
-schema.
+old SQLite/D1 records. Audiobook listening progress, bookmarks and followed
+authors now use the same project through the second migration.
 
 ## Apply once
 
@@ -113,5 +113,30 @@ and playlist edits require a connection too.
 
 Changing hosts while keeping this Supabase project keeps cloud personal data.
 Local server backups do not back up these tables. Arrange a separate Supabase
-backup/export and restore drill. Audiobook listening progress, author follows,
-provider credentials, library data, jobs and downloads remain outside this move.
+backup/export and restore drill. Provider credentials, library data, audio/video
+files, jobs and downloads remain on the server.
+
+## Audiobook personal data
+
+Apply `supabase/migrations/202610130002_audiobook_personal_data.sql` after the
+video migration. Applied to the configured project on 2026-10-13; live table/RPC
+probes and SQL catalog checks confirm the three tables, enabled/forced RLS,
+owner policies, and no anonymous reads. No local test records are imported.
+
+- `novi_audiobook_progress`: one JSON progress record per user/book; includes
+  chapter index, positions, total duration, speed, completion and original updatedAt.
+- `novi_audiobook_follows`: author identity/name and follow date per user.
+- `novi_audiobook_bookmarks`: chapter/position and optional note per user/book.
+- `novi_save_listening_progress(p_record jsonb)`: invoker RPC derives auth.uid();
+  older device timestamps cannot overwrite newer cloud progress.
+
+Audio asset IDs and paths stay local. Cloud progress omits assetId and resumes
+using the book's chapter index/position. The player pins saves to its signed-in
+owner, writes immutable device outbox entries before sending, and retries on
+reconnection/app use. Pending records are acknowledged individually only after
+success; an account switch cannot transfer them. Bookmarks and author-follow
+edits still require an online connection. Full offline audio-file playback is not
+introduced by this change. Test actual listening/resume across two devices.
+
+Include these tables in the separate Supabase backup/export plan. Moving data
+into Supabase does not configure scheduled off-site backups automatically.

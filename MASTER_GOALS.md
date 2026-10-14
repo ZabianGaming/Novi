@@ -41,7 +41,7 @@ Novi is a useful local alpha. The web catalog, movie/series details, TorBox play
 
 - [x] Missing or partial Supabase configuration fails closed in normal operation. APIs are locked and pages show setup instructions; synthetic local-owner access is reserved for the explicit automated-test flag. No implicit local setup bypass.
 - [ ] Finish invite-only family enrollment, owner/member permissions, logout and device revocation. Disable open self-registration.
-- [x] Move video progress, watchlists and playlists to account-owned Supabase tables with RLS; scope fresh device caches and pending progress to authenticated identities. Live two-device acceptance remains: see [personal data](docs/supabase-personal-data.md).
+- [x] Move video/audiobook progress, bookmarks, followed authors, watchlists and playlists to account-owned Supabase tables with RLS; scope fresh device caches and pending progress to authenticated identities. Live two-device acceptance remains: see [personal data](docs/supabase-personal-data.md).
 - [ ] Test expired access-token refresh, app relaunch, idle sessions, password changes and revocation. Persist sessions securely without promising permanent login.
 - [ ] Encrypt provider credentials at rest; keep keys and signed URLs out of the browser, logs and exported diagnostics. Preserve and separately back up the configuration encryption key.
 - [ ] Add TorBox credential selection by signed-in user, with an explicit optional household default. Isolate provider torrent IDs, cached checks, signed links and jobs by account; do not interrupt other users when an account changes.

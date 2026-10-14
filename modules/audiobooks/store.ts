@@ -1,3 +1,4 @@
+import { getSupabaseAuthConfiguration } from "../accounts/supabase-config.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import { getRuntimeBindings } from "../runtime.ts";
 import { registerAudiobookPlaybackSource } from "../media-sources/transient-registration.ts";
@@ -14,17 +15,20 @@ export async function listBookAssets(bookId: string, bookTitle = bookId): Promis
 }
 
 export async function listFollows(userId: string) {
+  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).listCloudFollows(userId);
   const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
   const result = await database.prepare("SELECT author_id AS authorId, author_name AS authorName, followed_at AS followedAt FROM audiobook_follows WHERE user_id = ? ORDER BY followed_at DESC").bind(userId).all(); return result.results;
 }
 
 export async function setFollow(userId: string, authorId: string, authorName: string, followed: boolean) {
+  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).setCloudFollow(userId, authorId, authorName, followed);
   const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database);
   if (followed) await database.prepare("INSERT INTO audiobook_follows (user_id, author_id, author_name, followed_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, author_id) DO UPDATE SET author_name = excluded.author_name").bind(userId, authorId, authorName, new Date().toISOString()).run();
   else await database.prepare("DELETE FROM audiobook_follows WHERE user_id = ? AND author_id = ?").bind(userId, authorId).run();
 }
 
 export async function listProgress(userId: string, bookId?: string | null): Promise<ListeningProgress[]> {
+  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).listCloudListeningProgress(userId, bookId);
   const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
   const where = bookId ? " AND book_id = ?" : ""; const statement = database.prepare(`SELECT book_id AS bookId, title, author, cover_url AS coverUrl, asset_id AS assetId, chapter_index AS chapterIndex, position_seconds AS positionSeconds, total_position_seconds AS totalPositionSeconds, duration_seconds AS durationSeconds, playback_rate AS playbackRate, completed, updated_at AS updatedAt FROM audiobook_progress WHERE user_id = ?${where} ORDER BY updated_at DESC LIMIT 200`);
   const result = await (bookId ? statement.bind(userId, bookId) : statement.bind(userId)).all<Record<string, unknown>>();
@@ -32,15 +36,19 @@ export async function listProgress(userId: string, bookId?: string | null): Prom
 }
 
 export async function saveProgress(userId: string, value: unknown) {
-  const item = validProgress(value); if (!item) throw new Error("The listening progress record is invalid.");
-  const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database); const now = new Date().toISOString();
+  const item = validProgress(value); if (!item) throw Object.assign(new Error("The listening progress record is invalid."), {status:400});
+  const incoming = value as Record<string, unknown>;
+  if (incoming.updatedAt != null && (typeof incoming.updatedAt !== "string" || !Number.isFinite(Date.parse(incoming.updatedAt)))) throw Object.assign(new Error("The listening progress timestamp is invalid."), {status:400});
+  const updatedAt = typeof incoming.updatedAt === "string" ? new Date(incoming.updatedAt).toISOString() : new Date().toISOString();
+  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).saveCloudListeningProgress(userId, {...item, assetId:null, updatedAt});
+  const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database); const now = updatedAt;
   await database.prepare("INSERT INTO audiobook_progress (user_id, book_id, title, author, cover_url, asset_id, chapter_index, position_seconds, total_position_seconds, duration_seconds, playback_rate, completed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, book_id) DO UPDATE SET title=excluded.title, author=excluded.author, cover_url=excluded.cover_url, asset_id=excluded.asset_id, chapter_index=excluded.chapter_index, position_seconds=excluded.position_seconds, total_position_seconds=excluded.total_position_seconds, duration_seconds=excluded.duration_seconds, playback_rate=excluded.playback_rate, completed=excluded.completed, updated_at=excluded.updated_at WHERE excluded.updated_at >= audiobook_progress.updated_at")
     .bind(userId, item.bookId, item.title, item.author, item.coverUrl, item.assetId, item.chapterIndex, item.positionSeconds, item.totalPositionSeconds, item.durationSeconds, item.playbackRate, item.completed ? 1 : 0, now).run();
   return { ...item, updatedAt: now };
 }
 
-export async function listBookmarks(userId: string, bookId: string) { const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database); return (await database.prepare("SELECT id, chapter_index AS chapterIndex, position_seconds AS positionSeconds, note, created_at AS createdAt FROM audiobook_bookmarks WHERE user_id = ? AND book_id = ? ORDER BY chapter_index, position_seconds").bind(userId, bookId).all()).results; }
-export async function addBookmark(userId: string, bookId: string, chapterIndex: number, positionSeconds: number, note: string) { const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database); const id = crypto.randomUUID(); await database.prepare("INSERT INTO audiobook_bookmarks (id, user_id, book_id, chapter_index, position_seconds, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, userId, bookId, chapterIndex, positionSeconds, note.slice(0, 500), new Date().toISOString()).run(); return id; }
+export async function listBookmarks(userId: string, bookId: string) { if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).listCloudBookmarks(userId, bookId); const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database); return (await database.prepare("SELECT id, chapter_index AS chapterIndex, position_seconds AS positionSeconds, note, created_at AS createdAt FROM audiobook_bookmarks WHERE user_id = ? AND book_id = ? ORDER BY chapter_index, position_seconds").bind(userId, bookId).all()).results; }
+export async function addBookmark(userId: string, bookId: string, chapterIndex: number, positionSeconds: number, note: string) { if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).addCloudBookmark(userId, bookId, chapterIndex, positionSeconds, note); const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database); const id = crypto.randomUUID(); await database.prepare("INSERT INTO audiobook_bookmarks (id, user_id, book_id, chapter_index, position_seconds, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, userId, bookId, chapterIndex, positionSeconds, note.slice(0, 500), new Date().toISOString()).run(); return id; }
 
 function validProgress(value: unknown) { const row = value && typeof value === "object" ? value as Record<string, unknown> : {}; const bookId = text(row.bookId, 40); const title = text(row.title, 240); const author = text(row.author, 240); const chapterIndex = integer(row.chapterIndex); const positionSeconds = number(row.positionSeconds); const totalPositionSeconds = number(row.totalPositionSeconds); const durationSeconds = number(row.durationSeconds); const playbackRate = number(row.playbackRate); if (!bookId || !/^OL\d+W$/i.test(bookId) || !title || !author || chapterIndex === null || positionSeconds === null || totalPositionSeconds === null || durationSeconds === null || playbackRate === null || playbackRate < .5 || playbackRate > 2) return null; return { bookId: bookId.toUpperCase(), title, author, coverUrl: https(row.coverUrl), assetId: typeof row.assetId === "string" && /^[a-f0-9-]{36}$/i.test(row.assetId) ? row.assetId : null, chapterIndex, positionSeconds, totalPositionSeconds, durationSeconds, playbackRate, completed: row.completed === true }; }
 function text(value: unknown, max: number) { return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null; }

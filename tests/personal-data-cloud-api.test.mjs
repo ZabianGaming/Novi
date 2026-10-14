@@ -24,6 +24,7 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     if (url.pathname === '/auth/v1/user') return Response.json(session.user);
     calls.push({url,body:options.body && JSON.parse(options.body)});
     if (missing) return Response.json({code:'PGRST205',message:'missing fixture'}, {status:404});
+    if (url.pathname.endsWith('/rpc/novi_save_listening_progress')) return new Response(null,{status:204});
     if (url.pathname.endsWith('/rpc/novi_save_progress')) return new Response(null,{status:204});
     if (url.pathname.endsWith('/rpc/novi_set_playlist_item')) return Response.json(false);
     if (url.pathname.endsWith('/novi_playlists')) return Response.json([{id:'playlist_fixture',name:'Favorites',created_at:'2026-10-13T00:00:00Z',updated_at:'2026-10-13T00:00:00Z',novi_playlist_items:[{media_type:'movie',media_id:'123'}]}]);
@@ -42,6 +43,11 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:userId}); assert.equal(response.status,200,await response.clone().text());
     assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_save_progress');
     assert.equal(calls.at(-1).body.items[0].key,item.key);
+    for(const path of ['/api/v1/audiobooks/progress?bookId=OL123W','/api/v1/audiobooks/follows','/api/v1/audiobooks/bookmarks?bookId=OL123W']) assert.equal((await request(path)).status,200,path);
+    const listening={bookId:'OL123W',title:'Book',author:'Author',coverUrl:null,assetId:'local-file',chapterIndex:2,positionSeconds:40,totalPositionSeconds:240,durationSeconds:1000,playbackRate:1.5,completed:false,updatedAt:'2026-10-13T00:00:00Z',expectedUserId:userId};
+    response=await request('/api/v1/audiobooks/progress',listening);assert.equal(response.status,200,await response.clone().text());
+    assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_save_listening_progress');assert.equal('assetId' in calls.at(-1).body.p_record,false);assert.equal(calls.at(-1).body.p_record.updatedAt,'2026-10-13T00:00:00.000Z');
+    response=await request('/api/v1/audiobooks/progress',{...listening,expectedUserId:'bob'});assert.equal(response.status,409);
     const before = calls.length;
     response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:'another-user'}); assert.equal(response.status,409); assert.equal(calls.length,before);
     missing = true;

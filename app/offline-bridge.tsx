@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { syncPlaybackHistory } from "./playback-history";
+import { syncListeningProgress } from "./listening-progress";
 import { loadOfflineModules } from "./offline-modules";
 
 /** Cache only the public player shell; account history remains authenticated. */
@@ -10,6 +11,7 @@ export function OfflineBridge() {
     let disposed = false;
     async function sync() {
       if (!navigator.onLine || disposed) return;
+      void syncListeningProgress().catch(() => undefined);
       try {
         const offline = await loadOfflineModules();
         await offline.syncOfflineProgress();

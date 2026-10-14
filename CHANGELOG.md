@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-13 — Supabase audiobook personal data
+
+- Store listening progress/speed/completion, bookmarks/notes and followed authors
+  in account-owned Supabase tables. Keep audio assets and file identities local;
+  resume cloud progress by book/chapter. Start fresh without importing test data.
+- Queue failed progress writes on the device and retry under their original owner.
+  Preserve timestamps, reject account switches and retain newer concurrent saves.
+- Apply the checked-in SQL in the configured project; verify all three tables,
+  the listening RPC, enabled/forced RLS, owner policies and denied anonymous reads.
+- Build/all 599 tests passed; TypeScript and scoped lint passed (existing image
+  warning only). Update personal-data/host-handoff docs. Physical two-device
+  listening acceptance and the separate cloud backup schedule remain to do.
+
 ## 2026-10-13 — Mobile Featured carousel
 
 - Replace the single mobile hero with centered, swipeable cards and neighboring

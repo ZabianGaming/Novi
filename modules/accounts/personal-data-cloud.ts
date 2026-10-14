@@ -8,14 +8,14 @@ export class PersonalDataError extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
-async function clientFor(userId: string): Promise<SupabaseClient> {
+export async function clientFor(userId: string): Promise<SupabaseClient> {
   const client = await createSupabaseServerClient();
   const actor = client && await getNoviUser(client);
   if (!actor) throw new PersonalDataError(401, "Sign in to access personal data.");
   if (actor.id !== userId) throw new PersonalDataError(409, "The signed-in account changed. Retry under the original account.");
   return client!;
 }
-function checked<T>({ data, error }: { data: T; error: { code?: string } | null }): T {
+export function checked<T>({ data, error }: { data: T; error: { code?: string } | null }): T {
   if (error) throw new PersonalDataError(503, ["PGRST202", "PGRST205", "42P01"].includes(error.code || "") ? "Supabase personal-data tables are not ready. Run the personal-data SQL setup in the project's SQL Editor." : "Supabase personal-data storage is unavailable. Your pending progress stays on this device; retry shortly.");
   return data;
 }

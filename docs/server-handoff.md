@@ -18,9 +18,10 @@ This is a manual handoff guide; no migration script has been implemented.
 | Local paths, hostnames, hardware settings | Review for the destination computer. |
 
 Supabase handles identity and, after the [personal-data SQL setup](supabase-personal-data.md),
-video progress, watchlists and playlists. Keeping the same project and user IDs
+video/listening progress, bookmarks, followed authors, watchlists and playlists.
+Keeping the same project and user IDs
 preserves these across host changes. Novi's local database still holds server
-settings, library/jobs, provider configuration and audiobook listening data;
+settings, library/jobs, provider configuration and audio/video asset records;
 transfer that database separately. Cloud data needs its own Supabase backup plan.
 
 ## 1. Inventory the old host
