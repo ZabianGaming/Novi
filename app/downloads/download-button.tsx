@@ -19,5 +19,5 @@ export function DownloadButton({ title, target }: { title: ActionTitle; target: 
       window.location.assign("/downloads");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not queue this download."); setBusy(false); }
   }
-  return <div className={styles.downloadAction}><button type="button" className={styles.queueButton} disabled={busy} onClick={() => void queue()}><MobileIcon name="download" />{busy ? "Opening Downloads…" : target.kind === "episode" ? "Download" : "Download to Files"}</button>{error ? <small role="alert">{error}</small> : null}</div>;
+  return <div data-episode-download={target.kind === "episode" ? "" : undefined} className={styles.downloadAction}><button type="button" className={styles.queueButton} disabled={busy} onClick={() => void queue()}><MobileIcon name="download" />{busy ? "Opening Downloads…" : target.kind === "episode" ? "Download" : "Download to Files"}</button>{error ? <small role="alert">{error}</small> : null}</div>;
 }

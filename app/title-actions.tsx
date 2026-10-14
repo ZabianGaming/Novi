@@ -58,7 +58,7 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
       <div className={styles.primaryActions}>
       {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <button className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching}><WatchIcon /> {watching ? "Preparing…" : watchLabel}</button> : null}
       {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
-      {watching && launchPlayback ? <button className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
+      {watching && launchPlayback ? <button data-episode-cancel className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
       </div>
       <div className={styles.secondaryActions}>
       <WatchlistButton className={styles.watchlistButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, metadata: { releaseDate: title.releaseDate ?? null, overview: title.overview ?? null } }} />
@@ -111,9 +111,9 @@ function EpisodeActionsContent({ title, target }: { title: ActionTitle; target: 
   }
   return <div data-episode-actions className={styles.episodeActions}>
     {!unreleased ? <button data-episode-play className={styles.episodeWatch} type="button" onClick={() => void watch(true)} disabled={watching}><WatchIcon /> {watching ? "Preparing…" : label}</button> : <small>Available {releaseLabel(target.releaseDate) || "after release"}</small>}{!unreleased && resumable(item) ? <button data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
-    {watching && launchPlayback ? <button className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
+    {watching && launchPlayback ? <button data-episode-cancel className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
     {!unreleased ? <DownloadButton title={title} target={target} /> : null}
-    <button className={styles.episodeWatchedButton} type="button" aria-pressed={Boolean(item?.completed)} onClick={() => setPlaybackWatched(context, !item?.completed)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg>{item?.completed ? "Mark unwatched" : "Mark watched"}</button>
+    <button className={styles.episodeWatchedButton} type="button" aria-label={item?.completed ? "Mark episode unwatched" : "Mark episode watched"} title={item?.completed ? "Mark unwatched" : "Mark watched"} aria-pressed={Boolean(item?.completed)} onClick={() => setPlaybackWatched(context, !item?.completed)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg><span data-episode-watched-label>{item?.completed ? "Mark unwatched" : "Mark watched"}</span></button>
     <small className={styles.episodeMessage} aria-live="polite">{message}</small>
   </div>;
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-13 — Mobile episode selection cards
+
+- Restyle mobile episode rows as bordered cards with a play-overlay thumbnail,
+  readable details and a two-line synopsis. Place Play, Download and an icon-only
+  watched toggle under the details; retain accessible watched action labels.
+- Keep restart/cancel/status controls available and use a full-width action row
+  on very narrow phones. Desktop retains its text labels and existing layout.
+- Verify season switching, long titles, missing artwork, desktop labels and
+  320px/390px layouts. Production build, TypeScript, scoped lint and 71 existing
+  title/rendering/navigation regression tests passed.
+
 ## 2026-10-13 — Supabase audiobook personal data
 
 - Store listening progress/speed/completion, bookmarks/notes and followed authors
