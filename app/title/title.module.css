@@ -92,3 +92,6 @@
 .episodeActions>span{font-size:.68rem}.episodeMessage:empty{display:none}
 @media(min-width:761px) and (max-width:1050px){.episode{grid-template-columns:150px minmax(0,1fr)}.episodeActions{grid-column:2;max-width:320px}}
 @media(max-width:760px){.episode{grid-template-columns:110px minmax(0,1fr);padding:12px;gap:12px}.episodeCopy h3{font-size:.94rem}.episodeActions{grid-column:1/-1;grid-template-columns:1fr 1fr}.episodeActions button{min-height:44px}}
+
+.episodeSummary>span{font-size:.7rem;color:var(--text-muted);letter-spacing:.02em}
+.episodeSummary [data-episode-number]{display:none}

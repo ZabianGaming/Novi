@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-13 — Flatter mobile episode rows
+
+- Replace mobile episode cards with thin-divided rows: thumbnail playback on the
+  left, numbered title/metadata in the middle, download/watched icons on the right
+  and a full-width three-line synopsis underneath.
+- Retain accessible labels and 44px action targets, restart/cancel/status feedback
+  and narrow-phone fallback. Desktop keeps its text controls and title styling.
+- Verify 320px/390px layouts, long titles and desktop controls in the actual
+  component fixture. Build, TypeScript, scoped lint and 71 regressions passed.
+
 ## 2026-10-13 — Mobile episode selection cards
 
 - Restyle mobile episode rows as bordered cards with a play-overlay thumbnail,
