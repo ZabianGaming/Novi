@@ -5,6 +5,23 @@ sessions. `NOVI_OWNER_EMAIL` identifies the server owner; every other user must
 be invited by that owner and receive server-only `app_metadata` matching
 `NOVI_SERVER_ID`. User-editable metadata is never trusted for authorization.
 
+Accounts created directly in this dedicated Supabase project can receive ordinary
+member access on their next Novi sign-in. The server validates the signed-in
+identity, requires a confirmed email/non-anonymous user, checks live Supabase Auth
+settings for `disable_signup: true`, then stamps server-only access metadata and
+refreshes the session before navigating. No SQL trigger or manual grant is needed.
+Existing grants/roles remain; explicit denials and other-server assignments are
+not automatically replaced. Failures show an error on the sign-in page.
+
+Keep **Allow new users to sign up** disabled in Supabase. Novi's server code only
+protects Novi enrollment, not the public Supabase signup API. Code enrollment still
+uses admin invitations and works with public signup disabled. Automatic access is
+a policy for all confirmed, unassigned accounts in this project, not a way to
+detect Dashboard creation: historical public signups would also qualify. Review
+old accounts before adopting this policy; use a dedicated project for one server.
+Re-enabling public signup stops new automatic grants; it does not revoke existing
+grants. Automatic access always starts with the member role.
+
 When Supabase is not fully configured, Novi blocks server access. Required
 settings are `SUPABASE_URL`,
 `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, and `NOVI_OWNER_EMAIL`.

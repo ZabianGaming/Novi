@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-14 — Automatic access for Supabase-created accounts
+
+- Complete Novi authorization during password/link sign-in before navigation.
+  Confirmed, non-anonymous accounts without an existing Novi assignment receive
+  member access only after a live check confirms Supabase public signup is disabled.
+- Preserve existing grants, roles, explicit denials and foreign-server assignments.
+  Use verified server-side identity, refresh granted claims and show access failures
+  on the login page instead of returning silently to it.
+- Document the dedicated-project policy and historical-account limitation. Novi's
+  code enrollment continues through admin invitations with public signup disabled.
+- Production build, TypeScript, scoped lint (existing image warning) and 24 focused
+  auth regressions passed, including compiled API identity and privilege checks.
+
 ## 2026-10-14 — Clickable playlist picker rows
 
 - Give each title's playlist picker unique checkbox and new-playlist input IDs so

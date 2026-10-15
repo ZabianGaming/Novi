@@ -39,6 +39,7 @@ test("compiled server locks pages, operational APIs and signed handoffs when con
       assert.doesNotMatch(await response.text(), /fixture-server-secret|local-owner/);
     }
     assert.equal((await request("/api/v1/acquisition/tick", "POST")).status, 503);
+    assert.equal((await request("/api/v1/auth/access", "POST")).status, 503);
     const page = await request("/settings"); assert.ok([302, 307].includes(page.status)); assert.match(page.headers.get("location"), /\/login\?/);
   }
   environment({});
@@ -49,6 +50,7 @@ test("compiled server locks pages, operational APIs and signed handoffs when con
   assert.ok([302, 307].includes(handoff.status)); assert.match(handoff.headers.get("location"), /\/login\?/);
   environment(valid);
   assert.equal((await request("/api/v1/playlists")).status, 401);
+  assert.equal((await request("/api/v1/auth/access", "POST")).status, 401);
   environment({ NOVI_AUTH_DISABLED_FOR_TESTS: "1" });
   const session = await request("/api/v1/auth/session"); assert.equal((await session.json()).user.id, "local-owner");
 }));

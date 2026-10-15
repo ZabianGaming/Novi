@@ -6,7 +6,7 @@ import { requestGuard } from "./modules/security/request-policy";
 // The acquisition tick is called by the loopback media worker, which holds the
 // shared worker token rather than a user session. It authenticates itself in the
 // route handler, so user auth must not intercept it first.
-const PUBLIC_PATHS = ["/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/enroll", "/api/v1/acquisition/tick", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
+const PUBLIC_PATHS = ["/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/access", "/api/v1/auth/enroll", "/api/v1/acquisition/tick", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
 
 export async function proxy(request: NextRequest) {
   const blocked = requestGuard(request); if (blocked) return secure(blocked, request);

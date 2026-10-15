@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
+import { completeNoviSignIn } from "@/modules/accounts/complete-sign-in";
 
 export function AuthCallbackClient({ configured, url, publishableKey }: { configured: boolean; url: string | null; publishableKey: string | null }) {
   const [message, setMessage] = useState(configured ? "Securing your Novi session…" : "Supabase authentication is not configured.");
@@ -22,6 +23,9 @@ export function AuthCallbackClient({ configured, url, publishableKey }: { config
         : code ? await client.auth.exchangeCodeForSession(code) : { error: new Error(hash.get("error_description") || "The invitation link is invalid or expired.") };
       if (cancelled) return;
       if (result.error) { setMessage(result.error.message); window.history.replaceState(null, "", "/auth/callback"); return; }
+      try { await completeNoviSignIn(client); }
+      catch (failure) { if (!cancelled) { setMessage(failure instanceof Error ? failure.message : "Novi could not confirm account access."); window.history.replaceState(null, "", "/auth/callback"); } return; }
+      if (cancelled) return;
       window.location.replace(next);
     }
     return () => { cancelled = true; };
