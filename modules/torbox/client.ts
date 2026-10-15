@@ -81,7 +81,11 @@ export class TorBoxClient {
 
   async getDownload(torrentId: number): Promise<TorBoxDownload | null> {
     if (!Number.isSafeInteger(torrentId) || torrentId < 1) return null;
-    try { const payload=await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`,{method:"GET"});const record=(Array.isArray(payload.data)?payload.data[0]:payload.data) as TorBoxTorrentRecord|undefined;return record?normalizeDownload(record)[0]??null:null; }
+    try {
+      const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
+      const records = (Array.isArray(payload.data) ? payload.data : payload.data ? [payload.data] : []) as TorBoxTorrentRecord[];
+      return records.flatMap(normalizeDownload).find((download) => download.id === torrentId) ?? null;
+    }
     catch(error){if(error instanceof TorBoxClientError&&error.status===404)return null;throw error;}
   }
 
@@ -89,9 +93,7 @@ export class TorBoxClient {
     let file: TorBoxFile | undefined;
     let releaseName: string | null = null;
     try {
-      const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
-      const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
-      const normalized = record ? normalizeDownload(record)[0] : undefined;
+      const normalized = await this.getDownload(torrentId);
       releaseName = normalized?.name ?? null;
       file = normalized?.files.find((candidate) => candidate.id === fileId);
       if (!normalized || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
@@ -153,9 +155,15 @@ export class TorBoxClient {
     if (text.length > 1_000_000) throw new TorBoxClientError("TorBox returned too much data.", 502, "torbox_response_too_large");
     let payload: TorBoxResponse;
     try { payload = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid response.", 502, "torbox_invalid_response"); }
+    // An empty account is a cache miss, not an acquisition failure. Scope this
+    // exception to the observed mylist response; auth and provider outages still fail.
+    if (path.startsWith("torrents/mylist?") && (response.ok || response.status === 404)
+      && payload.success === false && payload.detail?.trim() === "No torrents found for this user.") {
+      return { success: true, data: [] };
+    }
     if (!response.ok || payload.success === false) {
       const authenticationFailed = response.status === 401 || response.status === 403;
-      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : (payload.detail || "TorBox rejected the request."), authenticationFailed ? 502 : response.status || 502, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
+      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : (payload.detail || "TorBox rejected the request."), authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
     }
     return payload;
   }

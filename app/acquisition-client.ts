@@ -31,6 +31,7 @@ type WatchPayload = { state?: string; streamHref?: string; detail?: string; jobI
 async function pollWatch(title: ActionTitle, target: RequestTarget, initial: WatchPayload, update: (message: string) => void, retryBody = acquisitionBody(title, target), signal?: AbortSignal) {
   let payload = initial;
   let rejectedReleases = 0;
+  let missingRetries = 0;
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await delay(3_000, signal);
     const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType });
@@ -45,6 +46,14 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store", signal });
     const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number };
     if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
+    if (next.state === "missing") {
+      if (missingRetries >= 2) throw new Error("The TorBox copy keeps disappearing. Try starting playback again shortly.");
+      missingRetries += 1;
+      update("The previous TorBox copy is no longer available. Searching for another cached release…");
+      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal);
+      if (payload.streamHref) return payload.streamHref;
+      continue;
+    }
     if (next.state === "incompatible") {
       if (rejectedReleases >= 4) throw new Error("Novi rejected several releases because they contained no playable media. No safe playable match is currently available.");
       rejectedReleases += 1;

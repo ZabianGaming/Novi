@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-14 — Recover from deleted TorBox copies
+
+- Treat TorBox's empty-account response as a cache miss so Watch/Resume continues
+  through the existing cache-first search instead of failing with "No torrents found".
+  Return missing for deleted IDs and reject mismatched torrent records.
+- Retry acquisition up to twice when a preparing torrent disappears, preserving
+  title/episode selection and streaming preferences. Keep authentication and provider
+  failures as errors; never request a signed stream URL for a confirmed missing file.
+- Make playback buttons more transparent with neutral charcoal surfaces, subtle
+  white borders and restrained hover highlights.
+- Build, TypeScript, scoped lint and 24 targeted regressions passed, including
+  empty-account API behavior, bounded recovery and transient metadata fallback.
+  Visually checked player controls and confirmed playback starts in the browser.
+
 ## 2026-10-14 — Rounded video playback controls
 
 - Restyle play/pause and 15-second skip buttons with circular navy surfaces, blue

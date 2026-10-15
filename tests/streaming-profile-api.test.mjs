@@ -22,7 +22,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
       return Response.json(users.get(id));
     }
     if (url.includes("/auth/v1/token?grant_type=refresh_token")) return Response.json(session(JSON.parse(options.body).refresh_token));
-    if (url.includes("api.torbox.app") && url.includes("/torrents/mylist")) return Response.json({ success: true, data: releases });
+    if (url.includes("api.torbox.app") && url.includes("/torrents/mylist")) return Response.json(releases.length ? { success: true, data: releases } : { success: false, detail: "No torrents found for this user." });
     if (url.includes("/torrents/createtorrent")) { creates++; throw new Error("Unexpected download"); }
     throw new Error("Fixture has no indexer cache results");
   };
@@ -58,5 +58,10 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const compatibleFallback = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire", preferCompatible: true });
     assert.equal(compatibleFallback.status, 200); assert.match((await compatibleFallback.json()).streamHref, /\/watch\/6\/1\?delivery=hls/); assert.equal(creates, 0);
     assert.equal((await request(ids[0], "/api/v1/profiles/streaming", "PUT", { preset: "1080p", gbPerHour: 0 })).status, 400);
+    releases = [];
+    const deleted = await request(ids[1], "/api/v1/acquisition/watch", "POST", body);
+    assert.equal(deleted.status, 202); assert.equal((await deleted.json()).state, "missing");
+    const missingJob = await request(ids[1], "/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=6&runtimeMinutes=60");
+    assert.equal(missingJob.status, 200); assert.equal((await missingJob.json()).state, "missing");
   } finally { globalThis.fetch = originalFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
 });
