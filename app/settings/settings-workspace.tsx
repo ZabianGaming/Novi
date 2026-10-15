@@ -6,14 +6,16 @@ import styles from "./settings-workspace.module.css";
 const groups = [
   { name: "General", items: [["overview", "Overview"], ["setup", "Application setup"], ["accounts", "Accounts & access"], ["devices", "Devices"], ["network-connections", "Network & connections"]] },
   { name: "Library", items: [["library", "Folders & naming"], ["storage", "Storage"]] },
-  { name: "Providers", items: [["metadata", "Metadata"], ["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Search profiles"], ["subtitles", "Subtitles"]] },
-  { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"], ["playback-runtime", "Sessions & transcodes"]] },
+  { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Search profiles"]] },
+  { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
   { name: "Maintenance", items: [["tasks", "Tasks"], ["backups", "Backups"]] },
-  { name: "Diagnostics", items: [["activity", "Activity"], ["system", "System health"]] },
+  { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
 ] as const;
 const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
 const ActivePane = createContext("overview");
-function selectedPane() { const id = window.location.hash.slice(1); return labels.has(id) ? id : "overview"; }
+const legacyPanes: Record<string, string> = { metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
+function selectedPane() { const id = window.location.hash.slice(1); return Object.hasOwn(legacyPanes, id) ? legacyPanes[id] : labels.has(id) ? id : "overview"; }
+export function useSettingsPane() { return useContext(ActivePane); }
 function subscribe(listener: () => void) {
   window.addEventListener("hashchange", listener); window.addEventListener("popstate", listener);
   return () => { window.removeEventListener("hashchange", listener); window.removeEventListener("popstate", listener); };
@@ -24,7 +26,14 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
   const pane = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (window.matchMedia("(min-width:721px)").matches) sidebar.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+    if (!window.matchMedia("(min-width:721px)").matches) return;
+    const container = sidebar.current;
+    const selected = container?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!container || !selected) return;
+    const bounds = container.getBoundingClientRect(), item = selected.getBoundingClientRect();
+    // Scroll only the sidebar; scrollIntoView also moves the page under its header.
+    if (item.top < bounds.top) container.scrollTop += item.top - bounds.top;
+    else if (item.bottom > bounds.bottom) container.scrollTop += item.bottom - bounds.bottom;
   }, [active]);
   function select(id: string) {
     if (active === id) return;
@@ -34,7 +43,7 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
     window.scrollTo({ top: 0, behavior: "instant" });
   }
   return <ActivePane.Provider value={active}><div className={styles.workspace}>
-    <aside ref={sidebar} className={styles.sidebar}><h1>System settings</h1><nav aria-label="Settings sections">
+    <aside ref={sidebar} className={styles.sidebar}><h1>System Settings</h1><nav aria-label="Settings sections">
       {groups.map((group) => <div className={styles.group} key={group.name}><h2>{group.name}</h2>{group.items.map(([id, label]) => <a href={`#${id}`} key={id} aria-current={active === id ? "page" : undefined} onClick={(event) => { event.preventDefault(); select(id); }}>{label}</a>)}</div>)}
     </nav><label className={styles.mobileSelect}>Settings section<select value={active} onChange={(event) => select(event.target.value)}>{groups.map((group) => <optgroup key={group.name} label={group.name}>{group.items.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</optgroup>)}</select></label></aside>
     <div ref={pane} className={styles.content}>{children}</div>

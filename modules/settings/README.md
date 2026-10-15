@@ -11,3 +11,24 @@ returns to the value present when the process started. The encryption key,
 media-worker token, filesystem paths, executable paths, and process timing stay
 at the machine/service boundary because they are needed before the web settings
 module and separate media worker can start.
+
+## System Settings workspace
+
+`/settings` is for server administrators; personal streaming preferences remain
+on `/account`. General / Overview combines dependency readiness with account,
+metadata/cache and subtitle configuration. A configured credential is not reported
+as a successful live provider probe.
+
+Diagnostics / Logs combines the existing activity, playback-session and transcode
+feeds into normalized records with original timestamps, severity, source and IDs.
+Session and transcode rows show their latest state, not a complete event history.
+The panel reads up to 200 activity events, 200 sessions and 100 jobs, newest first.
+Search and source/severity filters apply together; each row expands to structured
+JSON. Current runtime metrics appear above the records.
+
+Automatic refresh runs every 15 seconds only while Logs is selected and the page
+is visible. Pause stops automatic updates; Refresh remains available. A failed
+feed keeps its previous records and displays an explicit warning. No extra log
+retention or database migration is introduced. Legacy section hashes for metadata,
+subtitles and system health select Overview; activity and playback-runtime select
+Logs. Hidden configuration panes stay mounted to preserve unsaved edits.

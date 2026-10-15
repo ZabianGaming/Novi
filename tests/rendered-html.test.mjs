@@ -459,10 +459,10 @@ test("renders an accessible server configuration page", async () => {
   const response = await request("/settings");
   assert.equal(response.status, 200);
   const html = await response.text();
-  assert.match(html, /System settings/);
+  assert.match(html, /System Settings/);
   const document = parseHtml(html);
   assert.ok(document.querySelector('nav[aria-label="Settings sections"]'));
-  const visiblePanes = document.querySelectorAll('[role="region"]').filter((pane) => !pane.hasAttribute("hidden"));
+  const visiblePanes = document.querySelectorAll('[role="region"]').filter((pane) => pane.getAttribute("aria-label") !== "Diagnostic log records" && !pane.hasAttribute("hidden"));
   assert.equal(visiblePanes.length, 1);
   assert.equal(visiblePanes[0].getAttribute("aria-label"), "Overview");
   assert.ok(document.querySelector('[role="region"][aria-label="Backups"]').hasAttribute("hidden"));
@@ -471,7 +471,10 @@ test("renders an accessible server configuration page", async () => {
   assert.match(html, /Add a local profile/);
   assert.match(html, /Application setup/);
   assert.match(html, /Two machine-level values stay outside this screen/);
-  assert.match(html, /TVDB metadata cache/);
+  assert.match(visiblePanes[0].textContent, /TVDB metadata cache/);
+  assert.match(visiblePanes[0].textContent, /English subtitles/);
+  for (const id of ["metadata", "subtitles", "system", "activity", "playback-runtime"]) assert.equal(document.querySelector(`nav[aria-label="Settings sections"] a[href="#${id}"]`), null);
+  assert.ok(document.querySelector('nav[aria-label="Settings sections"] a[href="#diagnostics"]'));
   assert.match(html, /Layered metadata caching active/);
   assert.match(html, /Indexer/);
   assert.match(html, /TorBox/);

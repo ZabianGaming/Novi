@@ -91,7 +91,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
         {accountOpen ? <nav id={accountMenuId} className={accountMenu.dropdown} aria-label="Account options">
           <a href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</a>
           <a href="/downloads"><MobileIcon name="download" />My Downloads</a>
-          {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />Settings</a> : null}
+          {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />System Settings</a> : null}
           <button className={accountMenu.logout} type="button" onClick={() => void logout()} disabled={loggingOut}><MobileIcon name="logout" />{loggingOut ? "Logging out…" : "Logout"}</button>
           {logoutError ? <p className={accountMenu.error} role="alert">{logoutError}</p> : null}
         </nav> : null}
@@ -99,7 +99,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
       <button className={shell.more} type="button" aria-label="More navigation" aria-expanded={moreOpen} aria-controls="mobile-more-menu" onClick={() => setMoreOpen(true)}><MobileIcon name="more" /></button>
     </header>
     <MobileBottomNav section={section} />
-    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/downloads"><MobileIcon name="download" />My Downloads</a><a href="/offline.html"><MobileIcon name="play" />Offline Player</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
+    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/downloads"><MobileIcon name="download" />My Downloads</a><a href="/offline.html"><MobileIcon name="play" />Offline Player</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />System Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
   </>;
 }
 

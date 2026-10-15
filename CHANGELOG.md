@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-15 — Consolidated System Settings and diagnostic logs
+
+- Rename administrator navigation and profile links to System Settings. Consolidate
+  system readiness, account/provider configuration, metadata cache and subtitle
+  status under General / Overview; remove redundant status-only tabs.
+- Replace Activity and Sessions & transcodes tabs with Diagnostics / Logs: searchable
+  records, source/severity filters, timestamps, expandable JSON and compact metrics.
+  Refresh every 15 seconds while selected, with pause/resume and manual refresh.
+  Preserve previous results and report which feeds fail during a partial outage.
+- Retain existing configuration and task/backup controls, unsaved playback edits,
+  administrator access restrictions and old section links. Keep sidebar scrolling
+  independent of the page when selecting a section.
+- Production build, TypeScript, scoped lint and six focused checks passed. Verified
+  desktop/mobile layouts, filters, record expansion and pause/resume with sample data.
+
 ## 2026-10-14 — Recover from deleted TorBox copies
 
 - Treat TorBox's empty-account response as a cache miss so Watch/Resume continues

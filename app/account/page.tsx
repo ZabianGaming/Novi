@@ -23,7 +23,7 @@ export default async function AccountPage() {
     { label: "Downloads", href: "/downloads", icon: "download" }, { label: "Offline Player", href: "/offline.html", icon: "play" }, { label: "Watch History", href: "/account/history", icon: "clock" }, { label: "Continue Watching", href: "/#continue-watching", icon: "play" },
     { label: "Streaming profile", href: "#streaming-settings", icon: "settings" },
     { label: auth.configured ? "Account & Access" : "Manage Profiles", href: "#profile-settings", icon: "users" },
-    ...(isAdmin(user) ? [{ label: "Subtitles & Audio", href: "/settings#subtitles", icon: "list" as const }, { label: "Server Settings", href: "/settings", icon: "settings" as const }] : [])
+    ...(isAdmin(user) ? [{ label: "System Settings", href: "/settings", icon: "settings" as const }] : [])
   ];
   return <main className={styles.page}><CatalogHeader section="account" account={{ id: user.id, displayName: user.displayName, role: user.role, createdAt: "" }} mobileTitle="My Profile" /><section className={styles.content}>
     <div className={mobile.desktopOnly}><p>Account</p><h1>{user.displayName}</h1><span>{user.email} · {user.role}</span></div>
