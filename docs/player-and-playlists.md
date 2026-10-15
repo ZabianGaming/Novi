@@ -21,6 +21,16 @@ Audiobook chapter/listening tracking is separate.
 
 ## Player
 
+- The timeline prefers the server-probed full runtime, so native HLS reporting
+  an unknown or growing duration cannot collapse the scrubber to zero. Duration
+  changes refresh the controls; a half-second sample keeps the clock current when
+  native time-update events are delayed. Scrubbing, skips, resume and Media Session
+  seeks share the same runtime bounds and display the actual media position.
+- Seek requests and browser-rejected seeks appear in bounded playback diagnostics.
+  Copied-video HLS retains its actual variable segment timing; it must not be
+  replaced with the fixed-segment manifest used for video transcoding. Seeking to
+  a portion still being prepared can require buffering. No media worker restart
+  or database migration is needed for this client timeline fix.
 - Desktop double-clicking the video surface toggles fullscreen. A short delay
   distinguishes a desktop single surface click from a double-click. Both Play
   buttons and keyboard activation respond immediately; touch surface taps only

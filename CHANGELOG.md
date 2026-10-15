@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-15 — Mobile playback timeline and seeking
+
+- Use the server-probed runtime for the player timeline, including native HLS
+  reporting an unknown duration or only a growing prepared portion. Disable the
+  scrubber until a usable runtime exists instead of offering a near-zero range.
+- Refresh the clock on duration/seek events and sample actual position every
+  half-second. Share full-runtime seek bounds across scrubbing, skips, resume and
+  Media Session controls; record bounded seek request/rejection diagnostics.
+- Preserve variable segment timing for copied-video HLS. Build, TypeScript,
+  scoped lint and 26 focused regression checks passed. Browser verification uses
+  a real video with an unknown-duration fixture; native iPhone retesting remains.
+
 ## 2026-10-15 — Shared settings icon
 
 - Replace navigation and playback settings gears with the supplied SVG through one
