@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-14 — Logout in the shared profile dropdown
+
+- Add Logout beneath the profile/download/settings links, with matching icon,
+  hover/focus styling, a subtle divider and a 44px action target.
+- Sign out the current Supabase browser session and replace the page with Sign in;
+  show a waiting state and retryable error when the sign-out service fails.
+- TypeScript, scoped lint and diff checks passed. Verified menu ordering and
+  Logout-to-login navigation in an isolated browser fixture.
+
 ## 2026-10-14 — Automatic access for Supabase-created accounts
 
 - Complete Novi authorization during password/link sign-in before navigation.

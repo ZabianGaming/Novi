@@ -4,8 +4,11 @@
 .trigger[aria-expanded=true]>svg{transform:rotate(-90deg)}
 .trigger:focus-visible{outline:2px solid var(--brand);outline-offset:4px;border-radius:4px}
 .dropdown{position:absolute;right:0;top:calc(100% + 10px);width:200px;padding:6px;display:grid;gap:2px;border:1px solid rgba(var(--brand-tint),.22);border-radius:8px;background:var(--surface-1);box-shadow:0 12px 28px rgba(0,0,0,.3);color:var(--foreground)}
-.dropdown a{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border-radius:4px;font-size:.84rem}
-.dropdown a svg{width:18px;height:18px;color:var(--brand-soft)}
-.dropdown a:hover,.dropdown a[aria-current=page]{background:var(--surface-2)}
-.dropdown a:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;background:var(--surface-2)}
+.dropdown a,.dropdown button{display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 12px;border-radius:4px;font-size:.84rem}
+.dropdown a svg,.dropdown button svg{width:18px;height:18px;color:var(--brand-soft)}
+.dropdown a:hover,.dropdown button:not(:disabled):hover,.dropdown a[aria-current=page]{background:var(--surface-2)}
+.dropdown a:focus-visible,.dropdown button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;background:var(--surface-2)}
+.dropdown .logout{width:100%;margin-top:4px;border:0;border-top:1px solid rgba(var(--brand-tint),.15);background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
+.dropdown .logout:disabled{opacity:.65;cursor:wait}
+.error{margin:4px 12px;font-size:.8rem;line-height:1.4;color:var(--foreground)}
 @media(max-width:720px){.trigger{padding:0;min-width:32px}.trigger>b,.trigger>svg{display:none}.trigger>span{width:32px;height:32px;font-size:.82rem}.dropdown{top:calc(100% + 6px);max-width:calc(100vw - 28px)}}

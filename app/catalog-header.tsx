@@ -2,6 +2,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
 
 import { useEffect, useId, useRef, useState } from "react";
+import { createBrowserClient } from "@supabase/ssr";
 import type { UserAccount } from "@/modules/accounts/model";
 import { NoviWordmark } from "./novi-mark";
 import { MobileIcon } from "./mobile-icon";
@@ -16,10 +17,27 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
   const [admin, setAdmin] = useState(account.role === "owner" || account.role === "admin");
   const [moreOpen, setMoreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const accountMenuId = useId();
   const accountContainer = useRef<HTMLDivElement>(null);
   const accountTrigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
+
+  async function logout() {
+    if (loggingOut) return;
+    setLoggingOut(true); setLogoutError("");
+    try {
+      const response = await fetch("/api/v1/auth/config", { cache: "no-store" });
+      const configuration = await response.json() as { configured: boolean; url: string | null; publishableKey: string | null };
+      if (!response.ok || !configuration.configured || !configuration.url || !configuration.publishableKey) throw new Error("Sign-out service unavailable");
+      const { error } = await createBrowserClient(configuration.url, configuration.publishableKey).auth.signOut({ scope: "local" });
+      if (error) throw error;
+      window.location.replace("/login");
+    } catch {
+      setLogoutError("Could not log out. Please try again."); setLoggingOut(false);
+    }
+  }
 
   useEffect(() => {
     if (!accountOpen) return;
@@ -74,6 +92,8 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
           <a href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</a>
           <a href="/downloads"><MobileIcon name="download" />My Downloads</a>
           {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />Settings</a> : null}
+          <button className={accountMenu.logout} type="button" onClick={() => void logout()} disabled={loggingOut}><MobileIcon name="logout" />{loggingOut ? "Logging out…" : "Logout"}</button>
+          {logoutError ? <p className={accountMenu.error} role="alert">{logoutError}</p> : null}
         </nav> : null}
       </div>
       <button className={shell.more} type="button" aria-label="More navigation" aria-expanded={moreOpen} aria-controls="mobile-more-menu" onClick={() => setMoreOpen(true)}><MobileIcon name="more" /></button>
