@@ -3,16 +3,22 @@
 Implemented 2026-10-12 for Watch/Resume and torrent acquisition:
 
 1. Verified local file.
-2. Ready, playable copy already in the current TorBox account.
+2. Ready, playable copy already in the current TorBox account; compare cached
+   alternatives when it is outside the user's streaming target.
 3. Suitable cached release from the configured indexers' results.
 4. Existing unfinished download, when no cached alternative is found.
 5. Fresh download of the highest-ranked suitable release.
 
 Title/year/episode, language, unsafe-payload and rejected-release filters run
-before cache selection. Existing profile ranking determines the best release
+before cache selection. Account streaming preferences determine the best release
 within the cached group. Cache membership is queried through TorBox's documented
 `torrents/checkcached` endpoint; cache-selected additions use
 `add_only_if_cached=true` to avoid unexpectedly downloading an expired cache hit.
+
+The default streaming target is 1080p at about 1 GB/hour. Cached oversized or
+different-resolution releases still beat uncached ideal releases. Existing ready
+copies remain usable if better cached discovery fails. See
+[streaming profiles](streaming-profiles.md) for runtime and account preferences.
 
 Checks cover up to 100 ranked candidates. Magnets are checked in batches without
 fetching indexer pages. Up to 12 higher-ranked torrent/page sources are resolved

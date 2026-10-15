@@ -37,8 +37,8 @@ export default async function TitlePage({ params, searchParams }: Props) {
   const selectedSeason = continuation?.season && /^\d+$/.test(continuation.season) ? Number(continuation.season) : null;
   const selectedEpisode = continuation?.episode && /^\d+$/.test(continuation.episode) ? Number(continuation.episode) : null;
 
-  const actionTitle = { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, releaseDate: title.releaseDate, imdbId: title.imdbId, imageUrl: title.imageUrl, overview: title.overview, isAnime: title.genres.some((genre) => genre.toLowerCase() === "anime") };
-  const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, releaseDate: episode.aired })));
+  const actionTitle = { runtimeMinutes: title.runtime, seasonEpisodeCounts: Object.fromEntries(title.seasons.map(season => [season.seasonNumber, season.episodes.length])), tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, releaseDate: title.releaseDate, imdbId: title.imdbId, imageUrl: title.imageUrl, overview: title.overview, isAnime: title.genres.some((genre) => genre.toLowerCase() === "anime") };
+  const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired })));
   return (
     <main className={`${styles.detailPage} ${mobile.page}`}>
       <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}>

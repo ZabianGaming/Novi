@@ -1,4 +1,5 @@
 import { ensureNoviSchema } from "../persistence.ts";
+import type { StreamingProfile } from "./streaming-profile.ts";
 
 export interface SearchProfile {
   id: string;
@@ -7,6 +8,7 @@ export interface SearchProfile {
   efficientSize: number;
   version: number;
   builtIn: boolean;
+  streaming?: StreamingProfile;
 }
 
 export interface ProfileAssignment { userId: string; profileId: string }

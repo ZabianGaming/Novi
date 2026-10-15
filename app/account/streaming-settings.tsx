@@ -1,0 +1,25 @@
+"use client";
+import { useState, type FormEvent } from "react";
+import { STREAMING_PRESETS, type StreamingProfile } from "@/modules/profiles/streaming-profile";
+import styles from "./account.module.css";
+
+export function StreamingSettings({ initial }: { initial: StreamingProfile }) {
+  const [profile, setProfile] = useState(initial); const [saved, setSaved] = useState(initial);
+  const [working, setWorking] = useState(false); const [message, setMessage] = useState(""); const [error, setError] = useState(false);
+  const dirty = profile.preset !== saved.preset || profile.gbPerHour !== saved.gbPerHour;
+  async function save(event: FormEvent) {
+    event.preventDefault(); setWorking(true); setMessage(""); setError(false);
+    try {
+      const response = await fetch("/api/v1/profiles/streaming", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(profile) });
+      const result = await response.json() as { profile?: StreamingProfile; detail?: string };
+      if (!response.ok || !result.profile) throw new Error(result.detail || "Could not save your profile.");
+      setSaved(result.profile); setMessage("Streaming profile saved.");
+    } catch (failure) { setError(true); setMessage(failure instanceof Error ? failure.message : "Could not save your profile."); }
+    finally { setWorking(false); }
+  }
+  return <section id="streaming-settings" className={styles.streaming}><h2>Streaming profile</h2><p>Cached releases come first. Your quality and size preferences choose between the available copies.</p><form onSubmit={event => void save(event)}>
+    <label htmlFor="streaming-quality">Preferred quality<select id="streaming-quality" value={profile.preset} disabled={working} onChange={event => { const preset = STREAMING_PRESETS.find(item => item.id === event.target.value)!; setProfile({ preset: preset.id, gbPerHour: preset.gbPerHour }); setMessage(""); }}>{STREAMING_PRESETS.map(preset => <option key={preset.id} value={preset.id}>{preset.name}{preset.id === "1080p" ? " (default)" : ""}</option>)}</select></label>
+    <div><label htmlFor="streaming-size">Target size (GB per hour)<input id="streaming-size" aria-describedby="streaming-size-help" type="number" min="0.25" max="10" step="0.05" required value={Number.isFinite(profile.gbPerHour) ? profile.gbPerHour : ""} disabled={working} onChange={event => { setProfile({ ...profile, gbPerHour: event.target.valueAsNumber }); setMessage(""); }} /></label><small id="streaming-size-help" className={styles.streamingHint}>A 3-hour movie at {Number.isFinite(profile.gbPerHour) ? profile.gbPerHour : 1} GB/hour targets about {Number.isFinite(profile.gbPerHour) ? Number((profile.gbPerHour * 3).toFixed(2)) : 3} GB. Larger cached files are allowed.</small></div>
+    <div className={styles.streamingActions}><button type="submit" disabled={working || !dirty}>{working ? "Saving…" : "Save profile"}</button>{dirty ? <button type="button" disabled={working} onClick={() => { setProfile(saved); setMessage(""); }}>Discard changes</button> : null}<span role={error ? "alert" : "status"}>{message || (dirty ? "Unsaved changes" : "")}</span></div>
+  </form></section>;
+}

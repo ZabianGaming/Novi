@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-14 — Account streaming profiles and runtime-sized cache selection
+
+- Add My Profile streaming settings: 720p, default 1080p and 4K presets with an
+  adjustable GB/hour target, save/discard state and matching desktop/mobile controls.
+  Store only the signed-in user's preference in Supabase account metadata; read
+  current metadata across devices. No database migration is required.
+- Default to about 1 GB/hour at 1080p. Carry TVDB movie/episode runtime and season
+  counts through startup, retry and polling. Prefer near-target size rather than
+  simply the smallest file, and normalize season packs against episode counts.
+- Preserve cache-first selection with soft size/resolution preferences. Rank ready
+  copies too; check better cached alternatives for out-of-target copies while
+  retaining existing TorBox/local fallbacks instead of downloading uncached content.
+- Exclude samples/trailers/audio extras before matching and ranking main video files.
+  Preserve explicit episode scope and device-compatible cached fallback behavior.
+- Build, TypeScript, scoped lint and all 619 tests passed, including per-account
+  isolation, stale-device preferences, cached oversized fallbacks and extra-file
+  regressions. Verified preset/save/discard interactions and a 390px phone layout.
+
 ## 2026-10-14 — Fix automatic access check in the server runtime
 
 - Replace unsupported Workerd fetch cache/redirect options in the Supabase signup

@@ -22,7 +22,7 @@ interface TranslationRecord { name?: string; overview?: string; language?: strin
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
 
 export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; }
-export interface EpisodeDetail { tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; absoluteNumber: number | null; overview: string | null; imageUrl: string | null; aired: string | null; }
+export interface EpisodeDetail { runtimeMinutes?: number | null; tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; absoluteNumber: number | null; overview: string | null; imageUrl: string | null; aired: string | null; }
 export interface TitleDetail extends CatalogItem { tmdbId: number | null; imdbId: string | null; runtime: number | null; status: string | null; genres: string[]; seasons: Array<{ seasonNumber: number; episodes: EpisodeDetail[] }>; }
 /** `trendingPool` is the unranked candidate set; callers rank it with the discovery heat score. */
 export interface DiscoverCatalog { trendingPool: CatalogItem[]; newReleases: CatalogItem[]; upcoming: CatalogItem[]; }
@@ -189,7 +189,7 @@ export class TvdbClient {
       if (!episode.id || !Number.isInteger(episode.number) || !Number.isInteger(episode.seasonNumber)) return [];
       const english = englishEpisodes.get(episode.id);
       const absoluteNumber = Number.isInteger(episode.absoluteNumber) ? Number(episode.absoluteNumber) : Number.isInteger(english?.absoluteNumber) ? Number(english?.absoluteNumber) : null;
-      return [{ tvdbId: episode.id, name: english?.name || `Episode ${episode.number}`, seasonNumber: episode.seasonNumber!, episodeNumber: episode.number!, absoluteNumber, overview: english?.overview || null, imageUrl: artwork(episode.image), aired: episode.aired || null }];
+      return [{ runtimeMinutes: episode.runtime ?? english?.runtime ?? record.averageRuntime ?? record.runtime ?? null, tvdbId: episode.id, name: english?.name || `Episode ${episode.number}`, seasonNumber: episode.seasonNumber!, episodeNumber: episode.number!, absoluteNumber, overview: english?.overview || null, imageUrl: artwork(episode.image), aired: episode.aired || null }];
     }) : [];
     const seasonNumbers = [...new Set(episodes.map((episode) => episode.seasonNumber))].sort((a, b) => {
       if (a === 0) return 1;

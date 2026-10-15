@@ -18,6 +18,8 @@ export interface ReleaseSelectionInput {
   absoluteEpisode?: number | null;
   isAnime?: boolean;
   minimumAudioTier?: number;
+  runtimeMinutes?: number | null;
+  seasonEpisodeCount?: number | null;
 }
 
 /** The production acquisition decision, kept pure so fixture tests exercise the exact same path. */
@@ -33,7 +35,7 @@ export function rankEligibleReleases(candidates: NormalizedIndexerResult[], inpu
     && !unsafeIdentities.has(payloadStem(item.title))
     && !matchesRejectedDownload(item, rejectedDownloads)
     && (!input.minimumAudioTier || animeAudioTier(item.title) >= input.minimumAudioTier));
-  return rankBrowserCandidates(eligible, profile, { isAnime: input.isAnime });
+  return rankBrowserCandidates(eligible, profile, input);
 }
 
 export function isRelevantRelease(candidate: NormalizedIndexerResult, input: ReleaseSelectionInput) {

@@ -7,3 +7,9 @@ Anime adds one hard tier before those soft scores: Dual Audio and English-audio 
 Admins can edit the built-in Compact, Balanced, and Cinema profiles and assign one default to each server user through Settings. The acquisition module resolves that user's profile only when an indexer search is required; local files and matching TorBox downloads remain higher-priority sources.
 
 The feature owns `/api/v1/profiles/search`, `search_profiles`, and `user_search_profiles`. It can be removed from the registry and acquisition dependency without changing indexer provider implementations.
+
+Personal streaming profiles now live in Supabase account metadata and are edited
+at `/account` through `/api/v1/profiles/streaming`. The default is 1080p at 1 GB/hour.
+They guide cached/ready release selection ahead of these legacy soft weights.
+See [streaming profiles](../../docs/streaming-profiles.md) for the selection and
+storage contract. No Supabase schema migration is needed.

@@ -1,8 +1,8 @@
 import type { PlaybackContext } from "./playback-history";
 import { getActiveAccount } from "@/modules/accounts/client";
 
-export interface ActionTitle { tvdbId: number; mediaType: "series" | "movie"; name: string; year: string | null; releaseDate?: string | null; imdbId?: string | null; imageUrl?: string | null; overview?: string | null; isAnime?: boolean; }
-export interface RequestTarget { kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
+export interface ActionTitle { runtimeMinutes?: number | null; seasonEpisodeCounts?: Record<number, number>; tvdbId: number; mediaType: "series" | "movie"; name: string; year: string | null; releaseDate?: string | null; imdbId?: string | null; imageUrl?: string | null; overview?: string | null; isAnime?: boolean; }
+export interface RequestTarget { runtimeMinutes?: number | null; kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
 export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { preferCompatible?: boolean } = {}) {
@@ -37,6 +37,8 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     if (title.isAnime) parameters.set("isAnime", "1");
     if (title.year) parameters.set("year", title.year);
     if (payload.jobId) parameters.set("jobId", payload.jobId);
+    if (retryBody.runtimeMinutes) parameters.set("runtimeMinutes", String(retryBody.runtimeMinutes));
+    if (retryBody.seasonEpisodeCount) parameters.set("seasonEpisodeCount", String(retryBody.seasonEpisodeCount));
     if (Number.isInteger(target.seasonNumber)) parameters.set("season", String(target.seasonNumber));
     if (Number.isInteger(target.episodeNumber)) parameters.set("episode", String(target.episodeNumber));
     if (Number.isInteger(target.absoluteNumber)) parameters.set("absoluteEpisode", String(target.absoluteNumber));
@@ -65,7 +67,7 @@ async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "lo
 }
 
 export function contextFor(title: ActionTitle, target: RequestTarget): PlaybackContext { return { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId ?? null, seasonNumber: target.seasonNumber ?? null, episodeNumber: target.episodeNumber ?? null, episodeTvdbId: target.episodeTvdbId ?? null, episodeName: target.episodeName ?? null, imageUrl: title.imageUrl ?? null }; }
-function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : title.mediaType === "movie" && title.year ? ` ${title.year}` : ""; return { tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null, absoluteEpisode: target.absoluteNumber ?? null, isAnime: title.isAnime === true, userId: getActiveAccount().id }; }
+function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : title.mediaType === "movie" && title.year ? ` ${title.year}` : ""; return { tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null, absoluteEpisode: target.absoluteNumber ?? null, runtimeMinutes: target.runtimeMinutes ?? title.runtimeMinutes ?? null, seasonEpisodeCount: title.seasonEpisodeCounts?.[target.seasonNumber ?? -1] ?? null, isAnime: title.isAnime === true, userId: getActiveAccount().id }; }
 function scopeLabel(target: RequestTarget) { return target.kind === "season" ? `season ${target.seasonNumber}` : target.kind === "episode" ? `season ${target.seasonNumber}, episode ${target.episodeNumber}` : "title"; }
 function delay(milliseconds: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
