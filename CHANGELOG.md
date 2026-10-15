@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-14 — Fix automatic access check in the server runtime
+
+- Replace unsupported Workerd fetch cache/redirect options in the Supabase signup
+  settings request. Use manual redirects with success-status checks and an explicit
+  no-cache request header, keeping provider credentials on the configured origin.
+- Distinguish signup-settings and metadata-save failures in sign-in feedback.
+- Reproduced both unsupported options in Workerd, verified the repaired helper
+  against live Supabase settings, and passed build, TypeScript, scoped lint and
+  25 focused auth tests including Workerd redirect/provider-failure coverage.
+
 ## 2026-10-14 — Logout in the shared profile dropdown
 
 - Add Logout beneath the profile/download/settings links, with matching icon,

@@ -1,6 +1,7 @@
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { createSupabaseAdminClient, createSupabaseServerClient, getNoviUser } from "@/modules/accounts/supabase-server";
 import { AccountAccessError, ensureDashboardAccess } from "@/modules/accounts/dashboard-access";
+import { fetchSupabaseAuthSettings } from "@/modules/accounts/supabase-auth-settings";
 
 export async function POST() {
   const configuration = getSupabaseAuthConfiguration();
@@ -17,13 +18,12 @@ export async function POST() {
     if (current.error || !current.data.user) return result(503, "Novi could not verify account access. Try again.");
     await ensureDashboardAccess(current.data.user, configuration.serverId, {
       async settings() {
-        const response = await fetch(`${configuration.url}/auth/v1/settings`, { headers: { apikey: configuration.publishableKey! }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(5_000) });
-        if (!response.ok) throw new Error("Auth settings unavailable");
-        return response.json();
+        try { return await fetchSupabaseAuthSettings(configuration.url!, configuration.publishableKey!); }
+        catch { throw new AccountAccessError(503, "Novi could not read Supabase signup settings. Try again shortly."); }
       },
       async save(id, app_metadata) {
         const saved = await admin.auth.admin.updateUserById(id, { app_metadata });
-        if (saved.error) throw new Error("Account grant failed");
+        if (saved.error) throw new AccountAccessError(503, "Novi could not save account access. Ask the owner to check Supabase account administration.");
       },
     });
     return Response.json({ refreshRequired: true }, { headers: { "cache-control": "private, no-store" } });
