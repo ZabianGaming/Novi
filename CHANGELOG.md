@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-14 — Rounded video playback controls
+
+- Restyle play/pause and 15-second skip buttons with circular navy surfaces, blue
+  outlines and restrained hover glow. Update playback/settings icons for consistent
+  white shapes and give the primary play/pause button stronger emphasis.
+- Add blue seek/volume tracks, larger white thumbs and 44px slider hit areas, with
+  keyboard focus and reduced-motion styling. Match secondary toolbar controls.
+- Keep mobile primary actions in the center and use a compact secondary toolbar;
+  position subtitle/settings panels within phone viewports.
+- TypeScript, scoped lint and 9 playback regressions passed. Verified actual player
+  playback, seeking, skip offsets and menus at desktop, 390px and 320px widths.
+
 ## 2026-10-14 — Account streaming profiles and runtime-sized cache selection
 
 - Add My Profile streaming settings: 720p, default 1080p and 4K presets with an
