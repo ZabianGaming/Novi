@@ -481,6 +481,21 @@ test("renders an accessible server configuration page", async () => {
   assert.match(html, /href="\/"/);
 });
 
+test("separates profile identity from user streaming settings", async () => {
+  const profile = await request("/account");
+  assert.equal(profile.status, 200);
+  const profileDocument = parseHtml(await profile.text());
+  assert.ok(profileDocument.querySelector('#display-name-input'));
+  assert.ok(profileDocument.querySelector('a[href="/account/settings"]'));
+  assert.equal(profileDocument.querySelector('#streaming-settings'), null);
+  const settings = await request("/account/settings");
+  assert.equal(settings.status, 200);
+  const settingsDocument = parseHtml(await settings.text());
+  assert.ok(settingsDocument.querySelector('#streaming-settings'));
+  assert.equal(settingsDocument.querySelector('#display-name-input'), null);
+  assert.match(settingsDocument.textContent, /User Settings/);
+});
+
 test("returns sanitized environment indexer configuration", async () => {
   const previous = process.env.NOVI_INDEXERS_JSON;
   process.env.NOVI_INDEXERS_JSON = JSON.stringify([{ id: "fixture-config", name: "Fixture Config", protocol: "torznab", baseUrl: "https://indexer.example/api", apiKey: "fixture-indexer-secret", enabled: true, priority: 20, categories: [2000], allowPrivateAddress: false }]);

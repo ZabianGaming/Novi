@@ -58,6 +58,20 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const compatibleFallback = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire", preferCompatible: true });
     assert.equal(compatibleFallback.status, 200); assert.match((await compatibleFallback.json()).streamHref, /\/watch\/6\/1\?delivery=hls/); assert.equal(creates, 0);
     assert.equal((await request(ids[0], "/api/v1/profiles/streaming", "PUT", { preset: "1080p", gbPerHour: 0 })).status, 400);
+    assert.equal((await request(null, "/api/v1/profiles/display-name", "PUT", { displayName: "Guest" })).status, 401);
+    for (const displayName of ["", "   ", "x".repeat(61), "Name\nOther"]) assert.equal((await request(ids[0], "/api/v1/profiles/display-name", "PUT", { displayName })).status, 400);
+    assert.equal((await request(ids[0], "/api/v1/profiles/display-name", "PUT", { displayName: "Other", expectedUserId: ids[1] })).status, 409);
+    const nameChange = await request(ids[0], "/api/v1/profiles/display-name", "PUT", { displayName: "  New display name  ", expectedUserId: ids[0], userId: ids[1], role: "owner" });
+    assert.equal(nameChange.status, 200); assert.match(nameChange.headers.get("set-cookie"), /sb-fixture-auth-token/);
+    assert.deepEqual(await nameChange.json(), { userId: ids[0], displayName: "New display name" });
+    assert.equal(users.get(ids[0]).user_metadata.display_name, "New display name");
+    assert.equal(users.get(ids[0]).user_metadata.novi_streaming_profile.preset, "2160p");
+    assert.equal(users.get(ids[1]).user_metadata.display_name, "Member");
+    assert.equal(users.get(ids[0]).user_metadata.role, undefined);
+    assert.equal((await (await request(ids[0], "/api/v1/auth/session")).json()).user.displayName, "New display name");
+    const preferencesPage = await request(ids[1], "/account/settings");
+    assert.equal(preferencesPage.status, 200); assert.match(await preferencesPage.text(), /User Settings/);
+
     releases = [];
     const deleted = await request(ids[1], "/api/v1/acquisition/watch", "POST", body);
     assert.equal(deleted.status, 202); assert.equal((await deleted.json()).state, "missing");

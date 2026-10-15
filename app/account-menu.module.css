@@ -12,3 +12,4 @@
 .dropdown .logout:disabled{opacity:.65;cursor:wait}
 .error{margin:4px 12px;font-size:.8rem;line-height:1.4;color:var(--foreground)}
 @media(max-width:720px){.trigger{padding:0;min-width:32px}.trigger>b,.trigger>svg{display:none}.trigger>span{width:32px;height:32px;font-size:.82rem}.dropdown{top:calc(100% + 6px);max-width:calc(100vw - 28px)}}
+.trigger>b{max-width:150px;overflow:hidden;text-overflow:ellipsis}.trigger>span{flex-shrink:0}

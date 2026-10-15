@@ -1,6 +1,6 @@
 # Account streaming profiles
 
-Open **My Profile → Streaming profile** to choose preferred resolution and target
+Open **Profile dropdown → User Settings → Streaming profile** to choose preferred resolution and target
 size in decimal GB per hour. Save applies to future file selection, including
 offline-download preparation. It does not change a stream already playing.
 

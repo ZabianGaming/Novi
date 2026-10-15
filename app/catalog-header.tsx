@@ -3,6 +3,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";
+import { PROFILE_UPDATED_EVENT, PROFILE_UPDATED_STORAGE_KEY } from "@/modules/accounts/profile-events";
 import type { UserAccount } from "@/modules/accounts/model";
 import { NoviWordmark } from "./novi-mark";
 import { MobileIcon } from "./mobile-icon";
@@ -10,7 +11,7 @@ import styles from "./content-browser.module.css";
 import shell from "./mobile-shell.module.css";
 import accountMenu from "./account-menu.module.css";
 
-export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "watchlist" | "account" | "settings";
+export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "watchlist" | "account" | "user-settings" | "settings";
 
 export function CatalogHeader({ section, account, onSearch, searchDisabled = false, mobileTitle }: { section: CatalogSection; account: UserAccount; onSearch?: () => void; searchDisabled?: boolean; mobileTitle?: string }) {
   const [viewer, setViewer] = useState(account);
@@ -57,12 +58,22 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
   }, [accountOpen]);
 
   useEffect(() => {
-    void fetch("/api/v1/auth/session", { cache: "no-store" }).then((response) => response.json()).then((value) => {
-      const session = value as { user?: { id: string; displayName: string; role: "owner" | "admin" | "member" } | null };
-      if (!session.user) return;
-      setViewer({ ...session.user, createdAt: new Date().toISOString() });
-      setAdmin(session.user.role === "owner" || session.user.role === "admin");
-    }).catch(() => undefined);
+    let controller: AbortController | null = null;
+    function refreshIdentity() {
+      controller?.abort(); controller = new AbortController();
+      const signal = controller.signal;
+      void fetch("/api/v1/auth/session", { cache: "no-store", signal }).then((response) => response.json()).then((value) => {
+        const session = value as { user?: { id: string; displayName: string; role: "owner" | "admin" | "member" } | null };
+        if (signal.aborted || !session.user) return;
+        setViewer({ ...session.user, createdAt: new Date().toISOString() });
+        setAdmin(session.user.role === "owner" || session.user.role === "admin");
+      }).catch(() => undefined);
+    }
+    const storageChanged = (event: StorageEvent) => { if (event.key === PROFILE_UPDATED_STORAGE_KEY) refreshIdentity(); };
+    refreshIdentity();
+    window.addEventListener(PROFILE_UPDATED_EVENT, refreshIdentity);
+    window.addEventListener("storage", storageChanged);
+    return () => { controller?.abort(); window.removeEventListener(PROFILE_UPDATED_EVENT, refreshIdentity); window.removeEventListener("storage", storageChanged); };
   }, []);
 
   useEffect(() => {
@@ -87,9 +98,10 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
       </nav>
       {onSearch ? <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></button> : <a className={styles.searchButton} href={section === "books" ? "/books#book-search" : "/?search=1"} aria-disabled={searchDisabled || undefined} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></a>}
       <div className={accountMenu.container} ref={accountContainer}>
-        <button ref={accountTrigger} className={`${styles.profile} ${accountMenu.trigger}`} type="button" aria-label={`${viewer.displayName} account options`} aria-expanded={accountOpen} aria-controls={accountMenuId} onClick={() => setAccountOpen(!accountOpen)}><span>{viewer.displayName.slice(0, 1).toUpperCase()}</span><b>{viewer.displayName}</b><MobileIcon name="chevron" /></button>
+        <button ref={accountTrigger} className={`${styles.profile} ${accountMenu.trigger}`} type="button" aria-label={`${viewer.displayName} account options`} aria-expanded={accountOpen} aria-controls={accountMenuId} onClick={() => setAccountOpen(!accountOpen)}><span>{(Array.from(viewer.displayName)[0] || "").toUpperCase()}</span><b title={viewer.displayName}>{viewer.displayName}</b><MobileIcon name="chevron" /></button>
         {accountOpen ? <nav id={accountMenuId} className={accountMenu.dropdown} aria-label="Account options">
           <a href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</a>
+          <a href="/account/settings" aria-current={section === "user-settings" ? "page" : undefined}><MobileIcon name="settings" />User Settings</a>
           <a href="/downloads"><MobileIcon name="download" />My Downloads</a>
           {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />System Settings</a> : null}
           <button className={accountMenu.logout} type="button" onClick={() => void logout()} disabled={loggingOut}><MobileIcon name="logout" />{loggingOut ? "Logging out…" : "Logout"}</button>
@@ -99,7 +111,8 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
       <button className={shell.more} type="button" aria-label="More navigation" aria-expanded={moreOpen} aria-controls="mobile-more-menu" onClick={() => setMoreOpen(true)}><MobileIcon name="more" /></button>
     </header>
     <MobileBottomNav section={section} />
-    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/downloads"><MobileIcon name="download" />My Downloads</a><a href="/offline.html"><MobileIcon name="play" />Offline Player</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />System Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
+    {moreOpen ? <dialog ref={menu} className={`${styles.mobileMenuBackdrop} ${shell.moreDialog}`} aria-label="More navigation" onCancel={(event) => { event.preventDefault(); setMoreOpen(false); }}><section className={styles.mobileMenu} id="mobile-more-menu"><div><strong>More</strong><button type="button" onClick={() => setMoreOpen(false)} aria-label="Close menu">Close</button></div><a href="/watchlist"><MobileIcon name="heart" />My Watchlist</a><a href="/playlists"><MobileIcon name="list" />Playlists</a><a href="/?tab=series">TV Shows</a><a href="/?tab=movie">Movies</a><a href="/browse">Browse All</a><a href="/books"><MobileIcon name="book" />Books</a><a href="/account/settings" aria-current={section === "user-settings" ? "page" : undefined}><MobileIcon name="settings" />User Settings</a>
+          <a href="/downloads"><MobileIcon name="download" />My Downloads</a><a href="/offline.html"><MobileIcon name="play" />Offline Player</a><a href="/account"><MobileIcon name="user" />My Profile</a>{admin ? <a href="/settings"><MobileIcon name="settings" />System Settings</a> : null}</section><MobileBottomNav section={section} /></dialog> : null}
   </>;
 }
 
@@ -108,6 +121,6 @@ export function MobileBottomNav({ section }: { section: CatalogSection }) {
       <a href="/" aria-current={["home","series","movie","books","browse"].includes(section) ? "page" : undefined}><MobileIcon name="home" /><span>Home</span></a>
       <a href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}><MobileIcon name="heart" /><span>My Watchlist</span></a>
       <a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}><MobileIcon name="list" /><span>Playlists</span></a>
-      <a href="/account" aria-current={["account","settings"].includes(section) ? "page" : undefined}><MobileIcon name="user" /><span>My Profile</span></a>
+      <a href="/account" aria-current={["account","user-settings","settings"].includes(section) ? "page" : undefined}><MobileIcon name="user" /><span>My Profile</span></a>
     </nav>;
 }

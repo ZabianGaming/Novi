@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-15 — Editable profile names and personal User Settings
+
+- Prioritize an editable display name on My Profile. Save the signed-in user's
+  Supabase display_name metadata, preserving email, roles and streaming preferences.
+  Validate 1–60 characters and reject saves after an account change.
+- Refresh the universal navbar after a save and in other open tabs. Update an
+  existing offline identity label only when it belongs to the same account; handle
+  long names and Unicode initials without expanding the navbar.
+- Move streaming preferences from My Profile to /account/settings. Add User Settings
+  to the account dropdown, mobile menu and profile shortcuts for all signed-in users;
+  keep System Settings restricted to administrators.
+- Build, TypeScript, scoped lint and ten focused checks passed. Verified name saves,
+  error/discard controls, navbar refresh across tabs and desktop/mobile navigation
+  with an isolated preview account. No Supabase SQL setup is required.
+
 ## 2026-10-15 — Meaningful viewing progress and Plex-style watched threshold
 
 - Start automatic movie/episode history and Continue Watching at 60 seconds of
