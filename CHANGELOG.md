@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-15 — Shared settings icon
+
+- Replace navigation and playback settings gears with the supplied SVG through one
+  shared component. Preserve existing control sizes and inherit theme colors with
+  a transparent background.
+- TypeScript and scoped lint passed; visually verified the account dropdown icons.
+
 ## 2026-10-15 — Editable profile names and personal User Settings
 
 - Prioritize an editable display name on My Profile. Save the signed-in user's

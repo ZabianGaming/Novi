@@ -10,6 +10,7 @@ import { playbackStopHref } from "@/modules/playback/stop-href";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, type PlaybackContext } from "../playback-history";
 import { measuredWebDevice } from "../client-device";
 import styles from "./watch.module.css";
+import { SettingsIcon } from "../settings-icon";
 
 type SubtitleState = { url: string | null; status: string; label: string };
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
@@ -409,7 +410,7 @@ function PlayerIcon({ name }: { name: "play" | "pause" | "volume" | "muted" | "e
   if (name === "rewind" || name === "forward") return <svg viewBox="0 0 32 32" aria-hidden="true"><g transform={name === "forward" ? "translate(32 0) scale(-1 1)" : undefined}><path d="M7 9a11.5 11.5 0 1 1-2 12M7 3v6h6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></g><text x="17" y="21" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">15</text></svg>;
   if (name === "play") return <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m10 6 16 10-16 10z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>;
   if (name === "pause") return <svg viewBox="0 0 32 32" aria-hidden="true"><rect x="7" y="5" width="7" height="22" rx="2" /><rect x="19" y="5" width="7" height="22" rx="2" /></svg>;
-  if (name === "settings") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" /><circle cx="12" cy="12" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.7" /></svg>;
+  if (name === "settings") return <SettingsIcon />;
   if (name === "volume" || name === "muted") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" />{name === "volume" ? <><path d="M16 8c1.2 1 1.8 2.3 1.8 4S17.2 15 16 16" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M18.5 5.5c2 1.7 3 3.8 3 6.5s-1 4.8-3 6.5" fill="none" stroke="currentColor" strokeWidth="2" /></> : <path d="m16 9 5 6m0-6-5 6" fill="none" stroke="currentColor" strokeWidth="2" />} </svg>;
   const inward = name === "collapse";
   return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={inward ? "M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6" : "M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"} fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
