@@ -16,7 +16,7 @@ test("filenames suggest episode identities, tolerate Safari duplicate names, and
   assert.equal(matchFile("Dune.mp4", movies).length, 2);
 });
 test("offline progress validates against the real server contract and resumes through a real title route", () => {
-  const record = progressRecord(episode, 35, 3600, false, newer);
+  const record = progressRecord(episode, 75, 3600, false, newer);
   assert.equal(record.key, "series:123:s1:e2");
   assert.ok(validProgress(record));
   assert.match(record.playbackHref, /^\/title\/series\/123\?/);
@@ -25,16 +25,16 @@ test("offline progress validates against the real server contract and resumes th
   assert.deepEqual(choosePending({ [record.key]: { ...record, watchedAt: older } }, [record]), []);
 });
 test("association-only entries cannot hide server resume or reset completed titles", () => {
-  const known = progressRecord(episode, 35, 3600, false, older);
-  assert.equal(resumePosition({ context: episode }, known), 35);
-  assert.equal(resumePosition({ ...known, watchedAt: newer, positionSeconds: 50 }, known), 50);
+  const known = progressRecord(episode, 75, 3600, false, older);
+  assert.equal(resumePosition({ context: episode }, known), 75);
+  assert.equal(resumePosition({ ...known, watchedAt: newer, positionSeconds: 80 }, known), 80);
   assert.equal(resumePosition(known, { ...known, watchedAt: newer, completed: true }), 0);
 });
 test("durable sync isolates accounts, preserves failed/new writes, and uses original timestamps", async () => {
   const savedFetch = globalThis.fetch, savedStorage = globalThis.localStorage;
   const values = new Map();
   globalThis.localStorage = { get length() { return values.size; }, key: (index) => [...values.keys()][index], getItem: (key) => values.get(key) ?? null, setItem: (key, value) => values.set(key, value), removeItem: (key) => values.delete(key) };
-  const pending = progressRecord(episode, 35, 3600, false, older);
+  const pending = progressRecord(episode, 75, 3600, false, older);
   let currentUser = "alice", remote = [], fail = false, loginChange = false, writeDuringSync = false, wrongReadOwner = false;
   const writes = [];
   globalThis.fetch = async (url, options) => {
@@ -43,12 +43,14 @@ test("durable sync isolates accounts, preserves failed/new writes, and uses orig
       const body = JSON.parse(options.body); writes.push(body);
       if (loginChange) return new Response("Account changed", { status: 409 });
       if (fail) return new Response("Unavailable", { status: 503 });
-      if (writeDuringSync) queueProgress("alice", { ...pending, watchedAt: newer, positionSeconds: 40 });
+      if (writeDuringSync) queueProgress("alice", { ...pending, watchedAt: newer, positionSeconds: 85 });
       return Response.json({ saved: body.items.length });
     }
     return Response.json({ userId: wrongReadOwner ? "bob" : currentUser, items: remote });
   };
   try {
+    queueProgress("alice", {...pending,positionSeconds:59.99});
+    assert.deepEqual(load("alice", "pending"), {});
     queueProgress("alice", pending);
     currentUser = "bob"; await syncOfflineProgress("alice");
     assert.equal(writes.length, 0); assert.ok(load("alice", "pending")[pending.key]);
@@ -63,7 +65,7 @@ test("durable sync isolates accounts, preserves failed/new writes, and uses orig
     await assert.rejects(syncOfflineProgress("alice")); assert.ok(load("alice", "pending")[pending.key]);
     loginChange = false; writeDuringSync = true; await syncOfflineProgress("alice");
     assert.equal(load("alice", "pending")[pending.key].watchedAt, newer);
-    writeDuringSync = false; remote = [{ ...pending, watchedAt: newer, positionSeconds: 80 }];
+    writeDuringSync = false; remote = [{ ...pending, watchedAt: newer, positionSeconds: 95 }];
     const before = writes.length; await syncOfflineProgress("alice");
     assert.equal(writes.length, before); assert.deepEqual(load("alice", "pending"), {});
     assert.equal(JSON.parse(values.get(PROFILE_KEY)).id, "alice");

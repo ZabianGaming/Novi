@@ -1,4 +1,4 @@
-import { PROFILE_KEY, load, store, contextKey, validContext, matchFile, progressRecord, queueProgress, resumePosition as savedPosition } from "./offline-core.js";
+import { PROFILE_KEY, load, store, contextKey, validContext, matchFile, progressRecord, queueProgress, trackablePlayback, completedPlayback, resumePosition as savedPosition } from "./offline-core.js";
 import { refreshOfflineProfile, syncOfflineProgress } from "./offline-sync.js";
 
 const element = (id) => document.getElementById(id);
@@ -33,7 +33,8 @@ function save() {
   if (!fileKey || !initialized || !dirty || !Number.isFinite(video.duration)) return;
   try {
     const watchedAt = new Date().toISOString();
-    const local = { positionSeconds: video.currentTime, durationSeconds: video.duration, completed: video.ended || video.currentTime / video.duration >= .9, watchedAt, context };
+    const local = { positionSeconds: video.currentTime, durationSeconds: video.duration, completed: completedPlayback(video.currentTime, video.duration, video.ended), watchedAt, context };
+    if (!trackablePlayback(local)) return;
     const files = load(owner, "files"); files[fileKey] = local;
     // Keep recent associations bounded; the media itself remains in Files.
     store(owner, "files", Object.fromEntries(Object.entries(files).sort((a, b) => Date.parse(b[1].watchedAt) - Date.parse(a[1].watchedAt)).slice(0, 200)));

@@ -5,7 +5,7 @@ test('homepage first HTML includes owned watchlist and continuation rows in fina
  try{
  const {default:worker}=await import('../dist/server/index.js?home-first-paint');const request=(path,body)=>worker.fetch(new Request(`http://localhost${path}`,{method:body?'PUT':'GET',headers:body?{'content-type':'application/json'}:{},...(body?{body:JSON.stringify(body)}:{})}),{DB:db,ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});
  assert.equal((await request('/api/v1/watchlist',{mediaType:'movie',mediaId:'303',title:'Saved before first paint',imageUrl:null,year:'2020',metadata:{},starred:true})).status,200);
- assert.equal((await request('/api/v1/playback/progress',{key:'movie:404',tvdbId:404,mediaType:'movie',name:'Resume before first paint',year:'2021',playbackHref:'/title/movie/404',positionSeconds:30,durationSeconds:600,completed:false,watchedAt:'2026-10-13T12:00:00Z'})).status,200);
+ assert.equal((await request('/api/v1/playback/progress',{key:'movie:404',tvdbId:404,mediaType:'movie',name:'Resume before first paint',year:'2021',playbackHref:'/title/movie/404',positionSeconds:75,durationSeconds:600,completed:false,watchedAt:'2026-10-13T12:00:00Z'})).status,200);
  await db.prepare("INSERT INTO user_watchlist(user_id,media_type,media_id,title,metadata_json,added_at) VALUES(?,?,?,?,?,?)").bind('other-user','movie','505','Foreign private title','{}','2026-10-13').run();
  assert.equal((await (await request('/api/v1/watchlist')).json()).items.length,1);
  const response=await request('/');assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/private.*no-store/);const html=await response.text();const document=parse(html);

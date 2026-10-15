@@ -7,14 +7,14 @@ import { createPlayerClickActions, skippedPosition } from "./click-actions";
 import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { playbackStopHref } from "@/modules/playback/stop-href";
-import { playbackKey, readPlaybackHistory, savePlaybackProgress, type PlaybackContext } from "../playback-history";
+import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, type PlaybackContext } from "../playback-history";
 import { measuredWebDevice } from "../client-device";
 import styles from "./watch.module.css";
 
 type SubtitleState = { url: string | null; status: string; label: string };
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
-type SessionDelivery = { id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
+type SessionDelivery = { durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
@@ -95,11 +95,11 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       pendingSeek.current=startPositionSeconds;
       const response = await fetch(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(webPlaybackRequest(device.id, startPositionSeconds, quality, audioStreamIndex)), signal:controller.signal });
       if (!response.ok) { const problem = await response.json().catch(() => null) as { detail?: unknown } | null; throw new PlaybackSessionRequestError(response.status, problem?.detail); }
-      const value = await response.json() as {playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
+      const value = await response.json() as {durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
       if (controller.signal.aborted) { void fetch(`/api/v1/playback/sessions/${encodeURIComponent(value.playSessionId)}`, { method: "DELETE", keepalive: true }).catch(() => undefined); return; }
       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
       const previous=stopTarget.current; stopTarget.current=null;
-      setSessionDelivery({id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
+      setSessionDelivery({durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
       setCompatibleDelivery(Boolean(value.masterPlaylistUrl)); setWaiting(true); setSettingsOpen(false);
       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
     } catch (error) {
@@ -182,8 +182,13 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   }, []);
 
   const persist = useCallback((ended = false) => {
-    if (context && video.current && Number.isFinite(video.current.duration)) savePlaybackProgress(context, playbackHref || window.location.pathname + window.location.search, video.current.currentTime, video.current.duration, ended, !compatibleDelivery);
-  }, [compatibleDelivery, context, playbackHref]);
+    const media = video.current;
+    if (!context || !media) return;
+    const sourceDuration = sessionDelivery?.durationSeconds;
+    const hasSourceDuration = typeof sourceDuration === "number" && Number.isFinite(sourceDuration) && sourceDuration > 0;
+    const progressDuration = hasSourceDuration ? sourceDuration : media.duration;
+    if (Number.isFinite(progressDuration)) savePlaybackProgress(context, playbackHref || window.location.pathname + window.location.search, media.currentTime, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
+  }, [compatibleDelivery, context, playbackHref, sessionDelivery?.durationSeconds]);
 
   const closePlayer = useCallback(() => {
     persist();
@@ -302,7 +307,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     if(pendingSeek.current!==null){video.current.currentTime=Math.max(0,pendingSeek.current);pendingSeek.current=null;return}
     if (!context) return;
     const saved = readPlaybackHistory().find((item) => item.key === playbackKey(context));
-    if (!resumeFromStart && saved && !saved.completed && saved.positionSeconds >= 10 && saved.positionSeconds < video.current.duration - 30) video.current.currentTime = saved.positionSeconds;
+    if (!resumeFromStart && saved && resumable(saved) && saved.positionSeconds < video.current.duration) video.current.currentTime = saved.positionSeconds;
   }
 
   function timeChanged() {
@@ -311,7 +316,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     setCurrentTime(video.current.currentTime);
     setDuration(mediaDuration);
     updateMediaSessionPosition(video.current.currentTime, mediaDuration, video.current.playbackRate);
-    if (context && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); savePlaybackProgress(context, playbackHref || window.location.pathname + window.location.search, video.current.currentTime, mediaDuration, false, !compatibleDelivery); }
+    if (context && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); persist(); }
   }
 
   function chooseSubtitles(choice: "english" | "off") {

@@ -5,6 +5,7 @@ import { PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
+import { trackablePlayback } from "@/modules/playback/progress-policy";
 
 const PROGRESS_KEY = /^(?:movie:\d+|series:\d+:s\d+:e\d+)$/;
 
@@ -16,9 +17,10 @@ export async function PUT(request: Request) {
   const rawItems = Array.isArray(body.items) ? body.items : [];
   const rawKeys = Array.isArray(body.removedKeys) ? body.removedKeys : [];
   if (rawItems.length + rawKeys.length > 500) return problem(413, "progress_batch_too_large", "A progress batch may cover at most 500 entries.");
-  const items = rawItems.map(validProgress).filter((item) => item !== null);
+  const validated = rawItems.map(validProgress).filter((item) => item !== null);
+  const items = validated.filter(trackablePlayback);
   const removedKeys = rawKeys.filter((key): key is string => typeof key === "string" && PROGRESS_KEY.test(key));
-  if (items.length !== rawItems.length || removedKeys.length !== rawKeys.length) return problem(400, "invalid_progress", "The progress batch contains an invalid entry.");
+  if (validated.length !== rawItems.length || removedKeys.length !== rawKeys.length) return problem(400, "invalid_progress", "The progress batch contains an invalid entry.");
   if (!items.length && !removedKeys.length) return Response.json({ saved: 0, removed: 0 }, { headers: { "cache-control": "private, no-store" } });
   if (!getSupabaseAuthConfiguration().testMode) {
     try { await cloudSaveProgress(user.id, items, removedKeys); return Response.json({ saved: items.length, removed: removedKeys.length }, { headers: { "cache-control": "private, no-store" } }); }

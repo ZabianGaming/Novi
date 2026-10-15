@@ -1,5 +1,24 @@
 # Player controls and playlists
 
+## Viewing progress
+
+Movie and episode progress starts at a playback position of 60 seconds. Shorter
+previews do not create viewing history or Continue Watching entries, and do not
+overwrite a previous resume point. Legacy incomplete records under this threshold
+are excluded when reading history; no database migration is needed.
+
+Novi marks a video watched at 90% of its full duration, matching Plex's default
+[Video played threshold](https://support.plex.tv/articles/200289526-library/).
+Actually finishing a video also counts, including short videos. Manual Mark watched
+continues to work even when runtime is unknown. The earlier two-minutes-remaining
+shortcut is removed. Progress is based on playback position, including seeking.
+
+The player uses a probed source runtime for transcoded sessions when available.
+When only a growing HLS playlist duration is known, percentage-based completion
+stays disabled to avoid premature completion. Online saves, API acceptance, offline
+outbox syncing and title-page resume selection all use the one-minute start rule.
+Audiobook chapter/listening tracking is separate.
+
 ## Player
 
 - Desktop double-clicking the video surface toggles fullscreen. A short delay

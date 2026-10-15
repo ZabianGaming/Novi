@@ -6,6 +6,7 @@ import { PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
+import { trackablePlayback } from "@/modules/playback/progress-policy";
 
 export async function GET(request: Request) {
   const user = await getNoviUser();
@@ -23,6 +24,7 @@ export async function PUT(request: Request) {
   if (value && typeof value === "object" && "expectedUserId" in value && value.expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep progress for its original account.");
   const item = validProgress(value);
   if (!item) return problem(400, "invalid_progress", "The playback progress record is invalid.");
+  if (!trackablePlayback(item)) return Response.json({ state: "ignored", key: item.key }, { headers: { "cache-control": "private, no-store" } });
   if (!getSupabaseAuthConfiguration().testMode) {
     try { await cloudSaveProgress(user.id, [item]); return Response.json({ state: "saved", key: item.key }, { headers: { "cache-control": "private, no-store" } }); }
     catch (error) { return personalDataProblem(error, "Playback progress error"); }

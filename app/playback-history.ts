@@ -1,6 +1,7 @@
 import { ACCOUNT_CHANGED_EVENT } from "@/modules/accounts/client";
 import { playbackSearchParams } from "@/modules/playback/href";
 import { bulkProgressPayload } from "@/modules/playback/bulk";
+import { completedPlayback, resumablePlayback, trackablePlayback } from "@/modules/playback/progress-policy";
 import { loadOfflineModules } from "./offline-modules";
 
 export const HISTORY_KEY = "novi:watch-history:v2";
@@ -89,7 +90,8 @@ export function playbackHref(href: string, context: PlaybackContext, options: { 
 export function savePlaybackProgress(context: PlaybackContext, playbackHrefValue: string, positionSeconds: number, durationSeconds: number, ended = false, inferNearEndCompletion = true) {
   const duration = finite(durationSeconds);
   const position = Math.min(finite(positionSeconds), duration || Number.MAX_SAFE_INTEGER);
-  const completed = ended || (inferNearEndCompletion && duration > 0 && (position / duration >= 0.9 || duration - position <= 120));
+  const completed = completedPlayback(position, duration, ended, inferNearEndCompletion);
+  if (!trackablePlayback({ positionSeconds: position, completed })) return;
   writeItem({ ...context, key: playbackKey(context), playbackHref: playbackHrefValue, positionSeconds: completed ? duration : position, durationSeconds: duration, completed, watchedAt: new Date().toISOString() });
 }
 
@@ -115,7 +117,7 @@ export function setPlaybackWatchedMany(contexts: PlaybackContext[], completed: b
 }
 
 export function resumable(item: PlaybackHistoryItem | undefined) {
-  return Boolean(item && !item.completed && item.playbackHref && item.positionSeconds >= 10 && (!item.durationSeconds || item.durationSeconds - item.positionSeconds > 30));
+  return resumablePlayback(item);
 }
 
 function currentOwner(): string | null {
@@ -189,5 +191,5 @@ function finite(value: unknown) { return typeof value === "number" && Number.isF
 function isHistoryItem(value: unknown): value is PlaybackHistoryItem {
   if (!value || typeof value !== "object") return false;
   const item = value as Partial<PlaybackHistoryItem>;
-  return Number.isSafeInteger(item.tvdbId) && (item.mediaType === "series" || item.mediaType === "movie") && typeof item.name === "string" && typeof item.watchedAt === "string";
+  return Number.isSafeInteger(item.tvdbId) && (item.mediaType === "series" || item.mediaType === "movie") && typeof item.name === "string" && typeof item.watchedAt === "string" && trackablePlayback(item);
 }

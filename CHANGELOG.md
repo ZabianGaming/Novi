@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-15 — Meaningful viewing progress and Plex-style watched threshold
+
+- Start automatic movie/episode history and Continue Watching at 60 seconds of
+  playback position. Ignore shorter previews in client writes, offline outboxes and
+  server saves; hide old incomplete previews without deleting valid viewing data.
+  Brief replays preserve an existing resume point or watched state.
+- Mark video watched at Plex's default 90% threshold or actual playback completion.
+  Remove the separate two-minutes-left completion shortcut. Preserve manual watched
+  actions and completed short videos, and use the same resume gate across title pages.
+- Include the probed source runtime in playback session responses so transcodes
+  can use the full duration for completion. Retain conservative completion handling
+  when only a partial HLS duration is known. Refresh the offline shell cache version.
+- Production build, TypeScript, scoped lint and 32 focused regressions passed,
+  covering threshold boundaries, cloud writes, offline sync, resume and first render.
+
 ## 2026-10-15 — Consolidated System Settings and diagnostic logs
 
 - Rename administrator navigation and profile links to System Settings. Consolidate

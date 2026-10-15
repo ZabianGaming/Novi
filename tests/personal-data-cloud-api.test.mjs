@@ -39,7 +39,13 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     response = await request('/api/v1/watchlist'); assert.equal(response.status,200);
     response = await request('/api/v1/playlists?mediaType=movie&mediaId=123'); assert.equal(response.status,200);
     const lists = await response.json(); assert.equal(lists.playlists[0].containsItem,true);
-    const item = {key:'movie:123',tvdbId:123,mediaType:'movie',name:'Movie',year:null,positionSeconds:20,durationSeconds:300,completed:false,watchedAt:'2026-10-13T00:00:00.000Z'};
+    const item = {key:'movie:123',tvdbId:123,mediaType:'movie',name:'Movie',year:null,positionSeconds:75,durationSeconds:300,completed:false,watchedAt:'2026-10-13T00:00:00.000Z'};
+    const savesBeforePreview = calls.filter(call=>call.url.pathname.endsWith('/novi_save_progress')).length;
+    response = await request('/api/v1/playback/progress',{...item,positionSeconds:59.99,expectedUserId:userId});
+    assert.equal(response.status,200); assert.equal((await response.json()).state,'ignored');
+    response = await request('/api/v1/playback/progress/bulk',{items:[{...item,positionSeconds:5}],removedKeys:[],expectedUserId:userId});
+    assert.equal(response.status,200); assert.equal((await response.json()).saved,0);
+    assert.equal(calls.filter(call=>call.url.pathname.endsWith('/novi_save_progress')).length,savesBeforePreview);
     response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:userId}); assert.equal(response.status,200,await response.clone().text());
     assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_save_progress');
     assert.equal(calls.at(-1).body.items[0].key,item.key);

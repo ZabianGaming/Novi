@@ -1,10 +1,16 @@
 export const PROFILE_KEY = "novi:offline:profile:v2";
+// Keep these static-shell rules aligned with modules/playback/progress-policy.ts.
+export const PLAYBACK_STARTED_SECONDS = 60;
+export const PLAYBACK_WATCHED_FRACTION = .9;
+export function trackablePlayback(item) { return item?.completed === true || Number.isFinite(item?.positionSeconds) && item.positionSeconds >= PLAYBACK_STARTED_SECONDS; }
+export function completedPlayback(position, duration, ended = false) { return Boolean(ended || duration > 0 && position / duration >= PLAYBACK_WATCHED_FRACTION); }
 const key = (owner, type) => `novi:offline:${owner}:${type}:v2`;
 export function load(owner, type) { if (type === "pending") return pendingSnapshot(owner).items; try { const value = JSON.parse(localStorage.getItem(key(owner, type)) || "{}"); return value && typeof value === "object" && !Array.isArray(value) ? value : {}; } catch { return {}; } }
 export function store(owner, type, value) { localStorage.setItem(key(owner, type), JSON.stringify(value)); }
 // Immutable entries prevent sync cleanup in one tab from removing another tab's
 // newer write. Only the exact entry keys captured before a successful sync are removed.
 export function queueProgress(owner, record) {
+  if (!trackablePlayback(record)) return;
   const prefix = `${key(owner, "outbox")}:`;
   localStorage.setItem(`${prefix}${crypto.randomUUID()}`, JSON.stringify(record));
   // Compact older immutable entries for this title while retaining concurrent,
@@ -24,7 +30,7 @@ export function pendingSnapshot(owner) {
       const item = JSON.parse(localStorage.getItem(storageKey));
       if (validContext(item) && item.key === contextKey(item) && Number.isFinite(Date.parse(item.watchedAt))) {
         storageKeys.push(storageKey);
-        if (!items[item.key] || Date.parse(item.watchedAt) >= Date.parse(items[item.key].watchedAt)) items[item.key] = item;
+        if (trackablePlayback(item) && (!items[item.key] || Date.parse(item.watchedAt) >= Date.parse(items[item.key].watchedAt))) items[item.key] = item;
       }
     } catch { /* Leave unreadable entries untouched. */ }
   }
@@ -32,7 +38,7 @@ export function pendingSnapshot(owner) {
 }
 export function acknowledgeProgress(snapshot) { for (const storageKey of snapshot.storageKeys) localStorage.removeItem(storageKey); }
 export function resumePosition(local, known) {
-  const valid = (item) => item && Number.isFinite(Date.parse(item.watchedAt)) && Number.isFinite(item.positionSeconds) && item.positionSeconds >= 0;
+  const valid = (item) => item && Number.isFinite(Date.parse(item.watchedAt)) && trackablePlayback(item);
   const candidates = [local, known].filter(valid).sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt));
   return candidates[0] && !candidates[0].completed ? candidates[0].positionSeconds : 0;
 }
@@ -73,7 +79,7 @@ export function progressRecord(context, position, duration, ended, now = new Dat
     year: context.year || null, imdbId: context.imdbId || null, seasonNumber: context.seasonNumber ?? null,
     episodeNumber: context.episodeNumber ?? null, episodeTvdbId: context.episodeTvdbId || null,
     episodeName: context.episodeName || null, imageUrl: context.imageUrl?.startsWith("https://") ? context.imageUrl : null, playbackHref: `/title/${context.mediaType}/${context.tvdbId}?${parameters}`,
-    positionSeconds: safePosition, durationSeconds: safeDuration, completed: Boolean(ended || (safeDuration && safePosition / safeDuration >= .9)), watchedAt: now };
+    positionSeconds: safePosition, durationSeconds: safeDuration, completed: completedPlayback(safePosition, safeDuration, ended), watchedAt: now };
 }
 export function choosePending(pending, remote) {
   const server = new Map(remote.map((item) => [item.key, item]));
