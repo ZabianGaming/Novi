@@ -19,7 +19,7 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
   update("Checking TorBox for an existing copy…");
   payload = await postWatch({ ...body, phase: "torbox" }, signal);
   if (payload.streamHref) return payload.streamHref;
-  if (payload.state === "preparing") {
+  if (payload.state === "preparing" || payload.state === "incompatible") {
     update(payload.detail || "TorBox already has this title and is preparing it…");
     return pollWatch(title, target, payload, update, body, signal);
   }
@@ -37,7 +37,31 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
   let payload = initial;
   let rejectedReleases = 0;
   let missingRetries = 0;
+  let missingChecks = 0;
   for (let attempt = 0; attempt < 40; attempt += 1) {
+    signal?.throwIfAborted();
+    if (payload.streamHref) return payload.streamHref;
+    // Process POST responses too: a rejected HDR file is incompatible, not a
+    // deleted copy. Polling it with its new exclusion would manufacture a miss.
+    if (payload.state === "incompatible") {
+      if (rejectedReleases >= 4) throw new Error("Novi could not find a compatible playable release after several attempts. Try a different streaming preference or try again later.");
+      if (payload.rejectedSource && !retryBody.excludedSources.includes(payload.rejectedSource)) retryBody.excludedSources.push(payload.rejectedSource);
+      rejectedReleases += 1;
+      missingChecks = 0;
+      update(`Searching for a compatible release (${rejectedReleases}/5)…`);
+      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal);
+      continue;
+    }
+    // A new job can be absent from provider metadata briefly. Confirm absence
+    // across three polls before starting a bounded reacquisition attempt.
+    if (payload.state === "missing" && missingChecks >= 3) {
+      if (missingRetries >= 2) throw new Error("TorBox has not made the selected release available after several checks. Try starting playback again shortly.");
+      missingRetries += 1;
+      missingChecks = 0;
+      update("TorBox has not made this copy available. Searching for another cached release…");
+      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal);
+      continue;
+    }
     await delay(3_000, signal);
     const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType });
     if (retryBody.deviceId) parameters.set("deviceId", retryBody.deviceId);
@@ -51,27 +75,13 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     if (Number.isInteger(target.episodeNumber)) parameters.set("episode", String(target.episodeNumber));
     if (Number.isInteger(target.absoluteNumber)) parameters.set("absoluteEpisode", String(target.absoluteNumber));
     const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store", signal });
-    const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number; rejectedSource?: string };
+    const next = await status.json() as WatchPayload;
     if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
-    if (next.state === "missing") {
-      if (missingRetries >= 2) throw new Error("The TorBox copy keeps disappearing. Try starting playback again shortly.");
-      missingRetries += 1;
-      update("The previous TorBox copy is no longer available. Searching for another cached release…");
-      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal);
-      if (payload.streamHref) return payload.streamHref;
-      continue;
-    }
-    if (next.state === "incompatible") {
-      if (rejectedReleases >= 4) throw new Error("Novi could not find a compatible playable release after several attempts. Try a different streaming preference or try again later.");
-      if (next.rejectedSource && !retryBody.excludedSources.includes(next.rejectedSource)) retryBody.excludedSources.push(next.rejectedSource);
-      rejectedReleases += 1;
-      update(`Searching for a compatible release (${rejectedReleases}/5)…`);
-      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal);
-      if (payload.streamHref) return payload.streamHref;
-      continue;
-    }
-    if (next.streamHref) return next.streamHref;
-    update(next.progress === undefined ? next.detail || "TorBox is preparing the release…" : `${next.detail || "TorBox is preparing the release."} ${Math.round(next.progress * 100)}%`);
+    missingChecks = next.state === "missing" ? missingChecks + 1 : 0;
+    // Follow a fallback/replacement job instead of polling the old ID forever.
+    payload = { ...next, jobId: next.jobId ?? payload.jobId };
+    if (payload.streamHref) return payload.streamHref;
+    update(next.state === "missing" ? "Waiting for TorBox to publish the selected copy…" : next.progress === undefined ? next.detail || "TorBox is preparing the release…" : `${next.detail || "TorBox is preparing the release."} ${Math.round(next.progress * 100)}%`);
   }
   throw new Error("TorBox is still preparing this title. Try again shortly.");
 }

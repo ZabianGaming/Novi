@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-16 — Mobile TorBox playback recovery
+
+- Handle incompatible acquisition POST responses immediately, including actual
+  HDR probe rejections, instead of polling an excluded file and misreporting it
+  as a disappearing TorBox copy. Keep compatibility and missing-copy retry limits
+  separate, and retain rejected-file exclusions when selecting alternatives.
+- Require three consecutive missing status checks before bounded reacquisition;
+  follow replacement job IDs returned by status polling. Preserve cancellation.
+- Replace the misleading disappearing-copy error with availability wording and
+  remove the blanket Check Indexers suffix from title playback errors.
+- Reproduce the compatibility/missing-state loop, premature reacquisition and
+  stale job-ID polling before the fix. Production build, TypeScript, scoped lint
+  and 172 playback/HDR/cache/TorBox regression checks pass afterward. An iPhone
+  retest remains necessary to confirm the originally affected titles end to end.
+
 ## 2026-10-16 — Playback quality panel save controls
 
 - Replace individual profile Save buttons with one bottom-right Save Changes

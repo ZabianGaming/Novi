@@ -3,8 +3,9 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import ts from "typescript";
 
-// Exercise the real browser acquisition flow with only account lookup and time stubbed.
+// Exercise the real browser acquisition flow with device/account lookup and time stubbed.
 const source = (await readFile(new URL("../app/acquisition-client.ts", import.meta.url), "utf8"))
+  .replace('import { clientDeviceId, measuredWebDevice } from "./client-device";', 'const clientDeviceId = () => "device_fixture"; const measuredWebDevice = () => ({ id: clientDeviceId() });')
   .replace('import { getActiveAccount } from "@/modules/accounts/client";', 'const getActiveAccount = () => ({ id: "fixture-user" });');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const { acquireWatch } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
@@ -17,6 +18,7 @@ test("a deleted preparing torrent is reacquired and repeated disappearance is bo
   try {
     const requests = [];
     globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
       if (!options?.body) return Response.json({ state: "missing" });
       const body = JSON.parse(options.body); requests.push(body);
       return Response.json(body.phase === "local" ? { state: "missing" } : body.phase === "torbox" ? { state: "preparing", jobId: "deleted" } : { state: "ready", streamHref: "/watch/99/1" });
@@ -26,12 +28,114 @@ test("a deleted preparing torrent is reacquired and repeated disappearance is bo
     assert.equal(requests[2].episode, 2); assert.equal(requests[2].runtimeMinutes, 60);
     let acquisitions = 0;
     globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
       if (!options?.body) return Response.json({ state: "missing" });
       const { phase } = JSON.parse(options.body);
       if (phase === "acquire") acquisitions++;
       return Response.json(phase === "local" ? { state: "missing" } : { state: "preparing", jobId: "deleted" });
     };
-    await assert.rejects(acquireWatch(title, target, () => {}), /keeps disappearing/);
+    await assert.rejects(acquireWatch(title, target, () => {}), /not made the selected release available/);
     assert.equal(acquisitions, 2);
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});
+
+
+test("compatibility rejections are retried immediately without consuming missing-copy retries", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  let acquisitions = 0, polls = 0;
+  const bodies = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      if (!options?.body) { polls++; return Response.json({ state: "missing" }); }
+      const body = JSON.parse(options.body); bodies.push(body);
+      if (body.phase === "local" || body.phase === "torbox") return Response.json({ state: "missing" });
+      acquisitions++;
+      return Response.json(acquisitions < 4
+        ? { state: "incompatible", jobId: String(acquisitions), rejectedSource: `/watch/${acquisitions}/1`, detail: "Unsupported HDR" }
+        : { state: "ready", streamHref: "/watch/4/1" });
+    };
+    const messages = [];
+    assert.equal(await acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, message => messages.push(message)), "/watch/4/1");
+    assert.equal(acquisitions, 4); assert.equal(polls, 0);
+    assert.deepEqual(bodies.at(-1).excludedSources, ["/watch/1/1", "/watch/2/1", "/watch/3/1"]);
+    assert.ok(messages.some(message => /compatible release/.test(message)));
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});
+
+test("temporarily missing metadata is polled before submitting another torrent", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  let acquisitions = 0, polls = 0;
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      if (!options?.body) {
+        polls++;
+        return Response.json(polls < 3 ? { state: "missing" } : { state: "ready", streamHref: "/watch/44/1" });
+      }
+      const body = JSON.parse(options.body);
+      if (body.phase === "acquire") acquisitions++;
+      return Response.json(body.phase === "local" || body.phase === "torbox" ? { state: "missing" } : { state: "preparing", jobId: "44" });
+    };
+    assert.equal(await acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}), "/watch/44/1");
+    assert.equal(acquisitions, 1); assert.equal(polls, 3);
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});
+
+test("polling follows the replacement job ID returned by the server", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  const jobs = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      if (!options?.body) {
+        jobs.push(new URL(url, "https://novi.test").searchParams.get("jobId"));
+        return Response.json(jobs.length === 1 ? { state: "preparing", jobId: "55", progress: .5 } : { state: "ready", streamHref: "/watch/55/1" });
+      }
+      const body = JSON.parse(options.body);
+      return Response.json(body.phase === "local" ? { state: "missing" } : { state: "preparing", jobId: "44" });
+    };
+    assert.equal(await acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}), "/watch/55/1");
+    assert.deepEqual(jobs, ["44", "55"]);
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});
+
+
+test("repeated incompatible copies stop with a compatibility error, not a missing-copy error", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  let acquisitions = 0, polls = 0;
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      if (!options?.body) { polls++; return Response.json({ state: "missing" }); }
+      const body = JSON.parse(options.body);
+      if (body.phase === "local") return Response.json({ state: "missing" });
+      if (body.phase === "acquire") acquisitions++;
+      return Response.json({ state: "incompatible", jobId: String(acquisitions + 1), rejectedSource: `/watch/${acquisitions + 1}/1` });
+    };
+    await assert.rejects(acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}), /could not find a compatible playable release/);
+    assert.equal(acquisitions, 4); assert.equal(polls, 0);
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});
+
+test("cancelling during missing metadata checks stops without reacquiring", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  const controller = new AbortController();
+  let acquisitions = 0;
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      if (!options?.body) { controller.abort(); return Response.json({ state: "missing" }); }
+      const body = JSON.parse(options.body);
+      if (body.phase === "acquire") acquisitions++;
+      return Response.json(body.phase === "local" ? { state: "missing" } : { state: "preparing", jobId: "44" });
+    };
+    await assert.rejects(acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}, controller.signal), { name: "AbortError" });
+    assert.equal(acquisitions, 0);
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
 });

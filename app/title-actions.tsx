@@ -50,7 +50,7 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
       if (launchPlayback) await launchPlayback.launch(context, acquire, setMessage);
       else window.location.assign(await acquire(setMessage));
     }
-    catch (error) { setMessage(`${error instanceof Error ? error.message : "Playback failed."} Check Indexers in Settings.`); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Playback failed. Try again shortly."); }
     finally { setWatching(false); }
   }
   return <div className={styles.actionArea}>
