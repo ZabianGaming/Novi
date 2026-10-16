@@ -55,6 +55,25 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(definitions.users,undefined);assert.equal(definitions.assignments,undefined);
     assert.equal((await request(ids[1],"/api/v1/profiles/search","PUT",{profileId:"balanced",quality:100,efficientSize:0})).status,403);
     assert.equal((await request(ids[0],"/api/v1/profiles/search","PATCH",{userId:ids[1],profileId:"cinema"})).status,410);
+    const bulk = { profiles: [{ profileId: "compact", quality: 40, efficientSize: 95 }, { profileId: "balanced", quality: 75, efficientSize: 65 }] };
+    assert.equal((await request(ids[1], "/api/v1/profiles/search", "PUT", bulk)).status, 403);
+    const bulkSaved = await request(ids[0], "/api/v1/profiles/search", "PUT", bulk);
+    assert.equal(bulkSaved.status, 200);
+    const bulkProfiles = (await bulkSaved.json()).profiles;
+    assert.equal(bulkProfiles.find(profile => profile.id === "compact").quality, 40);
+    assert.equal(bulkProfiles.find(profile => profile.id === "balanced").efficientSize, 65);
+    assert.equal(bulkProfiles.find(profile => profile.id === "cinema").quality, 95);
+    for (const invalid of [
+      [{ profileId: "compact", quality: 10, efficientSize: 10 }, { profileId: "missing", quality: 50, efficientSize: 50 }],
+      [{ profileId: "compact", quality: 10, efficientSize: 10 }, { profileId: "balanced", quality: 101, efficientSize: 50 }],
+      [{ profileId: "compact", quality: 10, efficientSize: 10 }, { profileId: "compact", quality: 50, efficientSize: 50 }],
+      []
+    ]) {
+      const rejected = await request(ids[0], "/api/v1/profiles/search", "PUT", { profiles: invalid });
+      assert.ok([400, 404].includes(rejected.status));
+      assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/search")).json()).profiles, bulkProfiles);
+    }
+    assert.equal((await request(ids[0], "/api/v1/profiles/search", "PUT", { profiles: [{ profileId: "compact", quality: 45, efficientSize: 90 }, { profileId: "balanced", quality: 70, efficientSize: 60 }] })).status, 200);
     releases=[release(70,1e9),release(71,8e9,"2160p")];
     assert.equal((await request(ids[0],"/api/v1/profiles/search","PUT",{profileId:"balanced",quality:100,efficientSize:0})).status,200);
     assert.equal((await (await request(ids[1],"/api/v1/profiles/streaming")).json()).presets.find(profile=>profile.id==="balanced").quality,100);

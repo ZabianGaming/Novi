@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-16 — Playback quality panel save controls
+
+- Replace individual profile Save buttons with one bottom-right Save Changes
+  action for the Playback quality panel. Show unsaved/saving/saved feedback and
+  keep edits available after a failed save. Save edited profiles together in one
+  validated database batch; preserve untouched profiles.
+- Restore Quality preference and File size preference labels, with quality and
+  size category guidelines beneath each slider. Keep existing ranking behavior.
+- Production build, TypeScript, scoped lint and 13 profile regression tests pass.
+  Verify multi-profile saving and persistence after reload in an isolated browser.
+
 ## 2026-10-16 — Shared playback quality profiles
 
 - Replace account resolution presets with Compact, Balanced (default) and Cinema,

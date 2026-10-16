@@ -2,7 +2,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { isAdmin } from "@/modules/accounts/roles";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { listSearchProfiles, SearchProfileError, updateSearchProfile } from "@/modules/profiles/search-profiles";
+import { listSearchProfiles, SearchProfileError, updateSearchProfile, updateSearchProfiles } from "@/modules/profiles/search-profiles";
 
 export async function GET() {
   const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to view playback quality profiles.");
@@ -17,6 +17,15 @@ export async function PUT(request: Request) {
   const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to edit playback quality profiles."); if (!isAdmin(actor)) return problem(403, "admin_required", "Only an administrator can edit playback quality profiles.");
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "profile_storage_unavailable", "Playback quality storage is unavailable.");
   const item = await input(request); if (item instanceof Response) return item;
+  if ("profiles" in item) {
+    if (!Array.isArray(item.profiles) || item.profiles.length < 1 || item.profiles.length > 40) return problem(400, "invalid_search_profile", "Provide the profiles to save.");
+    const changes: { id: string; quality: number; efficientSize: number }[] = [];
+    for (const value of item.profiles) {
+      if (!value || typeof value !== "object" || typeof value.profileId !== "string" || !/^[a-z0-9-]{1,40}$/.test(value.profileId) || !validSlider(value.quality) || !validSlider(value.efficientSize) || changes.some(change => change.id === value.profileId)) return problem(400, "invalid_search_profile", "Unique profiles and slider values from 0 to 100 are required.");
+      changes.push({ id: value.profileId, quality: value.quality, efficientSize: value.efficientSize });
+    }
+    try { return Response.json({ profiles: await updateSearchProfiles(database, changes) }, { headers: { "cache-control": "no-store" } }); } catch (error) { return handled(error); }
+  }
   const profileId = typeof item.profileId === "string" ? item.profileId : ""; const quality = Number(item.quality); const efficientSize = Number(item.efficientSize);
   if (!/^[a-z0-9-]{1,40}$/.test(profileId) || !validSlider(quality) || !validSlider(efficientSize)) return problem(400, "invalid_search_profile", "Profile and slider values from 0 to 100 are required.");
   try { return Response.json({ profile: await updateSearchProfile(database, profileId, quality, efficientSize) }, { headers: { "cache-control": "no-store" } }); } catch (error) { return handled(error); }

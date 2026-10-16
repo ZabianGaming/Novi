@@ -43,12 +43,15 @@ export async function resolveSearchProfile(database: D1Database | null, userId?:
 }
 
 export async function updateSearchProfile(database: D1Database, id: string, quality: number, efficientSize: number) {
-  await seedProfiles(database);
-  const current = await database.prepare("SELECT id FROM search_profiles WHERE id = ?").bind(id).first<{ id: string }>();
-  if (!current) throw new SearchProfileError("Search profile not found.", 404, "search_profile_not_found");
+  return (await updateSearchProfiles(database, [{ id, quality, efficientSize }])).find(profile => profile.id === id)!;
+}
+
+export async function updateSearchProfiles(database: D1Database, changes: Pick<SearchProfile, "id" | "quality" | "efficientSize">[]) {
+  const current = await listSearchProfiles(database);
+  if (changes.some(change => !current.some(profile => profile.id === change.id))) throw new SearchProfileError("Search profile not found.", 404, "search_profile_not_found");
   const now = new Date().toISOString();
-  await database.prepare("UPDATE search_profiles SET quality = ?, efficient_size = ?, version = version + 1, updated_at = ? WHERE id = ?").bind(slider(quality), slider(efficientSize), now, id).run();
-  return (await listSearchProfiles(database)).find((profile) => profile.id === id)!;
+  await database.batch(changes.map(({ id, quality, efficientSize }) => database.prepare("UPDATE search_profiles SET quality = ?, efficient_size = ?, version = version + 1, updated_at = ? WHERE id = ?").bind(slider(quality), slider(efficientSize), now, id)));
+  return listSearchProfiles(database);
 }
 
 export async function getPlaybackQuality(database:D1Database|null,id:string):Promise<SearchProfile> {
