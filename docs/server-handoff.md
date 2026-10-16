@@ -183,6 +183,29 @@ avoid opening port 3101 to the LAN/internet. Review web-port firewall access if 
 clients connect directly. A domain/reverse proxy can retain a stable address, but
 DNS/proxy routing must be switched separately; this guide does not deploy one.
 
+### Preserve the Novi-only Tailscale access policy
+
+The family tailnet policy restricts other users/devices to TCP 443 on the Novi
+server, with a separate exception preserving the owner's existing administrative
+network access. Tailscale SSH and permission to enable Funnel are owner-only;
+Novi itself remains private through Serve. Family members must use their own
+Tailscale accounts: devices signed in as the owner inherit the owner's access.
+
+When moving machines, update both `novi-server` and `novi-server-v6` host aliases
+in the Tailscale policy to the new machine's Tailscale addresses. Keep the narrow
+`tcp:443` grant and remove any blanket allow-all rule for other users. Do not
+grant family users direct access to 3000, 3101, file sharing or Remote Desktop.
+These rules govern Tailscale traffic; local LAN access still depends on the host
+firewall and service bindings.
+
+Policy tests verify non-owner HTTPS access, blocked administrative/app ports,
+blocked access to another device, IPv6 restrictions and preserved owner access.
+The synthetic test identity is only a policy test, not a real invited account.
+Save must pass those tests. After a move, update their destination addresses and
+test Novi from a separate family account. Existing configuration versions are
+available in Tailscale's configuration/audit logs for rollback. Keep actual
+policy exports and account/device identifiers outside Git.
+
 ## 6. Update Supabase URL configuration
 
 If the external URL changes, in the same Supabase project open

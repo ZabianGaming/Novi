@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-15 — Private Novi-only Tailscale access
+
+- Replace the live tailnet's unrestricted rule with TCP 443 access to the Novi
+  host for other users, retaining the owner's existing administrative access.
+  Restrict Tailscale SSH and Funnel permissions to the owner.
+- Save and reload the policy with passing IPv4/IPv6 access tests; document host
+  alias updates, separate family accounts, LAN scope and rollback for handoffs.
+  A real separate-family-account connectivity check remains to be performed.
+
 ## 2026-10-15 — Account HDR/SDR preferences and compatible release selection
 
 - Add Auto, Prefer SDR and Prefer HDR to User Settings streaming preferences,
