@@ -4,12 +4,12 @@ import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 export type TorrentSource = { magnet?: string; file?: Uint8Array; filename?: string };
 
 /** Bound source lookups; batch cache checks and retain the existing release rank. */
-export async function findCachedRelease(ranked: NormalizedIndexerResult[], resolve: (candidate: NormalizedIndexerResult) => Promise<TorrentSource>, check: (hashes: string[]) => Promise<Set<string>>) {
+export async function findCachedRelease(ranked: NormalizedIndexerResult[], resolve: (candidate: NormalizedIndexerResult) => Promise<TorrentSource>, check: (hashes: string[]) => Promise<Set<string>>, excludedHashes: ReadonlySet<string> = new Set()) {
   const candidates = ranked.slice(0, 100);
   const entries = candidates.map((candidate) => ({ candidate, hash: magnetInfoHash(candidate.sourceUrl || ""), source: null as TorrentSource | null }));
-  const directHashes = entries.flatMap((entry) => entry.hash ? [entry.hash] : []);
+  const directHashes = entries.flatMap((entry) => entry.hash && !excludedHashes.has(entry.hash) ? [entry.hash] : []);
   const cached = directHashes.length ? await check(directHashes) : new Set<string>();
-  const knownCachedIndex = entries.findIndex((entry) => entry.hash && cached.has(entry.hash));
+  const knownCachedIndex = entries.findIndex((entry) => entry.hash && !excludedHashes.has(entry.hash) && cached.has(entry.hash));
   // Direct magnets need no indexer network lookup. Limit slower torrent/page lookups.
   // Once a cache hit is known, only resolve candidates that could outrank it.
   const unresolved = entries.filter((entry, index) => !entry.hash && (knownCachedIndex < 0 || index < knownCachedIndex)).slice(0, 12);
@@ -21,9 +21,10 @@ export async function findCachedRelease(ranked: NormalizedIndexerResult[], resol
       } catch { /* A failed indexer source cannot be selected as cached. */ }
     }));
   }
-  const hashes = unresolved.flatMap((entry) => entry.hash ? [entry.hash] : []);
+  const hashes = unresolved.flatMap((entry) => entry.hash && !excludedHashes.has(entry.hash) ? [entry.hash] : []);
   if (hashes.length) for (const hash of await check(hashes)) cached.add(hash);
-  const selected = entries.find((entry) => entry.hash && cached.has(entry.hash));
+  const selected = entries.find((entry) => entry.hash && !excludedHashes.has(entry.hash) && cached.has(entry.hash));
   return { selected: selected ? { candidate: selected.candidate, source: selected.source ?? await resolve(selected.candidate) } : null,
+    excluded: new Set(entries.filter(entry => entry.hash && excludedHashes.has(entry.hash)).map(entry => entry.candidate)),
     resolved: new Map(entries.filter((entry) => entry.source).map((entry) => [entry.candidate, entry.source!])) };
 }

@@ -78,3 +78,20 @@ test("TorBox cache checks batch and validate responses without submitting torren
     assert.deepEqual([...await client.cachedHashes([])], []);
   } finally { if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
 });
+
+
+test("rejected hashes cannot be reselected through indexer aliases or torrent pages", async () => {
+  const alias = { title: "Short indexer alias", sourceUrl: "https://fixture.test/page" };
+  const direct = candidate(a), good = candidate(b);
+  const checks = [];
+  const result = await findCachedRelease([direct, alias, good], async item => item === alias ? { magnet: `magnet:?xt=urn:btih:${a}` } : resolve(item), async hashes => { checks.push(...hashes); return new Set([a, b]); }, new Set([a]));
+  assert.equal(result.selected.candidate, good);
+  assert.ok(result.excluded.has(alias)); assert.ok(result.excluded.has(direct));
+  assert.ok(!checks.includes(a));
+});
+
+test("an excluded resolved hash is also marked in an uncached fallback result", async () => {
+  const alias = { title: "Alias", sourceUrl: "https://fixture.test/page" };
+  const result = await findCachedRelease([alias], async () => ({ magnet: `magnet:?xt=urn:btih:${a}` }), async () => new Set(), new Set([a]));
+  assert.equal(result.selected, null); assert.ok(result.excluded.has(alias));
+});

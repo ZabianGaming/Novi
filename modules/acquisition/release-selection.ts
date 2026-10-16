@@ -1,4 +1,4 @@
-import { acceptsDynamicRange, dynamicRangeHint, type HdrContext } from "../profiles/dynamic-range.ts";
+import { acceptsHdrRelease, type HdrContext } from "../profiles/dynamic-range.ts";
 import type { NormalizedIndexerResult } from "../indexers/types";
 import type { SearchProfile } from "../profiles/search-profiles";
 import type { TorBoxDownload } from "../torbox/client";
@@ -7,6 +7,7 @@ import { rankBrowserCandidates } from "./playback-profile.ts";
 import { evaluateIndexerRelease } from "./release-identity.ts";
 import { acceptsPlaybackLanguage } from "./release-language.ts";
 import { hasPlausibleMediaIntent, hasUnsafePayloadMarker } from "./release-match.ts";
+import { magnetInfoHash } from "./torrent-hash.ts";
 
 export interface ReleaseSelectionInput extends HdrContext {
   title: string;
@@ -32,7 +33,7 @@ export function rankEligibleReleases(candidates: NormalizedIndexerResult[], inpu
   const unsafeIdentities = new Set(candidates.filter((item) => hasUnsafePayloadMarker(item.title)).map((item) => payloadStem(item.title)));
   const eligible = candidates.filter((item) => item.protocol !== "newznab"
     && Boolean(item.sourceUrl)
-    && (!profile.streaming || !input.hdrCapabilities || acceptsDynamicRange(dynamicRangeHint(item.title), profile.streaming.hdrPreference, input.hdrCapabilities))
+    && (!profile.streaming || !input.hdrCapabilities || acceptsHdrRelease(item.title, profile.streaming.hdrPreference, input.hdrCapabilities))
     && isRelevantRelease(item, input)
     && !unsafeIdentities.has(payloadStem(item.title))
     && !matchesRejectedDownload(item, rejectedDownloads)
@@ -64,6 +65,6 @@ function matchesRejectedDownload(candidate: NormalizedIndexerResult, rejected: T
   return rejected.some((download) => Boolean(candidateHash && download.hash === candidateHash) || releaseIdentity(download.name) === candidateName);
 }
 
-function infoHash(value?: string) { return value?.match(/(?:btih:|^)([a-f0-9]{40})(?:&|$)/i)?.[1]?.toLowerCase() ?? null; }
+function infoHash(value?: string) { return magnetInfoHash(value ?? "") ?? value?.match(/^([a-f0-9]{40})$/i)?.[1]?.toLowerCase() ?? null; }
 function releaseIdentity(value: string) { return value.toLowerCase().replace(/&(?:#0*39|apos);/g, "'").replace(/[^a-z0-9]+/g, " ").trim(); }
 function payloadStem(value: string) { return releaseIdentity(value).replace(/\s+(?:exe|scr|bat|cmd|com|msi|apk|dmg|pkg|vbs|ps1|jar|lnk)$/, ""); }

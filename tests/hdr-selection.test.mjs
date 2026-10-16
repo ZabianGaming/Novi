@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { acceptsDynamicRange, acceptsHdrProbe, dynamicRangeHint, dynamicRangeFileHint, dynamicRangeFromProbe } from "../modules/profiles/dynamic-range.ts";
+import { acceptsDynamicRange, acceptsHdrRelease, acceptsHdrProbe, dynamicRangeHint, dynamicRangeFileHint, dynamicRangeFromProbe } from "../modules/profiles/dynamic-range.ts";
 import { normalizeStreamingProfile, validStreamingProfile } from "../modules/profiles/streaming-profile.ts";
 import { BUILT_IN_SEARCH_PROFILES } from "../modules/profiles/search-profiles.ts";
 import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
@@ -56,7 +56,7 @@ test("compatible cache hits beat uncached preferred HDR and uncached size ideals
 });
 
 test("device-less background library work retains HDR candidates", () => {
-  const hdr = candidate("b", "HDR10"); const { hdrCapabilities: _caps, ...background } = input;
+  const hdr = candidate("b", "HDR10"); const background = { ...input, hdrCapabilities: undefined };
   assert.deepEqual(rankEligibleReleases([hdr], background, profile("auto")), [hdr]);
 });
 
@@ -82,4 +82,14 @@ test("real probe facts override filenames; temporary worker handles are released
   worker.probeSource = async () => { throw new Error("failed"); };
   await assert.rejects(probeWatchRange("torbox", "9122:1", worker, torbox));
   assert.equal(releases, 2);
+});
+
+
+test("labelled HDR exceeding the device dimensions is skipped before acquisition", () => {
+  const phone = { ...caps, maxWidth: 2532, maxHeight: 1170 };
+  assert.equal(acceptsHdrRelease("Deadpool.2.2018.2160p.HDR.HEVC", "auto", phone), false);
+  assert.equal(acceptsHdrRelease("Deadpool.2.2018.1080p.HDR.HEVC", "auto", phone), true);
+  assert.equal(acceptsHdrRelease("Deadpool.2.2018.2160p.SDR.HEVC", "auto", phone), true);
+  const hdr4k = candidate("a", "2160p.HDR10"), hdr1080 = candidate("b", "1080p.HDR10");
+  assert.deepEqual(rankEligibleReleases([hdr4k, hdr1080], { ...input, hdrCapabilities: phone }, profile("auto")), [hdr1080]);
 });

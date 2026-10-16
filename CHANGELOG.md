@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-16 — Reject repeated torrent aliases and sample fallbacks
+
+- Diagnose the failed Deadpool 2 mobile attempt from current request logs and
+  read-only TorBox metadata: the same cached 4K HDR torrent was repeatedly
+  selected, including its sample clip after the main feature was excluded.
+- Never use samples/extras as Watch Now fallbacks. Carry rejected torrent hashes
+  through resolved indexer pages, magnet aliases and torrent files, including
+  uncached fallback safety checks, so rejected content cannot be added again.
+- Screen labelled HDR resolutions against the same device dimensions enforced by
+  final probing. Keep SDR conversion and compatible-cache priority unchanged.
+- Record format, dimensions, bitrate and device limits for probe rejections in
+  Diagnostics logs without recording credentials or private stream URLs.
+- Production build, TypeScript, scoped lint and 175 playback/HDR/cache/TorBox
+  checks pass, including sample-only fallback and alternate-listing exclusions.
+  Real iPhone playback of the affected title remains the final acceptance check.
+
 ## 2026-10-16 — Mobile TorBox playback recovery
 
 - Handle incompatible acquisition POST responses immediately, including actual

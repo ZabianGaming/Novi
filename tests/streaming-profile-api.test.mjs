@@ -102,6 +102,15 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(feature.status, 200); assert.match((await feature.json()).streamHref, /\/watch\/5\/1/);
     const polled = await request(ids[1], "/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=5&runtimeMinutes=60");
     assert.equal(polled.status, 200); assert.match((await polled.json()).streamHref, /\/watch\/5\/1/);
+    releases = [release(57, 2e9)];
+    releases[0].files.push({ id: 2, name: "Example.2020.1080p.sample.mp4", size: 1e7, mimetype: "video/mp4" });
+    const sampleFallback = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, excludedSources: ["/watch/57/1"] });
+    assert.equal(sampleFallback.status, 202);
+    assert.equal((await sampleFallback.json()).streamHref, undefined);
+    releases.push(release(58, 1e9));
+    const excludedFeature = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, excludedSources: ["/watch/57/1"] });
+    assert.equal(excludedFeature.status, 200);
+    assert.match((await excludedFeature.json()).streamHref, /\/watch\/58\/1/);
     releases = [release(6, 2e9)]; releases[0].name = "Example.2020.1080p.HEVC"; releases[0].files[0].name = "Example.2020.1080p.HEVC.mkv";
     const compatibleFallback = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire", preferCompatible: true });
     assert.equal(compatibleFallback.status, 200); assert.match((await compatibleFallback.json()).streamHref, /\/watch\/6\/1\?delivery=hls/); assert.equal(creates, 0);
@@ -142,6 +151,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     releases = [release(22, 1e9), release(21, 1e9)];
     const mislabelled = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice });
     const rejection = await mislabelled.json(); assert.equal(rejection.state, "incompatible"); assert.equal(rejection.rejectedSource, "/watch/22/1");
+    const diagnostic = await database.prepare("SELECT detail_json FROM activity_log WHERE event_type = 'playback.source.incompatible' AND device_id = ? ORDER BY created_at DESC LIMIT 1").bind(sdrDevice).first();
+    assert.equal(JSON.parse(diagnostic.detail_json).format, "hdr10");
+    assert.equal(JSON.parse(diagnostic.detail_json).video.width, 1920);
     const retry = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice, excludedSources: [rejection.rejectedSource] });
     assert.match((await retry.json()).streamHref, /\/watch\/21\/1/);
 

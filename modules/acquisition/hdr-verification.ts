@@ -1,6 +1,8 @@
 import { dynamicRangeFromProbe, dynamicRangeFileHint, acceptsHdrProbe, type DynamicRange } from "../profiles/dynamic-range.ts";
 import { LocalLibraryClient, LocalLibraryError } from "../library/client.ts";
 import { TorBoxClient } from "../torbox/client.ts";
+import { getRuntimeBindings } from "../runtime.ts";
+import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import type { AcquisitionInput, WatchState } from "./service";
 
 interface VerifiedProbe { format: DynamicRange; video?: { codecName: string; width: number | null; height: number | null }; bitRate?: number | null }
@@ -35,5 +37,14 @@ export async function verifyWatchDynamicRange(state: WatchState, input: Acquisit
   if (!remote && !local) return state;
   const probe = await probeRange(remote ? "torbox" : "local", remote ? `${remote[1]}:${remote[2]}` : local![1]);
   if (acceptsHdrProbe(probe, input.streamingProfile?.hdrPreference, input.hdrCapabilities)) return state;
-  return { state: "incompatible", jobId: state.jobId, rejectedSource: state.streamHref.split("?")[0], detail: "This file uses HDR that does not match your device or preference. Looking for a compatible SDR or HDR release." };
+  const detail = "This file's HDR format, resolution or bitrate does not match this device or preference. Looking for a compatible release.";
+  const database = getRuntimeBindings().DB;
+  if (database) {
+    try {
+      await new D1ActivityRepository(database).append({ id: crypto.randomUUID(), severity: "warning", category: "playback-selection", eventType: "playback.source.incompatible",
+        userId: input.userId ?? null, deviceId: input.deviceId, itemId: null, sessionId: null, taskRunId: null,
+        message: detail, detail: { title: input.title, jobId: state.jobId ?? null, format: probe.format, video: probe.video ?? null, bitRate: probe.bitRate ?? null, capabilities: input.hdrCapabilities ?? {}, preference: input.streamingProfile?.hdrPreference ?? "auto" }, createdAt: new Date().toISOString() });
+    } catch { /* A diagnostic failure must not prevent trying another release. */ }
+  }
+  return { state: "incompatible", jobId: state.jobId, rejectedSource: state.streamHref.split("?")[0], detail };
 }

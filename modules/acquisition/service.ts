@@ -26,6 +26,7 @@ import { evaluateReleaseIdentity } from "./release-identity";
 import { acceptsPlaybackLanguage } from "./release-language";
 import { rankEligibleReleases } from "./release-selection";
 import { findCachedRelease } from "./cache-priority";
+import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
 
 export interface AcquisitionInput extends HdrContext { qualityWeights?: StreamingContext["qualityWeights"]; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
@@ -430,11 +431,15 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
     const resolve = (candidate: typeof ranked[number]) => candidate.protocol === "native"
       ? resolveNativeSource(candidate.providerId, candidate.sourceUrl!)
       : resolveConfiguredSource(candidate.providerId, candidate.sourceUrl!);
-    const availability = await findCachedRelease(ranked, resolve, (hashes) => torbox.cachedHashes(hashes));
+    const rejectedHashes = new Set(rejected.flatMap(download => download.hash ? [download.hash] : []));
+    const availability = await findCachedRelease(ranked, resolve, (hashes) => torbox.cachedHashes(hashes), rejectedHashes);
     if (cachedOnly && !availability.selected) throw new AcquisitionError("No suitable cached release was found. Waiting for the existing download.", 404, "no_cached_candidate");
-    const candidate = availability.selected?.candidate ?? ranked[0];
+    const candidate = availability.selected?.candidate ?? ranked.find(item => !availability.excluded.has(item));
+    if (!candidate) throw new AcquisitionError("The available releases resolve to files already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");
     if (readyFallback && !(input.preferCompatible && downloadCompatibilityHint(candidate.title) > downloadCompatibilityHint(`${readyFallback.download.name} ${readyFallback.file.name}`)) && candidateScore(existingRelease(readyFallback.download, readyFallback.file), profile, null, { ...input, individualFile: true }) >= candidateScore(candidate, profile, null, input)) return { state: "submitted" as const, jobId: String(readyFallback.download.id), detail: "Using the existing ready TorBox copy.", candidate, profile };
     const source = availability.selected?.source ?? availability.resolved.get(candidate) ?? await resolve(candidate);
+    const sourceHash = source.magnet ? magnetInfoHash(source.magnet) : source.file ? await torrentInfoHash(source.file) : null;
+    if (sourceHash && rejectedHashes.has(sourceHash)) throw new AcquisitionError("This release resolves to a file already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");
     // Guard against cache expiry between checking and adding. Never unexpectedly
     // download a release that was chosen specifically for instant availability.
     const useCache = Boolean(availability.selected) || cachedOnly;
@@ -480,7 +485,7 @@ function downloadMatchScore(download: TorBoxDownload, title: string, season?: nu
 function mainVideoFiles(download: TorBoxDownload) {
   const video = download.files.filter(file => file.streamable && (file.mediaType?.startsWith("video/") || /\.(?:mkv|mp4|m4v|webm|avi|mov)$/i.test(file.name)));
   const main = video.filter(file => !/(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i.test(file.name));
-  return main.length ? main : video;
+  return main;
 }
 function selectMediaFile(download: TorBoxDownload, season?: number | null, episode?: number | null, absoluteEpisode?: number | null, selection?: AcquisitionInput) {
   const media = mainVideoFiles(download).filter(file => !selection || allowedWatchFile(download, file, selection));

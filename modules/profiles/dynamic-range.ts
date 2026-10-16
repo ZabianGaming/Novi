@@ -39,6 +39,15 @@ export function dynamicRangeFileHint(release: string, file: string) {
   return format === "unknown" ? dynamicRangeHint(release) : format;
 }
 
+/** Avoid acquiring labelled HDR sizes that the final probe would reject anyway. */
+export function acceptsHdrRelease(name: string, preference: HdrPreference = "auto", caps: Partial<HdrCapabilities> = {}) {
+  const format = dynamicRangeHint(name);
+  if (!acceptsDynamicRange(format, preference, caps)) return false;
+  if (format === "unknown" || format === "sdr") return true;
+  const dimensions = /\b(?:2160p|4k)\b/i.test(name) ? [3840, 2160] : /\b1080[pi]\b/i.test(name) ? [1920, 1080] : /\b720p\b/i.test(name) ? [1280, 720] : null;
+  return !dimensions || (!caps.maxWidth || dimensions[0] <= caps.maxWidth) && (!caps.maxHeight || dimensions[1] <= caps.maxHeight);
+}
+
 export function acceptsHdrProbe(probe: { format: DynamicRange; video?: { codecName: string; width: number | null; height: number | null }; bitRate?: number | null }, preference: HdrPreference = "auto", caps: Partial<HdrCapabilities> = {}) {
   if (!acceptsDynamicRange(probe.format, preference, caps)) return false;
   if (probe.format === "sdr" || probe.format === "unknown") return true;
