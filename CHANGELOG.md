@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-15 — Single titles throughout System Settings
+
+- Remove the small category labels above section titles on every System Settings
+  tab, including the nested Storage destination heading. Retain main titles,
+  descriptions and sidebar group names. Remove the shared heading's unused
+  category-label prop so operations tabs follow the same pattern.
+- TypeScript, scoped lint and a source check for remaining category labels passed.
+
 ## 2026-10-15 — Search Profiles presentation cleanup
 
 - Remove profile version labels and repeated Anime audio upgrade sections. Place

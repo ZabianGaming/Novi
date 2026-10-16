@@ -64,7 +64,7 @@ export function DiagnosticsLogs() {
   const entries = buildDiagnosticEntries(activity, sessions, transcodes);
   const filtered = filterDiagnosticEntries(entries, { query, severity, source });
   return <section className={settings.section} id="diagnostics">
-    <div className={settings.heading}><div><p>Diagnostics</p><h2>Logs</h2></div><span>Activity events and the latest session and transcode states. Auto-refreshes every 15 seconds while this tab is open.</span></div>
+    <div className={settings.heading}><div><h2>Logs</h2></div><span>Activity events and the latest session and transcode states. Auto-refreshes every 15 seconds while this tab is open.</span></div>
     <div className={styles.toolbar}><div><strong>{live ? "Live updates" : "Updates paused"}</strong><span>{updated ? `Last refreshed ${new Date(updated).toLocaleTimeString()}` : "No results loaded yet"}</span></div><button type="button" onClick={() => setLive(!live)} aria-pressed={!live}>{live ? "Pause updates" : "Resume updates"}</button><button type="button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh"}</button></div>
     {error ? <p className={styles.error} role="alert">{error}</p> : null}
     {metrics.length ? <dl className={styles.metrics}>{metrics.map(metric => <div key={metric.name}><dt title={metric.durable ? "Database value" : "Current process value"}>{metric.name.replaceAll("_", " ")}</dt><dd>{metric.value.toLocaleString()}</dd></div>)}</dl> : null}
