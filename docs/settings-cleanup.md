@@ -17,27 +17,17 @@
   offer Run/Cancel. Scheduler/executor behavior is unchanged.
 - Backups is now Config Backups, with scope and restore limitations on the page.
 
-## Search Profiles: retain until a decision is made
+## Playback quality: consolidated — 2026-10-16
 
-`modules/profiles/search-profiles.ts` stores administrator-controlled Compact,
-Balanced and Cinema profiles in the local database and assigns them to users.
-They supply quality/size ranking weights; they are not another account-owned
-streaming profile.
+The old Search Profiles tab is now Playback quality. Compact, Balanced and Cinema
+are shared system definitions selected by accounts in User Settings. Their sliders
+now drive the main quality/target-size score for indexer releases and existing
+TorBox copies, replacing the separate resolution preference. Account targets and
+HDR preferences remain under Advanced. Cached compatible files retain priority.
 
-Actual acquisition ranking (`modules/acquisition/playback-profile.ts`) uses
-`streamingFit + legacyScore * 0.01` when the streaming profile is attached.
-`modules/acquisition/service.ts` attaches a normalized streaming profile for
-searches, including default preferences when none are supplied. Consequently,
-the older quality/size weights mainly settle close scores after streaming fit.
-Language/title/episode eligibility and cache priority are separate mechanisms;
-the anime-audio behavior described in the Search Profiles UI is not a distinct
-feature enabled by those sliders.
-
-Before removing this tab, decide whether those small administrator-controlled
-weights are useful. If not, consolidate ranking into Streaming Profiles while
-preserving safety/eligibility, cached-source priority and useful compatibility,
-source and seeder scoring. Review callers and stored assignments before deleting
-the underlying model. No ranking behavior was changed in this UI cleanup.
+Duplicate local per-user assignment controls have been removed. Legacy assignments
+are compatibility defaults only until an account saves its Supabase preference.
+See `docs/streaming-profiles.md` for selection, normalization and storage details.
 
 ## Config Backup coverage
 
@@ -74,7 +64,7 @@ ten records; Config Backups is not a replacement for a Supabase backup or media 
   developer-only section rather than the everyday Tasks panel.
 - Decide which of the eight future task definitions are needed and wire their
   executors before exposing Run. Hiding a button does not implement a scheduler task.
-- Decide whether to consolidate or remove Search Profiles as described above.
+- Playback quality consolidation is complete; retain real-device acceptance checks.
 - Consider dedicated Supabase backup/recovery guidance and a complete machine
   recovery workflow, including secrets and media; do not imply Config Backups
   already performs those jobs.

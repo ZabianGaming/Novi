@@ -1,5 +1,6 @@
 import { ensureNoviSchema } from "../persistence.ts";
 import type { StreamingProfile } from "./streaming-profile.ts";
+import { PLAYBACK_QUALITY_PROFILES } from "./playback-quality.ts";
 
 export interface SearchProfile {
   id: string;
@@ -14,11 +15,7 @@ export interface SearchProfile {
 export interface ProfileAssignment { userId: string; profileId: string }
 
 export const DEFAULT_SEARCH_PROFILE_ID = "balanced";
-export const BUILT_IN_SEARCH_PROFILES: readonly SearchProfile[] = [
-  { id: "compact", name: "Compact", quality: 45, efficientSize: 90, version: 1, builtIn: true },
-  { id: "balanced", name: "Balanced", quality: 70, efficientSize: 60, version: 1, builtIn: true },
-  { id: "cinema", name: "Cinema", quality: 95, efficientSize: 25, version: 1, builtIn: true },
-];
+export const BUILT_IN_SEARCH_PROFILES: readonly SearchProfile[] = PLAYBACK_QUALITY_PROFILES.map(({id,name,quality,efficientSize})=>({id,name,quality,efficientSize,version:1,builtIn:true}));
 
 interface ProfileRow { id: string; name: string; quality: number; efficient_size: number; version: number; built_in: number }
 
@@ -52,6 +49,11 @@ export async function updateSearchProfile(database: D1Database, id: string, qual
   const now = new Date().toISOString();
   await database.prepare("UPDATE search_profiles SET quality = ?, efficient_size = ?, version = version + 1, updated_at = ? WHERE id = ?").bind(slider(quality), slider(efficientSize), now, id).run();
   return (await listSearchProfiles(database)).find((profile) => profile.id === id)!;
+}
+
+export async function getPlaybackQuality(database:D1Database|null,id:string):Promise<SearchProfile> {
+  const profiles=await listSearchProfiles(database);
+  return profiles.find(profile=>profile.id===id) ?? profiles.find(profile=>profile.id===DEFAULT_SEARCH_PROFILE_ID)!;
 }
 
 export async function assignSearchProfile(database: D1Database, userId: string, profileId: string) {

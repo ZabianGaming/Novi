@@ -1,15 +1,15 @@
 # Account streaming profiles
 
-Open **Profile dropdown → User Settings → Streaming profile** to choose preferred resolution and target
-size in decimal GB per hour, plus **Auto**, **Prefer SDR**, or **Prefer HDR**.
+Open **Profile dropdown → User Settings → Streaming profile** to choose Compact, Balanced or Cinema. Under the default-collapsed **Advanced**
+section, adjust target size in decimal GB per hour, plus **Auto**, **Prefer SDR**, or **Prefer HDR**.
 Save applies to future file selection, including
 offline-download preparation. It does not change a stream already playing.
 
 | Preset | Default target |
 | --- | --- |
-| 720p · Compact | 0.6 GB/hour |
-| 1080p · Streaming (default) | 1 GB/hour |
-| 4K · High quality | 4 GB/hour |
+| Compact | 0.6 GB/hour |
+| Balanced (default) | 1 GB/hour |
+| Cinema | 4 GB/hour |
 
 The target can be changed from 0.25 to 10 GB/hour. At the default, a 60-minute
 episode targets about 1 GB and a 180-minute movie about 3 GB. Size is a preference,
@@ -18,15 +18,17 @@ not a cap; a cached copy twice the target (or larger) is still usable.
 ## Selection rules
 
 1. A verified compatible local file remains immediately available.
-2. Ready matching TorBox copies are ranked by resolution and runtime-based size.
-   An existing copy at the preferred resolution and within 25% of the size target
-   starts immediately. Otherwise Novi checks indexer-discovered cached alternatives
+2. Ready matching TorBox copies use the selected system profile’s quality/size
+   weights and runtime-based target. A near-sized copy whose score is at least
+   85% of the theoretical maximum starts immediately (size bounds are ignored
+   when the size weight is zero). Otherwise Novi checks indexer-discovered cached alternatives
    and replaces the ready selection only when an alternative fits better.
 3. A suitable cached compatible release always beats an uncached release, including when the
    cached choice exceeds the size target or differs from the preferred resolution.
    Matching title/year/episode, language and payload safety checks still apply.
-4. Within a cache tier, scoring combines preferred resolution with closeness to
-   target size, giving resolution the stronger weight. Extremely small releases are not automatically preferred. Existing
+4. Within a cache tier, scoring combines higher-resolution utility with closeness
+   to target size, using the administrator’s selected profile weights. Neither
+   criterion is a hard cap, and extremely small releases are not automatically preferred. Existing
    compatibility/source/seeder scoring breaks close ties; anime audio tiers remain.
 5. An available TorBox copy is retained if cached discovery fails or only uncached
    alternatives exist. Fresh acquisition happens only without an available copy
@@ -48,7 +50,10 @@ for this personal preference; authorization continues to use server-only app
 metadata. The profile API updates only the signed-in user and accepts no target
 user ID. Current metadata is read for profile pages and streaming decisions, so
 changes work across existing sessions/devices. Provider failures do not silently
-reset preferences. Missing or invalid stored settings use the 1080p default.
+reset preferences. Missing or invalid stored settings use Balanced. Legacy 720p/1080p/2160p IDs
+normalize to Compact/Balanced/Cinema while retaining target size and HDR choice.
+An account without saved streaming metadata retains its old local assigned default
+until it saves a choice in User Settings. Explicit account choices take precedence.
 
 ## HDR / SDR selection
 
@@ -84,9 +89,16 @@ Restart the media worker after updating to enable Dolby Vision probe fields; the
 web application must also load the updated build. Verify Auto on real SDR and HDR
 devices before relying on automatic browser HDR detection.
 
-Legacy owner-managed search profiles remain available as tie-breaking weights.
-Autonomous library/retention acquisition uses the default streaming preference
-and runtime estimate; it has no individual viewer account. Local media already
+System Settings → Providers → **Playback quality** edits the same Compact,
+Balanced and Cinema definitions used by User Settings. These weights now drive
+indexer ranking, existing TorBox copies and individual-file selection. They are
+loaded from the server on each selection; client-supplied weights are not trusted.
+Definitions remain in the server configuration database and Config Backups;
+account choices remain in Supabase metadata. No Supabase migration is required.
+The old per-user assignment UI is removed and its PATCH API returns 410, directing
+users to User Settings. Existing assignments remain only as compatibility defaults.
+Autonomous library/retention searches use Balanced and the runtime estimate;
+queued background work has no individual viewer account. Local media already
 stored is not removed or replaced by changing a streaming preference.
 
 ## Validation
@@ -98,3 +110,17 @@ stored is not removed or replaced by changing a streaming preference.
   a cached oversized copy without fresh acquisition.
 - Desktop/390px browser fixture: presets, target editing, save/discard feedback and
   no horizontal overflow. Fixtures and screenshots remain ignored under `.novi`.
+
+## Unified playback quality — 2026-10-16
+
+The main score is `resolutionUtility × qualityWeight × 10 +
+sizeFit × sizeWeight × 10`, plus device-aware HDR preference. Resolution utility
+ranges from SD (0.22) through 720p (0.48), 1080p (0.76) and 4K (1). Size fit peaks
+at the user's runtime-scaled target and decreases in either direction. Existing
+compatibility/source/seeder scoring remains a small tie-breaker, and anime audio
+tiers and title/language/device eligibility remain unchanged. Cache availability
+is evaluated before these preference tradeoffs.
+
+Admin slider changes apply to the next selection for every account using that
+profile; they do not alter a running stream or reset personal Advanced options.
+Profiles describe tradeoffs rather than fixed resolution limits.

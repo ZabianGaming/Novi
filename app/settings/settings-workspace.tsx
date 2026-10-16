@@ -6,7 +6,7 @@ import styles from "./settings-workspace.module.css";
 const groups = [
   { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"], ["network-connections", "Network & connections"]] },
   { name: "Library", items: [["library", "Folders & naming"]] },
-  { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Search profiles"]] },
+  { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Playback quality"]] },
   { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
   { name: "Maintenance", items: [["tasks", "Tasks"], ["backups", "Config Backups"]] },
   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },

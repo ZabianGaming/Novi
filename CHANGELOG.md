@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-16 — Shared playback quality profiles
+
+- Replace account resolution presets with Compact, Balanced (default) and Cinema,
+  using the same system-defined quality/size weights for indexer ranking and
+  existing TorBox download/file selection. Keep compatible cached sources first.
+- Rename System Settings → Providers → Search profiles to Playback quality and
+  update its description. Make the sliders real ranking weights, remove duplicate
+  per-user local assignment controls and direct account choices to User Settings.
+- Normalize existing 720p/1080p/2160p selections to the corresponding named
+  profiles, preserving target size and HDR preferences. Keep Advanced collapsed.
+  Retain old assignments only as defaults until an account saves a preference;
+  system weight edits apply on the next selection. No SQL migration is needed.
+- Production build, TypeScript, scoped lint and 162 regression checks pass,
+  including account-scoped saves, system-weight effects on ready TorBox copies,
+  legacy mapping, permission checks and cache/HDR behavior. Verify system saves,
+  named user choices, discard and mobile layout in an isolated browser preview.
+
 ## 2026-10-16 — Collapsed advanced streaming preferences
 
 - Keep Preferred quality visible and move Target size and Dynamic range into a
