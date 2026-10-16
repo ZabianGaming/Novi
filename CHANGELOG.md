@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-16 — Collapsed advanced streaming preferences
+
+- Keep Preferred quality visible and move Target size and Dynamic range into a
+  default-collapsed Advanced disclosure, indented with a subtle left divider.
+  Preserve preference values, saving and discard behavior.
+- TypeScript and scoped lint pass; verify collapsed/expanded states and desktop
+  and mobile layouts in the isolated settings preview.
+
 ## 2026-10-16 — Keep account administration in System Settings
 
 - Remove invitation and role-management controls from User Profile, including
