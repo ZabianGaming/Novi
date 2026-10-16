@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-15 — Search Profiles presentation cleanup
+
+- Remove profile version labels and repeated Anime audio upgrade sections. Place
+  the ranking explanation once below the profile cards; reserve status text for
+  save/assignment feedback. Remove the redundant Release preferences label above
+  the Search profiles title. Ranking, profile versions and assignments are unchanged.
+- TypeScript and scoped lint passed. Visually verified three compact profile
+  cards, one shared note and the removed labels in an isolated browser preview.
+
 ## 2026-10-15 — System Settings cleanup and backup scope
 
 - Restore five horizontal health cards in Overview, retaining flat provider rows.
