@@ -28,6 +28,6 @@ export default async function AccountPage() {
     <div className={mobile.mobileOnly}><div className={mobile.identity}><span className={mobile.avatar}>{(Array.from(user.displayName)[0] || "").toUpperCase()}</span><div className={mobile.identityCopy}><strong>{user.displayName}</strong><small>{user.email} · {user.role}</small></div><a href="#display-name">Edit name</a></div></div>
     <DisplayNameSettings userId={user.id} initialName={user.displayName} />
     <nav className={`${mobile.menu} ${styles.profileLinks}`} aria-label="Profile settings">{links.map((link) => <a key={link.label} href={link.href}><MobileIcon name={link.icon} />{link.label}<MobileIcon name="chevron" /></a>)}</nav>
-    <ProfileSettingsPanel label={auth.configured ? "Account & Access" : "Manage Profiles"}><div className={styles.panel}>{auth.configured && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} /> : <AccountSettings />}</div></ProfileSettingsPanel>
+    <ProfileSettingsPanel label={auth.configured ? "Account & Access" : "Manage Profiles"}><div className={styles.panel}>{auth.configured && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} manageAccounts={false} /> : <AccountSettings />}</div></ProfileSettingsPanel>
   </section></main>;
 }

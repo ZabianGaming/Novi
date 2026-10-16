@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-16 — Keep account administration in System Settings
+
+- Remove invitation and role-management controls from User Profile, including
+  owner/admin profiles. Show only the current account there and stop fetching
+  the server-wide account list. Retain account details and sign-out.
+- Keep invitations and role changes in System Settings → Accounts & access.
+- TypeScript and scoped lint checks pass.
+
 ## 2026-10-16 — Expanded studio and franchise collections
 
 - Add 16 public starter collections: Pixar, DreamWorks, Studio Ghibli, Disney
