@@ -2,7 +2,7 @@ import type { DeviceId, SourceId } from "../domain/ids.ts";
 import type { PlaybackRendition } from "./renditions.ts";
 
 export const PLAYBACK_REASON_CODES = [
-  "dynamic-range-incompatible", "hdr-conversion-unavailable",
+  "video-copy-disabled-by-client", "dynamic-range-incompatible", "hdr-conversion-unavailable",
   "direct-play-disabled-by-user-policy", "remux-disabled-by-user-policy", "transcoding-disabled-by-user-policy",
   "network-bitrate-limit", "container-profile-failed", "video-bit-depth-unsupported", "video-frame-rate-unsupported",
   "media-probe-incomplete", "selected-video-stream-unsupported",
@@ -39,6 +39,7 @@ export interface PlaybackPlan {
 }
 
 export const PLAYBACK_REASON_MESSAGES: Record<PlaybackReasonCode, string> = {
+  "video-copy-disabled-by-client": "The browser requested compatible video conversion after a decode failure.",
   "direct-play-disabled-by-user-policy": "Direct play is disabled by your playback policy.",
   "remux-disabled-by-user-policy": "Container conversion is disabled by your playback policy.",
   "transcoding-disabled-by-user-policy": "Transcoding is disabled by your playback policy.",

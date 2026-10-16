@@ -17,7 +17,7 @@ import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
 
-interface RequestBody { deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
+interface RequestBody { deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;

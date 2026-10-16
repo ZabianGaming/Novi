@@ -5,7 +5,7 @@ import { selectAudioStream, selectSubtitleStream } from "./stream-selection.ts";
 import { effectivePlaybackPolicy, type PlaybackPolicy } from "./policy.ts";
 import { playbackRenditions } from "./renditions.ts";
 
-export interface PlaybackRequest { audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
+export interface PlaybackRequest { audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
 export async function planPlayback(source: MediaSource, profile: DeviceProfile, request: PlaybackRequest = {}, policyInput: Partial<PlaybackPolicy> & { adaptiveHls?: boolean } = {}): Promise<PlaybackPlan> {
   const policy = effectivePlaybackPolicy({ ...policyInput, allowDirectPlay: policyInput.allowDirectPlay !== false && request.allowDirectPlay !== false, allowRemux: policyInput.allowRemux !== false && request.allowRemux !== false, allowTranscoding: policyInput.allowTranscoding !== false && request.allowTranscoding !== false });
@@ -30,7 +30,8 @@ export async function planPlayback(source: MediaSource, profile: DeviceProfile, 
   const subtitleProfile = subtitle ? profile.subtitleProfiles.find((candidate) => candidate.format === normalize(subtitle.codec)) : null;
   if (subtitle && (!subtitleProfile || ["convert", "burn-in"].includes(subtitleProfile.method))) reasons.push(reason("selected-subtitle-requires-conversion"));
 
-  const needsVideo = incompleteProbe || !videoCodecSupported || reasons.some((entry) => ["video-bit-depth-unsupported", "network-bitrate-limit", "requested-resolution-limit", "device-resolution-limit"].includes(entry.code)) || subtitleProfile?.method === "burn-in";
+  if (video && request.allowVideoStreamCopy === false) reasons.push(reason("video-copy-disabled-by-client"));
+  const needsVideo = request.allowVideoStreamCopy === false && Boolean(video) || incompleteProbe || !videoCodecSupported || reasons.some((entry) => ["video-bit-depth-unsupported", "network-bitrate-limit", "requested-resolution-limit", "device-resolution-limit"].includes(entry.code)) || subtitleProfile?.method === "burn-in";
   const needsAudio = incompleteProbe || !audioCodecSupported || Boolean(audio?.channels && audio.channels > (profile.transcodingProfiles[0]?.maxAudioChannels ?? 2));
   const needsContainer = !direct;
   let method: PlaybackPlan["method"] = needsVideo ? "video-transcode" : needsAudio ? "audio-transcode" : needsContainer ? "remux" : "direct-play";

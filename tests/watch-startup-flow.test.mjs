@@ -15,7 +15,7 @@ test("Watch Now checks local storage, TorBox, and indexers in that order", async
 
 test("the player reconnects when a newly-created stream is not ready", async () => {
   const player = await readFile(new URL("../app/watch/player.tsx", import.meta.url), "utf8");
-  assert.match(player, /startupRetryCount/);
+  assert.match(player, /startupRecovery/);
   assert.match(player, /setDeliveryRevision/);
   assert.match(player, /MEDIA_ATTACHED/);
   assert.match(player, /The stream is still preparing\. Reconnecting/);

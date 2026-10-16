@@ -93,3 +93,14 @@ test("HLG-capable clients can retain supported 10-bit video without requiring HD
   const plan = await planPlayback({ ...source, container: "mp4", streams: [{ ...video, bitDepth: 10 }, audio] }, hlg);
   assert.equal(plan.video.action, "copy");
 });
+
+
+test("a browser decode failure can request H264 even when HEVC and audio-only conversion were preferred", async () => {
+  const safari = { ...profile, supportsHdr10: true, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264", "hevc"], audioCodecs: ["aac"] }] };
+  const movie = { ...source, streams: [video, { ...audio, codec: "ac3", channels: 6 }] };
+  assert.equal((await planPlayback(movie, safari)).method, "audio-transcode");
+  const compatible = await planPlayback(movie, safari, { allowVideoStreamCopy: false }, { adaptiveHls: false });
+  assert.equal(compatible.method, "video-transcode"); assert.equal(compatible.video.codec, "h264");
+  assert.ok(compatible.reasons.some(reason => reason.code === "video-copy-disabled-by-client"));
+  await assert.rejects(planPlayback(movie, safari, { allowVideoStreamCopy: false, allowTranscoding: false }), /No allowed playback method/);
+});

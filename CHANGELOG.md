@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-16 — Safari decode recovery and HEVC playlist metadata
+
+- Diagnose native Safari error 3 at position zero with no decoded frames while
+  the worker successfully produced HEVC/AAC output. Verify the actual init codec
+  and locally decode the first generated segment without errors.
+- Derive HEVC profile, compatibility flags, tier, level and constraints from the
+  muxed init segment for the session master playlist. Retain signed child URLs
+  and omit guessed resolution attributes for copied sources.
+- Count bounded reconnect attempts until real playback advances; metadata/play
+  events cannot reset the limit. Keep final failures visible through waiting
+  events and bound HLS media-error retries as well as native retries.
+- On native decode/unsupported-source failure, request one H264 replacement while
+  preserving source, position, quality and audio. Respect transcode policy and
+  the HDR conversion guard. Release the failed session first, cancel old timers,
+  preserve cleanup on release failure and reopen sessions for explicit retries.
+- Production build, TypeScript, scoped lint and 226 playback/selection/worker
+  regressions pass. Includes codec parsing and master generation, recovery limits,
+  H264 fallback planning and real FFmpeg worker output. Actual iPhone playback
+  remains the acceptance check.
+
 ## 2026-10-16 — Reject repeated torrent aliases and sample fallbacks
 
 - Diagnose the failed Deadpool 2 mobile attempt from current request logs and
