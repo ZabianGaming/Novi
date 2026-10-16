@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createLocalD1 } from "../services/local-d1.mjs";
-import { createPlaylist } from "../modules/playlists/store.ts";
+import { createPlaylist, addPlaylistItem, setPlaylistPublic } from "../modules/playlists/store.ts";
 
 test("compiled playlist routes scope the actor, validate input, and render navigation", async () => {
   const root = await mkdtemp(join(tmpdir(), "novi-playlist-api-")); const database = createLocalD1(join(root, "test.sqlite3"));
@@ -25,6 +25,19 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     const list = await (await request("/api/v1/playlists?mediaType=movie&mediaId=101")).json();
     assert.equal(list.playlists.length, 1); assert.equal(list.playlists[0].containsItem, true);
     const detail = await (await request(`/api/v1/playlists/${playlist.id}`)).json(); assert.equal(detail.items[0].title, item.title);
+    assert.equal((await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"mine",targetId:playlist.id})).status,404);
+    assert.equal((await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id})).status,404);
+    await addPlaylistItem("another-user",foreign.id,{...item,mediaId:"202",title:"Public movie"});
+    await setPlaylistPublic("another-user",foreign.id,true);
+    const publicRows=await (await request("/api/v1/playlists/public")).json(); assert.equal(publicRows.playlists.length,11);
+    assert.equal((await request(`/api/v1/playlists/${foreign.id}`,"PATCH",{isPublic:false})).status,404);
+    const publicDetail=await (await request(`/api/v1/playlists/public/${foreign.id}`)).json();assert.equal(publicDetail.items[0].title,"Public movie");assert.equal(publicDetail.playlist.user_id,undefined);
+    const merged=await (await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id,userId:"another-user"})).json();assert.equal(merged.addedCount,1);
+    const repeated=await (await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id})).json();assert.equal(repeated.addedCount,0);
+    const copied=await (await request(`/api/v1/playlists/collection_harry-potter/transfer`,"POST",{source:"public"})).json();assert.equal(copied.playlist.itemCount,8);assert.equal(copied.playlist.isPublic,false);
+    assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:true})).status,200);
+    assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:"yes"})).status,400);
+    assert.equal((await request("/playlists/public")).status,200);
     const page = await request("/playlists"); assert.equal(page.status, 200); assert.match(await page.text(), /Playlists/);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}/items`, "DELETE", item)).status, 200);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}`, "DELETE")).status, 200);

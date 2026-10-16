@@ -27,18 +27,23 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     if (url.pathname.endsWith('/rpc/novi_save_listening_progress')) return new Response(null,{status:204});
     if (url.pathname.endsWith('/rpc/novi_save_progress')) return new Response(null,{status:204});
     if (url.pathname.endsWith('/rpc/novi_set_playlist_item')) return Response.json(false);
+    if (url.pathname.endsWith('/rpc/novi_public_playlists')) return Response.json([{id:'playlist_33333333-3333-4333-8333-333333333333',name:'Shared',itemCount:1,isPublic:true,items:[{mediaType:'movie',mediaId:'123',title:'Example',year:'2026',imageUrl:null,overview:null}]}]);
+    if (url.pathname.endsWith('/rpc/novi_import_playlist')) return Response.json({id:'playlist_fixture',addedCount:1});
     if (url.pathname.endsWith('/novi_playlists')) return Response.json([{id:'playlist_fixture',name:'Favorites',created_at:'2026-10-13T00:00:00Z',updated_at:'2026-10-13T00:00:00Z',novi_playlist_items:[{media_type:'movie',media_id:'123'}]}]);
     return Response.json([]);
   };
   try {
     const {default:worker} = await import('../dist/server/index.js?cloud-api');
-    const request = (path,body) => worker.fetch(new Request(`http://localhost${path}`,{method:body?'PUT':'GET',headers:{cookie,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});
+    const request = (path,body,method=body?'PUT':'GET') => worker.fetch(new Request(`http://localhost${path}`,{method,headers:{cookie,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})}),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});
     let response = await request('/api/v1/playback/progress');
     assert.equal(response.status,200,await response.clone().text());
     assert.equal((await response.json()).userId,userId);
     response = await request('/api/v1/watchlist'); assert.equal(response.status,200);
     response = await request('/api/v1/playlists?mediaType=movie&mediaId=123'); assert.equal(response.status,200);
     const lists = await response.json(); assert.equal(lists.playlists[0].containsItem,true);
+    response=await request('/api/v1/playlists/public');assert.equal(response.status,200);assert.equal((await response.json()).playlists.length,11);
+    response=await request('/api/v1/playlists/playlist_33333333-3333-4333-8333-333333333333/transfer',{source:'public'},'POST');assert.equal(response.status,201,await response.clone().text());assert.equal((await response.json()).addedCount,1);
+    assert.ok(calls.some(call=>call.url.pathname.endsWith('/novi_import_playlist')&&call.body.p_items[0].mediaId==='123'&&call.body.p_target_id===null));
     const item = {key:'movie:123',tvdbId:123,mediaType:'movie',name:'Movie',year:null,positionSeconds:75,durationSeconds:300,completed:false,watchedAt:'2026-10-13T00:00:00.000Z'};
     const savesBeforePreview = calls.filter(call=>call.url.pathname.endsWith('/novi_save_progress')).length;
     response = await request('/api/v1/playback/progress',{...item,positionSeconds:59.99,expectedUserId:userId});

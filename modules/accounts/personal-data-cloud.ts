@@ -16,7 +16,7 @@ export async function clientFor(userId: string): Promise<SupabaseClient> {
   return client!;
 }
 export function checked<T>({ data, error }: { data: T; error: { code?: string } | null }): T {
-  if (error) throw new PersonalDataError(503, ["PGRST202", "PGRST205", "42P01"].includes(error.code || "") ? "Supabase personal-data tables are not ready. Run the personal-data SQL setup in the project's SQL Editor." : "Supabase personal-data storage is unavailable. Your pending progress stays on this device; retry shortly.");
+  if (error) throw new PersonalDataError(503, ["PGRST202", "PGRST205", "42P01", "42703"].includes(error.code || "") ? "Supabase personal-data tables or functions are not ready. Run the relevant SQL setup from supabase/migrations in the project's SQL Editor." : "Supabase personal-data storage is unavailable. Retry shortly.");
   return data;
 }
 
@@ -41,13 +41,13 @@ export async function cloudSetWatchlist(userId: string, item: Omit<WatchlistItem
   const addedAt = new Date().toISOString();
   checked(await client.from("novi_watchlist").upsert({ user_id: userId, media_type: item.mediaType, media_id: item.mediaId, record: { ...item, addedAt }, added_at: addedAt }, { onConflict: "user_id,media_type,media_id" }));
 }
-type CloudPlaylist = { id: string; name: string; created_at: string; updated_at: string };
+type CloudPlaylist = { id: string; name: string; created_at: string; updated_at: string; is_public?: boolean };
 function summary(row: CloudPlaylist, items: Array<{ media_type: string; media_id: string }>, target?: Pick<PlaylistItem, "mediaType" | "mediaId">): PlaylistSummary {
-  return { id: row.id, name: row.name, createdAt: row.created_at, updatedAt: row.updated_at, itemCount: items.length, containsItem: Boolean(target && items.some((item) => item.media_type === target.mediaType && item.media_id === target.mediaId)) };
+  return { id: row.id, name: row.name, isPublic:Boolean(row.is_public), createdAt: row.created_at, updatedAt: row.updated_at, itemCount: items.length, containsItem: Boolean(target && items.some((item) => item.media_type === target.mediaType && item.media_id === target.mediaId)) };
 }
 export async function cloudListPlaylists(userId: string, target?: Pick<PlaylistItem, "mediaType" | "mediaId">): Promise<PlaylistSummary[]> {
   const client = await clientFor(userId);
-  const rows = checked(await client.from("novi_playlists").select("id,name,created_at,updated_at,novi_playlist_items(media_type,media_id)").eq("user_id", userId).order("updated_at", { ascending: false }).order("id"));
+  const rows = checked(await client.from("novi_playlists").select("id,name,is_public,created_at,updated_at,novi_playlist_items(media_type,media_id)").eq("user_id", userId).order("updated_at", { ascending: false }).order("id"));
   return (rows || []).map((row) => summary(row, row.novi_playlist_items || [], target));
 }
 export async function cloudCreatePlaylist(userId: string, name: string): Promise<PlaylistSummary> {
@@ -58,7 +58,7 @@ export async function cloudCreatePlaylist(userId: string, name: string): Promise
 }
 export async function cloudGetPlaylist(userId: string, id: string) {
   const client = await clientFor(userId);
-  const row = checked(await client.from("novi_playlists").select("id,name,created_at,updated_at,novi_playlist_items(record,media_type,media_id)").eq("id", id).eq("user_id", userId).maybeSingle());
+  const row = checked(await client.from("novi_playlists").select("id,name,is_public,created_at,updated_at,novi_playlist_items(record,media_type,media_id)").eq("id", id).eq("user_id", userId).maybeSingle());
   if (!row) throw new PersonalDataError(404, "Playlist not found.");
   const items = (row.novi_playlist_items || []).map((item) => item.record as PlaylistItem).sort((a, b) => Date.parse(b.addedAt) - Date.parse(a.addedAt));
   return { playlist: summary(row, row.novi_playlist_items || []), items };

@@ -24,6 +24,31 @@ is still required.
 
 ## Storage contract
 
+### Public playlist setup
+
+Run `supabase/migrations/202610160001_public_playlists.sql` after the base
+personal-data migration. Applied successfully to the configured project on
+2026-10-16. It adds default-private `novi_playlists.is_public`, an authenticated
+public reader and an atomic import RPC. No existing playlist becomes public.
+
+`novi_public_playlists(p_id text default null)` returns up to 200 public playlist
+summaries; an ID also returns that playlist's allowlisted title metadata. This
+reader uses definer permissions to cross the unchanged owner RLS boundary, checks
+`auth.uid()` and omits account IDs. Anonymous execute is revoked. Ordinary table
+queries remain owner-only, even for published playlists.
+
+`novi_import_playlist(p_items jsonb, p_target_id text default null, p_name text
+default null)` runs with invoker permissions. It creates a private playlist or
+locks the signed-in user's destination, inserts at most 500 validated references,
+skips duplicates and updates the destination in one transaction. Unreadable
+destinations return null. The Novi API resolves a readable public/personal source
+before calling this RPC; it never trusts client-supplied owner IDs or source
+metadata. Copy records contain no live source relationship.
+
+The new schema suite exercises reruns, public/private reads, anonymous denial,
+unknown-field stripping, owner isolation, duplicate merging, rollback and snapshot
+independence in PostgreSQL. Config Backups still exclude hosted playlists.
+
 | Table | Primary key | JSON record |
 | --- | --- | --- |
 | `novi_playback_progress` | `user_id, progress_key` | Camel-case `ProgressRecord`, including `watchedAt` |

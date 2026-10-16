@@ -7,10 +7,13 @@ import { CatalogHeader } from "../catalog-header";
 import { PlaylistDialog, playlistRequest } from "./dialog";
 import styles from "./playlists.module.css";
 import { MobileIcon } from "../mobile-icon";
+import { PlaylistTransferButton } from "./transfer-button";
+import { PlaylistButton } from "./playlist-button";
 
 type Edit = { kind: "create" } | { kind: "rename" | "delete"; playlist: PlaylistSummary };
 
-export function PlaylistLibrary({ account }: { account: UserAccount }) {
+export function PlaylistLibrary({ account, publicBrowse=false }: { account: UserAccount; publicBrowse?:boolean }) {
+  const endpoint=publicBrowse ? "/api/v1/playlists/public" : "/api/v1/playlists";
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]); const [selectedId, setSelectedId] = useState<string | null>(null);
   const [items, setItems] = useState<PlaylistItem[]>([]); const [loading, setLoading] = useState(true); const [loadingItems, setLoadingItems] = useState(true);
   const [error, setError] = useState(""); const [itemError, setItemError] = useState(""); const [retry, setRetry] = useState(0);
@@ -19,20 +22,20 @@ export function PlaylistLibrary({ account }: { account: UserAccount }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    void playlistRequest<{ playlists: PlaylistSummary[] }>("/api/v1/playlists", { signal: controller.signal }).then((value) => {
+    void playlistRequest<{ playlists: PlaylistSummary[] }>(endpoint, { signal: controller.signal }).then((value) => {
       setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : window.matchMedia("(max-width:720px)").matches ? null : value.playlists[0]?.id ?? null);
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Playlists could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [retry]);
+  }, [retry,endpoint]);
 
   useEffect(() => {
     if (!selectedId) return; const controller = new AbortController();
-    void playlistRequest<{ playlist: PlaylistSummary; items: PlaylistItem[] }>(`/api/v1/playlists/${selectedId}`, { signal: controller.signal })
+    void playlistRequest<{ playlist: PlaylistSummary; items: PlaylistItem[] }>(`${endpoint}/${selectedId}`, { signal: controller.signal })
       .then((value) => setItems(value.items)).catch((failure) => { if (!controller.signal.aborted) setItemError(failure instanceof Error ? failure.message : "The playlist could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoadingItems(false); });
     return () => controller.abort();
-  }, [selectedId, retry]);
+  }, [selectedId, retry,endpoint]);
 
   function openEditor(value: Edit) { setEditError(""); setName(value.kind === "create" ? "" : value.playlist.name); setEdit(value); }
   function selectPlaylist(id: string | null) { if (id !== selectedId) { setItems([]); setItemError(""); setLoadingItems(id !== null); setSelectedId(id); } }
@@ -61,18 +64,34 @@ export function PlaylistLibrary({ account }: { account: UserAccount }) {
     finally { setBusy(false); }
   }
 
+  function savedCollection(playlist:PlaylistSummary) {
+    if (publicBrowse) return;
+    setPlaylists(rows=>[playlist,...rows.filter(row=>row.id!==playlist.id)]);
+    selectPlaylist(playlist.id);setLoadingItems(true);setRetry(value=>value+1);
+  }
+  async function changeVisibility() {
+    if (!selected || busy) return;setBusy(true);setItemError("");
+    try {
+      const {playlist}=await playlistRequest<{playlist:PlaylistSummary}>(`/api/v1/playlists/${selected.id}`,{method:"PATCH",headers:{"content-type":"application/json"},body:JSON.stringify({isPublic:!selected.isPublic})});
+      setPlaylists(rows=>rows.map(row=>row.id===playlist.id?playlist:row));
+    } catch (failure) {setItemError(failure instanceof Error?failure.message:"Visibility could not be changed.");}
+    finally {setBusy(false);}
+  }
+
   return <main className={styles.page}>
-    <CatalogHeader section="playlists" account={account} mobileTitle="Playlists" />
-    <div className={styles.pageHeading}><div><h1>Playlists</h1><p>Keep movies and series together in your own collections.</p></div><button className={styles.primaryButton} type="button" aria-label="New playlist" disabled={loading || busy} onClick={() => openEditor({ kind: "create" })}><MobileIcon name="plus" /><span>New playlist</span></button></div>
-    {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={retryLoad}>Retry</button></div> : loading ? <p className={styles.muted} role="status">Loading playlists…</p> : !playlists.length ? <div className={styles.empty}><h2>No playlists yet</h2><p>Create a playlist here, or use Add to playlist on any movie or series.</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.library}>
-      <nav className={styles.collectionList} aria-label="Your playlists">{playlists.map((playlist) => <button key={playlist.id} type="button" aria-current={selectedId === playlist.id ? "page" : undefined} onClick={() => selectPlaylist(playlist.id)} disabled={busy}><span className={styles.listIcon}><MobileIcon name="list" /></span><span className={styles.playlistCopy}><span>{playlist.name}</span><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></span><span className={styles.listIcon}><MobileIcon name="chevron" /></span></button>)}</nav>
+    <CatalogHeader section="playlists" account={account} mobileTitle={publicBrowse?"Public Playlists":"Playlists"} />
+    <div className={styles.pageHeading}><div><h1>{publicBrowse?"Public Playlists":"Playlists"}</h1><p>{publicBrowse?"Explore collections and save an independent copy to your profile.":"Keep movies and series together in your own collections."}</p></div>{!publicBrowse?<button className={styles.primaryButton} type="button" aria-label="New playlist" disabled={loading || busy} onClick={() => openEditor({ kind: "create" })}><MobileIcon name="plus" /><span>New playlist</span></button>:null}</div>
+    <div className={styles.browseBar}><a className={styles.secondaryButton} href={publicBrowse?"/playlists":"/playlists/public"}>{publicBrowse?"My playlists":"Browse Public Playlists"}</a>{publicBrowse?<p>Copies do not sync with their source. Adding titles does not download media.</p>:null}</div>
+    {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={retryLoad}>Retry</button></div> : loading ? <p className={styles.muted} role="status">Loading playlists…</p> : !playlists.length ? <div className={styles.empty}><h2>{publicBrowse?"No public playlists yet":"No playlists yet"}</h2><p>{publicBrowse?"Users can share their playlists here by making them public.":"Create a playlist here, browse public collections, or use Add to playlist on a title."}</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.library} data-selected={Boolean(selectedId)}>
+      <nav className={styles.collectionList} aria-label={publicBrowse?"Public playlists":"Your playlists"}>{playlists.map((playlist) => <button key={playlist.id} type="button" aria-current={selectedId === playlist.id ? "page" : undefined} onClick={() => selectPlaylist(playlist.id)} disabled={busy}><span className={styles.listIcon}><MobileIcon name="list" /></span><span className={styles.playlistCopy}><span>{playlist.name}</span><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}{publicBrowse?playlist.curated?" · Novi collection":" · Community":playlist.isPublic?" · Public":""}</small></span><span className={styles.listIcon}><MobileIcon name="chevron" /></span></button>)}</nav>
       {selectedId ? <section className={styles.collection} aria-busy={loadingItems} aria-labelledby="playlist-heading">
         <button className={styles.mobileBack} type="button" onClick={() => setSelectedId(null)}><MobileIcon name="back" />All playlists</button>
-        <div className={styles.collectionHeading}><div><h2 id="playlist-heading">{selected?.name}</h2><span>{selected?.itemCount ?? 0} {selected?.itemCount === 1 ? "title" : "titles"}</span></div><div className={styles.collectionActions}><button className={styles.secondaryButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "rename", playlist: selected })}>Rename</button><button className={styles.textButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "delete", playlist: selected })}>Delete playlist</button></div></div>
+        <div className={styles.collectionHeading}><div><h2 id="playlist-heading">{selected?.name}</h2><span>{selected?.itemCount ?? 0} {selected?.itemCount === 1 ? "title" : "titles"}</span></div><div className={styles.collectionActions}>{!publicBrowse?<><button className={styles.secondaryButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "rename", playlist: selected })}>Rename</button><button className={styles.textButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "delete", playlist: selected })}>Delete playlist</button></>:null}</div></div>
+        {selected?<div className={styles.collectionTools}>{selected.description?<p>{selected.description}</p>:null}<div className={styles.bulkActions}>{publicBrowse?<PlaylistTransferButton key={`copy-${selected.id}`} playlist={selected} source="public" copy/>:null}<PlaylistTransferButton key={`merge-${selected.id}`} playlist={selected} source={publicBrowse?"public":"mine"} onSaved={savedCollection}/></div>{!publicBrowse?<label className={styles.visibility} htmlFor="playlist-public" aria-label="Public playlist"><input id="playlist-public" type="checkbox" checked={Boolean(selected.isPublic)} disabled={busy} onChange={()=>void changeVisibility()}/><span><strong>Public playlist</strong><small>Let signed-in Novi users browse these titles and save their own copies.</small></span></label>:null}</div>:null}
         {itemError ? <p className={styles.error} role="alert">{itemError} <button className={styles.textButton} type="button" onClick={retryLoad}>Retry</button></p> : null}
         {loadingItems ? <p className={styles.muted} role="status">Loading titles…</p> : !items.length && !itemError ? <div className={styles.empty}><p>This playlist is empty. Open a title and choose Add to playlist to save it here.</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.titleGrid}>{items.map((item) => <article className={styles.titleCard} key={`${item.mediaType}:${item.mediaId}`}>
           <a href={`/title/${item.mediaType}/${item.mediaId}`}><div className={styles.poster}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.title.slice(0, 1)}</span>}</div><h3>{item.title}</h3><p>{item.mediaType === "series" ? "TV series" : "Movie"}{item.year ? ` · ${item.year}` : ""}</p></a>
-          <button className={styles.textButton} type="button" disabled={busy} onClick={() => void remove(item)} aria-label={`Remove ${item.title} from ${selected?.name}`}>Remove</button>
+          <div className={styles.itemActions}><PlaylistButton item={item} className={styles.textButton}/>{!publicBrowse?<button className={styles.textButton} type="button" disabled={busy} onClick={() => void remove(item)} aria-label={`Remove ${item.title} from ${selected?.name}`}>Remove</button>:null}</div>
         </article>)}</div>}
       </section> : null}
     </div>}

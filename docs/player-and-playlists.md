@@ -50,13 +50,42 @@ adds the current title.
 
 Playlists do not expire or clear when a title is watched. They save metadata and
 title links rather than owning a download or changing disk-retention settings.
-They are account-scoped. Without configured authentication Novi uses one local
-Owner account, so separate people require separate signed-in accounts.
+They are account-scoped. Normal operation requires a signed-in account; the local
+Owner mode is reserved for isolated tests.
 
 The API derives user identity from the session and constrains ownership within
-every database read and write. `20261006_user_playlists` creates the parent and
-item tables automatically. Backups include both tables; earlier backup manifests
-remain supported.
+every database read and write. Normal playlists live in Supabase; see
+`docs/supabase-personal-data.md`. SQLite playlist tables are test-only. Config
+Backups do not back up the hosted Supabase playlist data.
+
+### Public playlists — 2026-10-16
+
+- **Browse Public Playlists** on `/playlists` opens `/playlists/public`, with
+  curated starters and user collections explicitly marked **Public playlist**.
+  Public means available to signed-in Novi users, not anonymous visitors.
+- **Save a copy** creates a new private playlist in the current account, using
+  an editable name. It stores its own title references and never follows later
+  edits, unpublishing or deletion of the original.
+- **Add all to playlist** on public and personal playlists merges a snapshot
+  into an owned destination, or creates a new private destination. Existing
+  movies/series are skipped without replacing their metadata. Imports are atomic,
+  capped at 500 titles and preserve source order for newly added titles. Individual
+  cards reuse Add to playlist for selecting just one movie or series.
+- Public reads omit account IDs and unknown JSON fields; private reads, changes
+  and destinations retain owner-only RLS. Account identity always comes from the
+  signed-in session. Public sharing does not download or acquire any media.
+- Built-in starters: Disney Movies (64 Walt Disney Animation features, excluding
+  Pixar/live-action remakes), Marvel Movies (38 MCU films), Star Wars (13), Harry
+  Potter (8), Middle-earth (7), Jurassic Park & World (7), Pirates of the Caribbean
+  (5), Indiana Jones (5), Mission: Impossible (8), and The Dark Knight Trilogy (3).
+  They are versioned snapshots, not continuously synchronized provider lists.
+- Reference scopes: [Disney Animation](https://disneyanimation.com/films/),
+  [Marvel](https://www.marvel.com/movies), [Star Wars](https://www.starwars.com/films),
+  [Harry Potter](https://www.harrypotter.com/discover/films). The maintainer script
+  `scripts/refresh-starter-playlists.mjs` resolves title/year/alias inputs against
+  TVDB and refuses to replace the snapshot if any match is unresolved. Run with
+  the server's environment files; credentials and local match reports stay out
+  of Git. Browsing and copying seeded playlists need no live TVDB requests.
 
 ## Validation — 2026-10-06
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-16 — Public playlists and independent copies
+
+- Add Browse Public Playlists, opt-in publishing, private independent copies,
+  individual title saving, and atomic Add all to playlist merges that preserve
+  existing titles and skip duplicates. Keep private playlists owner-scoped.
+- Seed 10 curated collections with 158 TVDB-verified movie references, including
+  64 Disney animated features, Marvel, Star Wars, Harry Potter and major franchises.
+  Curated sources and their saved copies never automatically synchronize.
+- Apply the Supabase public-playlist migration successfully; keep anonymous
+  access denied, hide account IDs from public reads and validate owned destinations.
+- Production build, TypeScript and 19 playlist/cloud/PostgreSQL regressions pass.
+  Scoped lint has no errors (existing plain-image advisory remains). Verify copy,
+  merge, single-title saving, publishing and desktop/mobile layout in an isolated
+  local preview. No real users' playlists were created or published for testing.
+
 ## 2026-10-15 — Private Novi-only Tailscale access
 
 - Replace the live tailnet's unrestricted rule with TCP 443 access to the Novi
