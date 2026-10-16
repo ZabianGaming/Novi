@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-15 — System Settings cleanup and backup scope
+
+- Restore five horizontal health cards in Overview, retaining flat provider rows.
+  Rename Application setup to Connections & API Keys and Backups to Config Backups.
+- Move account-scoped Devices to User Settings with loading, error/retry and revoke
+  feedback. Merge Storage destination status into Folders & naming. Preserve old
+  Storage links and redirect old Devices links to User Settings.
+- Hide the five internal maintenance/backup tasks from Tasks without changing
+  their schedules. Derive Run availability from the registered backend executors;
+  show eight unwired definitions as Future feature.
+- Explain Config Backup coverage, excluded Supabase/media/environment data,
+  safety-backup restore behavior, off-machine copies and encryption-key needs.
+  Retain Search Profiles pending a ranking consolidation decision; record the
+  overlap, precise backup scope and remaining work in docs/settings-cleanup.md.
+- Production build, TypeScript, scoped lint and 21 settings/task/backup regressions
+  passed. Verified desktop/mobile overview, task controls, merged library pane,
+  backup notes and a regular account's device list/revocation in isolated previews.
+
 ## 2026-10-15 — Mobile playback timeline and seeking
 
 - Use the server-probed runtime for the player timeline, including native HLS

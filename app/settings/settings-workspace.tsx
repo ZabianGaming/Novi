@@ -4,16 +4,16 @@ import { createContext, useContext, useEffect, useRef, useSyncExternalStore, typ
 import styles from "./settings-workspace.module.css";
 
 const groups = [
-  { name: "General", items: [["overview", "Overview"], ["setup", "Application setup"], ["accounts", "Accounts & access"], ["devices", "Devices"], ["network-connections", "Network & connections"]] },
-  { name: "Library", items: [["library", "Folders & naming"], ["storage", "Storage"]] },
+  { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"], ["network-connections", "Network & connections"]] },
+  { name: "Library", items: [["library", "Folders & naming"]] },
   { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Search profiles"]] },
   { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
-  { name: "Maintenance", items: [["tasks", "Tasks"], ["backups", "Backups"]] },
+  { name: "Maintenance", items: [["tasks", "Tasks"], ["backups", "Config Backups"]] },
   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
 ] as const;
 const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
 const ActivePane = createContext("overview");
-const legacyPanes: Record<string, string> = { metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
+const legacyPanes: Record<string, string> = { storage: "library", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
 function selectedPane() { const id = window.location.hash.slice(1); return Object.hasOwn(legacyPanes, id) ? legacyPanes[id] : labels.has(id) ? id : "overview"; }
 export function useSettingsPane() { return useContext(ActivePane); }
 function subscribe(listener: () => void) {
@@ -25,6 +25,7 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
   const active = useSyncExternalStore(subscribe, selectedPane, () => "overview");
   const pane = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLElement>(null);
+  useEffect(() => { if (window.location.hash === "#devices") window.location.replace("/account/settings#devices"); }, []);
   useEffect(() => {
     if (!window.matchMedia("(min-width:721px)").matches) return;
     const container = sidebar.current;
