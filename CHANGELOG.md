@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-16 — Expanded studio and franchise collections
+
+- Add 16 public starter collections: Pixar, DreamWorks, Studio Ghibli, Disney
+  live-action remakes, James Bond, Back to the Future, The Matrix, John Wick,
+  Alien, Predator, Rocky & Creed, Fast & Furious, Ghostbusters, The Hunger Games,
+  Planet of the Apes and Spider-Man. The library now has 26 collections and 399
+  title references. Leave themed discovery lists for later.
+- Verify new movie references against TVDB and document each collection's scope.
+  Preserve existing references and private copies; add an optional cached
+  `--only-new` maintainer refresh. No database setup is required.
+- Production build, TypeScript, script lint and 19 playlist/cloud/PostgreSQL
+  regression checks pass, including exact curated title/year membership checks.
+
 ## 2026-10-16 — Public playlists and independent copies
 
 - Add Browse Public Playlists, opt-in publishing, private independent copies,

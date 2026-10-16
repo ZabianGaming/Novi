@@ -1174,5 +1174,1804 @@
         "imageUrl": "https://artworks.thetvdb.com/banners/movies/222/posters/5ef3539e47d11.jpg"
       }
     ]
+  },
+  {
+    "id": "collection_pixar",
+    "name": "Pixar Movies",
+    "description": "Pixar feature films in release order, through Toy Story 5. Shorts and television specials are not included.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "318",
+        "title": "Toy Story",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/318/posters/62718ce691c56.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "708",
+        "title": "A Bug's Life",
+        "year": "1998",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/708/posters/708.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "378",
+        "title": "Toy Story 2",
+        "year": "1999",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/378/posters/60baa98fca53a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "331",
+        "title": "Monsters, Inc.",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/331/posters/331.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "256",
+        "title": "Finding Nemo",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/256/posters/69b75e1318431.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "263",
+        "title": "The Incredibles",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/263/posters/263.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "562",
+        "title": "Cars",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/562/posters/2195288.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "534",
+        "title": "Ratatouille",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/534/posters/2195292.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "516",
+        "title": "WALL-E",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/516/posters/5f0220805facc.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "315",
+        "title": "Up",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/315/posters/315.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "329",
+        "title": "Toy Story 3",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/329/posters/329.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "709",
+        "title": "Cars 2",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/709/posters/60e322f5744c3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "186",
+        "title": "Brave",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/186/posters/5f021f9e1e6d0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "411",
+        "title": "Monsters University",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/411/posters/60b3ea03b779d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "159",
+        "title": "Inside Out",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/159/posters/159.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "699",
+        "title": "The Good Dinosaur",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/699/posters/699.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "576",
+        "title": "Finding Dory",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/576/posters/69b75d6756f62.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "671",
+        "title": "Cars 3",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/671/posters/688ef6c1e6ed1.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "321",
+        "title": "Coco",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/321/posters/321.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "49",
+        "title": "Incredibles 2",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/49/posters/49.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "10792",
+        "title": "Toy Story 4",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/10792/posters/10792.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "66180",
+        "title": "Onward",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/66180/posters/62100545.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131117",
+        "title": "Soul",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/131117/posters/5fe875d59564c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "137867",
+        "title": "Luca",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/137867/posters/6089999082703.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "146582",
+        "title": "Turning Red",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/146582/posters/62276a585d9ae.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "144721",
+        "title": "Lightyear",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/144721/posters/62899f21a3589.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "337156",
+        "title": "Elemental",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/337156/posters/631cd6c8d697e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "339957",
+        "title": "Inside Out 2",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/339957/posters/65edc00f2b9ba.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "339956",
+        "title": "Elio",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/339956/posters/6488968f2aced.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "120621",
+        "title": "Hoppers",
+        "year": "2026",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/120621/posters/6877d993541d9.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "344106",
+        "title": "Toy Story 5",
+        "year": "2026",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/344106/posters/6997ec57e2e11.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_dreamworks",
+    "name": "DreamWorks Animation",
+    "description": "DreamWorks Animation features, Aardman collaborations and feature-length streaming spin-offs, including the hybrid Gabby's Dollhouse film. Shorts and TV specials are excluded.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "1112",
+        "title": "Antz",
+        "year": "1998",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1112/posters/686a00cc1b825.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1353",
+        "title": "The Prince of Egypt",
+        "year": "1998",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1353/posters/6360bff9f1dd2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1241",
+        "title": "The Road to El Dorado",
+        "year": "2000",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1241/posters/63977c605722b.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1247",
+        "title": "Chicken Run",
+        "year": "2000",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1247/posters/1247.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "325",
+        "title": "Shrek",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/325/posters/688aafb74c4ec.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1068",
+        "title": "Spirit: Stallion of the Cimarron",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1068/posters/643622100c594.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1604",
+        "title": "Sinbad: Legend of the Seven Seas",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1604/posters/62beb5b19af1f.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "402",
+        "title": "Shrek 2",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/402/posters/688aae5482233.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "763",
+        "title": "Shark Tale",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/763/posters/763.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "633",
+        "title": "Madagascar",
+        "year": "2005",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/633/posters/6440c3823bdc4.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "981",
+        "title": "Wallace & Gromit: The Curse of the Were-Rabbit",
+        "year": "2005",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/981/posters/64c1f9bd4c791.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "820",
+        "title": "Over the Hedge",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/820/posters/62e8d5af52901.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1090",
+        "title": "Flushed Away",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1090/posters/64a3dd5bf0f0d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1014",
+        "title": "Shrek the Third",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1014/posters/688aaecb27651.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "845",
+        "title": "Bee Movie",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/845/posters/845.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "362",
+        "title": "Kung Fu Panda",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/362/posters/362.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "448",
+        "title": "Madagascar: Escape 2 Africa",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/448/posters/448.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "946",
+        "title": "Monsters vs. Aliens",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/946/posters/946.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "170",
+        "title": "How to Train Your Dragon",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/170/posters/170.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1220",
+        "title": "Shrek Forever After",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1220/posters/688aaf4aa977a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "957",
+        "title": "Megamind",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/957/posters/69319d43f422b.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "769",
+        "title": "Kung Fu Panda 2",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/769/posters/769.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3514",
+        "title": "Puss in Boots",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/3514/posters/63e214659b003.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "787",
+        "title": "Madagascar 3: Europe's Most Wanted",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/787/posters/642d738193519.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1118",
+        "title": "Rise of the Guardians",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1118/posters/62018631.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1460",
+        "title": "The Croods",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1460/posters/1460.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2156",
+        "title": "Turbo",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2156/posters/641088c523892.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2891",
+        "title": "Mr. Peabody & Sherman",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2891/posters/64513e5b08f13.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "149",
+        "title": "How to Train Your Dragon 2",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/149/posters/149.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "372",
+        "title": "Penguins of Madagascar",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/372/posters/5ff31244d8593.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2372",
+        "title": "Home",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2372/posters/64513d064cfa4.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "872",
+        "title": "Kung Fu Panda 3",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/872/posters/872.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "841",
+        "title": "Trolls",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/841/posters/5efbcb31480d2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "7342",
+        "title": "The Boss Baby",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/7342/posters/64a3e19cd8ac0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1315",
+        "title": "Captain Underpants: The First Epic Movie",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1315/posters/644199ed3ad2e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "34",
+        "title": "How to Train Your Dragon: The Hidden World",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/34/posters/60bc230185732.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "12176",
+        "title": "Abominable",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/12176/posters/680ec0db60a0d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "27407",
+        "title": "Trolls World Tour",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/27407/posters/62039167.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "43607",
+        "title": "The Croods: A New Age",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/43607/posters/5fc5eb747fff9.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "148180",
+        "title": "Spirit Untamed",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/148180/posters/60b4da0680fad.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "10017",
+        "title": "The Boss Baby: Family Business",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/10017/posters/60d2576b31321.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "146586",
+        "title": "The Bad Guys",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/146586/posters/61bd7a6b5baf2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "68362",
+        "title": "Puss in Boots: The Last Wish",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/68362/posters/6230f8cf34e66.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "345013",
+        "title": "Ruby Gillman, Teenage Kraken",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/345013/posters/65098a7bcaae6.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "344905",
+        "title": "Trolls Band Together",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/344905/posters/651a6926540c2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "351421",
+        "title": "Orion and the Dark",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/351421/posters/65b8d36f8b3c0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "339249",
+        "title": "Kung Fu Panda 4",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/339249/posters/65aacb753e9ac.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "353688",
+        "title": "Megamind vs. the Doom Syndicate",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/353688/posters/65c0df1575cb0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "353646",
+        "title": "The Wild Robot",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/353646/posters/65e75292a2dea.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "353647",
+        "title": "Dog Man",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/353647/posters/66e9ae6a7239c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "355177",
+        "title": "The Bad Guys 2",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/355177/posters/682bbe8661cfc.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "359771",
+        "title": "Gabby's Dollhouse: The Movie",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/359771/posters/6842be82409ab.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "366102",
+        "title": "Forgotten Island",
+        "year": "2026",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/366102/posters/69c40ad570e50.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_ghibli",
+    "name": "Studio Ghibli",
+    "description": "Studio Ghibli feature-length films and Ocean Waves, plus the pre-studio Nausicaa of the Valley of the Wind. Includes The Red Turtle co-production.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "1206",
+        "title": "Nausicaa of the Valley of the Wind",
+        "year": "1984",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1206/posters/632e9e1ac6632.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1441",
+        "title": "Castle in the Sky",
+        "year": "1986",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1441/posters/1441.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131182",
+        "title": "Grave of the Fireflies",
+        "year": "1988",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/131182/posters/632e9d83d69e1.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "339",
+        "title": "My Neighbor Totoro",
+        "year": "1988",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/339/posters/632ea03a9a1ca.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "783",
+        "title": "Kiki's Delivery Service",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/783/posters/65c13babf0e30.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "6540",
+        "title": "Only Yesterday",
+        "year": "1991",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/6540/posters/685e5e1305369.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2298",
+        "title": "Porco Rosso",
+        "year": "1992",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2298/posters/2298.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4600",
+        "title": "Ocean Waves",
+        "year": "1993",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4600/posters/4600.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2922",
+        "title": "Pom Poko",
+        "year": "1994",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2922/posters/632e902e01221.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1218",
+        "title": "Whisper of the Heart",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1218/posters/1218.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "791",
+        "title": "Princess Mononoke",
+        "year": "1997",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/791/posters/25869802.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "5046",
+        "title": "My Neighbors the Yamadas",
+        "year": "1999",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/5046/posters/632e84ad7cfde.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "276",
+        "title": "Spirited Away",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/276/posters/25869803.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2413",
+        "title": "The Cat Returns",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2413/posters/632e87893cc16.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "573",
+        "title": "Howl's Moving Castle",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/573/posters/632e8b6378836.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2822",
+        "title": "Tales from Earthsea",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2822/posters/632e8cd9f3578.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "370",
+        "title": "Ponyo",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/370/posters/370.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1270",
+        "title": "The Secret World of Arrietty",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1270/posters/1270.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4788",
+        "title": "From Up on Poppy Hill",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/4788/posters/6877ffd024e48.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4111",
+        "title": "The Wind Rises",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4111/posters/4111.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4922",
+        "title": "The Tale of the Princess Kaguya",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/4922/posters/632e91a8f3782.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2588",
+        "title": "When Marnie Was There",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2588/posters/632e96bb9109e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8097",
+        "title": "The Red Turtle",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/8097/posters/8097.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "136106",
+        "title": "Earwig and the Witch",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/136106/posters/6000a73b60919.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "295917",
+        "title": "The Boy and the Heron",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/295917/posters/6447be7d61ba1.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_disney-live-action",
+    "name": "Disney Live-Action Remakes",
+    "description": "Disney live-action and photorealistic remakes, reimaginings and their follow-ups, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "4797",
+        "title": "The Jungle Book",
+        "year": "1994",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4797/posters/4797.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1825",
+        "title": "101 Dalmatians",
+        "year": "1996",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1825/posters/62004c1fba772.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "5549",
+        "title": "102 Dalmatians",
+        "year": "2000",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/5549/posters/5f41da6ab03db.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "693",
+        "title": "Alice in Wonderland",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/693/posters/6231d6b7e28d5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "713",
+        "title": "The Sorcerer's Apprentice",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/713/posters/6430e8e1c94fa.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "253",
+        "title": "Maleficent",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/253/posters/25871863.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "246",
+        "title": "Cinderella",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/246/posters/246.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "393",
+        "title": "The Jungle Book",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/393/posters/393.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "589",
+        "title": "Alice Through the Looking Glass",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/589/posters/25870152.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2754",
+        "title": "Pete's Dragon",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2754/posters/2754.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "245",
+        "title": "Beauty and the Beast",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/245/posters/25871866.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "225",
+        "title": "Christopher Robin",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/225/posters/6009488a58b89.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1810",
+        "title": "Dumbo",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1810/posters/63a5998c1da0a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "6792",
+        "title": "Aladdin",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/6792/posters/25869223.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "5024",
+        "title": "The Lion King",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/5024/posters/609c6ba2c4c7a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "75172",
+        "title": "Maleficent: Mistress of Evil",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/75172/posters/75172.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131183",
+        "title": "Lady and the Tramp",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/131183/posters/62018630.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "16621",
+        "title": "Mulan",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/16621/posters/5f529992718c2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "70925",
+        "title": "Cruella",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/70925/posters/60bb4d79ecd6e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "144725",
+        "title": "Pinocchio",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/144725/posters/630653d870e7e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "120012",
+        "title": "Peter Pan & Wendy",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/120012/posters/63fe44c4e173c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "112215",
+        "title": "The Little Mermaid",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/112215/posters/640f45645b410.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "141012",
+        "title": "Mufasa: The Lion King",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/141012/posters/676d0a48b8674.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "88694",
+        "title": "Snow White",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/88694/posters/67502674f38b7.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "345428",
+        "title": "Lilo & Stitch",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/345428/posters/68b1a16a17bf1.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "345498",
+        "title": "Moana",
+        "year": "2026",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/345498/posters/69c21165ea2f4.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_james-bond",
+    "name": "James Bond",
+    "description": "The 25 Eon-produced James Bond films, from Dr. No to No Time to Die, in release order. Unofficial adaptations are excluded.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "450",
+        "title": "Dr. No",
+        "year": "1962",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/450/posters/64c677a21a82b.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "638",
+        "title": "From Russia with Love",
+        "year": "1963",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/638/posters/64c6783eac36e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "701",
+        "title": "Goldfinger",
+        "year": "1964",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/701/posters/64c6788f819c8.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1685",
+        "title": "Thunderball",
+        "year": "1965",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1685/posters/64c67b3108475.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1192",
+        "title": "You Only Live Twice",
+        "year": "1967",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1192/posters/64c67b8396afb.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "862",
+        "title": "On Her Majesty's Secret Service",
+        "year": "1969",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/862/posters/64c679b6da94a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2675",
+        "title": "Diamonds Are Forever",
+        "year": "1971",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2675/posters/64c676c81a1c8.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1110",
+        "title": "Live and Let Die",
+        "year": "1973",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1110/posters/64c678d3b90b0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "860",
+        "title": "The Man with the Golden Gun",
+        "year": "1974",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/860/posters/64c67a8700865.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1137",
+        "title": "The Spy Who Loved Me",
+        "year": "1977",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1137/posters/6952eee5d25a5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1442",
+        "title": "Moonraker",
+        "year": "1979",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1442/posters/64c678faf39ea.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1159",
+        "title": "For Your Eyes Only",
+        "year": "1981",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1159/posters/64c6780bec235.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1272",
+        "title": "Octopussy",
+        "year": "1983",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1272/posters/64c6797ec7e32.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "642",
+        "title": "A View to a Kill",
+        "year": "1985",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/642/posters/64c67679d4573.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "680",
+        "title": "The Living Daylights",
+        "year": "1987",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/680/posters/67e065ee0b953.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "822",
+        "title": "Licence to Kill",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/822/posters/64c678b17e8ac.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "765",
+        "title": "GoldenEye",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/765/posters/64c678693fbcc.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1124",
+        "title": "Tomorrow Never Dies",
+        "year": "1997",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1124/posters/675c0b0b3286c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "755",
+        "title": "The World Is Not Enough",
+        "year": "1999",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/755/posters/64c67afb528b4.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "941",
+        "title": "Die Another Day",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/941/posters/64c67770257df.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "330",
+        "title": "Casino Royale",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/330/posters/64c67699ccc0f.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "400",
+        "title": "Quantum of Solace",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/400/posters/64c679d9842ae.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "279",
+        "title": "Skyfall",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/279/posters/64c679ff4ccba.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "296",
+        "title": "Spectre",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/296/posters/64c67a42da927.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131152",
+        "title": "No Time to Die",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/131152/posters/64c679519d34d.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_back-to-the-future",
+    "name": "Back to the Future",
+    "description": "The complete Back to the Future trilogy in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "299",
+        "title": "Back to the Future",
+        "year": "1985",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/299/posters/60d1d108b093a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1605",
+        "title": "Back to the Future Part II",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1605/posters/60d1d452048be.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2290",
+        "title": "Back to the Future Part III",
+        "year": "1990",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2290/posters/60d1d2dd944fa.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_matrix",
+    "name": "The Matrix",
+    "description": "The four live-action Matrix films, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "169",
+        "title": "The Matrix",
+        "year": "1999",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/169/posters/5f274c00c85c1.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "553",
+        "title": "The Matrix Reloaded",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/553/posters/5f274c3b2654d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "687",
+        "title": "The Matrix Revolutions",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/687/posters/5f274ce0bc8c8.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131590",
+        "title": "The Matrix Resurrections",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/131590/posters/61954f7b0c664.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_john-wick",
+    "name": "John Wick",
+    "description": "The four John Wick films and Ballerina, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "155",
+        "title": "John Wick",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/155/posters/155.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "511",
+        "title": "John Wick: Chapter 2",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/511/posters/6006cd3d1989a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "6494",
+        "title": "John Wick: Chapter 3 - Parabellum",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/6494/posters/63946ca9d3af5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131523",
+        "title": "John Wick: Chapter 4",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/131523/posters/642c3e5fed771.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "158074",
+        "title": "Ballerina",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/158074/posters/67551a343f1ba.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_alien",
+    "name": "Alien",
+    "description": "The Alien films, including the Prometheus prequels and both Alien vs. Predator crossovers, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "264",
+        "title": "Alien",
+        "year": "1979",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/264/posters/264.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "654",
+        "title": "Aliens",
+        "year": "1986",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/654/posters/654.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "670",
+        "title": "Alien 3",
+        "year": "1992",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/670/posters/60cdfb4ebbc3e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "784",
+        "title": "Alien Resurrection",
+        "year": "1997",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/784/posters/60cdfddaa0be6.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1589",
+        "title": "AVP: Alien vs. Predator",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1589/posters/66add60a9b2c3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1227",
+        "title": "Aliens vs. Predator: Requiem",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1227/posters/1227.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "527",
+        "title": "Prometheus",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/527/posters/60cded8a8920d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "199",
+        "title": "Alien: Covenant",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/199/posters/199.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "349288",
+        "title": "Alien: Romulus",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/349288/posters/67693044974ed.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_predator",
+    "name": "Predator",
+    "description": "The Predator films, including Killer of Killers and both Alien vs. Predator crossovers, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "479",
+        "title": "Predator",
+        "year": "1987",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/479/posters/66adce20cfb46.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1085",
+        "title": "Predator 2",
+        "year": "1990",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1085/posters/681aeae742295.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1589",
+        "title": "AVP: Alien vs. Predator",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1589/posters/66add60a9b2c3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1227",
+        "title": "Aliens vs. Predator: Requiem",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1227/posters/1227.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1107",
+        "title": "Predators",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1107/posters/655403ac43f96.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "76",
+        "title": "The Predator",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/76/posters/76.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "332435",
+        "title": "Prey",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/332435/posters/62e579597d0a6.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "365795",
+        "title": "Predator: Killer of Killers",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/365795/posters/68634ca2034a5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "353858",
+        "title": "Predator: Badlands",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/353858/posters/68e48b4668f1c.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_rocky-creed",
+    "name": "Rocky & Creed",
+    "description": "The six Rocky films and three Creed films, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "531",
+        "title": "Rocky",
+        "year": "1976",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/531/posters/66ae62f7ebd1d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1850",
+        "title": "Rocky II",
+        "year": "1979",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1850/posters/1850.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "964",
+        "title": "Rocky III",
+        "year": "1982",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/964/posters/64be9a899f27f.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "702",
+        "title": "Rocky IV",
+        "year": "1985",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/702/posters/702.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1410",
+        "title": "Rocky V",
+        "year": "1990",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1410/posters/64be9b1e82973.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1001",
+        "title": "Rocky Balboa",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1001/posters/1001.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "261",
+        "title": "Creed",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/261/posters/64be9c4d00504.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "36",
+        "title": "Creed II",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/36/posters/64be9c87ca4b2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "157601",
+        "title": "Creed III",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/157601/posters/639cd24ed5225.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_fast-furious",
+    "name": "Fast & Furious",
+    "description": "The main Fast & Furious films and Hobbs & Shaw, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "41146",
+        "title": "The Fast and the Furious",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/41146/posters/2395203.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "20800",
+        "title": "2 Fast 2 Furious",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/20800/posters/60fbdb1cac3de.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "26328",
+        "title": "The Fast and the Furious: Tokyo Drift",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/26328/posters/609f32de4543a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "39824",
+        "title": "Fast & Furious",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/39824/posters/60fbda5ae80f7.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "32308",
+        "title": "Fast Five",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/32308/posters/64aa1fa8f0fda.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "39780",
+        "title": "Fast & Furious 6",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/39780/posters/665e2b1bb9ba0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "571",
+        "title": "Furious 7",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/571/posters/665e2f21dc98b.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "120",
+        "title": "The Fate of the Furious",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/120/posters/120.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "10677",
+        "title": "Fast & Furious Presents: Hobbs & Shaw",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/10677/posters/60fbdc8cee08c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8856",
+        "title": "F9",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/8856/posters/6077112f071ea.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4215",
+        "title": "Fast X",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/4215/posters/6410919c36337.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_ghostbusters",
+    "name": "Ghostbusters",
+    "description": "The original Ghostbusters films, the 2016 reboot, Afterlife and Frozen Empire, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "816",
+        "title": "Ghostbusters",
+        "year": "1984",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/816/posters/60f46372c3bb7.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1213",
+        "title": "Ghostbusters II",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1213/posters/60f463ba4e2cb.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "739",
+        "title": "Ghostbusters",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/739/posters/61912037ac4a5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "109878",
+        "title": "Ghostbusters: Afterlife",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/109878/posters/616ed6055a3fd.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "341039",
+        "title": "Ghostbusters: Frozen Empire",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/341039/posters/6647983c5088e.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_hunger-games",
+    "name": "The Hunger Games",
+    "description": "The four Katniss films and The Ballad of Songbirds & Snakes prequel, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "1211",
+        "title": "The Hunger Games",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1211/posters/5f5394b35d5d0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "542",
+        "title": "The Hunger Games: Catching Fire",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/542/posters/542.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "164",
+        "title": "The Hunger Games: Mockingjay - Part 1",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/164/posters/2394935.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "257",
+        "title": "The Hunger Games: Mockingjay - Part 2",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/257/posters/2394932.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "135073",
+        "title": "The Hunger Games: The Ballad of Songbirds & Snakes",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/135073/posters/641f0c1db15b0.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_planet-apes",
+    "name": "Planet of the Apes",
+    "description": "The original five films, the 2001 remake and the modern reboot films through Kingdom, in release order.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "1440",
+        "title": "Planet of the Apes",
+        "year": "1968",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1440/posters/62ed866fc1949.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2793",
+        "title": "Beneath the Planet of the Apes",
+        "year": "1970",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2793/posters/62ed86d745925.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3664",
+        "title": "Escape from the Planet of the Apes",
+        "year": "1971",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/3664/posters/62ed870b8e665.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4992",
+        "title": "Conquest of the Planet of the Apes",
+        "year": "1972",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/4992/posters/62ed8737ed0ff.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "5119",
+        "title": "Battle for the Planet of the Apes",
+        "year": "1973",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/5119/posters/62ed876c88fcb.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2032",
+        "title": "Planet of the Apes",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2032/posters/2032.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "359",
+        "title": "Rise of the Planet of the Apes",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/359/posters/663a693734872.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "333",
+        "title": "Dawn of the Planet of the Apes",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/333/posters/6542e42ce0afb.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "292",
+        "title": "War for the Planet of the Apes",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/292/posters/6542e454af877.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "312226",
+        "title": "Kingdom of the Planet of the Apes",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/312226/posters/664f5eacdd46e.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_spider-man",
+    "name": "Spider-Man",
+    "description": "The Tobey Maguire, Andrew Garfield and Tom Holland films, plus the two released Spider-Verse films, in release order. Villain-only spin-offs are excluded.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "301",
+        "title": "Spider-Man",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/301/posters/6424cea3ed0c3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "6389",
+        "title": "Spider-Man 2",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/6389/posters/6418a688a1990.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "586",
+        "title": "Spider-Man 3",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/586/posters/5f0b800b5be8a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "473",
+        "title": "The Amazing Spider-Man",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/473/posters/61b651580d2ec.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "552",
+        "title": "The Amazing Spider-Man 2",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/552/posters/61b7a38d1e051.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "68",
+        "title": "Spider-Man: Homecoming",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/68/posters/60fde5ac3bf1a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "33",
+        "title": "Spider-Man: Into the Spider-Verse",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/33/posters/5f0b80406d35e.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4137",
+        "title": "Spider-Man: Far From Home",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/4137/posters/60bc26ecef923.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "132448",
+        "title": "Spider-Man: No Way Home",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/132448/posters/619fafaad49c2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "132814",
+        "title": "Spider-Man: Across the Spider-Verse",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/132814/posters/63a235f64fd1c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "135896",
+        "title": "Spider-Man: Brand New Day",
+        "year": "2026",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/135896/posters/6a06210727b9d.jpg"
+      }
+    ]
   }
 ]

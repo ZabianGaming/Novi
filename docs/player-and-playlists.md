@@ -87,6 +87,37 @@ Backups do not back up the hosted Supabase playlist data.
   the server's environment files; credentials and local match reports stay out
   of Git. Browsing and copying seeded playlists need no live TVDB requests.
 
+### Expanded studio and franchise collections — 2026-10-16
+
+The starter library now contains 26 collections with 399 title references. Added:
+
+- Pixar Movies (31), DreamWorks Animation (53), Studio Ghibli (25), and Disney
+  Live-Action Remakes (26).
+- James Bond (25 Eon films), Back to the Future (3), The Matrix (4 live-action
+  films), John Wick (5 including Ballerina), Alien (9), Predator (9), Rocky & Creed
+  (9), Fast & Furious (11), Ghostbusters (5), The Hunger Games (5), Planet of the
+  Apes (10), and Spider-Man (11 across live-action versions and Spider-Verse).
+
+Collection descriptions explain inclusions and exclusions. Alien and Predator
+each include the two crossover films; destination merges deduplicate those
+references. Studio Ghibli includes Nausicaa, Ocean Waves and The Red Turtle.
+The Animatrix is not included in the live-action Matrix collection; TVDB catalogs
+the anthology as a series. Unreleased films and themed discovery lists are not
+included. Existing saved copies remain independent.
+
+Studio references: [Pixar](https://www.pixar.com/feature-films/),
+[DreamWorks](https://www.dreamworks.com/movies), and
+[Studio Ghibli](https://www.ghibli.jp/works/). Title/year/alias matching verifies
+TVDB movie IDs; similarly named remakes are separated by year. The Disney
+Pinocchio (2022), Snow White (2025) and John Wick's Ballerina references were also
+checked against the provider's IMDb IDs.
+
+Maintainers can pass `--only-new` to the refresh script to retain existing
+verified references and reuse the ignored local resolution cache. Omit it for a
+full refresh. Unresolved matches still prevent replacement of the shipped file.
+No SQL migration or changes to existing user playlists are needed for these
+additional built-in collections.
+
 ## Validation — 2026-10-06
 
 Working: production build and TypeScript checks; 517 regression tests; browser

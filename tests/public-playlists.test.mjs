@@ -30,6 +30,9 @@ test('public transfers use a readable source, own destination and independent ti
 });
 test('starter collections contain verified unique TVDB references and complete intended sets',async()=>{
  const groups=JSON.parse(await readFile(new URL('../modules/playlists/starter-collections.json',import.meta.url),'utf8'));
- assert.equal(groups.length,10);assert.equal(groups.find(row=>row.id==='collection_disney').items.length,64);assert.equal(groups.find(row=>row.id==='collection_harry-potter').items.length,8);
+ assert.equal(groups.length,26);assert.equal(groups.find(row=>row.id==='collection_disney').items.length,64);assert.equal(groups.find(row=>row.id==='collection_harry-potter').items.length,8);
+ const inputs=JSON.parse(await readFile(new URL('../scripts/starter-playlist-titles.json',import.meta.url),'utf8'));
+ for(const expected of inputs){const actual=groups.find(group=>group.id===expected.id);assert.ok(actual,expected.name);assert.deepEqual(actual.items.map(item=>[item.title,Number(item.year)]),expected.titles.map(([title,year])=>[title,year]));}
+ assert.equal(groups.find(row=>row.id==='collection_pixar').items.length,31);assert.equal(groups.find(row=>row.id==='collection_james-bond').items.length,25);
  for(const group of groups){assert.equal(new Set(group.items.map(item=>item.mediaId)).size,group.items.length);for(const item of group.items){assert.match(item.mediaId,/^[1-9]\d*$/);assert.equal(item.mediaType,'movie');assert.match(item.imageUrl,/^https:\/\//);}}
 });

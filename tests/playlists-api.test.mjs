@@ -29,7 +29,7 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     assert.equal((await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id})).status,404);
     await addPlaylistItem("another-user",foreign.id,{...item,mediaId:"202",title:"Public movie"});
     await setPlaylistPublic("another-user",foreign.id,true);
-    const publicRows=await (await request("/api/v1/playlists/public")).json(); assert.equal(publicRows.playlists.length,11);
+    const publicRows=await (await request("/api/v1/playlists/public")).json(); assert.equal(publicRows.playlists.length,27);
     assert.equal((await request(`/api/v1/playlists/${foreign.id}`,"PATCH",{isPublic:false})).status,404);
     const publicDetail=await (await request(`/api/v1/playlists/public/${foreign.id}`)).json();assert.equal(publicDetail.items[0].title,"Public movie");assert.equal(publicDetail.playlist.user_id,undefined);
     const merged=await (await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id,userId:"another-user"})).json();assert.equal(merged.addedCount,1);

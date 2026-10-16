@@ -701,5 +701,1083 @@
         2012
       ]
     ]
+  },
+  {
+    "id": "collection_pixar",
+    "name": "Pixar Movies",
+    "description": "Pixar feature films in release order, through Toy Story 5. Shorts and television specials are not included.",
+    "titles": [
+      [
+        "Toy Story",
+        1995
+      ],
+      [
+        "A Bug's Life",
+        1998
+      ],
+      [
+        "Toy Story 2",
+        1999
+      ],
+      [
+        "Monsters, Inc.",
+        2001
+      ],
+      [
+        "Finding Nemo",
+        2003
+      ],
+      [
+        "The Incredibles",
+        2004
+      ],
+      [
+        "Cars",
+        2006
+      ],
+      [
+        "Ratatouille",
+        2007
+      ],
+      [
+        "WALL-E",
+        2008
+      ],
+      [
+        "Up",
+        2009
+      ],
+      [
+        "Toy Story 3",
+        2010
+      ],
+      [
+        "Cars 2",
+        2011
+      ],
+      [
+        "Brave",
+        2012
+      ],
+      [
+        "Monsters University",
+        2013
+      ],
+      [
+        "Inside Out",
+        2015
+      ],
+      [
+        "The Good Dinosaur",
+        2015
+      ],
+      [
+        "Finding Dory",
+        2016
+      ],
+      [
+        "Cars 3",
+        2017
+      ],
+      [
+        "Coco",
+        2017
+      ],
+      [
+        "Incredibles 2",
+        2018
+      ],
+      [
+        "Toy Story 4",
+        2019
+      ],
+      [
+        "Onward",
+        2020
+      ],
+      [
+        "Soul",
+        2020
+      ],
+      [
+        "Luca",
+        2021
+      ],
+      [
+        "Turning Red",
+        2022
+      ],
+      [
+        "Lightyear",
+        2022
+      ],
+      [
+        "Elemental",
+        2023
+      ],
+      [
+        "Inside Out 2",
+        2024
+      ],
+      [
+        "Elio",
+        2025
+      ],
+      [
+        "Hoppers",
+        2026
+      ],
+      [
+        "Toy Story 5",
+        2026
+      ]
+    ]
+  },
+  {
+    "id": "collection_dreamworks",
+    "name": "DreamWorks Animation",
+    "description": "DreamWorks Animation features, Aardman collaborations and feature-length streaming spin-offs, including the hybrid Gabby's Dollhouse film. Shorts and TV specials are excluded.",
+    "titles": [
+      [
+        "Antz",
+        1998
+      ],
+      [
+        "The Prince of Egypt",
+        1998
+      ],
+      [
+        "The Road to El Dorado",
+        2000
+      ],
+      [
+        "Chicken Run",
+        2000
+      ],
+      [
+        "Shrek",
+        2001
+      ],
+      [
+        "Spirit: Stallion of the Cimarron",
+        2002
+      ],
+      [
+        "Sinbad: Legend of the Seven Seas",
+        2003
+      ],
+      [
+        "Shrek 2",
+        2004
+      ],
+      [
+        "Shark Tale",
+        2004
+      ],
+      [
+        "Madagascar",
+        2005
+      ],
+      [
+        "Wallace & Gromit: The Curse of the Were-Rabbit",
+        2005
+      ],
+      [
+        "Over the Hedge",
+        2006
+      ],
+      [
+        "Flushed Away",
+        2006
+      ],
+      [
+        "Shrek the Third",
+        2007
+      ],
+      [
+        "Bee Movie",
+        2007
+      ],
+      [
+        "Kung Fu Panda",
+        2008
+      ],
+      [
+        "Madagascar: Escape 2 Africa",
+        2008
+      ],
+      [
+        "Monsters vs. Aliens",
+        2009
+      ],
+      [
+        "How to Train Your Dragon",
+        2010
+      ],
+      [
+        "Shrek Forever After",
+        2010
+      ],
+      [
+        "Megamind",
+        2010
+      ],
+      [
+        "Kung Fu Panda 2",
+        2011
+      ],
+      [
+        "Puss in Boots",
+        2011
+      ],
+      [
+        "Madagascar 3: Europe's Most Wanted",
+        2012
+      ],
+      [
+        "Rise of the Guardians",
+        2012
+      ],
+      [
+        "The Croods",
+        2013
+      ],
+      [
+        "Turbo",
+        2013
+      ],
+      [
+        "Mr. Peabody & Sherman",
+        2014
+      ],
+      [
+        "How to Train Your Dragon 2",
+        2014
+      ],
+      [
+        "Penguins of Madagascar",
+        2014
+      ],
+      [
+        "Home",
+        2015
+      ],
+      [
+        "Kung Fu Panda 3",
+        2016
+      ],
+      [
+        "Trolls",
+        2016
+      ],
+      [
+        "The Boss Baby",
+        2017
+      ],
+      [
+        "Captain Underpants: The First Epic Movie",
+        2017
+      ],
+      [
+        "How to Train Your Dragon: The Hidden World",
+        2019
+      ],
+      [
+        "Abominable",
+        2019
+      ],
+      [
+        "Trolls World Tour",
+        2020
+      ],
+      [
+        "The Croods: A New Age",
+        2020
+      ],
+      [
+        "Spirit Untamed",
+        2021
+      ],
+      [
+        "The Boss Baby: Family Business",
+        2021
+      ],
+      [
+        "The Bad Guys",
+        2022
+      ],
+      [
+        "Puss in Boots: The Last Wish",
+        2022
+      ],
+      [
+        "Ruby Gillman, Teenage Kraken",
+        2023
+      ],
+      [
+        "Trolls Band Together",
+        2023
+      ],
+      [
+        "Orion and the Dark",
+        2024
+      ],
+      [
+        "Kung Fu Panda 4",
+        2024
+      ],
+      [
+        "Megamind vs. the Doom Syndicate",
+        2024
+      ],
+      [
+        "The Wild Robot",
+        2024
+      ],
+      [
+        "Dog Man",
+        2025
+      ],
+      [
+        "The Bad Guys 2",
+        2025
+      ],
+      [
+        "Gabby's Dollhouse: The Movie",
+        2025
+      ],
+      [
+        "Forgotten Island",
+        2026
+      ]
+    ]
+  },
+  {
+    "id": "collection_ghibli",
+    "name": "Studio Ghibli",
+    "description": "Studio Ghibli feature-length films and Ocean Waves, plus the pre-studio Nausicaa of the Valley of the Wind. Includes The Red Turtle co-production.",
+    "titles": [
+      [
+        "Nausicaa of the Valley of the Wind",
+        1984,
+        "Nausicaä of the Valley of the Wind"
+      ],
+      [
+        "Castle in the Sky",
+        1986
+      ],
+      [
+        "Grave of the Fireflies",
+        1988
+      ],
+      [
+        "My Neighbor Totoro",
+        1988
+      ],
+      [
+        "Kiki's Delivery Service",
+        1989
+      ],
+      [
+        "Only Yesterday",
+        1991
+      ],
+      [
+        "Porco Rosso",
+        1992
+      ],
+      [
+        "Ocean Waves",
+        1993
+      ],
+      [
+        "Pom Poko",
+        1994
+      ],
+      [
+        "Whisper of the Heart",
+        1995
+      ],
+      [
+        "Princess Mononoke",
+        1997
+      ],
+      [
+        "My Neighbors the Yamadas",
+        1999
+      ],
+      [
+        "Spirited Away",
+        2001
+      ],
+      [
+        "The Cat Returns",
+        2002
+      ],
+      [
+        "Howl's Moving Castle",
+        2004
+      ],
+      [
+        "Tales from Earthsea",
+        2006
+      ],
+      [
+        "Ponyo",
+        2008,
+        "Ponyo on the Cliff by the Sea"
+      ],
+      [
+        "The Secret World of Arrietty",
+        2010
+      ],
+      [
+        "From Up on Poppy Hill",
+        2011
+      ],
+      [
+        "The Wind Rises",
+        2013
+      ],
+      [
+        "The Tale of the Princess Kaguya",
+        2013
+      ],
+      [
+        "When Marnie Was There",
+        2014
+      ],
+      [
+        "The Red Turtle",
+        2016
+      ],
+      [
+        "Earwig and the Witch",
+        2020
+      ],
+      [
+        "The Boy and the Heron",
+        2023
+      ]
+    ]
+  },
+  {
+    "id": "collection_disney-live-action",
+    "name": "Disney Live-Action Remakes",
+    "description": "Disney live-action and photorealistic remakes, reimaginings and their follow-ups, in release order.",
+    "titles": [
+      [
+        "The Jungle Book",
+        1994
+      ],
+      [
+        "101 Dalmatians",
+        1996
+      ],
+      [
+        "102 Dalmatians",
+        2000
+      ],
+      [
+        "Alice in Wonderland",
+        2010
+      ],
+      [
+        "The Sorcerer's Apprentice",
+        2010
+      ],
+      [
+        "Maleficent",
+        2014
+      ],
+      [
+        "Cinderella",
+        2015
+      ],
+      [
+        "The Jungle Book",
+        2016
+      ],
+      [
+        "Alice Through the Looking Glass",
+        2016
+      ],
+      [
+        "Pete's Dragon",
+        2016
+      ],
+      [
+        "Beauty and the Beast",
+        2017
+      ],
+      [
+        "Christopher Robin",
+        2018
+      ],
+      [
+        "Dumbo",
+        2019
+      ],
+      [
+        "Aladdin",
+        2019
+      ],
+      [
+        "The Lion King",
+        2019
+      ],
+      [
+        "Maleficent: Mistress of Evil",
+        2019
+      ],
+      [
+        "Lady and the Tramp",
+        2019
+      ],
+      [
+        "Mulan",
+        2020
+      ],
+      [
+        "Cruella",
+        2021
+      ],
+      [
+        "Pinocchio",
+        2022
+      ],
+      [
+        "Peter Pan & Wendy",
+        2023
+      ],
+      [
+        "The Little Mermaid",
+        2023
+      ],
+      [
+        "Mufasa: The Lion King",
+        2024
+      ],
+      [
+        "Snow White",
+        2025
+      ],
+      [
+        "Lilo & Stitch",
+        2025
+      ],
+      [
+        "Moana",
+        2026
+      ]
+    ]
+  },
+  {
+    "id": "collection_james-bond",
+    "name": "James Bond",
+    "description": "The 25 Eon-produced James Bond films, from Dr. No to No Time to Die, in release order. Unofficial adaptations are excluded.",
+    "titles": [
+      [
+        "Dr. No",
+        1962
+      ],
+      [
+        "From Russia with Love",
+        1963
+      ],
+      [
+        "Goldfinger",
+        1964
+      ],
+      [
+        "Thunderball",
+        1965
+      ],
+      [
+        "You Only Live Twice",
+        1967
+      ],
+      [
+        "On Her Majesty's Secret Service",
+        1969
+      ],
+      [
+        "Diamonds Are Forever",
+        1971
+      ],
+      [
+        "Live and Let Die",
+        1973
+      ],
+      [
+        "The Man with the Golden Gun",
+        1974
+      ],
+      [
+        "The Spy Who Loved Me",
+        1977
+      ],
+      [
+        "Moonraker",
+        1979
+      ],
+      [
+        "For Your Eyes Only",
+        1981
+      ],
+      [
+        "Octopussy",
+        1983
+      ],
+      [
+        "A View to a Kill",
+        1985
+      ],
+      [
+        "The Living Daylights",
+        1987
+      ],
+      [
+        "Licence to Kill",
+        1989
+      ],
+      [
+        "GoldenEye",
+        1995
+      ],
+      [
+        "Tomorrow Never Dies",
+        1997
+      ],
+      [
+        "The World Is Not Enough",
+        1999
+      ],
+      [
+        "Die Another Day",
+        2002
+      ],
+      [
+        "Casino Royale",
+        2006
+      ],
+      [
+        "Quantum of Solace",
+        2008
+      ],
+      [
+        "Skyfall",
+        2012
+      ],
+      [
+        "Spectre",
+        2015
+      ],
+      [
+        "No Time to Die",
+        2021
+      ]
+    ]
+  },
+  {
+    "id": "collection_back-to-the-future",
+    "name": "Back to the Future",
+    "description": "The complete Back to the Future trilogy in release order.",
+    "titles": [
+      [
+        "Back to the Future",
+        1985
+      ],
+      [
+        "Back to the Future Part II",
+        1989
+      ],
+      [
+        "Back to the Future Part III",
+        1990
+      ]
+    ]
+  },
+  {
+    "id": "collection_matrix",
+    "name": "The Matrix",
+    "description": "The four live-action Matrix films, in release order.",
+    "titles": [
+      [
+        "The Matrix",
+        1999
+      ],
+      [
+        "The Matrix Reloaded",
+        2003
+      ],
+      [
+        "The Matrix Revolutions",
+        2003
+      ],
+      [
+        "The Matrix Resurrections",
+        2021
+      ]
+    ]
+  },
+  {
+    "id": "collection_john-wick",
+    "name": "John Wick",
+    "description": "The four John Wick films and Ballerina, in release order.",
+    "titles": [
+      [
+        "John Wick",
+        2014
+      ],
+      [
+        "John Wick: Chapter 2",
+        2017
+      ],
+      [
+        "John Wick: Chapter 3 - Parabellum",
+        2019
+      ],
+      [
+        "John Wick: Chapter 4",
+        2023
+      ],
+      [
+        "Ballerina",
+        2025
+      ]
+    ]
+  },
+  {
+    "id": "collection_alien",
+    "name": "Alien",
+    "description": "The Alien films, including the Prometheus prequels and both Alien vs. Predator crossovers, in release order.",
+    "titles": [
+      [
+        "Alien",
+        1979
+      ],
+      [
+        "Aliens",
+        1986
+      ],
+      [
+        "Alien 3",
+        1992
+      ],
+      [
+        "Alien Resurrection",
+        1997
+      ],
+      [
+        "AVP: Alien vs. Predator",
+        2004
+      ],
+      [
+        "Aliens vs. Predator: Requiem",
+        2007
+      ],
+      [
+        "Prometheus",
+        2012
+      ],
+      [
+        "Alien: Covenant",
+        2017
+      ],
+      [
+        "Alien: Romulus",
+        2024
+      ]
+    ]
+  },
+  {
+    "id": "collection_predator",
+    "name": "Predator",
+    "description": "The Predator films, including Killer of Killers and both Alien vs. Predator crossovers, in release order.",
+    "titles": [
+      [
+        "Predator",
+        1987
+      ],
+      [
+        "Predator 2",
+        1990
+      ],
+      [
+        "AVP: Alien vs. Predator",
+        2004
+      ],
+      [
+        "Aliens vs. Predator: Requiem",
+        2007
+      ],
+      [
+        "Predators",
+        2010
+      ],
+      [
+        "The Predator",
+        2018
+      ],
+      [
+        "Prey",
+        2022
+      ],
+      [
+        "Predator: Killer of Killers",
+        2025
+      ],
+      [
+        "Predator: Badlands",
+        2025
+      ]
+    ]
+  },
+  {
+    "id": "collection_rocky-creed",
+    "name": "Rocky & Creed",
+    "description": "The six Rocky films and three Creed films, in release order.",
+    "titles": [
+      [
+        "Rocky",
+        1976
+      ],
+      [
+        "Rocky II",
+        1979
+      ],
+      [
+        "Rocky III",
+        1982
+      ],
+      [
+        "Rocky IV",
+        1985
+      ],
+      [
+        "Rocky V",
+        1990
+      ],
+      [
+        "Rocky Balboa",
+        2006
+      ],
+      [
+        "Creed",
+        2015
+      ],
+      [
+        "Creed II",
+        2018
+      ],
+      [
+        "Creed III",
+        2023
+      ]
+    ]
+  },
+  {
+    "id": "collection_fast-furious",
+    "name": "Fast & Furious",
+    "description": "The main Fast & Furious films and Hobbs & Shaw, in release order.",
+    "titles": [
+      [
+        "The Fast and the Furious",
+        2001
+      ],
+      [
+        "2 Fast 2 Furious",
+        2003
+      ],
+      [
+        "The Fast and the Furious: Tokyo Drift",
+        2006
+      ],
+      [
+        "Fast & Furious",
+        2009
+      ],
+      [
+        "Fast Five",
+        2011
+      ],
+      [
+        "Fast & Furious 6",
+        2013
+      ],
+      [
+        "Furious 7",
+        2015
+      ],
+      [
+        "The Fate of the Furious",
+        2017
+      ],
+      [
+        "Fast & Furious Presents: Hobbs & Shaw",
+        2019
+      ],
+      [
+        "F9",
+        2021
+      ],
+      [
+        "Fast X",
+        2023
+      ]
+    ]
+  },
+  {
+    "id": "collection_ghostbusters",
+    "name": "Ghostbusters",
+    "description": "The original Ghostbusters films, the 2016 reboot, Afterlife and Frozen Empire, in release order.",
+    "titles": [
+      [
+        "Ghostbusters",
+        1984
+      ],
+      [
+        "Ghostbusters II",
+        1989
+      ],
+      [
+        "Ghostbusters",
+        2016
+      ],
+      [
+        "Ghostbusters: Afterlife",
+        2021
+      ],
+      [
+        "Ghostbusters: Frozen Empire",
+        2024
+      ]
+    ]
+  },
+  {
+    "id": "collection_hunger-games",
+    "name": "The Hunger Games",
+    "description": "The four Katniss films and The Ballad of Songbirds & Snakes prequel, in release order.",
+    "titles": [
+      [
+        "The Hunger Games",
+        2012
+      ],
+      [
+        "The Hunger Games: Catching Fire",
+        2013
+      ],
+      [
+        "The Hunger Games: Mockingjay - Part 1",
+        2014
+      ],
+      [
+        "The Hunger Games: Mockingjay - Part 2",
+        2015
+      ],
+      [
+        "The Hunger Games: The Ballad of Songbirds & Snakes",
+        2023
+      ]
+    ]
+  },
+  {
+    "id": "collection_planet-apes",
+    "name": "Planet of the Apes",
+    "description": "The original five films, the 2001 remake and the modern reboot films through Kingdom, in release order.",
+    "titles": [
+      [
+        "Planet of the Apes",
+        1968
+      ],
+      [
+        "Beneath the Planet of the Apes",
+        1970
+      ],
+      [
+        "Escape from the Planet of the Apes",
+        1971
+      ],
+      [
+        "Conquest of the Planet of the Apes",
+        1972
+      ],
+      [
+        "Battle for the Planet of the Apes",
+        1973
+      ],
+      [
+        "Planet of the Apes",
+        2001
+      ],
+      [
+        "Rise of the Planet of the Apes",
+        2011
+      ],
+      [
+        "Dawn of the Planet of the Apes",
+        2014
+      ],
+      [
+        "War for the Planet of the Apes",
+        2017
+      ],
+      [
+        "Kingdom of the Planet of the Apes",
+        2024
+      ]
+    ]
+  },
+  {
+    "id": "collection_spider-man",
+    "name": "Spider-Man",
+    "description": "The Tobey Maguire, Andrew Garfield and Tom Holland films, plus the two released Spider-Verse films, in release order. Villain-only spin-offs are excluded.",
+    "titles": [
+      [
+        "Spider-Man",
+        2002
+      ],
+      [
+        "Spider-Man 2",
+        2004
+      ],
+      [
+        "Spider-Man 3",
+        2007
+      ],
+      [
+        "The Amazing Spider-Man",
+        2012
+      ],
+      [
+        "The Amazing Spider-Man 2",
+        2014
+      ],
+      [
+        "Spider-Man: Homecoming",
+        2017
+      ],
+      [
+        "Spider-Man: Into the Spider-Verse",
+        2018
+      ],
+      [
+        "Spider-Man: Far From Home",
+        2019
+      ],
+      [
+        "Spider-Man: No Way Home",
+        2021
+      ],
+      [
+        "Spider-Man: Across the Spider-Verse",
+        2023
+      ],
+      [
+        "Spider-Man: Brand New Day",
+        2026
+      ]
+    ]
   }
 ]
