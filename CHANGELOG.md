@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-15 — Login page theme refresh
+
+- Use the shared transparent SVG Novi wordmark instead of the rectangular logo
+  image. Match the navy surfaces, compact borders, readable form labels and
+  restrained typography used elsewhere in Novi; remove the decorative category label.
+- Give Sign in clear primary styling and Create account an outlined secondary
+  style, with hover, active, disabled and keyboard-focus states. Highlight sign-in
+  errors while preserving authentication, enrollment links and locked-config behavior.
+- Production build, TypeScript, scoped lint and four authentication checks passed.
+  Verified desktop/mobile layout, keyboard focus, error/locked states and no
+  horizontal overflow in an isolated preview without submitting credentials.
+
 ## 2026-10-15 — Single titles throughout System Settings
 
 - Remove the small category labels above section titles on every System Settings
