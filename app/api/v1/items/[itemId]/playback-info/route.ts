@@ -1,3 +1,5 @@
+import { dynamicRangeFromProbe, dynamicRangeHint, acceptsDynamicRange, type DynamicRange } from "@/modules/profiles/dynamic-range";
+import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
@@ -35,6 +37,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let row: { providerKey: string } | null = null;
   let remoteInput: string | undefined;
   let planningSource = source;
+  let sourceRange: DynamicRange = "unknown";
   let plan: Awaited<ReturnType<typeof planPlayback>> | null = null;
   let sessionCreated = false;
   try {
@@ -48,14 +51,29 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       try {
         const probe = await worker.probeSource(handle.handleId);
         planningSource = applyProbe(source, probe);
+        sourceRange = dynamicRangeFromProbe(probe.streams);
         await database.prepare("UPDATE media_sources SET container = ?, size = ?, duration_seconds = ?, overall_bit_rate = ?, probe_version = ?, updated_at = ? WHERE id = ?")
           .bind(planningSource.container, planningSource.size, planningSource.durationSeconds, planningSource.overallBitRate, planningSource.probeVersion, new Date().toISOString(), source.id).run().catch(() => null);
       } catch { /* The safe incomplete-probe plan below still transcodes unknown codecs. */ }
+    }
+    const videoItem = item.kind !== "audiobook" && item.kind !== "chapter";
+    if (videoItem && source.provider !== "torbox") {
+      const rows = await database.prepare("SELECT codec_type AS codecType, color_transfer AS colorTransfer FROM media_streams WHERE source_id = ?").bind(source.id).all<{ codecType: string; colorTransfer: string | null }>();
+      sourceRange = dynamicRangeFromProbe(rows.results);
+    }
+    if (!videoItem) sourceRange = "sdr";
+    else if (sourceRange === "unknown") sourceRange = dynamicRangeHint(source.displayName);
+    if (sourceRange !== "unknown" && sourceRange !== "sdr") {
+      let preference;
+      try { preference = await readAccountStreamingProfile(user.id); }
+      catch { throw new PlaybackPlanningError("Novi could not confirm your HDR preference. Try playback again shortly.", [{ code: "dynamic-range-incompatible" }]); }
+      if (!acceptsDynamicRange(sourceRange, preference.hdrPreference, device.profile)) throw new PlaybackPlanningError("This file's HDR format does not match your device or preference. Close the player and use Watch Now to find a compatible release.", [{ code: "dynamic-range-incompatible" }]);
     }
     const settings = await loadPlaybackSettings(database);
     // Remote sources use one rendition to keep software work bounded, but Auto
     // retains the source resolution within the actual device and server limits.
     plan = await planPlayback(planningSource, device.profile, input, { maxBitRate: settings.maximumBitRate, hardwarePreference: settings.hardwareAcceleration, adaptiveHls: settings.adaptiveHls && source.provider !== "torbox" });
+    if (sourceRange !== "unknown" && sourceRange !== "sdr" && plan.video.action === "transcode") throw new PlaybackPlanningError("HDR video conversion is not supported. Choose Prefer SDR in User Settings and use Watch Now to select another release.", [{ code: "hdr-conversion-unavailable" }]);
     if (plan.subtitle.action === "burn-in") {
       if (handle) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
       return problem(409, "subtitle_burn_in_unavailable", "This embedded subtitle track requires burn-in, which Novi does not support yet. Select external subtitles or turn embedded subtitles off and try again.");

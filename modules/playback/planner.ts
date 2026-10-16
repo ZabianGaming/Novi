@@ -25,7 +25,7 @@ export async function planPlayback(source: MediaSource, profile: DeviceProfile, 
   if (!videoCodecSupported) reasons.push(reason("selected-video-stream-unsupported"));
   if (video?.height && typeof request.quality === "number" && request.quality < video.height) reasons.push(reason("requested-resolution-limit"));
   if (video && ((video.width ?? 0) > profile.maxWidth || (video.height ?? 0) > profile.maxHeight)) reasons.push(reason("device-resolution-limit"));
-  if (video?.bitDepth && video.bitDepth > 8 && !profile.supportsHdr10) reasons.push(reason("video-bit-depth-unsupported"));
+  if (video?.bitDepth && video.bitDepth > 8 && !profile.supportsHdr10 && !profile.supportsHlg && !profile.supportsDolbyVision) reasons.push(reason("video-bit-depth-unsupported"));
   if (audio?.sampleRate && audio.sampleRate > 192_000) reasons.push(reason("audio-sample-rate-unsupported"));
   const subtitleProfile = subtitle ? profile.subtitleProfiles.find((candidate) => candidate.format === normalize(subtitle.codec)) : null;
   if (subtitle && (!subtitleProfile || ["convert", "burn-in"].includes(subtitleProfile.method))) reasons.push(reason("selected-subtitle-requires-conversion"));

@@ -1,8 +1,15 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createLocalD1 } from "../services/local-d1.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 test("streaming preferences are account-scoped and choose existing TorBox copies by runtime", async () => {
-  const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY"];
+  const root = await mkdtemp(join(tmpdir(), "novi-hdr-api-"));
+  const database = createLocalD1(join(root, "state.sqlite"));
+  const oldBindings = globalThis.__NOVI_RUNTIME_BINDINGS__;
+  const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
   Object.assign(process.env, { SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: "server-one", TORBOX_API_KEY: "fixture-torbox-key" });
@@ -23,14 +30,20 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     }
     if (url.includes("/auth/v1/token?grant_type=refresh_token")) return Response.json(session(JSON.parse(options.body).refresh_token));
     if (url.includes("api.torbox.app") && url.includes("/torrents/mylist")) return Response.json(releases.length ? { success: true, data: releases } : { success: false, detail: "No torrents found for this user." });
+    if (url.includes("/torrents/requestdl")) return Response.json({ success: true, data: `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}` });
+    if (url.startsWith("http://127.0.0.1:13991")) {
+      if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
+      if (url.endsWith("/probes")) { const id = JSON.parse(options.body).handleId; return Response.json({ format: "mp4", duration: 3600, bitRate: 4e6, streams: [{ codecType: "video", codecName: "hevc", width: 1920, height: 1080, colorTransfer: ["handle_20", "handle_22", "handle_30"].includes(id) ? "smpte2084" : "bt709" }] }); }
+      return new Response(null, { status: 204 });
+    }
     if (url.includes("/torrents/createtorrent")) { creates++; throw new Error("Unexpected download"); }
     throw new Error("Fixture has no indexer cache results");
   };
   try {
     const { default: worker } = await import("../dist/server/index.js?streaming-profiles");
-    const request = (id, path, method = "GET", body, storedSession) => worker.fetch(new Request(`http://localhost${path}`, { method, headers: { "content-type": "application/json", ...(id ? { cookie: `sb-fixture-auth-token=base64-${storedSession ?? encode(session(id))}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    const request = (id, path, method = "GET", body, storedSession) => worker.fetch(new Request(`http://localhost${path}`, { method, headers: { "content-type": "application/json", ...(id ? { cookie: `sb-fixture-auth-token=base64-${storedSession ?? encode(session(id))}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     assert.equal((await request(null, "/api/v1/profiles/streaming")).status, 401);
-    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "1080p", gbPerHour: 1 });
+    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "1080p", gbPerHour: 1, hdrPreference: "auto" });
     const body = { tvdbId: 1, title: "Example", year: "2020", mediaType: "movie", scope: "title", query: "Example 2020", runtimeMinutes: 60, phase: "torbox" };
     const existing = await request(ids[0], "/api/v1/acquisition/watch", "POST", body);
     assert.equal(existing.status, 200); assert.match((await existing.json()).streamHref, /\/watch\/2\/1/);
@@ -39,9 +52,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(saved.status, 200); assert.match(saved.headers.get("set-cookie"), /sb-fixture-auth-token/);
     assert.equal(users.get(ids[0]).user_metadata.display_name, "Member");
     assert.equal(users.get(ids[1]).user_metadata.novi_streaming_profile, undefined);
-    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "2160p", gbPerHour: 4 });
-    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming", "GET", undefined, otherDeviceSession)).json()).profile, { preset: "2160p", gbPerHour: 4 });
-    assert.deepEqual((await (await request(ids[1], "/api/v1/profiles/streaming")).json()).profile, { preset: "1080p", gbPerHour: 1 });
+    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "2160p", gbPerHour: 4, hdrPreference: "auto" });
+    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming", "GET", undefined, otherDeviceSession)).json()).profile, { preset: "2160p", gbPerHour: 4, hdrPreference: "auto" });
+    assert.deepEqual((await (await request(ids[1], "/api/v1/profiles/streaming")).json()).profile, { preset: "1080p", gbPerHour: 1, hdrPreference: "auto" });
     releases = [release(2, 1e9), release(3, 4e9, "2160p")];
     assert.match((await (await request(ids[0], "/api/v1/acquisition/watch", "POST", body)).json()).streamHref, /\/watch\/3\/1/);
     assert.match((await (await request(ids[1], "/api/v1/acquisition/watch", "POST", body)).json()).streamHref, /\/watch\/2\/1/);
@@ -72,10 +85,49 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const preferencesPage = await request(ids[1], "/account/settings");
     assert.equal(preferencesPage.status, 200); assert.match(await preferencesPage.text(), /User Settings/);
 
+    const hdrProfile = { preset: "2160p", gbPerHour: 4, hdrPreference: "hdr" };
+    assert.equal((await request(ids[0], "/api/v1/profiles/streaming", "PUT", hdrProfile)).status, 200);
+    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, hdrProfile);
+    assert.equal(users.get(ids[1]).user_metadata.novi_streaming_profile, undefined);
+    assert.equal((await request(ids[0], "/api/v1/profiles/streaming", "PUT", { ...hdrProfile, hdrPreference: "bad" })).status, 400);
+
+    globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
+    Object.assign(process.env, { NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:13991", NOVI_MEDIA_WORKER_TOKEN: "fixture" });
+    const hdrDevice = "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", sdrDevice = "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    for (const [id, deviceId, hdr] of [[ids[0], hdrDevice, true], [ids[1], sdrDevice, false]]) {
+      const registered = await request(id, "/api/v1/devices/register", "POST", { id: deviceId, name: "Browser", client: "Fixture", clientVersion: "1", profile: { supportsHdr10: hdr, maxWidth: 3840, maxHeight: 2160, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264", "hevc"], audioCodecs: ["aac"], conditions: [] }] } });
+      assert.equal(registered.status, 201, await registered.clone().text());
+    }
+    releases = [release(20, 4e9, "2160p"), release(21, 1e9)]; releases[0].name += ".HDR10"; releases[0].files[0].name = "Example.2020.2160p.HDR10.mp4";
+    assert.equal((await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: hdrDevice })).status, 403);
+    const sdrChoice = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice });
+    assert.equal(sdrChoice.status, 200, await sdrChoice.clone().text()); assert.match((await sdrChoice.json()).streamHref, /\/watch\/21\/1/);
+    const hdrChoice = await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: hdrDevice });
+    assert.equal(hdrChoice.status, 200, await hdrChoice.clone().text()); assert.match((await hdrChoice.json()).streamHref, /\/watch\/20\/1/);
+    releases = [release(22, 1e9), release(21, 1e9)];
+    const mislabelled = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice });
+    const rejection = await mislabelled.json(); assert.equal(rejection.state, "incompatible"); assert.equal(rejection.rejectedSource, "/watch/22/1");
+    const retry = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice, excludedSources: [rejection.rejectedSource] });
+    assert.match((await retry.json()).streamHref, /\/watch\/21\/1/);
+
+    releases = [release(30, 2e9), release(31, 1e9)];
+    releases[0].name = "Example.S01.1080p.H264.AAC";
+    releases[0].files = [{ id: 1, name: "Example.S01E01.1080p.mp4", size: 1e9, mimetype: "video/mp4" }, { id: 2, name: "Example.S01E02.1080p.mp4", size: 1e9, mimetype: "video/mp4" }];
+    releases[1].name = "Example.S01E01.1080p.H264.AAC"; releases[1].files[0].name = "Example.S01E01.1080p.mp4";
+    const episodeBody = { ...body, mediaType: "series", season: 1, episode: 1, query: "Example S01E01", deviceId: sdrDevice };
+    const packRejected = await (await request(ids[1], "/api/v1/acquisition/watch", "POST", episodeBody)).json();
+    assert.equal(packRejected.rejectedSource, "/watch/30/1");
+    const episodeQuery = new URLSearchParams({ title: "Example", mediaType: "series", season: "1", episode: "1", jobId: "30", runtimeMinutes: "60", deviceId: sdrDevice, excludedSources: JSON.stringify([packRejected.rejectedSource]) });
+    const packRetry = await (await request(ids[1], `/api/v1/acquisition/watch?${episodeQuery}`)).json();
+    assert.match(packRetry.streamHref, /\/watch\/31\/1/);
+    releases = [{ ...release(40, 1e9), files: [], download_finished: false, download_state: "downloading", progress: 0.1 }];
+    const pending = await (await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire", deviceId: sdrDevice })).json();
+    assert.equal(pending.state, "preparing"); assert.equal(pending.jobId, "40");
+
     releases = [];
     const deleted = await request(ids[1], "/api/v1/acquisition/watch", "POST", body);
     assert.equal(deleted.status, 202); assert.equal((await deleted.json()).state, "missing");
     const missingJob = await request(ids[1], "/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=6&runtimeMinutes=60");
     assert.equal(missingJob.status, 200); assert.equal((await missingJob.json()).state, "missing");
-  } finally { globalThis.fetch = originalFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
+  } finally { database.close(); await rm(root, { recursive: true, force: true }); globalThis.__NOVI_RUNTIME_BINDINGS__ = oldBindings; globalThis.fetch = originalFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
 });

@@ -1,3 +1,4 @@
+import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../profiles/dynamic-range.ts";
 import { IndexerClient, IndexerClientError } from "../indexers/client";
 import { searchConfiguredIndexers } from "../indexers/search";
 import { resolveIndexerConfigurations } from "../indexers/store";
@@ -27,15 +28,15 @@ import { rankEligibleReleases } from "./release-selection";
 import { findCachedRelease } from "./cache-priority";
 import { discoverLocalAssets } from "../library/discovery";
 
-export interface AcquisitionInput { runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
-export interface WatchState { state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string; progress?: number; detail: string; }
+export interface AcquisitionInput extends HdrContext { deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
+export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; is_anime: number; episode_map: string; minimum_audio_tier: number; created_at: string; updated_at: string; }
 
 export class AcquisitionError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "AcquisitionError"; }
 }
 
-export async function startWatch(input: AcquisitionInput) {
+export async function startWatch(input: AcquisitionInput): Promise<WatchState> {
   const local = await inspectLocalWatch(input);
   if (local.state === "ready") return local;
   const localFallback = input.preferCompatible ? await inspectLocalWatch({ ...input, preferCompatible: false }) : null;
@@ -84,7 +85,7 @@ export async function startWatch(input: AcquisitionInput) {
 /** Resolve only server-owned media so clients can report the acquisition phases accurately. */
 export async function inspectLocalWatch(input: AcquisitionInput): Promise<WatchState> {
   const foundLocal = await findLocalAsset(input);
-  const local = foundLocal && (!input.preferCompatible || await compatibleLocalDownload(foundLocal.id)) ? foundLocal : null;
+  const local = foundLocal && !input.excludedSources?.includes(`/watch/local/${foundLocal.id}`) && (!input.preferCompatible || await compatibleLocalDownload(foundLocal.id)) ? foundLocal : null;
   return local
     ? { state: "ready", streamHref: `/watch/local/${local.id}`, progress: 1, detail: "Ready to stream from the Novi library." }
     : { state: "missing", detail: "No matching file is stored in the Novi library." };
@@ -114,8 +115,9 @@ export async function inspectWatch(title: string, jobId?: string | null, season?
 }
 
 function inspectDownloads(downloads: TorBoxDownload[], title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null, absoluteEpisode?: number | null, isAnime = false, selection?: AcquisitionInput): WatchState {
+  if (selection) downloads = downloads.map(download => ({ ...download, files: download.files.filter(file => allowedWatchFile(download, file, selection)) }));
   const matchingYear = mediaType === "movie" ? year ?? null : null;
-  const exact = jobId ? downloads.find((item) => String(item.id) === jobId) : null;
+  const exact = jobId ? downloads.find((item) => String(item.id) === jobId && !(selection?.excludedSources?.some(source => source.startsWith(`/watch/${item.id}/`)) && !selectMediaFile(item, season, episode, absoluteEpisode, selection))) : null;
   if (exact?.ready && !selectMediaFile(exact, season, episode, absoluteEpisode)) return { state: "incompatible", jobId: String(exact.id), progress: 1, detail: "The selected release contains no playable media files. Novi is searching for a different release." };
   const exactMatch = exact ? evaluateReleaseIdentity(`${exact.name} ${mainVideoFiles(exact).map((file)=>file.name).join(" ")}`, { title, year: matchingYear, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [], true) : null;
   if (exact && exactMatch && !exactMatch.accepted) return { state: "incompatible", jobId: String(exact.id), progress: exact.progress, detail: "The selected release resolves to the wrong title, year, or media type. Novi is searching for a different release." };
@@ -332,9 +334,10 @@ async function findLocalAsset(input: AcquisitionInput) {
   const database = databaseBinding();
   if (!database || !getLocalLibraryConfiguration().configured) return null;
   await ensureNoviSchema(database);
-  const asset = await database.prepare("SELECT a.id FROM media_assets a INNER JOIN media_files f ON f.asset_id = a.id AND f.storage_kind = 'local' WHERE a.tvdb_id = ? AND a.media_type = ? AND a.scope = ? AND a.state = 'stored' ORDER BY a.updated_at DESC LIMIT 1")
-    .bind(input.tvdbId, input.mediaType, input.scope).first<{ id: string }>();
-  if (asset) {
+  const assets = await database.prepare("SELECT a.id FROM media_assets a INNER JOIN media_files f ON f.asset_id = a.id AND f.storage_kind = 'local' WHERE a.tvdb_id = ? AND a.media_type = ? AND a.scope = ? AND a.state = 'stored' ORDER BY a.updated_at DESC LIMIT 20")
+    .bind(input.tvdbId, input.mediaType, input.scope).all<{ id: string }>();
+  for (const asset of assets.results) {
+    if (input.excludedSources?.includes(`/watch/local/${asset.id}`) || !await localRangeAllowed(asset.id, input)) continue;
     try {
       const verified = (await new LocalLibraryClient().verifyAssets([asset.id])).results[0];
       if (verified?.exists) return asset;
@@ -345,7 +348,8 @@ async function findLocalAsset(input: AcquisitionInput) {
     // Watch Now must never wait for a recursive disk walk. Consult the durable
     // worker index and let a stale index reconcile asynchronously.
     const discovered = await discoverLocalAssets(input, { cachedOnly: true });
-    return discovered.find((item) => item.scope === input.scope) ?? null;
+    for (const item of discovered) if (item.scope === input.scope && !input.excludedSources?.includes(`/watch/local/${item.id}`) && await localRangeAllowed(item.id, input)) return item;
+    return null;
   } catch { return null; }
 }
 
@@ -411,7 +415,7 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
   const queries = [input.query, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
   const responses = await Promise.all(queries.map((query) => searchConfiguredIndexers(query, { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode })));
   const merged = new Map(responses.flatMap((response) => response.results).map((item) => [`${item.providerId}:${item.resultId}`, item]));
-  const rejected = knownDownloads.filter((download) => download.ready && !mainVideoFiles(download).length);
+  const rejected = knownDownloads.filter((download) => download.ready && (!mainVideoFiles(download).length || input.excludedSources?.some(source => source.startsWith(`/watch/${download.id}/`)) && !selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input)));
   const profile = await resolveSearchProfile(databaseBinding(), input.userId);
   profile.streaming = normalizeStreamingProfile(input.streamingProfile);
   const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected);
@@ -446,7 +450,7 @@ async function resolveConfiguredSource(providerId: string, sourceUrl: string) {
 }
 
 function findDownload(downloads: TorBoxDownload[], title: string, season?: number | null, episode?: number | null, year?: string | null, absoluteEpisode?: number | null, minimumAudioTier = 0, preferAnimeAudio = false, mediaType: "movie" | "series" | null = null, selection?: AcquisitionInput) {
-  return downloads.filter((download) => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier).map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year, absoluteEpisode, mediaType, preferAnimeAudio) }))
+  return downloads.filter(download => !selection || !download.ready && !mainVideoFiles(download).length || mainVideoFiles(download).some(file => allowedWatchFile(download, file, selection))).filter((download) => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier).map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year, absoluteEpisode, mediaType, preferAnimeAudio) }))
     .filter((match) => match.score >= 0)
     .sort((left, right) => (preferAnimeAudio ? animeAudioTier(right.download.name) - animeAudioTier(left.download.name) : 0) || (selection ? existingFit(right.download, selection) - existingFit(left.download, selection) : 0) || right.score - left.score)[0]?.download;
 }
@@ -455,7 +459,7 @@ function existingRelease(download: TorBoxDownload, file: TorBoxDownload["files"]
 }
 function existingFit(download: TorBoxDownload, input: AcquisitionInput) {
   const file = selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input);
-  return file ? streamingFit(`${download.name} ${file.name}`, file.size, normalizeStreamingProfile(input.streamingProfile), { ...input, individualFile: true }) : 0;
+  return file ? streamingFit(`${download.name} ${file.name}`, file.size, normalizeStreamingProfile(input.streamingProfile), { ...input, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, file.name) }) : 0;
 }
 function downloadMatchScore(download: TorBoxDownload, title: string, season?: number | null, episode?: number | null, year?: string | null, absoluteEpisode?: number | null, mediaType: "movie" | "series" | null = null, isAnime = false) {
   const mediaFiles = mainVideoFiles(download);
@@ -475,11 +479,11 @@ function mainVideoFiles(download: TorBoxDownload) {
   return main.length ? main : video;
 }
 function selectMediaFile(download: TorBoxDownload, season?: number | null, episode?: number | null, absoluteEpisode?: number | null, selection?: AcquisitionInput) {
-  const media = mainVideoFiles(download);
+  const media = mainVideoFiles(download).filter(file => !selection || allowedWatchFile(download, file, selection));
   const scope = scopePatterns(season, episode, absoluteEpisode);
   const scoped = scope.length ? media.filter((file) => scope.some((pattern) => pattern.test(file.name))) : [];
   if (episode != null && !scoped.length && scope.length && !scope.some(pattern => pattern.test(download.name))) return undefined;
-  return (scoped.length ? scoped : media).sort((left, right) => (selection ? streamingFit(`${download.name} ${right.name}`, right.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true }) - streamingFit(`${download.name} ${left.name}`, left.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true }) : 0) || (right.size ?? 0) - (left.size ?? 0))[0];
+  return (scoped.length ? scoped : media).sort((left, right) => (selection ? streamingFit(`${download.name} ${right.name}`, right.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, right.name) }) - streamingFit(`${download.name} ${left.name}`, left.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, left.name) }) : 0) || (right.size ?? 0) - (left.size ?? 0))[0];
 }
 function scopePatterns(season?: number | null, episode?: number | null, absoluteEpisode?: number | null) {
   if (season === null || season === undefined) return [];
@@ -499,3 +503,16 @@ function safePath(value: string) { return value.replace(/[^a-z0-9._ -]+/gi, "_")
 function publicRequest(row: AcquisitionRow, progress: number | null) { return { id: row.id, state: row.state, progress, detail: row.detail || "Request is being processed.", title: row.title, scope: row.scope }; }
 
 async function compatibleLocalDownload(id: string) { try { const job = await new LocalLibraryClient().importStatus(id); const video = job.probe?.streams.find((stream) => stream.codecType === "video"); return video?.codecName === "h264" && video.pixelFormat === "yuv420p" && Boolean(video.width && video.width <= 1920 && video.height && video.height <= 1080) && !["smpte2084", "arib-std-b67"].includes(video.colorTransfer || ""); } catch { return false; } }
+
+async function localRangeAllowed(id: string, input: AcquisitionInput) {
+  if (!input.hdrCapabilities) return true;
+  try {
+    const job = await new LocalLibraryClient().importStatus(id);
+    const { dynamicRangeFromProbe } = await import("../profiles/dynamic-range.ts");
+    return acceptsDynamicRange(dynamicRangeFromProbe(job.probe?.streams ?? []), input.streamingProfile?.hdrPreference, input.hdrCapabilities);
+  } catch { return true; /* Verified again before playback is opened. */ }
+}
+
+function allowedWatchFile(download: TorBoxDownload, file: TorBoxDownload["files"][number], input: AcquisitionInput) {
+  return !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
+}

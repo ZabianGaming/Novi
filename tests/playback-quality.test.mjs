@@ -87,3 +87,9 @@ test("Safari's HEVC video copy is packaged as fMP4 while audio becomes AAC", asy
   }
   assert.equal(execution.onDemand, false, "copied keyframes retain their actual variable segment timing");
 });
+
+test("HLG-capable clients can retain supported 10-bit video without requiring HDR10 support", async () => {
+  const hlg = { ...profile, supportsHdr10: false, supportsHlg: true, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["hevc"], audioCodecs: ["aac"] }] };
+  const plan = await planPlayback({ ...source, container: "mp4", streams: [{ ...video, bitDepth: 10 }, audio] }, hlg);
+  assert.equal(plan.video.action, "copy");
+});

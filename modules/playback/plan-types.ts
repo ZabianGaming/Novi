@@ -2,6 +2,7 @@ import type { DeviceId, SourceId } from "../domain/ids.ts";
 import type { PlaybackRendition } from "./renditions.ts";
 
 export const PLAYBACK_REASON_CODES = [
+  "dynamic-range-incompatible", "hdr-conversion-unavailable",
   "direct-play-disabled-by-user-policy", "remux-disabled-by-user-policy", "transcoding-disabled-by-user-policy",
   "network-bitrate-limit", "container-profile-failed", "video-bit-depth-unsupported", "video-frame-rate-unsupported",
   "media-probe-incomplete", "selected-video-stream-unsupported",
@@ -49,6 +50,8 @@ export const PLAYBACK_REASON_MESSAGES: Record<PlaybackReasonCode, string> = {
   "selected-video-stream-unsupported": "This device cannot decode the selected video codec.",
   "video-bit-depth-unsupported": "This device does not support the source video bit depth.",
   "video-frame-rate-unsupported": "This device does not support the source frame rate.",
+  "dynamic-range-incompatible": "Choose a release matching the device and HDR preference.",
+  "hdr-conversion-unavailable": "Choose an SDR release instead of converting HDR video.",
   "dolby-vision-unsupported": "This device does not support the source Dolby Vision profile.",
   "audio-sample-rate-unsupported": "This device does not support the source audio sample rate.",
   "selected-audio-stream-unsupported": "The selected audio stream requires conversion.",

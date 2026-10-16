@@ -1,3 +1,4 @@
+import { acceptsDynamicRange, dynamicRangeHint, type HdrContext } from "../profiles/dynamic-range.ts";
 import type { NormalizedIndexerResult } from "../indexers/types";
 import type { SearchProfile } from "../profiles/search-profiles";
 import type { TorBoxDownload } from "../torbox/client";
@@ -7,7 +8,7 @@ import { evaluateIndexerRelease } from "./release-identity.ts";
 import { acceptsPlaybackLanguage } from "./release-language.ts";
 import { hasPlausibleMediaIntent, hasUnsafePayloadMarker } from "./release-match.ts";
 
-export interface ReleaseSelectionInput {
+export interface ReleaseSelectionInput extends HdrContext {
   title: string;
   year: string | null;
   imdbId?: string | null;
@@ -31,6 +32,7 @@ export function rankEligibleReleases(candidates: NormalizedIndexerResult[], inpu
   const unsafeIdentities = new Set(candidates.filter((item) => hasUnsafePayloadMarker(item.title)).map((item) => payloadStem(item.title)));
   const eligible = candidates.filter((item) => item.protocol !== "newznab"
     && Boolean(item.sourceUrl)
+    && (!profile.streaming || !input.hdrCapabilities || acceptsDynamicRange(dynamicRangeHint(item.title), profile.streaming.hdrPreference, input.hdrCapabilities))
     && isRelevantRelease(item, input)
     && !unsafeIdentities.has(payloadStem(item.title))
     && !matchesRejectedDownload(item, rejectedDownloads)

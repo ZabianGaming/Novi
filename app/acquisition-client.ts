@@ -1,3 +1,4 @@
+import { clientDeviceId, measuredWebDevice } from "./client-device";
 import type { PlaybackContext } from "./playback-history";
 import { getActiveAccount } from "@/modules/accounts/client";
 
@@ -6,6 +7,10 @@ export interface RequestTarget { runtimeMinutes?: number | null; kind: "title" |
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
 export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { preferCompatible?: boolean } = {}) {
+  const device = measuredWebDevice();
+  update("Checking playback capabilities...");
+  const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
+  if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");
   const body = { ...acquisitionBody(title, target), preferCompatible: options.preferCompatible === true };
   update("Checking the Novi library for a local file…");
   let payload = await postWatch({ ...body, phase: "local" }, signal);
@@ -26,7 +31,7 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
   return pollWatch(title, target, payload, update, body, signal);
 }
 
-type WatchPayload = { state?: string; streamHref?: string; detail?: string; jobId?: string | null; progress?: number };
+type WatchPayload = { state?: string; streamHref?: string; detail?: string; jobId?: string | null; progress?: number; rejectedSource?: string };
 
 async function pollWatch(title: ActionTitle, target: RequestTarget, initial: WatchPayload, update: (message: string) => void, retryBody = acquisitionBody(title, target), signal?: AbortSignal) {
   let payload = initial;
@@ -35,6 +40,8 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
   for (let attempt = 0; attempt < 40; attempt += 1) {
     await delay(3_000, signal);
     const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType });
+    if (retryBody.deviceId) parameters.set("deviceId", retryBody.deviceId);
+    if (retryBody.excludedSources.length) parameters.set("excludedSources", JSON.stringify(retryBody.excludedSources));
     if (title.isAnime) parameters.set("isAnime", "1");
     if (title.year) parameters.set("year", title.year);
     if (payload.jobId) parameters.set("jobId", payload.jobId);
@@ -44,7 +51,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     if (Number.isInteger(target.episodeNumber)) parameters.set("episode", String(target.episodeNumber));
     if (Number.isInteger(target.absoluteNumber)) parameters.set("absoluteEpisode", String(target.absoluteNumber));
     const status = await fetch(`/api/v1/acquisition/watch?${parameters}`, { cache: "no-store", signal });
-    const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number };
+    const next = await status.json() as { state?: string; streamHref?: string; detail?: string; progress?: number; rejectedSource?: string };
     if (!status.ok) throw new Error(next.detail || "Playback status is unavailable.");
     if (next.state === "missing") {
       if (missingRetries >= 2) throw new Error("The TorBox copy keeps disappearing. Try starting playback again shortly.");
@@ -55,9 +62,10 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
       continue;
     }
     if (next.state === "incompatible") {
-      if (rejectedReleases >= 4) throw new Error("Novi rejected several releases because they contained no playable media. No safe playable match is currently available.");
+      if (rejectedReleases >= 4) throw new Error("Novi could not find a compatible playable release after several attempts. Try a different streaming preference or try again later.");
+      if (next.rejectedSource && !retryBody.excludedSources.includes(next.rejectedSource)) retryBody.excludedSources.push(next.rejectedSource);
       rejectedReleases += 1;
-      update(`Rejected an invalid release. Searching for another match (${rejectedReleases}/5)…`);
+      update(`Searching for a compatible release (${rejectedReleases}/5)…`);
       payload = await postWatch({ ...retryBody, phase: "acquire" }, signal);
       if (payload.streamHref) return payload.streamHref;
       continue;
@@ -72,11 +80,12 @@ async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "lo
   const response = await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal });
   const payload = await response.json() as WatchPayload;
   if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
+  if (payload.rejectedSource && !body.excludedSources.includes(payload.rejectedSource)) body.excludedSources.push(payload.rejectedSource);
   return payload;
 }
 
 export function contextFor(title: ActionTitle, target: RequestTarget): PlaybackContext { return { tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId ?? null, seasonNumber: target.seasonNumber ?? null, episodeNumber: target.episodeNumber ?? null, episodeTvdbId: target.episodeTvdbId ?? null, episodeName: target.episodeName ?? null, imageUrl: title.imageUrl ?? null }; }
-function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : title.mediaType === "movie" && title.year ? ` ${title.year}` : ""; return { tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null, absoluteEpisode: target.absoluteNumber ?? null, runtimeMinutes: target.runtimeMinutes ?? title.runtimeMinutes ?? null, seasonEpisodeCount: title.seasonEpisodeCounts?.[target.seasonNumber ?? -1] ?? null, isAnime: title.isAnime === true, userId: getActiveAccount().id }; }
+function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : title.mediaType === "movie" && title.year ? ` ${title.year}` : ""; return { deviceId: clientDeviceId(), excludedSources: [] as string[], tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null, absoluteEpisode: target.absoluteNumber ?? null, runtimeMinutes: target.runtimeMinutes ?? title.runtimeMinutes ?? null, seasonEpisodeCount: title.seasonEpisodeCounts?.[target.seasonNumber ?? -1] ?? null, isAnime: title.isAnime === true, userId: getActiveAccount().id }; }
 function scopeLabel(target: RequestTarget) { return target.kind === "season" ? `season ${target.seasonNumber}` : target.kind === "episode" ? `season ${target.seasonNumber}, episode ${target.episodeNumber}` : "title"; }
 function delay(milliseconds: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {

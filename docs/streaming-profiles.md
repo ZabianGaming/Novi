@@ -1,7 +1,8 @@
 # Account streaming profiles
 
 Open **Profile dropdown → User Settings → Streaming profile** to choose preferred resolution and target
-size in decimal GB per hour. Save applies to future file selection, including
+size in decimal GB per hour, plus **Auto**, **Prefer SDR**, or **Prefer HDR**.
+Save applies to future file selection, including
 offline-download preparation. It does not change a stream already playing.
 
 | Preset | Default target |
@@ -16,12 +17,12 @@ not a cap; a cached copy twice the target (or larger) is still usable.
 
 ## Selection rules
 
-1. A verified local file remains immediately available.
+1. A verified compatible local file remains immediately available.
 2. Ready matching TorBox copies are ranked by resolution and runtime-based size.
    An existing copy at the preferred resolution and within 25% of the size target
    starts immediately. Otherwise Novi checks indexer-discovered cached alternatives
    and replaces the ready selection only when an alternative fits better.
-3. A suitable cached release always beats an uncached release, including when the
+3. A suitable cached compatible release always beats an uncached release, including when the
    cached choice exceeds the size target or differs from the preferred resolution.
    Matching title/year/episode, language and payload safety checks still apply.
 4. Within a cache tier, scoring combines preferred resolution with closeness to
@@ -48,6 +49,40 @@ metadata. The profile API updates only the signed-in user and accepts no target
 user ID. Current metadata is read for profile pages and streaming decisions, so
 changes work across existing sessions/devices. Provider failures do not silently
 reset preferences. Missing or invalid stored settings use the 1080p default.
+
+## HDR / SDR selection
+
+- Auto (the default for existing accounts) prefers supported HDR formats on an
+  HDR-capable browser/display and SDR otherwise. Prefer SDR excludes labelled or
+  verified HDR. Prefer HDR favors supported HDR but allows SDR fallback; it does
+  not force HDR on an SDR-only device.
+- The browser refreshes its device registration before Watch Now. Acquisition
+  reads that account's registered capabilities; a device belonging to another
+  account cannot be used. Missing capabilities take the conservative SDR path.
+- Release names guide initial selection. Known incompatible HDR is excluded
+  before cache discovery. Among compatible cache hits, HDR preference comes before
+  resolution/size fit. An oversized cached SDR release still beats uncached HDR.
+- Selected ready files are probed before opening playback. Transfer characteristics
+  identify HDR10/PQ and HLG; Dolby Vision side data distinguishes incompatible
+  profiles from a compatible HDR10 base layer. Ten-bit SDR is not assumed to be HDR.
+  Probe facts override filename labels. Missing/unlabelled facts remain unknown,
+  not a guarantee of SDR; classification and browser capability detection are best effort.
+- Format facts are cached in server memory for five minutes (maximum 200 entries).
+  Probe handles are released; this does not create a converted media copy.
+  An incompatible file is returned as a rejected source and excluded throughout
+  the bounded startup/polling retry sequence, including individual season episodes.
+  Background library acquisitions without a playback device retain their prior policy.
+- HDR sources requiring unsupported video conversion (codec, resolution or bitrate)
+  are skipped in favor of another compatible copy. Audio conversion or remuxing can
+  still be necessary. Playback setup rejects known incompatible HDR and known HDR
+  video-transcode plans instead of running an unimplemented tone mapper. Older/direct
+  watch links can therefore show a message asking for a new Watch Now selection.
+
+No Supabase SQL migration is needed: `hdrPreference` extends the existing account
+metadata, and old two-field profiles normalize to Auto without losing quality/size.
+Restart the media worker after updating to enable Dolby Vision probe fields; the
+web application must also load the updated build. Verify Auto on real SDR and HDR
+devices before relying on automatic browser HDR detection.
 
 Legacy owner-managed search profiles remain available as tie-breaking weights.
 Autonomous library/retention acquisition uses the default streaming preference

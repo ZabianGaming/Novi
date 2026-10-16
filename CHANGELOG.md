@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-10-15 — Account HDR/SDR preferences and compatible release selection
+
+- Add Auto, Prefer SDR and Prefer HDR to User Settings streaming preferences,
+  stored in the existing Supabase account metadata. Older profiles default to
+  Auto without losing resolution/size settings; changing presets preserves HDR choice.
+- Refresh device registration before acquisition and resolve capabilities from
+  the signed-in account's device. Filter known incompatible HDR before cache
+  discovery; prefer supported HDR within compatible cache hits while retaining SDR
+  fallbacks. Keep cached compatible files ahead of uncached preferred formats.
+- Verify ready files with metadata probes, briefly cache format facts, release
+  temporary handles and carry rejected-source exclusions through startup/polling.
+  Support mixed-format files and retries for individual season-pack episodes;
+  preserve pending downloads and device-less background library acquisition.
+- Recognize HDR10/PQ, HLG and Dolby Vision base-layer metadata without assuming
+  ten-bit SDR is HDR. Skip HDR needing unsupported video conversion; playback
+  setup rejects known incompatible HDR/video-transcode plans with a clear message
+  rather than attempting unimplemented tone mapping. Audio/remux conversion can
+  still be needed. Browser/metadata detection remains best effort.
+- Build, TypeScript, scoped lint and 157 regression checks passed, including built
+  account/device ownership APIs, metadata-rejected-file retries and cache priority.
+  Verified preference save, preset changes, discard and mobile layout in an isolated
+  preview. No SQL migration is needed. Restart Novi to load updated media-worker
+  probe fields; real SDR/HDR device playback remains a user retest.
+
 ## 2026-10-15 — Login page theme refresh
 
 - Use the shared transparent SVG Novi wordmark instead of the rectangular logo
