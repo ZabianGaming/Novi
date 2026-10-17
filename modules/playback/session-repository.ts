@@ -9,7 +9,7 @@ const SELECT = "SELECT id, user_id AS userId, device_id AS deviceId, item_id AS 
 const TERMINAL: PlaybackSessionState[] = ["stopped", "completed", "failed", "expired"];
 const TRANSITIONS: Record<PlaybackSessionState, PlaybackSessionState[]> = {
   created: ["opening", "ready", "failed", "stopped", "expired"], opening: ["ready", "failed", "stopped", "expired"],
-  ready: ["playing", "failed", "stopped", "expired"], playing: ["paused", "stopped", "completed", "failed", "expired"],
+  ready: ["playing", "paused", "failed", "stopped", "expired"], playing: ["paused", "stopped", "completed", "failed", "expired"],
   paused: ["playing", "stopped", "completed", "failed", "expired"], stopped: [], completed: [], failed: [], expired: [],
 };
 

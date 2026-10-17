@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-10-16 — Direct TorBox playback with optional Novi routing
+
+- Default TorBox video sessions to temporary CDN URLs so browser media traffic
+  bypasses Novi. Keep authentication, source selection, watch history and tracking
+  on Novi; preserve local playback, imports and downloads.
+- Renew provider URLs through authenticated, active, owner-scoped sessions with
+  bounded refresh requests. Reject unsafe destinations and account-key-bearing
+  URLs; keep responses private/no-store and provider links out of history.
+- Preserve position and pause state during renewal and explicit Novi fallback.
+  Retry a failed direct link once, then offer "Try streaming through Novi"; retain
+  original-file proxy and compatible HLS processing after that choice. Background
+  renewal failures retry without stopping buffered playback.
+- Report session progress every ten seconds and on playback/seek/page events;
+  retain existing account history/outbox, viewing and completion policies. Skip
+  embedded-video subtitle extraction during direct delivery.
+- Production build, TypeScript, scoped lint and direct-session/security regressions
+  pass. Browser checks with generated media verify cross-origin playback, seeking,
+  manual fallback and position continuity. Full suite: 675 pass, four failures
+  reproduced on the untouched baseline (local discovery, migration expectations,
+  server configuration rendering and local Watch Now verification).
+- Actual TorBox CDN expiry/headers and physical iPhone/Safari playback remain live
+  device checks. Acquisition-time HDR probes may still read brief media samples.
+
 ## 2026-10-16 — Automatic SDR replacement after HDR failure
 
 - Recover from structured HDR incompatibility/conversion errors by searching once

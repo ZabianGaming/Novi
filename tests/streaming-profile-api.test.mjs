@@ -19,6 +19,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   const token = id => `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: id, email: users.get(id).email, app_metadata: users.get(id).app_metadata, user_metadata: users.get(id).user_metadata, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.alloc(32).toString("base64url")}`;
   const session = id => ({ access_token: token(id), refresh_token: id, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: users.get(id) });
   const release = (id, size, quality = "1080p") => ({ id, name: `Example.2020.${quality}.H264.AAC`, size, download_finished: true, files: [{ id: 1, name: `Example.2020.${quality}.mp4`, size, mimetype: "video/mp4" }] });
+  let workerCalls = 0, linkCalls = 0;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
   globalThis.fetch = async (input, options = {}) => {
     const url = String(input);
@@ -30,8 +31,8 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     }
     if (url.includes("/auth/v1/token?grant_type=refresh_token")) return Response.json(session(JSON.parse(options.body).refresh_token));
     if (url.includes("api.torbox.app") && url.includes("/torrents/mylist")) return Response.json(releases.length ? { success: true, data: releases } : { success: false, detail: "No torrents found for this user." });
-    if (url.includes("/torrents/requestdl")) return Response.json({ success: true, data: `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}` });
-    if (url.startsWith("http://127.0.0.1:13991")) {
+    if (url.includes("/torrents/requestdl")) { linkCalls++; return Response.json({ success: true, data: `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}?signature=${linkCalls}` }); }
+    if (url.startsWith("http://127.0.0.1:13991")) { workerCalls++;
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
       if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }
       if (url.endsWith("/probes")) { const id = JSON.parse(options.body).handleId; return Response.json({ format: "mp4", duration: 3600, bitRate: 4e6, streams: [{ codecType: "video", codecName: "hevc", width: 1920, height: 1080, colorTransfer: ["handle_20", "handle_22", "handle_30"].includes(id) ? "smpte2084" : "bt709" }] }); }
@@ -161,12 +162,44 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const resolvedSdr = await request(ids[0], "/api/v1/playback/resolve", "POST", { href: "/watch/21/1?tvdbId=1&mediaType=movie&name=Example&year=2020" });
     const resolved = await resolvedSdr.json();
     assert.equal(resolved.sourceId, "source_torbox_21_1");
-    const pinned = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId: hdrDevice, sourceId: resolved.sourceId, allowVideoStreamCopy: false, startPositionSeconds: 123, subtitleStreamIndex: "off" });
+    assert.equal((await request(null, `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId:hdrDevice })).status, 401);
+    assert.equal((await request(ids[1], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId:hdrDevice })).status, 403);
+    assert.equal((await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId:hdrDevice, delivery:"invalid" })).status, 400);
+    const workerBefore = workerCalls;
+    const directResponse = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId: hdrDevice, sourceId: resolved.sourceId, startPositionSeconds: 123 });
+    assert.equal(directResponse.status, 201, await directResponse.clone().text());
+    const direct = await directResponse.json();
+    assert.equal(direct.delivery, "torbox-direct"); assert.equal(direct.state, "ready");
+    assert.match(direct.streamUrl, /^https:\/\/stream.example\/file\/21/);
+    assert.equal(direct.masterPlaylistUrl, null); assert.deepEqual(direct.qualityOptions, ["auto", "original"]);
+    assert.equal(workerCalls, workerBefore, "direct playback must not open the media worker");
+    assert.equal(JSON.stringify(direct).includes("fixture-torbox-key"), false);
+    assert.equal(directResponse.headers.get("cache-control"), "private, no-store");
+    const directPath = `/api/v1/playback/sessions/${direct.playSessionId}`;
+    assert.equal((await request(ids[0], directPath, "PUT", { sequence:1, positionSeconds:123, paused:true })).status, 200);
+    assert.equal((await request(ids[0], directPath, "PUT", { sequence:2, positionSeconds:133, paused:false })).status, 200);
+    assert.equal((await request(ids[0], directPath, "PUT", { sequence:3, positionSeconds:95, paused:true })).status, 200);
+    assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id = ?").bind(direct.playSessionId).first()).position, 95);
+    assert.equal((await request(null, `${directPath}/direct-url`, "POST")).status, 401);
+    assert.equal((await request(ids[1], `${directPath}/direct-url`, "POST")).status, 404);
+    const refreshed = await request(ids[0], `${directPath}/direct-url`, "POST");
+    assert.equal(refreshed.status, 200, await refreshed.clone().text());
+    assert.notEqual((await refreshed.json()).streamUrl, direct.streamUrl);
+    assert.equal((await request(ids[0], `${directPath}/direct-url`, "POST")).status, 429);
+    await database.prepare("UPDATE media_sources SET available = 0 WHERE id = ?").bind(resolved.sourceId).run();
+    assert.equal((await request(ids[0], `${directPath}/direct-url`, "POST")).status, 409);
+    await database.prepare("UPDATE media_sources SET available = 1 WHERE id = ?").bind(resolved.sourceId).run();
+    assert.equal((await request(ids[0], directPath, "DELETE")).status, 204);
+    assert.equal((await request(ids[0], `${directPath}/direct-url`, "POST")).status, 409);
+    assert.equal(workerCalls, workerBefore);
+    await request(ids[0], "/api/v1/subtitles/english?title=Example&mediaType=movie&tvdbId=1&torrentId=21&fileId=1&delivery=direct");
+    assert.equal(workerCalls, workerBefore, "direct subtitles must not extract tracks from remote video");
+    const pinned = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { delivery: "novi", deviceId: hdrDevice, sourceId: resolved.sourceId, allowVideoStreamCopy: false, startPositionSeconds: 123, subtitleStreamIndex: "off" });
     assert.equal(pinned.status, 201, await pinned.clone().text());
     const pinnedSession = await pinned.json();
     assert.equal(pinnedSession.selectedSourceId, "source_torbox_21_1"); assert.equal(pinnedSession.method, "video-transcode");
     assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id = ?").bind(pinnedSession.playSessionId).first()).position, 123);
-    const hdrConversion = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId: hdrDevice, sourceId: "source_torbox_20_1", allowVideoStreamCopy: false, subtitleStreamIndex: "off" });
+    const hdrConversion = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { delivery: "novi", deviceId: hdrDevice, sourceId: "source_torbox_20_1", allowVideoStreamCopy: false, subtitleStreamIndex: "off" });
     assert.equal(hdrConversion.status, 409);
     assert.ok((await hdrConversion.json()).reasons.some(reason => reason.code === "hdr-conversion-unavailable"));
     releases = [release(22, 1e9), release(21, 1e9)];

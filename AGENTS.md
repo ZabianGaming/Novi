@@ -1,7 +1,9 @@
 # Git delivery for this family's development branch
 
 The owner requests tracked, reversible delivery of completed changes on
-`codex/local-backend`.
+`torbox-direct-connect`.
+The owner moved the previous baseline to `main` and authorized this branch for
+direct TorBox streaming development.
 
 - After each completed request, run appropriate checks, commit the relevant
   changes with a clear message, update `CHANGELOG.md`, and push this branch to

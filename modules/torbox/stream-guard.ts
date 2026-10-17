@@ -58,11 +58,14 @@ export async function openGuardedTorBoxStream(torrentId: number, fileId: number,
   }
 }
 
-export async function getGuardedTorBoxSource(torrentId: number, fileId: number) {
+export async function getGuardedTorBoxSource(torrentId: number, fileId: number, options: { refresh?: boolean } = {}) {
   const key = `${torrentId}:${fileId}`;
   if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
   const blockedUntil = cooldowns.get(key) ?? 0;
   if (blockedUntil > Date.now()) throw rateLimited(blockedUntil - Date.now());
+  // Share in-flight issuance, including concurrent renewals, but never reuse a
+  // completed cached URL when the player explicitly asks for renewal.
+  if (options.refresh) sources.delete(key);
   return getSource(key, torrentId, fileId);
 }
 

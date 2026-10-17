@@ -129,10 +129,15 @@ export class TorBoxClient {
     const text = await response.text();
     let download: TorBoxResponse;
     try { download = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid stream response.", 502, "torbox_invalid_stream_response"); }
-    if (!response.ok || download.success === false || typeof download.data !== "string") throw new TorBoxClientError(download.detail || "TorBox could not create a stream link.", 502, "torbox_stream_link_failed");
+    if (!response.ok || download.success === false || typeof download.data !== "string") throw new TorBoxClientError("TorBox could not create a stream link.", 502, "torbox_stream_link_failed");
     let url: URL;
     try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
     if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    // Only signed media links may reach a viewer. Never expose a requestdl
+    // permalink (or a provider response accidentally containing our account key).
+    let decoded = url.href;
+    for (let pass = 0; pass < 3; pass += 1) { try { decoded = decodeURIComponent(decoded); } catch { break; } }
+    if (url.hostname === "api.torbox.app" || (apiKey && decoded.includes(apiKey))) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
     return url;
   }
 

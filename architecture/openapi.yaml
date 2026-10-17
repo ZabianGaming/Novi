@@ -577,6 +577,19 @@ paths:
     post:
       operationId: createPlaybackSession
       summary: Selects a source, creates a deterministic playback plan, and opens a viewer session
+      description: TorBox defaults to direct CDN delivery. Set delivery to novi for the authenticated proxy or compatible HLS. Direct sessions return delivery, streamUrl and refreshAfterSeconds; URLs must not be persisted or logged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [deviceId]
+              properties:
+                deviceId: { type: string }
+                sourceId: { type: string }
+                delivery: { type: string, enum: [torbox-direct, novi] }
+                startPositionSeconds: { type: number, minimum: 0 }
       parameters:
         - { name: itemId, in: path, required: true, schema: { type: string } }
       responses:
@@ -604,6 +617,18 @@ paths:
       responses:
         "200": { description: Complete source response }
         "206": { description: Partial source response }
+  /api/v1/playback/sessions/{sessionId}/direct-url:
+    post:
+      operationId: renewDirectTorBoxUrl
+      summary: Renews a temporary CDN URL for the authenticated owner's active direct TorBox session
+      parameters:
+        - { name: sessionId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Private no-store JSON containing streamUrl and refreshAfterSeconds }
+        "401": { description: Sign-in required }
+        "404": { description: Session is unavailable to this viewer }
+        "409": { description: Session has ended or is not direct TorBox delivery }
+        "429": { description: Renewal requested too frequently }
   /api/v1/playback/sessions/{sessionId}/master.m3u8:
     get:
       operationId: getPlaybackMasterPlaylist

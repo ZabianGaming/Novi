@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DirectDeliveryRecovery, refreshDirectDelivery } from "../app/watch/direct-delivery.ts";
+
+test("direct failures allow one provider URL refresh before manual routing", () => {
+  const recovery = new DirectDeliveryRecovery();
+  assert.equal(recovery.retry(), true);
+  assert.equal(recovery.retry(), false);
+  assert.equal(recovery.retry(), false);
+});
+
+test("direct renewal preserves the opaque CDN URL and never appends Novi credentials", async () => {
+  const previous = globalThis.fetch;
+  const signal = new AbortController().signal;
+  const cdn = "https://cdn.example/media.mp4?signature=opaque%2Ftoken&expires=123";
+  try {
+    globalThis.fetch = async (url, init) => {
+      assert.equal(url, "/api/v1/playback/sessions/session_one/direct-url");
+      assert.equal(init.method, "POST"); assert.equal(init.cache, "no-store"); assert.equal(init.signal, signal);
+      assert.equal(init.body, undefined);
+      return Response.json({ streamUrl:cdn, refreshAfterSeconds:120 });
+    };
+    assert.deepEqual(await refreshDirectDelivery("session_one", signal), { url:cdn, refreshAfterSeconds:120 });
+  } finally { globalThis.fetch = previous; }
+});
+
+test("failed and unsafe renewals fail without falling into a server proxy", async () => {
+  const previous = globalThis.fetch;
+  try {
+    for (const response of [new Response(null, { status:403 }), Response.json({ streamUrl:"http://cdn.example/file" }), Response.json({ streamUrl:"https://user:secret@cdn.example/file" })]) {
+      let calls = 0;
+      globalThis.fetch = async () => { calls++; return response; };
+      await assert.rejects(refreshDirectDelivery("session_one", new AbortController().signal));
+      assert.equal(calls, 1);
+    }
+  } finally { globalThis.fetch = previous; }
+});

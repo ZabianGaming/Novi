@@ -27,8 +27,12 @@ export async function GET(request: Request) {
   let releaseName: string | null = null;
   if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
     try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) { await cacheTrack(media, cacheKey, embedded, "embedded"); return track(embedded, "embedded", Boolean(media && cacheKey)); } } catch { /* Continue to sidecars and external providers. */ }
-  } else if (torrentId !== null && fileId !== null) {
+  } else if (torrentId !== null && fileId !== null && parameters.get("delivery") !== "direct") {
     try { const source = await getGuardedTorBoxSource(torrentId, fileId); releaseName = [source.releaseName, source.fileName].filter(Boolean).join(" ") || null; const embedded = await worker.remoteEnglishSubtitle({ torrentId, fileId, sourceUrl: source.url }); if (embedded) { await cacheTrack(media, cacheKey, embedded, "embedded"); return track(embedded, "embedded", Boolean(media && cacheKey)); } } catch { /* Continue to sidecars and external providers. */ }
+  }
+  if (torrentId !== null && parameters.get("delivery") === "direct") {
+    // Direct playback must not start FFprobe/FFmpeg reads merely to discover CC.
+    try { const download = await new TorBoxClient().getDownload(torrentId); releaseName = download?.name ?? null; } catch { /* Sidecars and external providers can still work. */ }
   }
   if (torrentId !== null && fileId !== null) {
     try {

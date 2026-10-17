@@ -14,10 +14,11 @@ import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
 import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
+import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
 
-interface RequestBody { deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
+interface RequestBody { delivery?: "torbox-direct" | "novi"; deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
@@ -25,6 +26,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   let input: RequestBody; try { input = await request.json() as RequestBody; } catch { return problem(400, "invalid_playback_request", "A JSON playback request is required."); }
+  if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox or Novi delivery.");
   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
   const [item, device, sources] = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]);
   if (!item) return problem(404, "item_not_found", "That library item is unavailable.");
@@ -41,6 +43,36 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let plan: Awaited<ReturnType<typeof planPlayback>> | null = null;
   let sessionCreated = false;
   try {
+    if (source.provider === "torbox" && input.delivery !== "novi") {
+      row = await sourceOwnership(database, source.id);
+      const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
+      if (!identity) throw new Error("TorBox source identity is invalid.");
+      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]));
+      // Browser delivery deliberately does not probe or convert the media.
+      // Unsupported files can be retried through the explicit Novi fallback.
+      const video = source.streams.find((stream) => stream.type === "video");
+      const audio = source.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? source.streams.find((stream) => stream.type === "audio");
+      plan = {
+        id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
+        method: "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
+        selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,
+        outputContainer: source.container ?? "unknown", protocol: "file",
+        video: { action: "copy", codec: video?.codec ?? null }, audio: { action: "copy", codec: audio?.codec ?? null },
+        subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: [], hardwarePreference: "auto", renditions: [],
+      };
+      const sessions = new D1PlaybackSessionRepository(database);
+      const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
+      if (!session) throw new Error("Playback session could not be created.");
+      sessionCreated = true;
+      await sessions.transition(playSessionId, user.id, "ready");
+      return Response.json({
+        durationSeconds: source.durationSeconds, playSessionId, correlationId, state: "ready",
+        delivery: "torbox-direct", refreshAfterSeconds: Math.max(1, Math.min(7200, Math.floor((direct.expiresAt - Date.now()) / 1000) - 300)),
+        selectedSourceId: source.id, method: "direct-play", streamUrl: direct.url.toString(), masterPlaylistUrl: null,
+        audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
+        reasons: [], qualityOptions: ["auto", "original"],
+      }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });
+    }
     // Jellyfin-style playback decisions require real stream facts. Transient
     // TorBox sources have only a filename at registration time, so probe the
     // opened provider URL once before choosing Direct Play/remux/transcode.
@@ -105,11 +137,11 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       await worker.releaseSource(handle.handleId, playSessionId).catch(() => null); handle = null;
     }
     const tokenTtlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(playSessionId, user.id, tokenTtlSeconds, { deviceId: device.id, revision: session.tokenRevision }); const query = `?token=${encodeURIComponent(token)}`;
-    return Response.json({ durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
+    return Response.json({ delivery: "novi", durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
   } catch (error) {
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
     if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
-    if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message);
+    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message);
     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }
 }

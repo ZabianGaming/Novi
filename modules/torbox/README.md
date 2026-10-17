@@ -12,11 +12,12 @@ The API key and magnet URI never appear in client-visible results or logs.
 - Capability: cached or uncached torrent submission
 - Watch Now: checks verified local assets, then scores existing TorBox downloads by title/year/episode, and only searches enabled indexers when neither source matches
 - Request: reuses matching TorBox movie/episode jobs before submitting a new release, persists the acquisition, and copies the ready file into configured library storage
-- Playback: a private, byte-preserving range proxy after TorBox reports the file ready
+- Playback: authenticated sessions return temporary TorBox CDN URLs by default; viewers can explicitly select Novi routing for the original-file proxy or compatible HLS
 - Stream guard: coalesces signed-link creation, bounds concurrent connection setup, and opens an account-wide cooldown after the first TorBox CDN rate limit
 - Mobile compatibility: native browser controls receive TorBox's original response body, content length, and byte-range headers without repackaging
 - Browser direct-play profile: prefers MP4, H.264, and AAC; other containers/codecs automatically use compatible HLS
-- Resume safety: every Watch Now or Resume action revalidates the TorBox release; incompatible files automatically use Novi's shared HLS normalization pipeline
+- Resume safety: every Watch Now or Resume action revalidates the TorBox release; incompatible direct files offer manual Novi routing
 - Progressive reads: not advertised while the TorBox download is incomplete
-- Provider isolation: compatible releases direct-play through Novi's guarded proxy; other containers/codecs use a single server-owned FFmpeg connection and shared HLS output for all viewers
+- Direct delivery: the API key stays server-side; generated CDN URLs are visible to the browser and renew through an authenticated session endpoint
+- Novi fallback: compatible releases use the guarded proxy; other containers/codecs use a single server-owned FFmpeg connection and shared HLS output for all viewers
 - Cache lifecycle: an idle remote transcode stops after two minutes and generated compatibility segments expire after six hours of inactivity
