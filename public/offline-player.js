@@ -1,5 +1,6 @@
 import { PROFILE_KEY, load, store, contextKey, validContext, matchFile, progressRecord, queueProgress, trackablePlayback, completedPlayback, resumePosition as savedPosition } from "./offline-core.js";
 import { refreshOfflineProfile, syncOfflineProgress } from "./offline-sync.js";
+import { recoveryTarget, startOfflineRecovery } from "./offline-recovery.js";
 
 const element = (id) => document.getElementById(id);
 const video = element("video");
@@ -7,6 +8,19 @@ let profile = readProfile();
 let owner = profile?.id || "guest";
 let fileKey = null, objectUrl = null, context = null, initialized = false, dirty = false, lastSave = 0, restoring = false;
 let contexts = [];
+const target = recoveryTarget(window.location);
+element("recovery").hidden = !target;
+if (target) element("retry-novi").href = target;
+let cancelRecovery = () => {}, choseOfflineFile = false;
+function recoverConnection() {
+  cancelRecovery();
+  if (!target || choseOfflineFile || fileKey) return;
+  cancelRecovery = startOfflineRecovery({ target, location: window.location, storage: { getItem: key => sessionStorage.getItem(key), setItem: (key, value) => sessionStorage.setItem(key, value) }, fetchStatus: (...args) => fetch(...args), onStatus: message => { element("recovery-status").textContent = message; }, canNavigate: () => !fileKey && !choseOfflineFile, onlineTarget: window });
+}
+recoverConnection();
+element("file").addEventListener("click", () => { choseOfflineFile = true; cancelRecovery(); });
+window.addEventListener("pagehide", () => cancelRecovery());
+window.addEventListener("pageshow", event => { if (event.persisted) recoverConnection(); });
 const label = (item) => `${item.name}${item.mediaType === "series" ? ` · S${item.seasonNumber} E${item.episodeNumber}${item.episodeName ? ` · ${item.episodeName}` : ""}` : item.year ? ` (${item.year})` : ""}`;
 function readProfile() { try { return JSON.parse(localStorage.getItem(PROFILE_KEY)); } catch { return null; } }
 function notice(message) { element("status").textContent = message; }
@@ -56,6 +70,7 @@ function closeVideo() {
 }
 element("file").addEventListener("change", (event) => {
   const file = event.target.files?.[0]; if (!file) return;
+  choseOfflineFile = true; cancelRecovery();
   closeVideo();
   profile = readProfile(); owner = profile?.id || "guest";
   fileKey = JSON.stringify([file.name, file.size, file.lastModified]);

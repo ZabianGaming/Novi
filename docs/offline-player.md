@@ -24,6 +24,17 @@
 - The static `/offline.html` player is cached by `/offline-sw.js`. Only its HTML,
   CSS and JavaScript are cached. Offline navigation falls back to this player;
   the entire catalog, authenticated pages, APIs, streams and signed links are not cached.
+- Mobile startup gives navigation up to eight seconds per attempt and retries
+  once after a network failure or temporary gateway error before falling back.
+  If the offline player appears in place of an ordinary Novi page, it performs
+  three bounded, uncached connection checks and returns to the original page
+  when Novi responds. A Retry Novi link remains available, and an online event
+  or restoring the page from browser history can restart the checks. A one-minute
+  cooldown prevents automatic reload loops.
+  Opening `/offline.html` deliberately never redirects; opening the file picker cancels
+  recovery so downloaded playback is not interrupted. The recovery probe uses
+  the public configuration endpoint rather than fetching authenticated pages or
+  consuming an authentication callback. It caches no account data.
 - Video uses a file picker and `URL.createObjectURL`, so no additional download,
   whole-file memory copy or upload is required. Novi's MP4 exports use H.264/AAC;
   other selected formats depend on the browser's codec support. No subtitles yet.

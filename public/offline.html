@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#080f1c"><title>Novi offline player</title><link rel="stylesheet" href="/offline-player.css"></head>
 <body><header><a href="/">Back to Novi</a><h1>Offline player</h1><span id="connection">Checking connection…</span></header>
-<main><p>Choose a downloaded MP4 from Files. The video stays on this device and is not uploaded. Open this page once online before travelling.</p>
+<main><div id="recovery" hidden><p id="recovery-status" role="status">Novi is taking longer to respond. Checking the connection…</p><a class="button" id="retry-novi" href="/">Retry Novi</a></div><p>Choose a downloaded MP4 from Files. The video stays on this device and is not uploaded. Open this page once online before travelling.</p>
 <div class="toolbar"><label class="button">Open video from Files<input id="file" type="file" accept="video/*,.mp4,.m4v,.mov"></label><button id="sync" type="button">Sync progress</button></div>
 <p id="profile" role="status"></p><p id="status" role="status">Select a video to begin.</p>
 <section id="mapping" hidden><h2>Match this file to Novi</h2><p id="match-note">Confirm its title and episode before syncing progress.</p><label>Title / episode <select id="context"><option value="">Local playback only</option></select></label><button id="confirm" type="button">Confirm match</button></section>

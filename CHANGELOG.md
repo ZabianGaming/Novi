@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-17 — Recover mobile startup from temporary offline fallbacks
+
+- Replace the single five-second navigation attempt with up to two eight-second
+  attempts, including temporary gateway failures, before offering cached playback.
+- When an ordinary Novi page falls back to the offline player, retry an uncached
+  public connection check and automatically return to the requested page. Keep
+  an explicit Retry Novi link, bound the checks and prevent reload loops.
+- Preserve deliberate offline use: explicit Offline Player navigation stays put,
+  opening Files cancels recovery, and background/restore handling keeps probes
+  from interrupting local playback. Cache only the public offline shell and bump
+  its version to deliver the recovery module; no account/media data is cached.
+- Validation: production build and all 823 tests pass; final 12 offline tests
+  and scoped ESLint pass. A browser fixture verified automatic recovery after
+  temporary failures and preserved explicit offline playback. Physical mobile
+  cold-start/airplane-mode acceptance remains with the owner.
+
 ## 2026-10-17 — Move indexer, search and retention policies to Supabase
 
 - Add cloud policy authority for connected indexers and encrypted API keys,
