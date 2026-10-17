@@ -33,7 +33,10 @@ const worker = {
     // its local bindings before loading this bundle, so never erase them when
     // vinext invokes the worker entry without an Env object.
     if (env) globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: env.DB, MEDIA: env.MEDIA };
-    await hydrateRuntimeConfiguration();
+    try { await hydrateRuntimeConfiguration(); }
+    catch {
+      return Response.json({ type: "https://novi.local/problems/settings_storage_unavailable", title: "Configuration unavailable", status: 503, detail: "Novi cannot load its settings. Check configuration storage and the deployment encryption key." }, { status: 503, headers: { "cache-control": "private, no-store", "content-type": "application/problem+json" } });
+    }
     const url = new URL(request.url);
 
     if (url.pathname === "/_vinext/image" && env?.ASSETS && env.IMAGES) {

@@ -1,4 +1,5 @@
 import { ensureNoviSchema } from "../persistence.ts";
+import { cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "../settings/server-configuration.ts";
 
 export interface ConnectionSettings {
   serverId: string;
@@ -17,12 +18,11 @@ const SERVER_ID_KEY = "network.server-id";
 
 export async function loadConnectionSettings(database?: D1Database) {
   let stored: Partial<ConnectionSettings> = {};
-  if (database) {
-    await ensureNoviSchema(database);
-    const row = await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(SETTINGS_KEY).first<{ value: string }>();
+  if (database || cloudConfigurationEnabled()) {
+    const [row] = await readServerConfiguration(database, [SETTINGS_KEY]);
     try { stored = row ? JSON.parse(row.value) as Partial<ConnectionSettings> : {}; } catch { stored = {}; }
   }
-  const serverId = database ? await ensureServerId(database) : configuredServerId();
+  const serverId = cloudConfigurationEnabled() ? configuredServerId() : database ? await ensureServerId(database) : configuredServerId();
   return normalizeConnectionSettings({
     serverId,
     serverName: stored.serverName ?? process.env.NOVI_SERVER_NAME ?? "Novi",
@@ -36,12 +36,11 @@ export async function loadConnectionSettings(database?: D1Database) {
   });
 }
 
-export async function saveConnectionSettings(database: D1Database, input: unknown) {
+export async function saveConnectionSettings(database: D1Database | undefined, input: unknown) {
   const current = await loadConnectionSettings(database);
   const candidate = input && typeof input === "object" ? input as Partial<ConnectionSettings> : {};
   const settings = normalizeConnectionSettings({ ...current, ...candidate, serverId: current.serverId, revision: current.revision + 1 });
-  const stamp = new Date().toISOString();
-  await database.prepare("INSERT INTO server_settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").bind(SETTINGS_KEY, JSON.stringify(settings), stamp).run();
+  await writeServerConfiguration(database, { [SETTINGS_KEY]: JSON.stringify(settings) });
   return settings;
 }
 
@@ -95,9 +94,10 @@ function normalizeOrigin(value: string, requireHttps: boolean, local: boolean) {
   return url.origin;
 }
 function normalizeCidr(value: string) { const normalized = String(value).trim(); if (!/^[0-9a-f:.]+(?:\/\d{1,3})?$/i.test(normalized)) throw new TypeError(`Invalid network CIDR: ${normalized}`); return normalized; }
-function normalizeServerId(value: string) { const normalized = String(value).trim(); if (!/^[A-Za-z0-9._:-]{3,128}$/.test(normalized)) throw new TypeError("Server ID is invalid."); return normalized; }
+function normalizeServerId(value: string) { const normalized = String(value).trim(); if (!/^[A-Za-z0-9._:-]{2,128}$/.test(normalized)) throw new TypeError("Server ID is invalid."); return normalized; }
 function configuredServerId() { return normalizeServerId(process.env.NOVI_SERVER_ID || "novi-local"); }
 async function ensureServerId(database: D1Database) {
+  await ensureNoviSchema(database);
   const configured = process.env.NOVI_SERVER_ID?.trim(); if (configured) return normalizeServerId(configured);
   const existing = await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(SERVER_ID_KEY).first<{ value: string }>(); if (existing) return normalizeServerId(existing.value);
   const value = `server_${crypto.randomUUID().replaceAll("-", "")}`; const stamp = new Date().toISOString();

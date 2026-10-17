@@ -1,13 +1,14 @@
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } from "@/modules/torbox/playback-settings";
+import { cloudConfigurationEnabled, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
 
 export async function GET() {
   const access = await admin();
   if (access instanceof Response) return access;
-  return Response.json({ settings: await loadTorBoxPlaybackSettings(access.database) }, { headers: { "cache-control": "private, no-store" } });
+  try { return Response.json({ settings: await loadTorBoxPlaybackSettings(access.database) }, { headers: { "cache-control": "private, no-store" } }); }
+  catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
 }
 
 export async function PUT(request: Request) {
@@ -19,8 +20,8 @@ export async function PUT(request: Request) {
     return problem(400, "invalid_torbox_settings", "Direct streaming must be enabled or disabled.");
   }
   const settings = { directStreamingEnabled: value.directStreamingEnabled };
-  await access.database.prepare("INSERT INTO server_settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at")
-    .bind(TORBOX_PLAYBACK_SETTINGS_KEY, JSON.stringify(settings.directStreamingEnabled), new Date().toISOString()).run();
+  try { await writeServerConfiguration(access.database, { [TORBOX_PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings.directStreamingEnabled) }); }
+  catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
   return Response.json({ settings }, { headers: { "cache-control": "private, no-store" } });
 }
 
@@ -29,8 +30,7 @@ async function admin() {
   if (!user) return problem(401, "authentication_required", "Sign in to manage TorBox settings.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage TorBox settings.");
   const database = getRuntimeBindings().DB;
-  if (!database) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
-  await ensureNoviSchema(database);
+  if (!database && !cloudConfigurationEnabled()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
   return { database };
 }
 

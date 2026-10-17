@@ -11,7 +11,12 @@ function compile(path, dependencies = {}) {
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
-const settings = compile('../modules/torbox/playback-settings.ts', {'../persistence.ts':{ensureNoviSchema:async()=>{}}});
+const settings = compile('../modules/torbox/playback-settings.ts', {'../settings/server-configuration.ts':{
+  readServerConfiguration: async (database, keys) => {
+    const row = await database.prepare('').bind(...keys).first();
+    return row ? [row] : [];
+  },
+}});
 function fixture(overrides = {}) {
   const state = { user: { admin: true }, value: undefined, writes: [], schemaChecks: 0, ...overrides };
   const database = { prepare: () => ({ bind: (...values) => ({
@@ -24,6 +29,9 @@ function fixture(overrides = {}) {
     '@/modules/persistence': { ensureNoviSchema: async () => { state.schemaChecks++; } },
     '@/modules/runtime': { getRuntimeBindings: () => ({ DB: state.unavailable ? undefined : database }) },
     '@/modules/torbox/playback-settings': settings,
+    '@/modules/settings/server-configuration': { writeServerConfiguration: async (db, values) => {
+      for (const [key, value] of Object.entries(values)) await db.prepare('').bind(key, value).run();
+    }, cloudConfigurationEnabled: () => false, ConfigurationStorageError: class extends Error {} },
   });
   return { state, route, put: value => route.PUT(new Request('https://novi.test/api/v1/admin/torbox/settings', { method: 'PUT', body: JSON.stringify(value) })) };
 }

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-10-17 — Begin Supabase server settings migration
+
+- Start `cloud-migration` from `main`. Add opt-in Supabase authority for encrypted
+  provider/invitation settings, playback and direct-delivery preferences, library
+  settings and connection preferences. Cloud failures never write local fallbacks.
+- Keep Supabase bootstrap values, owner identity, server ID and encryption key in
+  deployment configuration. Refresh runtime overrides across instances within ten
+  seconds and prevent older hydration requests from replacing a completed save.
+- Add service-role-only, server-scoped PostgreSQL settings and atomic write/import
+  functions. Supply a read-only dry run and insert-only importer that validates
+  encryption and preserves existing cloud values and all local data.
+- Document cutover, backup/rollback boundaries and subsequent catalog/source and
+  job migrations in `docs/cloud-migration.md`. Catalog/source records and worker
+  files remain local; hosted SQL and live settings cutover are not applied here.
+- Validation: production build and 37 focused tests pass, including real PostgreSQL permissions and
+  rollback, encryption, concurrent hydration, admin boundaries, settings and
+  backup regressions. TypeScript and scoped ESLint pass. The import dry run
+  validates four eligible settings in the installation's Wrangler database.
+
 ## 2026-10-17 — Add a server-wide TorBox delivery toggle
 
 - Add **Enable TorBox direct streaming** to System Settings → TorBox, enabled by

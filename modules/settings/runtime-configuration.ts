@@ -1,5 +1,5 @@
-import { ensureNoviSchema } from "../persistence.ts";
 import { getRuntimeBindings } from "../runtime.ts";
+import { BOOTSTRAP_SETTINGS, cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
 
 export type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
 
@@ -42,8 +42,10 @@ const initialEnvironment = new Map(runtimeSettingDefinitions.map(({ key }) => [k
 const prefix = "runtime.";
 
 declare global {
-  var __NOVI_RUNTIME_CONFIGURATION__: { database: object; promise: Promise<void> } | undefined;
+  var __NOVI_RUNTIME_CONFIGURATION__: { database: object; promise: Promise<void>; loadedAt?: number } | undefined;
 }
+const cloudIdentity = {};
+let configurationRevision = 0;
 
 export class RuntimeConfigurationError extends Error {
   readonly status: number;
@@ -54,19 +56,34 @@ export class RuntimeConfigurationError extends Error {
 /** Load encrypted UI settings before request routing/auth reads process.env. */
 export async function hydrateRuntimeConfiguration() {
   const database = getRuntimeBindings().DB;
+  const cloud = cloudConfigurationEnabled();
   const secret = encryptionSecret();
-  if (!database || !secret) return;
-  if (globalThis.__NOVI_RUNTIME_CONFIGURATION__?.database === database) return globalThis.__NOVI_RUNTIME_CONFIGURATION__.promise;
+  if (cloud && !secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
+  if ((!database && !cloud) || !secret) return;
+  const identity = cloud ? cloudIdentity : database!;
+  const cached = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
+  if (cached?.database === identity && (!cloud || Date.now() - (cached.loadedAt || 0) < 10_000)) return cached.promise;
   const promise = (async () => {
-    await ensureNoviSchema(database);
-    const result = await database.prepare("SELECT key, value FROM server_settings WHERE key LIKE 'runtime.%'").all<{ key: string; value: string }>();
-    for (const row of result.results ?? []) {
+    const revision = configurationRevision;
+    const rows = await readServerConfiguration(database);
+    const loaded = new Map<string, string>();
+    for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
       const key = row.key.slice(prefix.length);
-      if (!definitionMap.has(key)) continue;
-      try { process.env[key] = await decrypt(row.value, secret); } catch { /* Ignore unreadable settings and retain the environment fallback. */ }
+      if (!definitionMap.has(key) || (cloud && BOOTSTRAP_SETTINGS.has(key))) continue;
+      try { loaded.set(key, await decrypt(row.value, secret)); } catch {
+        if (cloud) throw new RuntimeConfigurationError("Cloud settings cannot be decrypted. Restore the original encryption key.", 503, "settings_decryption_failed");
+      }
+    }
+    // Apply only after every encrypted setting is validated. Refresh also
+    // removes overrides cleared by another cloud instance.
+    if (revision !== configurationRevision) return;
+    for (const { key } of runtimeSettingDefinitions) {
+      if (cloud && BOOTSTRAP_SETTINGS.has(key)) continue;
+      const value = loaded.get(key) ?? initialEnvironment.get(key);
+      if (value) process.env[key] = value; else delete process.env[key];
     }
   })();
-  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { database: database as object, promise };
+  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { database: identity, promise, loadedAt: Date.now() };
   try { await promise; } catch (error) { globalThis.__NOVI_RUNTIME_CONFIGURATION__ = undefined; throw error; }
 }
 
@@ -74,11 +91,8 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
   await hydrateRuntimeConfiguration();
   const database = getRuntimeBindings().DB;
   const stored = new Set<string>();
-  if (database) {
-    await ensureNoviSchema(database);
-    const result = await database.prepare("SELECT key FROM server_settings WHERE key LIKE 'runtime.%'").all<{ key: string }>();
-    for (const row of result.results ?? []) stored.add(row.key.slice(prefix.length));
-  }
+  const rows = await readServerConfiguration(database);
+  for (const row of rows.filter((row) => row.key.startsWith(prefix))) stored.add(row.key.slice(prefix.length));
   return runtimeSettingDefinitions.map((definition) => {
     const raw = process.env[definition.key]?.trim() || "";
     return { ...definition, value: definition.secret ? "" : raw, configured: Boolean(raw), source: stored.has(definition.key) ? "settings" : raw ? "environment" : "default" };
@@ -88,34 +102,35 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
 export async function saveRuntimeConfiguration(input: unknown) {
   const database = getRuntimeBindings().DB;
   const secret = encryptionSecret();
-  if (!database) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+  const cloud = cloudConfigurationEnabled();
+  if (!database && !cloud) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
   if (!secret) throw new RuntimeConfigurationError("Set NOVI_CONFIG_ENCRYPTION_KEY once at the machine level before saving credentials.", 503, "settings_encryption_unavailable");
   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const values = body.values && typeof body.values === "object" ? body.values as Record<string, unknown> : {};
   const clear = new Set(Array.isArray(body.clear) ? body.clear.filter((value): value is string => typeof value === "string" && definitionMap.has(value)) : []);
-  await ensureNoviSchema(database);
-  const now = new Date().toISOString();
-  const statements: D1PreparedStatement[] = [];
+  if (cloud && [...clear, ...Object.keys(values).filter((key) => typeof values[key] === "string" && (values[key] as string).trim() && (values[key] as string).trim() !== (process.env[key]?.trim() || ""))].some((key) => BOOTSTRAP_SETTINGS.has(key))) throw new RuntimeConfigurationError("Change Supabase connection, owner and server identity in the deployment environment when using cloud settings.", 400, "deployment_setting_required");
+  const storedValues: Record<string, string> = {};
   const applied = new Map<string, string>();
-  for (const key of clear) statements.push(database.prepare("DELETE FROM server_settings WHERE key = ?").bind(`${prefix}${key}`));
   for (const [key, raw] of Object.entries(values)) {
     const definition = definitionMap.get(key);
     if (!definition || clear.has(key) || typeof raw !== "string") continue;
+    if (cloud && BOOTSTRAP_SETTINGS.has(key)) continue;
     const value = raw.trim();
     if (!value && definition.secret) continue; // Empty password fields retain the existing credential.
     validate(definition, value);
-    if (!value) { statements.push(database.prepare("DELETE FROM server_settings WHERE key = ?").bind(`${prefix}${key}`)); clear.add(key); continue; }
-    statements.push(database.prepare("INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(`${prefix}${key}`, await encrypt(value, secret), now));
+    if (!value) { clear.add(key); continue; }
+    storedValues[`${prefix}${key}`] = await encrypt(value, secret);
     applied.set(key, value);
   }
-  if (statements.length) await database.batch(statements);
+  await writeServerConfiguration(database, storedValues, [...clear].map((key) => `${prefix}${key}`));
+  configurationRevision++;
   for (const [key, value] of applied) process.env[key] = value;
   for (const key of clear) {
     const fallback = initialEnvironment.get(key) || "";
     if (fallback) process.env[key] = fallback; else delete process.env[key];
   }
   // The same DB remains hydrated, and process.env now reflects this update.
-  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { database: database as object, promise: Promise.resolve() };
+  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { database: cloud ? cloudIdentity : database!, promise: Promise.resolve(), loadedAt: Date.now() };
   return listRuntimeConfiguration();
 }
 

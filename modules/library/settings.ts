@@ -1,5 +1,5 @@
 import { getRuntimeBindings } from "../runtime.ts";
-import { ensureNoviSchema } from "../persistence.ts";
+import { cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "../settings/server-configuration.ts";
 import { DEFAULT_LIBRARY_LAYOUT, LayoutError, validateLayout, type LibraryLayout } from "./layout.ts";
 
 export interface LibrarySettings { layout: LibraryLayout; stagingPath: string; keepDefault: "none" | "all"; concurrency: number }
@@ -24,23 +24,18 @@ export function parseLibrarySettings(rows: Record<string, string>): LibrarySetti
 
 export async function getLibrarySettings(): Promise<LibrarySettings> {
   const database = getRuntimeBindings().DB;
-  if (!database) return parseLibrarySettings({});
-  await ensureNoviSchema(database);
-  const result = await database.prepare("SELECT key, value FROM server_settings WHERE key IN ('library_layout', 'library_staging_path', 'library_keep_default', 'library_concurrency')").all<{ key: string; value: string }>();
-  return parseLibrarySettings(Object.fromEntries(result.results.map((row) => [row.key, row.value])));
+  const rows = await readServerConfiguration(database, ["library_layout", "library_staging_path", "library_keep_default", "library_concurrency"]);
+  return parseLibrarySettings(Object.fromEntries(rows.map((row) => [row.key, row.value])));
 }
 
 export async function saveLibrarySettings(input: unknown): Promise<LibrarySettings> {
   const database = getRuntimeBindings().DB;
-  if (!database) throw new LayoutError("Server settings storage is unavailable.", 503, "settings_storage_unavailable");
+  if (!database && !cloudConfigurationEnabled()) throw new LayoutError("Server settings storage is unavailable.", 503, "settings_storage_unavailable");
   const item = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const layout = validateLayout(item.layout);
   const stagingPath = typeof item.stagingPath === "string" ? item.stagingPath.trim() : "";
   const keepDefault = item.keepDefault === "all" ? "all" : "none";
   const concurrency = normalizeConcurrency(item.concurrency);
-  await ensureNoviSchema(database);
-  const now = new Date().toISOString();
-  const upsert = (key: string, value: string) => database.prepare("INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").bind(key, value, now);
-  await database.batch([upsert("library_layout", JSON.stringify(layout)), upsert("library_staging_path", stagingPath), upsert("library_keep_default", keepDefault), upsert("library_concurrency", String(concurrency))]);
+  await writeServerConfiguration(database, { library_layout: JSON.stringify(layout), library_staging_path: stagingPath, library_keep_default: keepDefault, library_concurrency: String(concurrency) });
   return { layout, stagingPath, keepDefault, concurrency };
 }
