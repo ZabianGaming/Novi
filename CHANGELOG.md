@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-17 — Repair the local-first Watch Now test fixture
+
+- Trace the pre-existing HTTP 503 failure to a stale database mock: local
+  candidate lookup uses `.all()`, while the fixture returned its asset only from
+  `.first()`. The empty result incorrectly sent the test into unconfigured
+  TorBox fallback. Production local-first behavior needs no change.
+- Supply the candidate list and worker probe response, assert local file
+  verification occurs with no external lookup, and include response details in
+  status failures. All 14 rendered Watch Now integration tests pass; scoped
+  ESLint and diff checks pass.
+
 ## 2026-10-17 — Move sources and job queues to Supabase
 
 - Move source identities, provider keys, availability, probe facts and canonical

@@ -1227,14 +1227,17 @@ test("Watch Now prioritizes a verified local media asset before TorBox and index
   process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
   process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-media-token";
   const assetId = "22222222-2222-4222-8222-222222222222";
+  const workerRequests = [];
   const database = {
     prepare(sql) {
-      return { bind() { return { async first() { return sql.includes("FROM media_assets") ? { id: assetId } : null; }, async all() { return { results: [] }; }, async run() { return {}; } }; }, async all() { return { results: [] }; } };
+      return { bind() { return { async first() { return null; }, async all() { return { results: sql.includes("FROM media_assets a INNER JOIN media_files") ? [{ id: assetId }] : [] }; }, async run() { return {}; } }; }, async all() { return { results: [] }; } };
     },
     async batch() { return []; },
   };
   globalThis.fetch = async (input) => {
     const url = String(input);
+    workerRequests.push(url);
+    if (url === `http://127.0.0.1:3101/v1/import/jobs/${assetId}`) return Response.json({ state: "stored", probe: { streams: [] } });
     if (url === "http://127.0.0.1:3101/v1/assets/verify") return Response.json({ results: [{ id: assetId, exists: true, size: 1234 }] });
     throw new Error(`External lookup should not run for a local match: ${url}`);
   };
@@ -1243,10 +1246,12 @@ test("Watch Now prioritizes a verified local media asset before TorBox and index
     workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-prefer-local-asset`);
     const { default: worker } = await import(workerUrl.href);
     const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", title: "Authorized Movie", year: "2026", scope: "title", query: "Authorized Movie" }) }), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 200, await response.clone().text());
     const body = await response.json();
     assert.equal(body.streamHref, `/watch/local/${assetId}`);
     assert.match(body.detail, /Novi library/);
+    assert.ok(workerRequests.includes("http://127.0.0.1:3101/v1/assets/verify"));
+    assert.ok(workerRequests.every(url => url.startsWith("http://127.0.0.1:3101/")));
   } finally {
     globalThis.fetch = originalFetch;
     if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
