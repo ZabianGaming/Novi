@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-10-17 — Automatically recover incompatible direct playback
+
+- Replace the compatible-copy button with an automatic search after a structured
+  compatibility rejection or a direct media failure that exhausts URL refresh.
+  Retain the movie/episode and playback position, show acquisition progress and
+  continue requesting direct TorBox delivery.
+- Limit automatic recovery to one search cycle per playback attempt, using the
+  existing bounded candidate retries. Failed replacements stop cleanly; explicit
+  Play retries may try again. Authentication, ownership, credential policy and
+  temporary provider/URL renewal errors do not start a replacement search.
+- Keep streaming through Novi an explicit option. Closing playback cancels the
+  active search through the existing request cancellation path.
+- Production build, TypeScript, scoped lint and focused tests pass. Full suite:
+  708 pass, the same four previously confirmed baseline failures. Isolated browser
+  scenarios verify automatic direct replacement at 85.5 seconds, stopped searches,
+  no search on permission failure and one cycle across repeated media failures.
+  Generated HTTP media fixtures use a test-only renewal adapter; production HTTPS
+  URL validation remains unchanged. Physical iPhone behavior needs owner retest.
+
 ## 2026-10-17 — Fix exhausted direct-copy searches
 
 - Diagnose repeated Hulk recovery attempts selecting unrelated movies inside the

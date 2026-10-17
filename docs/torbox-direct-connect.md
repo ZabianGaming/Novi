@@ -27,8 +27,10 @@ the remaining guarded cache lifetime; subsequent URLs refresh after two hours.
 Provider expiry remains authoritative. Renewal reloads the same video element and
 restores position and paused state. It never rewrites TorBox signatures with Novi
 playback tokens. A failed direct connection receives one fresh URL attempt, then
-offers **Find a compatible copy** to continue directly from TorBox at the saved
-position. **Try streaming through Novi** remains an explicit secondary choice;
+automatically searches for a compatible copy to continue directly from TorBox at
+the saved position. One automatic search cycle uses the existing bounded candidate
+retries; a failed replacement does not start another cycle. **Try streaming through
+Novi** remains an explicit secondary choice;
 the Info panel also offers this action.
 
 Novi routing is an explicit choice retained for that player session, including
@@ -80,8 +82,9 @@ For a saved TorBox source, session creation briefly probes the original file and
 checks codecs, audio, resolution, bitrate and HDR against the new device. This is
 a metadata read, not a full-file import or ongoing video relay. Compatible media
 receives direct delivery. Incompatible files return `direct_source_incompatible`
-and offer **Find a compatible copy**, carrying the saved timestamp to a different
-TorBox file. Different editions may require a manual seek adjustment. The optional
+and automatically search for a compatible copy, carrying the saved timestamp to
+a different TorBox file. Authentication, ownership, credential policy and temporary
+provider errors do not trigger this search. Different editions may require a manual seek adjustment. The optional
 **Try streaming through Novi** action retains the same file and position.
 Apple HEVC with an explicit non-`hvc1` sample entry fails the direct check; an
 unknown tag permits a direct attempt. Selecting Novi uses remux/audio/video

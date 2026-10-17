@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DirectDeliveryRecovery, refreshDirectDelivery } from "../app/watch/direct-delivery.ts";
 
-test("direct failures allow one provider URL refresh before manual routing", () => {
+test("direct failures allow one provider URL refresh before copy recovery", () => {
   const recovery = new DirectDeliveryRecovery();
   assert.equal(recovery.retry(), true);
   assert.equal(recovery.retry(), false);

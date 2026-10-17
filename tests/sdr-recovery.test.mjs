@@ -106,3 +106,12 @@ test("direct replacement rejects local routes, external addresses, wrong episode
     }
   } finally { globalThis.fetch=originalFetch;globalThis.__sdrAcquire=originalAcquire; }
 });
+
+
+test("only a structured direct incompatibility starts automatic copy recovery", () => {
+  assert.equal(new PlaybackSessionRequestError(409,"Unsupported",[],"https://novi.local/problems/direct_source_incompatible").needsDirectReplacement,true);
+  for (const [status,type] of [[401,"authentication_required"],[403,"device_not_registered"],[409,"source_unavailable"],[409,"torbox_direct_credential_required"],[503,"torbox_stream_temporarily_unavailable"]]) {
+    assert.equal(new PlaybackSessionRequestError(status,"Error",[],`https://novi.local/problems/${type}`).needsDirectReplacement,false);
+  }
+  assert.equal(new PlaybackSessionRequestError(503,"Error",[],"https://novi.local/problems/direct_source_incompatible").needsDirectReplacement,false);
+});

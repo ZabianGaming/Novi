@@ -64,7 +64,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
         const range = dynamicRangeFromProbe(probe.streams);
         const preference = await readAccountStreamingProfile(user.id);
         const compatible = await checkResumeCompatibility(planningSource,device.profile,input,settings.maximumBitRate,resumeNeedsAppleRemux(device.platform,probe.streams));
-        if (!compatible.direct || !acceptsDynamicRange(range,preference.hdrPreference,device.profile)) return problem(409,"direct_source_incompatible","This copy does not match this device’s direct playback checks. Find a compatible copy to continue directly from TorBox.",{ reasons:compatible.reasons });
+        if (!compatible.direct || !acceptsDynamicRange(range,preference.hdrPreference,device.profile)) return problem(409,"direct_source_incompatible","This copy does not match this device’s direct playback checks.",{ reasons:compatible.reasons });
       }
       // Browser delivery deliberately does not probe or convert the media.
       // Unsupported files can be retried through the explicit Novi fallback.
