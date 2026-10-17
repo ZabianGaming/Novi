@@ -57,14 +57,14 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
         handle = await worker.openSource({ provider:source.provider, providerKey:row.providerKey, sourceId:source.id, sessionId:playSessionId, supportsRange:source.supportsRange, input:direct.url.toString() });
         let probe;
         try { probe = await worker.probeSource(handle.handleId); }
-        catch { throw new LocalLibraryError("Novi could not confirm this file's compatibility. Try streaming through Novi to use the same file.",503,"resume_probe_unavailable"); }
+        catch { throw new LocalLibraryError("Novi could not check this file's compatibility. Try again shortly.",503,"resume_probe_unavailable"); }
         finally { await worker.releaseSource(handle.handleId,playSessionId).catch(() => null); handle = null; }
         planningSource = applyProbe(source,probe);
         const settings = await loadPlaybackSettings(database);
         const range = dynamicRangeFromProbe(probe.streams);
         const preference = await readAccountStreamingProfile(user.id);
         const compatible = await checkResumeCompatibility(planningSource,device.profile,input,settings.maximumBitRate,resumeNeedsAppleRemux(device.platform,probe.streams));
-        if (!compatible.direct || !acceptsDynamicRange(range,preference.hdrPreference,device.profile)) return problem(409,"resume_requires_novi","This copy needs compatible playback on this device. Try streaming through Novi to resume the same file.",{ reasons:compatible.reasons });
+        if (!compatible.direct || !acceptsDynamicRange(range,preference.hdrPreference,device.profile)) return problem(409,"direct_source_incompatible","This copy does not match this device’s direct playback checks. Find a compatible copy to continue directly from TorBox.",{ reasons:compatible.reasons });
       }
       // Browser delivery deliberately does not probe or convert the media.
       // Unsupported files can be retried through the explicit Novi fallback.
@@ -184,6 +184,6 @@ async function torboxInput(providerKey: string) {
 function applyProbe(source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>): MediaSource {
   const validTypes = new Set<MediaStreamType>(["video", "audio", "subtitle", "attachment", "data"]);
   const streams: MediaStream[] = probe.streams.filter((stream) => validTypes.has(stream.codecType as MediaStreamType)).map((stream) => ({ id: `${source.id}:probe:${stream.index}`, sourceId: source.id, index: stream.index, type: stream.codecType as MediaStreamType, codec: stream.codecName, profile: stream.profile, level: stream.level ?? null, bitRate: stream.bitRate ?? null, bitDepth: stream.bitDepth ?? null, width: stream.width, height: stream.height, frameRate: stream.frameRate ?? null, channels: stream.channels, sampleRate: stream.sampleRate ?? null, language: stream.language ?? null, title: stream.title ?? null, isDefault: stream.default === true, isForced: stream.forced === true, isHearingImpaired: stream.hearingImpaired === true, isAttachment: stream.codecType === "attachment" }));
-  return { ...source, container: source.container || normalizedProbeContainer(probe.format), size: probe.size ?? source.size, durationSeconds: probe.duration, overallBitRate: probe.bitRate ?? null, probeVersion: 2, streams };
+  return { ...source, container: normalizedProbeContainer(probe.format) || source.container, size: probe.size ?? source.size, durationSeconds: probe.duration, overallBitRate: probe.bitRate ?? null, probeVersion: 2, streams };
 }
-function normalizedProbeContainer(value: string | null) { const first = value?.split(",")[0]?.toLowerCase() || null; return first === "matroska" ? "mkv" : first === "quicktime" ? "mov" : first; }
+function normalizedProbeContainer(value: string | null) { const formats = value?.toLowerCase().split(",") ?? []; const first = formats[0] || null; return formats.includes("mp4") ? "mp4" : formats.includes("webm") ? "webm" : first === "matroska" ? "mkv" : first === "quicktime" ? "mov" : first; }

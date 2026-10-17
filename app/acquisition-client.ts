@@ -8,20 +8,23 @@ export interface ActionTitle { runtimeMinutes?: number | null; seasonEpisodeCoun
 export interface RequestTarget { runtimeMinutes?: number | null; kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { resume?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
   const device = measuredWebDevice();
   update("Checking playback capabilities...");
   const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
   if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");
-  const body = { ...acquisitionBody(title, target), preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
+  const body = { ...acquisitionBody(title, target), directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
   if (options.resume !== false && !options.preferSdr && !options.excludedSources?.length && target.kind !== "season") {
     update("Checking your previously watched file…");
     const previous = await previousPlaybackSource({ tvdbId:title.tvdbId, mediaType:title.mediaType, seasonNumber:target.seasonNumber, episodeNumber:target.episodeNumber },device.id,update,signal);
     if (previous) { update("Checking the saved file for this device…"); return previous; }
   }
-  update("Checking the Novi library for a local file…");
-  let payload = await postWatch({ ...body, phase: "local" }, signal, update);
-  if (payload.streamHref) return payload.streamHref;
+  let payload: WatchPayload = {};
+  if (!body.directOnly) {
+    update("Checking the Novi library for a local file…");
+    payload = await postWatch({ ...body, phase: "local" }, signal, update);
+    if (payload.streamHref) return payload.streamHref;
+  }
 
   update("Checking TorBox for an existing copy…");
   payload = await postWatch({ ...body, phase: "torbox" }, signal, update);
@@ -71,6 +74,8 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     }
     await delay(3_000, signal);
     const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType });
+    if ("directOnly" in retryBody && retryBody.directOnly) parameters.set("directOnly", "1");
+    if ("preferCompatible" in retryBody && retryBody.preferCompatible) parameters.set("preferCompatible", "1");
     if (retryBody.preferSdr) parameters.set("preferSdr", "1");
     if (retryBody.deviceId) parameters.set("deviceId", retryBody.deviceId);
     if (retryBody.excludedSources.length) parameters.set("excludedSources", JSON.stringify(retryBody.excludedSources));

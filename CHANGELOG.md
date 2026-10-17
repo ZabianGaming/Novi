@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-17 — Keep compatible-copy recovery direct
+
+- Make title/episode Watch and Start over select TorBox sources with direct-only
+  acquisition. Prefer broadly compatible H.264/AAC/MP4 copies and check actual
+  container, video/audio codecs, HDR and device limits before accepting a file.
+  Preserve this policy and failed-source exclusions while polling; skip local
+  assets and implicit server delivery during these searches.
+- Add **Find a compatible copy** ahead of the optional Novi fallback. Preserve
+  movie/episode identity and the resume timestamp when changing TorBox copies;
+  save the replacement source in watch history. Different editions may need a
+  manual seek adjustment. Direct failures never automatically enable conversion.
+- Allow an iPhone direct attempt when the HEVC packaging tag is unknown; keep
+  checks for explicit incompatible tags. Probe container facts override misleading
+  filename extensions, including normalization of FFprobe's MP4 format family.
+- Production build, TypeScript, scoped lint and direct/resume/API tests pass.
+  Full suite retains the same four previously confirmed baseline failures.
+  An isolated browser check resumed a replacement file at 85.5 seconds directly
+  from a separate media origin, with no proxy/HLS requests. Real iPhone/TorBox
+  playback still requires the owner's retest.
+
 ## 2026-10-17 — Resume the saved source across devices
 
 - Check authenticated account history, registered device ownership and the exact

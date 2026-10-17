@@ -27,7 +27,9 @@ the remaining guarded cache lifetime; subsequent URLs refresh after two hours.
 Provider expiry remains authoritative. Renewal reloads the same video element and
 restores position and paused state. It never rewrites TorBox signatures with Novi
 playback tokens. A failed direct connection receives one fresh URL attempt, then
-offers **Try streaming through Novi**. The Info panel also offers this action.
+offers **Find a compatible copy** to continue directly from TorBox at the saved
+position. **Try streaming through Novi** remains an explicit secondary choice;
+the Info panel also offers this action.
 
 Novi routing is an explicit choice retained for that player session, including
 quality and audio changes. It creates a replacement tracking session at the same
@@ -77,10 +79,13 @@ provider/history/worker outages do not trigger a new release search.
 For a saved TorBox source, session creation briefly probes the original file and
 checks codecs, audio, resolution, bitrate and HDR against the new device. This is
 a metadata read, not a full-file import or ongoing video relay. Compatible media
-receives direct delivery. Files requiring conversion return `resume_requires_novi`
-and offer **Try streaming through Novi**, preserving the same source and position.
-Apple HEVC with an unconfirmed/non-`hvc1` sample entry conservatively offers HLS
-normalization. Selecting Novi uses remux/audio/video processing as appropriate.
+receives direct delivery. Incompatible files return `direct_source_incompatible`
+and offer **Find a compatible copy**, carrying the saved timestamp to a different
+TorBox file. Different editions may require a manual seek adjustment. The optional
+**Try streaming through Novi** action retains the same file and position.
+Apple HEVC with an explicit non-`hvc1` sample entry fails the direct check; an
+unknown tag permits a direct attempt. Selecting Novi uses remux/audio/video
+processing as appropriate.
 If the original HDR copy cannot be converted, existing bounded SDR replacement
 recovery is available after the viewer selects Novi routing.
 
@@ -88,3 +93,12 @@ Start over, offline-download preparation and explicit failed-source replacement
 skip the saved-source preference. Physical iPhone playback still requires a device
 retest; automated tests cover cross-device position, source ownership, compatibility
 rejection and same-file conversion without starting a conversion before consent.
+
+Title/episode Watch and Start over use `directOnly` acquisition. New selection
+skips local assets, prefers broadly compatible H.264/AAC/MP4 releases and verifies
+actual container, audio/video codecs, device limits and HDR using a brief probe.
+Polling retains the same policy. Failed copies are excluded with bounded retries;
+provider outages remain errors rather than silently choosing server delivery.
+Resume still checks the saved source first. Downloads and explicit local-library
+playback retain their existing paths. This removes ongoing media relay; metadata
+probes can still read small portions of the file through the media worker.

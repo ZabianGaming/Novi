@@ -12,7 +12,7 @@ import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, type
 import { measuredWebDevice } from "../client-device";
 import styles from "./watch.module.css";
 import { SettingsIcon } from "../settings-icon";
-import { findSdrPlayback, type SdrPlayback } from "./sdr-recovery";
+import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
 import { DirectDeliveryRecovery, refreshDirectDelivery } from "./direct-delivery";
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
@@ -108,7 +108,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     else media.pause();
   }, [startPlayback, canonicalItemId]);
 
-  const openSession = useCallback(async (quality:QualityChoice="auto", audioStreamIndex:number|null=null, initial=false, forceVideo=false, preservePaused=true) => {
+  const openSession = useCallback(async (quality:QualityChoice="auto", audioStreamIndex:number|null=null, initial=false, forceVideo=false, preservePaused=true, chooseDirectCopy=false) => {
     if (!canonicalItemId) return;
     directRefreshRequest.current?.abort();
     forceVideo ||= !initial && sessionDeliveryRef.current?.requiresVideoTranscode === true;
@@ -136,17 +136,24 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       };
       if (forceVideo) await stopCurrent();
       type SessionResponse = {delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
+      let replacement = current?.replacement;
+      let sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
+      if (chooseDirectCopy && context) {
+        routeThroughNovi.current = false;
+        setWaiting(true); setPlaybackNotice("Finding a compatible copy to stream directly from TorBox…");
+        replacement = await findCompatibleDirectPlayback(context, sourceId ?? undefined, current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, startPositionSeconds);
+        sourceId = replacement.sourceId;
+        forceVideo = false;
+      }
       const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean) => {
-        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), resumeSource:resumeSource && !sessionDeliveryRef.current?.replacement, delivery: routeThroughNovi.current ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
+        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
         if (!response.ok) { const problem = await response.json().catch(() => null) as { detail?: unknown; reasons?: unknown } | null; throw new PlaybackSessionRequestError(response.status, problem?.detail, problem?.reasons); }
         return response.json() as Promise<SessionResponse>;
       };
-      const sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
-      let replacement = current?.replacement;
       let value: SessionResponse;
       try { value = await requestDelivery(sourceId, audioStreamIndex, forceVideo); }
       catch (error) {
-        if (resumeSource && !routeThroughNovi.current || !(error instanceof PlaybackSessionRequestError) || !error.needsSdrReplacement || !context || sdrFallbackAttempted.current) throw error;
+        if (!routeThroughNovi.current || !(error instanceof PlaybackSessionRequestError) || !error.needsSdrReplacement || !context || sdrFallbackAttempted.current) throw error;
         sdrFallbackAttempted.current = true;
         setWaiting(true); setPlaybackNotice("This HDR copy cannot play here. Finding an SDR copy…");
         await stopCurrent();
@@ -212,6 +219,12 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     }
     finally { if (directRefreshRequest.current === controller) directRefreshRequest.current = null; }
   }, [offerFallback]);
+
+  const useDirectCopy = useCallback(() => {
+    directRefreshRequest.current?.abort(); directRecovery.current = new DirectDeliveryRecovery();
+    setOfferNoviFallback(false); setWaiting(true);
+    void openSession("auto", null, false, false, false, true);
+  }, [openSession]);
 
   const useNoviDelivery = useCallback(() => {
     const preservePaused = !startupRecovery.current.terminal;
@@ -519,7 +532,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
       {!nativeControls ? <button className={styles.surfaceButton} type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
-      {pending || waiting ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
+      {pending || waiting ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{offerNoviFallback ? <>{context && canonicalItemId ? <><button type="button" onClick={useDirectCopy}>Find a compatible copy</button><small>Stream directly from TorBox at your saved position. Different editions may need a small seek adjustment.</small></> : null}<button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
       {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button></div>

@@ -51,6 +51,7 @@ test("Apple HEVC packaging requests same-file remux rather than a new release", 
   const streams=[{codecType:"video",codecName:"hevc",codecTag:"hev1"}];
   assert.equal(resumeNeedsAppleRemux("iOS",streams),true);
   assert.equal(resumeNeedsAppleRemux("Windows",streams),false);
+  assert.equal(resumeNeedsAppleRemux("iOS",[{codecType:"video",codecName:"hevc"}]),false,"unknown packaging should permit a direct attempt");
   assert.equal(resumeNeedsAppleRemux("iOS",[{...streams[0],codecTag:"hvc1"}]),false);
   assert.equal((await checkResumeCompatibility(source,conservativeWebProfile("device_phone"),{},20e6,true)).direct,false);
 });

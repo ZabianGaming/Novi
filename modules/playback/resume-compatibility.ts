@@ -8,7 +8,7 @@ export async function checkResumeCompatibility(source: MediaSource, profile: Dev
   return { direct:plan.method === "direct-play", reasons:plan.reasons };
 }
 
-/** Prefer normalized HLS for Apple HEVC files whose sample-entry is not hvc1. */
+/** Prefer normalized HLS for Apple HEVC files with an explicitly incompatible sample-entry. */
 export function resumeNeedsAppleRemux(platform: string | null, streams: Array<{ codecType: string; codecName: string; codecTag?: string | null }>) {
-  return platform === "iOS" && streams.some(stream => stream.codecType === "video" && ["hevc", "h265"].includes(stream.codecName) && stream.codecTag !== "hvc1");
+  return platform === "iOS" && streams.some(stream => stream.codecType === "video" && ["hevc", "h265"].includes(stream.codecName) && Boolean(stream.codecTag) && stream.codecTag !== "hvc1");
 }

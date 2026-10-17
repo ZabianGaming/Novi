@@ -8,7 +8,7 @@ let source = await readFile(new URL("../app/watch/sdr-recovery.ts", import.meta.
 source = source.replace('import { acquireWatch, type RequestTarget } from "../acquisition-client";', 'const acquireWatch = (...args) => globalThis.__sdrAcquire(...args);');
 source = source.replace('"../../modules/playback/href.ts"', JSON.stringify(new URL("../modules/playback/href.ts", import.meta.url).href));
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { findSdrPlayback } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
+const { findSdrPlayback, findCompatibleDirectPlayback } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
 
 const context = { tvdbId: 91, mediaType: "series", name: "Example", year: "2020", seasonNumber: 2, episodeNumber: 3, episodeTvdbId: 123, episodeName: "Third", imdbId: "tt1234567", isAnime: true, absoluteEpisode: 27 };
 test("only HDR incompatibility reasons trigger an SDR replacement, not unrelated 409 errors", () => {
@@ -70,4 +70,39 @@ test("local HDR exclusion uses the asset ID while pinning the resolver's media-f
     assert.equal(result.sourceId, "source_local_new_media_file");
     assert.equal(result.assetId, "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
   } finally { globalThis.fetch = originalFetch; globalThis.__sdrAcquire = originalAcquire; }
+});
+
+
+test("direct replacement excludes the failed copy, keeps episode and timestamp, and removes proxy delivery", async () => {
+  const originalFetch = globalThis.fetch, originalAcquire = globalThis.__sdrAcquire;
+  let options, resolvedHref;
+  try {
+    globalThis.__sdrAcquire = async (...args) => { options = args[4]; return "/watch/55/2?delivery=hls"; };
+    globalThis.fetch = async (path, init) => {
+      assert.equal(path,"/api/v1/playback/resolve"); resolvedHref=JSON.parse(init.body).href;
+      return Response.json({ sourceId:"source_torbox_55_2", canonicalItemId:"item_series_tvdb_91_s2_e3", torrentId:"55", fileId:"2", preferCompatibleDelivery:true });
+    };
+    const result = await findCompatibleDirectPlayback(context,"source_torbox_44_1",3600,()=>{},new AbortController().signal,125.5);
+    assert.deepEqual(options,{resume:false,directOnly:true,preferCompatible:true,excludedSources:["/watch/44/1"]});
+    assert.equal(new URL(resolvedHref,"https://novi.test").searchParams.has("delivery"),false);
+    const url=new URL(result.href,"https://novi.test");
+    assert.equal(url.searchParams.get("resumePosition"),"125.5"); assert.equal(url.searchParams.get("resumeSource"),"1");
+    assert.equal(url.searchParams.get("episode"),"3"); assert.equal(result.resumePositionSeconds,125.5); assert.equal(result.preferCompatibleDelivery,false);
+  } finally { globalThis.fetch=originalFetch; globalThis.__sdrAcquire=originalAcquire; }
+});
+
+test("direct replacement rejects local routes, external addresses, wrong episodes and the failed file", async () => {
+  const originalFetch=globalThis.fetch, originalAcquire=globalThis.__sdrAcquire;
+  try {
+    for (const href of ["/watch/local/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","https://external.test/watch/55/2"]) {
+      globalThis.__sdrAcquire=async()=>href;
+      globalThis.fetch=async()=>assert.fail("invalid direct choice must not resolve");
+      await assert.rejects(findCompatibleDirectPlayback(context,"source_torbox_44_1",3600,()=>{},new AbortController().signal,125));
+    }
+    globalThis.__sdrAcquire=async()=>"/watch/55/2";
+    for (const payload of [{sourceId:"source_torbox_44_1",canonicalItemId:"item_series_tvdb_91_s2_e3"},{sourceId:"source_torbox_55_2",canonicalItemId:"item_series_tvdb_91_s2_e4"}]) {
+      globalThis.fetch=async()=>Response.json(payload);
+      await assert.rejects(findCompatibleDirectPlayback(context,"source_torbox_44_1",3600,()=>{},new AbortController().signal,125));
+    }
+  } finally { globalThis.fetch=originalFetch;globalThis.__sdrAcquire=originalAcquire; }
 });

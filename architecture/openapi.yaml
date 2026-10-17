@@ -459,11 +459,13 @@ paths:
     get:
       operationId: getWatchAcquisition
       summary: Checks TorBox for a ready title and returns a Novi player URL
+      description: directOnly=1 requires an owned deviceId and verifies actual file compatibility; preferCompatible=1 preserves broad browser compatibility ranking while polling.
       responses:
         "200": { description: Ready, preparing, or missing state }
     post:
       operationId: startWatchAcquisition
       summary: Searches indexers and submits the best torrent candidate to TorBox
+      description: Optional directOnly boolean requires an owned deviceId, skips local assets and verifies container, codecs and device limits before returning a ready TorBox source. Incompatible sources return rejectedSource for bounded retries.
       responses:
         "200": { description: An existing file is ready }
         "202": { description: TorBox is preparing the selected release }
@@ -610,7 +612,7 @@ paths:
               properties:
                 deviceId: { type: string }
                 sourceId: { type: string }
-                resumeSource: { type: boolean, description: Check the pinned source against the registered device before direct TorBox delivery; incompatible files return resume_requires_novi }
+                resumeSource: { type: boolean, description: Check the pinned source against the registered device before direct TorBox delivery; incompatible files return direct_source_incompatible }
                 delivery: { type: string, enum: [torbox-direct, novi] }
                 startPositionSeconds: { type: number, minimum: 0 }
       parameters:
