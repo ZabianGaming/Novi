@@ -102,3 +102,11 @@ provider outages remain errors rather than silently choosing server delivery.
 Resume still checks the saved source first. Downloads and explicit local-library
 playback retain their existing paths. This removes ongoing media relay; metadata
 probes can still read small portions of the file through the media worker.
+
+Movie recovery matches the individual file title and year inside collections before
+ranking or applying exclusions. A failed movie cannot turn into another film from
+the same pack. Explicitly unsupported file containers are skipped before probing;
+exhausted packs are excluded from cached release selection. Browser direct checks
+do not treat Novi's stereo conversion output setting as an audio decoder limit.
+Rejection diagnostics include stable source identity, container, audio facts and
+planner reasons, without provider URLs or account credentials.

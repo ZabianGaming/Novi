@@ -121,11 +121,12 @@ export async function inspectWatch(title: string, jobId?: string | null, season?
 }
 
 function inspectDownloads(downloads: TorBoxDownload[], title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null, absoluteEpisode?: number | null, isAnime = false, selection?: AcquisitionInput): WatchState {
+  selection ??= { title, year: year ?? null, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime, tvdbId: 0, scope: "", query: "" };
   if (selection) downloads = downloads.map(download => ({ ...download, files: download.files.filter(file => allowedWatchFile(download, file, selection)) }));
   const matchingYear = mediaType === "movie" ? year ?? null : null;
   const exact = jobId ? downloads.find((item) => String(item.id) === jobId && !(selection?.excludedSources?.some(source => source.startsWith(`/watch/${item.id}/`)) && !selectMediaFile(item, season, episode, absoluteEpisode, selection))) : null;
   if (exact?.ready && !selectMediaFile(exact, season, episode, absoluteEpisode)) return { state: "incompatible", jobId: String(exact.id), progress: 1, detail: "The selected release contains no playable media files. Novi is searching for a different release." };
-  const exactMatch = exact ? evaluateReleaseIdentity(`${exact.name} ${mainVideoFiles(exact).map((file)=>file.name).join(" ")}`, { title, year: matchingYear, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [], true) : null;
+  const exactMatch = exact ? evaluateReleaseIdentity(mediaType === "movie" ? selectMediaFile(exact, season, episode, absoluteEpisode, selection)?.name ?? exact.name : `${exact.name} ${mainVideoFiles(exact).map((file)=>file.name).join(" ")}`, { title, year: matchingYear, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [], true) : null;
   if (exact && exactMatch && !exactMatch.accepted) return { state: "incompatible", jobId: String(exact.id), progress: exact.progress, detail: "The selected release resolves to the wrong title, year, or media type. Novi is searching for a different release." };
   if (exact && !acceptsPlaybackLanguage(`${exact.name} ${mainVideoFiles(exact).map((file) => file.name).join(" ")}`, isAnime)) return { state: "incompatible", jobId: String(exact.id), progress: exact.progress, detail: "The selected release explicitly uses non-English audio. Novi is searching for an English release." };
   const submitted = exact && exactMatch?.accepted && hasPlausibleMediaIntent(`${exact.name} ${mainVideoFiles(exact).map((file) => file.name).join(" ")}`, title, mediaType ?? "series", matchingYear) ? exact : null;
@@ -422,11 +423,11 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
   const queries = [input.query, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
   const responses = await Promise.all(queries.map((query) => searchConfiguredIndexers(query, { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode })));
   const merged = new Map(responses.flatMap((response) => response.results).map((item) => [`${item.providerId}:${item.resultId}`, item]));
-  const rejected = knownDownloads.filter((download) => download.ready && (!mainVideoFiles(download).length || input.excludedSources?.some(source => source.startsWith(`/watch/${download.id}/`)) && !selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input)));
+  const rejected = knownDownloads.filter((download) => download.ready && (!selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input)));
   const profile = await getPlaybackQuality(databaseBinding(), normalizeStreamingProfile(input.streamingProfile).preset);
   profile.streaming = normalizeStreamingProfile(input.streamingProfile);
   const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected);
-  const ranked = input.directOnly ? [...eligible].sort((a, b) => directCandidateHint(b.title) - directCandidateHint(a.title)) : input.preferCompatible ? preferDownloadCandidates(eligible) : eligible;
+  const ranked = input.directOnly ? [...eligible].sort((a, b) => Number(directContainerAllowed(b.title, input)) - Number(directContainerAllowed(a.title, input)) || directCandidateHint(b.title) - directCandidateHint(a.title)) : input.preferCompatible ? preferDownloadCandidates(eligible) : eligible;
   if (!ranked[0]?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
     const torbox = new TorBoxClient();
@@ -461,7 +462,7 @@ async function resolveConfiguredSource(providerId: string, sourceUrl: string) {
 }
 
 function findDownload(downloads: TorBoxDownload[], title: string, season?: number | null, episode?: number | null, year?: string | null, absoluteEpisode?: number | null, minimumAudioTier = 0, preferAnimeAudio = false, mediaType: "movie" | "series" | null = null, selection?: AcquisitionInput) {
-  return downloads.filter(download => !selection || !download.ready && !mainVideoFiles(download).length || mainVideoFiles(download).some(file => allowedWatchFile(download, file, selection))).filter((download) => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier).map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year, absoluteEpisode, mediaType, preferAnimeAudio) }))
+  return downloads.filter(download => !selection || !download.ready && !mainVideoFiles(download).length || Boolean(selectMediaFile(download, season, episode, absoluteEpisode, selection))).filter((download) => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier).map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year, absoluteEpisode, mediaType, preferAnimeAudio) }))
     .filter((match) => match.score >= 0)
     .sort((left, right) => (selection?.directOnly ? directCandidateHint(`${right.download.name} ${right.download.files.map(file => file.name).join(" ")}`) - directCandidateHint(`${left.download.name} ${left.download.files.map(file => file.name).join(" ")}`) : 0) || (preferAnimeAudio ? animeAudioTier(right.download.name) - animeAudioTier(left.download.name) : 0) || (selection ? existingFit(right.download, selection) - existingFit(left.download, selection) : 0) || right.score - left.score)[0]?.download;
 }
@@ -478,7 +479,7 @@ function downloadMatchScore(download: TorBoxDownload, title: string, season?: nu
   const haystack = `${download.name} ${mediaFiles.map((file) => file.name).join(" ")}`;
   if (mediaType && !hasPlausibleMediaIntent(haystack, title, mediaType, year ?? null)) return -1;
   if (!acceptsPlaybackLanguage(haystack, isAnime)) return -1;
-  const identity = [download.name, ...mediaFiles.map((file) => file.name)].map((value) => evaluateReleaseIdentity(value, { title, year, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [])).find((decision) => decision.accepted);
+  const identity = [download.name, ...mediaFiles.map((file) => mediaType === "movie" ? movieBasename(file.name) : file.name)].map((value) => evaluateReleaseIdentity(value, { title, year, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [])).find((decision) => decision.accepted);
   if (!identity) return -1;
   const scope = scopePatterns(season, episode, absoluteEpisode);
   if (scope.length && !scope.some((pattern) => pattern.test(haystack))) return -1;
@@ -525,7 +526,29 @@ async function localRangeAllowed(id: string, input: AcquisitionInput) {
 }
 
 function allowedWatchFile(download: TorBoxDownload, file: TorBoxDownload["files"][number], input: AcquisitionInput) {
-  return !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
+  return movieFileMatches(download, file, input) && directContainerAllowed(file.name, input) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
+}
+
+/** A collection matching one movie must never lend that identity to its other files. */
+function movieFileMatches(download: TorBoxDownload, file: TorBoxDownload["files"][number], input: AcquisitionInput) {
+  if (input.mediaType !== "movie") return true;
+  const filename = movieBasename(file.name);
+  if (evaluateReleaseIdentity(filename, input).accepted) return true;
+  // Some single-film releases use a generic basename; named films must match themselves.
+  const generic = /^(?:video|movie|film|main|feature|title|output)(?:[ ._-]*\d+)?$/i.test(filename);
+  return generic && mainVideoFiles(download).length === 1 && evaluateReleaseIdentity(download.name, input).accepted;
+}
+
+function movieBasename(name: string) {
+  return name.split(/[\\/]/).at(-1)!.replace(/\.(?:mkv|mp4|m4v|webm|avi|mov)$/i, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
+}
+
+/** Unknown release labels still need probing; an explicit unsupported container does not. */
+function directContainerAllowed(name: string, input: AcquisitionInput) {
+  if (!input.directOnly || !input.deviceProfile) return true;
+  const extension = name.match(/\.(mkv|mp4|m4v|webm|avi|mov)$/i)?.[1]?.toLowerCase();
+  if (!extension) return true;
+  return input.deviceProfile.directPlayProfiles.some(profile => profile.container.includes(extension === "m4v" ? "mp4" : extension));
 }
 
 async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInput> {

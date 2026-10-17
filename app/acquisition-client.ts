@@ -54,7 +54,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     // Process POST responses too: a rejected HDR file is incompatible, not a
     // deleted copy. Polling it with its new exclusion would manufacture a miss.
     if (payload.state === "incompatible") {
-      if (rejectedReleases >= 4) throw new Error("Novi could not find a compatible playable release after several attempts. Try a different streaming preference or try again later.");
+      if (rejectedReleases >= 4) throw new Error("directOnly" in retryBody && retryBody.directOnly ? "None of the copies checked could play directly on this device. Novi stopped after several attempts. Try again later for other releases." : "Novi could not find a compatible playable release after several attempts. Try a different streaming preference or try again later.");
       if (payload.rejectedSource && !retryBody.excludedSources.includes(payload.rejectedSource)) retryBody.excludedSources.push(payload.rejectedSource);
       rejectedReleases += 1;
       missingChecks = 0;

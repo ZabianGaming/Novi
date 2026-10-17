@@ -36,7 +36,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     if (url.startsWith("http://127.0.0.1:13991")) { workerCalls++;
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
       if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }
-      if (url.endsWith("/probes") && resumeProbeMode) return Response.json({format:resumeProbeMode === "container" ? "matroska" : "mov,mp4,m4a,3gp,3g2,mj2",duration:3600,bitRate:4e6,streams:[{index:0,codecType:"video",codecName:"h264",codecTag:"avc1",width:1280,height:720,colorTransfer:"bt709",default:true}, {index:1,codecType:"audio",codecName:resumeProbeMode === "audio-conversion" ? "dts" : "aac",channels:2,sampleRate:48000,default:true}]});
+      if (url.endsWith("/probes") && resumeProbeMode) return Response.json({format:resumeProbeMode === "container" ? "matroska" : "mov,mp4,m4a,3gp,3g2,mj2",duration:3600,bitRate:4e6,streams:[{index:0,codecType:"video",codecName:"h264",codecTag:"avc1",width:1280,height:720,colorTransfer:"bt709",default:true}, {index:1,codecType:"audio",codecName:resumeProbeMode === "audio-conversion" ? "dts" : "aac",channels:resumeProbeMode === "surround" ? 6 : 2,sampleRate:48000,default:true}]});
       if (url.endsWith("/probes")) { const id = JSON.parse(options.body).handleId; return Response.json({ format: "mp4", duration: 3600, bitRate: 4e6, streams: [{ codecType: "video", codecName: "hevc", width: 1920, height: 1080, colorTransfer: ["handle_20", "handle_22", "handle_30"].includes(id) ? "smpte2084" : "bt709" }] }); }
       return new Response(null, { status: 204 });
     }
@@ -247,6 +247,10 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const checkedDirect = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
     assert.equal(checkedDirect.status,201,await checkedDirect.clone().text());
     assert.equal((await checkedDirect.json()).delivery,"torbox-direct");
+    resumeProbeMode = "surround";
+    const checkedSurround = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
+    assert.equal(checkedSurround.status,201,await checkedSurround.clone().text());
+    assert.equal((await checkedSurround.json()).delivery,"torbox-direct","stereo encoder policy must not reject supported AAC surround");
     resumeProbeMode = "container";
     const badContainer = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
     assert.equal(badContainer.status,409,"the probe must override a misleading MP4 filename");
@@ -276,6 +280,16 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal((await directPoll.json()).streamHref,"/watch/24/1");
     const localDirect = await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...directSelection, phase:"local" });
     assert.equal((await localDirect.json()).state,"missing");
+    releases = [{...release(25,1e9),name:"Film Collection (2018 - 2021)",files:[{id:29,name:"1. Other Movie (2021) 1080p.mp4",size:2e9,mimetype:"video/mp4"},{id:10,name:"2. Example (2020) 1080p.mp4",size:1e9,mimetype:"video/mp4"}]}];
+    const moviePack = await request(ids[0],"/api/v1/acquisition/watch","POST",directSelection);
+    assert.equal((await moviePack.json()).streamHref,"/watch/25/10","a collection must yield only the requested movie");
+    const excludedMovie = new URLSearchParams({title:"Example",year:"2020",mediaType:"movie",jobId:"25",deviceId:hdrDevice,directOnly:"1",excludedSources:JSON.stringify(["/watch/25/10"])});
+    assert.equal((await (await request(ids[0],`/api/v1/acquisition/watch?${excludedMovie}`)).json()).streamHref,undefined,"excluding the target cannot select another movie");
+    releases[0].files.forEach(file=>{file.name=file.name.replace(".mp4",".mkv");file.mimetype="video/x-matroska";});
+    const beforePackProbe=workerCalls;
+    excludedMovie.delete("excludedSources");
+    assert.equal((await (await request(ids[0],`/api/v1/acquisition/watch?${excludedMovie}`)).json()).streamHref,undefined);
+    assert.equal(workerCalls,beforePackProbe,"known unsupported containers must not consume probe retries");
     resumeProbeMode = "audio-conversion";
     releases = beforeDirectSelection;
     const sameFileCompatible = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { ...resumeBody, delivery:"novi" });

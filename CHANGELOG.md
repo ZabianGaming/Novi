@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-17 — Fix exhausted direct-copy searches
+
+- Diagnose repeated Hulk recovery attempts selecting unrelated movies inside the
+  same Marvel/DC collection. Match each movie file's title/year before ranking;
+  preserve numbered collection filenames and use the selected movie's year during
+  explicit job polling. Excluding a movie cannot select another film in its pack.
+- Skip known unsupported container extensions before probing and reject exhausted
+  or unsupported ready torrents during cache selection, so a collection of MKVs
+  cannot consume the direct-copy retry budget one file at a time.
+- Separate browser direct eligibility from Novi's stereo encoder output policy.
+  Supported AAC surround audio can receive a direct attempt; explicit Novi
+  delivery retains its existing conversion policy. Log container, audio and
+  rejection reasons without provider URLs or credentials; clarify the exhausted
+  direct-search message.
+- Production build, TypeScript, scoped lint and focused movie-pack, surround-audio
+  and API regressions pass. Full suite: 707 pass, the same four previously
+  confirmed baseline failures. Live metadata confirmed the affected collection
+  and original HEVC/hev1 MP4 with six-channel AAC. Finding a real compatible
+  replacement still requires a new device playback attempt.
+
 ## 2026-10-17 — Keep compatible-copy recovery direct
 
 - Make title/episode Watch and Start over select TorBox sources with direct-only

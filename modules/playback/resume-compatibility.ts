@@ -4,7 +4,8 @@ import type { MediaSource } from "../media-sources/types.ts";
 
 /** Filename/container support alone does not establish direct-play compatibility. */
 export async function checkResumeCompatibility(source: MediaSource, profile: DeviceProfile, request: PlaybackRequest, maxBitRate: number, needsAppleRemux = false) {
-  const plan = await planPlayback(source, profile, { ...request, subtitleStreamIndex:"off", ...(needsAppleRemux ? { allowDirectPlay:false } : {}) }, { maxBitRate, adaptiveHls:false });
+  // Novi’s encoder output channel count is not a browser decoder limit.
+  const plan = await planPlayback(source, profile, { ...request, subtitleStreamIndex:"off", ...(needsAppleRemux ? { allowDirectPlay:false } : {}) }, { maxBitRate, adaptiveHls:false, enforceAudioOutputChannels:false });
   return { direct:plan.method === "direct-play", reasons:plan.reasons };
 }
 

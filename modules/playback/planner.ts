@@ -7,7 +7,7 @@ import { playbackRenditions } from "./renditions.ts";
 
 export interface PlaybackRequest { audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
-export async function planPlayback(source: MediaSource, profile: DeviceProfile, request: PlaybackRequest = {}, policyInput: Partial<PlaybackPolicy> & { adaptiveHls?: boolean } = {}): Promise<PlaybackPlan> {
+export async function planPlayback(source: MediaSource, profile: DeviceProfile, request: PlaybackRequest = {}, policyInput: Partial<PlaybackPolicy> & { adaptiveHls?: boolean; enforceAudioOutputChannels?: boolean } = {}): Promise<PlaybackPlan> {
   const policy = effectivePlaybackPolicy({ ...policyInput, allowDirectPlay: policyInput.allowDirectPlay !== false && request.allowDirectPlay !== false, allowRemux: policyInput.allowRemux !== false && request.allowRemux !== false, allowTranscoding: policyInput.allowTranscoding !== false && request.allowTranscoding !== false });
   const video = source.streams.find((stream) => stream.type === "video") ?? null;
   const audio = selectAudioStream(source.streams, request.audioStreamIndex, policy);
@@ -32,7 +32,8 @@ export async function planPlayback(source: MediaSource, profile: DeviceProfile, 
 
   if (video && request.allowVideoStreamCopy === false) reasons.push(reason("video-copy-disabled-by-client"));
   const needsVideo = request.allowVideoStreamCopy === false && Boolean(video) || incompleteProbe || !videoCodecSupported || reasons.some((entry) => ["video-bit-depth-unsupported", "network-bitrate-limit", "requested-resolution-limit", "device-resolution-limit"].includes(entry.code)) || subtitleProfile?.method === "burn-in";
-  const needsAudio = incompleteProbe || !audioCodecSupported || Boolean(audio?.channels && audio.channels > (profile.transcodingProfiles[0]?.maxAudioChannels ?? 2));
+  const needsAudio = incompleteProbe || !audioCodecSupported || Boolean(policyInput.enforceAudioOutputChannels !== false && audio?.channels && audio.channels > (profile.transcodingProfiles[0]?.maxAudioChannels ?? 2));
+  if (needsAudio) reasons.push(reason("selected-audio-stream-unsupported"));
   const needsContainer = !direct;
   let method: PlaybackPlan["method"] = needsVideo ? "video-transcode" : needsAudio ? "audio-transcode" : needsContainer ? "remux" : "direct-play";
   if (method === "direct-play" && !policy.allowDirectPlay) { reasons.push(reason("direct-play-disabled-by-user-policy")); method = policy.allowRemux ? "remux" : "video-transcode"; }

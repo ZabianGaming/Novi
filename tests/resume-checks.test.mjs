@@ -55,3 +55,14 @@ test("Apple HEVC packaging requests same-file remux rather than a new release", 
   assert.equal(resumeNeedsAppleRemux("iOS",[{...streams[0],codecTag:"hvc1"}]),false);
   assert.equal((await checkResumeCompatibility(source,conservativeWebProfile("device_phone"),{},20e6,true)).direct,false);
 });
+
+
+test("direct checks do not confuse Novi's stereo encoder output with AAC decode capability",async()=>{
+  const surround={...source,streams:[source.streams[0],{...source.streams[1],channels:6}]};
+  const device=conservativeWebProfile("device_phone");
+  assert.equal((await checkResumeCompatibility(surround,device,{},20e6)).direct,true);
+  const {planPlayback}=await import("../modules/playback/planner.ts");
+  const noviPlan=await planPlayback(surround,device,{subtitleStreamIndex:"off"},{maxBitRate:20e6});
+  assert.equal(noviPlan.method,"audio-transcode","explicit Novi delivery keeps its stereo output policy");
+  assert.ok(noviPlan.reasons.some(reason=>reason.code==="selected-audio-stream-unsupported"));
+});
