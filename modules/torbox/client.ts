@@ -133,11 +133,9 @@ export class TorBoxClient {
     let url: URL;
     try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
     if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
-    // Only signed media links may reach a viewer. Never expose a requestdl
-    // permalink (or a provider response accidentally containing our account key).
-    let decoded = url.href;
-    for (let pass = 0; pass < 3; pass += 1) { try { decoded = decodeURIComponent(decoded); } catch { break; } }
-    if (url.hostname === "api.torbox.app" || (apiKey && decoded.includes(apiKey))) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    // This source remains server-only unless the browser issuance boundary
+    // separately verifies that it does not disclose the account credential.
+    if (url.hostname === "api.torbox.app") throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
     return url;
   }
 
@@ -172,6 +170,17 @@ export class TorBoxClient {
     }
     return payload;
   }
+}
+
+/** TorBox can put the full account key in generated CDN URLs, not just permalinks. */
+export function assertBrowserSafeTorBoxUrl(url: URL) {
+  const { apiKey, allowClientKeyExposure } = getTorBoxConfiguration();
+  let decoded = url.href;
+  for (let pass = 0; pass < 3; pass += 1) { try { decoded = decodeURIComponent(decoded); } catch { break; } }
+  if (!apiKey || !decoded.includes(apiKey)) return;
+  if (!allowClientKeyExposure) throw new TorBoxClientError("TorBox requires your account credential for this CDN link. Choose Try streaming through Novi to keep the key private.", 409, "torbox_direct_credential_required");
+  // Consent applies to TorBox delivery only, never to arbitrary third parties.
+  if (!["torbox.app", "tb-cdn.io", "tb-cdn.earth", "tb-cdn.cx"].some(domain => url.hostname.endsWith(`.${domain}`)) || url.hostname === "api.torbox.app") throw new TorBoxClientError("TorBox returned an unrecognized CDN for credential-bearing direct playback. Choose Try streaming through Novi.", 409, "torbox_direct_cdn_unrecognized");
 }
 
 function isMagnet(value: string) {

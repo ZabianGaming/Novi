@@ -1,7 +1,9 @@
 # TorBox acquisition module
 
 Owns TorBox authentication, health checks, and validated magnet submission.
-The API key and magnet URI never appear in client-visible results or logs.
+The magnet URI and provider credentials are excluded from logs. The account key
+stays server-side by default. Explicit client-key exposure permits it in direct
+playback URLs on recognized TorBox CDN hosts for installations with trusted viewers.
 
 - API: `GET /api/v1/acquisition/torbox/health`
 - API: `POST /api/v1/acquisition/torbox/downloads`
@@ -18,6 +20,6 @@ The API key and magnet URI never appear in client-visible results or logs.
 - Browser direct-play profile: prefers MP4, H.264, and AAC; other containers/codecs automatically use compatible HLS
 - Resume safety: every Watch Now or Resume action revalidates the TorBox release; incompatible direct files offer manual Novi routing
 - Progressive reads: not advertised while the TorBox download is incomplete
-- Direct delivery: the API key stays server-side; generated CDN URLs are visible to the browser and renew through an authenticated session endpoint
+- Direct delivery: generated CDN URLs are visible to the browser and renew through an authenticated session endpoint. Key-bearing links require `NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE=true`; otherwise viewers use Novi routing.
 - Novi fallback: compatible releases use the guarded proxy; other containers/codecs use a single server-owned FFmpeg connection and shared HLS output for all viewers
 - Cache lifecycle: an idle remote transcode stops after two minutes and generated compatibility segments expire after six hours of inactivity

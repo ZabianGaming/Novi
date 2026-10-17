@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { TorBoxClient } from "../modules/torbox/client.ts";
+import { TorBoxClient, assertBrowserSafeTorBoxUrl } from "../modules/torbox/client.ts";
 
-test("direct URLs accept signed HTTPS media but reject account credentials and unsafe destinations", async () => {
+test("server sources retain credential-bearing CDN links while browser issuance requires explicit consent", async () => {
   const previous = process.env.TORBOX_API_KEY;
+  const previousExposure = process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
+  delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   const key = "fixture-account-secret";
   process.env.TORBOX_API_KEY = key;
   try {
@@ -16,9 +18,6 @@ test("direct URLs accept signed HTTPS media but reject account credentials and u
     assert.equal((await clientFor(safe).getStreamSource(1, 0)).url.href, safe);
     for (const unsafe of [
       `https://api.torbox.app/v1/api/torrents/requestdl?token=${key}`,
-      `https://cdn.example.net/file?token=${key}`,
-      `https://cdn.example.net/${key}`,
-      `https://cdn.example.net/file?value=%2566ixture-account-secret`,
       "http://cdn.example.net/file", "https://localhost/file", "https://127.0.0.1/file", "https://user:password@cdn.example.net/file",
     ]) {
       await assert.rejects(clientFor(unsafe).getStreamSource(1, 0), (error) => {
@@ -27,8 +26,27 @@ test("direct URLs accept signed HTTPS media but reject account credentials and u
         return true;
       });
     }
+    for (const link of [
+      `https://nexus-296.snam.tb-cdn.io/dld/file?token=${key}`,
+      `https://storage.torbox.app/file/${key}`,
+      `https://nexus.erth.tb-cdn.earth/dld/file?token=${key}`,
+      `https://storage.tb-cdn.cx/dld/file?value=%2566ixture-account-secret`,
+    ]) {
+      const source = await clientFor(link).getStreamSource(1, 0);
+      assert.equal(source.url.href, link, "server proxy must retain the provider credential");
+      delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
+      assert.throws(() => assertBrowserSafeTorBoxUrl(source.url), error => error.code === "torbox_direct_credential_required" && !error.message.includes(key));
+      process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE = "true";
+      assert.doesNotThrow(() => assertBrowserSafeTorBoxUrl(source.url));
+    }
+    assert.doesNotThrow(() => assertBrowserSafeTorBoxUrl(new URL(safe)));
+    for (const host of ["attacker.example", "tb-cdn.io.attacker.example", "fake-torbox.app", "api.torbox.app"]) {
+      assert.throws(() => assertBrowserSafeTorBoxUrl(new URL(`https://${host}/file?token=${key}`)), error => error.code === "torbox_direct_cdn_unrecognized");
+    }
     await assert.rejects(clientFor(`Request failed for token=${key}`, true).getStreamSource(1, 0), (error) => !error.message.includes(key));
   } finally {
+    if (previousExposure === undefined) delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
+    else process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE = previousExposure;
     if (previous === undefined) delete process.env.TORBOX_API_KEY;
     else process.env.TORBOX_API_KEY = previous;
   }

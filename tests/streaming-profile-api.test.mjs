@@ -9,7 +9,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   const root = await mkdtemp(join(tmpdir(), "novi-hdr-api-"));
   const database = createLocalD1(join(root, "state.sqlite"));
   const oldBindings = globalThis.__NOVI_RUNTIME_BINDINGS__;
-  const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN", "NOVI_PLAYBACK_TOKEN_SECRET"];
+  const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN", "NOVI_PLAYBACK_TOKEN_SECRET"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
   Object.assign(process.env, { SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: "server-one", TORBOX_API_KEY: "fixture-torbox-key", NOVI_PLAYBACK_TOKEN_SECRET: "fixture-playback-secret-".repeat(3) });
@@ -19,7 +19,8 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   const token = id => `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: id, email: users.get(id).email, app_metadata: users.get(id).app_metadata, user_metadata: users.get(id).user_metadata, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.alloc(32).toString("base64url")}`;
   const session = id => ({ access_token: token(id), refresh_token: id, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: users.get(id) });
   const release = (id, size, quality = "1080p") => ({ id, name: `Example.2020.${quality}.H264.AAC`, size, download_finished: true, files: [{ id: 1, name: `Example.2020.${quality}.mp4`, size, mimetype: "video/mp4" }] });
-  let workerCalls = 0, linkCalls = 0;
+  let workerCalls = 0, linkCalls = 0, credentialLinks = false;
+  delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
   globalThis.fetch = async (input, options = {}) => {
     const url = String(input);
@@ -31,7 +32,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     }
     if (url.includes("/auth/v1/token?grant_type=refresh_token")) return Response.json(session(JSON.parse(options.body).refresh_token));
     if (url.includes("api.torbox.app") && url.includes("/torrents/mylist")) return Response.json(releases.length ? { success: true, data: releases } : { success: false, detail: "No torrents found for this user." });
-    if (url.includes("/torrents/requestdl")) { linkCalls++; return Response.json({ success: true, data: `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}?signature=${linkCalls}` }); }
+    if (url.includes("/torrents/requestdl")) { linkCalls++; return Response.json({ success: true, data: credentialLinks ? `https://nexus-296.snam.tb-cdn.io/dld/${new URL(url).searchParams.get("torrent_id")}?token=fixture-torbox-key` : `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}?signature=${linkCalls}` }); }
     if (url.startsWith("http://127.0.0.1:13991")) { workerCalls++;
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
       if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }
@@ -194,6 +195,29 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(workerCalls, workerBefore);
     await request(ids[0], "/api/v1/subtitles/english?title=Example&mediaType=movie&tvdbId=1&torrentId=21&fileId=1&delivery=direct");
     assert.equal(workerCalls, workerBefore, "direct subtitles must not extract tracks from remote video");
+    credentialLinks = true;
+    const credentialRequest = { deviceId:hdrDevice, sourceId:resolved.sourceId };
+    // Renewal invalidates the previously safe cached URL before browser policy runs.
+    const credentialSession = await (await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", credentialRequest)).json();
+    const credentialPath = `/api/v1/playback/sessions/${credentialSession.playSessionId}`;
+    const blocked = await request(ids[0], `${credentialPath}/direct-url`, "POST");
+    assert.equal(blocked.status, 409);
+    assert.equal((await blocked.json()).type.endsWith("torbox_direct_credential_required"), true);
+    const blockedInitial = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", credentialRequest);
+    assert.equal(blockedInitial.status, 409); assert.equal((await blockedInitial.text()).includes("fixture-torbox-key"), false);
+    process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE = "true";
+    const approved = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", credentialRequest);
+    assert.equal(approved.status, 201, await approved.clone().text());
+    const approvedSession = await approved.json();
+    assert.equal(new URL(approvedSession.streamUrl).searchParams.get("token"), "fixture-torbox-key");
+    assert.equal(approvedSession.delivery, "torbox-direct");
+    const approvedRenewal = await request(ids[0], `/api/v1/playback/sessions/${approvedSession.playSessionId}/direct-url`, "POST");
+    assert.equal(approvedRenewal.status, 200, await approvedRenewal.clone().text());
+    delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
+    const privateFallback = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { ...credentialRequest, delivery:"novi", allowVideoStreamCopy:false, subtitleStreamIndex:"off" });
+    assert.equal(privateFallback.status, 201, await privateFallback.clone().text());
+    assert.equal((await privateFallback.text()).includes("fixture-torbox-key"), false);
+    credentialLinks = false;
     const pinned = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { delivery: "novi", deviceId: hdrDevice, sourceId: resolved.sourceId, allowVideoStreamCopy: false, startPositionSeconds: 123, subtitleStreamIndex: "off" });
     assert.equal(pinned.status, 201, await pinned.clone().text());
     const pinnedSession = await pinned.json();

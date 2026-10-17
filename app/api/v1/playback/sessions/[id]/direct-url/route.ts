@@ -2,7 +2,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { sessionId } from "@/modules/domain/ids";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { TorBoxClientError } from "@/modules/torbox/client";
+import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 
 const renewals = new Map<string, number>();
@@ -32,6 +32,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   renewals.set(id, now);
   try {
     const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { refresh: true });
+    assertBrowserSafeTorBoxUrl(direct.url);
     return Response.json({ streamUrl: direct.url.toString(), refreshAfterSeconds: 7200 }, { headers: { "cache-control": "private, no-store" } });
   } catch (error) {
     if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message);

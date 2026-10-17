@@ -4,8 +4,14 @@ TorBox video sessions default to browser-to-CDN media delivery. Novi authenticat
 the viewer, selects the registered source and creates a tracking session, but does
 not probe, fetch or convert the video during session creation. The session JSON
 contains `delivery: "torbox-direct"`, an HTTPS `streamUrl` and a conservative
-`refreshAfterSeconds`. The account API key remains server-only. Generated URLs are
-temporary bearer credentials that the viewer can inspect and copy.
+`refreshAfterSeconds`. Generated URLs are visible to the viewer and can be copied.
+Live verification found that current TorBox CDN links can contain the full account
+API key, rather than an independent scoped token. Browser issuance rejects these
+by default and offers Novi routing. This installation's owner explicitly approved
+`NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE=true` for trusted family viewers. With that
+opt-in, key-bearing URLs are permitted only on recognized TorBox CDN domains;
+the CDN link's expiry does not make the embedded account key temporary. Server
+proxy/probe/subtitle paths accept provider URLs without exposing them to clients.
 
 The player retains stable Novi watch links in history, never provider URLs. Existing
 account-scoped history/outbox updates run approximately every ten seconds while
@@ -42,5 +48,8 @@ instead of silently starting the proxy.
 Validation uses generated media and mocked provider responses: direct source
 delivery, seeking, one refresh, manual fallback with position continuity, session
 ownership, terminal sessions, missing sources, URL credential rejection and existing
-playback regressions. Actual TorBox CDN headers/expiry and physical iPhone/Safari
-behavior require a live device check; the fixture cannot prove those properties.
+playback regressions. Actual TorBox CDN expiry and physical iPhone/Safari behavior
+require a live device check; the fixture cannot prove those properties. Follow-up
+live checks of two files on `*.snam.tb-cdn.io` confirmed account-key-bearing URLs
+and HTTP 206 byte ranges. The owner approved local client-key exposure after that
+finding.

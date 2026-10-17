@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-16 — Accept approved TorBox CDN credential links
+
+- Verify that current TorBox CDN URLs include the actual account API key. Move
+  client-exposure checks out of the shared server-source path so proxy playback,
+  probing and subtitles work with these URLs again.
+- Add explicit `NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE` opt-in (off by default).
+  With the owner's approval, permit account-key-bearing direct URLs only on
+  recognized TorBox CDN domains. Preserve HTTPS, destination and permalink checks.
+  Without consent, return an actionable Novi-routing option without the key.
+- Apply the same policy to cached playback sources and fresh URL renewal. Keep
+  provider links out of logs/history and document that CDN expiry does not make
+  an embedded account key temporary.
+- Production build, TypeScript, scoped lint and 11 focused tests pass. Live
+  verification of two TorBox files passes the approved URL policy and returns
+  HTTP 206 for 1 KB range requests without printing credentials or playable URLs.
+
 ## 2026-10-16 — Direct TorBox playback with optional Novi routing
 
 - Default TorBox video sessions to temporary CDN URLs so browser media traffic

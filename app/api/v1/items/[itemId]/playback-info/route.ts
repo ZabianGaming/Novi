@@ -13,7 +13,7 @@ import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
 import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
-import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
+import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
@@ -48,6 +48,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");
       const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]));
+      assertBrowserSafeTorBoxUrl(direct.url);
       // Browser delivery deliberately does not probe or convert the media.
       // Unsupported files can be retried through the explicit Novi fallback.
       const video = source.streams.find((stream) => stream.type === "video");
