@@ -25,9 +25,61 @@ enabled with no table read privilege for `anon` or `authenticated`; a real
 publishable-key read was denied with PostgreSQL code `42501`. The media worker
 continued calling acquisition/task endpoints successfully after the restart.
 
-Source/job storage and media files still use the local paths described under
-Remaining phases. The catalog cutover below is also active; Novi still requires
-its local source/session/worker services.
+The catalog and source/job cutovers below are also active. Novi still requires
+its local session, file inventory and media-worker services.
+
+## Phase 3: source records and job queues — active 2026-10-17
+
+`NOVI_SOURCE_STORE=supabase` makes source identities, provider keys, availability,
+probe facts and canonical streams authoritative in `novi_media_sources` and
+`novi_media_streams`. Cloud catalog mode is required. Registration commits the
+catalog first, then source/probe facts atomically, before publishing any local
+foreign-key identity or worker asset link. Source reads and playback lookup do
+not fall back to old local records during a cloud outage. Signed playback URLs
+are resolved when needed rather than copied into source records.
+
+`NOVI_JOB_STORE=supabase` moves task definitions, durable runs/history, video
+acquisitions and audiobook acquisitions into server-scoped Supabase tables.
+Task enqueue/idempotency, claims, concurrency groups, retry, cancellation,
+deadlines and lease recovery use PostgreSQL transactions. Claim tokens fence
+stale writes, and heartbeats renew leases during long operations. Acquisitions
+also share a server lease across HTTP progress and worker ticks; removal revokes
+that lease before parking the record. Jobs continue executing registered local
+services. External provider effects cannot share a database transaction; retries
+still depend on provider reconciliation and idempotency.
+
+These tables use RLS and service-role-only access. Browser accounts cannot read
+them or invoke queue mutation functions. No local queue fallback or duplicate
+authoritative queue records are maintained. Minimal local source identities
+remain for existing session foreign keys, alongside local worker asset links.
+
+### Source and queue cutover
+
+1. Apply `202610170003_sources.sql`, `202610170004_job_queues.sql` and
+   `202610170005_acquisition_queues.sql` from `supabase/migrations/`.
+2. Pause source edits and worker ticks. If retaining existing source identities,
+   run `node --env-file-if-exists=.env.local scripts/seed-cloud-sources.mjs
+   --database PATH` and inspect the counts, then repeat with `--apply`. This
+   requires an empty cloud source table and a previously seeded catalog. It
+   copies source-linked stream facts atomically, with no assets, files, signed
+   URLs, playback sessions or queue history.
+3. Set both storage modes to `supabase` in deployment configuration, retaining
+   the same Supabase project, server ID and encryption key. Restart the web
+   process and verify source reads, worker ticks and browser-role denial.
+
+This installation retained 17 source identities with no existing canonical
+stream facts. Queues started fresh; old local test runs were not imported.
+Hosted verification confirmed source reads without a local database binding,
+durable job completion/history and duplicate suppression, and denied
+publishable-key reads on all eight new tables. The running authentication,
+acquisition tick and task tick endpoints returned HTTP 200 after restart. Live
+cloud jobs appeared while all four old local queue/history counts stayed fixed.
+
+Local backups now identify excluded cloud stores and cover worker-local data
+only. Restore is rejected while cloud stores are active, because restoring old
+asset/session projections without cloud reconciliation would split their state.
+Back up Supabase separately. Switching back to local mode requires deliberate
+export/reconciliation after any cloud writes.
 
 ## Phase 2: catalog only — active 2026-10-17
 
@@ -45,13 +97,13 @@ all use the selected authority. Cloud failures never read or write local catalog
 data as fallback. Ordinary browsing still fetches provider discovery data; these
 tables are Novi's registered catalog, not a mirror of every title at TheTVDB.
 
-Source records, source probe facts/streams, device/session state, job queues,
-generic event dispatch and actual media remain local. Their foreign keys still
+At the Phase 2 boundary, source records, source probe facts/streams, device/session
+state, job queues, generic event dispatch and actual media remained local. Their foreign keys still
 require a local `library_items` identity. New cloud registrations therefore write
 small local placeholders with the ID/kind and a generic title, never a second
 authoritative catalog. Existing local catalog rows are left intact but are no
 longer read for catalog lookups. They can be removed with their local consumers
-in a later migration. Sources themselves have not been moved to Supabase.
+in a later migration. Phase 3 above moves source and queue authority to Supabase.
 
 Catalog hierarchy/external-ID registration is atomic in PostgreSQL. It commits
 before local source registration. A local failure may leave a catalog item with
@@ -172,14 +224,14 @@ them when moving hosts. Moving a path string does not move its files.
 
 ## Remaining phases
 
-Source records, stream/probe facts, and legacy asset/file projections remain
-local. Their later migration can remove the catalog identity placeholders once
-source/session foreign keys no longer depend on the local catalog tables.
+Legacy asset/file projections, device and playback session state remain local.
+Their later migration can remove identity placeholders once session foreign keys
+no longer depend on local catalog/source tables.
 
 Next migrate indexer configurations/priorities, search profiles/assignments and
-per-title retention policies. Then migrate acquisition/job queues, devices,
-sessions, events, activity and backup metadata with transactional claims and
-server/account isolation. These are not redirected by Phase 1.
+per-title retention policies. Then migrate devices, sessions, generic event
+dispatch, activity and backup metadata with server/account isolation. These are
+not redirected by the current storage modes.
 
 Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.

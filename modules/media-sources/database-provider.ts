@@ -1,4 +1,4 @@
-import { ensureNoviSchema } from "../persistence.ts";
+import { sourceRecord } from "./cloud-store.ts";
 import { D1MediaSourceRepository } from "./repository.ts";
 import type { MediaSourceProvider, MediaReference, OpenSourceCommand, OpenSourceContext, ProviderHealth, SourceContext } from "./provider.ts";
 import type { MediaSource, MediaSourceProviderId, OpenedMediaSource } from "./types.ts";
@@ -13,10 +13,9 @@ export abstract class DatabaseMediaSourceProvider implements MediaSourceProvider
   async resolve(reference: MediaReference, context: SourceContext) { void context; return (await this.sources.listForItem(reference.itemId, true)).filter((source) => source.provider === this.providerId && (!reference.sourceId || source.id === reference.sourceId)); }
   async open(source: MediaSource, context: OpenSourceContext): Promise<OpenSourceCommand> {
     if (source.provider !== this.providerId) throw new TypeError(`Source does not belong to ${this.providerId}.`);
-    await ensureNoviSchema(this.database);
-    const row = await this.database.prepare("SELECT provider_key AS providerKey FROM media_sources WHERE id = ? AND provider = ? AND available = 1").bind(source.id, this.providerId).first<{ providerKey: string }>();
-    if (!row) throw new Error("Media source is unavailable.");
-    return { provider: this.providerId, providerKey: row.providerKey, sourceId: source.id, requestId: context.requestId };
+    const row = await sourceRecord(this.database, source.id, true);
+    if (!row || row.provider !== this.providerId) throw new Error("Media source is unavailable.");
+    return { provider: this.providerId, providerKey: row.provider_key, sourceId: source.id, requestId: context.requestId };
   }
   async renew(handle: OpenedMediaSource, context: OpenSourceContext) {
     const source = await this.sources.get(handle.sourceId);

@@ -23,6 +23,7 @@ function fixture(overrides={}) {
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
     '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
     '@/modules/runtime':{getRuntimeBindings:()=>({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
+    '@/modules/media-sources/cloud-store':{sourceByProviderKey:async()=>{if(state.sourceError)throw state.sourceError;return {item_id:state.sourceItem};}},
     '@/modules/playback/progress-store':{listPlaybackProgress:async user=>{calls.push(['history',user]);return state.history;}},
     '@/modules/playback/progress-policy':policy,
     '@/modules/playback/href':href,
@@ -49,6 +50,7 @@ test('completed, cross-title, cross-episode and arbitrary stored URLs cannot res
  }
 });
 test('only gone or unusable files fall through; unfinished sources stay pinned and outages remain errors',async()=>{
+ const sourceOutage=await fixture({sourceError:new Error('Cloud source unavailable')}).request();assert.equal(sourceOutage.status,503);assert.notEqual((await sourceOutage.json()).state,'missing');
  const wrongSource=fixture({sourceItem:'item_movie_tvdb_99'});assert.equal((await(await wrongSource.request()).json()).state,'missing');assert.ok(!wrongSource.calls.some(call=>call[0]==='download'));
  for(const download of [null,{id:25,ready:true,files:[]},{id:25,ready:true,files:[{id:2,streamable:false}]}]) assert.equal((await(await fixture({download}).request()).json()).state,'missing');
  const waiting=await(await fixture({download:{id:25,ready:false,files:[]}}).request()).json();assert.equal(waiting.state,'preparing');assert.equal(waiting.jobId,'25');

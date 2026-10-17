@@ -11,6 +11,7 @@ import { TorBoxClientError } from "@/modules/torbox/client";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/profiles/account-streaming-profile";
+import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -50,8 +51,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const input = await acquisitionInput(request);
   if (input instanceof Response) return input;
-  const actor = await getNoviUser(); input.userId = actor?.id ?? (!getSupabaseAuthConfiguration().configured ? input.userId : null);
   try {
+    const actor = await getNoviUser(); input.userId = actor?.id ?? (!getSupabaseAuthConfiguration().configured ? input.userId : null);
     if (actor) input.streamingProfile = await readAccountStreamingProfile(actor.id);
     await applyDevice(input, actor);
     const selected = input.phase === "local" ? await inspectLocalWatch(input) : input.phase === "torbox" ? await inspectTorBoxWatch(input) : await startWatch(input);
@@ -76,7 +77,7 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
   return { directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof item.runtimeMinutes === "number" ? item.runtimeMinutes : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase };
 }
 
-function handled(error: unknown) { if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
+function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
 function problem(status: number, code: string, detail: string, retryAfter?: number) { return Response.json({ ...(retryAfter ? { retryAfterSeconds:retryAfter } : {}), type: `https://novi.local/problems/${code}`, title: "Watch acquisition error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after":String(retryAfter) } : {}) } }); }
 function optionalNumber(value: string | null): number | null | false { if (value === null || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }
 

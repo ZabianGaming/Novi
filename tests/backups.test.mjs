@@ -43,3 +43,16 @@ test("backups created before playlists existed still restore successfully", asyn
     assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM user_playlists").first()).count, 0);
   } finally { database.close(); await rm(root, { recursive: true, force: true }); }
 });
+
+test("local backups declare cloud exclusions and cannot restore across cloud authorities", async () => {
+  const root = await mkdtemp(join(tmpdir(), "novi-backup-cloud-")); const database = createLocalD1(join(root, "novi.sqlite3"));
+  const previous = process.env.NOVI_SOURCE_STORE;
+  try {
+    process.env.NOVI_SOURCE_STORE = "supabase";
+    const service = new BackupService(database); const backup = await service.create("cloud boundary");
+    const payload = JSON.parse((await service.download(backup.id)).payloadJson);
+    assert.equal(payload.storageScope, "local-worker-only");
+    assert.ok(payload.excludedCloudStores.includes("SOURCE"));
+    await assert.rejects(service.restore(backup.id), (error) => error.code === "cloud_restore_requires_reconciliation");
+  } finally { if (previous === undefined) delete process.env.NOVI_SOURCE_STORE; else process.env.NOVI_SOURCE_STORE = previous; database.close(); await rm(root, { recursive: true, force: true }); }
+});

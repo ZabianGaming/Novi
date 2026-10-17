@@ -1,3 +1,4 @@
+import { queueInsert, queueUpdate, queueRecords, withQueueLease, assertQueueLease, QueueLeaseError } from "./cloud-queue.ts";
 import type { DeviceProfile } from "../devices/types";
 import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../profiles/dynamic-range.ts";
 import { IndexerClient, IndexerClientError } from "../indexers/client";
@@ -29,6 +30,7 @@ import { rankEligibleReleases } from "./release-selection";
 import { findCachedRelease } from "./cache-priority";
 import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
+import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 
 export interface AcquisitionInput extends HdrContext { directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
@@ -142,40 +144,45 @@ function inspectDownloads(downloads: TorBoxDownload[], title: string, jobId?: st
   return { state: "preparing", jobId: String(match.id), progress: match.progress, detail: `Reusing the matching TorBox download. TorBox is preparing ${match.name}.` };
 }
 
-export async function startLibraryRequest(input: AcquisitionInput) {
+export async function startLibraryRequest(input: AcquisitionInput) { return withQueueLease(() => startLibraryRequestLeased(input)); }
+
+async function startLibraryRequestLeased(input: AcquisitionInput) {
   const database = databaseBinding();
   if (!database) throw new AcquisitionError("Persistent request storage is unavailable.", 503, "request_storage_unavailable");
   if (!getLocalLibraryConfiguration().configured && !mediaBinding()) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
   await ensureNoviSchema(database);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await database.prepare("INSERT INTO acquisitions (id, tvdb_id, media_type, title, scope, query, mode, state, is_anime, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'library', 'searching', ?, ?, ?)").bind(id, input.tvdbId, input.mediaType, input.title, input.scope, input.query, input.isAnime ? 1 : 0, now, now).run();
+  await queueInsert(database, "acquisitions", { id: id, tvdb_id: input.tvdbId, media_type: input.mediaType, title: input.title, scope: input.scope, query: input.query, mode: "library", state: "searching", is_anime: input.isAnime ? 1 : 0, created_at: now, updated_at: now });
   try {
     const existing = input.mediaType === "movie" || input.season !== null && input.season !== undefined
       ? findDownload(await new TorBoxClient().listDownloads(), input.title, input.season, input.episode, input.mediaType === "movie" ? input.year : null, input.absoluteEpisode, input.minimumAudioTier, input.isAnime, input.mediaType)
       : null;
     if (existing) {
       const detail = existing.ready ? "Using the matching ready TorBox release for library import." : "Using the matching in-progress TorBox download for library import.";
-      await database.prepare("UPDATE acquisitions SET state = 'preparing', provider_id = 'torbox-existing', release_title = ?, torbox_job_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(existing.name, String(existing.id), detail, new Date().toISOString(), id).run();
+      await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: "torbox-existing", release_title: existing.name, torbox_job_id: String(existing.id), detail: detail, updated_at: new Date().toISOString() });
       return { id, state: "preparing" as const, detail };
     }
     const submitted = await submitBestTorrent(input, false);
-    await database.prepare("UPDATE acquisitions SET state = 'preparing', provider_id = ?, release_title = ?, torbox_job_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(submitted.candidate.providerId, submitted.candidate.title, submitted.jobId, submitted.detail, new Date().toISOString(), id).run();
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: submitted.detail, updated_at: new Date().toISOString() });
     return { id, state: "preparing" as const, detail: "Request accepted. TorBox is preparing the selected release for library import." };
   } catch (error) {
+    if (error instanceof QueueLeaseError) throw error;
     const detail = error instanceof Error ? error.message : "Acquisition failed.";
-    await database.prepare("UPDATE acquisitions SET state = 'failed', detail = ?, updated_at = ? WHERE id = ?").bind(detail, new Date().toISOString(), id).run();
+    await queueUpdate(database, "acquisitions", id, { state: "failed", detail: detail, updated_at: new Date().toISOString() });
     throw error;
   }
 }
 
-export async function progressLibraryRequest(id: string) {
+export async function progressLibraryRequest(id: string) { return withQueueLease(() => progressLibraryRequestLeased(id)); }
+
+async function progressLibraryRequestLeased(id: string) {
   const database = databaseBinding();
   const media = mediaBinding();
   const local = getLocalLibraryConfiguration();
   if (!database || (!local.configured && !media)) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
   await ensureNoviSchema(database);
-  const row = await database.prepare("SELECT * FROM acquisitions WHERE id = ? AND mode = 'library'").bind(id).first<AcquisitionRow>();
+  const row = (await queueRecords<AcquisitionRow>(database, "acquisitions", { id, mode: "library" }, { limit: 1 }))[0];
   if (!row) throw new AcquisitionError("Request not found.", 404, "request_not_found");
   if (row.state === "stored") return publicRequest(row, 1);
   if (row.state === "failed" && !row.torbox_job_id) return publicRequest(row, null);
@@ -187,17 +194,17 @@ export async function progressLibraryRequest(id: string) {
   if (!match && !row.torbox_job_id) {
     const submitted = await submitBestTorrent(input, false);
     const detail = row.minimum_audio_tier > 1 ? "A Dual/English anime upgrade was found. TorBox is preparing it." : submitted.detail;
-    await database.prepare("UPDATE acquisitions SET state = 'preparing', provider_id = ?, release_title = ?, torbox_job_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(submitted.candidate.providerId, submitted.candidate.title, submitted.jobId, detail, new Date().toISOString(), id).run();
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: detail, updated_at: new Date().toISOString() });
     return { ...publicRequest(row, 0), state: "preparing", detail };
   }
   if (!match) return publicRequest({ ...row, detail: "Waiting for TorBox to register the selected release." }, 0);
   if (!row.release_title || !row.torbox_job_id) {
     row.release_title = match.name; row.torbox_job_id = String(match.id);
-    await database.prepare("UPDATE acquisitions SET state = 'preparing', provider_id = 'torbox-existing', release_title = ?, torbox_job_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(match.name, String(match.id), "Using the matching TorBox release for local import.", new Date().toISOString(), id).run();
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: "torbox-existing", release_title: match.name, torbox_job_id: String(match.id), detail: "Using the matching TorBox release for local import.", updated_at: new Date().toISOString() });
   }
   const file = selectMediaFile(match, requestScope.season, requestScope.episode, input.absoluteEpisode);
   if (!match.ready || !file) {
-    await database.prepare("UPDATE acquisitions SET state = 'preparing', torrent_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(match.id, `TorBox is preparing ${match.name}.`, new Date().toISOString(), id).run();
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", torrent_id: match.id, detail: `TorBox is preparing ${match.name}.`, updated_at: new Date().toISOString() });
     return { ...publicRequest(row, match.progress), state: "preparing", detail: `TorBox is preparing ${match.name}.` };
   }
   // A season keeps every episode as its own asset. A pack with no recognizable
@@ -206,30 +213,31 @@ export async function progressLibraryRequest(id: string) {
   if (local.configured && requestScope.season !== null && requestScope.episode === null) {
       const episodes = selectSeasonFiles(match.files, requestScope.season, parseEpisodeMap(row.episode_map));
     if (episodes.length) {
-      await database.prepare("UPDATE acquisitions SET state = 'importing', torrent_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(match.id, `Importing ${episodes.length} episodes into the Novi library.`, new Date().toISOString(), id).run();
+      await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, detail: `Importing ${episodes.length} episodes into the Novi library.`, updated_at: new Date().toISOString() });
       return progressSeasonImport(database, row, match, requestScope.season, episodes);
     }
   }
-  await database.prepare("UPDATE acquisitions SET state = 'importing', torrent_id = ?, file_id = ?, detail = 'Copying the ready file into the Novi library.', updated_at = ? WHERE id = ?").bind(match.id, file.id, new Date().toISOString(), id).run();
+  await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, file_id: file.id, detail: "Copying the ready file into the Novi library.", updated_at: new Date().toISOString() });
   try {
     const source = await new TorBoxClient().getStreamSource(match.id, file.id);
     if (local.configured) {
       const { layout } = await getLibrarySettings();
       const libraryMediaType = row.media_type === "series" ? "series" : "movie";
       const relativePath = renderLibraryPath(layout, { mediaType: libraryMediaType, title: row.title, year: yearFromRow(row), season: requestScope.season, episode: requestScope.episode, episodeTitle: null, tvdbId: row.tvdb_id, sourceFileName: file.name });
+      await assertQueueLease();
       const job = await new LocalLibraryClient().import({ id, sourceUrl: source.url, mediaType: libraryMediaType, tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath, base: layout[libraryMediaType].base });
       if (job.state === "failed") throw new AcquisitionError(job.detail || "Local library verification failed.", 502, "library_import_failed");
       if (job.state !== "stored") {
         const progress = job.total && job.bytes !== undefined ? Math.min(0.99, job.bytes / job.total) : match.progress;
         const detail = job.detail || (job.state === "probing" ? "Verifying media streams." : "Copying the ready file into the Novi library.");
-        await database.prepare("UPDATE acquisitions SET state = 'importing', detail = ?, updated_at = ? WHERE id = ?").bind(detail, new Date().toISOString(), id).run();
+        await queueUpdate(database, "acquisitions", id, { state: "importing", detail: detail, updated_at: new Date().toISOString() });
         return { id, state: "importing" as const, progress, detail, title: row.title, scope: row.scope };
       }
       const replace = row.minimum_audio_tier > 0 ? await existingAsset(database, row.tvdb_id, row.media_type, row.scope) : null;
       await persistLocalAsset(database, row, { assetId: id, scope: row.scope, seasonNumber: requestScope.season, episodeNumber: requestScope.episode, relativePath }, file.name, source.mediaType, job);
       if (replace && replace.id !== id) await retireReplacedAsset(database, replace.id);
       const detail = "Verified and saved to the Novi library.";
-      await database.prepare("UPDATE acquisitions SET state = 'stored', storage_key = ?, detail = ?, updated_at = ? WHERE id = ?").bind(`local:${id}`, detail, new Date().toISOString(), id).run();
+      await queueUpdate(database, "acquisitions", id, { state: "stored", storage_key: `local:${id}`, detail: detail, updated_at: new Date().toISOString() });
       return { id, state: "stored" as const, progress: 1, detail };
     }
     if (!media) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
@@ -237,13 +245,15 @@ export async function progressLibraryRequest(id: string) {
     if (response.status >= 300 && response.status < 400) throw new AcquisitionError("TorBox returned an unexpected library-file redirect.", 502, "library_source_redirect_blocked");
     if (!response.ok || !response.body) throw new AcquisitionError("TorBox could not provide the library file.", 502, "library_source_unavailable");
     const storageKey = `${row.media_type}/${row.tvdb_id}/${id}/${safePath(file.name)}`;
+    await assertQueueLease();
     await media.put(storageKey, response.body, { httpMetadata: { contentType: source.mediaType || "application/octet-stream" }, customMetadata: { title: row.title, tvdbId: String(row.tvdb_id), scope: row.scope } });
     const detail = "Saved to Novi library storage.";
-    await database.prepare("UPDATE acquisitions SET state = 'stored', storage_key = ?, detail = ?, updated_at = ? WHERE id = ?").bind(storageKey, detail, new Date().toISOString(), id).run();
+    await queueUpdate(database, "acquisitions", id, { state: "stored", storage_key: storageKey, detail: detail, updated_at: new Date().toISOString() });
     return { id, state: "stored" as const, progress: 1, detail };
   } catch (error) {
+    if (error instanceof QueueLeaseError) throw error;
     const detail = error instanceof Error ? error.message : "Library import failed.";
-    await database.prepare("UPDATE acquisitions SET state = 'failed', detail = ?, updated_at = ? WHERE id = ?").bind(detail, new Date().toISOString(), id).run();
+    await queueUpdate(database, "acquisitions", id, { state: "failed", detail: detail, updated_at: new Date().toISOString() });
     throw error;
   }
 }
@@ -253,7 +263,9 @@ export async function progressLibraryRequest(id: string) {
  * stored asset or an already live acquisition short-circuits, so the tick can
  * reconcile every policy on every pass without piling up duplicate work.
  */
-export async function enqueueRetention(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) {
+export async function enqueueRetention(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) { return withQueueLease(() => enqueueRetentionLeased(policy)); }
+
+async function enqueueRetentionLeased(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) {
   const database = databaseBinding();
   if (!database) throw new AcquisitionError("Persistent request storage is unavailable.", 503, "request_storage_unavailable");
   await ensureNoviSchema(database);
@@ -278,11 +290,10 @@ export async function enqueueRetention(policy: { tvdbId: number; mediaType: "mov
   if (needsAnimeUpgrade) {
     if (!animeUpgradeDue(stored.results.map((asset) => asset.upgradeCheckedAt))) return { enqueued: 0 };
   }
-  const live = await database.prepare("SELECT id FROM acquisitions WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND mode = 'library' AND state IN ('searching', 'preparing', 'importing') LIMIT 1").bind(policy.tvdbId, policy.mediaType, scope).first<{ id: string }>();
+  const live = (await queueRecords<{ id: string }>(database, "acquisitions", { tvdb_id: policy.tvdbId, media_type: policy.mediaType, scope, mode: "library" }, { states: ["searching", "preparing", "importing"], limit: 1 }))[0];
   if (live) return { enqueued: 0 };
   if (needsAnimeUpgrade) await database.batch(stored.results.map((asset) => database.prepare("UPDATE media_assets SET upgrade_checked_at = ? WHERE id = ?").bind(now, asset.id)));
-  await database.prepare("INSERT INTO acquisitions (id, tvdb_id, media_type, title, scope, query, mode, state, is_anime, episode_map, minimum_audio_tier, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'library', 'searching', ?, ?, ?, 0, ?, ?)")
-    .bind(crypto.randomUUID(), policy.tvdbId, policy.mediaType, policy.title, scope, `${policy.title}${suffix}`, policy.isAnime ? 1 : 0, JSON.stringify(policy.episodeMap ?? []), needsAnimeUpgrade ? 2 : 0, now, now).run();
+  await queueInsert(database, "acquisitions", { id: crypto.randomUUID(), tvdb_id: policy.tvdbId, media_type: policy.mediaType, title: policy.title, scope: scope, query: `${policy.title}${suffix}`, mode: "library", state: "searching", is_anime: policy.isAnime ? 1 : 0, episode_map: JSON.stringify(policy.episodeMap ?? []), minimum_audio_tier: needsAnimeUpgrade ? 2 : 0, attempts: 0, created_at: now, updated_at: now });
   return { enqueued: 1, upgrade: needsAnimeUpgrade };
 }
 
@@ -291,7 +302,9 @@ export async function enqueueRetention(policy: { tvdbId: number; mediaType: "mov
  * acquisitions, then advance a bounded batch of them. Called by the media
  * worker on a timer, so downloads never depend on a browser being open.
  */
-export async function runAcquisitionTick() {
+export async function runAcquisitionTick() { return withQueueLease(() => runAcquisitionTickLeased()); }
+
+async function runAcquisitionTickLeased() {
   const database = databaseBinding();
   if (!database) return { reconciled: 0, advanced: 0, active: 0, failed: 0, verified: 0, audiobooksAdvanced: 0 };
   await ensureNoviSchema(database);
@@ -306,9 +319,11 @@ export async function runAcquisitionTick() {
       try {
         const { results } = await new LocalLibraryClient().verifyAssets(stale.results.map((asset) => asset.id));
         const stamp = new Date().toISOString();
+        await assertQueueLease();
         await database.batch(results.map((result) => database.prepare("UPDATE media_assets SET state = ?, verified_at = ? WHERE id = ?").bind(result.exists ? "stored" : "missing", stamp, result.id)));
+        for (const result of results) { await assertQueueLease(); await setAssetSourcesAvailability(database, result.id, result.exists); }
         verified = results.length;
-      } catch { /* The worker may be restarting; the next tick retries. */ }
+      } catch (error) { if (error instanceof QueueLeaseError) throw error; /* The worker may be restarting; the next tick retries. */ }
     }
   }
   let reconciled = 0;
@@ -317,23 +332,22 @@ export async function runAcquisitionTick() {
     const policy = { tvdbId: Number(row.tvdbId), mediaType: row.mediaType === "series" ? "series" as const : "movie" as const, scope: row.scope === "season" ? "season" as const : "title" as const, seasonNumber: row.seasonNumber === null ? null : Number(row.seasonNumber), title: String(row.title), year: row.year === null ? null : String(row.year), imdbId: row.imdbId === null ? null : String(row.imdbId), isAnime: row.isAnime === 1, episodeMap: parseEpisodeMap(row.episodeMap) };
     try { reconciled += (await enqueueRetention(policy)).enqueued; } catch { /* One unenqueueable policy must not stop the rest. */ }
   }
-  const live = await database.prepare("SELECT id, state, next_attempt_at FROM acquisitions WHERE mode = 'library' AND state IN ('searching', 'preparing', 'importing') ORDER BY created_at ASC LIMIT 50").all<{ id: string; state: string; next_attempt_at: string | null }>();
+  const live = { results: await queueRecords<{ id: string; state: string; next_attempt_at: string | null }>(database, "acquisitions", { mode: "library" }, { states: ["searching", "preparing", "importing"], limit: 50 }) };
   let advanced = 0; let failed = 0;
   for (const row of selectRunnable(live.results, concurrency, now)) {
     try { await progressLibraryRequest(row.id); advanced += 1; }
-    catch (error) { failed += 1; await bumpAttempts(database, row.id, error instanceof Error ? error.message : "Acquisition failed.", now); }
+    catch (error) { if (error instanceof QueueLeaseError) throw error; failed += 1; await bumpAttempts(database, row.id, error instanceof Error ? error.message : "Acquisition failed.", now); }
   }
-  const audiobooks = await runAudiobookTick().catch(() => ({ advanced: 0 }));
+  const audiobooks = await runAudiobookTick().catch((error) => { if (error instanceof QueueLeaseError) throw error; return { advanced: 0 }; });
   return { reconciled, advanced, active: live.results.length, failed, verified, audiobooksAdvanced: audiobooks.advanced };
 }
 
 /** Record a failure and either schedule a retry or park the acquisition. */
 async function bumpAttempts(database: D1Database, id: string, detail: string, now: number) {
-  const row = await database.prepare("SELECT attempts FROM acquisitions WHERE id = ?").bind(id).first<{ attempts: number }>();
+  const row = (await queueRecords<{ attempts: number }>(database, "acquisitions", { id }, { limit: 1 }))[0];
   const attempts = (row?.attempts ?? 0) + 1;
   const retryAt = nextAttemptAt(attempts, now);
-  await database.prepare("UPDATE acquisitions SET attempts = ?, next_attempt_at = ?, state = ?, detail = ?, updated_at = ? WHERE id = ?")
-    .bind(attempts, retryAt, retryAt ? "preparing" : "failed", detail, new Date(now).toISOString(), id).run();
+  await queueUpdate(database, "acquisitions", id, { attempts: attempts, next_attempt_at: retryAt, state: retryAt ? "preparing" : "failed", detail: detail, updated_at: new Date(now).toISOString() });
   return retryAt;
 }
 
@@ -368,6 +382,7 @@ interface AssetIdentity { assetId: string; scope: string; seasonNumber: number |
  * resolving against the current one.
  */
 async function persistLocalAsset(database: D1Database, row: AcquisitionRow, identity: AssetIdentity, fileName: string, contentType: string | null, job: LocalImportJob) {
+  await assertQueueLease();
   const now = new Date().toISOString();
   const probe = job.probe;
   const { assetId } = identity;
@@ -376,11 +391,13 @@ async function persistLocalAsset(database: D1Database, row: AcquisitionRow, iden
     database.prepare("INSERT OR REPLACE INTO media_files (id, asset_id, storage_kind, storage_key, file_name, size, media_type, created_at) VALUES (?, ?, 'local', ?, ?, ?, ?, ?)").bind(`${assetId}:file`, assetId, identity.relativePath, safePath(fileName), job.bytes ?? null, contentType || "application/octet-stream", now),
     ...(probe?.streams || []).map((stream) => database.prepare("INSERT OR REPLACE INTO media_streams (id, asset_id, stream_index, codec_type, codec_name, profile, level, bit_rate, sample_rate, channels, channel_layout, width, height, pixel_format, frame_rate, color_transfer, language, title, disposition_default, disposition_forced, disposition_hearing_impaired) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(`${assetId}:${stream.index}`, assetId, stream.index, stream.codecType, stream.codecName, stream.profile, stream.level ?? null, stream.bitRate ?? null, stream.sampleRate ?? null, stream.channels, stream.channelLayout, stream.width, stream.height, stream.pixelFormat ?? null, stream.frameRate ?? null, stream.colorTransfer ?? null, stream.language ?? null, stream.title ?? null, stream.default ? 1 : 0, stream.forced ? 1 : 0, stream.hearingImpaired ? 1 : 0)),
   ]);
+  await assertQueueLease();
   await upsertCanonicalAsset(database, assetId);
 }
 
 /** Record an episode that is still transferring, so the page can show it as pending. */
 async function upsertPendingAsset(database: D1Database, row: AcquisitionRow, identity: AssetIdentity, state: "importing" | "failed") {
+  await assertQueueLease();
   const now = new Date().toISOString();
   await database.prepare("INSERT INTO media_assets (id, tvdb_id, media_type, scope, state, acquisition_id, season_number, episode_number, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET state = excluded.state, updated_at = excluded.updated_at")
     .bind(identity.assetId, row.tvdb_id, row.media_type, identity.scope, state, row.id, identity.seasonNumber, identity.episodeNumber, now, now).run();
@@ -405,16 +422,17 @@ async function progressSeasonImport(database: D1Database, row: AcquisitionRow, m
     const identity: AssetIdentity = { assetId, scope, seasonNumber: season, episodeNumber, relativePath };
     try {
       const source = await torbox.getStreamSource(match.id, file.id);
+      await assertQueueLease();
       const job = await client.import({ id: assetId, sourceUrl: source.url, mediaType: "series", tvdbId: row.tvdb_id, fileName: safePath(file.name), relativePath, base: layout.series.base });
       if (job.state === "stored") { await persistLocalAsset(database, row, identity, file.name, source.mediaType, job); if (existing?.state === "stored" && existing.id !== assetId) await retireReplacedAsset(database, existing.id); states.push("stored"); }
       else { await upsertPendingAsset(database, row, identity, job.state === "failed" ? "failed" : "importing"); states.push(job.state === "failed" ? "failed" : "importing"); }
-    } catch { await upsertPendingAsset(database, row, identity, "failed"); states.push("failed"); }
+    } catch (error) { if (error instanceof QueueLeaseError) throw error; await assertQueueLease(); await upsertPendingAsset(database, row, identity, "failed"); states.push("failed"); }
   }
   const summary = rollUpChildren(states);
   const detail = summary.state === "stored" ? `Stored ${summary.stored} of ${episodes.length} episodes in the Novi library.`
     : summary.state === "failed" ? "Every episode in this season failed to import."
     : `Importing ${episodes.length} episodes. ${summary.stored} done.`;
-  await database.prepare("UPDATE acquisitions SET state = ?, torrent_id = ?, detail = ?, updated_at = ? WHERE id = ?").bind(summary.state, match.id, detail, new Date().toISOString(), row.id).run();
+  await queueUpdate(database, "acquisitions", row.id, { state: summary.state, torrent_id: match.id, detail: detail, updated_at: new Date().toISOString() });
   return { id: row.id, state: summary.state, progress: episodes.length ? summary.stored / episodes.length : 0, detail, title: row.title, scope: row.scope };
 }
 
@@ -446,6 +464,7 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
     // Guard against cache expiry between checking and adding. Never unexpectedly
     // download a release that was chosen specifically for instant availability.
     const useCache = Boolean(availability.selected) || cachedOnly;
+    await assertQueueLease(false);
     const job = source.magnet ? await torbox.createTorrent(source.magnet, useCache) : await torbox.createTorrentFile(source.file!, source.filename || "release.torrent", useCache);
     return { ...job, detail: availability.selected ? `Using a cached TorBox release: ${candidate.title}. Preparing playback…` : job.detail, candidate, profile };
   } catch (error) {
@@ -508,7 +527,7 @@ function scopeFromQuery(query: string) { const match = query.match(/\bS(\d{1,2})
 function parseEpisodeMap(value: unknown) { try { const parsed = JSON.parse(typeof value === "string" ? value : "[]"); return Array.isArray(parsed) ? parsed.flatMap((item) => item && Number.isSafeInteger(item.episodeNumber) && Number.isSafeInteger(item.absoluteNumber) ? [{ episodeNumber: Number(item.episodeNumber), absoluteNumber: Number(item.absoluteNumber) }] : []) : []; } catch { return []; } }
 function acquisitionInputFromRow(row: AcquisitionRow, scope: { season: number | null; episode: number | null }): AcquisitionInput { return { tvdbId: row.tvdb_id, mediaType: row.media_type === "series" ? "series" : "movie", title: row.title, year: yearFromRow(row), season: scope.season, episode: scope.episode, scope: row.scope, query: row.query, isAnime: row.is_anime === 1, minimumAudioTier: row.minimum_audio_tier || 0 }; }
 async function existingAsset(database: D1Database, tvdbId: number, mediaType: string, scope: string) { return database.prepare("SELECT id FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND state = 'stored' ORDER BY updated_at DESC LIMIT 1").bind(tvdbId, mediaType, scope).first<{ id: string }>(); }
-async function retireReplacedAsset(database: D1Database, assetId: string) { await database.prepare("UPDATE media_assets SET state = 'replaced', updated_at = ? WHERE id = ?").bind(new Date().toISOString(), assetId).run(); }
+async function retireReplacedAsset(database: D1Database, assetId: string) { await database.prepare("UPDATE media_assets SET state = 'replaced', updated_at = ? WHERE id = ?").bind(new Date().toISOString(), assetId).run(); await setAssetSourcesAvailability(database, assetId, false); }
 function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
 function mediaBinding(): R2Bucket | null { return getRuntimeBindings().MEDIA || null; }
 function safePath(value: string) { return value.replace(/[^a-z0-9._ -]+/gi, "_").slice(-180) || "media.bin"; }

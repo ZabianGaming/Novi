@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-10-17 — Move sources and job queues to Supabase
+
+- Move source identities, provider keys, availability, probe facts and canonical
+  streams to server-scoped Supabase tables. Switch source registration, backfill
+  and playback reads together, with no local fallback during cloud outages.
+- Move task definitions, durable runs/history, video acquisitions and audiobook
+  acquisitions to PostgreSQL. Add atomic idempotent enqueue, concurrency groups,
+  claims, heartbeat, retry, cancellation, deadlines and fenced lease recovery.
+  Coordinate acquisition progress across HTTP/worker callers and revoke leases
+  when removing assets. Keep media execution and worker inventory local.
+- Apply three hosted SQL migrations and enable both cloud storage modes. Retain
+  17 existing source identities; start queues fresh without old test history.
+  Verify cloud-only source reads, completed/idempotent jobs and history,
+  browser-role denial on eight tables, running worker endpoints and unchanged
+  local queue counts after cutover.
+- Return safe transient storage/busy responses with retry headers. Mark local
+  backups as worker-only and reject restore that would split cloud/local state.
+  Protect deployment bootstrap settings whenever any cloud store is enabled.
+- Save the owner's model preference: Sol 6.1 for capable routine work; reserve
+  Astra for difficult or ambiguous cases. This phase used Sol 6.1 agents only.
+- Validation: final production build, TypeScript, scoped ESLint and 54 focused
+  migration/playback/queue/backup tests pass. Full suite: 765/769 pass; four
+  pre-existing failures remain in local discovery, migration-fixture expectations
+  and two rendered HTML scenarios. Document cutover and remaining local state.
+
 ## 2026-10-17 — Move catalog authority to Supabase
 
 - Move registered titles, series/season/episode and audiobook/chapter hierarchy,

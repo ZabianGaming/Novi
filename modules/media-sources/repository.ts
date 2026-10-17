@@ -1,6 +1,7 @@
 import { ensureNoviSchema } from "../persistence.ts";
 import { itemId, sourceId, type ItemId, type SourceId } from "../domain/ids.ts";
 import type { MediaSource, MediaSourceProviderId, MediaStream, MediaStreamType } from "./types.ts";
+import { cloudSourcesEnabled, cloudSourceRecords, sourceRecord, sourceStreamRecords, upsertCloudSources, type SourceRecord, type StreamRecord } from "./cloud-store.ts";
 
 interface SourceRow {
   id: string; itemId: string; provider: MediaSourceProviderId; protocol: MediaSource["protocol"]; displayName: string;
@@ -37,6 +38,7 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
   constructor(database: D1Database) { this.database = database; }
 
   async get(id: SourceId) {
+    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.database, id); return row ? this.cloudMap(row) : null; }
     await ensureNoviSchema(this.database);
     const row = await this.database.prepare(`${SOURCE_SELECT} WHERE id = ?`).bind(id).first<SourceRow>();
     if (!row) return null;
@@ -45,6 +47,12 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
   }
 
   async listForItem(item: ItemId, availableOnly = false) {
+    if (cloudSourcesEnabled()) {
+      const rows = await cloudSourceRecords({ itemId: item, ...(availableOnly ? { available: true } : {}) });
+      const rank = { local: 0, r2: 1, torbox: 2 };
+      rows.sort((a, b) => Number(b.available) - Number(a.available) || rank[a.provider] - rank[b.provider] || a.display_name.localeCompare(b.display_name) || a.id.localeCompare(b.id));
+      return Promise.all(rows.map((row) => this.cloudMap(row)));
+    }
     await ensureNoviSchema(this.database);
     const rows = await this.database.prepare(`${SOURCE_SELECT} WHERE item_id = ?${availableOnly ? " AND available = 1" : ""} ORDER BY available DESC, CASE provider WHEN 'local' THEN 0 WHEN 'r2' THEN 1 ELSE 2 END, display_name`).bind(item).all<SourceRow>();
     const streams = await this.streams(rows.results.map((row) => row.id));
@@ -52,12 +60,17 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
   }
 
   async setAvailability(id: SourceId, available: boolean, error: string | null = null) {
+    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.database, id); if (row) await upsertCloudSources([{ id: row.id, available, last_error: error?.slice(0, 500) ?? null }]); return; }
     await ensureNoviSchema(this.database);
     await this.database.prepare("UPDATE media_sources SET available = ?, last_error = ?, updated_at = ? WHERE id = ?").bind(available ? 1 : 0, error?.slice(0, 500) ?? null, new Date().toISOString(), id).run();
   }
 
   private map(row: SourceRow, streams: MediaStream[]): MediaSource {
     return { id: sourceId(row.id), itemId: itemId(row.itemId), provider: row.provider, protocol: row.protocol, displayName: row.displayName, container: row.container, size: row.size, durationSeconds: row.durationSeconds, overallBitRate: row.overallBitRate, seekable: Boolean(row.seekable), requiresOpening: Boolean(row.requiresOpening), supportsRange: Boolean(row.supportsRange), available: Boolean(row.available), fingerprint: row.fingerprint, probeVersion: row.probeVersion, streams };
+  }
+
+  private async cloudMap(row: SourceRecord): Promise<MediaSource> {
+    return this.map({ id: row.id, itemId: row.item_id, provider: row.provider, protocol: row.protocol, displayName: row.display_name, container: row.container, size: row.size, durationSeconds: row.duration_seconds, overallBitRate: row.overall_bit_rate, seekable: Number(row.seekable), requiresOpening: Number(row.requires_opening), supportsRange: Number(row.supports_range), available: Number(row.available), fingerprint: row.fingerprint, probeVersion: row.probe_version }, (await sourceStreamRecords(this.database, row.id)).map(cloudStream));
   }
 
   private async streams(ids: string[]) {
@@ -68,4 +81,9 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
     for (const row of rows.results) grouped.set(row.sourceId, [...(grouped.get(row.sourceId) ?? []), mapStream(row)]);
     return grouped;
   }
+}
+
+function cloudStream(row: StreamRecord): MediaStream {
+  const camel = Object.fromEntries(Object.entries(row).map(([key, value]) => [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), value]));
+  return mapStream(camel as unknown as StreamRow);
 }

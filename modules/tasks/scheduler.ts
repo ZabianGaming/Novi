@@ -1,24 +1,22 @@
-import { seedTaskDefinitions } from "./repository.ts";
-
-interface DefinitionRow { taskKey: string; triggerJson: string; maxRuntimeSeconds: number }
+import { enqueueTask, listTaskDefinitions, seedTaskDefinitions } from "./repository.ts";
 
 export async function enqueueDueTasks(database: D1Database, now = new Date(), executableKeys?: Iterable<string>) {
   await seedTaskDefinitions(database);
-  const definitions = await database.prepare("SELECT task_key AS taskKey, default_trigger_json AS triggerJson, max_runtime_seconds AS maxRuntimeSeconds FROM task_definitions WHERE enabled = 1").all<DefinitionRow>();
+  const definitions = await listTaskDefinitions(database);
   const executable = executableKeys ? new Set(executableKeys) : null;
   let queued = 0;
-  for (const definition of definitions.results) {
+  for (const definition of definitions) {
+    if (!definition.enabled) continue;
     if (executable && !executable.has(definition.taskKey)) continue;
-    const interval = intervalSeconds(definition.triggerJson);
+    const interval = intervalSeconds(JSON.stringify(definition.defaultTrigger));
     if (interval === null) continue;
     const bucket = Math.floor(now.getTime() / (interval * 1_000));
     const idempotencyKey = `schedule:${definition.taskKey}:${bucket}`;
     const stamp = now.toISOString();
-    const result = await database.prepare(`INSERT OR IGNORE INTO job_runs
-      (id, task_key, idempotency_key, state, progress, attempts, available_at, payload_json, deadline_at, created_at, updated_at)
-      VALUES (?, ?, ?, 'queued', 0, 0, ?, '{}', ?, ?, ?)`)
-      .bind(crypto.randomUUID(), definition.taskKey, idempotencyKey, stamp, new Date(now.getTime() + definition.maxRuntimeSeconds * 1_000).toISOString(), stamp, stamp).run();
-    queued += Number(result.meta.changes ?? 0);
+    const result = await enqueueTask(database, { taskKey: definition.taskKey, idempotencyKey,
+      maxRuntimeMs: definition.maxRuntimeSeconds * 1_000, maxAttempts: definition.maxAttempts,
+      concurrencyGroup: definition.concurrencyGroup, trigger: "schedule" }, stamp);
+    queued += result.inserted ? 1 : 0;
   }
   return queued;
 }

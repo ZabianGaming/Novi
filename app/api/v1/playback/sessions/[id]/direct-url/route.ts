@@ -4,6 +4,7 @@ import { D1PlaybackSessionRepository } from "@/modules/playback/session-reposito
 import { getRuntimeBindings } from "@/modules/runtime";
 import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+import { sourceRecord, SourceStorageError } from "@/modules/media-sources/cloud-store";
 
 const renewals = new Map<string, number>();
 const RENEWAL_INTERVAL_MS = 10_000;
@@ -21,8 +22,10 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   if (!session) return problem(404, "session_not_found", "That playback session was not found.");
   if (["stopped", "completed", "failed", "expired"].includes(session.state)) return problem(409, "session_ended", "That playback session has ended.");
   if (!session.plan.signature.startsWith("torbox-direct:")) return problem(409, "not_direct_delivery", "That session is not using direct TorBox delivery.");
-  const source = await database.prepare("SELECT provider, provider_key AS providerKey FROM media_sources WHERE id = ? AND available = 1").bind(session.sourceId).first<{ provider: string; providerKey: string }>();
-  const identity = source?.provider === "torbox" ? /^(\d+):(\d+)$/.exec(source.providerKey) : null;
+  let source;
+  try { source = await sourceRecord(database, session.sourceId, true); }
+  catch (error) { if (error instanceof SourceStorageError) return problem(503, error.code, error.message); throw error; }
+  const identity = source?.provider === "torbox" ? /^(\d+):(\d+)$/.exec(source.provider_key) : null;
   if (!identity) return problem(409, "source_unavailable", "That TorBox source is unavailable.");
   const now = Date.now();
   for (const [key, time] of renewals) if (now - time >= RENEWAL_INTERVAL_MS) renewals.delete(key);

@@ -1468,6 +1468,7 @@ test("a failed library import resumes and stores the ready TorBox file", async (
             async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
             async all() { return { results: [] }; },
             async run() {
+              if (sql.startsWith("UPDATE acquisitions")) for (const [index, match] of [...sql.matchAll(/([a-z_]+)\s*=\s*\?/g)].entries()) row[match[1]] = values[index];
               if (sql.includes("state = 'preparing'")) row.state = "preparing";
               if (sql.includes("state = 'importing'")) row.state = "importing";
               if (sql.includes("state = 'stored'")) { row.state = "stored"; row.storage_key = values[0]; row.detail = values[1]; }
@@ -1519,7 +1520,7 @@ test("a new local request imports a matching TorBox release without searching in
     prepare(sql) { return { bind(...values) { return {
       async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
       async all() { return { results: [] }; },
-      async run() { if (sql.includes("provider_id = 'torbox-existing'")) { row.release_title = values[0]; row.torbox_job_id = values[1]; } if (sql.includes("state = 'stored'")) row.state = "stored"; return {}; },
+      async run() { if (sql.startsWith("UPDATE acquisitions")) for (const [index, match] of [...sql.matchAll(/([a-z_]+)\s*=\s*\?/g)].entries()) row[match[1]] = values[index]; return {}; },
     }; }, async all() { return { results: [] }; } }; },
     async batch() { return []; },
   };

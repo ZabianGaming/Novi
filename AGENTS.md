@@ -1,5 +1,14 @@
 # Git delivery for this family's development branch
 
+## Model selection
+
+- Use GPT-6.1 Sol for implementation, tests, investigation and ordinary reviews
+  whenever it is capable. Prefer completing bounded work directly.
+- Reserve Astra for complex or ambiguous problems that remain unresolved, or a
+  narrowly scoped architecture/security review whose added value is clear.
+  Database work alone is not a reason to select Astra.
+- Keep delegated objectives and context focused to reduce token overhead.
+
 The owner requests tracked, reversible delivery of completed changes on
 `torbox-direct-connect`.
 The owner moved the previous baseline to `main` and authorized this branch for

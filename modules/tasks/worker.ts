@@ -1,6 +1,7 @@
 import { runDurableTask, type DurableTaskContext } from "../jobs/runner.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import { incrementMetric } from "../observability/metrics.ts";
+import { cloudJobStoreEnabled, cloudReadyJobs, jobRpc } from "../jobs/cloud-store.ts";
 
 export type TaskExecutor = (payload: unknown, context: DurableTaskContext) => Promise<unknown>;
 
@@ -35,6 +36,7 @@ export class TaskWorker {
   constructor(database: D1Database, registry: TaskExecutorRegistry, workerId: string) { this.database = database; this.registry = registry; this.workerId = workerId; }
 
   async runOnce(limit = 4) {
+    if (cloudJobStoreEnabled()) return this.runCloudOnce(limit);
     await ensureNoviSchema(this.database);
     const rows = await this.database.prepare(`SELECT r.id, r.task_key AS taskKey, r.idempotency_key AS idempotencyKey, r.payload_json AS payloadJson,
       d.max_attempts AS maxAttempts, d.max_runtime_seconds AS maxRuntimeSeconds, d.concurrency_group AS concurrencyGroup
@@ -69,6 +71,30 @@ export class TaskWorker {
       } catch (error) {
         incrementMetric("task_failures_total");
         results.push({ id: row.id, taskKey: row.taskKey, state: "failed", detail: error instanceof Error ? error.message : "Task execution failed." });
+      }
+    }
+    return results;
+  }
+
+  private async runCloudOnce(limit: number) {
+    // Recovery also runs inside atomic claim; a quiet queue need not wait for
+    // a maintenance task sharing the abandoned concurrency group.
+    await jobRpc("novi_recover_job_leases");
+    const rows = await cloudReadyJobs(this.registry.keys(), limit);
+    const results: Array<{ id: string; taskKey: string; state: string; skipped?: boolean; detail?: string }> = [];
+    for (const row of rows) {
+      const executor = this.registry.get(row.task_key);
+      if (!executor) continue;
+      try {
+        const result = await runDurableTask(this.database, { taskKey: row.task_key, idempotencyKey: row.idempotency_key,
+          payload: row.payload_json, leaseMs: 60_000, maxAttempts: row.max_attempts, maxRuntimeMs: row.max_runtime_ms ?? undefined,
+          workerId: this.workerId, trigger: row.idempotency_key.startsWith("manual:") ? "manual" : "schedule",
+          concurrencyGroup: row.concurrency_group }, (context) => executor(row.payload_json, context));
+        if (result.executed) incrementMetric("task_runs_total");
+        results.push({ id: row.id, taskKey: row.task_key, state: result.state });
+      } catch (error) {
+        incrementMetric("task_failures_total");
+        results.push({ id: row.id, taskKey: row.task_key, state: "failed", detail: error instanceof Error ? error.message : "Task execution failed." });
       }
     }
     return results;

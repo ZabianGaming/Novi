@@ -46,6 +46,9 @@ declare global {
 }
 const cloudIdentity = {};
 let configurationRevision = 0;
+function usesCloudBootstrap() {
+  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE"].some((key) => process.env[key] === "supabase");
+}
 
 export class RuntimeConfigurationError extends Error {
   readonly status: number;
@@ -57,7 +60,7 @@ export class RuntimeConfigurationError extends Error {
 export async function hydrateRuntimeConfiguration() {
   const database = getRuntimeBindings().DB;
   const cloud = cloudConfigurationEnabled();
-  const cloudBootstrap = cloud || process.env.NOVI_CATALOG_STORE === "supabase";
+  const cloudBootstrap = usesCloudBootstrap();
   const secret = encryptionSecret();
   if (cloud && !secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
   if ((!database && !cloud) || !secret) return;
@@ -95,7 +98,7 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
   const rows = await readServerConfiguration(database);
   for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
     const key = row.key.slice(prefix.length);
-    if ((cloudConfigurationEnabled() || process.env.NOVI_CATALOG_STORE === "supabase") && BOOTSTRAP_SETTINGS.has(key)) continue;
+    if (usesCloudBootstrap() && BOOTSTRAP_SETTINGS.has(key)) continue;
     stored.add(key);
   }
   return runtimeSettingDefinitions.map((definition) => {
@@ -108,7 +111,7 @@ export async function saveRuntimeConfiguration(input: unknown) {
   const database = getRuntimeBindings().DB;
   const secret = encryptionSecret();
   const cloud = cloudConfigurationEnabled();
-  const cloudBootstrap = cloud || process.env.NOVI_CATALOG_STORE === "supabase";
+  const cloudBootstrap = usesCloudBootstrap();
   if (!database && !cloud) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
   if (!secret) throw new RuntimeConfigurationError("Set NOVI_CONFIG_ENCRYPTION_KEY once at the machine level before saving credentials.", 503, "settings_encryption_unavailable");
   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};

@@ -19,6 +19,8 @@ import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/m
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
+import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityStatements, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
+import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
 
 interface RequestBody { resumeSource?:boolean; delivery?: "torbox-direct" | "novi"; deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
@@ -33,6 +35,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox or Novi delivery.");
   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
   const resolved = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]).catch((error: unknown) => {
+    if (error instanceof SourceStorageError) return problem(503, error.code, error.message);
     if (error && typeof error === "object" && "code" in error && error.code === "catalog_storage_unavailable") return problem(503, "catalog_storage_unavailable", "The catalog is temporarily unavailable. Try again shortly.");
     throw error;
   });
@@ -53,6 +56,10 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let sessionCreated = false;
   let appleRemux = false;
   try {
+    if (cloudSourcesEnabled()) {
+      const identity = await sourceRecord(database, source.id, true); if (!identity) throw new SourceStorageError();
+      await database.batch([...catalogIdentityStatements(database, [{ id: item.id, kind: item.kind, preferred_title: item.preferredTitle, sort_title: item.sortTitle, state: item.state }]), ...sourceIdentityStatements(database, [identity])]);
+    }
     if (source.provider === "torbox" && input.delivery !== "novi" && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) {
       row = await sourceOwnership(database, source.id);
       const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
@@ -66,6 +73,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
         catch { throw new LocalLibraryError("Novi could not check this file's compatibility. Try again shortly.",503,"resume_probe_unavailable"); }
         finally { await worker.releaseSource(handle.handleId,playSessionId).catch(() => null); handle = null; }
         planningSource = applyProbe(source,probe);
+        await saveProbe(database, planningSource, probe);
         const settings = await loadPlaybackSettings(database);
         const range = dynamicRangeFromProbe(probe.streams);
         const preference = await readAccountStreamingProfile(user.id);
@@ -109,14 +117,13 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
         planningSource = applyProbe(source, probe);
         appleRemux = input.resumeSource === true && resumeNeedsAppleRemux(device.platform,probe.streams);
         sourceRange = dynamicRangeFromProbe(probe.streams);
-        await database.prepare("UPDATE media_sources SET container = ?, size = ?, duration_seconds = ?, overall_bit_rate = ?, probe_version = ?, updated_at = ? WHERE id = ?")
-          .bind(planningSource.container, planningSource.size, planningSource.durationSeconds, planningSource.overallBitRate, planningSource.probeVersion, new Date().toISOString(), source.id).run().catch(() => null);
-      } catch { /* The safe incomplete-probe plan below still transcodes unknown codecs. */ }
+        await saveProbe(database, planningSource, probe);
+      } catch (error) { if (error instanceof SourceStorageError) throw error; /* The safe incomplete-probe plan below still transcodes unknown codecs. */ }
     }
     const videoItem = item.kind !== "audiobook" && item.kind !== "chapter";
     if (videoItem && source.provider !== "torbox") {
-      const rows = await database.prepare("SELECT codec_type AS codecType, color_transfer AS colorTransfer FROM media_streams WHERE source_id = ?").bind(source.id).all<{ codecType: string; colorTransfer: string | null }>();
-      sourceRange = dynamicRangeFromProbe(rows.results);
+      const rows = await sourceStreamRecords(database, source.id);
+      sourceRange = dynamicRangeFromProbe(rows.map((row) => ({ codecType: row.codec_type, colorTransfer: row.color_transfer as string | null })));
     }
     if (!videoItem) sourceRange = "sdr";
     else if (sourceRange === "unknown") sourceRange = dynamicRangeHint(source.displayName);
@@ -166,13 +173,17 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   } catch (error) {
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
     if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
+    if (error instanceof SourceStorageError) return problem(503, error.code, error.message);
     if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message, { ...(error instanceof TorBoxClientError && error.retryAfter ? { retryAfterSeconds:error.retryAfter } : {}) });
     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }
 }
 function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(typeof extra.retryAfterSeconds === "number" ? { "retry-after":String(extra.retryAfterSeconds) } : {}) } }); }
 function transcodeWeight(source: Awaited<ReturnType<ReturnType<typeof createDefaultMediaSourceManager>["resolve"]>>[number]) { const video = source.streams.find((stream) => stream.type === "video"); if ((video?.height ?? 0) > 2160 || (video?.bitDepth ?? 8) > 8) return 4; if ((video?.height ?? 0) > 1080) return 3; return 1; }
-async function sourceOwnership(database: D1Database, id: string) { const row = await database.prepare("SELECT provider_key AS providerKey FROM media_sources WHERE id = ?").bind(id).first<{ providerKey: string }>(); if (!row) throw new Error("Playback source ownership is unavailable."); return row; }
+async function sourceOwnership(database: D1Database, id: string) { const row = await sourceRecord(database, id, true); if (!row) throw new Error("Playback source ownership is unavailable."); return { providerKey: row.provider_key }; }
+async function saveProbe(database: D1Database, source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>) {
+  await updateSourceProbe(database, source.id, { container: source.container, size: source.size, duration_seconds: source.durationSeconds, overall_bit_rate: source.overallBitRate, probe_version: source.probeVersion }, probeStreamRecords(source.id, probe.streams));
+}
 async function torboxInput(providerKey: string) {
   const match = /^(\d+):(\d+)$/.exec(providerKey); if (!match) throw new Error("TorBox source identity is invalid.");
   const client = new TorBoxClient(); let lastError: unknown;

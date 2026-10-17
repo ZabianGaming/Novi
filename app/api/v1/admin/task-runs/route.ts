@@ -1,3 +1,20 @@
-import { isAdmin } from "@/modules/accounts/roles"; import { getNoviUser } from "@/modules/accounts/supabase-server"; import { ensureNoviSchema } from "@/modules/persistence"; import { getRuntimeBindings } from "@/modules/runtime";
-export async function GET(request: Request) { const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to view task history."); if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can view task history."); const database = getRuntimeBindings().DB; if (!database) return problem(503, "task_storage_unavailable", "Task storage is unavailable."); await ensureNoviSchema(database); const taskKey = new URL(request.url).searchParams.get("taskKey"); const rows = await database.prepare(`SELECT id, job_run_id AS jobRunId, task_key AS taskKey, status, trigger, started_at AS startedAt, ended_at AS endedAt, duration_ms AS durationMs, detail, error_code AS errorCode, created_at AS createdAt FROM task_history${taskKey ? " WHERE task_key = ?" : ""} ORDER BY created_at DESC LIMIT 500`).bind(...(taskKey ? [taskKey] : [])).all(); return Response.json({ runs: rows.results }, { headers: { "cache-control": "private, no-store" } }); }
+import { isAdmin } from "@/modules/accounts/roles";
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { getRuntimeBindings } from "@/modules/runtime";
+import { listTaskHistory } from "@/modules/tasks/repository";
+import { JobStorageError } from "@/modules/jobs/cloud-store";
+
+export async function GET(request: Request) {
+  const user = await getNoviUser();
+  if (!user) return problem(401, "authentication_required", "Sign in to view task history.");
+  if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can view task history.");
+  const database = getRuntimeBindings().DB;
+  if (!database) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
+  try {
+    return Response.json({ runs: await listTaskHistory(database, new URL(request.url).searchParams.get("taskKey")) }, { headers: { "cache-control": "private, no-store" } });
+  } catch (error) {
+    if (error instanceof JobStorageError) return problem(503, error.code, error.message);
+    throw error;
+  }
+}
 function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Task error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

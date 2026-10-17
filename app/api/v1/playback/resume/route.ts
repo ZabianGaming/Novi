@@ -7,6 +7,7 @@ import { playbackSearchParams } from "@/modules/playback/href";
 import { parsePlaybackTarget } from "@/app/watch/playback-target";
 import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
 
 const headers = { "cache-control": "private, no-store" };
 const missing = () => Response.json({ state: "missing" }, { headers });
@@ -43,8 +44,8 @@ export async function POST(request: Request) {
     const expectedItem = saved.mediaType === "series" ? `item_series_tvdb_${saved.tvdbId}_s${saved.seasonNumber}_e${saved.episodeNumber}` : `item_movie_tvdb_${saved.tvdbId}`;
     const provider = target.torrentId ? "torbox" : "local";
     const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : target.assetId;
-    const registered = await database.prepare("SELECT item_id AS itemId FROM media_sources WHERE provider = ? AND provider_key = ? AND available = 1").bind(provider,providerKey).first<{ itemId:string }>();
-    if (registered?.itemId !== expectedItem) return missing();
+    const registered = providerKey ? await sourceByProviderKey(database, provider, providerKey) : null;
+    if (registered?.item_id !== expectedItem) return missing();
     let pathname: string;
     if (target.torrentId && target.fileId) {
       const torrentId = Number(target.torrentId); const fileId = Number(target.fileId);

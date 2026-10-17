@@ -9,6 +9,9 @@ const TABLES = [
 const CHILD_FIRST = [...TABLES].reverse();
 
 interface BackupPayload { formatVersion: number; createdAt: string; schemaMigrations: string[]; mediaPolicy: "references-only"; tables: Record<string, Array<Record<string, unknown>>> }
+function cloudStores() {
+  return ["CONFIGURATION", "CATALOG", "SOURCE", "JOB"].filter((store) => process.env[`NOVI_${store}_STORE`] === "supabase");
+}
 interface BackupRow { id: string; formatVersion: number; state: string; checksum: string; sizeBytes: number; reason: string; verifiedAt: string | null; restoredAt: string | null; createdBy: string | null; createdAt: string; updatedAt: string }
 
 export class BackupService {
@@ -19,7 +22,7 @@ export class BackupService {
     await ensureNoviSchema(this.database); const createdAt = new Date().toISOString(); const tables: BackupPayload["tables"] = {};
     for (const table of TABLES) tables[table] = (await this.database.prepare(`SELECT * FROM ${table}`).all<Record<string, unknown>>()).results;
     const schemaMigrations = (await this.database.prepare("SELECT id FROM novi_schema_migrations ORDER BY id").all<{ id: string }>()).results.map((row) => row.id);
-    const payload: BackupPayload = { formatVersion: FORMAT_VERSION, createdAt, schemaMigrations, mediaPolicy: "references-only", tables };
+    const payload = { formatVersion: FORMAT_VERSION, createdAt, schemaMigrations, mediaPolicy: "references-only" as const, tables, storageScope: "local-worker-only", excludedCloudStores: cloudStores() };
     const payloadJson = JSON.stringify(payload); const checksum = await sha256(payloadJson); const id = `backup_${crypto.randomUUID().replaceAll("-", "")}`; const size = new TextEncoder().encode(payloadJson).byteLength;
     await this.database.prepare("INSERT INTO backups (id,format_version,state,checksum,size_bytes,reason,payload_json,verified_at,created_by,created_at,updated_at) VALUES (?,?, 'verified',?,?,?,?,?,?,?,?)")
       .bind(id, FORMAT_VERSION, checksum, size, safeReason(reason), payloadJson, createdAt, createdBy, createdAt, createdAt).run();
@@ -36,6 +39,7 @@ export class BackupService {
   }
 
   async restore(id: string, actor: string | null = null) {
+    if (cloudStores().length) throw new BackupError("cloud_restore_requires_reconciliation", "This backup covers local worker data only. Restore Supabase separately and reconcile source identities before restoring local data.");
     await ensureNoviSchema(this.database); const source = await this.download(id); if (!source) throw new BackupError("backup_not_found", "That backup does not exist."); if (!source.verified) throw new BackupError("backup_corrupt", "The backup checksum does not match its contents.");
     const payload = parsePayload(source.payloadJson); await this.create(`pre-restore:${id}`, actor); const statements: D1PreparedStatement[] = [];
     for (const table of CHILD_FIRST) statements.push(this.database.prepare(`DELETE FROM ${table}`));
