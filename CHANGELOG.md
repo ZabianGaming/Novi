@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-10-17 — Move indexer, search and retention policies to Supabase
+
+- Add cloud policy authority for connected indexers and encrypted API keys,
+  native-provider overrides, shared search profiles, legacy account assignments
+  and title/season retention policies. Keep all five tables server-scoped with
+  RLS and server-role-only access; preserve API authentication/admin boundaries.
+- Preserve AES-GCM encryption, URL validation and sanitized listings. Cloud mode
+  ignores deployment indexer JSON and fails closed during outages. Atomic native
+  toggles retain priority; profile batches retain versions and roll back together.
+- Preserve profile domain errors, account-metadata choices and season-over-title
+  retention precedence. Switch background retention reconciliation to the same
+  cloud authority and keep successfully saved policies when immediate queueing
+  is unavailable. Protect bootstrap values and cloud backup exclusions.
+- Apply migrations 007/008, preserve all three profile weights/versions, enable
+  NOVI_POLICY_STORE=supabase and restart Novi. No other local policy records
+  existed to import. Verify live encrypted credential CRUD/toggles, assignment
+  and retention round trips, denied browser reads, fresh-process cloud resolution,
+  successful worker endpoints and unchanged local policy row counts. Remove
+  temporary verification records afterward.
+- Add a guarded profile seeder and document cutover/backup boundaries. Validation:
+  production build, all 817 tests, TypeScript, scoped ESLint and diff checks pass.
+
 ## 2026-10-17 — Move devices and playback sessions to Supabase
 
 - Add opt-in cloud authority for device registration/capabilities, observations,

@@ -25,8 +25,65 @@ enabled with no table read privilege for `anon` or `authenticated`; a real
 publishable-key read was denied with PostgreSQL code `42501`. The media worker
 continued calling acquisition/task endpoints successfully after the restart.
 
-The catalog, source/job and device/session cutovers below are also active. Novi
+The catalog, source/job, device/session and policy cutovers below are also active. Novi
 still requires its local file inventory, diagnostics and media-worker services.
+
+## Phase 5: indexers, search profiles and retention — active 2026-10-17
+
+`NOVI_POLICY_STORE=supabase` makes five server-scoped tables authoritative:
+`novi_indexer_configurations`, `novi_native_indexer_settings`,
+`novi_search_profiles`, `novi_user_search_profiles` and `novi_retention_policies`.
+RLS is enabled and direct table/RPC access is restricted to the server role.
+Application APIs retain their authentication and administrator requirements.
+
+Connected Torznab/Newznab credentials retain their AES-GCM encryption with the
+same deployment encryption key. Sanitized API listings never include keys or
+URL credentials. Credential-bearing query parameters, embedded userinfo and URL
+fragments are rejected. Indexer enable changes preserve saved priorities.
+Cloud mode ignores `NOVI_INDEXERS_JSON`; settings must be imported or saved
+explicitly, so a deleted or disabled cloud provider cannot reappear from an
+environment fallback. Built-in provider defaults apply only after a successful
+cloud settings read. Outages never silently enable defaults or read old SQLite
+records.
+
+Compact/Balanced/Cinema weights seed insert-only and retain edited weights and
+versions. Multi-profile changes are atomic. Legacy account assignments remain
+fallbacks for accounts without saved streaming metadata; primary account choices
+stay in Supabase user metadata, and the obsolete assignment API stays disabled.
+Retention keeps title/season uniqueness and season-over-title precedence. Both
+HTTP policy edits and background acquisition reconciliation use cloud policies;
+an unavailable immediate queue does not lose a successfully saved policy.
+
+### Policy cutover
+
+1. Apply `202610170007_indexer_policies.sql` and
+   `202610170008_search_retention_policies.sql` from `supabase/migrations/`.
+2. Pause settings edits and the web process during cutover. To preserve existing
+   profile weights, run the following before any cloud profile reads seed defaults:
+
+   ```powershell
+   node --env-file-if-exists=.env.local scripts/seed-cloud-search-profiles.mjs --database PATH
+   ```
+
+   Inspect the count, then add `--apply`. The importer requires empty cloud
+   profiles, validates weights and copies their names/weights/versions only.
+   It preserves local data and copies no credentials, assignments or retention
+   policies. Other installations must explicitly reconcile any existing connected
+   providers, native overrides, legacy assignments and retention policies before
+   enabling cloud authority. The service-only insert APIs and import RPCs can be
+   used for that migration; never copy plaintext credentials into SQL.
+3. Retain the same project, server ID and `NOVI_CONFIG_ENCRYPTION_KEY`; set
+   `NOVI_POLICY_STORE=supabase` and restart Novi. Do not switch back after cloud
+   edits without reconciliation. Local backups exclude cloud policy authority.
+
+This installation preserved three profiles, including custom Compact and Balanced
+weights. It had no connected/env indexers, native overrides, assignments or
+retention records to import; eight built-in providers retain their defaults.
+Live verification exercised encrypted credential save/read/toggle/removal, legacy
+assignment resolution and retention save/read using a database binding that throws
+on any local access. Dedicated validation records were removed afterward. Browser
+reads were denied on all five tables. Fresh-process cloud reads and worker tick
+endpoints passed after restart, while local policy table counts stayed unchanged.
 
 ## Phase 4: devices and playback sessions — active 2026-10-17
 
@@ -280,10 +337,9 @@ Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.
 
-Next migrate indexer configurations/priorities, search profiles/assignments and
-per-title retention policies. Then migrate generic event dispatch, activity and
-backup metadata with server/account isolation. These are
-not redirected by the current storage modes.
+Next migrate generic event dispatch, activity/diagnostic records and backup
+metadata with server/account isolation. These are not redirected by the current
+storage modes.
 
 Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.

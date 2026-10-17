@@ -1,5 +1,6 @@
 import { IndexerClientError } from "@/modules/indexers/client";
 import { searchConfiguredIndexers } from "@/modules/indexers/search";
+import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams.get("query")?.trim() ?? "";
@@ -10,6 +11,7 @@ export async function GET(request: Request) {
     const results = response.results.map((result) => { const sanitized = { ...result }; delete sanitized.sourceUrl; return sanitized; });
     return Response.json({ ...response, results }, { headers: { "cache-control": "private, max-age=60" } });
   } catch (error) {
+    const storage = policyStorageResponse(error); if (storage) return storage;
     if (error instanceof IndexerClientError) return problem(error.status, error.code, error.message);
     return problem(502, "indexer_search_unavailable", "Indexer search is currently unavailable.");
   }

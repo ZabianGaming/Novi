@@ -5,6 +5,7 @@ import { getLibrarySettings } from "@/modules/library/settings";
 import { listRetentionPolicies, RetentionError, setRetentionPolicy, type RetentionInput } from "@/modules/library/retention";
 import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to read retention policies.");
@@ -13,6 +14,7 @@ export async function GET(request: Request) {
   const tvdbId = Number(parameters.get("tvdbId"));
   const mediaType = parameters.get("mediaType");
   if (!Number.isSafeInteger(tvdbId) || tvdbId < 1 || (mediaType !== "series" && mediaType !== "movie")) return problem(400, "invalid_retention_query", "A valid TVDB ID and media type are required.");
+  try {
   const { keepDefault } = await getLibrarySettings();
   const policies = await listRetentionPolicies(tvdbId, mediaType);
   const database = getRuntimeBindings().DB;
@@ -23,6 +25,7 @@ export async function GET(request: Request) {
     assets = result.results;
   }
   return Response.json({ policies, keepDefault, assets }, { headers: { "cache-control": "private, no-store" } });
+  } catch (error) { return policyStorageResponse(error, "Retention error") ?? problem(502, "retention_load_failed", "Novi could not load retention policies."); }
 }
 
 export async function PUT(request: Request) {
@@ -38,7 +41,7 @@ export async function PUT(request: Request) {
     let enqueued = 0;
     if (policy.keep) { try { enqueued = (await enqueueRetention(policy)).enqueued; } catch { enqueued = 0; } }
     return Response.json({ policy, enqueued }, { headers: { "cache-control": "private, no-store" } });
-  } catch (error) { return error instanceof RetentionError ? problem(error.status, error.code, error.message) : problem(502, "retention_save_failed", "Novi could not save the retention policy."); }
+  } catch (error) { return policyStorageResponse(error, "Retention error") ?? (error instanceof RetentionError ? problem(error.status, error.code, error.message) : problem(502, "retention_save_failed", "Novi could not save the retention policy.")); }
 }
 
 function retentionInput(value: unknown): RetentionInput | null {

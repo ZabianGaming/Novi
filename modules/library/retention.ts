@@ -1,5 +1,6 @@
 import { getRuntimeBindings } from "../runtime.ts";
 import { ensureNoviSchema } from "../persistence.ts";
+import { cloudPolicyEnabled, policyRpc } from "../settings/cloud-policy-store.ts";
 
 export interface RetentionPolicy {
   id: string; tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season";
@@ -32,14 +33,28 @@ export function resolveRetention(policies: RetentionPolicy[], target: { seasonNu
 }
 
 export async function listRetentionPolicies(tvdbId: number, mediaType: "movie" | "series"): Promise<RetentionPolicy[]> {
+  if (cloudPolicyEnabled()) return policyRpc<RetentionPolicy[]>("novi_list_retention_policies", { p_tvdb_id: tvdbId, p_media_type: mediaType });
   const database = getRuntimeBindings().DB;
   if (!database) return [];
   await ensureNoviSchema(database);
   const result = await database.prepare("SELECT id, tvdb_id AS tvdbId, media_type AS mediaType, scope, season_number AS seasonNumber, keep, title, year, imdb_id AS imdbId, is_anime AS isAnime, episode_map AS episodeMap FROM retention_policies WHERE tvdb_id = ? AND media_type = ?").bind(tvdbId, mediaType).all<Record<string, unknown>>();
-  return result.results.map((row) => ({ ...row, keep: row.keep === 1, isAnime: row.isAnime === 1, episodeMap: parseEpisodeMap(row.episodeMap), seasonNumber: row.seasonNumber === null ? null : Number(row.seasonNumber) } as unknown as RetentionPolicy));
+  return result.results.map(publicRetentionPolicy);
+}
+
+export async function listKeptRetentionPolicies(database: D1Database | null = getRuntimeBindings().DB ?? null): Promise<RetentionPolicy[]> {
+  if (cloudPolicyEnabled()) return policyRpc<RetentionPolicy[]>("novi_list_retention_policies", { p_kept_only: true });
+  if (!database) return [];
+  await ensureNoviSchema(database);
+  const result = await database.prepare("SELECT id, tvdb_id AS tvdbId, media_type AS mediaType, scope, season_number AS seasonNumber, keep, title, year, imdb_id AS imdbId, is_anime AS isAnime, episode_map AS episodeMap FROM retention_policies WHERE keep = 1").all<Record<string, unknown>>();
+  return result.results.map(publicRetentionPolicy);
 }
 
 export async function setRetentionPolicy(input: RetentionInput, actorId: string): Promise<RetentionPolicy> {
+  if (cloudPolicyEnabled()) {
+    const result = await policyRpc<RetentionPolicy | { error: string }>("novi_set_retention_policy", { p_record: input, p_actor_id: actorId });
+    if ("error" in result) throw new RetentionError("Invalid retention policy.");
+    return result;
+  }
   const database = getRuntimeBindings().DB;
   if (!database) throw new RetentionError("Retention storage is unavailable.", 503, "retention_storage_unavailable");
   if (input.scope === "season" && input.seasonNumber === null) throw new RetentionError("A season policy needs a season number.");
@@ -53,5 +68,7 @@ export async function setRetentionPolicy(input: RetentionInput, actorId: string)
   if (!match) throw new RetentionError("The retention policy could not be stored.", 502, "retention_write_failed");
   return match;
 }
+
+function publicRetentionPolicy(row: Record<string, unknown>): RetentionPolicy { return { ...row, keep: row.keep === 1, isAnime: row.isAnime === 1, episodeMap: parseEpisodeMap(row.episodeMap), seasonNumber: row.seasonNumber === null ? null : Number(row.seasonNumber) } as unknown as RetentionPolicy; }
 
 function parseEpisodeMap(value: unknown) { try { const parsed = JSON.parse(typeof value === "string" ? value : "[]"); return Array.isArray(parsed) ? parsed.filter((item) => item && Number.isSafeInteger(item.episodeNumber) && Number.isSafeInteger(item.absoluteNumber)).map((item) => ({ episodeNumber: Number(item.episodeNumber), absoluteNumber: Number(item.absoluteNumber) })) : []; } catch { return []; } }

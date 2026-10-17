@@ -31,6 +31,7 @@ import { findCachedRelease } from "./cache-priority";
 import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
+import { listKeptRetentionPolicies } from "../library/retention.ts";
 
 export interface AcquisitionInput extends HdrContext { directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
@@ -327,9 +328,8 @@ async function runAcquisitionTickLeased() {
     }
   }
   let reconciled = 0;
-  const kept = await database.prepare("SELECT tvdb_id AS tvdbId, media_type AS mediaType, scope, season_number AS seasonNumber, title, year, imdb_id AS imdbId, is_anime AS isAnime, episode_map AS episodeMap FROM retention_policies WHERE keep = 1").all<Record<string, unknown>>();
-  for (const row of kept.results) {
-    const policy = { tvdbId: Number(row.tvdbId), mediaType: row.mediaType === "series" ? "series" as const : "movie" as const, scope: row.scope === "season" ? "season" as const : "title" as const, seasonNumber: row.seasonNumber === null ? null : Number(row.seasonNumber), title: String(row.title), year: row.year === null ? null : String(row.year), imdbId: row.imdbId === null ? null : String(row.imdbId), isAnime: row.isAnime === 1, episodeMap: parseEpisodeMap(row.episodeMap) };
+  const kept = await listKeptRetentionPolicies(database);
+  for (const policy of kept) {
     try { reconciled += (await enqueueRetention(policy)).enqueued; } catch { /* One unenqueueable policy must not stop the rest. */ }
   }
   const live = { results: await queueRecords<{ id: string; state: string; next_attempt_at: string | null }>(database, "acquisitions", { mode: "library" }, { states: ["searching", "preparing", "importing"], limit: 50 }) };

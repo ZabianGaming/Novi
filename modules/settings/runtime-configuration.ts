@@ -47,7 +47,7 @@ declare global {
 const cloudIdentity = {};
 let configurationRevision = 0;
 function usesCloudBootstrap() {
-  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE"].some((key) => process.env[key] === "supabase");
+  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE"].some((key) => process.env[key] === "supabase");
 }
 
 export class RuntimeConfigurationError extends Error {
