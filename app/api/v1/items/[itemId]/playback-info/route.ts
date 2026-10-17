@@ -32,7 +32,12 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   if (input.resumeSource && !input.sourceId) return problem(400, "resume_source_required", "Resume must identify the previously watched source.");
   if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox or Novi delivery.");
   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
-  const [item, device, sources] = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]);
+  const resolved = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]).catch((error: unknown) => {
+    if (error && typeof error === "object" && "code" in error && error.code === "catalog_storage_unavailable") return problem(503, "catalog_storage_unavailable", "The catalog is temporarily unavailable. Try again shortly.");
+    throw error;
+  });
+  if (resolved instanceof Response) return resolved;
+  const [item, device, sources] = resolved;
   if (!item) return problem(404, "item_not_found", "That library item is unavailable.");
   if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
   const source = input.sourceId ? sources.find((candidate) => candidate.id === input.sourceId) : sources[0];

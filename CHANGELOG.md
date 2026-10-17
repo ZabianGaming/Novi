@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-10-17 — Move catalog authority to Supabase
+
+- Move registered titles, series/season/episode and audiobook/chapter hierarchy,
+  provider IDs and metadata provenance to server-scoped Supabase tables. Switch
+  catalog lookup, source registration's catalog writes, backfill and metadata
+  refresh together; do not fall back to local catalog records during outages.
+- Keep sources, streams, sessions and job queues local. Retain minimal local
+  catalog identities for their foreign keys and commit cloud registration before
+  publishing local sources. Preserve edited titles, known years and revisions.
+- Make metadata replacement, revision increments and catalog notifications atomic.
+  Bridge durable notifications into the existing local event dispatcher with
+  retry and idempotent acknowledgement; isolate unrelated local event delivery
+  from cloud outages.
+- Apply the catalog migration and enable the ignored deployment setting. Seed
+  only 21 source-linked catalog items and 13 provider IDs, with no source/media
+  migration. Verify all 17 local source references resolve, fresh cloud-only
+  lookup, live TheTVDB metadata persistence and denied browser table reads.
+- Validation: production build and 53 focused catalog/settings/playback/event/backup
+  tests pass; TypeScript and scoped ESLint pass. Live metadata notification was
+  acknowledged in Supabase and persisted/published by the local dispatcher.
+  Document cutover and backup boundaries.
+
 ## 2026-10-17 — Activate Supabase application settings
 
 - Apply the server configuration migration to Novi's configured Supabase project

@@ -25,8 +25,80 @@ enabled with no table read privilege for `anon` or `authenticated`; a real
 publishable-key read was denied with PostgreSQL code `42501`. The media worker
 continued calling acquisition/task endpoints successfully after the restart.
 
-Catalog/source/job storage and media files still use the local paths described
-under Remaining phases. This settings cutover is not a complete cloud deployment.
+Source/job storage and media files still use the local paths described under
+Remaining phases. The catalog cutover below is also active; Novi still requires
+its local source/session/worker services.
+
+## Phase 2: catalog only — active 2026-10-17
+
+`NOVI_CATALOG_STORE=supabase` makes the following Supabase tables authoritative:
+
+- `novi_catalog_items`: movies, series, seasons, episodes, books and chapters.
+- `novi_catalog_external_ids`: TheTVDB/Open Library and other provider identities.
+- `novi_catalog_metadata`: provider metadata values, selection and provenance.
+- `novi_catalog_events`: durable notifications for committed metadata changes.
+
+All tables are scoped by deployment server ID with RLS enabled and access granted
+only to the server role. Browser accounts cannot read them directly. Catalog
+lookups, new TorBox/audiobook registrations, asset backfill and metadata refresh
+all use the selected authority. Cloud failures never read or write local catalog
+data as fallback. Ordinary browsing still fetches provider discovery data; these
+tables are Novi's registered catalog, not a mirror of every title at TheTVDB.
+
+Source records, source probe facts/streams, device/session state, job queues,
+generic event dispatch and actual media remain local. Their foreign keys still
+require a local `library_items` identity. New cloud registrations therefore write
+small local placeholders with the ID/kind and a generic title, never a second
+authoritative catalog. Existing local catalog rows are left intact but are no
+longer read for catalog lookups. They can be removed with their local consumers
+in a later migration. Sources themselves have not been moved to Supabase.
+
+Catalog hierarchy/external-ID registration is atomic in PostgreSQL. It commits
+before local source registration. A local failure may leave a catalog item with
+no playable source; retry repairs the source registration. A cloud failure cannot
+publish a new local source. This boundary is intentionally not represented as a
+distributed transaction.
+
+Metadata replacement atomically updates selected provider values, increments the
+catalog revision and records an idempotent catalog event. The existing event task
+bridges pending events into the local outbox, then acknowledges them in Supabase.
+A bridge outage is retried and does not stop unrelated local events. Metadata
+revision and edited movie/series/episode titles survive repeated registrations;
+unknown legacy years/durations do not clear known catalog facts.
+
+### Catalog cutover
+
+1. Apply `supabase/migrations/202610170002_catalog.sql` to the configured project.
+2. Keep Supabase connection credentials and server identity in deployment
+   configuration. They are protected from Setup edits whenever either cloud
+   store is enabled.
+3. If retaining local sources, seed only their catalog identities and ancestors:
+
+   ```powershell
+   node --env-file-if-exists=.env.local scripts/seed-source-catalog.mjs --database PATH
+   ```
+
+   Add `--apply` after checking the counts. Pause catalog/source edits during this
+   initial seed. It requires an empty cloud catalog and refuses to overwrite an
+   existing one. It handles one atomic graph of up to 500 items/1000 provider IDs;
+   larger installations need an explicit parent-ordered migration. It copies no
+   sources, signed URLs, queues, media files or old metadata values.
+4. Set `NOVI_CATALOG_STORE=supabase` and restart the web process. Verify cloud
+   lookup, local source references, metadata refresh and browser-role denial.
+
+This installation initialized 21 source-linked catalog items and 13 external IDs.
+All 17 existing local source references resolve to cloud items. Live verification
+read the cloud repository without a local catalog binding, stored fresh TheTVDB
+metadata and a durable event, and confirmed denied publishable-key reads on all
+four catalog tables. The live event was acknowledged in Supabase and both
+persisted and published by the running local event dispatcher. The running authentication and worker tick endpoints return
+HTTP 200 after restart. Old unrelated test catalog records and metadata were not
+imported.
+
+Local backup/restore covers only the old local catalog/projection tables; it does
+not back up or restore authoritative Supabase records. Switching back to local
+mode after cloud writes requires reconciliation, and new local placeholders are
+not a catalog backup. Back up Supabase separately.
 
 ## Phase 1: application settings
 
@@ -100,12 +172,9 @@ them when moving hosts. Moving a path string does not move its files.
 
 ## Remaining phases
 
-Catalog/source records remain local in this first phase. Move their authority
-together: library items, external IDs, metadata provenance, media sources,
-stream/probe facts, and the legacy asset/file projections. Writers include
-canonical backfill, transient TorBox registration, metadata updates, acquisition,
-inventory and playback. Replacing only the read repositories would leave new
-sources and resume sessions inconsistent.
+Source records, stream/probe facts, and legacy asset/file projections remain
+local. Their later migration can remove the catalog identity placeholders once
+source/session foreign keys no longer depend on the local catalog tables.
 
 Next migrate indexer configurations/priorities, search profiles/assignments and
 per-title retention policies. Then migrate acquisition/job queues, devices,

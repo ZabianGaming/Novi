@@ -1,4 +1,5 @@
 import { ensureNoviSchema } from "../persistence.ts";
+import { cloudCatalogEnabled, commitCatalogRegistration, type CatalogItemInput } from "./cloud-catalog.ts";
 
 interface LegacyAssetRow {
   id: string; tvdbId: number; mediaType: "movie" | "series"; state: string; duration: number | null; container: string | null;
@@ -21,7 +22,8 @@ export interface BackfillResult { processed: number; cursor: string | null; comp
 
 export async function backfillCanonicalLibrary(database: D1Database, batchSize = 100): Promise<BackfillResult> {
   await ensureNoviSchema(database);
-  const cursorRow = await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(CURSOR_KEY).first<{ value: string }>();
+  const cursorKey = cloudCatalogEnabled() ? `${CURSOR_KEY}.supabase` : CURSOR_KEY;
+  const cursorRow = await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(cursorKey).first<{ value: string }>();
   const cursor = cursorRow?.value ?? "";
   const assets = await database.prepare(`SELECT a.id, a.tvdb_id AS tvdbId, a.media_type AS mediaType, a.state, a.duration, a.container, a.checksum,
       a.season_number AS seasonNumber, a.episode_number AS episodeNumber, q.title, NULL AS year
@@ -31,7 +33,7 @@ export async function backfillCanonicalLibrary(database: D1Database, batchSize =
   for (const asset of assets.results) await backfillAsset(database, asset);
   const nextCursor = assets.results.at(-1)!.id;
   const stamp = new Date().toISOString();
-  await database.prepare("INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at").bind(CURSOR_KEY, nextCursor, stamp).run();
+  await database.prepare("INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at").bind(cursorKey, nextCursor, stamp).run();
   return { processed: assets.results.length, cursor: nextCursor, complete: assets.results.length < batchSize };
 }
 
@@ -71,6 +73,7 @@ async function backfillAsset(database: D1Database, asset: LegacyAssetRow) {
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(id) DO UPDATE SET state=excluded.state, runtime_seconds=coalesce(excluded.runtime_seconds, library_items.runtime_seconds), updated_at=excluded.updated_at`)
     .bind(itemId, itemKind, seasonId, `${title} S${asset.seasonNumber}E${asset.episodeNumber}`, `${title.toLocaleLowerCase()} ${asset.seasonNumber} ${asset.episodeNumber}`, asset.year ? Number(asset.year) || null : null, asset.episodeNumber, asset.seasonNumber, asset.duration, asset.state === "stored" ? "active" : "unavailable", stamp, stamp));
   statements.push(database.prepare("INSERT INTO external_ids (item_id, provider, external_id, created_at, updated_at) VALUES (?, 'tvdb', ?, ?, ?) ON CONFLICT(item_id, provider) DO UPDATE SET external_id=excluded.external_id, updated_at=excluded.updated_at").bind(parentId, String(asset.tvdbId), stamp, stamp));
+  const catalogStatementCount = statements.length;
 
   const files = await database.prepare("SELECT id, asset_id AS assetId, storage_kind AS storageKind, file_name AS fileName, size FROM media_files WHERE asset_id = ? ORDER BY id").bind(asset.id).all<LegacyFileRow>();
   for (const file of files.results) {
@@ -82,5 +85,10 @@ async function backfillAsset(database: D1Database, asset: LegacyAssetRow) {
     statements.push(database.prepare("UPDATE media_files SET source_id = ? WHERE id = ?").bind(sourceId, file.id));
     statements.push(database.prepare("UPDATE media_streams SET source_id = ? WHERE asset_id = ?").bind(sourceId, asset.id));
   }
-  await database.batch(statements);
+  const state = asset.state === "stored" ? "active" as const : "unavailable" as const;
+  const common = { ...(asset.year && Number(asset.year) ? { year: Number(asset.year) } : {}), state, created_at: stamp, updated_at: stamp };
+  const items: CatalogItemInput[] = [{ ...common, id: parentId, kind: parentKind, preferred_title: title, sort_title: title.toLocaleLowerCase(), ...(itemId === parentId && asset.duration != null ? { runtime_seconds: asset.duration } : {}) }];
+  if (seasonId) items.push({ ...common, id: seasonId, kind: "season", parent_id: parentId, preferred_title: `Season ${asset.seasonNumber}`, sort_title: `${title.toLocaleLowerCase()} season ${asset.seasonNumber}`, index_number: asset.seasonNumber });
+  if (itemId !== parentId) items.push({ ...common, id: itemId, kind: itemKind, parent_id: seasonId, preferred_title: `${title} S${asset.seasonNumber}E${asset.episodeNumber}`, sort_title: `${title.toLocaleLowerCase()} ${asset.seasonNumber} ${asset.episodeNumber}`, index_number: asset.episodeNumber, parent_index_number: asset.seasonNumber, ...(asset.duration != null ? { runtime_seconds: asset.duration } : {}) });
+  await commitCatalogRegistration(database, items, [{ item_id: parentId, provider: "tvdb", external_id: String(asset.tvdbId), created_at: stamp, updated_at: stamp }], statements.slice(0, catalogStatementCount), statements.slice(catalogStatementCount));
 }

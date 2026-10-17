@@ -57,6 +57,7 @@ export class RuntimeConfigurationError extends Error {
 export async function hydrateRuntimeConfiguration() {
   const database = getRuntimeBindings().DB;
   const cloud = cloudConfigurationEnabled();
+  const cloudBootstrap = cloud || process.env.NOVI_CATALOG_STORE === "supabase";
   const secret = encryptionSecret();
   if (cloud && !secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
   if ((!database && !cloud) || !secret) return;
@@ -69,7 +70,7 @@ export async function hydrateRuntimeConfiguration() {
     const loaded = new Map<string, string>();
     for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
       const key = row.key.slice(prefix.length);
-      if (!definitionMap.has(key) || (cloud && BOOTSTRAP_SETTINGS.has(key))) continue;
+      if (!definitionMap.has(key) || (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key))) continue;
       try { loaded.set(key, await decrypt(row.value, secret)); } catch {
         if (cloud) throw new RuntimeConfigurationError("Cloud settings cannot be decrypted. Restore the original encryption key.", 503, "settings_decryption_failed");
       }
@@ -78,7 +79,7 @@ export async function hydrateRuntimeConfiguration() {
     // removes overrides cleared by another cloud instance.
     if (revision !== configurationRevision) return;
     for (const { key } of runtimeSettingDefinitions) {
-      if (cloud && BOOTSTRAP_SETTINGS.has(key)) continue;
+      if (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key)) continue;
       const value = loaded.get(key) ?? initialEnvironment.get(key);
       if (value) process.env[key] = value; else delete process.env[key];
     }
@@ -92,7 +93,11 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
   const database = getRuntimeBindings().DB;
   const stored = new Set<string>();
   const rows = await readServerConfiguration(database);
-  for (const row of rows.filter((row) => row.key.startsWith(prefix))) stored.add(row.key.slice(prefix.length));
+  for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
+    const key = row.key.slice(prefix.length);
+    if ((cloudConfigurationEnabled() || process.env.NOVI_CATALOG_STORE === "supabase") && BOOTSTRAP_SETTINGS.has(key)) continue;
+    stored.add(key);
+  }
   return runtimeSettingDefinitions.map((definition) => {
     const raw = process.env[definition.key]?.trim() || "";
     return { ...definition, value: definition.secret ? "" : raw, configured: Boolean(raw), source: stored.has(definition.key) ? "settings" : raw ? "environment" : "default" };
@@ -103,18 +108,19 @@ export async function saveRuntimeConfiguration(input: unknown) {
   const database = getRuntimeBindings().DB;
   const secret = encryptionSecret();
   const cloud = cloudConfigurationEnabled();
+  const cloudBootstrap = cloud || process.env.NOVI_CATALOG_STORE === "supabase";
   if (!database && !cloud) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
   if (!secret) throw new RuntimeConfigurationError("Set NOVI_CONFIG_ENCRYPTION_KEY once at the machine level before saving credentials.", 503, "settings_encryption_unavailable");
   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const values = body.values && typeof body.values === "object" ? body.values as Record<string, unknown> : {};
   const clear = new Set(Array.isArray(body.clear) ? body.clear.filter((value): value is string => typeof value === "string" && definitionMap.has(value)) : []);
-  if (cloud && [...clear, ...Object.keys(values).filter((key) => typeof values[key] === "string" && (values[key] as string).trim() && (values[key] as string).trim() !== (process.env[key]?.trim() || ""))].some((key) => BOOTSTRAP_SETTINGS.has(key))) throw new RuntimeConfigurationError("Change Supabase connection, owner and server identity in the deployment environment when using cloud settings.", 400, "deployment_setting_required");
+  if (cloudBootstrap && [...clear, ...Object.keys(values).filter((key) => typeof values[key] === "string" && (values[key] as string).trim() && (values[key] as string).trim() !== (process.env[key]?.trim() || ""))].some((key) => BOOTSTRAP_SETTINGS.has(key))) throw new RuntimeConfigurationError("Change Supabase connection, owner and server identity in the deployment environment when using cloud storage.", 400, "deployment_setting_required");
   const storedValues: Record<string, string> = {};
   const applied = new Map<string, string>();
   for (const [key, raw] of Object.entries(values)) {
     const definition = definitionMap.get(key);
     if (!definition || clear.has(key) || typeof raw !== "string") continue;
-    if (cloud && BOOTSTRAP_SETTINGS.has(key)) continue;
+    if (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key)) continue;
     const value = raw.trim();
     if (!value && definition.secret) continue; // Empty password fields retain the existing credential.
     validate(definition, value);
