@@ -13,7 +13,12 @@ test("schema migrations are versioned and idempotent", async () => {
     await ensureNoviSchema(database);
     await ensureNoviSchema(database);
     const migrations = (await database.prepare("SELECT id FROM novi_schema_migrations ORDER BY id").all()).results;
-    assert.deepEqual(migrations.map((row) => row.id), ["20260825_legacy_columns", "20260826_device_connection_observations", "20260826_device_identity_scope", "20260826_durable_job_claims", "20260826_durable_jobs", "20260826_durable_transcodes", "20260826_event_audience_delivery", "20260826_jellyfin_architecture_relationships", "20260826_library_inventory", "20260826_media_capabilities", "20260826_playback_runtime_resources", "20260826_transcode_worker_identity", "20260826_verified_backups", "20261006_user_playlists"]);
+    assert.deepEqual(migrations.map((row) => row.id), ["20260825_legacy_columns", "20260826_device_connection_observations", "20260826_device_identity_scope", "20260826_durable_job_claims", "20260826_durable_jobs", "20260826_durable_transcodes", "20260826_event_audience_delivery", "20260826_jellyfin_architecture_relationships", "20260826_library_inventory", "20260826_media_capabilities", "20260826_playback_runtime_resources", "20260826_transcode_worker_identity", "20260826_verified_backups", "20261006_user_playlists", "20261016_public_playlists"]);
+    const playlistColumns = (await database.prepare("PRAGMA table_info('user_playlists')").all()).results;
+    const visibility = playlistColumns.find((column) => column.name === "is_public");
+    assert.ok(visibility, "Public playlist migration must add visibility");
+    assert.equal(visibility.notnull, 1);
+    assert.equal(String(visibility.dflt_value), "0", "Playlists must remain private by default");
     const columns = (await database.prepare("PRAGMA table_info('media_streams')").all()).results.map((row) => row.name);
     assert.ok(columns.includes("color_transfer"));
     assert.ok(columns.includes("disposition_forced"));

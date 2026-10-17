@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-17 — Repair remaining discovery and migration test expectations
+
+- Handle and assert the existing worker import-status probe after adopting local
+  media. Keep the exact authenticated request sequence and asset/file/stream
+  persistence assertions, including the prohibition on external provider lookup.
+- Include the existing public-playlists migration in the expected migration
+  history and verify its visibility column is required and private by default.
+  No production code changes are needed for either failure.
+- Validation: all 781 tests pass with zero failures, including the 10 focused
+  discovery/migration/public-playlist tests. Production build, scoped ESLint and
+  diff checks pass.
+
 ## 2026-10-17 — Repair settings accessibility test labels
 
 - Trace the pre-existing settings test failure to obsolete labels: the backup
