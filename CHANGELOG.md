@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-10-17 — Move devices and playback sessions to Supabase
+
+- Add opt-in cloud authority for device registration/capabilities, observations,
+  revocation, playback sessions, heartbeats, expiry and token revisions. Scope
+  records by server/account, enforce source/item/device consistency, and restrict
+  both new tables and mutation functions to the server role with RLS enabled.
+- Make lifecycle changes atomic: reject stale heartbeats, preserve deliberate
+  backward seeks, prevent terminal resurrection, rotate tokens consistently and
+  stop a device's active sessions when revoked. Background registration cannot
+  undo cloud revocation. Existing TorBox URLs retain their provider expiry.
+- Route device lists, admin summaries, expiry tasks, diagnostics, delivery
+  authorization and metrics through the selected authority. Return safe storage
+  errors rather than local fallback. Keep worker resources local with scoped
+  foreign-key identities; direct playback needs no local session/device writes.
+- Apply migration 006 and enable cloud playback storage on this installation.
+  Start device/session history fresh, preserving old local test rows and existing
+  cloud progress. Verify live account isolation, heartbeat/seek behavior, token
+  revision persistence, stop/revocation, denied browser reads, fresh-process cloud
+  reads and successful worker endpoints after restart.
+- Validation: production build and all 798 tests pass; final 18 focused playback
+  tests, TypeScript, scoped ESLint and diff checks pass. Real-client playback after
+  this cutover remains the next live check.
+
 ## 2026-10-17 — Repair remaining discovery and migration test expectations
 
 - Handle and assert the existing worker import-status probe after adopting local

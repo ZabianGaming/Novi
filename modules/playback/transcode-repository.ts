@@ -1,6 +1,9 @@
 import { ensureNoviSchema } from "../persistence.ts";
 import { sessionId, sourceId, transcodeJobId } from "../domain/ids.ts";
 import { setMetric } from "../observability/metrics.ts";
+import { cloudPlaybackEnabled } from "./cloud-session-store.ts";
+import { D1PlaybackSessionRepository } from "./session-repository.ts";
+import { ensureLocalSessionIdentity } from "./local-runtime-resources.ts";
 
 export const TRANSCODE_STATES = ["starting", "running", "completed", "failed", "stopped", "lost"] as const;
 export type TranscodeState = typeof TRANSCODE_STATES[number];
@@ -13,6 +16,11 @@ export class D1TranscodeRepository {
 
   async subscribe(input: { id: string; signature: string; sourceId: string; sessionId: string; state: string; weight: number; plan: Record<string, unknown>; artifactPrefix?: string | null }) {
     await ensureNoviSchema(this.database);
+    if (cloudPlaybackEnabled()) {
+      const session = await new D1PlaybackSessionRepository(this.database).get(input.sessionId);
+      if (!session || session.state !== "opening") throw new Error("The cloud playback session is not opening.");
+      await ensureLocalSessionIdentity(this.database, session);
+    }
     const state = normalizeWorkerState(input.state); const stamp = new Date().toISOString();
     const existing = await this.database.prepare("SELECT id FROM transcode_jobs WHERE plan_signature = ?").bind(input.signature).first<{ id: string }>();
     const durableId = existing?.id ?? input.id;

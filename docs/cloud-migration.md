@@ -25,8 +25,60 @@ enabled with no table read privilege for `anon` or `authenticated`; a real
 publishable-key read was denied with PostgreSQL code `42501`. The media worker
 continued calling acquisition/task endpoints successfully after the restart.
 
-The catalog and source/job cutovers below are also active. Novi still requires
-its local session, file inventory and media-worker services.
+The catalog, source/job and device/session cutovers below are also active. Novi
+still requires its local file inventory, diagnostics and media-worker services.
+
+## Phase 4: devices and playback sessions — active 2026-10-17
+
+`NOVI_PLAYBACK_STORE=supabase` makes `novi_devices` and
+`novi_playback_sessions` authoritative. Cloud catalog and source modes are
+required. Devices are scoped by server, account and device ID; sessions reference
+that account's device and a matching cloud source/catalog item. RLS is enabled
+and only the server role may access these tables or mutation functions.
+
+Registration/capabilities, LAN/public observations, device lists/revocation,
+session creation, state, positions, heartbeat sequence, signing-token revisions,
+admin summaries, expiry and their durable metrics now use Supabase. Storage
+outages return safe errors and never redirect these operations to local tables.
+PostgreSQL locks coordinate device revocation and session mutations. Terminal
+sessions cannot be resurrected, stale heartbeats cannot overwrite newer state,
+and newer heartbeats can deliberately seek backward. Expiry returns exactly the
+sessions it changed so a racing fresh heartbeat does not lose its worker resources.
+
+Revocation stops active sessions and invalidates their Novi token operations;
+routine background registration cannot undo it. Direct TorBox URLs already
+issued to a browser remain governed by TorBox's expiry. Keep the same playback
+signing secret across web instances: `NOVI_PLAYBACK_TOKEN_SECRET`, or the existing
+`NOVI_MEDIA_WORKER_TOKEN` fallback. Bootstrap connection values and the encryption
+key remain deployment configuration.
+
+Worker source handles, transcode jobs/subscriptions and process execution remain
+local. Direct-play device/session repository calls require no local database
+access. Worker conversion paths create only a minimal local session identity for
+their SQLite foreign keys and resource links, scoped to server/account/session;
+the local identity does not copy the cloud plan, position or heartbeat sequence.
+Those conversion paths still require the original worker and local runtime store.
+Activity logs, file inventory and generic event dispatch are not moved by this phase.
+
+### Device/session cutover
+
+1. Apply `supabase/migrations/202610170006_playback_sessions.sql` after the catalog
+   and source migrations. It is rerunnable and preserves existing cloud records.
+2. Finish active playback before cutover. For this test installation, old local
+   device/session history is disposable and is not imported or deleted. Browsers
+   register their devices again when Novi loads; saved personal playback progress
+   already lives in Supabase and is unaffected.
+3. Set `NOVI_PLAYBACK_STORE=supabase` and restart Novi, retaining the same server
+   identity and signing secrets on each instance. Do not switch back to local
+   authority after cloud writes without a deliberate reconciliation.
+
+Hosted validation created a dedicated test device/session without local authority
+access, checked account isolation, monotonic heartbeat sequence and backward seek,
+rotated token revisions, stopped playback and verified persistent device revocation.
+Publishable-key reads of both tables were denied. A fresh process read the stopped
+cloud session after cutover; authentication and worker tick endpoints passed, while
+the old local device/session row counts stayed unchanged. Repeat mobile-to-desktop
+TorBox playback after cutover to validate the interactive path with real clients.
 
 ## Phase 3: source records and job queues — active 2026-10-17
 
@@ -224,13 +276,13 @@ them when moving hosts. Moving a path string does not move its files.
 
 ## Remaining phases
 
-Legacy asset/file projections, device and playback session state remain local.
-Their later migration can remove identity placeholders once session foreign keys
-no longer depend on local catalog/source tables.
+Legacy asset/file projections and worker runtime associations remain local.
+Their later migration can remove identity placeholders when worker foreign keys
+no longer depend on local catalog/source/session tables.
 
 Next migrate indexer configurations/priorities, search profiles/assignments and
-per-title retention policies. Then migrate devices, sessions, generic event
-dispatch, activity and backup metadata with server/account isolation. These are
+per-title retention policies. Then migrate generic event dispatch, activity and
+backup metadata with server/account isolation. These are
 not redirected by the current storage modes.
 
 Library files, staging media, worker job files, subtitle caches and converted

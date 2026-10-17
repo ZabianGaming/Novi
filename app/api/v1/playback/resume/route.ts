@@ -1,3 +1,4 @@
+import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -70,6 +71,7 @@ export async function POST(request: Request) {
     query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
     return Response.json({ state: "ready", streamHref: `${pathname}?${query}`, positionSeconds: saved.positionSeconds }, { headers });
   } catch (error) {
+    if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) {
       if (error.status === 404) return missing();
       return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);

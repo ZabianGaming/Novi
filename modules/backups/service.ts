@@ -10,7 +10,7 @@ const CHILD_FIRST = [...TABLES].reverse();
 
 interface BackupPayload { formatVersion: number; createdAt: string; schemaMigrations: string[]; mediaPolicy: "references-only"; tables: Record<string, Array<Record<string, unknown>>> }
 function cloudStores() {
-  return ["CONFIGURATION", "CATALOG", "SOURCE", "JOB"].filter((store) => process.env[`NOVI_${store}_STORE`] === "supabase");
+  return ["CONFIGURATION", "CATALOG", "SOURCE", "JOB", "PLAYBACK"].filter((store) => process.env[`NOVI_${store}_STORE`] === "supabase");
 }
 interface BackupRow { id: string; formatVersion: number; state: string; checksum: string; sizeBytes: number; reason: string; verifiedAt: string | null; restoredAt: string | null; createdBy: string | null; createdAt: string; updatedAt: string }
 

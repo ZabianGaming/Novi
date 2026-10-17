@@ -1,3 +1,5 @@
+import { SourceStorageError } from "@/modules/media-sources/cloud-store";
+import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { authorizedDelivery, hlsArtifact, transcodeArtifact } from "@/modules/playback/delivery";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -20,7 +22,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const length = Number(response.headers.get("content-length"));
     await recordArtifactDiagnostic(database, delivery.session, file, response.status, performance.now() - started, Number.isFinite(length) && length > 0 ? length : null);
     return file.endsWith(".m3u8") ? authenticatedSessionHlsResponse(response, new URL(request.url).searchParams.get("token") || "") : response;
-  } catch {
+  } catch (error) {
+    if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (delivery) await recordArtifactDiagnostic(database, delivery.session, file, 502, performance.now() - started);
     return problem(502, "playback_artifact_unavailable", "The playback artifact is unavailable.");
   }

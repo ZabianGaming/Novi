@@ -8,6 +8,7 @@ import { QueueLeaseError } from "../modules/acquisition/cloud-queue.ts";
 import { CatalogStorageError } from "../modules/media-items/cloud-catalog.ts";
 import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { JobStorageError } from "../modules/jobs/cloud-store.ts";
+import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 import { ConfigurationStorageError } from "../modules/settings/server-configuration.ts";
 
 const secret = "private SDK key=secret https://signed.example.test/file?token=secret C:\\private\\media";
@@ -61,7 +62,7 @@ async function invoke(endpoint, error, stage) {
 }
 
 test("acquisition routes return explicit retryable queue/storage failures without provider internals", async () => {
-  for (const [ErrorClass, status, retryAfter] of [[QueueLeaseError, 409, 2], [CatalogStorageError, 503, 5], [SourceStorageError, 503, 5], [JobStorageError, 503, 5], [ConfigurationStorageError, 503, 5]]) {
+  for (const [ErrorClass, status, retryAfter] of [[QueueLeaseError, 409, 2], [CatalogStorageError, 503, 5], [SourceStorageError, 503, 5], [JobStorageError, 503, 5], [ConfigurationStorageError, 503, 5], [PlaybackStorageError, 503, 5]]) {
     for (const endpoint of endpoints) {
       const error = new ErrorClass(); error.message = secret;
       const response = await invoke(endpoint, error); const body = await response.json();

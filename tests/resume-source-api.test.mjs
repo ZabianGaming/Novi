@@ -20,6 +20,7 @@ function fixture(overrides={}) {
   const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
   const state={user:{id:'viewer'},device:true,history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
   const route=compile('../app/api/v1/playback/resume/route.ts',{
+    '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{}},
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
     '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
     '@/modules/runtime':{getRuntimeBindings:()=>({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},

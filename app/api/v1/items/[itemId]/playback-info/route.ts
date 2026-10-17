@@ -1,3 +1,4 @@
+import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { dynamicRangeFromProbe, dynamicRangeHint, acceptsDynamicRange, type DynamicRange } from "@/modules/profiles/dynamic-range";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
@@ -35,7 +36,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox or Novi delivery.");
   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
   const resolved = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]).catch((error: unknown) => {
-    if (error instanceof SourceStorageError) return problem(503, error.code, error.message);
+    if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (error && typeof error === "object" && "code" in error && error.code === "catalog_storage_unavailable") return problem(503, "catalog_storage_unavailable", "The catalog is temporarily unavailable. Try again shortly.");
     throw error;
   });
@@ -56,7 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let sessionCreated = false;
   let appleRemux = false;
   try {
-    if (cloudSourcesEnabled()) {
+    if (cloudSourcesEnabled() && !cloudPlaybackEnabled()) {
       const identity = await sourceRecord(database, source.id, true); if (!identity) throw new SourceStorageError();
       await database.batch([...catalogIdentityStatements(database, [{ id: item.id, kind: item.kind, preferred_title: item.preferredTitle, sort_title: item.sortTitle, state: item.state }]), ...sourceIdentityStatements(database, [identity])]);
     }
@@ -173,7 +174,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   } catch (error) {
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
     if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
-    if (error instanceof SourceStorageError) return problem(503, error.code, error.message);
+    if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message, { ...(error instanceof TorBoxClientError && error.retryAfter ? { retryAfterSeconds:error.retryAfter } : {}) });
     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }

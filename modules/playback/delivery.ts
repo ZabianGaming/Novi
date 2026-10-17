@@ -1,5 +1,4 @@
 import { LocalLibraryClient } from "../library/client.ts";
-import { ensureNoviSchema } from "../persistence.ts";
 import { getRuntimeBindings } from "../runtime.ts";
 import { openGuardedTorBoxStream } from "../torbox/stream-guard.ts";
 import { D1PlaybackSessionRepository } from "./session-repository.ts";
@@ -11,7 +10,6 @@ export async function authorizedDelivery(database: D1Database, request: Request,
   const token = new URL(request.url).searchParams.get("token") || request.headers.get("x-novi-playback-token") || "";
   const payload = await verifyPlaybackToken(token, sessionId); if (!payload) return null;
   const session = await new D1PlaybackSessionRepository(database).get(sessionId, payload.userId); if (!session || session.tokenRevision !== payload.revision || (payload.deviceId !== null && payload.deviceId !== session.deviceId) || ["stopped", "completed", "failed", "expired"].includes(session.state)) return null;
-  await ensureNoviSchema(database);
   const row = await sourceRecord(database, session.sourceId, true);
   const source = row ? { provider: row.provider, providerKey: row.provider_key, displayName: row.display_name } : null;
   return source ? { payload, session, source } : null;

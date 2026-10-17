@@ -33,9 +33,9 @@ export function createDefaultTaskExecutors(database: D1Database) {
   registry.register("playback.expire-sessions", async (_payload, context) => {
     await context.heartbeat(0.25, "Expiring abandoned playback sessions.");
     const staleBefore = new Date(Date.now() - 90_000).toISOString();
-    const stale = await database.prepare("SELECT id, plan_signature AS planSignature, source_handle_id AS sourceHandleId, transcode_job_id AS transcodeJobId FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ?").bind(staleBefore).all<{ id: string; planSignature: string; sourceHandleId: string | null; transcodeJobId: string | null }>();
-    const expired = await new D1PlaybackSessionRepository(database).expireStale(staleBefore);
-    if (stale.results.some((session) => session.transcodeJobId || session.sourceHandleId)) { const { LocalLibraryClient } = await import("../library/client.ts"); const worker = new LocalLibraryClient(); const transcodes = new D1TranscodeRepository(database); for (const session of stale.results) await Promise.allSettled([...(session.transcodeJobId ? [worker.releaseTranscode(session.planSignature, session.id), transcodes.release(session.id)] : []), ...(session.sourceHandleId ? [worker.releaseSource(session.sourceHandleId, session.id)] : [])]); }
+    const stale = await new D1PlaybackSessionRepository(database).expireStaleSessions(staleBefore);
+    const expired = stale.length;
+    if (stale.some((session) => session.transcodeJobId || session.sourceHandleId)) { const { LocalLibraryClient } = await import("../library/client.ts"); const worker = new LocalLibraryClient(); const transcodes = new D1TranscodeRepository(database); for (const session of stale) await Promise.allSettled([...(session.transcodeJobId ? [worker.releaseTranscode(session.plan.signature, session.id), transcodes.release(session.id)] : []), ...(session.sourceHandleId ? [worker.releaseSource(session.sourceHandleId, session.id)] : [])]); }
     await context.heartbeat(0.9, `Expired ${expired} playback session${expired === 1 ? "" : "s"}.`);
     return { expired };
   });
