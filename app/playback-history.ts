@@ -8,6 +8,8 @@ export const HISTORY_KEY = "novi:watch-history:v2";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
 
 export interface PlaybackContext {
+  isAnime?: boolean;
+  absoluteEpisode?: number | null;
   tvdbId: number;
   mediaType: "series" | "movie";
   name: string;

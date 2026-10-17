@@ -139,3 +139,23 @@ test("cancelling during missing metadata checks stops without reacquiring", asyn
     assert.equal(acquisitions, 0);
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
 });
+
+
+test("SDR recovery preference and failed-source exclusions survive polling and reacquisition", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  let acquisitions = 0; const requests = [], polls = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      if (!options?.body) { polls.push(new URL(url, "https://novi.test")); return Response.json({ state: "missing" }); }
+      const body = JSON.parse(options.body); requests.push(body);
+      if (body.phase === "acquire") acquisitions++;
+      return Response.json(body.phase === "local" || body.phase === "torbox" ? { state: "missing" } : acquisitions === 1 ? { state: "preparing", jobId: "44" } : { state: "ready", streamHref: "/watch/55/1" });
+    };
+    assert.equal(await acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}, undefined, { preferSdr: true, excludedSources: ["/watch/22/1"] }), "/watch/55/1");
+    assert.equal(acquisitions, 2); assert.equal(polls.length, 3);
+    assert.ok(requests.every(body => body.preferSdr === true && body.excludedSources.includes("/watch/22/1")));
+    assert.ok(polls.every(url => url.searchParams.get("preferSdr") === "1" && JSON.parse(url.searchParams.get("excludedSources")).includes("/watch/22/1")));
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});

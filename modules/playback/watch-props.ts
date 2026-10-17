@@ -7,7 +7,9 @@ import { localAssetPrefersCompatibleDelivery } from "@/modules/library/playback-
 export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackProps> {
   const props = parsePlaybackTarget(href); const { context, assetId, torrentId, fileId } = props;
   if (assetId) {
-    return { ...props, sourceHref: `/api/v1/library/assets/${assetId}/stream`, fallbackHlsHref: `/api/v1/playback/assets/${assetId}/hls/index.m3u8`,
+    const database = getRuntimeBindings().DB;
+    const source = database ? await database.prepare("SELECT id FROM media_sources WHERE provider = 'local' AND provider_key = ? AND available = 1 LIMIT 1").bind(assetId).first<{ id: string }>() : null;
+    return { ...props, sourceId: source?.id ?? null, sourceHref: `/api/v1/library/assets/${assetId}/stream`, fallbackHlsHref: `/api/v1/playback/assets/${assetId}/hls/index.m3u8`,
       preferCompatibleDelivery: await localAssetPrefersCompatibleDelivery(assetId),
       canonicalItemId: context ? context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}` : null };
   }
@@ -19,5 +21,5 @@ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackP
       canonicalItemId = await registerTorboxPlaybackSource(database, { tvdbId: context.tvdbId, mediaType: context.mediaType, title: context.name, seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, torrentId: Number(torrentId), fileId: Number(fileId), fileName: file?.name });
     } catch { /* Existing compatibility route remains available. */ }
   }
-  return { ...props, canonicalItemId, fallbackHlsHref: `/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
+  return { ...props, canonicalItemId, sourceId: canonicalItemId ? `source_torbox_${Number(torrentId)}_${Number(fileId)}` : null, fallbackHlsHref: `/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
 }

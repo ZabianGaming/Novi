@@ -7,9 +7,11 @@ export function webPlaybackRequest(deviceId: string, startPositionSeconds: numbe
 
 export class PlaybackSessionRequestError extends Error {
   readonly status: number;
-  constructor(status: number, detail: unknown) {
+  readonly needsSdrReplacement: boolean;
+  constructor(status: number, detail: unknown, reasons?: unknown) {
     super(typeof detail === "string" && detail.length > 0 && detail.length <= 500 ? detail : "Novi could not prepare playback. Close the player and try again.");
     this.status = status;
+    this.needsSdrReplacement = status === 409 && Array.isArray(reasons) && reasons.some(reason => reason && typeof reason === "object" && ["hdr-conversion-unavailable", "dynamic-range-incompatible"].includes(reason.code));
   }
   get canUseCompatibilityFallback() { return this.status >= 500; }
 }

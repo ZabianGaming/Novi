@@ -9,10 +9,10 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   const root = await mkdtemp(join(tmpdir(), "novi-hdr-api-"));
   const database = createLocalD1(join(root, "state.sqlite"));
   const oldBindings = globalThis.__NOVI_RUNTIME_BINDINGS__;
-  const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN"];
+  const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN", "NOVI_PLAYBACK_TOKEN_SECRET"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
-  Object.assign(process.env, { SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: "server-one", TORBOX_API_KEY: "fixture-torbox-key" });
+  Object.assign(process.env, { SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: "server-one", TORBOX_API_KEY: "fixture-torbox-key", NOVI_PLAYBACK_TOKEN_SECRET: "fixture-playback-secret-".repeat(3) });
   const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
   const users = new Map(ids.map(id => [id, { id, email: id===ids[0]?"owner@example.com":`${id}@example.com`, app_metadata: { novi_access: true, novi_server_id: "server-one" }, user_metadata: { display_name: "Member" }, email_confirmed_at: "2026-10-14", aud: "authenticated", created_at: "2026-10-14" }]));
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -33,6 +33,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     if (url.includes("/torrents/requestdl")) return Response.json({ success: true, data: `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}` });
     if (url.startsWith("http://127.0.0.1:13991")) {
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
+      if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }
       if (url.endsWith("/probes")) { const id = JSON.parse(options.body).handleId; return Response.json({ format: "mp4", duration: 3600, bitRate: 4e6, streams: [{ codecType: "video", codecName: "hevc", width: 1920, height: 1080, colorTransfer: ["handle_20", "handle_22", "handle_30"].includes(id) ? "smpte2084" : "bt709" }] }); }
       return new Response(null, { status: 204 });
     }
@@ -148,6 +149,26 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(sdrChoice.status, 200, await sdrChoice.clone().text()); assert.match((await sdrChoice.json()).streamHref, /\/watch\/21\/1/);
     const hdrChoice = await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: hdrDevice });
     assert.equal(hdrChoice.status, 200, await hdrChoice.clone().text()); assert.match((await hdrChoice.json()).streamHref, /\/watch\/20\/1/);
+    const sdrRecovery = await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: hdrDevice, preferSdr: true, phase: "acquire" });
+    assert.equal(sdrRecovery.status, 200); assert.match((await sdrRecovery.json()).streamHref, /\/watch\/21\/1/);
+    const polledSdr = await request(ids[0], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=20&deviceId=${hdrDevice}&preferSdr=1`);
+    assert.match((await polledSdr.json()).streamHref, /\/watch\/21\/1/);
+    assert.equal((await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: hdrDevice, preferSdr: "true" })).status, 400);
+    assert.equal((await request(ids[0], "/api/v1/acquisition/watch?title=Example&preferSdr=anything")).status, 400);
+    assert.equal(users.get(ids[0]).user_metadata.novi_streaming_profile.hdrPreference, "hdr");
+    const resolvedHdr = await request(ids[0], "/api/v1/playback/resolve", "POST", { href: "/watch/20/1?tvdbId=1&mediaType=movie&name=Example&year=2020" });
+    assert.equal((await resolvedHdr.json()).sourceId, "source_torbox_20_1");
+    const resolvedSdr = await request(ids[0], "/api/v1/playback/resolve", "POST", { href: "/watch/21/1?tvdbId=1&mediaType=movie&name=Example&year=2020" });
+    const resolved = await resolvedSdr.json();
+    assert.equal(resolved.sourceId, "source_torbox_21_1");
+    const pinned = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId: hdrDevice, sourceId: resolved.sourceId, allowVideoStreamCopy: false, startPositionSeconds: 123, subtitleStreamIndex: "off" });
+    assert.equal(pinned.status, 201, await pinned.clone().text());
+    const pinnedSession = await pinned.json();
+    assert.equal(pinnedSession.selectedSourceId, "source_torbox_21_1"); assert.equal(pinnedSession.method, "video-transcode");
+    assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id = ?").bind(pinnedSession.playSessionId).first()).position, 123);
+    const hdrConversion = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId: hdrDevice, sourceId: "source_torbox_20_1", allowVideoStreamCopy: false, subtitleStreamIndex: "off" });
+    assert.equal(hdrConversion.status, 409);
+    assert.ok((await hdrConversion.json()).reasons.some(reason => reason.code === "hdr-conversion-unavailable"));
     releases = [release(22, 1e9), release(21, 1e9)];
     const mislabelled = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice });
     const rejection = await mislabelled.json(); assert.equal(rejection.state, "incompatible"); assert.equal(rejection.rejectedSource, "/watch/22/1");

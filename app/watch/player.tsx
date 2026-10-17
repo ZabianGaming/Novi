@@ -11,17 +11,18 @@ import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, type
 import { measuredWebDevice } from "../client-device";
 import styles from "./watch.module.css";
 import { SettingsIcon } from "../settings-icon";
+import { findSdrPlayback, type SdrPlayback } from "./sdr-recovery";
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 
 type SubtitleState = { url: string | null; status: string; label: string };
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
-type SessionDelivery = { sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
+type SessionDelivery = { requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
-export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle> }) {
+export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle> }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const externalTrack = useRef<HTMLTrackElement>(null);
@@ -33,6 +34,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const pendingSeek = useRef<number | null>(null);
   const startupRecovery = useRef(new StartupRecovery());
   const compatibilityAttempted = useRef(false);
+  const sdrFallbackAttempted = useRef(false);
   const retrySession = useRef<() => void>(() => undefined);
   const needsPlayGesture = useRef(false);
   const surfacePointerType = useRef("mouse");
@@ -60,6 +62,9 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const [playbackNotice, setPlaybackNotice] = useState<string | null>(null);
   const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
   const source = sourceHref || `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`;
+  const activeTorrentId = sessionDelivery?.replacement ? sessionDelivery.replacement.torrentId : torrentId;
+  const activeFileId = sessionDelivery?.replacement ? sessionDelivery.replacement.fileId : fileId;
+  const activeAssetId = sessionDelivery?.replacement ? sessionDelivery.replacement.assetId : assetId;
   const backHref = context ? `/title/${context.mediaType}/${context.tvdbId}` : "/";
 
   useImperativeHandle(playerHandle, () => ({ prime() {
@@ -93,48 +98,75 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
 
   const openSession = useCallback(async (quality:QualityChoice="auto", audioStreamIndex:number|null=null, initial=false, forceVideo=false) => {
     if (!canonicalItemId) return;
+    forceVideo ||= !initial && sessionDeliveryRef.current?.requiresVideoTranscode === true;
     sessionRequest.current?.abort(); const controller = new AbortController(); sessionRequest.current = controller;
     try {
       const device = measuredWebDevice();
       const registration = await fetch("/api/v1/devices/register", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(device), signal:controller.signal });
       if (!registration.ok) { const problem = await registration.json().catch(() => null) as { detail?: unknown } | null; throw new PlaybackSessionRequestError(registration.status, problem?.detail); }
+      const current = sessionDeliveryRef.current;
       const saved = context && !resumeFromStart ? readPlaybackHistory().find((item)=>item.key===playbackKey(context)) : null;
-      // The failed copied stream may occupy all encoder capacity. Release it
-      // before requesting a replacement, retaining its source and position.
-      if (forceVideo && stopTarget.current) {
+      // Capture before releasing the failed source, which resets the media clock.
+      const startPositionSeconds = initial ? (saved?.completed ? 0 : saved?.positionSeconds ?? 0) : (video.current?.currentTime ?? 0);
+      pendingSeek.current=startPositionSeconds;
+      const stopCurrent = async () => {
+        if (!stopTarget.current) return;
         const previous = stopTarget.current; stopTarget.current = null;
         try {
           const stopped = await fetch(previous, { method: "DELETE", signal: controller.signal });
           if (!stopped.ok) throw new PlaybackSessionRequestError(stopped.status, "Novi could not release the failed stream. Wait a moment and try again.");
+          video.current?.pause(); detachDelivery.current?.();
+          video.current?.removeAttribute("src"); video.current?.load();
         } catch (error) { stopTarget.current = previous; throw error; }
+      };
+      if (forceVideo) await stopCurrent();
+      type SessionResponse = {selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
+      const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean) => {
+        const response = await fetch(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal });
+        if (!response.ok) { const problem = await response.json().catch(() => null) as { detail?: unknown; reasons?: unknown } | null; throw new PlaybackSessionRequestError(response.status, problem?.detail, problem?.reasons); }
+        return response.json() as Promise<SessionResponse>;
+      };
+      const sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
+      let replacement = current?.replacement;
+      let value: SessionResponse;
+      try { value = await requestDelivery(sourceId, audioStreamIndex, forceVideo); }
+      catch (error) {
+        if (!(error instanceof PlaybackSessionRequestError) || !error.needsSdrReplacement || !context || sdrFallbackAttempted.current) throw error;
+        sdrFallbackAttempted.current = true;
+        setWaiting(true); setPlaybackNotice("This HDR copy cannot play here. Finding an SDR copy…");
+        await stopCurrent();
+        replacement = await findSdrPlayback(context, sourceId ?? undefined, current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, current?.replacement?.assetId ?? assetId);
+        // Audio stream numbers belong to a file, so use the new copy's default.
+        forceVideo = true;
+        value = await requestDelivery(replacement.sourceId, null, true);
       }
-      const startPositionSeconds = initial ? (saved?.completed ? 0 : saved?.positionSeconds ?? 0) : (video.current?.currentTime ?? 0);
-      pendingSeek.current=startPositionSeconds;
-      const response = await fetch(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audioStreamIndex), ...(!initial && sessionDeliveryRef.current?.sourceId ? { sourceId: sessionDeliveryRef.current.sourceId } : {}), ...(forceVideo ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal });
-      if (!response.ok) { const problem = await response.json().catch(() => null) as { detail?: unknown } | null; throw new PlaybackSessionRequestError(response.status, problem?.detail); }
-      const value = await response.json() as {selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
       if (controller.signal.aborted) { void fetch(`/api/v1/playback/sessions/${encodeURIComponent(value.playSessionId)}`, { method: "DELETE", keepalive: true }).catch(() => undefined); return; }
       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
       const previous=stopTarget.current; stopTarget.current=null;
       startupRecovery.current = new StartupRecovery();
-      setSessionDelivery({sourceId:value.selectedSourceId,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
+      setSessionDelivery({requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
       setCompatibleDelivery(Boolean(value.masterPlaylistUrl)); setWaiting(true); setSettingsOpen(false);
       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
     } catch (error) {
       if (controller.signal.aborted) return;
-      // Authentication, validation and unsupported-playback responses cannot be
-      // repaired by reconnecting to the legacy stream over and over.
-      if (forceVideo || startupRecovery.current.terminal || error instanceof PlaybackSessionRequestError && !error.canUseCompatibilityFallback) {
+      if (forceVideo || sdrFallbackAttempted.current || startupRecovery.current.terminal || error instanceof PlaybackSessionRequestError && !error.canUseCompatibilityFallback) {
         startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
         setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Compatible playback could not start."); return;
       }
       if(initial)setSessionDelivery({id:null,url:preferCompatibleDelivery&&fallbackHlsHref?fallbackHlsHref:source,compatible:preferCompatibleDelivery,method:"compatibility",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"],quality:"auto"});
     }
-  },[canonicalItemId,context,fallbackHlsHref,preferCompatibleDelivery,resumeFromStart,source]);
+  },[assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,resumeFromStart,source]);
 
-  retrySession.current = () => { const current = sessionDeliveryRef.current; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
+  retrySession.current = () => { const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
 
-  useEffect(()=>{if(pending||!canonicalItemId)return;startupRecovery.current = new StartupRecovery();compatibilityAttempted.current = false;void openSession("auto",null,true);return()=>sessionRequest.current?.abort()},[canonicalItemId,openSession,pending]);
+  useEffect(() => {
+    if (pending || !canonicalItemId) return;
+    let cancelled = false;
+    startupRecovery.current = new StartupRecovery(); compatibilityAttempted.current = false; sdrFallbackAttempted.current = false;
+    queueMicrotask(() => { if (!cancelled) void openSession("auto", null, true); });
+    return () => { cancelled = true; sessionRequest.current?.abort(); };
+  }, [canonicalItemId, openSession, pending]);
+
   useEffect(()=>{const id=sessionDelivery?.id;if(!id)return;const controller=new AbortController();const renewal=setInterval(()=>void renewSessionToken(id,controller.signal).then((token)=>setSessionDelivery((current)=>current?.id===id?{...current,url:replaceToken(current.url,token)}:current)).catch(()=>undefined),3*60*60_000);return()=>{controller.abort();clearInterval(renewal)}},[sessionDelivery?.id]);
 
   useEffect(() => {
@@ -204,6 +236,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
    * refs, so one stable callback stays correct for the life of the player.
    */
   const releasePlayback = useCallback(() => {
+    sessionRequest.current?.abort();
     video.current?.pause();
     detachDelivery.current?.();
     detachDelivery.current = null;
@@ -219,8 +252,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     const sourceDuration = sessionDelivery?.durationSeconds;
     const hasSourceDuration = typeof sourceDuration === "number" && Number.isFinite(sourceDuration) && sourceDuration > 0;
     const progressDuration = hasSourceDuration ? sourceDuration : media.duration;
-    if (Number.isFinite(progressDuration)) savePlaybackProgress(context, playbackHref || window.location.pathname + window.location.search, media.currentTime, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
-  }, [compatibleDelivery, context, playbackHref, sessionDelivery?.durationSeconds]);
+    if (Number.isFinite(progressDuration)) savePlaybackProgress(context, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, media.currentTime, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
+  }, [compatibleDelivery, context, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href]);
 
   const closePlayer = useCallback(() => {
     persist();
@@ -299,9 +332,9 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     const controller = new AbortController();
     let objectUrl: string | null = null;
     const parameters = new URLSearchParams({ tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
-    if (torrentId) parameters.set("torrentId", torrentId);
-    if (fileId) parameters.set("fileId", fileId);
-    if (assetId) parameters.set("assetId", assetId);
+    if (activeTorrentId) parameters.set("torrentId", activeTorrentId);
+    if (activeFileId) parameters.set("fileId", activeFileId);
+    if (activeAssetId) parameters.set("assetId", activeAssetId);
     if (context.year) parameters.set("year", context.year);
     if (context.imdbId) parameters.set("imdbId", context.imdbId);
     if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
@@ -313,7 +346,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       setSubtitle({ url: objectUrl, label: `English · ${provider}`, status: `English subtitles ready · ${provider}` });
     }).catch((error) => { if (!controller.signal.aborted) setSubtitle({ url: null, label: "English unavailable", status: error instanceof Error ? error.message : "English subtitles are unavailable." }); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [assetId, context, fileId, torrentId, pending]);
+  }, [activeAssetId, context, activeFileId, activeTorrentId, pending]);
 
   useEffect(() => {
     if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";
@@ -423,7 +456,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
               <button className={subtitleChoice === "english" && subtitle.url ? styles.activeControl : ""} type="button" onClick={() => { setSubtitlesOpen((open) => !open); revealControls(); }} aria-label="Choose subtitles" aria-haspopup="menu" aria-expanded={subtitlesOpen}>CC</button>
             </div>
             <div className={styles.subtitleControl}>
-              {settingsOpen ? <div className={styles.playbackMenu} role="dialog" aria-label="Playback settings"><nav aria-label="Playback settings sections">{(["quality","audio","subtitles","information"] as const).map((panel) => <button key={panel} type="button" aria-pressed={settingsPanel === panel} onClick={() => setSettingsPanel(panel)}>{panel === "information" ? "Info" : panel[0].toUpperCase() + panel.slice(1)}</button>)}</nav>{settingsPanel === "quality" ? <div><strong>Quality</strong>{(sessionDelivery?.qualityOptions??["auto","original"]).map((quality)=><button key={quality} type="button" aria-pressed={sessionDelivery?.quality===quality} onClick={()=>void openSession(quality,sessionDelivery?.selectedAudioStreamIndex??null)}>{qualityLabel(quality)} {sessionDelivery?.quality===quality?<b>✓</b>:null}</button>)}</div> : settingsPanel === "audio" ? <div><strong>Audio</strong>{sessionDelivery?.audioStreams.length?sessionDelivery.audioStreams.map((stream)=><button key={stream.index} type="button" aria-pressed={sessionDelivery.selectedAudioStreamIndex===stream.index} onClick={()=>void openSession(sessionDelivery.quality,stream.index)}>{stream.title||stream.language||`Track ${stream.index}`} · {stream.codec}{stream.channels?` · ${stream.channels}ch`:""} {sessionDelivery.selectedAudioStreamIndex===stream.index?<b>✓</b>:null}</button>):<small>The source reports no selectable audio tracks.</small>}</div> : settingsPanel === "subtitles" ? <div><strong>Subtitles</strong><button type="button" onClick={() => chooseSubtitles("off")}>Off {subtitleChoice === "off" ? <b>✓</b> : null}</button><button type="button" disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}>{subtitle.label} {subtitleChoice === "english" && subtitle.url ? <b>✓</b> : null}</button></div> : <div><strong>Playback information</strong><dl><div><dt>Delivery</dt><dd>{compatibleDelivery ? "Compatible HLS" : "Direct Play"}</dd></div><div><dt>Source</dt><dd>{assetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl></div>}</div> : null}
+              {settingsOpen ? <div className={styles.playbackMenu} role="dialog" aria-label="Playback settings"><nav aria-label="Playback settings sections">{(["quality","audio","subtitles","information"] as const).map((panel) => <button key={panel} type="button" aria-pressed={settingsPanel === panel} onClick={() => setSettingsPanel(panel)}>{panel === "information" ? "Info" : panel[0].toUpperCase() + panel.slice(1)}</button>)}</nav>{settingsPanel === "quality" ? <div><strong>Quality</strong>{(sessionDelivery?.qualityOptions??["auto","original"]).map((quality)=><button key={quality} type="button" aria-pressed={sessionDelivery?.quality===quality} onClick={()=>void openSession(quality,sessionDelivery?.selectedAudioStreamIndex??null)}>{qualityLabel(quality)} {sessionDelivery?.quality===quality?<b>✓</b>:null}</button>)}</div> : settingsPanel === "audio" ? <div><strong>Audio</strong>{sessionDelivery?.audioStreams.length?sessionDelivery.audioStreams.map((stream)=><button key={stream.index} type="button" aria-pressed={sessionDelivery.selectedAudioStreamIndex===stream.index} onClick={()=>void openSession(sessionDelivery.quality,stream.index)}>{stream.title||stream.language||`Track ${stream.index}`} · {stream.codec}{stream.channels?` · ${stream.channels}ch`:""} {sessionDelivery.selectedAudioStreamIndex===stream.index?<b>✓</b>:null}</button>):<small>The source reports no selectable audio tracks.</small>}</div> : settingsPanel === "subtitles" ? <div><strong>Subtitles</strong><button type="button" onClick={() => chooseSubtitles("off")}>Off {subtitleChoice === "off" ? <b>✓</b> : null}</button><button type="button" disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}>{subtitle.label} {subtitleChoice === "english" && subtitle.url ? <b>✓</b> : null}</button></div> : <div><strong>Playback information</strong><dl><div><dt>Delivery</dt><dd>{compatibleDelivery ? "Compatible HLS" : "Direct Play"}</dd></div><div><dt>Source</dt><dd>{activeAssetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl></div>}</div> : null}
               <button type="button" onClick={() => { setSettingsOpen((open) => !open); setSubtitlesOpen(false); revealControls(); }} aria-label="Playback settings" aria-haspopup="dialog" aria-expanded={settingsOpen}><PlayerIcon name="settings" /></button>
             </div>
             <button type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit full screen" : "Enter full screen"}><PlayerIcon name={fullscreen ? "collapse" : "expand"} /></button>

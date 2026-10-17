@@ -1,4 +1,5 @@
 export interface PlaybackHrefContext {
+  isAnime?: boolean; absoluteEpisode?: number | null;
   tvdbId: number; mediaType: "series" | "movie"; name: string; year?: string | null; imdbId?: string | null;
   seasonNumber?: number | null; episodeNumber?: number | null; episodeTvdbId?: number | null; episodeName?: string | null; imageUrl?: string | null;
 }
@@ -13,6 +14,8 @@ export function playbackSearchParams(context: PlaybackHrefContext, options: { re
   parameters.set("tvdbId", String(context.tvdbId));
   parameters.set("mediaType", context.mediaType);
   parameters.set("name", context.name);
+  if (context.isAnime) parameters.set("isAnime", "1");
+  if (Number.isInteger(context.absoluteEpisode)) parameters.set("absoluteEpisode", String(context.absoluteEpisode));
   if (context.year) parameters.set("year", context.year);
   if (context.imdbId) parameters.set("imdbId", context.imdbId);
   if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));

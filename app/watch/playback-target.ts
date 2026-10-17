@@ -1,7 +1,7 @@
 import type { PlaybackContext } from "../playback-history";
 
 export type WatchPlaybackProps = {
-  torrentId?: string; fileId?: string; assetId?: string; canonicalItemId?: string | null;
+  torrentId?: string; fileId?: string; assetId?: string; canonicalItemId?: string | null; sourceId?: string | null;
   sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean;
   resumeFromStart?: boolean; context: PlaybackContext | null;
 };
@@ -19,7 +19,7 @@ export function parsePlaybackTarget(href: string): WatchPlaybackProps {
   const imdbId = query.get("imdbId"); let imageUrl: string | null = null;
   try { const image = new URL(query.get("imageUrl") || ""); if (image.protocol === "https:") imageUrl = image.toString(); } catch { /* Optional image. */ }
   const context: PlaybackContext | null = tvdbId && (mediaType === "movie" || mediaType === "series") && name ? {
-    tvdbId, mediaType, name: name.slice(0, 240), year: query.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null,
+    ...(query.get("isAnime") === "1" ? { isAnime: true } : {}), ...(integer("absoluteEpisode", 0) !== null ? { absoluteEpisode: integer("absoluteEpisode", 0) } : {}), tvdbId, mediaType, name: name.slice(0, 240), year: query.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null,
     seasonNumber: integer("season", 0), episodeNumber: integer("episode", 0), episodeTvdbId: integer("episodeTvdbId", 1), episodeName: query.get("episodeName")?.slice(0, 240) || null, imageUrl,
   } : null;
   return { ...(torbox ? { torrentId: torbox[1], fileId: torbox[2] } : { assetId: local![1] }), context, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: query.get("delivery") === "hls" };

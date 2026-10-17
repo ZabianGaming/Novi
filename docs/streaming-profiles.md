@@ -124,3 +124,25 @@ is evaluated before these preference tradeoffs.
 Admin slider changes apply to the next selection for every account using that
 profile; they do not alter a running stream or reset personal Advanced options.
 Profiles describe tradeoffs rather than fixed resolution limits.
+
+
+## Recovery after an HDR playback failure
+
+Auto uses the browser's advertised HDR and codec support. An individual HDR file
+can still fail native decoding. When its compatible-video retry would require
+unsupported HDR conversion, the player searches once for an SDR replacement for
+that playback attempt. This temporary restriction follows acquisition polling and
+retries; it does not write to the account's saved dynamic-range preference.
+
+The failed file stays excluded. Playback pins the exact source selected by
+acquisition instead of selecting another source for the same catalog item. A
+replacement retains movie/episode identity and position, resets file-specific
+audio selection, and updates subtitles and the saved playback URL after adoption.
+Compatible video mode remains active across subsequent quality/audio changes.
+Closing the player cancels recovery. If no playable SDR replacement can be found,
+the player stops with an error instead of automatically restarting the search.
+
+`tests/sdr-recovery.test.mjs` covers selection identity, cancellation, failed-source
+exclusion and local source mapping. The streaming-profile API tests verify a
+temporary SDR override for an HDR-capable account, exact-source session creation,
+position preservation, unchanged saved preferences and the HDR conversion guard.

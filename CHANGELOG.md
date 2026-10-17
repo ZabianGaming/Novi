@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-16 — Automatic SDR replacement after HDR failure
+
+- Recover from structured HDR incompatibility/conversion errors by searching once
+  for an SDR copy for the current playback attempt. Carry the temporary SDR-only
+  selection through all acquisition polls/retries and exclude the failed source.
+  Preserve account preferences and the server's HDR conversion safeguard.
+- Return source IDs from watch resolution and pin the selected source for initial
+  playback as well as replacements. Avoid reopening an older HDR copy for the
+  same title after acquisition has selected a different file.
+- Preserve position and movie/episode identity, clear file-specific audio indices,
+  and update subtitle IDs and progress URLs only after adopting the new source.
+  Carry anime/absolute-episode context in watch links. Keep compatible conversion
+  active across quality/audio changes; cancel recovery when the player closes.
+- Production build, TypeScript, scoped lint and 232 playback/selection/worker
+  regressions pass, including a pinned SDR session for an HDR-capable account,
+  unchanged saved HDR preferences, polling overrides, cancellation, source identity
+  and the existing HDR conversion guard. iPhone playback remains a user retest.
+
 ## 2026-10-16 — Safari decode recovery and HEVC playlist metadata
 
 - Diagnose native Safari error 3 at position zero with no decoded frames while
