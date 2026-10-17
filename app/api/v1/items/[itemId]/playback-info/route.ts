@@ -142,11 +142,11 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   } catch (error) {
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
     if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
-    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message);
+    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message, { ...(error instanceof TorBoxClientError && error.retryAfter ? { retryAfterSeconds:error.retryAfter } : {}) });
     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }
 }
-function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
+function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(typeof extra.retryAfterSeconds === "number" ? { "retry-after":String(extra.retryAfterSeconds) } : {}) } }); }
 function transcodeWeight(source: Awaited<ReturnType<ReturnType<typeof createDefaultMediaSourceManager>["resolve"]>>[number]) { const video = source.streams.find((stream) => stream.type === "video"); if ((video?.height ?? 0) > 2160 || (video?.bitDepth ?? 8) > 8) return 4; if ((video?.height ?? 0) > 1080) return 3; return 1; }
 async function sourceOwnership(database: D1Database, id: string) { const row = await database.prepare("SELECT provider_key AS providerKey FROM media_sources WHERE id = ?").bind(id).first<{ providerKey: string }>(); if (!row) throw new Error("Playback source ownership is unavailable."); return row; }
 async function torboxInput(providerKey: string) {
@@ -157,7 +157,7 @@ async function torboxInput(providerKey: string) {
     catch (error) {
       lastError = error;
       const retryable = error instanceof TorBoxClientError && (error.status >= 500 || error.status === 429);
-      if (!retryable || attempt === 2) throw error;
+      if (!retryable || error instanceof TorBoxClientError && error.retryAfter || attempt === 2) throw error;
       await new Promise((resolveWait) => setTimeout(resolveWait, 250 * 2 ** attempt));
     }
   }

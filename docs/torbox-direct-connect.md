@@ -53,3 +53,12 @@ require a live device check; the fixture cannot prove those properties. Follow-u
 live checks of two files on `*.snam.tb-cdn.io` confirmed account-key-bearing URLs
 and HTTP 206 byte ranges. The owner approved local client-key exposure after that
 finding.
+
+When TorBox reports a temporary link-generation failure (HTTP 5xx, rate limiting
+or `DATABASE_ERROR`), Novi returns a fixed safe message with HTTP 503 and carries
+`Retry-After` through the acquisition/session/renewal APIs. Watch startup and
+session creation make at most two client retries, show the wait, honor provider
+delays up to two minutes and support cancellation. Longer delays return the error
+without retrying early. Other errors are not retried. A persistent TorBox database
+error still prevents playback, including server routing, because both need TorBox
+to issue a working source URL.

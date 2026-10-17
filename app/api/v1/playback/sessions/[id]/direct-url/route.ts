@@ -35,11 +35,11 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     assertBrowserSafeTorBoxUrl(direct.url);
     return Response.json({ streamUrl: direct.url.toString(), refreshAfterSeconds: 7200 }, { headers: { "cache-control": "private, no-store" } });
   } catch (error) {
-    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message);
+    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);
     return problem(502, "direct_url_failed", "Novi could not renew the TorBox playback link.");
   }
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback link error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
+function problem(status: number, code: string, detail: string, retryAfter?: number) {
+  return Response.json({ ...(retryAfter ? { retryAfterSeconds:retryAfter } : {}), type: `https://novi.local/problems/${code}`, title: "Playback link error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(retryAfter ? { "retry-after":String(retryAfter) } : {}) } });
 }

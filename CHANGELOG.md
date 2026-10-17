@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-16 — Retry temporary TorBox link failures
+
+- Diagnose a cached movie whose TorBox link endpoint returns HTTP 500 with
+  `DATABASE_ERROR` and a roughly one-minute `Retry-After`. Preserve a safe,
+  actionable temporary-provider error instead of the generic link failure.
+- Carry retry timing through acquisition, playback-session creation and URL
+  renewal responses. Watch startup and session creation retry twice, honoring
+  provider delays up to two minutes and allowing cancellation while waiting.
+  Do not repeat unrelated errors or shorten longer cooldowns. Avoid the legacy
+  rapid server retries when the provider supplied a delay.
+- Production build, TypeScript, scoped lint and 23 focused regressions pass,
+  including provider-delay propagation, retry limits, cancellation, recovery,
+  credential redaction and normal direct/Novi playback. The affected live file
+  still returned TorBox's database error on the follow-up check; retries cannot
+  repair a persistent provider failure or bypass it through Novi's proxy.
+
 ## 2026-10-16 — Accept approved TorBox CDN credential links
 
 - Verify that current TorBox CDN URLs include the actual account API key. Move

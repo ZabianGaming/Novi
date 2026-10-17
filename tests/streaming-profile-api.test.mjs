@@ -19,7 +19,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   const token = id => `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: id, email: users.get(id).email, app_metadata: users.get(id).app_metadata, user_metadata: users.get(id).user_metadata, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.alloc(32).toString("base64url")}`;
   const session = id => ({ access_token: token(id), refresh_token: id, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: users.get(id) });
   const release = (id, size, quality = "1080p") => ({ id, name: `Example.2020.${quality}.H264.AAC`, size, download_finished: true, files: [{ id: 1, name: `Example.2020.${quality}.mp4`, size, mimetype: "video/mp4" }] });
-  let workerCalls = 0, linkCalls = 0, credentialLinks = false;
+  let workerCalls = 0, linkCalls = 0, credentialLinks = false, linkFailure = false;
   delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
   globalThis.fetch = async (input, options = {}) => {
@@ -32,7 +32,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     }
     if (url.includes("/auth/v1/token?grant_type=refresh_token")) return Response.json(session(JSON.parse(options.body).refresh_token));
     if (url.includes("api.torbox.app") && url.includes("/torrents/mylist")) return Response.json(releases.length ? { success: true, data: releases } : { success: false, detail: "No torrents found for this user." });
-    if (url.includes("/torrents/requestdl")) { linkCalls++; return Response.json({ success: true, data: credentialLinks ? `https://nexus-296.snam.tb-cdn.io/dld/${new URL(url).searchParams.get("torrent_id")}?token=fixture-torbox-key` : `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}?signature=${linkCalls}` }); }
+    if (url.includes("/torrents/requestdl")) { if (linkFailure) return Response.json({ success:false, error:"DATABASE_ERROR", detail:"fixture-torbox-key" }, { status:500, headers:{ "retry-after":"56" } }); linkCalls++; return Response.json({ success: true, data: credentialLinks ? `https://nexus-296.snam.tb-cdn.io/dld/${new URL(url).searchParams.get("torrent_id")}?token=fixture-torbox-key` : `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}?signature=${linkCalls}` }); }
     if (url.startsWith("http://127.0.0.1:13991")) { workerCalls++;
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
       if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }
@@ -195,6 +195,24 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(workerCalls, workerBefore);
     await request(ids[0], "/api/v1/subtitles/english?title=Example&mediaType=movie&tvdbId=1&torrentId=21&fileId=1&delivery=direct");
     assert.equal(workerCalls, workerBefore, "direct subtitles must not extract tracks from remote video");
+    const outageSession = await (await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId:hdrDevice, sourceId:resolved.sourceId })).json();
+    linkFailure = true;
+    for (const path of [
+      `/api/v1/playback/sessions/${outageSession.playSessionId}/direct-url`,
+      `/api/v1/items/${resolved.canonicalItemId}/playback-info`,
+      `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=21&deviceId=${hdrDevice}`,
+    ]) {
+      const poll = path.includes("/acquisition/watch?");
+      const failedLink = await request(ids[0], path, poll ? "GET" : "POST", poll ? undefined : { deviceId:hdrDevice, sourceId:resolved.sourceId });
+      assert.equal(failedLink.status,503,await failedLink.clone().text());
+      assert.equal(failedLink.headers.get("retry-after"),"56");
+      const failure = await failedLink.json();
+      assert.equal(failure.retryAfterSeconds,56); assert.equal(failure.type.endsWith("torbox_stream_temporarily_unavailable"),true);
+      assert.equal(JSON.stringify(failure).includes("fixture-torbox-key"),false);
+    }
+    linkFailure = false;
+    const recovered = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { deviceId:hdrDevice, sourceId:resolved.sourceId });
+    assert.equal(recovered.status,201,await recovered.clone().text());
     credentialLinks = true;
     const credentialRequest = { deviceId:hdrDevice, sourceId:resolved.sourceId };
     // Renewal invalidates the previously safe cached URL before browser policy runs.

@@ -11,11 +11,11 @@ export interface TorBoxFile { id: number; name: string; size: number | null; med
 export interface TorBoxDownload { id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
-  readonly status:number;readonly code:string;
-  constructor(message: string, status: number, code: string) {
+  readonly status:number;readonly code:string;readonly retryAfter?:number;
+  constructor(message: string, status: number, code: string, retryAfter?: number) {
     super(message);
     this.name = "TorBoxClientError";
-    this.status=status;this.code=code;
+    this.status=status;this.code=code;this.retryAfter=retryAfter;
   }
 }
 
@@ -126,9 +126,12 @@ export class TorBoxClient {
     const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
     const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_stream_redirect_blocked");
+    const temporarilyUnavailable = () => new TorBoxClientError("TorBox is temporarily unable to create a playback link for this file. Please try again shortly.", 503, "torbox_stream_temporarily_unavailable", linkRetryAfter(response.headers.get("retry-after")));
+    if (response.status >= 500 || response.status === 429) { await response.body?.cancel(); throw temporarilyUnavailable(); }
     const text = await response.text();
     let download: TorBoxResponse;
     try { download = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid stream response.", 502, "torbox_invalid_stream_response"); }
+    if (download.success === false && download.error === "DATABASE_ERROR") throw temporarilyUnavailable();
     if (!response.ok || download.success === false || typeof download.data !== "string") throw new TorBoxClientError("TorBox could not create a stream link.", 502, "torbox_stream_link_failed");
     let url: URL;
     try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
@@ -170,6 +173,11 @@ export class TorBoxClient {
     }
     return payload;
   }
+}
+
+function linkRetryAfter(value: string | null) {
+  const seconds = value && /^\d+$/.test(value) ? Number(value) : value ? Math.ceil((Date.parse(value) - Date.now()) / 1000) : 5;
+  return Number.isFinite(seconds) ? Math.max(1, seconds) : 5;
 }
 
 /** TorBox can put the full account key in generated CDN URLs, not just permalinks. */
