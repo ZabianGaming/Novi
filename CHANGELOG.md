@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-17 — Activate Supabase application settings
+
+- Apply the server configuration migration to Novi's configured Supabase project
+  and enable cloud settings in the ignored deployment configuration. Restart the
+  web process and retain the existing server identity and authentication project.
+- Start preferences fresh as requested. Initialize four operational runtime
+  settings, keeping provider credentials encrypted; skip local test-data imports.
+- Verify hosted RLS and denied browser reads, fresh-process cloud hydration,
+  connected TorBox health, running authentication/protected endpoint behavior,
+  and successful worker ticks. Catalog, sources, queues and worker files remain
+  local pending their coordinated migrations.
+
 ## 2026-10-17 — Begin Supabase server settings migration
 
 - Start `cloud-migration` from `main`. Add opt-in Supabase authority for encrypted

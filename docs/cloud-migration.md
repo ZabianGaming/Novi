@@ -2,6 +2,32 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Installation status — 2026-10-17
+
+Phase 1 is active on this installation. The server configuration SQL migration
+was applied to the configured Novi Supabase project. The ignored `.env.local`
+now selects `NOVI_CONFIGURATION_STORE=supabase`, and the web process was restarted.
+The owner confirmed that existing local application records are disposable test
+data. No history/catalog import or local database deletion was performed.
+
+Four operational runtime settings were initialized in Supabase: TheTVDB and
+TorBox credentials, the public application URL, and the invitation sender.
+Only the TorBox credential needed recovery from the old encrypted local settings;
+other values came from the deployment environment. Old test preferences were
+not imported. Supabase bootstrap credentials and server identity remain in the
+deployment environment.
+
+Live verification confirmed encrypted credential storage, successful fresh-process
+cloud hydration without a local database binding, connected TorBox health,
+HTTP 200 from the running authentication-configuration endpoint, and HTTP 401
+from a protected endpoint without a session. Hosted PostgreSQL reports RLS
+enabled with no table read privilege for `anon` or `authenticated`; a real
+publishable-key read was denied with PostgreSQL code `42501`. The media worker
+continued calling acquisition/task endpoints successfully after the restart.
+
+Catalog/source/job storage and media files still use the local paths described
+under Remaining phases. This settings cutover is not a complete cloud deployment.
+
 ## Phase 1: application settings
 
 `NOVI_CONFIGURATION_STORE=supabase` makes Supabase authoritative for encrypted
@@ -31,6 +57,11 @@ the existing deployment before cutover. `NOVI_MEDIA_WORKER_TOKEN` and worker
 addresses remain deployment configuration as well.
 
 ### Migrate an existing standalone installation
+
+For a fresh start with disposable test data, skip the importer: apply the SQL,
+supply the bootstrap environment, initialize operational provider settings, and
+enable cloud mode. Only import old preferences if they are wanted. The following
+procedure covers installations that need to preserve their settings.
 
 1. Back up the local database and its encryption key. Stop settings edits during
    the import/cutover window; keep a single authoritative deployment.
