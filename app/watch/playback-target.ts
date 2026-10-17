@@ -4,6 +4,7 @@ export type WatchPlaybackProps = {
   torrentId?: string; fileId?: string; assetId?: string; canonicalItemId?: string | null; sourceId?: string | null;
   sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean;
   resumeFromStart?: boolean; context: PlaybackContext | null;
+  torboxDirectStreamingEnabled?: boolean;
   resumeSource?: boolean; resumePositionSeconds?: number | null;
 };
 

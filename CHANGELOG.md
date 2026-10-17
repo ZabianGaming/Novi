@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-10-17 — Add a server-wide TorBox delivery toggle
+
+- Add **Enable TorBox direct streaming** to System Settings → TorBox, enabled by
+  default. Include an accessible information control explaining direct/cloud
+  bandwidth benefits, Novi relay/conversion costs, compatibility recovery and
+  credential visibility. Preserve explicit Save, unsaved state and save failures.
+- Persist the nonsecret boolean independently of credentials and other playback
+  settings through an administrator-only API. Initialize fresh storage safely;
+  no new migration, environment setting or restart is required.
+- Enforce disabled mode on playback-info even when a client requests direct
+  delivery. Resolve the preference before player startup and relax direct-only
+  acquisition gates when routing through Novi. Existing direct sessions may renew
+  until stopped; local files, downloads and imports keep their delivery paths.
+- Make TorBox-tab raw-file previews resolve direct/proxy URLs using the same
+  setting instead of always relaying through Novi. Retain the separate credential
+  exposure policy and explicit per-player Novi fallback.
+- Production build, TypeScript, scoped lint and mode/auth/persistence/API tests
+  pass. Full suite: 713 pass, the same four previously confirmed baseline failures.
+  Isolated UI checks verify default-on state, expandable help, saving both modes
+  and persistence after reload without changing the live installation preference.
+
 ## 2026-10-17 — Automatically recover incompatible direct playback
 
 - Replace the compatible-copy button with an automatic search after a structured

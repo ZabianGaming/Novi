@@ -1,5 +1,28 @@
-import { TorBoxClientError } from "@/modules/torbox/client";
-import { openGuardedTorBoxStream, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
+import { getGuardedTorBoxSource, openGuardedTorBoxStream, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { getRuntimeBindings } from "@/modules/runtime";
+import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+
+/** Resolve the administrator's raw-file preview without implicitly starting a proxy. */
+export async function POST(_request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
+  if (!await getNoviUser()) return problem(401,"authentication_required","Sign in to play this file.");
+  const {torrentId,fileId} = await context.params;
+  const torrent=Number(torrentId),file=Number(fileId);
+  if (!Number.isSafeInteger(torrent) || torrent <= 0 || !Number.isSafeInteger(file) || file < 0) return problem(400,"invalid_torbox_file","Invalid TorBox stream selection.");
+  const database=getRuntimeBindings().DB;
+  if (!database) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
+  try {
+    const {directStreamingEnabled}=await loadTorBoxPlaybackSettings(database);
+    if (!directStreamingEnabled) return Response.json({delivery:"novi",streamUrl:`/api/v1/acquisition/torbox/streams/${torrent}/${file}`},{headers:{"cache-control":"private, no-store"}});
+    const source=await getGuardedTorBoxSource(torrent,file);
+    assertBrowserSafeTorBoxUrl(source.url);
+    return Response.json({delivery:"torbox-direct",streamUrl:source.url.toString()},{headers:{"cache-control":"private, no-store"}});
+  } catch (error) {
+    if (error instanceof TorBoxStreamGuardError || error instanceof TorBoxClientError) return problem(error.status,error.code,error.message,error.retryAfter);
+    return problem(502,"torbox_stream_unavailable","The TorBox stream is currently unavailable.");
+  }
+}
 
 export async function GET(request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
   const { torrentId, fileId } = await context.params;

@@ -12,6 +12,7 @@ import { D1PlaybackSessionRepository } from "@/modules/playback/session-reposito
 import { issuePlaybackToken } from "@/modules/playback/tokens";
 import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
 import { loadPlaybackSettings } from "@/modules/playback/settings";
+import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
 import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
@@ -47,7 +48,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let sessionCreated = false;
   let appleRemux = false;
   try {
-    if (source.provider === "torbox" && input.delivery !== "novi") {
+    if (source.provider === "torbox" && input.delivery !== "novi" && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) {
       row = await sourceOwnership(database, source.id);
       const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");

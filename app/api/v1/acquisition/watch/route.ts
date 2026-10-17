@@ -1,5 +1,6 @@
 import { normalizeStreamingProfile } from "@/modules/profiles/streaming-profile";
 import { loadPlaybackSettings } from "@/modules/playback/settings";
+import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 import { verifyWatchDynamicRange } from "@/modules/acquisition/hdr-verification";
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -84,6 +85,8 @@ function parseExclusions(value: unknown): string[] | null {
   try { const list = typeof value === "string" ? JSON.parse(value) : value; return Array.isArray(list) && list.length <= 8 && list.every(item => typeof item === "string" && /^\/watch\/(?:local\/[a-zA-Z0-9_-]{1,120}|[0-9]+\/[0-9]+)$/.test(item)) ? list : null; } catch { return null; }
 }
 async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<typeof getNoviUser>>) {
+  const database = getRuntimeBindings().DB;
+  if (input.directOnly && database && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
   // Recovery can narrow this attempt to SDR without changing account metadata.
   if (input.preferSdr) input.streamingProfile = normalizeStreamingProfile({ ...input.streamingProfile, hdrPreference: "sdr" });
   input.hdrCapabilities = {};
@@ -91,7 +94,6 @@ async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<ty
     if (input.directOnly) throw new AcquisitionError("Register this playback device before selecting a direct release.", 400, "device_required");
     return;
   }
-  const database = getRuntimeBindings().DB;
   const device = actor && database ? await getDevice(database, actor.id, input.deviceId) : null;
   if (!device) throw new AcquisitionError("Register this playback device before selecting a release.", 403, "device_not_registered");
   input.deviceProfile = device.profile;

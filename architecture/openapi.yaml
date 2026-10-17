@@ -438,6 +438,22 @@ paths:
         "400": { description: Invalid magnet URI }
         "503": { description: TorBox is not configured }
   /api/v1/acquisition/torbox/streams/{torrentId}/{fileId}:
+    post:
+      operationId: resolveTorBoxPreview
+      summary: Returns a direct TorBox URL or Novi proxy URL using the server delivery setting
+      parameters:
+        - in: path
+          name: torrentId
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - in: path
+          name: fileId
+          required: true
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200": { description: JSON delivery and streamUrl, private and not cached }
+        "401": { description: Authentication required }
+        "409": { description: TorBox credential policy blocks direct playback }
     get:
       operationId: streamTorBoxFile
       summary: Proxies byte-range playback through Novi's TorBox stream guard
@@ -455,6 +471,31 @@ paths:
         "206": { description: Partial media response }
         "409": { description: TorBox is still preparing the file }
         "503": { description: TorBox is unavailable or Novi's account-wide cooldown is active }
+  /api/v1/admin/torbox/settings:
+    get:
+      operationId: getTorBoxPlaybackSettings
+      summary: Reads administrator-only TorBox delivery settings
+      responses:
+        "200": { description: Server-wide directStreamingEnabled boolean, default true }
+        "401": { description: Authentication required }
+        "403": { description: Administrator required }
+    put:
+      operationId: saveTorBoxPlaybackSettings
+      summary: Changes the TorBox delivery default for new playback sessions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [directStreamingEnabled]
+              properties:
+                directStreamingEnabled: { type: boolean, default: true }
+      responses:
+        "200": { description: Saved delivery preference; active streams continue }
+        "400": { description: Invalid boolean }
+        "401": { description: Authentication required }
+        "403": { description: Administrator required }
   /api/v1/acquisition/watch:
     get:
       operationId: getWatchAcquisition

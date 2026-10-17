@@ -1,8 +1,10 @@
 # Direct TorBox playback
 
-TorBox video sessions default to browser-to-CDN media delivery. Novi authenticates
+TorBox video sessions default to browser-to-CDN media delivery when direct
+streaming is enabled in System Settings → TorBox. Novi authenticates
 the viewer, selects the registered source and creates a tracking session, but does
-not probe, fetch or convert the video during session creation. The session JSON
+not relay or convert the video during direct session creation. Resume and
+acquisition compatibility checks can briefly probe metadata. The session JSON
 contains `delivery: "torbox-direct"`, an HTTPS `streamUrl` and a conservative
 `refreshAfterSeconds`. Generated URLs are visible to the viewer and can be copied.
 Live verification found that current TorBox CDN links can contain the full account
@@ -97,7 +99,7 @@ skip the saved-source preference. Physical iPhone playback still requires a devi
 retest; automated tests cover cross-device position, source ownership, compatibility
 rejection and same-file conversion without starting a conversion before consent.
 
-Title/episode Watch and Start over use `directOnly` acquisition. New selection
+With direct streaming enabled, title/episode Watch and Start over use `directOnly` acquisition. New selection
 skips local assets, prefers broadly compatible H.264/AAC/MP4 releases and verifies
 actual container, audio/video codecs, device limits and HDR using a brief probe.
 Polling retains the same policy. Failed copies are excluded with bounded retries;
@@ -113,3 +115,27 @@ exhausted packs are excluded from cached release selection. Browser direct check
 do not treat Novi's stereo conversion output setting as an audio decoder limit.
 Rejection diagnostics include stable source identity, container, audio facts and
 planner reasons, without provider URLs or account credentials.
+
+## Server-wide delivery setting
+
+System Settings → TorBox contains **Enable TorBox direct streaming**, enabled by
+default. Its information button explains bandwidth costs, compatible-copy recovery,
+credential visibility and the effect on current streams. Changes require Save;
+unsaved edits and save errors remain visible.
+
+`GET/PUT /api/v1/admin/torbox/settings` is administrator-only and stores the
+nonsecret `directStreamingEnabled` boolean under
+`torbox.playback.directStreamingEnabled` in `server_settings`. Missing values keep
+direct streaming enabled. It does not change TorBox credentials or the separate
+client-key-exposure opt-in, and does not require a new migration or restart.
+
+The playback-info API enforces disabled mode even if a client requests direct
+playback. Watch resolution supplies the mode to the player before startup;
+acquisition stops applying direct-only gates when disabled. New sessions use Novi's
+existing proxy/remux/transcode paths. Existing direct sessions may still renew their
+URLs until stopped. Explicit Novi fallback remains available with the toggle on.
+Local assets, offline downloads and imports retain their delivery paths.
+
+TorBox-tab raw-file previews resolve a JSON URL through POST on the existing
+TorBox stream route, honoring the same setting and credential policy. Its GET
+endpoint remains the explicit guarded proxy for downloads and Novi routing.

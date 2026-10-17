@@ -1,3 +1,4 @@
+import { loadTorBoxPlaybackSettings } from "../torbox/playback-settings";
 import { parsePlaybackTarget, type WatchPlaybackProps } from "@/app/watch/playback-target";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { TorBoxClient } from "@/modules/torbox/client";
@@ -14,6 +15,8 @@ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackP
       canonicalItemId: context ? context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}` : null };
   }
   let canonicalItemId: string | null = null; const database = getRuntimeBindings().DB;
+  const {directStreamingEnabled} = database ? await loadTorBoxPlaybackSettings(database) : {directStreamingEnabled:true};
+  props.torboxDirectStreamingEnabled = directStreamingEnabled;
   if (database && context && props.resumeSource) {
     const expectedItemId = context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}`;
     const previous = await database.prepare("SELECT id, item_id AS itemId FROM media_sources WHERE provider = 'torbox' AND provider_key = ? AND available = 1").bind(`${Number(torrentId)}:${Number(fileId)}`).first<{ id:string; itemId:string }>();

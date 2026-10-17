@@ -32,3 +32,10 @@ feed keeps its previous records and displays an explicit warning. No extra log
 retention or database migration is introduced. Legacy section hashes for metadata,
 subtitles and system health select Overview; activity and playback-runtime select
 Logs. Hidden configuration panes stay mounted to preserve unsaved edits.
+
+TorBox delivery is configured in Providers / TorBox with an administrator-only
+setting, enabled by default. The control includes expandable bandwidth and
+credential information, explicit Save and unsaved state. The dedicated TorBox
+settings key is a nonsecret boolean and does not affect credentials, other playback
+settings or active streams. See `modules/torbox/playback-settings.ts` and
+`docs/torbox-direct-connect.md` for enforcement and session behavior.
