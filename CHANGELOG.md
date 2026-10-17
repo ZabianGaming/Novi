@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-17 — Repair settings accessibility test labels
+
+- Trace the pre-existing settings test failure to obsolete labels: the backup
+  region is named Config Backups, and Application setup is now Connections & API
+  Keys. The rendered page already has the named, initially hidden backup region.
+- Update the assertions, report a missing region clearly, and verify its
+  navigation label matches. No production page changes are required.
+- Validation: all 79 rendered HTML/settings/diagnostics/admin-boundary tests
+  pass, along with scoped ESLint and diff checks.
+
 ## 2026-10-17 — Repair the local-first Watch Now test fixture
 
 - Trace the pre-existing HTTP 503 failure to a stale database mock: local

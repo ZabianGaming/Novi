@@ -465,11 +465,14 @@ test("renders an accessible server configuration page", async () => {
   const visiblePanes = document.querySelectorAll('[role="region"]').filter((pane) => pane.getAttribute("aria-label") !== "Diagnostic log records" && !pane.hasAttribute("hidden"));
   assert.equal(visiblePanes.length, 1);
   assert.equal(visiblePanes[0].getAttribute("aria-label"), "Overview");
-  assert.ok(document.querySelector('[role="region"][aria-label="Backups"]').hasAttribute("hidden"));
+  const backupsPane = document.querySelector('[role="region"][aria-label="Config Backups"]');
+  assert.ok(backupsPane, "Config Backups must have a named settings region");
+  assert.ok(backupsPane.hasAttribute("hidden"));
+  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#backups"]').textContent, "Config Backups");
   assert.match(html, /Local profiles/);
   assert.match(html, /Configure Supabase/);
   assert.match(html, /Add a local profile/);
-  assert.match(html, /Application setup/);
+  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#setup"]').textContent, "Connections & API Keys");
   assert.match(html, /Two machine-level values stay outside this screen/);
   assert.match(visiblePanes[0].textContent, /TVDB metadata cache/);
   assert.match(visiblePanes[0].textContent, /English subtitles/);
