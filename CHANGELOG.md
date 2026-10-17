@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-10-17 — Resume the saved source across devices
+
+- Check authenticated account history, registered device ownership and the exact
+  saved movie/episode source before ranking or acquiring releases. Confirm the
+  TorBox file/local asset still exists; keep unfinished copies pinned while they
+  prepare. Temporary history/provider/worker failures do not trigger new searches.
+- Carry the server-saved resume position into the player before browser history
+  synchronization finishes. Rebuild stable watch links without stale tokens or
+  delivery flags and retain title/episode association during source resolution.
+- Probe resumed TorBox media and check codecs, audio, resolution, bitrate, HDR and
+  Apple HEVC packaging against the new device. Offer Novi delivery for the same
+  file when needed, preserving position and starting no conversion before the
+  viewer chooses it. Existing bounded SDR replacement handles unconvertible HDR
+  only after Novi routing is selected.
+- Preserve Start over, downloads and explicit replacement searches. Production
+  build, TypeScript, scoped lint and resume/acquisition/compatibility tests pass.
+  Full suite: 692 pass; the four previously confirmed baseline failures remain.
+  Physical iPhone playback and device handoff still require the owner's retest.
+
 ## 2026-10-16 — Retry temporary TorBox link failures
 
 - Diagnose a cached movie whose TorBox link endpoint returns HTTP 500 with

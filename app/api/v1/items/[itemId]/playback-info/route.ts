@@ -5,6 +5,7 @@ import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
 import { D1LibraryItemRepository } from "@/modules/media-items/repository";
 import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
+import { checkResumeCompatibility, resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
 import { planPlayback, PlaybackPlanningError } from "@/modules/playback/planner";
 import { playbackWorkerPlan } from "@/modules/playback/worker-plan";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
@@ -18,7 +19,7 @@ import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
 
-interface RequestBody { delivery?: "torbox-direct" | "novi"; deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
+interface RequestBody { resumeSource?:boolean; delivery?: "torbox-direct" | "novi"; deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
@@ -26,6 +27,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   let input: RequestBody; try { input = await request.json() as RequestBody; } catch { return problem(400, "invalid_playback_request", "A JSON playback request is required."); }
+  if (input.resumeSource !== undefined && typeof input.resumeSource !== "boolean") return problem(400, "invalid_resume_source", "The resume-source check is invalid.");
+  if (input.resumeSource && !input.sourceId) return problem(400, "resume_source_required", "Resume must identify the previously watched source.");
   if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox or Novi delivery.");
   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
   const [item, device, sources] = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]);
@@ -42,6 +45,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let sourceRange: DynamicRange = "unknown";
   let plan: Awaited<ReturnType<typeof planPlayback>> | null = null;
   let sessionCreated = false;
+  let appleRemux = false;
   try {
     if (source.provider === "torbox" && input.delivery !== "novi") {
       row = await sourceOwnership(database, source.id);
@@ -49,10 +53,23 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       if (!identity) throw new Error("TorBox source identity is invalid.");
       const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]));
       assertBrowserSafeTorBoxUrl(direct.url);
+      if (input.resumeSource) {
+        handle = await worker.openSource({ provider:source.provider, providerKey:row.providerKey, sourceId:source.id, sessionId:playSessionId, supportsRange:source.supportsRange, input:direct.url.toString() });
+        let probe;
+        try { probe = await worker.probeSource(handle.handleId); }
+        catch { throw new LocalLibraryError("Novi could not confirm this file's compatibility. Try streaming through Novi to use the same file.",503,"resume_probe_unavailable"); }
+        finally { await worker.releaseSource(handle.handleId,playSessionId).catch(() => null); handle = null; }
+        planningSource = applyProbe(source,probe);
+        const settings = await loadPlaybackSettings(database);
+        const range = dynamicRangeFromProbe(probe.streams);
+        const preference = await readAccountStreamingProfile(user.id);
+        const compatible = await checkResumeCompatibility(planningSource,device.profile,input,settings.maximumBitRate,resumeNeedsAppleRemux(device.platform,probe.streams));
+        if (!compatible.direct || !acceptsDynamicRange(range,preference.hdrPreference,device.profile)) return problem(409,"resume_requires_novi","This copy needs compatible playback on this device. Try streaming through Novi to resume the same file.",{ reasons:compatible.reasons });
+      }
       // Browser delivery deliberately does not probe or convert the media.
       // Unsupported files can be retried through the explicit Novi fallback.
-      const video = source.streams.find((stream) => stream.type === "video");
-      const audio = source.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? source.streams.find((stream) => stream.type === "audio");
+      const video = planningSource.streams.find((stream) => stream.type === "video");
+      const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
       plan = {
         id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
         method: "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
@@ -67,7 +84,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       sessionCreated = true;
       await sessions.transition(playSessionId, user.id, "ready");
       return Response.json({
-        durationSeconds: source.durationSeconds, playSessionId, correlationId, state: "ready",
+        durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
         delivery: "torbox-direct", refreshAfterSeconds: Math.max(1, Math.min(7200, Math.floor((direct.expiresAt - Date.now()) / 1000) - 300)),
         selectedSourceId: source.id, method: "direct-play", streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
@@ -77,13 +94,14 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     // Jellyfin-style playback decisions require real stream facts. Transient
     // TorBox sources have only a filename at registration time, so probe the
     // opened provider URL once before choosing Direct Play/remux/transcode.
-    if (source.provider === "torbox" && !source.streams.length) {
+    if (source.provider === "torbox" && (!source.streams.length || input.resumeSource)) {
       row = await sourceOwnership(database, source.id);
       remoteInput = await torboxInput(row.providerKey);
       handle = await worker.openSource({ provider: source.provider, providerKey: row.providerKey, sourceId: source.id, sessionId: playSessionId, supportsRange: source.supportsRange, input: remoteInput });
       try {
         const probe = await worker.probeSource(handle.handleId);
         planningSource = applyProbe(source, probe);
+        appleRemux = input.resumeSource === true && resumeNeedsAppleRemux(device.platform,probe.streams);
         sourceRange = dynamicRangeFromProbe(probe.streams);
         await database.prepare("UPDATE media_sources SET container = ?, size = ?, duration_seconds = ?, overall_bit_rate = ?, probe_version = ?, updated_at = ? WHERE id = ?")
           .bind(planningSource.container, planningSource.size, planningSource.durationSeconds, planningSource.overallBitRate, planningSource.probeVersion, new Date().toISOString(), source.id).run().catch(() => null);
@@ -105,7 +123,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     const settings = await loadPlaybackSettings(database);
     // Remote sources use one rendition to keep software work bounded, but Auto
     // retains the source resolution within the actual device and server limits.
-    plan = await planPlayback(planningSource, device.profile, input, { maxBitRate: settings.maximumBitRate, hardwarePreference: settings.hardwareAcceleration, adaptiveHls: settings.adaptiveHls && source.provider !== "torbox" });
+    plan = await planPlayback(planningSource, device.profile, { ...input, ...(appleRemux ? { allowDirectPlay:false } : {}) }, { maxBitRate: settings.maximumBitRate, hardwarePreference: settings.hardwareAcceleration, adaptiveHls: settings.adaptiveHls && source.provider !== "torbox" });
     if (sourceRange !== "unknown" && sourceRange !== "sdr" && plan.video.action === "transcode") throw new PlaybackPlanningError("HDR video conversion is not supported. Choose Prefer SDR in User Settings and use Watch Now to select another release.", [{ code: "hdr-conversion-unavailable" }]);
     if (plan.subtitle.action === "burn-in") {
       if (handle) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);

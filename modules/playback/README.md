@@ -1,5 +1,12 @@
 # Playback and progress
 
+Resume checks owned server history and the saved exact source before new
+acquisition. It verifies availability, carries the server-saved position across
+devices, and checks TorBox media facts against the registered device before direct
+delivery. Incompatible files offer Novi routing for the same source; temporary
+provider failures do not cause a replacement search. See
+`docs/torbox-direct-connect.md` for the resume contract and validation limits.
+
 Owns authenticated, per-user resume and completion state. The browser keeps a
 local copy for offline/degraded operation and reconciles it with the server by
 stable title/episode key. The newest update wins. Provider URLs are never part

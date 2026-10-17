@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import ts from 'typescript';
+
+function compile(path, dependencies = {}) {
+  const context = {exports:{}, Response, URL, URLSearchParams, require:name => {
+    assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name];
+  }};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url),'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
+  return context.exports;
+}
+const target = compile('../app/watch/playback-target.ts');
+const href = compile('../modules/playback/href.ts');
+const policy = compile('../modules/playback/progress-policy.ts');
+class ProviderError extends Error { constructor(status, retryAfter) {super('Provider unavailable'); this.status=status;this.code='provider_unavailable';this.retryAfter=retryAfter;} }
+function fixture(overrides={}) {
+  const calls=[];
+  const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
+  const state={user:{id:'viewer'},device:true,history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
+  const route=compile('../app/api/v1/playback/resume/route.ts',{
+    '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
+    '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
+    '@/modules/runtime':{getRuntimeBindings:()=>({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
+    '@/modules/playback/progress-store':{listPlaybackProgress:async user=>{calls.push(['history',user]);return state.history;}},
+    '@/modules/playback/progress-policy':policy,
+    '@/modules/playback/href':href,
+    '@/app/watch/playback-target':target,
+    '@/modules/torbox/client':{TorBoxClientError:ProviderError,TorBoxClient:class {async getDownload(id){calls.push(['download',id]);if(state.error)throw state.error;return state.download;}}},
+    '@/modules/library/client':{LocalLibraryError:ProviderError,LocalLibraryClient:class {async importStatus(){if(state.error)throw state.error;return state.asset;}async verifyAssets(ids){return {results:[{id:ids[0],exists:state.exists}]};}}},
+  });
+  return {state,calls,request:async(input={})=>route.POST(new Request('https://novi.test/api/v1/playback/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tvdbId:10,mediaType:'movie',deviceId:'phone',...input})}))};
+}
+
+test('resume pins the saved exact file and authoritative position, stripping stale flags and tokens',async()=>{
+ const f=fixture();const response=await f.request({href:'https://evil.test/other'});const body=await response.json();
+ assert.equal(response.status,200);assert.equal(body.state,'ready');const url=new URL(body.streamHref,'https://novi.test');
+ assert.equal(url.pathname,'/watch/25/2');assert.equal(url.searchParams.get('resumePosition'),'85');assert.equal(url.searchParams.get('resumeSource'),'1');
+ assert.equal(url.searchParams.has('token'),false);assert.equal(url.searchParams.has('delivery'),false);assert.notEqual(url.searchParams.get('resume'),'0');
+ assert.deepEqual(f.calls,[['device','viewer','phone'],['history','viewer'],['download',25]]);assert.equal(response.headers.get('cache-control'),'private, no-store');
+});
+test('authentication and device ownership precede history and provider access',async()=>{
+ for(const [overrides,status] of [[{user:null},401],[{device:false},403]]){const f=fixture(overrides);assert.equal((await f.request()).status,status);assert.ok(!f.calls.some(call=>call[0]==='history'||call[0]==='download'));}
+});
+test('completed, cross-title, cross-episode and arbitrary stored URLs cannot resume',async()=>{
+ for(const mutate of [s=>s.completed=true,s=>s.playbackHref='https://evil.test/video',s=>s.playbackHref='/watch/25/2?tvdbId=11&mediaType=movie&name=Other',s=>{Object.assign(s,{key:'series:10:s1:e2',mediaType:'series',seasonNumber:1,episodeNumber:2,playbackHref:'/watch/25/2?tvdbId=10&mediaType=series&name=Example&season=1&episode=3'});}]){
+ const f=fixture();mutate(f.state.history[0]);const series=f.state.history[0].mediaType==='series';assert.equal((await(await f.request(series?{mediaType:'series',season:1,episode:2}:{})).json()).state,'missing');assert.ok(!f.calls.some(call=>call[0]==='download'));
+ }
+});
+test('only gone or unusable files fall through; unfinished sources stay pinned and outages remain errors',async()=>{
+ const wrongSource=fixture({sourceItem:'item_movie_tvdb_99'});assert.equal((await(await wrongSource.request()).json()).state,'missing');assert.ok(!wrongSource.calls.some(call=>call[0]==='download'));
+ for(const download of [null,{id:25,ready:true,files:[]},{id:25,ready:true,files:[{id:2,streamable:false}]}]) assert.equal((await(await fixture({download}).request()).json()).state,'missing');
+ const waiting=await(await fixture({download:{id:25,ready:false,files:[]}}).request()).json();assert.equal(waiting.state,'preparing');assert.equal(waiting.jobId,'25');
+ const response=await fixture({error:new ProviderError(503,56)}).request();assert.equal(response.status,503);assert.equal(response.headers.get('retry-after'),'56');assert.notEqual((await response.json()).state,'missing');
+});
+test('local resume verifies the stored file, keeps pending imports pinned, and distinguishes missing from worker failure',async()=>{
+ for(const [override,expected,status] of [[{},'ready',200],[{exists:false},'missing',200],[{asset:{state:'importing'}},'preparing',200],[{error:new ProviderError(404)},'missing',200],[{error:new ProviderError(503)},undefined,503]]){
+ const f=fixture(override);f.state.history[0].playbackHref='/watch/local/11111111-1111-4111-8111-111111111111?tvdbId=10&mediaType=movie&name=Example';const response=await f.request();assert.equal(response.status,status);assert.equal((await response.json()).state,expected);
+ }
+});

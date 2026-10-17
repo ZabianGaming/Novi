@@ -46,7 +46,7 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
     setWatching(true);
     try {
       const context = contextFor(title, watchTarget);
-      const acquire = async (update: (message: string) => void, signal?: AbortSignal) => playbackHref(await acquireWatch(title, watchTarget, update, signal), context, { resume });
+      const acquire = async (update: (message: string) => void, signal?: AbortSignal) => playbackHref(await acquireWatch(title, watchTarget, update, signal, { resume }), context, { resume });
       if (launchPlayback) await launchPlayback.launch(context, acquire, setMessage);
       else window.location.assign(await acquire(setMessage));
     }
@@ -102,7 +102,7 @@ function EpisodeActionsContent({ title, target }: { title: ActionTitle; target: 
   async function watch(resume = true) {
     setWatching(true);
     try {
-      const acquire = async (update: (message: string) => void, signal?: AbortSignal) => playbackHref(await acquireWatch(title, target, update, signal), context, { resume });
+      const acquire = async (update: (message: string) => void, signal?: AbortSignal) => playbackHref(await acquireWatch(title, target, update, signal, { resume }), context, { resume });
       if (launchPlayback) await launchPlayback.launch(context, acquire, setMessage);
       else window.location.assign(await acquire(setMessage));
     }

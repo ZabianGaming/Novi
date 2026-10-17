@@ -14,6 +14,12 @@ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackP
       canonicalItemId: context ? context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}` : null };
   }
   let canonicalItemId: string | null = null; const database = getRuntimeBindings().DB;
+  if (database && context && props.resumeSource) {
+    const expectedItemId = context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}`;
+    const previous = await database.prepare("SELECT id, item_id AS itemId FROM media_sources WHERE provider = 'torbox' AND provider_key = ? AND available = 1").bind(`${Number(torrentId)}:${Number(fileId)}`).first<{ id:string; itemId:string }>();
+    if (previous?.itemId !== expectedItemId) throw new Error("The previously watched source is no longer available for this title.");
+    return { ...props, canonicalItemId:expectedItemId, sourceId:previous.id, fallbackHlsHref:`/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
+  }
   if (database && context) {
     try {
       const download = (await new TorBoxClient().listDownloads()).find((item) => String(item.id) === torrentId);

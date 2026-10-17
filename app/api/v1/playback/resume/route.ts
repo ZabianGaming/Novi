@@ -1,0 +1,83 @@
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { getDevice } from "@/modules/devices/registration";
+import { getRuntimeBindings } from "@/modules/runtime";
+import { listPlaybackProgress } from "@/modules/playback/progress-store";
+import { resumablePlayback } from "@/modules/playback/progress-policy";
+import { playbackSearchParams } from "@/modules/playback/href";
+import { parsePlaybackTarget } from "@/app/watch/playback-target";
+import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
+import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+
+const headers = { "cache-control": "private, no-store" };
+const missing = () => Response.json({ state: "missing" }, { headers });
+const integer = (value: unknown, minimum: number): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
+
+/** Resume only the authenticated viewer's saved source; never accept a caller-supplied media URL. */
+export async function POST(request: Request) {
+  const user = await getNoviUser();
+  if (!user) return problem(401, "authentication_required", "Sign in to resume playback.");
+  let input: Record<string, unknown>;
+  try {
+    const value: unknown = await request.json();
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
+    input = value as Record<string, unknown>;
+  } catch { return problem(400, "invalid_resume_request", "A JSON resume request is required."); }
+  if (!integer(input.tvdbId, 1) || !["movie", "series"].includes(String(input.mediaType)) ||
+      typeof input.deviceId !== "string" || !input.deviceId ||
+      input.mediaType === "series" && (!integer(input.season, 0) || !integer(input.episode, 0))) {
+    return problem(400, "invalid_resume_request", "A title, episode when applicable, and registered device are required.");
+  }
+  const database = getRuntimeBindings().DB;
+  if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  try {
+    if (!await getDevice(database, user.id, input.deviceId)) return problem(403, "device_not_registered", "Register this playback device first.");
+    const key = input.mediaType === "series" ? `series:${input.tvdbId}:s${input.season}:e${input.episode}` : `movie:${input.tvdbId}`;
+    const saved = (await listPlaybackProgress(user.id)).find((item) => item.key === key);
+    if (!saved || !resumablePlayback(saved) || saved.tvdbId !== input.tvdbId || saved.mediaType !== input.mediaType ||
+        input.mediaType === "series" && (saved.seasonNumber !== input.season || saved.episodeNumber !== input.episode)) return missing();
+    let target: ReturnType<typeof parsePlaybackTarget>;
+    try { target = parsePlaybackTarget(saved.playbackHref!); } catch { return missing(); }
+    const context = target.context;
+    if (!context || context.tvdbId !== saved.tvdbId || context.mediaType !== saved.mediaType ||
+        saved.mediaType === "series" && (context.seasonNumber !== saved.seasonNumber || context.episodeNumber !== saved.episodeNumber)) return missing();
+    const expectedItem = saved.mediaType === "series" ? `item_series_tvdb_${saved.tvdbId}_s${saved.seasonNumber}_e${saved.episodeNumber}` : `item_movie_tvdb_${saved.tvdbId}`;
+    const provider = target.torrentId ? "torbox" : "local";
+    const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : target.assetId;
+    const registered = await database.prepare("SELECT item_id AS itemId FROM media_sources WHERE provider = ? AND provider_key = ? AND available = 1").bind(provider,providerKey).first<{ itemId:string }>();
+    if (registered?.itemId !== expectedItem) return missing();
+    let pathname: string;
+    if (target.torrentId && target.fileId) {
+      const torrentId = Number(target.torrentId); const fileId = Number(target.fileId);
+      if (!integer(torrentId, 1) || !integer(fileId, 0)) return missing();
+      const download = await new TorBoxClient().getDownload(torrentId);
+      if (!download) return missing();
+      if (!download.ready) return Response.json({ state: "preparing", jobId: String(download.id), detail: "TorBox is still preparing your previously watched file." }, { headers });
+      if (!download.files.some((file) => file.id === fileId && file.streamable)) return missing();
+      pathname = `/watch/${torrentId}/${fileId}`;
+    } else if (target.assetId) {
+      const worker = new LocalLibraryClient();
+      const asset = await worker.importStatus(target.assetId);
+      if (["missing", "deleted", "failed"].includes(asset.state)) return missing();
+      if (asset.state !== "stored") return Response.json({ state: "preparing", detail: "Novi is still preparing your previously watched file." }, { headers });
+      const verification = await worker.verifyAssets([target.assetId]);
+      if (!verification.results.some((result) => result.id === target.assetId && result.exists)) return missing();
+      pathname = `/watch/local/${target.assetId}`;
+    } else return missing();
+    // Rebuild from saved metadata, discarding stale delivery flags and any arbitrary query fields.
+    const query = playbackSearchParams(saved, { resume: true });
+    query.set("resumeSource", "1");
+    query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
+    return Response.json({ state: "ready", streamHref: `${pathname}?${query}`, positionSeconds: saved.positionSeconds }, { headers });
+  } catch (error) {
+    if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) {
+      if (error.status === 404) return missing();
+      return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);
+    }
+    return problem(503, "resume_source_unavailable", "Novi could not verify your previous playback source. Try again shortly.");
+  }
+}
+
+function problem(status: number, code: string, detail: string, retryAfterSeconds?: number) {
+  return Response.json({ type: `https://novi.local/problems/${code}`, title: "Resume playback error", status, detail,
+    ...(retryAfterSeconds ? { retryAfterSeconds } : {}) }, { status, headers: { ...headers, "content-type": "application/problem+json", ...(retryAfterSeconds ? { "retry-after": String(retryAfterSeconds) } : {}) } });
+}

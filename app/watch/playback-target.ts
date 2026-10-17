@@ -4,6 +4,7 @@ export type WatchPlaybackProps = {
   torrentId?: string; fileId?: string; assetId?: string; canonicalItemId?: string | null; sourceId?: string | null;
   sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean;
   resumeFromStart?: boolean; context: PlaybackContext | null;
+  resumeSource?: boolean; resumePositionSeconds?: number | null;
 };
 
 /** Only local Novi watch routes can be resolved; never fetch a caller-supplied URL. */
@@ -16,13 +17,15 @@ export function parsePlaybackTarget(href: string): WatchPlaybackProps {
   const query = url.searchParams;
   const integer = (key: string, minimum: number) => { const raw = query.get(key); const value = Number(raw); return raw !== null && Number.isSafeInteger(value) && value >= minimum ? value : null; };
   const tvdbId = integer("tvdbId", 1); const mediaType = query.get("mediaType"); const name = query.get("name");
+  const rawPosition = query.get("resumePosition"); const position = rawPosition === null ? null : Number(rawPosition);
+  const resumePositionSeconds = position !== null && Number.isFinite(position) && position >= 0 && position <= 604800 ? position : null;
   const imdbId = query.get("imdbId"); let imageUrl: string | null = null;
   try { const image = new URL(query.get("imageUrl") || ""); if (image.protocol === "https:") imageUrl = image.toString(); } catch { /* Optional image. */ }
   const context: PlaybackContext | null = tvdbId && (mediaType === "movie" || mediaType === "series") && name ? {
     ...(query.get("isAnime") === "1" ? { isAnime: true } : {}), ...(integer("absoluteEpisode", 0) !== null ? { absoluteEpisode: integer("absoluteEpisode", 0) } : {}), tvdbId, mediaType, name: name.slice(0, 240), year: query.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null,
     seasonNumber: integer("season", 0), episodeNumber: integer("episode", 0), episodeTvdbId: integer("episodeTvdbId", 1), episodeName: query.get("episodeName")?.slice(0, 240) || null, imageUrl,
   } : null;
-  return { ...(torbox ? { torrentId: torbox[1], fileId: torbox[2] } : { assetId: local![1] }), context, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: query.get("delivery") === "hls" };
+  return { ...(torbox ? { torrentId: torbox[1], fileId: torbox[2] } : { assetId: local![1] }), context, resumeSource:query.get("resumeSource") === "1", resumePositionSeconds, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: query.get("delivery") === "hls" };
 }
 
 export function standaloneCloseAction(backHref: string, referrer: string, origin: string): "back" | "replace" {

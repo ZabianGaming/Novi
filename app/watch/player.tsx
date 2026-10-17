@@ -24,7 +24,7 @@ type SessionDelivery = { delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
-export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle> }) {
+export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle> }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const externalTrack = useRef<HTMLTrackElement>(null);
@@ -120,7 +120,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       const current = sessionDeliveryRef.current;
       const saved = context && !resumeFromStart ? readPlaybackHistory().find((item)=>item.key===playbackKey(context)) : null;
       // Capture before releasing the failed source, which resets the media clock.
-      const startPositionSeconds = initial ? (saved?.completed ? 0 : saved?.positionSeconds ?? 0) : (pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime) ?? 0);
+      const startPositionSeconds = initial ? (resumeFromStart ? 0 : resumePositionSeconds ?? (saved?.completed ? 0 : saved?.positionSeconds ?? 0)) : (pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime) ?? 0);
       pendingPaused.current = preservePaused && !initial && !video.current?.error && Boolean(video.current?.paused);
       pendingSeek.current=startPositionSeconds;
       setOfferNoviFallback(false);
@@ -137,7 +137,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       if (forceVideo) await stopCurrent();
       type SessionResponse = {delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
       const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean) => {
-        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), delivery: routeThroughNovi.current ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
+        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), resumeSource:resumeSource && !sessionDeliveryRef.current?.replacement, delivery: routeThroughNovi.current ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
         if (!response.ok) { const problem = await response.json().catch(() => null) as { detail?: unknown; reasons?: unknown } | null; throw new PlaybackSessionRequestError(response.status, problem?.detail, problem?.reasons); }
         return response.json() as Promise<SessionResponse>;
       };
@@ -146,7 +146,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       let value: SessionResponse;
       try { value = await requestDelivery(sourceId, audioStreamIndex, forceVideo); }
       catch (error) {
-        if (!(error instanceof PlaybackSessionRequestError) || !error.needsSdrReplacement || !context || sdrFallbackAttempted.current) throw error;
+        if (resumeSource && !routeThroughNovi.current || !(error instanceof PlaybackSessionRequestError) || !error.needsSdrReplacement || !context || sdrFallbackAttempted.current) throw error;
         sdrFallbackAttempted.current = true;
         setWaiting(true); setPlaybackNotice("This HDR copy cannot play here. Finding an SDR copy…");
         await stopCurrent();
@@ -172,7 +172,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       if (!assetId && !routeThroughNovi.current) { startupRecovery.current.fail(); setOfferNoviFallback(true); setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Direct playback is unavailable."); return; }
       if(initial)setSessionDelivery({id:null,url:preferCompatibleDelivery&&fallbackHlsHref?fallbackHlsHref:source,compatible:preferCompatibleDelivery,method:"compatibility",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"],quality:"auto"});
     }
-  },[assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,resumeFromStart,source]);
+  },[assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,resumeFromStart,resumeSource,resumePositionSeconds,source]);
 
   retrySession.current = () => { const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
 

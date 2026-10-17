@@ -62,3 +62,29 @@ delays up to two minutes and support cancellation. Longer delays return the erro
 without retrying early. Other errors are not retried. A persistent TorBox database
 error still prevents playback, including server routing, because both need TorBox
 to issue a working source URL.
+
+## Resume on another device
+
+Resume first checks the authenticated account's saved movie/episode and exact
+registered source through `POST /api/v1/playback/resume`. The server verifies the
+device, title/episode association and actual TorBox/local-file availability. It
+rebuilds a stable Novi watch URL and includes the saved position, so a phone does
+not need to finish populating its browser history before resuming correctly.
+An unfinished source remains pinned while preparing. Only confirmed missing or
+unusable sources fall through to the normal library/TorBox/indexer search;
+provider/history/worker outages do not trigger a new release search.
+
+For a saved TorBox source, session creation briefly probes the original file and
+checks codecs, audio, resolution, bitrate and HDR against the new device. This is
+a metadata read, not a full-file import or ongoing video relay. Compatible media
+receives direct delivery. Files requiring conversion return `resume_requires_novi`
+and offer **Try streaming through Novi**, preserving the same source and position.
+Apple HEVC with an unconfirmed/non-`hvc1` sample entry conservatively offers HLS
+normalization. Selecting Novi uses remux/audio/video processing as appropriate.
+If the original HDR copy cannot be converted, existing bounded SDR replacement
+recovery is available after the viewer selects Novi routing.
+
+Start over, offline-download preparation and explicit failed-source replacement
+skip the saved-source preference. Physical iPhone playback still requires a device
+retest; automated tests cover cross-device position, source ownership, compatibility
+rejection and same-file conversion without starting a conversion before consent.

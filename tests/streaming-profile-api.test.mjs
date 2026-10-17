@@ -19,7 +19,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   const token = id => `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: id, email: users.get(id).email, app_metadata: users.get(id).app_metadata, user_metadata: users.get(id).user_metadata, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.alloc(32).toString("base64url")}`;
   const session = id => ({ access_token: token(id), refresh_token: id, token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: users.get(id) });
   const release = (id, size, quality = "1080p") => ({ id, name: `Example.2020.${quality}.H264.AAC`, size, download_finished: true, files: [{ id: 1, name: `Example.2020.${quality}.mp4`, size, mimetype: "video/mp4" }] });
-  let workerCalls = 0, linkCalls = 0, credentialLinks = false, linkFailure = false;
+  let workerCalls = 0, linkCalls = 0, credentialLinks = false, linkFailure = false, resumeProbeMode = null;
   delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
   globalThis.fetch = async (input, options = {}) => {
@@ -36,6 +36,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     if (url.startsWith("http://127.0.0.1:13991")) { workerCalls++;
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
       if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }
+      if (url.endsWith("/probes") && resumeProbeMode) return Response.json({format:"mp4",duration:3600,bitRate:4e6,streams:[{index:0,codecType:"video",codecName:"h264",codecTag:"avc1",width:1280,height:720,colorTransfer:"bt709",default:true}, {index:1,codecType:"audio",codecName:resumeProbeMode === "compatible" ? "aac" : "dts",channels:2,sampleRate:48000,default:true}]});
       if (url.endsWith("/probes")) { const id = JSON.parse(options.body).handleId; return Response.json({ format: "mp4", duration: 3600, bitRate: 4e6, streams: [{ codecType: "video", codecName: "hevc", width: 1920, height: 1080, colorTransfer: ["handle_20", "handle_22", "handle_30"].includes(id) ? "smpte2084" : "bt709" }] }); }
       return new Response(null, { status: 204 });
     }
@@ -236,6 +237,30 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(privateFallback.status, 201, await privateFallback.clone().text());
     assert.equal((await privateFallback.text()).includes("fixture-torbox-key"), false);
     credentialLinks = false;
+    const resolvedResume = await request(ids[0], "/api/v1/playback/resolve", "POST", { href:"/watch/21/1?tvdbId=1&mediaType=movie&name=Example&resumeSource=1&resumePosition=123" });
+    assert.equal(resolvedResume.status,200,await resolvedResume.clone().text());
+    const resumeProps = await resolvedResume.json();
+    assert.equal(resumeProps.sourceId,resolved.sourceId);assert.equal(resumeProps.resumePositionSeconds,123);assert.equal(resumeProps.resumeSource,true);
+    process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE = "true";
+    resumeProbeMode = "compatible";
+    const resumeBody = { deviceId:hdrDevice, sourceId:resolved.sourceId, resumeSource:true, startPositionSeconds:123, subtitleStreamIndex:"off" };
+    const checkedDirect = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
+    assert.equal(checkedDirect.status,201,await checkedDirect.clone().text());
+    assert.equal((await checkedDirect.json()).delivery,"torbox-direct");
+    const sessionsBeforeIncompatible = (await database.prepare("SELECT count(*) AS total FROM playback_sessions").first()).total;
+    resumeProbeMode = "audio-conversion";
+    const checkedIncompatible = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
+    assert.equal(checkedIncompatible.status,409,await checkedIncompatible.clone().text());
+    const incompatibleBody = await checkedIncompatible.json();
+    assert.equal(incompatibleBody.type.endsWith("resume_requires_novi"),true);assert.equal(incompatibleBody.streamUrl,undefined);
+    assert.equal((await database.prepare("SELECT count(*) AS total FROM playback_sessions").first()).total,sessionsBeforeIncompatible,"compatibility rejection must not open a session or conversion job");
+    const sameFileCompatible = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { ...resumeBody, delivery:"novi" });
+    assert.equal(sameFileCompatible.status,201,await sameFileCompatible.clone().text());
+    const sameFileSession = await sameFileCompatible.json();
+    assert.equal(sameFileSession.selectedSourceId,resolved.sourceId);assert.equal(sameFileSession.method,"audio-transcode");
+    assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id = ?").bind(sameFileSession.playSessionId).first()).position,123);
+    resumeProbeMode = null;
+    delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
     const pinned = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { delivery: "novi", deviceId: hdrDevice, sourceId: resolved.sourceId, allowVideoStreamCopy: false, startPositionSeconds: 123, subtitleStreamIndex: "off" });
     assert.equal(pinned.status, 201, await pinned.clone().text());
     const pinnedSession = await pinned.json();

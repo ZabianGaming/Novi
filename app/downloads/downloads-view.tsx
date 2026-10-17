@@ -35,7 +35,7 @@ export function DownloadsView({ account }: { account: UserAccount }) {
       let exportId = row.exportId;
       if (!exportId) {
         update(row.id, { state: "acquiring", detail: "Finding a ready source…", progress: null });
-        const href = await acquireWatch(row.title, row.target, (detail) => update(row.id, { detail }), signal, { preferCompatible });
+        const href = await acquireWatch(row.title, row.target, (detail) => update(row.id, { detail }), signal, { preferCompatible, resume:false });
         const response = await fetch("/api/v1/downloads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ href: playbackHref(href, contextFor(row.title, row.target)) }), signal });
         const job = await response.json() as DownloadExport & { detail: string };
         if (!response.ok) throw new Error(job.detail || "Could not prepare the download.");
