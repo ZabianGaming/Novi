@@ -1,6 +1,6 @@
 # Retention implementation plan
 
-Created: 2026-10-18. Status: R01-R07 complete; R08-R25 pending.
+Created: 2026-10-18. Status: R01-R09 complete; R10 complete for jobs/activity/events, disabled. R11-R25 pending.
 
 The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
 are authoritative. This plan divides that work into selectable delivery units;
@@ -61,10 +61,13 @@ R10 does not require all R06-R09. For example, jobs alone can proceed after R06.
 Unimplemented or unselected categories must remain disabled. Later categories can
 reuse the same executor in separate, focused deliveries.
 
-The [shared contract](retention-preview.md) is installed and verified. R06/R07
-evaluate jobs/history/activity with protected reasons and candidate age ranges.
-Other categories retain null (unknown) eligibility and all rows protected.
-Deletion remains disabled, including for evaluated candidates.
+The [shared contract](retention-preview.md) is installed and verified. R06-R09
+evaluate operational categories with protected reasons and candidate age ranges.
+Acquisitions always remain held until cross-store asset/backfill independence can
+be proven. Catalog bridges and playback sessions retain null eligibility.
+R10 supports only jobs/activity/events and their child cascades, with both rollout
+controls disabled. Acquisitions require a separate reference-bridge follow-up and
+R10 delivery before deletion can be considered. R22/R23 remain mandatory.
 
 ## Phase C: durable viewing history
 
@@ -154,7 +157,7 @@ what is complete, what remains and which rollout controls are still disabled.
 
 ## Task ledger
 
-R01-R07 are complete; all other tasks remain pending. As work proceeds, add one
+R01-R09 and the jobs/activity/events scope of R10 are complete; later tasks remain pending. As work proceeds, add one
 row per selected task/delivery, preserving the distinction between policy
 decisions, protective changes and deletion enablement:
 
@@ -167,6 +170,9 @@ decisions, protective changes and deletion enablement:
 | R05: shared preview | Complete | Migration 017 and admin inventory endpoint in this delivery | 19 focused tests; TypeScript, lint, build; real hosted RPC and permission checks pass | Read-only aggregate RPC installed; all rows protected, eligibility unknown; no new deletion enabled | R06-R09 add category eligibility; R22 remains required before rollout |
 | R06: jobs/history eligibility | Complete | Migration 018 and version 2 preview; see Git history | 28 focused tests across R05-R07/activity, TypeScript, lint, build; hosted aggregate/role checks | Read-only RPC installed; 0 job/history candidates at observation; no deletion enabled | R10 executor and R22 release review; unproven replay/reference cases stay held |
 | R07: activity eligibility | Complete | Same migration 018 delivery | Severity boundaries, playback/unknown-task holds, linked failure windows and parent dependency tests pass | Read-only preview installed; all 128 hosted activity records held for playback; existing cleanup unchanged | R10 and R22 required before severity/failure rules affect deletion |
+| R08: events/receipts | Complete | Migrations 019/020; see Git history | 58 focused tests across retention/events/queues/activity; receipt contract, replay, dead-letter, playback/reference checks | Hosted preview installed; no current events/receipts; bridge held | R22/R23 review before enabling; independent bridge expiry remains unapproved |
+| R09: acquisition eligibility and terminal observations | Complete with dependency hold | Migration 019 and audit in preview reference | Trusted timestamps, legacy nulls, recovery/retry/lease handling and unchanged queue RPCs tested | Nullable terminal column and trigger installed; zero acquisition records at observation | Cross-store asset/backfill bridge must prove independence before any acquisition can become eligible; R10 excludes acquisition deletion |
+| R10: jobs/activity/events executor | Complete, disabled | Migrations 020/021 and internal execution adapter | Total-row/cascade budget, repeated execution, actual competing prepared-writer locks, fresh reference checks, schema/isolation guards and role restrictions tested | Installed with no enabled database controls; app flag off; no hosted executor call or purge | R22 recovery/scope review, then separately approved R23 enablement/scheduling; acquisition/playback/bridge executors excluded |
 
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.

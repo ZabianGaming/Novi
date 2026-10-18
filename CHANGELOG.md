@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-18 — Deliver retention R08-R10 with execution disabled
+
+- Add event/receipt previews with consumer acknowledgment, bounded replay,
+  retry/dead-letter, lease, playback and reference protection. Keep catalog bridge
+  records and their matching events held.
+- Add database-observed acquisition terminal timestamps without backfilling test
+  history. Preserve retryable/live/leased rows and all unproven asset/backfill
+  dependencies; exclude acquisition deletion from executable scope.
+- Share preview/executor predicates. Add an internal jobs/activity/events executor
+  with two disabled controls, a 100-row maximum including cascades, writer-lock
+  exclusion, fresh eligibility checks, isolation/schema guards and count summaries.
+  Add no execution API, schedule or automatic retry. Invoke no hosted cleanup.
+- Install migrations 019-021; verify hosted controls remain disabled and previews
+  still have zero candidates. All 58 focused tests, TypeScript, scoped lint and
+  production build pass, including real prepared-writer lock contention tests.
+
 ## 2026-10-18 — Complete retention tasks R06-R07
 
 - Add read-only job/history eligibility for seven-day successes and 90-day

@@ -115,3 +115,9 @@ Still deferred, not enabled or finalized by R03:
 
 R05 now provides the [shared read-only inventory](retention-preview.md), with
 all rows protected and eligibility explicitly unknown until R06-R09.
+
+Subsequent R06-R10 delivery is recorded in that contract: operational previews
+are implemented, database-observed acquisition `terminal_at` replaces the missing
+completion/JSON-update anchors conservatively, and all acquisitions remain held
+for unresolved asset/backfill dependencies. The jobs/activity/events executor is
+installed with both controls disabled; no live purge or shorter cutoff is enabled.

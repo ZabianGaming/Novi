@@ -10,12 +10,12 @@ import { RETENTION_CATEGORIES, RetentionPreviewError, buildRetentionPreview, bui
 const emptyInventory = () => RETENTION_CATEGORIES.map(category => ({ category, total_count: 0, oldest_created_at: null, newest_created_at: null, invalid_created_at_count: 0 }));
 const at = new Date("2026-10-18T12:00:00.000Z");
 const emptyPreview = () => ({ as_of: at.toISOString(), categories: emptyInventory().map(row =>
-  ["jobs", "job_history", "activity"].includes(row.category) ? { ...row, eligible_count: 0, protected_count: 0, protection_reasons: [], oldest_eligible_at: null, newest_eligible_at: null } : row) });
+  ["jobs", "job_history", "activity", "events", "event_receipts", "acquisitions"].includes(row.category) ? { ...row, eligible_count: 0, protected_count: 0, protection_reasons: [], oldest_eligible_at: null, newest_eligible_at: null } : row) });
 
 test("partial eligibility contract validates counts, reasons and age ranges and keeps unimplemented categories unknown", () => {
   const report = buildEligibilityPreview(emptyPreview(), "home");
   assert.equal(report.mode, "partial_eligibility_preview"); assert.equal(report.canDelete, false);
-  assert.equal(report.categories[0].eligibleCount, 0); assert.equal(report.categories[3].eligibleCount, null);
+  assert.equal(report.categories[0].eligibleCount, 0); assert.equal(report.categories[5].eligibleCount, null);
   for (const patch of [{ eligible_count: 1 }, { protected_count: -1 }, { protection_reasons: [{ code: "secret payload", count: 1 }] },
     { protection_reasons: [{ code: "retention_period", count: 0 }] }, { oldest_eligible_at: "2000-01-01" }]) {
     const value = emptyPreview(); Object.assign(value.categories[0], patch);
@@ -48,7 +48,7 @@ test("preview contract is explicit about unknown eligibility and preserves polic
   assert.equal(report.categories.find(row => row.category === "event_receipts").observedRange.field, "processed_at");
   assert.ok(report.categories.find(row => row.category === "playback_sessions").policyCutoffs.every(policy => policy.status === "proposed_deferred"));
   assert.equal(report.categories.find(row => row.category === "catalog_events").protectionReasons[0].code, "bridge_policy_unresolved");
-  assert.equal(report.categories.find(row => row.category === "acquisitions").policyCutoffs[0].ageAnchor, "completion_timestamp_not_yet_available");
+  assert.equal(report.categories.find(row => row.category === "acquisitions").policyCutoffs[0].ageAnchor, "terminal_at");
 });
 
 test("malformed, truncated or ambiguous inventory fails closed instead of reporting zero candidates", () => {

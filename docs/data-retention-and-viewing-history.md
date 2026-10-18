@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R07 complete; later implementation is pending.
+Recorded: 2026-10-18. Status: R01-R09 complete; R10 jobs/activity/events executor complete but disabled. Later implementation is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -14,7 +14,8 @@ token budget, and record completion/deployment evidence. The rules in this file
 remain authoritative. The [R01-R03 audit and decisions](retention-audit-and-decisions.md)
 record the deployed activity hold and owner-approved operational periods.
 See [R04 viewing decisions](viewing-policy-decisions.md) and the
-[R05-R07 preview contract](retention-preview.md) for the next completed tasks.
+[R05-R10 preview and execution contract](retention-preview.md) for completed tasks,
+the acquisition dependency hold and disabled execution scope.
 
 ## Goals
 
@@ -118,8 +119,9 @@ are decisions for implementation, not deployed rules or approval of a purge.
 Playback-session periods remain deferred proposals. See the audit/decision record
 for age-anchor gaps and failure/reference exceptions; a read-only impact preview
 and release review are still required before enabling new deletion policies.
-R06/R07 now evaluate job/history/activity eligibility without enabling execution;
-other categories remain unevaluated and protected.
+R06-R09 evaluate operational eligibility. Acquisitions remain protected by unproven
+asset/backfill dependencies. The R10 jobs/activity/events executor is disabled;
+catalog bridges and playback sessions remain unevaluated/protected.
 
 | Record category | Current automatic retention | Proposed retention and age anchor |
 | --- | --- | --- |
@@ -133,8 +135,8 @@ other categories remain unevaluated and protected.
 | Dead-letter events and their receipts | None | 90 days after terminal failure |
 | Normally stopped, completed, or expired technical playback sessions | None | Proposed 14 days after ending, deferred pending the viewing-data prerequisite below |
 | Failed technical playback sessions | None | Proposed 90 days after ending, deferred pending the same prerequisite |
-| Successfully completed acquisition queue records | None | 30 days after terminal completion, with catalog/source preservation verified |
-| Failed acquisition queue records | None | 90 days after last update, only when no automatic retry remains eligible |
+| Successfully completed acquisition queue records | None | 30 days after database-observed `terminal_at`, with asset/backfill/catalog/source independence proven; currently held |
+| Failed acquisition queue records | None | 90 days after database-observed `terminal_at`, only when recovery and asset/backfill dependencies are ruled out; currently held |
 
 The resume-expiry preference is separate from this table. A technical session's
 14-day lifetime must not truncate an unexpired resume record or long-term history.

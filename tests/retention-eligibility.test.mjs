@@ -8,7 +8,7 @@ test("R06/R07 PostgreSQL eligibility and protection boundaries", async t => {
   const db = new PGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
-    for (const migration of ["202610170002_catalog.sql", "202610170003_sources.sql", "202610170004_job_queues.sql", "202610170005_acquisition_queues.sql", "202610170006_playback_sessions.sql", "202610170009_event_outbox.sql", "202610170010_activity_diagnostics.sql", "202610180017_retention_inventory.sql", "202610180018_retention_jobs_activity_preview.sql", "202610180018_retention_jobs_activity_preview.sql"])
+    for (const migration of ["202610170002_catalog.sql", "202610170003_sources.sql", "202610170004_job_queues.sql", "202610170005_acquisition_queues.sql", "202610170006_playback_sessions.sql", "202610170009_event_outbox.sql", "202610170010_activity_diagnostics.sql", "202610180017_retention_inventory.sql", "202610180018_retention_jobs_activity_preview.sql", "202610180018_retention_jobs_activity_preview.sql", "202610180019_retention_events_acquisitions.sql", "202610180020_retention_shared_assessments.sql"])
       try { await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), "utf8")); }
       catch (error) { throw new Error(`${migration}: ${error.message}; position ${error.position}; internal ${error.internalPosition}; ${error.internalQuery}`, { cause: error }); }
     await db.exec("begin;"); // Stable now() proves exact cutoff comparisons.

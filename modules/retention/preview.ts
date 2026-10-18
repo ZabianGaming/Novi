@@ -17,7 +17,7 @@ const policies: Record<RetentionCategory, Policy[]> = {
   event_receipts: eventPolicies.map(policy => ({ ...policy, ageAnchor: `parent_event.${policy.ageAnchor}` })),
   catalog_events: [],
   playback_sessions: [{ name: "normal_end", days: 14, ageAnchor: "ended_at", status: "proposed_deferred" }, { name: "failed_end", days: 90, ageAnchor: "ended_at", status: "proposed_deferred" }],
-  acquisitions: [approved("completed", 30, "completion_timestamp_not_yet_available"), approved("terminal_failure_without_recovery", 90, "record.updated_at")],
+  acquisitions: [approved("completed", 30, "terminal_at"), approved("terminal_failure_without_recovery", 90, "terminal_at")],
 };
 
 interface InventoryRow {
@@ -75,11 +75,14 @@ export function buildRetentionPreview(inventory: unknown, serverId: string, now 
   };
 }
 
-const assessedCategories = new Set<RetentionCategory>(["jobs", "job_history", "activity"]);
+const assessedCategories = new Set<RetentionCategory>(["jobs", "job_history", "activity", "events", "event_receipts", "acquisitions"]);
 const protectionCodes = new Set(["playback_hold", "nonterminal_job", "lease_or_claim", "invalid_completion_anchor",
   "attempt_evidence_incomplete", "retention_period", "idempotency_replay_unproven", "job_relationship",
   "activity_reference", "event_reference", "unknown_task_reference", "linked_job_not_safely_terminal",
-  "linked_failure_evidence_period", "invalid_creation_anchor", "unknown_severity"]);
+  "linked_failure_evidence_period", "invalid_creation_anchor", "unknown_severity", "unknown_event_contract", "pending_event",
+  "invalid_event_anchor", "catalog_bridge_reference", "event_replay_unproven", "consumer_dependency_unproven",
+  "missing_consumer_ack", "linked_job_evidence_period", "job_event_reference", "active_queue_lease", "nonterminal_acquisition",
+  "recoverable_acquisition", "missing_terminal_observation", "asset_dependency_unproven"]);
 const safeCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 /** Validate aggregate eligibility without exposing IDs, payloads or arbitrary reason text. */
@@ -91,8 +94,8 @@ export function buildEligibilityPreview(value: unknown, serverId: string) {
   const base = buildRetentionPreview(raw.categories, serverId, new Date(asOf));
   const entries = raw.categories as Array<Record<string, unknown>>;
   return {
-    ...base, version: 2, mode: "partial_eligibility_preview" as const,
-    notice: "Jobs, history and activity eligibility evaluated. Other categories remain unevaluated. No deletion is enabled; existing activity cleanup is unchanged.",
+    ...base, version: 3, mode: "partial_eligibility_preview" as const,
+    notice: "Operational eligibility evaluated; acquisitions with unproven asset dependencies remain held. Playback sessions and catalog bridge records remain protected. This preview cannot delete; existing activity cleanup is unchanged.",
     categories: base.categories.map(category => {
       if (!assessedCategories.has(category.category)) return category;
       const row = entries.find(entry => entry.category === category.category)!;
@@ -113,7 +116,8 @@ export function buildEligibilityPreview(value: unknown, serverId: string) {
           || !Number.isFinite(Date.parse(newest)) || Date.parse(oldest) > Date.parse(newest) || Date.parse(newest) > asOf) throw new RetentionPreviewError();
       return { ...category, status: "evaluated" as const, eligibleCount: row.eligible_count,
         protectedCount: row.protected_count, protectionReasons: reasons,
-        eligibleAgeRange: { field: category.category === "activity" ? "created_at" : category.category === "job_history" ? "parent_job.completed_at" : "completed_at", oldest, newest } };
+        eligibleAgeRange: { field: ({ activity: "created_at", job_history: "parent_job.completed_at", jobs: "completed_at",
+          events: "published_at_or_dead_lettered_at", event_receipts: "parent_event.published_at_or_dead_lettered_at", acquisitions: "terminal_at" } as Record<string, string>)[category.category], oldest, newest } };
     }),
   };
 }

@@ -2,6 +2,21 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Retention R08-R10 — 2026-10-18
+
+Migrations 019-021 add event/receipt eligibility, database-observed acquisition
+terminal timestamps, shared predicates and a bounded internal executor for
+jobs/activity/events. Acquisition asset/backfill dependencies remain unproven and
+protect every otherwise-old terminal queue record. Legacy timestamps are not
+backfilled; catalog bridges and playback sessions remain held.
+
+The executor's app flag and owner-only database category controls are off. It has
+no HTTP endpoint or scheduler; no live batch/purge was invoked. Hosted preview,
+58 focused tests, TypeScript, scoped lint and production build pass. See the
+[contract, limits and evidence](retention-preview.md). R22/R23 review is still
+required before any enablement; acquisition deletion needs a separate dependency
+bridge and executor delivery.
+
 ## Retention R06-R07 — 2026-10-18
 
 Migration 018 is installed and verified. The existing admin preview now evaluates
