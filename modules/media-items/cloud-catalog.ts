@@ -5,6 +5,7 @@ import type { LibraryItem } from "./types.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import { D1OutboxRepository } from "../events/outbox-repository.ts";
 import type { DomainEvent } from "../events/types.ts";
+import { cloudEventsEnabled, eventRpc } from "../events/cloud-store.ts";
 
 export class CatalogStorageError extends Error {
   readonly status = 503;
@@ -72,6 +73,7 @@ export async function staleCloudCatalogItems(cutoff: string) {
 /** Catalog changes are recorded in the same PostgreSQL transaction as metadata.
  * Bridge to the existing local dispatcher with idempotent inserts before ack. */
 export async function bridgeCatalogEvents(database: D1Database) {
+  if (cloudEventsEnabled()) { await eventRpc("novi_bridge_catalog_events"); return; }
   const { client, serverId } = catalogConnection();
   const rows = await catalogResult(() => client.from("novi_catalog_events").select("id,event").eq("server_id", serverId).is("delivered_at", null).order("created_at").order("id").limit(50));
   if (!rows?.length) return;

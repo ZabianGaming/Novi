@@ -25,8 +25,71 @@ enabled with no table read privilege for `anon` or `authenticated`; a real
 publishable-key read was denied with PostgreSQL code `42501`. The media worker
 continued calling acquisition/task endpoints successfully after the restart.
 
-The catalog, source/job, device/session and policy cutovers below are also active. Novi
+The catalog, source/job, device/session, policy and event cutovers below are also active. Novi
 still requires its local file inventory, diagnostics and media-worker services.
+
+## Phase 6: event delivery and streams — active 2026-10-17
+
+`NOVI_EVENT_STORE=supabase` selects `novi_event_outbox` and
+`novi_event_consumers` as the sole delivery authority. Cloud catalog mode is
+required. Event insertion is idempotent by server/event ID and rejects changed
+payloads under the same ID. Tables use RLS and service-role-only access; browser
+roles cannot call the delivery or event-stream functions directly.
+
+Catalog metadata changes still atomically record their event in the catalog
+transaction. A PostgreSQL bridge now inserts that event into the general outbox
+and acknowledges the catalog record in one transaction. A failed handoff stays
+pending for `events.dispatch`; it never writes SQLite in cloud event mode.
+Local `commitWithEvent` batches are explicitly rejected in cloud mode rather
+than pretending that local statements and a remote event share a transaction.
+
+Dispatch claims one event at a time using locked rows, a random claim token and
+a two-minute lease, renewed every thirty seconds during handlers. Expired claims
+are recoverable; stale tokens cannot acknowledge consumers, publish or reschedule.
+Each consumer's durable acknowledgement survives retries of another consumer.
+Failures use bounded exponential backoff and dead-letter after ten failures;
+stored failure messages exclude handler/provider details. Handler side effects
+remain at least once across a crash between execution and acknowledgement, so
+consumers must be idempotent. The existing local activity consumer uses a stable
+event-based identity to prevent duplicate local entries after such a crash.
+
+Authenticated event streams read the cloud outbox with server/account/admin
+audience filtering before pagination and retain payload redaction. Insertion
+sequence cursors handle equal or delayed event timestamps. Per-server insertion
+locking preserves cursor order through transaction commit. Slow stream polls do
+not overlap or enqueue after a connection closes. This uses the existing Novi
+SSE endpoint; it does not expose Supabase Realtime or direct browser table access.
+
+### Event cutover
+
+1. Apply `supabase/migrations/202610170009_event_outbox.sql` after migration 002.
+   It is rerunnable without discarding events or consumer acknowledgements.
+2. Pause event producers/dispatch by stopping the web process. This installation's
+   old local event history is disposable test data and is neither imported nor
+   deleted. Other installations must drain or explicitly reconcile pending local
+   work before switching; published catalog events already acknowledged to local
+   storage are not replayed automatically.
+3. Set `NOVI_EVENT_STORE=supabase`, retain the same server identity, and restart.
+   Verify cloud enqueue/dispatch/replay and browser-role denial. Existing local
+   event cursors restart against the cloud stream if their IDs are absent there.
+   Do not switch back after cloud writes without reconciliation.
+
+Activity records, diagnostic files and the activity consumer's storage remain
+local. Event execution still needs the existing task runner; Supabase persistence
+alone does not schedule or run handlers. Local backups identify EVENT as an
+excluded cloud store; back up Supabase separately.
+
+This installation applied migration 009 and restarted the web process with cloud
+event authority enabled. Hosted verification confirmed idempotent insertion,
+expired-lease recovery, stale-token rejection, per-consumer retry preservation,
+account-filtered replay, payload redaction and denied publishable-key table/RPC
+access. An isolated verification server's event records were removed afterward.
+A dedicated event on the actual server passed through catalog handoff, the live
+task runner and the existing activity consumer, with cloud publication and consumer
+acknowledgement verified. Its temporary cloud event records were then removed.
+The old local outbox/consumer counts stayed at 28 each. Authentication configuration,
+acquisition ticks and task ticks returned HTTP 200; unauthenticated SSE returned
+401. The production build, all 837 tests and scoped ESLint passed.
 
 ## Phase 5: indexers, search profiles and retention — active 2026-10-17
 
@@ -337,9 +400,8 @@ Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.
 
-Next migrate generic event dispatch, activity/diagnostic records and backup
-metadata with server/account isolation. These are not redirected by the current
-storage modes.
+Next migrate activity/diagnostic records and backup metadata with server/account
+isolation. These are not redirected by the current storage modes.
 
 Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.

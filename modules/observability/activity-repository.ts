@@ -5,10 +5,10 @@ export class D1ActivityRepository {
   private readonly database: D1Database;
   constructor(database: D1Database) { this.database = database; }
 
-  async append(record: ActivityRecord) {
+  async append(record: ActivityRecord, ignoreDuplicate = false) {
     await ensureNoviSchema(this.database);
     await this.database.prepare(`INSERT INTO activity_log (id, severity, category, event_type, user_id, device_id, item_id, session_id, task_run_id, message, detail_json, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)${ignoreDuplicate ? " ON CONFLICT(id) DO NOTHING" : ""}`)
       .bind(record.id, record.severity, record.category, record.eventType, record.userId, record.deviceId, record.itemId, record.sessionId, record.taskRunId, record.message.slice(0, 500), record.detail ? JSON.stringify(sanitizeActivityDetail(record.detail)) : null, record.createdAt).run();
   }
 

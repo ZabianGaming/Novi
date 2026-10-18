@@ -7,11 +7,11 @@ export function createDefaultEventRegistry(database: D1Database) {
   for (const type of EVENT_TYPES) {
     registry.register(type, "activity-log.v1", async (event) => {
       await activity.append({
-        id: crypto.randomUUID(), severity: type.includes("failed") ? "error" : "info", category: category(type), eventType: type,
+        id: `event:${event.id}`, severity: type.includes("failed") ? "error" : "info", category: category(type), eventType: type,
         userId: event.actorUserId, deviceId: null, itemId: event.aggregateType === "library-item" ? event.aggregateId : null,
         sessionId: event.aggregateType === "playback-session" ? event.aggregateId : null, taskRunId: event.aggregateType === "task-run" ? event.aggregateId : null,
         message: message(type), detail: { correlationId: event.correlationId }, createdAt: event.occurredAt,
-      });
+      }, true);
     });
   }
   return registry;

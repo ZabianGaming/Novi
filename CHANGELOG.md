@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-17 — Move event delivery and streams to Supabase
+
+- Add server-scoped outbox and consumer acknowledgements with RLS and
+  service-role-only tables/RPCs. Idempotent insertion rejects changed event IDs;
+  catalog handoff and acknowledgement now share a PostgreSQL transaction.
+- Claim events with renewable leases and fenced writes; preserve successful
+  consumer acknowledgements across retries, bounded backoff and dead-lettering.
+  Keep activity records local with idempotent event-based consumer identities.
+- Read authenticated SSE updates from cloud authority, filter audiences before
+  pagination, redact payloads, preserve delayed-event cursor ordering and prevent
+  overlapping polls or writes after stream closure. Cloud outages never use local
+  event authority, and cross-store transactional event batches are rejected.
+- Apply migration 009, enable NOVI_EVENT_STORE=supabase and restart Novi. Hosted
+  and running-worker checks passed for dispatch, replay, isolation, permissions
+  and unchanged local event tables. Production build, all 837 tests and scoped
+  ESLint pass. Activity/diagnostic and backup metadata migration remains separate.
+
 ## 2026-10-17 — Keep playback preparation in the title status UI
 
 - Keep Watch Now's loading/status flow active through device registration and
