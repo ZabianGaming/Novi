@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-18 — Move household discovery statistics to Supabase
+
+- Aggregate existing personal playback progress in PostgreSQL for the current
+  and previous 14-day discovery windows. Preserve title/episode counting and
+  ranking semantics without importing history or creating a duplicate store.
+- Scope counts to trusted server membership and the configured owner; exclude
+  revoked, soft-deleted and banned accounts. Return only title counts through a
+  service-role-only function, without REST row caps or browser access.
+- Use Supabase in cloud configuration mode even without SQLite. Cloud outages
+  remove the optional ranking signal without consulting stale local records.
+  Keep worker execution, playback and cloud deployment unchanged.
+- Applied migration 012. Hosted reads found eight current titles and matched the
+  application without SQLite; unrelated-household and publishable-key checks
+  passed. Production build, scoped ESLint and all 874 tests pass.
+
 ## 2026-10-18 — Remove SQLite requirements from direct-play records
 
 - Register TorBox catalog/source records directly in Supabase without creating

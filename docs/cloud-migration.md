@@ -29,7 +29,39 @@ The catalog, source/job, device/session, policy, event, activity and backup meta
 are also active. Novi still requires its local file inventory, worker runtime
 associations, process log files and media-worker services.
 
-## Phase 9: remove SQLite requirements from direct playback � 2026-10-18
+## Phase 10: household discovery statistics — active 2026-10-18
+
+Migration `202610180012_household_plays.sql` adds a service-role-only aggregate
+over existing Supabase personal playback progress. With
+`NOVI_CONFIGURATION_STORE=supabase`, discovery reads this aggregate even when
+SQLite is absent. No new table, imported history or duplicate progress store is
+created. The function is active in the hosted project; no new environment switch
+is needed on this installation.
+
+Counts retain the previous semantics: each saved account/title/episode progress
+row contributes once, using its latest watched timestamp, rather than counting
+every playback session or heartbeat. The current window is the last 14 days;
+the previous window is the preceding 14 days. Exact boundaries and future-dated
+rows match the existing calculation. SQL aggregation avoids REST row limits.
+
+Membership comes from trusted Auth app metadata matching this server ID and
+`novi_access=true`, plus the configured owner email, consistent with Novi owner
+access. User-editable metadata grants no membership. Soft-deleted accounts and
+currently banned accounts are excluded. Since personal progress is account-scoped,
+counts reflect current household membership, not a historical server assignment.
+Only title keys and counts leave the function; account IDs, URLs and histories
+are not returned. Browser roles cannot execute it or choose a household.
+
+The optional ranking signal degrades to empty counts on cloud errors, without
+reading stale SQLite records or blocking provider discovery. Local configuration
+mode retains its existing SQLite calculation. Hosted read-only verification found
+eight current titles, matched the application result without SQLite, confirmed an
+unrelated household was empty and confirmed publishable-key denial. Existing
+progress data was unchanged. Worker execution and deployment are outside this phase.
+Production build, scoped ESLint and all 874 regression tests pass, including real
+PostgreSQL permission, isolation, boundary, revocation and row-limit checks.
+
+## Phase 9: remove SQLite requirements from direct playback — 2026-10-18
 
 With configuration, catalog, source and playback stores set to Supabase,
 TorBox registration and watch resolution no longer initialize SQLite or write
@@ -566,11 +598,10 @@ Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.
 
 Backup metadata is covered by Phase 8 above; direct-play storage dependencies
-are addressed in Phase 9. Optional legacy inventory, worker runtime projections,
-process logs, backup contents and household discovery aggregates still need
-separate decisions. The household aggregate currently reads the old local
-progress table; personal Continue Watching/progress already uses Supabase.
-A server-scoped cloud aggregate is a remaining data follow-up.
+are addressed in Phase 9. Household discovery aggregates are covered by Phase 10.
+Optional legacy inventory, worker runtime projections, process logs and backup
+contents still need separate decisions. A final audit of application database
+reads and a Supabase backup/recovery workflow remain data follow-ups.
 
 Cloud deployment and its backup/restore operational workflow are separate from
 the Supabase storage migration. Worker hosting/execution is not part of Phase 9.
