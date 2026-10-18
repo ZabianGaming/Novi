@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-18 — Store recent searches under Supabase accounts
+
+- Add owner-isolated recent-search storage and atomic per-query add/remove RPCs,
+  retaining the latest eight queries with case-insensitive deduplication. Apply
+  migration 013; prohibit anonymous access and direct browser table writes.
+- Replace catalog search's local-profile/localStorage dependency with authenticated
+  APIs. Pin mutations to the expected account, ignore stale account responses,
+  refresh on opening/refocus and show loading/save/error feedback. Keep catalog
+  search available during history failures; do not import old local test history.
+- Preserve the search layout and correct mobile filter/input overlap found during
+  verification. Leave device-specific preferences and offline playback data alone.
+- Validation: production build, TypeScript, scoped ESLint and all 885 tests pass;
+  hosted rollback-only owner isolation/save/remove and permission checks pass.
+  Verify ready/loading/error/forget behavior in desktop and mobile component previews.
+
 ## 2026-10-18 — Defer local-library inventory and trickplay
 
 - Retain the draft library_files/trickplay_sets schemas unchanged and document

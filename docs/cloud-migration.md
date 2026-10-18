@@ -29,6 +29,41 @@ The catalog, source/job, device/session, policy, event, activity and backup meta
 are also active. Novi still requires its local file inventory, worker runtime
 associations, process log files and media-worker services.
 
+## Phase 11: account-scoped recent searches — active 2026-10-18
+
+Migration `202610180013_recent_searches.sql` is applied to the hosted project.
+`novi_recent_searches` stores at most eight recent queries per authenticated
+Supabase account. RLS isolates reads by `auth.uid()`; anonymous access and direct
+browser table writes are denied. The authenticated mutation RPC derives its
+owner from the JWT, serializes per-account changes and atomically adds/removes a
+single normalized query. It deduplicates case-insensitively and advances server
+timestamps monotonically so rapid saves have a defined order.
+
+`/api/v1/search-history` uses the authenticated user's client and RLS, without
+SQLite or a service-role key. Mutations require an expected account ID and reject
+account changes before storage access. Catalog search no longer uses local
+profiles or localStorage for its recent queries. Old browser test history is
+neither imported nor read as a fallback. Other local-profile callers are outside
+this phase and remain listed in the storage audit.
+
+The panel loads history on opening and refreshes when the tab regains focus or
+visibility. Changes on another device appear on that next refresh; this phase
+does not introduce continuous polling or realtime subscriptions. Requests are
+serialized, late responses are ignored after an account refresh, and account
+changes clear old history. Loading/save/error feedback and reload support leave
+catalog searching available even when history storage is unavailable. Failed
+writes are not acknowledged as saved and have no persistent browser outbox.
+Device identity, offline playback queues and device-private preferences are unchanged.
+
+Validation: production build, TypeScript, scoped ESLint and all 885 regression
+tests pass. PostgreSQL tests cover ownership, bounded history, case normalization,
+removal and denied direct writes. Compiled API tests verify cookie/JWT access,
+rejection of changed/spoofed owners and sanitized cloud failures. Client tests
+cover queued writes and stale-account responses. Hosted save/remove and
+cross-account checks passed in a transaction that rolled back all test searches;
+RLS/forced RLS, owner-only RPC access and anonymous denial were confirmed.
+Desktop/mobile UI checks covered ready, loading, failure and forgetting a query.
+
 ## Phase 10: household discovery statistics — active 2026-10-18
 
 Migration `202610180012_household_plays.sql` adds a service-role-only aggregate
@@ -620,11 +655,9 @@ These declarations do not commit future local-library work to the existing table
 design. Revisit machine-scoped inventory and source selection when implementing
 that capability. Neither table requires an immediate Supabase migration.
 
-The recommended next small data phase is account-scoped recent searches:
-replace their legacy local-profile identity dependency with authenticated
-Supabase identity and store recent-search history per account. Preserve device
-identity, offline outboxes and explicitly device-private preferences. This is a
-proposed next phase, not an implemented migration.
+Account-scoped recent searches and replacement of their legacy local-profile
+identity dependency are implemented in Phase 11 above. Device identity, offline
+outboxes and explicitly device-private preferences remain local.
 
 Backup metadata is covered by Phase 8 above; direct-play storage dependencies
 are addressed in Phase 9. Household discovery aggregates are covered by Phase 10.

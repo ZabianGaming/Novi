@@ -29,8 +29,8 @@ of the process that produces it; no worker relocation is implied by this list.
 | Prepared-download/export records | `<worker root>/.novi-downloads/<id>.json`: owner, filename, state, progress, size, timestamps and failure detail. `services/download-manager.mjs:13`, `:38`, `:95`. | Migrate server export-job metadata separately from its prepared file contents. The generic Supabase job queue does not currently replace these JSON records. |
 | Conversion/subscription and session-resource records | SQLite `transcode_jobs`, `transcode_subscriptions`, and worker-only `playback_sessions` projections linking source handles and transcode jobs. `modules/playback/transcode-repository.ts:17`, `modules/playback/local-runtime-resources.ts:9`. | A data migration candidate for durable conversion state and resource associations. Active process handles remain ephemeral; do not treat old handles as portable live resources. Direct-play session authority is already Supabase. |
 | Backup snapshot contents and storage identity | SQLite `backup_payloads` and `backup_storage_identity`. `modules/backups/payload-store.ts:3`. Backup history/checksums/verification metadata already use Supabase. | Contents need a deliberate backup-content storage/recovery design. File/object storage may suit snapshot payloads; do not confuse these local snapshots with a backup of authoritative Supabase data. |
-| Browser-only search history and preferences | Recent searches in `app/catalog-search.tsx:27`; compatible-download preference in `app/downloads/downloads-view.tsx:26`; indexer selections in `app/indexer-manager.tsx:18`. | Optional account-data migration if these should follow the user across devices. Indexer selections are currently explicitly device-private. Search keys currently use the legacy local-profile ID rather than the Supabase account ID. |
-| Legacy local profile records | `novi:accounts:list:v1` and `novi:accounts:active:v1` in localStorage. `modules/accounts/client.ts:3`. Profile-management UI is the unconfigured-auth fallback, but search, browse and acquisition still have callers of the local-account helper. | Prefer retiring/replacing those callers with authenticated identity rather than uploading disposable local profiles as new Supabase users. Real authentication/account authority already uses Supabase. |
+| Browser-only preferences | Compatible-download preference in `app/downloads/downloads-view.tsx:26`; indexer selections in `app/indexer-manager.tsx:18`. | Optional account-data migration if these should follow the user across devices. Indexer selections remain explicitly device-private. Recent searches moved to authenticated Supabase account storage in Phase 11; old local search keys are no longer read or written. |
+| Legacy local profile records | `novi:accounts:list:v1` and `novi:accounts:active:v1` in localStorage. `modules/accounts/client.ts:3`. Profile-management UI is the unconfigured-auth fallback; browse and acquisition still have callers of the local-account helper. Catalog search no longer calls it after Phase 11. | Prefer retiring/replacing remaining callers with authenticated identity rather than uploading disposable local profiles as new Supabase users. Real authentication/account authority already uses Supabase. |
 
 ## Additional persisted data with an existing cloud counterpart or local purpose
 
@@ -91,8 +91,8 @@ findings trace active code paths; browser values on every device were not read.
 
 Decision update, 2026-10-18: local-library inventory and trickplay remain deferred
 capabilities within Novi. Their draft schemas stay unchanged. The next recommended
-small phase is authenticated-account ownership and Supabase storage of recent
-searches; device-private preferences and offline queues remain local. See the
+small phase was authenticated-account ownership and Supabase storage of recent
+searches, now completed in Phase 11; device-private preferences and offline queues remain local. See the
 [migration roadmap](cloud-migration.md#deferred-local-library-features--decision-2026-10-18).
 The broader candidates below remain a backlog rather than an immediate execution order.
 

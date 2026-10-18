@@ -6,8 +6,7 @@ import { CardGrid } from "./catalog-card";
 import styles from "./content-browser.module.css";
 import mobile from "./mobile.module.css";
 import { MobileIcon } from "./mobile-icon";
-import { accountStorageKey } from "@/modules/accounts/client";
-import { recentSearches } from "./search-history";
+import { SearchHistoryClient, type SearchHistoryState } from "./search-history-client";
 import { MobileBottomNav } from "./catalog-header";
 
 const DEBOUNCE_MS = 300;
@@ -23,16 +22,25 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [] }
   const [scope, setScope] = useState<SearchScope>(initialScope);
   const [outcome, setOutcome] = useState<{ request: string; items: CatalogItem[]; message: string | null }>({ request: "", items: [], message: null });
   const input = useRef<HTMLInputElement>(null);
-  const [recent, setRecent] = useState<string[]>([]);
-  function remember(value: string) { const next = recentSearches(recent, value); setRecent(next); try { localStorage.setItem(accountStorageKey("search-history:v1"), JSON.stringify(next)); } catch { /* Search remains usable without browser storage. */ } }
-  function removeRecent(value: string) { const next = recent.filter((entry) => entry !== value); setRecent(next); try { localStorage.setItem(accountStorageKey("search-history:v1"), JSON.stringify(next)); } catch { /* Optional local history. */ } }
+  const [history, setHistory] = useState<SearchHistoryState>({ queries: [], loading: true, pending: 0, message: null });
+  const historyClient = useRef<SearchHistoryClient | null>(null);
+  const recent = history.queries;
+  function remember(value: string) { void historyClient.current?.remember(value); }
+  function removeRecent(value: string) { void historyClient.current?.forget(value); }
   const wanted = query.trim().slice(0, MAX_QUERY);
   const requestKey = `${scope}:${wanted}`;
   const answered = outcome.request === requestKey;
   const searching = wanted.length >= MIN_QUERY && !answered;
 
   useEffect(() => { input.current?.focus(); }, []);
-  useEffect(() => { const frame = requestAnimationFrame(() => { try { setRecent(recentSearches(JSON.parse(localStorage.getItem(accountStorageKey("search-history:v1")) || "[]"))); } catch { /* Optional local history. */ } }); return () => cancelAnimationFrame(frame); }, []);
+  useEffect(() => {
+    const client = new SearchHistoryClient(setHistory); historyClient.current = client;
+    const reload = () => { void client.load(); };
+    const visibility = () => { if (document.visibilityState === "hidden") client.clear(); else reload(); };
+    const frame = requestAnimationFrame(reload);
+    window.addEventListener("focus", reload); document.addEventListener("visibilitychange", visibility);
+    return () => { cancelAnimationFrame(frame); client.dispose(); historyClient.current = null; window.removeEventListener("focus", reload); document.removeEventListener("visibilitychange", visibility); };
+  }, []);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -75,8 +83,12 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [] }
       </div>
       <button className={styles.closeSearch} type="button" onClick={onClose} aria-label="Close search"><MobileIcon name="close" /></button>
     </div>
-    <div className={styles.searchChips} role="group" aria-label="Filter results by type">
+    <div className={`${styles.searchChips} ${mobile.searchFilters}`} role="group" aria-label="Filter results by type">
       {SCOPES.map((option) => <button key={option.value} type="button" className={scope === option.value ? styles.chipActive : styles.chip} aria-pressed={scope === option.value} onClick={() => setScope(option.value)}>{option.label}</button>)}
+    </div>
+    <div className={mobile.historyStatus} aria-live="polite">
+      {history.loading ? "Loading recent searches…" : history.pending ? "Saving recent searches…" : history.message}
+      {history.message && !history.pending && !history.loading ? <button type="button" onClick={() => { void historyClient.current?.load(); }}>Reload recent searches</button> : null}
     </div>
     {wanted.length < MIN_QUERY ? <div className={mobile.searchSuggestions}>{suggestions.length ? <><h2>Popular titles</h2><div className={mobile.filters}>{suggestions.map((name) => <button key={name} type="button" onClick={() => { setQuery(name); remember(name); }}>{name}</button>)}</div></> : null}{recent.length ? <><h2>Recently searched</h2><div className={mobile.list}>{recent.map((name) => <div className={mobile.item} key={name}><button className={mobile.recentQuery} type="button" onClick={() => setQuery(name)}><MobileIcon name="search" />{name}</button><button className={mobile.rowAction} type="button" aria-label={`Forget search ${name}`} onClick={() => removeRecent(name)}><MobileIcon name="close" /></button></div>)}</div></> : <p className={mobile.message}>Search movies and TV shows by title.</p>}</div> : null}
     <div className={styles.searchResults} aria-live="polite" aria-busy={searching} onClickCapture={(event) => { if (event.target instanceof Element && event.target.closest("a")) remember(wanted); }}>
