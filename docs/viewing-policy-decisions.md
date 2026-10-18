@@ -1,6 +1,6 @@
 # R04: viewing policy decisions
 
-Recorded: 2026-10-18. Status: R04 complete; implementation remains deferred.
+Recorded: 2026-10-18. Status: R04 complete; R11-R13 history delivered, watch-time and expiry implementation remain deferred.
 This records requirements; it does not add preferences, collect watch time or
 enable resume expiry. See the [implementation plan](retention-implementation-plan.md).
 

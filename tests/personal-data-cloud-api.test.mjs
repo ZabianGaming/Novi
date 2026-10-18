@@ -75,6 +75,14 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     response=await request('/api/v1/audiobooks/progress',listening);assert.equal(response.status,200,await response.clone().text());
     assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_save_listening_progress');assert.equal('assetId' in calls.at(-1).body.p_record,false);assert.equal(calls.at(-1).body.p_record.updatedAt,'2026-10-13T00:00:00.000Z');
     response=await request('/api/v1/audiobooks/progress',{...listening,expectedUserId:'bob'});assert.equal(response.status,409);
+    const viewing={viewingId:'44444444-4444-4444-8444-444444444444',mediaKey:'movie:123',mediaType:'movie',mediaId:'123',metadata:{name:'Movie'},origin:'playback',firstObservedAt:'2026-10-17T12:00:00Z',lastObservedAt:'2026-10-17T12:01:00Z',completed:false};
+    response=await request('/api/v1/viewing-history',{expectedUserId:userId,items:[viewing]},'POST');assert.equal(response.status,200,await response.clone().text());
+    assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_record_viewings');assert.deepEqual(calls.at(-1).body,{p_items:[viewing]});
+    response=await request(`/api/v1/viewing-history?expectedUserId=${userId}&limit=50`);assert.equal(response.status,200,await response.clone().text());
+    assert.deepEqual(await response.json(),{userId,items:[],nextCursor:null});assert.equal(response.headers.get('cache-control'),'private, no-store');
+    assert.deepEqual(calls.at(-1).body,{p_limit:51,p_before_at:null,p_before_id:null,p_media_key:null});
+    const viewingCalls=calls.length;response=await request('/api/v1/viewing-history?expectedUserId=another-user');assert.equal(response.status,409);assert.equal(calls.length,viewingCalls);
+    response=await worker.fetch(new Request(`http://localhost/api/v1/viewing-history?expectedUserId=${userId}`),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});assert.equal(response.status,401);
     const before = calls.length;
     response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:'another-user'}); assert.equal(response.status,409); assert.equal(calls.length,before);
     missing = true;

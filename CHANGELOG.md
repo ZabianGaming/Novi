@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-18 — Deliver durable viewing history R11-R13
+
+- Add compact account-owned viewing history with forced RLS, authenticated
+  recording, stable viewing IDs and no resume positions, URLs or inferred time.
+  Preserve partial/repeat viewings and original dates across retries and handoffs.
+- Wire web video, audiobooks and matched offline playback to a separate durable
+  history outbox; retain older offline viewings when newer resume positions win.
+  Distinguish manual watched actions and keep all cleanup/expiry controls unchanged.
+- Replace Watch History's bounded resume-cache source with account-scoped keyset
+  pagination, older-page loading, dates and retry states. Preserve existing resume
+  behavior and import no old snapshots as claimed historical viewings.
+- Install migrations 022/023. Validate 36 focused tests, TypeScript, scoped lint,
+  production build, compiled authenticated API paths and synthetic desktop/mobile
+  pagination. The full suite passed 936 tests; final offline refinements passed
+  all 36 focused regressions again. Record release limits in the task ledger.
+
 ## 2026-10-18 — Deliver retention R08-R10 with execution disabled
 
 - Add event/receipt previews with consumer acknowledgment, bounded replay,

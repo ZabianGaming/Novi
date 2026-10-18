@@ -10,6 +10,7 @@ import { installPlaybackDiagnostics } from "./diagnostics";
 import { playbackStopHref } from "@/modules/playback/stop-href";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, type PlaybackContext } from "../playback-history";
 import { measuredWebDevice } from "../client-device";
+import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
 import { SettingsIcon } from "../settings-icon";
 import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
@@ -27,6 +28,10 @@ export type NoviPlayerHandle = { prime(): void };
 export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (!context || !video.current) return;
+    return attachViewingTracker(video.current, createViewingTracker(context, { restart: resumeFromStart }));
+  }, [context, resumeFromStart]);
   const externalTrack = useRef<HTMLTrackElement>(null);
   const lastSaved = useRef(0);
   const detachDelivery = useRef<(() => void) | null>(null);

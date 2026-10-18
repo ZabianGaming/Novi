@@ -1,4 +1,5 @@
 import { PROFILE_KEY, load, store, downloadContexts, validContext, contextKey, choosePending, pendingSnapshot, acknowledgeProgress } from "./offline-core.js";
+import { flushViewingHistory } from "./viewing-history-core.js";
 let busy = false;
 export async function refreshOfflineProfile() {
   const response = await fetch("/api/v1/auth/session", { cache: "no-store" });
@@ -25,6 +26,9 @@ export async function refreshOfflineProfile() {
 export async function syncOfflineProgress(expectedOwner) {
   if (busy) return { detail: "Sync already running." }; busy = true;
   try {
+    let cachedOwner = expectedOwner;
+    try { cachedOwner ||= JSON.parse(localStorage.getItem(PROFILE_KEY) || "null")?.id; } catch { /* No cached owner. */ }
+    if (cachedOwner) await flushViewingHistory(cachedOwner);
     const { user, progress } = await refreshOfflineProfile();
     if (expectedOwner && expectedOwner !== user.id) return { detail: "A different account is signed in. Your offline progress stays with its original account." };
     const snapshot = pendingSnapshot(user.id); const selected = choosePending(snapshot.items, progress);
@@ -36,6 +40,8 @@ export async function syncOfflineProgress(expectedOwner) {
       if (!response.ok) throw new Error(response.status === 401 ? "Sign in again to sync. Your progress is still saved." : "Sync failed. Your progress is still saved for retry.");
     }
     acknowledgeProgress(snapshot);
-    return { synced: selected.length, detail: selected.length ? `Synced ${selected.length} offline progress record(s).` : "Progress is up to date; newer server progress is preserved." };
+    const historySynced = await flushViewingHistory(user.id);
+    const detail = selected.length ? `Synced ${selected.length} offline progress record(s).` : "Progress is up to date; newer server progress is preserved.";
+    return { synced: selected.length, historySynced, detail: detail + (historySynced ? "" : " Viewing history stays saved on this device for retry.") };
   } finally { busy = false; }
 }

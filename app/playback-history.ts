@@ -3,6 +3,7 @@ import { playbackSearchParams } from "@/modules/playback/href";
 import { bulkProgressPayload } from "@/modules/playback/bulk";
 import { completedPlayback, resumablePlayback, trackablePlayback } from "@/modules/playback/progress-policy";
 import { loadOfflineModules } from "./offline-modules";
+import { recordManualViewing } from "./viewing-history-client";
 
 export const HISTORY_KEY = "novi:watch-history:v2";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
@@ -102,6 +103,7 @@ export function setPlaybackWatched(context: PlaybackContext, completed: boolean)
   const key = playbackKey(context);
   const current = history.find((item) => item.key === key);
   if (!completed) { void removeItems([key]); return; }
+  recordWatchedActions([context]);
   writeItem({ ...context, key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() });
 }
 
@@ -112,6 +114,7 @@ export function setPlaybackWatched(context: PlaybackContext, completed: boolean)
  */
 export function setPlaybackWatchedMany(contexts: PlaybackContext[], completed: boolean) {
   if (!contexts.length) return;
+  if (completed) recordWatchedActions(contexts);
   const history = readPlaybackHistory();
   const payload = bulkProgressPayload(contexts, completed, history, new Date().toISOString());
   void saveMany(payload.items as Omit<PlaybackHistoryItem, "accountId">[], payload.removedKeys);
@@ -145,6 +148,10 @@ async function resolveOwner() {
 }
 function writeItem(item: Omit<PlaybackHistoryItem, "accountId"> | PlaybackHistoryItem) {
   void saveMany([item], []);
+}
+function recordWatchedActions(contexts: PlaybackContext[]) {
+  const at = new Date().toISOString();
+  void resolveOwner().then(owner => { if (owner) for (const context of contexts) recordManualViewing(context, owner, at); }).catch(() => undefined);
 }
 async function removeItems(keys: string[]) { await saveMany([], keys); }
 async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removedKeys: string[]) {

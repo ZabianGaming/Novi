@@ -2,6 +2,20 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Durable viewing history R11-R13 — 2026-10-18
+
+Migrations 022/023 add account-owned viewing records, authenticated idempotent
+recording and keyset reads. Web video, audiobook and matched offline playback
+record separate history without positions or inferred watch time. Offline history
+delivery is independent of latest resume merging. The history page now loads
+older pages from Supabase rather than a 500-item browser snapshot.
+
+Old progress remains intact; no historical viewings are inferred/imported. RLS and
+permissions are verified, 36 focused checks pass, and desktop/mobile component
+pagination was verified using synthetic data. No cleanup/expiry control changes.
+See [implementation and verification](durable-viewing-history.md); actual-time
+contributions and totals remain R14-R17.
+
 ## Retention R08-R10 — 2026-10-18
 
 Migrations 019-021 add event/receipt eligibility, database-observed acquisition

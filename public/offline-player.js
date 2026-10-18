@@ -1,6 +1,7 @@
 import { PROFILE_KEY, load, store, contextKey, validContext, matchFile, progressRecord, queueProgress, trackablePlayback, completedPlayback, resumePosition as savedPosition } from "./offline-core.js";
 import { refreshOfflineProfile, syncOfflineProgress } from "./offline-sync.js";
 import { recoveryTarget, startOfflineRecovery } from "./offline-recovery.js";
+import { attachViewingTracker, createViewingTracker, pendingViewings } from "./viewing-history-core.js";
 
 const element = (id) => document.getElementById(id);
 const video = element("video");
@@ -8,6 +9,16 @@ let profile = readProfile();
 let owner = profile?.id || "guest";
 let fileKey = null, objectUrl = null, context = null, initialized = false, dirty = false, lastSave = 0, restoring = false;
 let contexts = [];
+let detachHistory = null;
+function trackMatchedViewing(restart = false) {
+  detachHistory?.(); detachHistory = null;
+  if (context && owner !== "guest") {
+    const tracker = createViewingTracker(context, { owner, restart });
+    detachHistory = attachViewingTracker(video, tracker, { alreadyPlaying: true });
+    // Changing a match is not viewing. An already-playing file records only
+    // after matching; no earlier local resume snapshot is imported as history.
+  }
+}
 const target = recoveryTarget(window.location);
 element("recovery").hidden = !target;
 if (target) element("retry-novi").href = target;
@@ -28,7 +39,8 @@ function updateStatus() {
   element("connection").textContent = navigator.onLine ? "Online connection available" : "Offline";
   element("profile").textContent = owner === "guest" ? "Local playback only. Sign in to Novi online first to prepare title matching and sync." : `Progress belongs to ${profile?.name || "your last signed-in account"}.`;
   const count = Object.keys(load(owner, "pending")).length;
-  element("pending").textContent = count ? `${count} title / episode record(s) waiting to sync.` : "No offline changes waiting.";
+  let historyCount=0; try { historyCount=pendingViewings(owner).length; } catch { /* Storage unavailable. */ }
+  element("pending").textContent = count || historyCount ? `${count} progress record(s) and ${historyCount} viewing record(s) waiting to sync.` : "No offline changes waiting.";
 }
 function resumePosition(savedContext) {
   const local = load(owner, "files")[fileKey];
@@ -63,6 +75,7 @@ function save() {
   } catch { notice("Device storage is unavailable or full. Playback works, but progress could not be saved."); }
 }
 function closeVideo() {
+  detachHistory?.(); detachHistory = null;
   save(); video.pause(); video.removeAttribute("src"); video.load();
   if (objectUrl) URL.revokeObjectURL(objectUrl);
   objectUrl = null; fileKey = null; context = null; initialized = false; dirty = false; restoring = false;
@@ -77,6 +90,7 @@ element("file").addEventListener("change", (event) => {
   contexts = Object.values(load(owner, "library")).filter(validContext);
   const saved = load(owner, "files")[fileKey]?.context;
   context = validContext(saved) ? saved : null;
+  trackMatchedViewing();
   if (context && !contexts.some((item) => contextKey(item) === contextKey(context))) contexts.push(context);
   const matches = matchFile(file.name, contexts);
   const select = element("context"); select.replaceChildren(new Option("Local playback only", ""));
@@ -91,6 +105,7 @@ element("file").addEventListener("change", (event) => {
 });
 element("confirm").addEventListener("click", () => {
   context = contexts.find((item) => contextKey(item) === element("context").value) || null;
+  trackMatchedViewing();
   seekResume();
   // Matching alone is not viewing: preserve the watch timestamp and completion.
   const files = load(owner, "files");
@@ -112,7 +127,7 @@ video.addEventListener("pause", () => { element("toggle").textContent = "Play"; 
 video.addEventListener("error", () => notice("This file could not be played. Try an MP4 downloaded through Novi (H.264 video and AAC audio), or open it in VLC."));
 element("toggle").addEventListener("click", () => { if (video.paused) void video.play().catch(() => notice("Playback could not start. Try the video's Play control.")); else video.pause(); });
 for (const [id, offset] of [["back", -15], ["forward", 15]]) element(id).addEventListener("click", () => { if (initialized) { video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + offset)); dirty = true; save(); } });
-element("restart").addEventListener("click", () => { if (initialized) { video.currentTime = 0; dirty = true; save(); } });
+element("restart").addEventListener("click", () => { if (initialized) { video.currentTime = 0; trackMatchedViewing(true); dirty = true; save(); } });
 element("close").addEventListener("click", () => { closeVideo(); notice("Select a video to begin."); });
 window.addEventListener("pagehide", save);
 document.addEventListener("visibilitychange", () => { if (document.hidden) save(); });

@@ -1,6 +1,6 @@
 # Retention implementation plan
 
-Created: 2026-10-18. Status: R01-R09 complete; R10 complete for jobs/activity/events, disabled. R11-R25 pending.
+Created: 2026-10-18. Status: R01-R13 complete; R10 remains disabled for jobs/activity/events. R14-R25 pending.
 
 The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
 are authoritative. This plan divides that work into selectable delivery units;
@@ -76,6 +76,12 @@ R10 delivery before deletion can be considered. R22/R23 remain mandatory.
 | R11 | Small | R04 | Add compact account-owned viewing-history schema, constraints and access controls. Preserve partial/completed viewings, dates and repeat viewings without an indefinite resume-position copy. No cleanup enablement. |
 | R12 | Medium | R11 | Wire history recording to supported playback paths. Test repeat watches, partial playback, cross-device handoff, retries and offline reconciliation. Define any import of existing snapshots honestly; do not invent past viewings. |
 | R13 | Small | R12 | Paginate history reads and the existing history interface so the current 500-record ceiling does not hide older records. Verify account isolation, ordering and access to older pages. |
+
+R11-R13 delivery is recorded in [Durable viewing history](durable-viewing-history.md).
+It covers web video, audiobook and matched offline playback with a separate
+account/viewing outbox and paginated history page. Old resume snapshots are not
+imported as historical viewings or watch time. Ambiguous offline starts remain
+distinct; cleanup holds remain in force until the remaining preservation tasks.
 
 ## Phase D: accurate watch-time accounting
 
@@ -157,7 +163,7 @@ what is complete, what remains and which rollout controls are still disabled.
 
 ## Task ledger
 
-R01-R09 and the jobs/activity/events scope of R10 are complete; later tasks remain pending. As work proceeds, add one
+R01-R13 and the jobs/activity/events scope of R10 are complete; later tasks remain pending. As work proceeds, add one
 row per selected task/delivery, preserving the distinction between policy
 decisions, protective changes and deletion enablement:
 
@@ -173,6 +179,15 @@ decisions, protective changes and deletion enablement:
 | R08: events/receipts | Complete | Migrations 019/020; see Git history | 58 focused tests across retention/events/queues/activity; receipt contract, replay, dead-letter, playback/reference checks | Hosted preview installed; no current events/receipts; bridge held | R22/R23 review before enabling; independent bridge expiry remains unapproved |
 | R09: acquisition eligibility and terminal observations | Complete with dependency hold | Migration 019 and audit in preview reference | Trusted timestamps, legacy nulls, recovery/retry/lease handling and unchanged queue RPCs tested | Nullable terminal column and trigger installed; zero acquisition records at observation | Cross-store asset/backfill bridge must prove independence before any acquisition can become eligible; R10 excludes acquisition deletion |
 | R10: jobs/activity/events executor | Complete, disabled | Migrations 020/021 and internal execution adapter | Total-row/cascade budget, repeated execution, actual competing prepared-writer locks, fresh reference checks, schema/isolation guards and role restrictions tested | Installed with no enabled database controls; app flag off; no hosted executor call or purge | R22 recovery/scope review, then separately approved R23 enablement/scheduling; acquisition/playback/bridge executors excluded |
+| R11: durable history schema | Complete | Migration 022; see Git history | Real PostgreSQL ownership, metadata restrictions, no resume-bearing fields and progress/session independence tested | Installed with forced RLS and account-only reads; no import/cleanup | R14-R17 time contributions/totals remain pending |
+| R12: playback history recording | Complete | Migration 023 and shared collector; see Git history | Partial/repeat/handoff, offline delivery, original dates, account changes and audiobook chapter tests; 36 focused checks pass | Web/audio/static offline integrations active; no artificial production playback inserted | Owner's cross-device playback check; measured intervals remain R15/R16 |
+| R13: paginated history | Complete | Cursor RPC/API and Watch History page | 650-record PostgreSQL paging, compiled JWT API and synthetic desktop/mobile UI checks | Installed; page uses ledger instead of 500-record resume cache | Long-term metrics and saved-zone preferences follow with R17; old snapshots intentionally not inferred |
 
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.
+
+R11-R13 verification: production build and full suite passed (936 tests).
+Final offline already-playing matching/pending-status refinements then passed
+all 36 focused regression checks, TypeScript and scoped lint (one unchanged
+audiobook image warning). Hosted migrations 022/023 and forced RLS/restricted
+writes were verified; cross-device production playback remains the owner's check.

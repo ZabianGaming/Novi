@@ -6,6 +6,7 @@ import type { BookDetail } from "@/modules/audiobooks/metadata";
 import { loadListeningProgress, saveListeningProgress } from "../listening-progress";
 import type { AudiobookAsset } from "@/modules/audiobooks/store";
 import { measuredWebDevice } from "../client-device";
+import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./listen.module.css";
 
 interface Chapter { index: number; assetId: string; source: string; title: string; start: number; end: number; duration: number }
@@ -19,6 +20,14 @@ export function AudiobookPlayer({ book, assets, initialAssetId }: { book: BookDe
   const chapter=chapters[chapterIndex]; const author=book.authors.map((item)=>item.name).join(", ")||"Unknown author"; const totalDuration=chapters.reduce((sum,item)=>sum+item.duration,0); const elapsedBefore=chapters.slice(0,chapterIndex).reduce((sum,item)=>sum+item.duration,0);
   const playbackSnapshot=useRef({chapter,chapterIndex,position,elapsedBefore,totalDuration,rate});
   useEffect(()=>{playbackSnapshot.current={chapter,chapterIndex,position,elapsedBefore,totalDuration,rate}},[chapter,chapterIndex,position,elapsedBefore,totalDuration,rate]);
+  useEffect(() => {
+    if (!audio.current) return;
+    const tracker = createViewingTracker({ mediaType: "book", bookId: book.id, name: book.title, author });
+    return attachViewingTracker(audio.current, tracker, {
+      completed: () => { const snapshot = playbackSnapshot.current; return snapshot.totalDuration > 0 && (snapshot.elapsedBefore + Math.max(0,(audio.current?.currentTime || 0)-(snapshot.chapter?.start || 0))) / snapshot.totalDuration >= .9; },
+      finishOnEnded: () => playbackSnapshot.current.chapterIndex === chapters.length-1,
+    });
+  }, [author, book.id, book.title, chapters.length]);
 
   const save=useCallback(async(completed=false)=>{const snapshot=playbackSnapshot.current;if(!snapshot.chapter||(!restored.current&&!completed))return;const current=audio.current?.currentTime;const livePosition=typeof current==="number"&&Number.isFinite(current)?current:snapshot.position;const payload={updatedAt:new Date().toISOString(),bookId:book.id,title:book.title,author,coverUrl:book.coverUrl,assetId:snapshot.chapter.assetId,chapterIndex:snapshot.chapterIndex,positionSeconds:livePosition,totalPositionSeconds:snapshot.elapsedBefore+Math.max(0,livePosition-snapshot.chapter.start),durationSeconds:snapshot.totalDuration,playbackRate:snapshot.rate,completed};try{if(!progressOwner.current)return;const saved=await saveListeningProgress(progressOwner.current,payload);if(!saved)setMessage("Listening progress saved on this device; it will sync when connected.")}catch{setMessage("Listening progress could not be saved on this device.")}},[author,book.coverUrl,book.id,book.title]);
   const toggle=useCallback(()=>{const element=audio.current;if(!element)return;if(element.paused)void element.play();else element.pause()},[]);

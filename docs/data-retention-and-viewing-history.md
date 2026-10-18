@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R09 complete; R10 jobs/activity/events executor complete but disabled. Later implementation is pending.
+Recorded: 2026-10-18. Status: R01-R13 complete; R10 jobs/activity/events executor remains disabled. Later implementation is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -16,6 +16,8 @@ record the deployed activity hold and owner-approved operational periods.
 See [R04 viewing decisions](viewing-policy-decisions.md) and the
 [R05-R10 preview and execution contract](retention-preview.md) for completed tasks,
 the acquisition dependency hold and disabled execution scope.
+See [R11-R13 durable viewing history](durable-viewing-history.md) for the separate
+ledger, supported recording paths, offline behavior and history pagination.
 
 ## Goals
 
@@ -92,9 +94,10 @@ Verified from source during this discussion:
 - Supabase progress is keyed by account and movie/episode, storing the latest
   progress, watched status, and watched timestamp. It is not a complete ledger of
   repeat viewings or an accurate cumulative watch-time store.
-- History/progress reads and browser snapshots currently use a 500-record limit.
-  That limit is not an expiry policy; review pagination and client behavior when
-  introducing long-term history so older entries remain accessible.
+- Latest-progress reads and browser resume snapshots still use a 500-record limit.
+  R11-R13 now provide an independent durable history ledger with keyset pagination;
+  that old cache limit does not cap history. Old snapshots were not imported as
+  repeat viewings or measured watch time.
 - Activity records retain the existing 90-day cutoff regardless of severity,
   twice daily. R02 now excludes playback/transcode/session evidence and protected
   or unknown task associations from that cleanup.
