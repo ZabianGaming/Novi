@@ -1,6 +1,7 @@
 import { catalogConnection, cloudCatalogEnabled, catalogIdentityStatements, upsertCloudCatalog, type CatalogItemInput, type CatalogExternalInput } from "../media-items/cloud-catalog.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import type { MediaSourceProviderId } from "./types.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 
 export class SourceStorageError extends Error {
   readonly status = 503;
@@ -40,6 +41,7 @@ function normalize<T extends object>(row: T, keys: readonly string[]) { const re
 export async function upsertCloudSources(sources: SourcePatch[], streams: StreamRecord[] | null = null) {
   const { client, serverId } = catalogConnection();
   await sourceResult(() => client.rpc("novi_upsert_sources", { p_server_id: serverId, p_sources: sources.map((row) => normalize(row, sourceBooleans)), p_streams: streams?.map((row) => normalize(row, streamBooleans)) ?? null }));
+  wakeBackgroundWork("tasks");
 }
 export async function cloudSourceRecords(filter: { id?: string; itemId?: string; provider?: string; providerKey?: string; available?: boolean }) {
   const { client, serverId } = catalogConnection();

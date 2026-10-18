@@ -672,37 +672,53 @@ Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.
 Supabase persistence does not execute FFprobe/FFmpeg or eliminate the worker.
 
-## Idle maintenance and database growth — 2026-10-18
+## Demand-driven maintenance and database growth — 2026-10-18
 
-Migration `202610180014_maintenance_readiness.sql` adds a service-only, server-scoped
-readiness RPC. The scheduler checks for deliverable events (including pending
-catalog events), stale live sessions and active local transcodes before creating
-maintenance jobs. Deferred/leased/dead-letter events and terminal sessions do not
-produce empty jobs. Cloud lease recovery remains in the worker/claim path; its
-redundant scheduled job is skipped. Manual task requests still run normally.
+Migrations 014/015 provide service-only, server-scoped readiness checks. Empty
+checks create neither job nor history records. The worker uses single-flight,
+wakeable timers rather than repeating short timers: idle acquisition/task sweeps
+run every 15 minutes, with immediate best-effort notifications after durable
+acquisition inserts, task enqueue, event/catalog/source/metadata changes and
+playback creation/heartbeats/transitions. Notifications contain only a queue kind,
+use the existing loopback worker token and never include media URLs or user data.
+Coalesced hints retain a trailing wake; hints arriving during a pass cannot be
+lost. Startup sweeps recover persisted work after restart. The safety sweep covers
+missed notifications; it is not a replacement for durable queue state.
 
-Acquisition ticks check for runnable library/audiobook queue entries before
-creating a durable job. Local asset verification and kept-policy reconciliation
-run at most once per five minutes per application process, with immediate
-reconciliation after restart. Actual acquisitions keep their normal polling rate.
+Runnable acquisitions retain 15-second polling. Pending acquisitions in retry
+backoff keep their timer active even when no record is runnable yet. Events waiting
+for retry and queued/running/retry jobs keep task monitoring active. Live playback
+sessions or local transcodes retain monitoring after the browser closes, until
+sessions expire or work ends. Terminal sessions, dead-letter events and completed
+jobs do not keep an idle worker awake. Cloud lease recovery remains in the worker
+and atomic claim path; its redundant scheduled job stays skipped. Manual runs,
+leases, cancellation, idempotency and failure history are preserved.
 
-The media worker honors idle backoff: 30 seconds for task polling and 60 seconds
-for acquisitions, returning to 5/15 seconds while active. New background work can
-wait up to the idle interval; interactive playback requests retain their direct
-request path. Definitions refresh once per minute and unchanged cloud definitions
-are not rewritten. Durable idempotency, leases, retries and failure history remain.
+Cleanup, backup, metadata and consistency schedules run twice daily. Kept-policy
+reconciliation/local asset verification runs at most every 12 hours per process;
+saving a policy requests immediate reconciliation and the existing retention API
+also enqueues its requested content directly. Playback resource reaping continues
+while necessary, but it scans the playback cache only at startup/twice daily.
+Prepared-download cleanup is twice daily. Discovery settings refresh every 15
+minutes and wake immediately after connection settings change; LAN advertisements
+remain available for device discovery. Worker hosting remains a separate project.
 
-An empty readiness check creates neither job nor history records. Occasional
-readiness races, real work, manual runs and ordinary daily/hourly maintenance still
-have records. This change does not delete old hosted history or introduce a
-retention policy; terminal-record retention remains a separate follow-up.
+With empty queues, the two worker queue endpoints receive roughly 192 scheduled
+checks per day combined, plus startup checks, explicit wakes and scheduled work.
+Discovery settings add roughly 96 daily reads. Active work produces additional
+necessary requests. Routine cleanup/backup runs still have history. Existing
+hosted records are not deleted; terminal-record retention is a separate follow-up.
 
-Hosted verification: migration 014 installed with service-role execution allowed
-and authenticated execution denied. Readiness returned no pending work; three
-acquisition ticks and three task ticks returned idle without creating any jobs.
-Restarted the idle media worker to activate polling backoff. Full suite: 887 tests
-pass, followed by the added worker backoff regression; production build, TypeScript
-and scoped lint pass. Live playback remains a manual follow-up.
+Validation: all 892 tests, production build, TypeScript and scoped lint pass.
+Real-worker tests verify idle silence, authenticated queue-specific wakes and
+continued acquisitions without a browser; timer tests cover a missed notification,
+in-flight wakes, retries and stopping. PostgreSQL tests cover owner-server scoping,
+future acquisitions/events, active sessions, pending jobs and browser denial.
+Migration 015 is installed with worker-only execution. Live flags showed no pending
+work; invalid wake requests returned 401/400 and valid hints returned 202. Six idle
+queue requests returned a 900-second interval and created zero job rows. Restarted
+the idle media worker without interrupting playback. User playback is a manual
+follow-up; existing hosted history remains intact.
 
 ## Verification
 

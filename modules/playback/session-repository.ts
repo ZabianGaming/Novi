@@ -5,6 +5,7 @@ import type { PlaybackSession, PlaybackSessionState } from "./session-types.ts";
 import { setMetric } from "../observability/metrics.ts";
 import { PlaybackStorageError, cloudPlaybackEnabled, playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-session-store.ts";
 import { attachLocalSessionResources, getLocalSessionResources } from "./local-runtime-resources.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 
 interface SessionRow { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; planJson: string; sourceHandleId: string | null; transcodeJobId: string | null; tokenRevision: number; state: PlaybackSessionState; positionSeconds: number; clientSequence: number; failureCode: string | null; lastHeartbeatAt: string; createdAt: string; updatedAt: string; endedAt: string | null }
 const SELECT = "SELECT id, user_id AS userId, device_id AS deviceId, item_id AS itemId, source_id AS sourceId, plan_json AS planJson, source_handle_id AS sourceHandleId, transcode_job_id AS transcodeJobId, token_revision AS tokenRevision, state, position_seconds AS positionSeconds, client_sequence AS clientSequence, failure_code AS failureCode, last_heartbeat_at AS lastHeartbeatAt, created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt FROM playback_sessions";
@@ -23,6 +24,7 @@ export class D1PlaybackSessionRepository {
     if (cloudPlaybackEnabled()) {
       const row = await playbackRpc<CloudSessionRow | null>("novi_create_playback_session", { p_session: { id: sessionId(input.id), user_id: input.userId, device_id: deviceId(input.deviceId), item_id: itemId(input.itemId), source_id: sourceId(input.sourceId), plan_json: input.plan, plan_signature: input.plan.signature, position_seconds: Math.max(0, input.positionSeconds) } });
       await this.refreshActiveMetric();
+      if (row) wakeBackgroundWork("tasks");
       return row ? this.withResources(mapCloudSession(row)) : null;
     }
     await ensureNoviSchema(this.database); const stamp = new Date().toISOString();
@@ -30,6 +32,7 @@ export class D1PlaybackSessionRepository {
       VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?, 0, ?, ?, ?)`)
       .bind(sessionId(input.id), input.userId, deviceId(input.deviceId), itemId(input.itemId), sourceId(input.sourceId), JSON.stringify(input.plan), input.plan.signature, Math.max(0, input.positionSeconds), stamp, stamp, stamp).run();
     await this.refreshActiveMetric();
+    wakeBackgroundWork("tasks");
     return this.get(input.id, input.userId);
   }
   async get(id: string, userId?: string) {
@@ -51,6 +54,7 @@ export class D1PlaybackSessionRepository {
     const stamp = new Date().toISOString(); const ended = TERMINAL.includes(next) ? stamp : null;
     await this.database.prepare("UPDATE playback_sessions SET state = ?, failure_code = ?, ended_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND state = ?").bind(next, failureCode, ended, stamp, current.id, userId, current.state).run();
     if (TERMINAL.includes(next)) await this.refreshActiveMetric();
+    wakeBackgroundWork("tasks");
     return this.get(id, userId);
   }
   async heartbeat(id: string, userId: string, input: { sequence: number; positionSeconds: number; paused: boolean }) {
@@ -62,6 +66,7 @@ export class D1PlaybackSessionRepository {
     // Sequence, not position, establishes freshness. A newer heartbeat may be a
     // deliberate seek or rewind and therefore must be allowed to move backward.
     await this.database.prepare("UPDATE playback_sessions SET state = ?, position_seconds = ?, client_sequence = ?, last_heartbeat_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND client_sequence < ? AND state IN ('ready','playing','paused')").bind(next, Math.max(0, input.positionSeconds), input.sequence, stamp, stamp, current.id, userId, input.sequence).run();
+    wakeBackgroundWork("tasks");
     return this.get(id, userId);
   }
   async rotateToken(id: string, userId: string) {
@@ -119,6 +124,7 @@ export class D1PlaybackSessionRepository {
     const row = await playbackRpc<CloudSessionRow | { invalid_transition: true; from: string; to: string } | null>("novi_mutate_playback_session", { p_id: sessionId(id), p_user_id: userId, p_action: action, p_input: input });
     if (!row) return null;
     if ("invalid_transition" in row) throw new InvalidSessionTransitionError(row.from, row.to);
+    wakeBackgroundWork("tasks");
     return this.withResources(mapCloudSession(row));
   }
 }

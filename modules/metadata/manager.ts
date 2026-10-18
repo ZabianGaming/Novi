@@ -5,6 +5,7 @@ import type { LibraryItem } from "../media-items/types.ts";
 import type { MetadataProvider, ProviderContext } from "./provider.ts";
 import { D1MetadataProvenanceRepository, chooseMetadataValue, type MetadataValue } from "./provenance.ts";
 import { bridgeCatalogEvents, catalogConnection, catalogResult, cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 
 export class MetadataManager {
   private readonly providers: MetadataProvider[] = [];
@@ -27,6 +28,7 @@ export class MetadataManager {
       await catalogResult(() => client.rpc("novi_replace_catalog_metadata", { p_server_id: serverId, p_item_id: item.id, p_values: candidates.map((value) => ({ field: value.field, language: value.language, value_json: value.value, provider: value.provider, confidence: Math.max(0, Math.min(1, value.confidence)), provider_revision: value.providerRevision, fetched_at: value.fetchedAt, selected: value.selected, updated_at: value.updatedAt })), p_event: event }));
       // The cloud event survives a bridge failure for the existing dispatcher.
       try { await bridgeCatalogEvents(this.database); } catch { /* Retried by events.dispatch. */ }
+      wakeBackgroundWork("tasks");
       return { updated: true, values: [...selected.values()], failures };
     }
     const placeholders = fields.map(() => "?").join(",");

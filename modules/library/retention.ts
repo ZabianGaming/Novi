@@ -1,6 +1,7 @@
 import { getRuntimeBindings } from "../runtime.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import { cloudPolicyEnabled, policyRpc } from "../settings/cloud-policy-store.ts";
+import { requestAcquisitionReconciliation } from "../tasks/wake.ts";
 
 export interface RetentionPolicy {
   id: string; tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season";
@@ -53,6 +54,7 @@ export async function setRetentionPolicy(input: RetentionInput, actorId: string)
   if (cloudPolicyEnabled()) {
     const result = await policyRpc<RetentionPolicy | { error: string }>("novi_set_retention_policy", { p_record: input, p_actor_id: actorId });
     if ("error" in result) throw new RetentionError("Invalid retention policy.");
+    requestAcquisitionReconciliation();
     return result;
   }
   const database = getRuntimeBindings().DB;
@@ -66,6 +68,7 @@ export async function setRetentionPolicy(input: RetentionInput, actorId: string)
   const stored = await listRetentionPolicies(input.tvdbId, input.mediaType);
   const match = stored.find((policy) => policy.scope === input.scope && policy.seasonNumber === input.seasonNumber);
   if (!match) throw new RetentionError("The retention policy could not be stored.", 502, "retention_write_failed");
+  requestAcquisitionReconciliation();
   return match;
 }
 

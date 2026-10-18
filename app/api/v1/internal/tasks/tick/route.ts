@@ -4,6 +4,7 @@ import { createDefaultTaskExecutors } from "@/modules/tasks/default-executors";
 import { enqueueDueTasks } from "@/modules/tasks/scheduler";
 import { TaskWorker } from "@/modules/tasks/worker";
 import { JobStorageError } from "@/modules/jobs/cloud-store";
+import { needsTaskMonitoring } from "@/modules/tasks/readiness";
 
 let inFlight: Promise<unknown> | null = null;
 
@@ -18,7 +19,8 @@ export async function POST(request: Request) {
     const executors = createDefaultTaskExecutors(database);
     const queued = await enqueueDueTasks(database, new Date(), executors.keys());
     const results = await new TaskWorker(database, executors, workerId).runOnce(8);
-    return { queued, results, retryAfterSeconds: queued === 0 && results.length === 0 ? 30 : 5 };
+    const monitoring = queued === 0 && results.length === 0 && await needsTaskMonitoring(database);
+    return { queued, results, monitoring, retryAfterSeconds: queued > 0 || results.length > 0 ? 5 : monitoring ? 15 : 900 };
   })();
   const tracked = run.finally(() => { inFlight = null; });
   inFlight = tracked;

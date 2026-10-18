@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-18 — Wake background work on demand
+
+- Replace short repeating queue timers with single-flight, wakeable timers and a
+  15-minute idle recovery sweep. Notify the authenticated loopback worker after
+  committed work and playback activity; coalesce hints without losing racing
+  commits. Keep retrying acquisitions, event backlogs, jobs and live sessions
+  monitored after browsers close; preserve durable claims and failure history.
+- Apply readiness migration 015. Run routine cleanup, backups, metadata checks
+  and consistency tasks twice daily. Reduce disk cache/export cleanup and idle
+  discovery-settings polling; wake discovery updates when settings change.
+- Validation: all 892 tests, production build, TypeScript and scoped lint pass.
+  Real-worker tests cover idle silence, authenticated wakes, missed-wake recovery,
+  in-flight notifications, retries and shutdown. Install migration 015; live
+  monitoring flags are empty, invalid wakes return 401/400, valid wakes return
+  202, and six idle queue requests return 900 seconds without creating jobs.
+  Restart the idle worker to activate the change; no playback sessions interrupted.
+
 ## 2026-10-18 — Reduce idle maintenance polling and job history
 
 - Gate recurring event dispatch, playback expiry, transcode reconciliation and

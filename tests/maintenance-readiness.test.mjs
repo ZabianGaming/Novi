@@ -3,11 +3,11 @@ import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import vm from "node:vm";
 import { PGlite } from "@electric-sql/pglite";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { ensureNoviSchema } from "../modules/persistence.ts";
 import { maintenanceReadiness, acquisitionTickReadiness, markAcquisitionReconciled } from "../modules/tasks/readiness.ts";
+import { requestAcquisitionReconciliation } from "../modules/tasks/wake.ts";
 
 test("cloud readiness is server scoped, read only, respects leases/backoff and denies browsers", async () => {
   const db = new PGlite();
@@ -18,14 +18,19 @@ test("cloud readiness is server scoped, read only, respects leases/backoff and d
       create table novi_playback_sessions(server_id text,state text,last_heartbeat_at timestamptz);
       create table novi_acquisition_queue(server_id text,kind text,record jsonb);
       create table novi_retention_policies(server_id text,record jsonb);
+      create table novi_job_runs(server_id text,state text,task_key text);
       grant select on all tables in schema public to service_role;`);
     const migration = await readFile(new URL("../supabase/migrations/202610180014_maintenance_readiness.sql", import.meta.url), "utf8");
     await db.exec(migration); await db.exec(migration);
+    const demandMigration = await readFile(new URL("../supabase/migrations/202610180015_demand_driven_maintenance.sql", import.meta.url), "utf8");
+    await db.exec(demandMigration); await db.exec(demandMigration);
+    const monitoring = async () => (await db.query("select novi_maintenance_readiness('home',array['pending_acquisitions','sessions','jobs','event_backlog']) as r")).rows[0].r;
     const keys = ["events", "catalog", "playback", "acquisitions", "retention"];
     const ready = async () => (await db.query("select novi_maintenance_readiness('home',$1) as r", [keys])).rows[0].r;
     const empty = Object.fromEntries(keys.map(k => [k, false]));
     await db.exec("set role service_role; begin read only");
     assert.deepEqual(await ready(), empty);
+    assert.deepEqual(await monitoring(), { pending_acquisitions: false, sessions: false, jobs: false, event_backlog: false });
     await db.exec("rollback; reset role");
     await db.exec(`insert into novi_event_outbox values
       ('away',null,null,now()-interval '1 second',null),
@@ -41,6 +46,11 @@ test("cloud readiness is server scoped, read only, respects leases/backoff and d
       insert into novi_retention_policies values('home','{"keep":false}'),('away','{"keep":true}');
       set role service_role;`);
     assert.deepEqual(await ready(), empty);
+    assert.deepEqual(await monitoring(), { pending_acquisitions: true, sessions: true, jobs: false, event_backlog: true }, "Deferred work and live playback keep monitoring active");
+    await db.exec("reset role; insert into novi_job_runs values('away','retry','events.dispatch'),('home','queued','unimplemented.task'); set role service_role;");
+    assert.equal((await monitoring()).jobs, false, "Other servers and unimplemented tasks do not keep this worker awake");
+    await db.exec("reset role; insert into novi_job_runs values('home','retry','events.dispatch'); set role service_role;");
+    assert.equal((await monitoring()).jobs, true);
     await db.exec(`reset role;
       update novi_event_outbox set lease_until=now()-interval '1 second' where lease_until is not null;
       insert into novi_catalog_events values('home',null);
@@ -72,31 +82,9 @@ test("local readiness skips idle jobs and preserves events, transcodes and recon
     assert.equal((await maintenanceReadiness(database, keys, now)).get("events.dispatch"), true);
     markAcquisitionReconciled(database);
     assert.equal((await acquisitionTickReadiness(database)).reconcileDue, false);
-    assert.equal((await acquisitionTickReadiness(database, now.getTime() + 301_000)).reconcileDue, true);
+    assert.equal((await acquisitionTickReadiness(database, now.getTime() + 12 * 60 * 60_000 + 1000)).reconcileDue, true);
+    const version = (await acquisitionTickReadiness(database)).reconciliationVersion;
+    requestAcquisitionReconciliation(); markAcquisitionReconciled(database, version);
+    assert.equal((await acquisitionTickReadiness(database)).reconcileDue, true, "A policy change racing with reconciliation is not acknowledged prematurely");
   } finally { database.close(); await rm(directory, { recursive: true, force: true }); }
-});
-
-test("the media worker backs off idle HTTP checks and resumes active polling", async () => {
-  const source = await readFile(new URL("../services/media-worker.mjs", import.meta.url), "utf8");
-  const polling = source.slice(source.indexOf("const appUrl ="), source.indexOf("const appOrigin ="));
-  const timers = new Map(); const requests = []; let clock = 0; let active = false;
-  const context = {
-    token: "worker-token", process: { env: {}, pid: 123, stderr: { write() {} } },
-    Date: class extends Date { static now() { return clock; } }, AbortSignal,
-    setInterval(callback, interval) { timers.set(interval, callback); return { unref() {} }; },
-    async fetch(url) { requests.push(url); return Response.json(active ? {} : { retryAfterSeconds: url.includes("acquisition") ? 60 : 30 }); },
-  };
-  vm.runInNewContext(polling, context);
-  const flush = () => new Promise(resolve => setImmediate(resolve));
-  await flush(); assert.equal(requests.length, 2);
-  clock = 15_000; timers.get(15_000)(); timers.get(5_000)(); await flush();
-  assert.equal(requests.length, 2, "Idle intervals do not send HTTP requests");
-  active = true; clock = 30_000; timers.get(5_000)(); await flush();
-  assert.equal(requests.length, 3);
-  clock = 35_000; timers.get(5_000)(); await flush();
-  assert.equal(requests.length, 4, "Task polling returns to five seconds when active");
-  clock = 60_000; timers.get(15_000)(); await flush();
-  assert.equal(requests.length, 5);
-  clock = 75_000; timers.get(15_000)(); await flush();
-  assert.equal(requests.length, 6, "Acquisition polling returns to fifteen seconds when active");
 });

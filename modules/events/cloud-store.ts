@@ -1,6 +1,7 @@
 import { catalogConnection, cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
 import { assertRegisteredEvent } from "./registry.ts";
 import { eventId } from "../domain/ids.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 import type { DomainEvent, EventEnvelope } from "./types.ts";
 
 export class EventStorageError extends Error {
@@ -25,6 +26,7 @@ export async function eventRpc<T>(name: string, args: Record<string, unknown> = 
 export async function enqueueCloudEvent(event: DomainEvent) {
   assertRegisteredEvent(event);
   await eventRpc("novi_enqueue_event", { p_event: event });
+  wakeBackgroundWork("tasks");
 }
 export interface ClaimedEvent extends EventEnvelope { attempts: number; claimToken: string }
 export async function claimCloudEvent(): Promise<ClaimedEvent | null> {

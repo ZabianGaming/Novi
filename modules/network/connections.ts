@@ -1,4 +1,5 @@
 import { ensureNoviSchema } from "../persistence.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 import { cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "../settings/server-configuration.ts";
 
 export interface ConnectionSettings {
@@ -41,6 +42,7 @@ export async function saveConnectionSettings(database: D1Database | undefined, i
   const candidate = input && typeof input === "object" ? input as Partial<ConnectionSettings> : {};
   const settings = normalizeConnectionSettings({ ...current, ...candidate, serverId: current.serverId, revision: current.revision + 1 });
   await writeServerConfiguration(database, { [SETTINGS_KEY]: JSON.stringify(settings) });
+  wakeBackgroundWork();
   return settings;
 }
 

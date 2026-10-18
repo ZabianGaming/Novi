@@ -25,9 +25,9 @@ export async function POST(request: Request) {
     const database = getRuntimeBindings().DB;
     const idempotencyKey = request.headers.get("x-novi-idempotency-key") || `tick-${Math.floor(Date.now() / 15_000)}`;
     const run = (async () => {
-      const readiness = database ? await acquisitionTickReadiness(database) : { needed: true, reconcileDue: true };
-      if (!readiness.needed) return { idle: true, retryAfterSeconds: 60 };
-      return database ? runDurableTask(database, { taskKey: "acquisition-tick", idempotencyKey, leaseMs: 10 * 60_000, maxAttempts: 8 }, async ({ heartbeat }) => { await heartbeat(0.05, "Reconciling the acquisition queue."); const value = await runAcquisitionTick(readiness.reconcileDue); await heartbeat(0.95, "Acquisition queue pass completed."); if (readiness.reconcileDue) markAcquisitionReconciled(database); return value; }).then((result) => result.executed ? result.value : { skipped: true, durableJobId: result.id }) : runAcquisitionTick();
+      const readiness = database ? await acquisitionTickReadiness(database) : { needed: true, reconcileDue: true, pending: true, reconciliationVersion: undefined };
+      if (!readiness.needed) return { idle: !readiness.pending, retryAfterSeconds: readiness.pending ? 15 : 900 };
+      return database ? runDurableTask(database, { taskKey: "acquisition-tick", idempotencyKey, leaseMs: 10 * 60_000, maxAttempts: 8 }, async ({ heartbeat }) => { await heartbeat(0.05, "Reconciling the acquisition queue."); const value = await runAcquisitionTick(readiness.reconcileDue); await heartbeat(0.95, "Acquisition queue pass completed."); if (readiness.reconcileDue) markAcquisitionReconciled(database, readiness.reconciliationVersion); return value; }).then((result) => result.executed ? result.value : { skipped: true, durableJobId: result.id }) : runAcquisitionTick();
     })();
     const tracked = run.finally(() => { inFlight = null; });
     inFlight = tracked;

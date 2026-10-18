@@ -33,6 +33,12 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     if (url.includes("/auth/v1/token?grant_type=refresh_token")) return Response.json(session(JSON.parse(options.body).refresh_token));
     if (url.includes("api.torbox.app") && url.includes("/torrents/mylist")) return Response.json(releases.length ? { success: true, data: releases } : { success: false, detail: "No torrents found for this user." });
     if (url.includes("/torrents/requestdl")) { if (linkFailure) return Response.json({ success:false, error:"DATABASE_ERROR", detail:"fixture-torbox-key" }, { status:500, headers:{ "retry-after":"56" } }); linkCalls++; return Response.json({ success: true, data: credentialLinks ? `https://nexus-296.snam.tb-cdn.io/dld/${new URL(url).searchParams.get("torrent_id")}?token=fixture-torbox-key` : `https://stream.example/file/${new URL(url).searchParams.get("torrent_id")}?signature=${linkCalls}` }); }
+    if (url === "http://127.0.0.1:13991/v1/background/wake") {
+      const hint = JSON.parse(options.body);
+      assert.deepEqual(Object.keys(hint), ["kind"]);
+      assert.ok(["all", "tasks", "acquisitions"].includes(hint.kind));
+      return Response.json({ accepted: true }, { status: 202 });
+    }
     if (url.startsWith("http://127.0.0.1:13991")) { workerCalls++;
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
       if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }

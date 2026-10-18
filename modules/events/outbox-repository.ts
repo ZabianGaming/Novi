@@ -1,4 +1,5 @@
 import { ensureNoviSchema } from "../persistence.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 import { eventId } from "../domain/ids.ts";
 import { assertRegisteredEvent, type RegisteredEventType } from "./registry.ts";
 import type { DomainEvent, EventEnvelope } from "./types.ts";
@@ -20,7 +21,7 @@ export class D1OutboxRepository {
       .bind(event.id, event.type, version, event.aggregateType, event.aggregateId, event.actorUserId, audience, event.audienceUserId ?? (audience === "user" ? event.actorUserId : null), event.correlationId, JSON.stringify(event.payload), event.occurredAt, event.occurredAt);
   }
 
-  async enqueue(event: DomainEvent) { if (cloudEventsEnabled()) return enqueueCloudEvent(event); await ensureNoviSchema(this.database); await this.statement(event).run(); }
+  async enqueue(event: DomainEvent) { if (cloudEventsEnabled()) return enqueueCloudEvent(event); await ensureNoviSchema(this.database); await this.statement(event).run(); wakeBackgroundWork("tasks"); }
 
   async ready(limit = 50): Promise<Array<EventEnvelope & { attempts: number }>> {
     if (cloudEventsEnabled()) throw new EventStorageError(); // Cloud dispatch must claim a lease.
@@ -50,4 +51,5 @@ export async function commitWithEvent(database: D1Database, statements: D1Prepar
   await ensureNoviSchema(database);
   const outbox = new D1OutboxRepository(database);
   await database.batch([...statements, outbox.statement(event)]);
+  wakeBackgroundWork("tasks");
 }

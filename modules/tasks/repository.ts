@@ -3,6 +3,7 @@ import { DEFAULT_TASKS } from "./registry.ts";
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { cloudJobStoreEnabled, enqueueCloudJob, jobResult, jobRpc, JobStorageError } from "../jobs/cloud-store.ts";
 import type { DurableTaskOptions } from "../jobs/runner.ts";
+import { wakeBackgroundWork } from "./wake.ts";
 
 export async function seedTaskDefinitions(database: D1Database) {
   if (cloudJobStoreEnabled()) {
@@ -83,6 +84,7 @@ export async function listTaskHistory(database: D1Database, taskKey: string | nu
 export async function enqueueTask(database: D1Database, options: DurableTaskOptions, availableAt = new Date().toISOString()) {
   if (cloudJobStoreEnabled()) {
     const { run, inserted } = await enqueueCloudJob(options, availableAt);
+    if (inserted && options.trigger !== "schedule") wakeBackgroundWork("tasks");
     return { id: run.id, state: run.state, inserted };
   }
   await ensureNoviSchema(database);
@@ -92,6 +94,7 @@ export async function enqueueTask(database: D1Database, options: DurableTaskOpti
     options.maxRuntimeMs ? new Date(Date.parse(availableAt) + options.maxRuntimeMs).toISOString() : null, availableAt, availableAt).run();
   const row = await database.prepare("SELECT id,state FROM job_runs WHERE task_key=? AND idempotency_key=?").bind(options.taskKey, options.idempotencyKey).first<{ id: string; state: string }>();
   if (!row) throw new Error("Durable task could not be persisted.");
+  if (Number(result.meta.changes ?? 0) === 1 && options.trigger !== "schedule") wakeBackgroundWork("tasks");
   return { ...row, inserted: Number(result.meta.changes ?? 0) === 1 };
 }
 

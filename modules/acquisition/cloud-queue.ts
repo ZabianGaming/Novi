@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { catalogConnection, catalogResult } from "../media-items/cloud-catalog.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 
 export type QueueKind = "acquisitions" | "audiobook_acquisitions";
 export type QueueRecord = Record<string, unknown> & { id: string; title?: string };
@@ -64,9 +65,10 @@ export async function queueRecords<T>(database: D1Database, kind: QueueKind, fil
 }
 
 export async function queueInsert(database: D1Database, kind: QueueKind, record: QueueRecord) {
-  if (cloudQueueEnabled()) return mutate(kind, "insert", record);
+  if (cloudQueueEnabled()) { await mutate(kind, "insert", record); wakeBackgroundWork("acquisitions"); return; }
   const keys = Object.keys(record); keys.forEach(column);
   await database.prepare(`INSERT INTO ${kind} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`).bind(...keys.map(key => record[key])).run();
+  wakeBackgroundWork("acquisitions");
 }
 
 export async function queueUpdate(database: D1Database, kind: QueueKind, id: string, patch: Record<string, unknown>) {

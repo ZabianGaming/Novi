@@ -22,6 +22,7 @@ import { SourceManager } from "./source-manager.mjs";
 import { TranscodeManager } from "./transcode-manager.mjs";
 import { DownloadManager } from "./download-manager.mjs";
 import { createExecutionPlan } from "./ffmpeg-planner.mjs";
+import { createDemandPoller } from "./demand-poller.mjs";
 import { MdnsAdvertiser } from "./mdns-advertiser.mjs";
 
 const exec = promisify(execFile);
@@ -53,7 +54,7 @@ const sourceManager = new SourceManager({
 const transcodeManager = new TranscodeManager({ maximumWeight: Math.max(1, Number(process.env.NOVI_TRANSCODE_WEIGHT || 4)), idleMs: Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000), spawnProcess: (execution) => spawn(ffmpegCommand, execution.args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true }) });
 const downloadManager = new DownloadManager({ directory: join(root, ".novi-downloads"), probe: mediaProbe, canStart: () => transcodeManager.activeWeight() < transcodeManager.maximumWeight, spawnProcess: (execution) => spawn(ffmpegCommand, execution.args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true }) });
 await downloadManager.initialize();
-const downloadCleanupTimer = setInterval(() => void downloadManager.cleanup().catch(() => {}), 60000); downloadCleanupTimer.unref();
+const downloadCleanupTimer = setInterval(() => void downloadManager.cleanup().catch(() => {}), 12 * 60 * 60_000); downloadCleanupTimer.unref();
 const discoveryProbeCache = new Map();
 const persistQueues = new Map();
 let libraryIndex = null;
@@ -72,66 +73,52 @@ await restoreStaging();
 await mkdir(staging, { recursive: true });
 libraryIndex = new LibraryIndex(join(jobsRoot, "library-index"));
 await libraryIndex.configure(Object.values(roots).filter(Boolean));
+let lastCacheCleanupAt = 0;
 await cleanPlaybackCache();
 const playbackCleanupTimer = setInterval(() => void reapPlayback(), PLAYBACK_REAP_MS);
 playbackCleanupTimer.unref();
 
 const appUrl = (process.env.NOVI_APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
-const tickMs = Number(process.env.NOVI_ACQUISITION_TICK_MS || 15_000);
-let ticking = false;
-let acquisitionTickKey = null;
-let nextAcquisitionTickAt = 0;
-
-/**
- * Drive the web app's acquisition queue. The worker is the only long-running
- * process Novi is guaranteed to have, so it owns the heartbeat; all TorBox and
- * indexer knowledge stays on the web side where it already lives. Library
- * downloads therefore continue with no browser open anywhere.
- */
-async function tick() {
-  if (ticking || Date.now() < nextAcquisitionTickAt) return;
-  ticking = true;
-  try {
-    acquisitionTickKey ||= `worker-${Date.now()}-${process.pid}`;
-    const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-idempotency-key": acquisitionTickKey }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
-    if (!response.ok) { process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`); return; }
-    const result = await response.json();
-    nextAcquisitionTickAt = Date.now() + Math.max(tickMs, Math.min(60_000, Number(result.retryAfterSeconds || 0) * 1000));
-    acquisitionTickKey = null;
-  } catch { /* The web app may still be starting; the next tick retries. */ }
-  finally { ticking = false; }
-}
-
-const acquisitionTimer = setInterval(() => void tick(), tickMs);
-acquisitionTimer.unref();
-void tick();
-
+const tickMs = Math.max(100, Number(process.env.NOVI_ACQUISITION_TICK_MS || 15_000));
 const taskTickMs = Math.max(5_000, Number(process.env.NOVI_TASK_TICK_MS || 5_000));
+const IDLE_SWEEP_MS = 15 * 60_000;
+let acquisitionTickKey = null;
 const workerId = `media-worker-${process.pid}`;
-let taskTicking = false;
-let nextTaskTickAt = 0;
-async function tickTasks() {
-  if (taskTicking || Date.now() < nextTaskTickAt) return;
-  taskTicking = true;
-  try {
-    const response = await fetch(`${appUrl}/api/v1/internal/tasks/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-worker-id": workerId }, signal: AbortSignal.timeout(Math.max(30_000, taskTickMs * 4)) });
-    if (!response.ok) { process.stderr.write(`Novi task tick failed: ${response.status}\n`); await response.body?.cancel(); return; }
-    const result = await response.json();
-    nextTaskTickAt = Date.now() + Math.max(taskTickMs, Math.min(30_000, Number(result.retryAfterSeconds || 0) * 1000));
-  } catch { /* The application may still be starting; the next tick retries. */ }
-  finally { taskTicking = false; }
+
+async function tick() {
+  acquisitionTickKey ||= `worker-${Date.now()}-${process.pid}`;
+  const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-idempotency-key": acquisitionTickKey }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
+  if (!response.ok) { await response.body?.cancel(); process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`); throw new Error("Acquisition tick failed"); }
+  const result = await response.json();
+  acquisitionTickKey = null;
+  return Math.max(tickMs, Math.min(IDLE_SWEEP_MS, Number(result.retryAfterSeconds || tickMs / 1000) * 1000));
 }
-const taskTimer = setInterval(() => void tickTasks(), taskTickMs);
-taskTimer.unref();
-void tickTasks();
+async function tickTasks() {
+  const response = await fetch(`${appUrl}/api/v1/internal/tasks/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-worker-id": workerId }, signal: AbortSignal.timeout(Math.max(30_000, taskTickMs * 4)) });
+  if (!response.ok) { await response.body?.cancel(); process.stderr.write(`Novi task tick failed: ${response.status}\n`); throw new Error("Task tick failed"); }
+  const result = await response.json();
+  return Math.max(taskTickMs, Math.min(IDLE_SWEEP_MS, Number(result.retryAfterSeconds || taskTickMs / 1000) * 1000));
+}
+const acquisitionPoller = createDemandPoller(tick);
+const taskPoller = createDemandPoller(tickTasks);
+acquisitionPoller.wake(); taskPoller.wake();
 const appOrigin = new URL(appUrl); let mdns = process.env.NOVI_LAN_DISCOVERY_ENABLED === "0"||process.env.NOVI_AUTH_DISABLED_FOR_TESTS==="1" ? null : new MdnsAdvertiser({ serverId: process.env.NOVI_SERVER_ID || "novi-local", serverName: process.env.NOVI_SERVER_NAME || "Novi", port: Number(appOrigin.port || (appOrigin.protocol === "https:" ? 443 : 80)), secure: appOrigin.protocol === "https:", revision: Number(process.env.NOVI_CONNECTION_REVISION || 1) }).start();
 async function refreshDiscovery(){try{const response=await fetch(`${appUrl}/api/v1/internal/network/discovery`,{headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(5_000)});if(!response.ok)return;const value=await response.json();if(!value.enabled){mdns?.close();mdns=null;return}if(!mdns)mdns=new MdnsAdvertiser(value).start();else mdns.update(value)}catch{/* Settings refresh retries without interrupting media service. */}}
-const discoveryTimer=process.env.NOVI_AUTH_DISABLED_FOR_TESTS==="1"?null:setInterval(()=>void refreshDiscovery(),30_000);discoveryTimer?.unref();if(discoveryTimer)void refreshDiscovery();
+const discoveryTimer=process.env.NOVI_AUTH_DISABLED_FOR_TESTS==="1"?null:setInterval(()=>void refreshDiscovery(),IDLE_SWEEP_MS);discoveryTimer?.unref();if(discoveryTimer)void refreshDiscovery();
 
 const server = createServer(async (request, response) => {
   try {
-    const url = new URL(request.url || "/", `http://${host}:${port}`);
     if (!authenticateWorkerRequest(request, token)) return json(response, 401, { error: "unauthorized" });
+    const url = new URL(request.url || "/", `http://${host}:${port}`);
+    if (request.method === "POST" && url.pathname === "/v1/background/wake") {
+      const input = await readJsonBody(request, 1024);
+      if (!["all", "tasks", "acquisitions"].includes(input?.kind)) return json(response, 400, { error: "invalid_work_kind" });
+      if (input.kind !== "tasks") acquisitionPoller.wake();
+      if (input.kind !== "acquisitions") taskPoller.wake();
+      if (input.kind === "all") void refreshDiscovery();
+      return json(response, 202, { accepted: true });
+    }
+
     if (url.pathname.startsWith("/v1/downloads")) return handleDownload(request, response, url);
     if (request.method === "GET" && url.pathname === "/internal/v2/health/live") return json(response, 200, { live: true, checkedAt: new Date().toISOString() });
     if (request.method === "GET" && url.pathname === "/internal/v2/health/ready") { const capabilities = await workerCapabilities.inspect(); return json(response, capabilities.ready ? 200 : 503, { ready: capabilities.ready, checkedAt: capabilities.checkedAt }); }
@@ -761,11 +748,12 @@ async function reapPlayback() {
     if (session.child && now - session.encoderStartedAt < Math.max(8_000, PLAYBACK_IDLE_MS)) continue;
     if (!session.pending && now - session.lastAccess > PLAYBACK_IDLE_MS) await stopSession(key);
   }
-  await cleanPlaybackCache();
+  if (now - lastCacheCleanupAt >= 12 * 60 * 60_000) await cleanPlaybackCache();
 }
 
 async function cleanPlaybackCache() {
   const now = Date.now();
+  lastCacheCleanupAt = now;
   const entries = await readdir(playbackRoot, { withFileTypes: true }).catch(() => []);
   await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
     if (sessions.has(entry.name) || transcodeManager.protectsCache(entry.name)) return;
@@ -823,6 +811,6 @@ function rationalProbe(value) { if (typeof value !== "string") return numericPro
 function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
 function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(downloadCleanupTimer); downloadManager.close(); clearInterval(playbackCleanupTimer); clearInterval(acquisitionTimer); clearInterval(taskTimer); if(discoveryTimer)clearInterval(discoveryTimer); mdns?.close(); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(downloadCleanupTimer); downloadManager.close(); clearInterval(playbackCleanupTimer); acquisitionPoller.stop(); taskPoller.stop(); if(discoveryTimer)clearInterval(discoveryTimer); mdns?.close(); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);

@@ -6,6 +6,7 @@ import { ensureNoviSchema } from "../persistence.ts";
 import { D1OutboxRepository } from "../events/outbox-repository.ts";
 import type { DomainEvent } from "../events/types.ts";
 import { cloudEventsEnabled, eventRpc } from "../events/cloud-store.ts";
+import { wakeBackgroundWork } from "../tasks/wake.ts";
 
 export class CatalogStorageError extends Error {
   readonly status = 503;
@@ -43,6 +44,7 @@ export function mapCatalogItem(row: CatalogItemRow): LibraryItem {
 export async function upsertCloudCatalog(items: CatalogItemInput[], externalIds: CatalogExternalInput[] = []) {
   const { client, serverId } = catalogConnection();
   await catalogResult(() => client.rpc("novi_upsert_catalog", { p_server_id: serverId, p_items: items, p_external_ids: externalIds }));
+  wakeBackgroundWork("tasks");
 }
 
 /** Local source/session foreign keys still need identities until their own phase.
