@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-17 — Move backup metadata to Supabase
+
+- Store server-scoped backup history, checksums, size, creator, verification and
+  storage scope in service-role-only Supabase tables/RPCs. Keep snapshot contents
+  in a separate worker-local payload store, with an opaque per-server storage ID.
+- Publish metadata after contents are durable; preserve contents across uncertain
+  cloud responses. List metadata without SQLite, fail closed on cloud outages,
+  verify against cloud checksums and report missing worker contents without
+  marking them corrupt. Preserve administrator access and cloud restore guards.
+- Scope retention per worker and remove local contents only for exact IDs whose
+  metadata deletion was confirmed. Apply migration 011, enable NOVI_BACKUP_STORE
+  and restart Novi. A real backup was created and verified; old local backups
+  stayed unchanged. Live retention checks used isolated temporary records only.
+- Validation: production build, all 863 tests, scoped ESLint, hosted permissions,
+  authenticated API boundaries and live metadata/payload checks pass. This phase
+  does not back up authoritative Supabase data or upload snapshot contents.
+
 ## 2026-10-17 — Move activity and playback diagnostics to Supabase
 
 - Add server-scoped activity history with RLS and server-role-only RPCs. Move

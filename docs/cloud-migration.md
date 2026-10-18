@@ -25,9 +25,76 @@ enabled with no table read privilege for `anon` or `authenticated`; a real
 publishable-key read was denied with PostgreSQL code `42501`. The media worker
 continued calling acquisition/task endpoints successfully after the restart.
 
-The catalog, source/job, device/session, policy, event and activity cutovers below
+The catalog, source/job, device/session, policy, event, activity and backup metadata cutovers below
 are also active. Novi still requires its local file inventory, worker runtime
 associations, process log files and media-worker services.
+
+## Phase 8: backup metadata — active 2026-10-17
+
+`NOVI_BACKUP_STORE=supabase` makes `novi_backup_metadata` authoritative for
+backup history, format, checksum, byte count, creator, reason, verification state
+and storage scope. RLS and service-role-only RPCs protect this table. Backup APIs
+remain administrator-only; listing/getting metadata requires no local database.
+Cloud outages return sanitized 503 responses and never consult old local backups.
+
+Snapshot contents are not uploaded in this phase. They remain in the creating
+worker's local `backup_payloads` table, scoped by server and an opaque storage
+identity held in `backup_storage_identity`. These local tables contain content
+and its storage association, without a second authoritative backup history.
+Keep that identity with its contents when moving the payload database; independent
+worker databases generate different identities. Cloud metadata contains no local
+paths, download URLs, provider credentials or snapshot table contents.
+
+Creation persists snapshot contents before publishing metadata. If cloud
+registration fails or its response is lost, local contents remain: the remote
+transaction might have committed. Retries under the same metadata ID are
+idempotent and cannot change its checksum/storage association. A failed request
+can leave an unlisted local payload; automatic orphan deletion is deliberately
+outside this phase. Payloads are not a backup of authoritative Supabase stores;
+their manifest declares the cloud exclusions, now including BACKUP metadata.
+
+Downloads compare local contents against the cloud checksum. An instance without
+the matching payload reports `backup_payload_unavailable` (409); it does not mark
+the backup corrupt. Verification updates only the existing matching cloud row
+and cannot resurrect pruned metadata. Checksum mismatches still mark corrupt.
+Restore remains blocked while cloud stores are active, pending an explicit
+Supabase/worker reconciliation workflow.
+
+Scheduled backup creation retains the existing retention behavior, now scoped
+per worker storage identity. PostgreSQL coordinates registration/pruning and
+returns the exact removed metadata IDs. Only then does that worker remove the
+matching payload rows. Another worker's or server's backups remain untouched.
+An interrupted payload cleanup can leave harmless unlisted content; it never
+deletes retained content based on an unconfirmed cloud operation.
+
+### Backup metadata cutover
+
+1. Apply `supabase/migrations/202610170011_backup_metadata.sql`.
+2. Stop the web process, set `NOVI_BACKUP_STORE=supabase`, and restart with the
+   same Supabase project/server identity. The normal local schema initializer
+   adds the payload/identity tables on the worker.
+3. Old local backups on this test installation are disposable and are neither
+   imported nor deleted. Other installations must explicitly migrate metadata
+   and associated contents if retaining their backup history. Do not enable the
+   cloud mode and expect old local backup rows to appear automatically.
+4. Verify create/list/download/checksum on the creating worker, metadata reads
+   on another instance, missing-payload behavior, denied browser access and
+   administrator authentication. Test retention only with isolated fixtures;
+   do not manually force a production cleanup as a verification step.
+
+Back up Supabase separately. Raw process logs, local worker inventory/runtime
+resources, snapshot contents and browser offline data remain outside this phase.
+
+This installation applied migration 011, enabled cloud backup metadata and
+restarted the web process. A real worker-local snapshot was created and retained
+with cloud metadata, then downloaded and checksum-verified. Metadata reads without
+a local database passed; missing contents did not change verification state.
+Hosted browser-role reads/RPCs were denied and all backup APIs rejected
+unauthenticated requests. Retention was verified only against a temporary
+database and server scope; no production cleanup was manually forced. The 10
+old local backup rows were unchanged. Production build, all 863 tests and scoped
+ESLint passed. Temporary verification metadata and payload files were removed;
+the actual verified worker snapshot remains available.
 
 ## Phase 7: activity history and playback diagnostics — active 2026-10-17
 
@@ -469,8 +536,9 @@ Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.
 
-Next migrate backup metadata with server/account isolation. It is not redirected
-by the current storage modes.
+Backup metadata is covered by Phase 8 above. The next work is separating the
+remaining worker-local runtime/inventory dependencies from cloud web deployment,
+and establishing the cloud deployment and backup/restore operational workflow.
 
 Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.

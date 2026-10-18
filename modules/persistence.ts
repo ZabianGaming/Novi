@@ -135,6 +135,10 @@ const MIGRATIONS: Migration[] = [
     database.prepare("CREATE TABLE IF NOT EXISTS backups (id TEXT PRIMARY KEY NOT NULL, format_version INTEGER NOT NULL, state TEXT NOT NULL, checksum TEXT NOT NULL, size_bytes INTEGER NOT NULL, reason TEXT NOT NULL, payload_json TEXT NOT NULL, verified_at TEXT, restored_at TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"),
     database.prepare("CREATE INDEX IF NOT EXISTS idx_backups_created ON backups (created_at DESC)"),
   ] },
+  { id: "20261017_cloud_backup_payloads", statements: async (database) => [
+    database.prepare("CREATE TABLE IF NOT EXISTS backup_storage_identity (server_id TEXT PRIMARY KEY NOT NULL, storage_id TEXT NOT NULL)"),
+    database.prepare("CREATE TABLE IF NOT EXISTS backup_payloads (server_id TEXT NOT NULL, id TEXT NOT NULL, storage_id TEXT NOT NULL, payload_json TEXT NOT NULL, PRIMARY KEY(server_id,id))"),
+  ] },
 ];
 
 export async function ensureNoviSchema(database: D1Database) {
