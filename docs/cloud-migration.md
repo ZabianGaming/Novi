@@ -2,6 +2,15 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Retention R04-R05 — 2026-10-18
+
+[Viewing decisions](viewing-policy-decisions.md) are recorded, including permanent
+resume retention by default with optional expiry and overlap-once account totals.
+Migration 017 adds a service-only aggregate inventory RPC, verified in Supabase.
+The admin GET preview returns counts/ranges and policy metadata with every row
+protected and eligibility unknown. See the [preview contract](retention-preview.md).
+No new retention policy, resume expiry or historical purge is enabled.
+
 ## Installation status — 2026-10-17
 
 Phase 1 is active on this installation. The server configuration SQL migration

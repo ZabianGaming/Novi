@@ -105,9 +105,13 @@ Still deferred, not enabled or finalized by R03:
 - Technical playback sessions: proposed 14 days for normal endings and 90 days
   for failures, measured from `ended_at`. History/watch-time preservation is a
   prerequisite; playback events/activity remain held in the meantime.
-- Continue Watching/resume expiry defaults/options and measurement semantics:
-  R04 and later tasks. The six-week example is not a selected default.
+- Continue Watching/resume expiry and measurement implementation: R11-R21.
+  [R04 decisions](viewing-policy-decisions.md) now select permanent retention by
+  default, optional expiry, overlap-once accounting and UTC/saved-zone dates.
 - Catalog-bridge handling, deduplication/replay boundaries and missing acquisition
   completion timestamps: R06/R08/R09. Do not silently choose an unsafe fallback.
 - Live eligibility counts, bounded execution, recovery readiness, enablement and
   historical purge: R05-R10 and R22-R24. Nothing in this decision bypasses review.
+
+R05 now provides the [shared read-only inventory](retention-preview.md), with
+all rows protected and eligibility explicitly unknown until R06-R09.

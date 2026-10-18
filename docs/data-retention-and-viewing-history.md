@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R03 complete; later implementation is pending.
+Recorded: 2026-10-18. Status: R01-R05 complete; later implementation is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -13,6 +13,8 @@ small numbered tasks, check prerequisites, bundle work to suit the available
 token budget, and record completion/deployment evidence. The rules in this file
 remain authoritative. The [R01-R03 audit and decisions](retention-audit-and-decisions.md)
 record the deployed activity hold and owner-approved operational periods.
+See [R04 viewing decisions](viewing-policy-decisions.md) and the
+[R05 preview contract](retention-preview.md) for the next completed tasks.
 
 ## Goals
 
@@ -28,8 +30,9 @@ record the deployed activity hold and owner-approved operational periods.
 ### Resume positions and Continue Watching
 
 - Provide an account-scoped expiry preference for Continue Watching/resume data.
-  The exact default, available durations, and whether to offer Never are not yet
-  agreed. Six weeks is the owner's example, not a selected default.
+  The owner selected permanent retention (Never) by default, with an option to
+  change it. Offer finite choices and custom days as recorded in R04. Six weeks
+  is an optional duration, not the default.
 - Measure inactivity from the last actual viewing activity for that item.
   Opening a page, background synchronization, or viewing metadata must not extend
   its lifetime. Resuming actual playback refreshes the inactivity period.
@@ -73,9 +76,10 @@ record the deployed activity hold and owner-approved operational periods.
   cross-device handoffs. Handle stale/out-of-order updates without regressing
   progress or losing legitimate offline viewing contributions. Bound unobserved
   gaps; do not count an abandoned session as continuously playing.
-- Decide and document interval validation, playback-speed treatment, concurrent
-  playback accounting, and date/time-zone bucketing before implementing totals.
-  Do not silently assume those choices are settled.
+- R04: use real elapsed time regardless of playback speed; count simultaneous
+  intervals once for account totals. Store UTC instants and group/display in the
+  user's saved time zone, initially America/New_York. See R04 for per-title
+  attribution and offline rules; collector interval validation remains R15/R16.
 - Do not manufacture historical watch time from existing resume positions,
   completion flags, media runtime, or session start/end timestamps. Identify any
   older activity that cannot be measured reliably as unknown.

@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-18 — Complete retention tasks R04-R05
+
+- Record the owner's viewing decisions: permanent resume retention by default,
+  optional expiry, actual elapsed watch time, concurrent overlap counted once,
+  UTC storage and saved-time-zone metrics. Defer preference/collector implementation.
+- Add a read-only admin retention inventory API and service-only aggregate RPC
+  (migration 017, installed in Supabase). Report eight categories, date ranges,
+  intended cutoffs and protection reasons. Keep eligibility unknown and all rows
+  protected until category rules are implemented. Enable no new deletion rules.
+- Validation: 19 focused tests, TypeScript, scoped lint and production build pass;
+  hosted RPC and execution permissions verified. Update the task ledger and
+  document the preview contract and remaining rollout gates.
+
 ## 2026-10-18 — Complete retention tasks R01-R03
 
 - Audit hosted/source retention relationships, cascades, logical references,
