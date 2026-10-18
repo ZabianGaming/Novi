@@ -593,6 +593,10 @@ them when moving hosts. Moving a path string does not move its files.
 
 ## Remaining phases
 
+The [2026-10-18 local storage audit](local-storage-audit.md) lists remaining
+persisted data, current installation observations, intentional device caches and
+old/test-only local copies. It excludes processing and hosting changes.
+
 Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.

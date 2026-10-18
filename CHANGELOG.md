@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-18 — Audit remaining local data stores
+
+- Document remaining asset/chapter inventory, import/export JSON records,
+  conversion/subscription/resource metadata, backup contents and browser-only
+  history/preferences. Separate these from cloud-backed caches, local device
+  identity, unused schema and old pre-cutover records.
+- Confirm all nine configured server store modes select Supabase. Read-only
+  checks found no video/audio asset inventory in the current development database,
+  one local backup payload, and retained conversion/legacy records. Record the
+  findings and storage-only follow-ups in docs/local-storage-audit.md.
+- No application, processing, hosting or data changes. Verification was source
+  tracing, read-only SQLite/file metadata inspection and Markdown diff checks;
+  application tests were not rerun for documentation-only changes.
+
 ## 2026-10-18 — Move household discovery statistics to Supabase
 
 - Aggregate existing personal playback progress in PostgreSQL for the current
