@@ -89,6 +89,13 @@ findings trace active code paths; browser values on every device were not read.
 
 ## Suggested storage-only sequence
 
+Decision update, 2026-10-18: local-library inventory and trickplay remain deferred
+capabilities within Novi. Their draft schemas stay unchanged. The next recommended
+small phase is authenticated-account ownership and Supabase storage of recent
+searches; device-private preferences and offline queues remain local. See the
+[migration roadmap](cloud-migration.md#deferred-local-library-features--decision-2026-10-18).
+The broader candidates below remain a backlog rather than an immediate execution order.
+
 1. Decide whether legacy video/audiobook inventory and import/export features
    remain supported. If yes, migrate their durable metadata/checkpoints in small
    phases; otherwise remove their persistence deliberately in a separate change.

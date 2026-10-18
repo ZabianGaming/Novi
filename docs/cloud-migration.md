@@ -604,6 +604,28 @@ Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.
 
+### Deferred local-library features — decision 2026-10-18
+
+Keep local-library playback and TorBox streaming on the roadmap as separate
+capabilities within Novi, sharing accounts, catalog and personal progress. No
+product split or worker-hosting change is part of the storage migration.
+
+Retain `library_files` and `trickplay_sets` unchanged for now. They are draft
+schema for incremental filesystem inventory and timeline thumbnail sets,
+respectively; neither has active application readers/writers. Current filesystem
+indexing uses JSON snapshots. Trickplay has a tested WebVTT helper and a task
+declaration, but no connected generation executor or player integration.
+
+These declarations do not commit future local-library work to the existing table
+design. Revisit machine-scoped inventory and source selection when implementing
+that capability. Neither table requires an immediate Supabase migration.
+
+The recommended next small data phase is account-scoped recent searches:
+replace their legacy local-profile identity dependency with authenticated
+Supabase identity and store recent-search history per account. Preserve device
+identity, offline outboxes and explicitly device-private preferences. This is a
+proposed next phase, not an implemented migration.
+
 Backup metadata is covered by Phase 8 above; direct-play storage dependencies
 are addressed in Phase 9. Household discovery aggregates are covered by Phase 10.
 Optional legacy inventory, worker runtime projections, process logs and backup

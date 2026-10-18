@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-18 — Defer local-library inventory and trickplay
+
+- Retain the draft library_files/trickplay_sets schemas unchanged and document
+  their intended purpose and current lack of runtime integration. Keep local
+  library and TorBox playback as separate capabilities within Novi's roadmap.
+- Recommend account-scoped recent-search storage as the next small migration,
+  including replacement of its legacy local-profile identity dependency. No
+  application, schema or data changes; validate documentation with diff checks.
+
 ## 2026-10-18 — Clean up retired local test data
 
 - Remove 617,723 retired SQLite rows, including 10 legacy backup snapshots and
