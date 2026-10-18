@@ -1,10 +1,12 @@
 # Retention implementation plan
 
-Created: 2026-10-18. Status: planning only; all tasks below are pending.
+Created: 2026-10-18. Status: R01-R03 complete; R04-R25 pending.
 
 The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
 are authoritative. This plan divides that work into selectable delivery units;
-it does not approve proposed durations or enable deletion.
+it does not by itself approve durations or enable deletion. See the
+[R01-R03 audit and decisions](retention-audit-and-decisions.md) for the owner's
+operational-period approval and the deployed protective activity hold.
 
 ## How to select work
 
@@ -37,9 +39,9 @@ These tasks can be completed individually without building the entire feature.
 | R03 | Small | R01 | Resolve operational durations with the owner and record the chosen age anchors, failure exceptions and protected categories. Unanswered choices stay unresolved. |
 | R04 | Small | R01 | Resolve viewing semantics: resume defaults/options, actual-watch-time measurement, playback speed, concurrency, offline activity and date/time-zone attribution. Record decisions before schema/collector work. |
 
-R02 is the first protective implementation task: the current 90-day activity
-policy does not yet honor the proposed playback-data hold. R03 and R04 are
-independent decisions after the audit; neither requires a UI implementation.
+R01-R03 were completed on 2026-10-18. R02 narrowed the existing 90-day activity
+policy to honor the playback-data hold. R04 remains a separate decision task;
+it does not require a UI implementation.
 
 ## Phase B: operational cleanup, initially disabled
 
@@ -146,12 +148,15 @@ what is complete, what remains and which rollout controls are still disabled.
 
 ## Task ledger
 
-All R01-R25 are **pending** at creation. Creating this plan completes none of the
-implementation tasks. As work proceeds, add one row per selected task/delivery:
+R01-R03 are complete; all other tasks remain pending. As work proceeds, add one
+row per selected task/delivery, preserving the distinction between policy
+decisions, protective changes and deletion enablement:
 
 | Task / selected scope | Status | Implementation commit | Tests / evidence | Hosted deployment / enabled state | Remaining work |
 | --- | --- | --- | --- | --- | --- |
-| No tasks started | Planning only | N/A | Requirements and dependencies documented | No new policies enabled | R01-R25 pending |
+| R01: audit | Complete | R01-R03 bundled delivery; see Git history | Source inventory plus hosted read-only FK/trigger/extension inspection; audit record linked above | No deletion or candidate purge preview executed | Eligibility previews remain R05+ |
+| R02: playback hold | Complete | Migration 016 and activity repository in this delivery | 26 focused tests; TypeScript, lint and production build pass | Protective function installed and verified in Supabase; worker access retained, browser execution denied; no live prune invoked | Hold release remains gated on preservation work and separate release review |
+| R03: operational decisions | Complete | R01-R03 bundled delivery; see Git history | Owner selected "Use these periods"; 7/30/90-day decisions and exceptions recorded | Documentation only; shorter periods not enabled | Playback-session proposals, R04 choices and R06/R08/R09 implementation gaps remain deferred |
 
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.

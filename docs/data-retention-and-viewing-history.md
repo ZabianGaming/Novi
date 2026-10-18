@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: planning reference; implementation is pending.
+Recorded: 2026-10-18. Status: R01-R03 complete; later implementation is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -11,7 +11,8 @@ remain separate work.
 Use [Retention implementation plan](retention-implementation-plan.md) to select
 small numbered tasks, check prerequisites, bundle work to suit the available
 token budget, and record completion/deployment evidence. The rules in this file
-remain authoritative; creating the task plan does not begin implementation.
+remain authoritative. The [R01-R03 audit and decisions](retention-audit-and-decisions.md)
+record the deployed activity hold and owner-approved operational periods.
 
 ## Goals
 
@@ -89,8 +90,9 @@ Verified from source during this discussion:
 - History/progress reads and browser snapshots currently use a 500-record limit.
   That limit is not an expiry policy; review pagination and client behavior when
   introducing long-term history so older entries remain accessible.
-- Activity records currently expire after 90 days regardless of severity; the
-  cleanup is scheduled twice daily.
+- Activity records retain the existing 90-day cutoff regardless of severity,
+  twice daily. R02 now excludes playback/transcode/session evidence and protected
+  or unknown task associations from that cleanup.
 - Jobs/history, events/receipts, playback sessions, and acquisition records have
   no automatic age-based deletion under the current application code.
 - A session can be marked expired after 90 seconds without a heartbeat when
@@ -105,10 +107,13 @@ Source anchors: `modules/tasks/default-executors.ts`,
 personal-data, job, event, playback, and acquisition Supabase migrations.
 Recheck source and deployed behavior before execution; this baseline can change.
 
-## Proposed operational retention
+## Operational retention decisions and deferred proposals
 
-These are the review baseline from the conversation, not deployed rules. Confirm
-the final periods and a read-only impact preview before enabling deletion.
+R03: the owner approved the operational 7/30/90-day periods on 2026-10-18. They
+are decisions for implementation, not deployed rules or approval of a purge.
+Playback-session periods remain deferred proposals. See the audit/decision record
+for age-anchor gaps and failure/reference exceptions; a read-only impact preview
+and release review are still required before enabling new deletion policies.
 
 | Record category | Current automatic retention | Proposed retention and age anchor |
 | --- | --- | --- |
@@ -120,8 +125,8 @@ the final periods and a read-only impact preview before enabling deletion.
 | Error activity | 90 days | 90 days after creation, unchanged |
 | Delivered events and consumer receipts | None | 7 days after publication, only after required delivery is acknowledged |
 | Dead-letter events and their receipts | None | 90 days after terminal failure |
-| Normally stopped, completed, or expired technical playback sessions | None | 14 days after ending, subject to the viewing-data prerequisite below |
-| Failed technical playback sessions | None | 90 days after ending, subject to the same prerequisite |
+| Normally stopped, completed, or expired technical playback sessions | None | Proposed 14 days after ending, deferred pending the viewing-data prerequisite below |
+| Failed technical playback sessions | None | Proposed 90 days after ending, deferred pending the same prerequisite |
 | Successfully completed acquisition queue records | None | 30 days after terminal completion, with catalog/source preservation verified |
 | Failed acquisition queue records | None | 90 days after last update, only when no automatic retry remains eligible |
 
@@ -134,10 +139,11 @@ do not substitute an unrelated timestamp without review.
 
 - Exclude playback sessions and playback-related events/activity from the first
   purge until durable viewing history and watch-time preservation are implemented
-  and verified. This is an additional hold, including on the existing generic
-  activity-pruning path; implementing that hold is still pending.
-- Audit the existing 90-day activity policy promptly: it currently does not make
-  that playback distinction. Nothing in this document changes its behavior.
+  and verified. R02 implemented this additional hold on the existing generic
+  activity-pruning path in migration 016 and its local equivalent. New playback
+  cleanup categories must preserve it until their release prerequisites pass.
+- Keep ordinary activity on its existing 90-day policy until the selected new
+  retention category has passed implementation, preview and release review.
 - Never delete pending, queued, running, retrying, leased, or otherwise referenced
   work. Preserve delayed retries and recoverable acquisition failures, including
   special filesystem-retry cases.
@@ -160,9 +166,12 @@ do not substitute an unrelated timestamp without review.
 
 ## Completion checklist
 
-- [ ] Inventory each table/category, its timestamps, relationships and existing
+- [x] Inventory each table/category, its timestamps, relationships and existing
   cleanup paths; confirm where each viewing field is authoritative.
-- [ ] Finalize operational durations and resume preference defaults/options.
+- [x] Record owner-approved operational durations, age anchors and protected
+  exceptions; retain unresolved implementation gaps for R06/R08/R09.
+- [x] Protect playback evidence in the existing activity-pruning path (R02).
+- [ ] Finalize resume preference defaults/options (R04).
 - [ ] Define history, actual-watch-time accounting, and date-bucketing semantics.
 - [ ] Implement and verify durable viewing records/statistics before releasing the
   playback-data hold; decide how to represent unknown historical watch time.

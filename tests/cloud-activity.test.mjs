@@ -13,6 +13,16 @@ import { createLocalD1 } from '../services/local-d1.mjs';
 
 const record = (id, extra={}) => ({id,severity:'info',category:'test',eventType:'test.event',userId:null,deviceId:null,itemId:null,sessionId:null,taskRunId:null,message:'Activity',detail:null,createdAt:new Date().toISOString(),...extra});
 const diagnostic = (id,extra={}) => record(id,{category:'playback-client',eventType:'playback.client.waiting',userId:'alice',deviceId:'device',itemId:'item',sessionId:'session-alice',detail:{elapsedMs:100,buffered:[[0,6]]},...extra});
+const holdCases = [
+ ['category-client',{category:'playback-client'}],['category-selection',{category:'playback-selection'}],
+ ['category-server',{category:'playback-server'}],['category-delivery',{category:'playback-delivery'}],
+ ['category-transcode',{category:'transcode'}],['category-case',{category:' PLAYBACK-Custom '}],
+ ['event-dash',{eventType:'playback-started.v1'}],['event-dot',{eventType:'playback.client.playing'}],
+ ['event-transcode',{eventType:'transcode-failed.v1'}],['event-case',{eventType:' TRANSCODE.custom '}],
+ ['session',{sessionId:'missing-session'}],['task-playback',{taskRunId:'hold-playback-task'}],
+ ['task-transcode',{taskRunId:'hold-transcode-task'}],['task-unknown',{taskRunId:'hold-missing-task'}],
+ ['task-other-server',{taskRunId:'hold-remote-task'}],
+];
 
 test('cloud activity and diagnostic authority is scoped, bounded, redacted and independent of SQLite',async t=>{
  const keys=['NOVI_ACTIVITY_STORE','NOVI_PLAYBACK_STORE','NOVI_SOURCE_STORE','NOVI_CATALOG_STORE','SUPABASE_URL','SUPABASE_SECRET_KEY','NOVI_SERVER_ID'];
@@ -24,7 +34,7 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
  const scalar=async(sql,args=[]) => (await pg.query(sql,args)).rows[0]?.value;
  try{
   await pg.exec('create role anon;create role authenticated;create role service_role bypassrls;');
-  for(const name of ['202610170002_catalog.sql','202610170003_sources.sql','202610170006_playback_sessions.sql','202610170010_activity_diagnostics.sql','202610170010_activity_diagnostics.sql'])await pg.exec(await readFile(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
+  for(const name of ['202610170002_catalog.sql','202610170003_sources.sql','202610170004_job_queues.sql','202610170006_playback_sessions.sql','202610170010_activity_diagnostics.sql','202610170010_activity_diagnostics.sql','202610180016_activity_playback_hold.sql','202610180016_activity_playback_hold.sql'])await pg.exec(await readFile(new URL(`../supabase/migrations/${name}`,import.meta.url),'utf8'));
   await pg.exec('set role service_role');
   await pg.query("select novi_upsert_catalog('home',$1::jsonb,'[]'::jsonb)",[JSON.stringify([{id:'item',kind:'movie',preferred_title:'Item',sort_title:'item',state:'active'}])]);
   await pg.query("select novi_upsert_sources('home',$1::jsonb,null)",[JSON.stringify([{id:'source',item_id:'item',provider:'torbox',provider_key:'1:2',protocol:'https',display_name:'Item',fingerprint:'f'}])]);
@@ -97,6 +107,22 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
    assert.equal(await scalar("select count(*)::integer as value from novi_activity_records where server_id='away'"),1);
    await assert.rejects(repo.prune('2999-01-01T00:00:00.000Z'),ActivityStorageError);
   });
+  await t.test('playback hold preserves old evidence, unknown references and exact-cutoff rows without changing ordinary retention',async()=>{
+   for(const [server,id,key] of [['home','hold-playback-task','playback.expire-sessions'],['home','hold-transcode-task','transcode.reconcile'],['home','hold-ordinary-task','metadata.refresh-stale'],['away','hold-remote-task','metadata.refresh-stale']]){
+    await pg.query('insert into novi_job_runs(server_id,id,task_key,idempotency_key,concurrency_group,max_attempts) values($1,$2,$3,$2,$3,5)',[server,id,key]);
+   }
+   for(const [id,extra] of holdCases)await repo.append(record(`hold-${id}`,{createdAt:'2000-01-01T00:00:00.000Z',...extra}));
+   for(const severity of ['debug','info','warning','error'])await repo.append(record(`hold-ordinary-${severity}`,{severity,createdAt:'2000-01-01T00:00:00.000Z'}));
+   await repo.append(record('hold-known-ordinary-task',{createdAt:'2000-01-01T00:00:00.000Z',taskRunId:'hold-ordinary-task'}));
+   await repo.append(record('hold-boundary',{createdAt:'2020-01-01T00:00:00.000Z'}));
+   await repo.append(record('hold-recent',{createdAt:'2021-01-01T00:00:00.000Z'}));
+   await pg.query("select novi_append_activity('away',$1::jsonb)",[JSON.stringify(record('hold-foreign-ordinary',{createdAt:'2000-01-01T00:00:00.000Z'}))]);
+   assert.equal(await repo.prune('2020-01-01T00:00:00.000Z'),5);
+   for(const [id] of holdCases)assert.equal(await scalar("select count(*)::integer as value from novi_activity_records where server_id='home' and id=$1",[`hold-${id}`]),1,id);
+   assert.equal(await scalar("select count(*)::integer as value from novi_activity_records where id in ('hold-boundary','hold-recent','hold-foreign-ordinary')"),3);
+   assert.equal(await repo.prune('2020-01-01T00:00:00.000Z'),0,'Repeated cleanup cannot remove protected records');
+   for(const cutoff of [null,'infinity','2999-01-01T00:00:00.000Z'])await assert.rejects(repo.prune(cutoff),ActivityStorageError);
+  });
   await t.test('outages fail closed and invalid storage modes do not use local authority',async()=>{
    unavailable=true;
    for(const operation of [()=>repo.list(),()=>repo.append(record('outage')),()=>repo.appendDiagnostics([diagnostic('outage')]),()=>repo.prune(new Date().toISOString())])await assert.rejects(operation,e=>e instanceof ActivityStorageError&&!e.message.includes('private'));
@@ -125,5 +151,27 @@ test('local-mode diagnostic budgets and artifact deduplication still work',async
   assert.equal((await repo.list({category:'playback-delivery'})).length,1);
   assert.equal((await repo.list({userId:'bob'})).length,0);
   assert.equal(await repo.prune('2000-01-01T00:00:00.000Z'),0);
+ }finally{db.close();await rm(root,{recursive:true,force:true});if(original===undefined)delete process.env.NOVI_ACTIVITY_STORE;else process.env.NOVI_ACTIVITY_STORE=original;}
+});
+
+test('local activity cleanup enforces the same playback hold and preserves ordinary cutoffs',async()=>{
+ const original=process.env.NOVI_ACTIVITY_STORE;process.env.NOVI_ACTIVITY_STORE='local';
+ const root=await mkdtemp(join(tmpdir(),'novi-local-hold-'));const db=createLocalD1(join(root,'local.sqlite3'));
+ try{
+  const repo=new D1ActivityRepository(db);
+  // append also initializes the local schema before creating task associations.
+  await repo.append(record('ordinary-old',{createdAt:'2000-01-01T00:00:00.000Z'}));
+  for(const [id,key] of [['hold-playback-task','playback.expire-sessions'],['hold-transcode-task','transcode.reconcile'],['hold-ordinary-task','metadata.refresh-stale']]){
+   await db.prepare("insert into job_runs(id,task_key,idempotency_key,state,available_at,created_at,updated_at) values(?,?,?,'completed',?,?,?)").bind(id,key,id,'2000-01-01','2000-01-01','2000-01-01').run();
+  }
+  for(const [id,extra] of holdCases)await repo.append(record(`hold-${id}`,{createdAt:'2000-01-01T00:00:00.000Z',...extra}));
+  await repo.append(record('ordinary-task',{taskRunId:'hold-ordinary-task',createdAt:'2000-01-01T00:00:00.000Z'}));
+  await repo.append(record('boundary',{createdAt:'2020-01-01T00:00:00.000Z'}));
+  await repo.append(record('recent',{createdAt:'2021-01-01T00:00:00.000Z'}));
+  assert.equal(await repo.prune('2020-01-01T00:00:00.000Z'),2);
+  const ids=new Set((await repo.list({limit:200})).map(r=>r.id));
+  for(const [id] of holdCases)assert.ok(ids.has(`hold-${id}`),id);
+  assert.ok(ids.has('boundary'));assert.ok(ids.has('recent'));
+  assert.equal(await repo.prune('2020-01-01T00:00:00.000Z'),0);
  }finally{db.close();await rm(root,{recursive:true,force:true});if(original===undefined)delete process.env.NOVI_ACTIVITY_STORE;else process.env.NOVI_ACTIVITY_STORE=original;}
 });

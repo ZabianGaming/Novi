@@ -54,6 +54,15 @@ export class D1ActivityRepository {
   async prune(cutoff: string) {
     if (cloudActivityEnabled()) return activityRpc<number>("novi_prune_activity", { p_cutoff: cutoff });
     const database = this.local(); await ensureNoviSchema(database);
-    return Number((await database.prepare("DELETE FROM activity_log WHERE created_at < ?").bind(cutoff).run()).meta.changes ?? 0);
+    // Keep viewing evidence until durable history/watch-time preservation ships.
+    // Unknown task associations are held conservatively, including mixed-store
+    // deployments and records whose logical parent is no longer available.
+    return Number((await database.prepare(`DELETE FROM activity_log WHERE created_at < ?
+      AND session_id IS NULL
+      AND lower(trim(category)) NOT LIKE 'playback%' AND lower(trim(category)) NOT LIKE 'transcode%'
+      AND lower(trim(event_type)) NOT LIKE 'playback%' AND lower(trim(event_type)) NOT LIKE 'transcode%'
+      AND (task_run_id IS NULL OR EXISTS (SELECT 1 FROM job_runs j WHERE j.id=activity_log.task_run_id
+        AND lower(trim(j.task_key)) NOT LIKE 'playback%' AND lower(trim(j.task_key)) NOT LIKE 'transcode%'))`)
+      .bind(cutoff).run()).meta.changes ?? 0);
   }
 }

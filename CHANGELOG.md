@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-18 — Complete retention tasks R01-R03
+
+- Audit hosted/source retention relationships, cascades, logical references,
+  retries, viewing authorities and age anchors. Document missing acquisition
+  completion timestamps and deferred catalog-bridge/replay decisions.
+- Apply migration 016 to protect playback/transcode/session evidence, related
+  task records and unknown task associations from existing activity pruning.
+  Mirror the hold locally. Preserve ordinary 90-day cleanup and role restrictions;
+  invoke no live prune and enable no shorter retention periods.
+- Record the owner's approved operational 7/30/90-day periods and update the
+  requirements/task ledger. Leave R04-R25, playback-session periods and historical
+  purge review outstanding.
+- Validation: 26 focused PostgreSQL/SQLite, event and diagnostic tests, TypeScript,
+  scoped lint and production build pass. Hosted read-only schema audit and
+  post-install function/permission verification pass.
+
 ## 2026-10-18 — Divide retention work into selectable tasks
 
 - Add an implementation plan with stable task IDs, small/medium effort estimates,

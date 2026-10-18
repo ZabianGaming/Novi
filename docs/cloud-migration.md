@@ -727,6 +727,10 @@ The next retention phase is governed by
 Review its agreed resume-expiry rules, long-term viewing-data requirements,
 proposed operational periods and completion checklist before enabling cleanup.
 No new retention policy or historical purge is enabled by that planning document.
+R01-R03 are now complete: see the
+[audit and approved operational decisions](retention-audit-and-decisions.md).
+Migration 016 protects playback evidence from existing activity cleanup. Ordinary
+activity remains at 90 days; approved shorter periods await later tasks and review.
 
 SQL tests execute PostgreSQL permissions, rollback and import behavior in PGlite.
 Repository tests cover encrypted runtime hydration, cross-instance refresh,
