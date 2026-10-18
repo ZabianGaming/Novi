@@ -596,6 +596,9 @@ them when moving hosts. Moving a path string does not move its files.
 The [2026-10-18 local storage audit](local-storage-audit.md) lists remaining
 persisted data, current installation observations, intentional device caches and
 old/test-only local copies. It excludes processing and hosting changes.
+The subsequent [local cleanup](local-storage-cleanup.md) removed retired test
+records, backup contents and development artifacts while preserving all schemas
+and worker resource associations.
 
 Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-18 — Clean up retired local test data
+
+- Remove 617,723 retired SQLite rows, including 10 legacy backup snapshots and
+  one newer test payload; remove only its exact matching cloud backup entry.
+  Preserve all schemas, migration records, worker conversion/subscription/session
+  associations and their required catalog/source identities.
+- Compact SQLite from 284.8 MiB to 656 KiB and remove 387 old development files
+  (44.7 MiB). Preserve deployment files, running services/current logs, library
+  data, the existing root Vite cache and reusable setup/cache state.
+- Verify unchanged schema, SQLite integrity/foreign keys, preserved records,
+  cloud catalog/source counts, cloud reads without SQLite, API authentication and
+  worker readiness. No application source changed; record evidence and remaining
+  data in docs/local-storage-cleanup.md. Schema retirement remains deferred.
+
 ## 2026-10-18 — Audit remaining local data stores
 
 - Document remaining asset/chapter inventory, import/export JSON records,

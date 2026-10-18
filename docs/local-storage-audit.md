@@ -5,6 +5,11 @@ Scope: persisted application data, files and browser storage. Moving FFprobe,
 FFmpeg, workers, scheduling or the web application to a different host is excluded.
 This audit changes no application behavior and migrates/deletes no records.
 
+Follow-up: the owner-authorized [local cleanup](local-storage-cleanup.md) removed
+retired records, test backup contents and old development artifacts later on
+2026-10-18. Counts below are the **pre-cleanup audit snapshot**. All schema and
+worker associations were preserved; the cleanup report records the retained data.
+
 ## Findings
 
 The configured installation selects Supabase for configuration, catalog, sources,
