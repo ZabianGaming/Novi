@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-18 — Document retention and viewing-history requirements
+
+- Record the owner's resume-expiry decision: delete expired resume positions while
+  preserving viewing history, dates, completion state and actual watch-time totals.
+- Separate agreed rules from proposed retention periods and unresolved accounting
+  choices. Document the current 90-day activity policy, playback-data preservation
+  prerequisite, read-only review step and implementation/validation checklist.
+- Link the reference from the cloud migration notes. Documentation only; no
+  retention settings, application behavior or stored records changed. Validate
+  Markdown references and Git whitespace checks.
+
 ## 2026-10-18 — Wake background work on demand
 
 - Replace short repeating queue timers with single-flight, wakeable timers and a

@@ -1,0 +1,182 @@
+# Data retention and viewing history
+
+Recorded: 2026-10-18. Status: planning reference; implementation is pending.
+
+Use this document as the checklist for the Supabase retention work. It records
+the owner's decisions and distinguishes them from proposed durations and design
+choices that still need review. This document does not enable deletion, apply
+migrations, or authorize a historical purge. Cloud hosting and worker migration
+remain separate work.
+
+## Goals
+
+- Keep short-lived operational data from consuming the database indefinitely.
+- Keep failure evidence longer than ordinary successful or informational records.
+- Preserve meaningful long-term viewing history and accurate per-user watch time.
+- Let users control how long their resume positions remain relevant.
+- Run bounded cleanup twice daily, without reintroducing frequent idle jobs.
+- Review actual deletion candidates and relationships before deleting old data.
+
+## Agreed viewing-data rules
+
+### Resume positions and Continue Watching
+
+- Provide an account-scoped expiry preference for Continue Watching/resume data.
+  The exact default, available durations, and whether to offer Never are not yet
+  agreed. Six weeks is the owner's example, not a selected default.
+- Measure inactivity from the last actual viewing activity for that item.
+  Opening a page, background synchronization, or viewing metadata must not extend
+  its lifetime. Resuming actual playback refreshes the inactivity period.
+- Once the selected period elapses, delete the saved resume position and remove
+  the item from Continue Watching. Merely hiding it is insufficient.
+- Reopening an unfinished item after expiry starts from the beginning. Do not
+  reconstruct its resume position from viewing history or technical logs.
+- Expiry does not erase the fact that the user watched some of the item, change
+  an unfinished title to completed, or subtract previously accumulated watch time.
+- Apply the preference consistently across devices. Prevent old browser caches,
+  offline progress uploads, or late requests from resurrecting expired progress.
+  The synchronization/versioning mechanism must be designed and tested.
+- Verify deletion of resume-bearing data in the authoritative store and handling
+  of its device copies. Long-term history/statistics must not become a hidden
+  indefinite copy of the resume position.
+
+### Long-term viewing history
+
+- Preserve what each user watched, when they watched it, and its completion status.
+- Preserve repeat viewings rather than overwriting every viewing with the latest
+  progress snapshot. Partial viewing remains useful history after resume expiry.
+- Keep compact viewing records independently of operational sessions/events.
+  Routine cleanup must not delete this history.
+- Retain dates and attributable watch-time contributions sufficient for a user's
+  viewing timeline and metrics showing when they watched the most content.
+  A lifetime total alone is insufficient.
+- Keep account ownership and isolation. Routine retention must not interfere with
+  separate user-requested deletion or account deletion behavior.
+
+### Actual watch time
+
+- Count elapsed time actually spent playing content, including time spent
+  rewatching sections or watching the same title again.
+- Exclude pauses, buffering/stalls, seeking, and time when playback has stopped.
+- A forward seek does not count the skipped content. Resuming at minute 40 does
+  not add 40 minutes to watch time. Marking a title watched is not evidence that
+  its full runtime was actually watched.
+- Preserve per-item/per-viewing contributions and viewing dates as well as
+  per-user totals, independently of resume expiry and technical log retention.
+- Make updates idempotent across duplicate heartbeats, retries, reconnects, and
+  cross-device handoffs. Handle stale/out-of-order updates without regressing
+  progress or losing legitimate offline viewing contributions. Bound unobserved
+  gaps; do not count an abandoned session as continuously playing.
+- Decide and document interval validation, playback-speed treatment, concurrent
+  playback accounting, and date/time-zone bucketing before implementing totals.
+  Do not silently assume those choices are settled.
+- Do not manufacture historical watch time from existing resume positions,
+  completion flags, media runtime, or session start/end timestamps. Identify any
+  older activity that cannot be measured reliably as unknown.
+
+## Current implementation baseline
+
+Verified from source during this discussion:
+
+- Supabase progress is keyed by account and movie/episode, storing the latest
+  progress, watched status, and watched timestamp. It is not a complete ledger of
+  repeat viewings or an accurate cumulative watch-time store.
+- History/progress reads and browser snapshots currently use a 500-record limit.
+  That limit is not an expiry policy; review pagination and client behavior when
+  introducing long-term history so older entries remain accessible.
+- Activity records currently expire after 90 days regardless of severity; the
+  cleanup is scheduled twice daily.
+- Jobs/history, events/receipts, playback sessions, and acquisition records have
+  no automatic age-based deletion under the current application code.
+- A session can be marked expired after 90 seconds without a heartbeat when
+  maintenance next checks it. This is a lifecycle transition, not row deletion.
+- Existing backup retention keeps the latest ten backups per worker storage
+  location. Backup metadata and backup contents are outside this cleanup phase.
+
+Source anchors: `modules/tasks/default-executors.ts`,
+`modules/observability/activity-repository.ts`,
+`modules/accounts/personal-data-cloud.ts`, `modules/playback/progress-record.ts`,
+`modules/playback/progress-policy.ts`, `app/playback-history.ts`, and the
+personal-data, job, event, playback, and acquisition Supabase migrations.
+Recheck source and deployed behavior before execution; this baseline can change.
+
+## Proposed operational retention
+
+These are the review baseline from the conversation, not deployed rules. Confirm
+the final periods and a read-only impact preview before enabling deletion.
+
+| Record category | Current automatic retention | Proposed retention and age anchor |
+| --- | --- | --- |
+| Successful jobs with no failed attempts, plus their history | None | 7 days after terminal completion |
+| Failed, cancelled, or dead-letter jobs and history | None | 90 days after becoming terminal |
+| Jobs that failed before eventually succeeding | None | 90 days after final completion; preserve all attempt history |
+| Informational/debug activity | 90 days | 7 days after creation |
+| Warning activity | 90 days | 30 days after creation |
+| Error activity | 90 days | 90 days after creation, unchanged |
+| Delivered events and consumer receipts | None | 7 days after publication, only after required delivery is acknowledged |
+| Dead-letter events and their receipts | None | 90 days after terminal failure |
+| Normally stopped, completed, or expired technical playback sessions | None | 14 days after ending, subject to the viewing-data prerequisite below |
+| Failed technical playback sessions | None | 90 days after ending, subject to the same prerequisite |
+| Successfully completed acquisition queue records | None | 30 days after terminal completion, with catalog/source preservation verified |
+| Failed acquisition queue records | None | 90 days after last update, only when no automatic retry remains eligible |
+
+The resume-expiry preference is separate from this table. A technical session's
+14-day lifetime must not truncate an unexpired resume record or long-term history.
+If a proposed age anchor is not reliably stored today, define it before cleanup;
+do not substitute an unrelated timestamp without review.
+
+## Protection and rollout rules
+
+- Exclude playback sessions and playback-related events/activity from the first
+  purge until durable viewing history and watch-time preservation are implemented
+  and verified. This is an additional hold, including on the existing generic
+  activity-pruning path; implementing that hold is still pending.
+- Audit the existing 90-day activity policy promptly: it currently does not make
+  that playback distinction. Nothing in this document changes its behavior.
+- Never delete pending, queued, running, retrying, leased, or otherwise referenced
+  work. Preserve delayed retries and recoverable acquisition failures, including
+  special filesystem-retry cases.
+- Protect active playback sessions and unpublished events eligible for delivery.
+  Do not remove receipts needed for retry deduplication or active consumers.
+- Protect accounts, devices, settings, catalog/source records, metadata, playlists,
+  favorites/watchlists, and the viewing data described above from operational
+  cleanup. Resume deletion must follow the user's separate expiry preference.
+- Inspect foreign keys, cascades, identifiers, idempotency keys, and references
+  before deletion. A parent record's age alone does not prove deletion is safe.
+- Keep useful failure context when it is linked to an otherwise successful record;
+  successful retries must not shorten the failure evidence to seven days.
+- Use server/account scoping and existing access controls. Retention must not
+  expose one user's history to another or allow browser-driven arbitrary purges.
+- Do not put signed media URLs, credentials, or unnecessary technical payloads in
+  long-term viewing records.
+- Keep local worker files, caches, media, browser offline content, and backups
+  outside this database purge. Device resume synchronization is addressed only
+  as required to enforce the user's resume-expiry preference.
+
+## Completion checklist
+
+- [ ] Inventory each table/category, its timestamps, relationships and existing
+  cleanup paths; confirm where each viewing field is authoritative.
+- [ ] Finalize operational durations and resume preference defaults/options.
+- [ ] Define history, actual-watch-time accounting, and date-bucketing semantics.
+- [ ] Implement and verify durable viewing records/statistics before releasing the
+  playback-data hold; decide how to represent unknown historical watch time.
+- [ ] Implement resume expiry and cross-device/offline stale-update protection.
+- [ ] Make full long-term history accessible without the current 500-record ceiling
+  silently hiding older records.
+- [ ] Produce a read-only preview by category: eligible/protected counts, age
+  ranges, failure exceptions, and any cascading effects. Review before deletion.
+- [ ] Test cutoff boundaries, prior failures followed by success, delayed retries,
+  active leases, concurrent updates, account isolation, and repeated cleanup runs.
+- [ ] Test that resume expiry removes the position while preserving partial/complete
+  history, repeat viewings, dates, and unchanged accumulated watch time.
+- [ ] Test that pauses/buffering/seeks add no watch time; rewatches do; duplicate
+  updates and handoffs do not inflate totals.
+- [ ] Confirm a recovery path before purging existing hosted records. Apply the
+  historical purge only after its preview has been explicitly reviewed/approved.
+- [ ] Enable bounded twice-daily cleanup with safe failure reporting, short-lived
+  execution summaries, and no frequent empty jobs or recursive logging growth.
+- [ ] Validate hosted behavior and representative cross-device playback; compare
+  data growth and user-visible history/progress before and after cleanup.
+- [ ] Record migrations, tests, deployment state and remaining work in this file
+  and the changelog. Leave unfinished checklist items visibly outstanding.

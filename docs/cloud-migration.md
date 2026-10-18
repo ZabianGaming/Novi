@@ -722,6 +722,12 @@ follow-up; existing hosted history remains intact.
 
 ## Verification
 
+The next retention phase is governed by
+[Data retention and viewing history](data-retention-and-viewing-history.md).
+Review its agreed resume-expiry rules, long-term viewing-data requirements,
+proposed operational periods and completion checklist before enabling cleanup.
+No new retention policy or historical purge is enabled by that planning document.
+
 SQL tests execute PostgreSQL permissions, rollback and import behavior in PGlite.
 Repository tests cover encrypted runtime hydration, cross-instance refresh,
 bootstrap protection, scoped cloud requests, failure behavior and local fallback
