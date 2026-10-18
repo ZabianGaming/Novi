@@ -2,6 +2,15 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Retention R06-R07 — 2026-10-18
+
+Migration 018 is installed and verified. The existing admin preview now evaluates
+job/history and severity-based activity eligibility, including failure evidence,
+playback, replay and logical-reference holds. The hosted snapshot returned zero
+candidates; all other categories remain unevaluated/protected. See the
+[current preview contract and evidence](retention-preview.md). No deletion
+executor, shorter live cutoff or new background task was enabled.
+
 ## Retention R04-R05 — 2026-10-18
 
 [Viewing decisions](viewing-policy-decisions.md) are recorded, including permanent

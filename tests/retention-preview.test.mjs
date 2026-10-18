@@ -5,10 +5,31 @@ import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
-import { RETENTION_CATEGORIES, RetentionPreviewError, buildRetentionPreview, previewRetention } from "../modules/retention/preview.ts";
+import { RETENTION_CATEGORIES, RetentionPreviewError, buildRetentionPreview, buildEligibilityPreview, previewRetention } from "../modules/retention/preview.ts";
 
 const emptyInventory = () => RETENTION_CATEGORIES.map(category => ({ category, total_count: 0, oldest_created_at: null, newest_created_at: null, invalid_created_at_count: 0 }));
 const at = new Date("2026-10-18T12:00:00.000Z");
+const emptyPreview = () => ({ as_of: at.toISOString(), categories: emptyInventory().map(row =>
+  ["jobs", "job_history", "activity"].includes(row.category) ? { ...row, eligible_count: 0, protected_count: 0, protection_reasons: [], oldest_eligible_at: null, newest_eligible_at: null } : row) });
+
+test("partial eligibility contract validates counts, reasons and age ranges and keeps unimplemented categories unknown", () => {
+  const report = buildEligibilityPreview(emptyPreview(), "home");
+  assert.equal(report.mode, "partial_eligibility_preview"); assert.equal(report.canDelete, false);
+  assert.equal(report.categories[0].eligibleCount, 0); assert.equal(report.categories[3].eligibleCount, null);
+  for (const patch of [{ eligible_count: 1 }, { protected_count: -1 }, { protection_reasons: [{ code: "secret payload", count: 1 }] },
+    { protection_reasons: [{ code: "retention_period", count: 0 }] }, { oldest_eligible_at: "2000-01-01" }]) {
+    const value = emptyPreview(); Object.assign(value.categories[0], patch);
+    assert.throws(() => buildEligibilityPreview(value, "home"), RetentionPreviewError);
+  }
+  const valid = emptyPreview(); Object.assign(valid.categories[0], { total_count: 2, oldest_created_at: "2000-01-01", newest_created_at: "2001-01-01",
+    eligible_count: 1, protected_count: 1, protection_reasons: [{ code: "activity_reference", count: 1 }], oldest_eligible_at: "2001-01-01", newest_eligible_at: "2001-01-01" });
+  assert.equal(buildEligibilityPreview(valid, "home").categories[0].eligibleAgeRange.field, "completed_at");
+  for (const patch of [{ eligible_count: 0 }, { newest_eligible_at: "infinity" }, { newest_eligible_at: "2999-01-01" },
+    { protection_reasons: [{ code: "activity_reference", count: 1 }, { code: "activity_reference", count: 1 }] }]) {
+    const value = structuredClone(valid); Object.assign(value.categories[0], patch);
+    assert.throws(() => buildEligibilityPreview(value, "home"), RetentionPreviewError);
+  }
+});
 
 test("preview contract is explicit about unknown eligibility and preserves policy/cutoff distinctions", () => {
   const rows = emptyInventory();
@@ -82,11 +103,11 @@ test("preview service only uses the configured server inventory RPC and redacts 
   let broken = false; let malformed = false; let calls = 0;
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init); calls++;
-    assert.equal(request.url, "https://retention.example.test/rest/v1/rpc/novi_retention_inventory");
+    assert.equal(request.url, "https://retention.example.test/rest/v1/rpc/novi_retention_preview");
     assert.equal(request.method, "POST"); assert.equal(request.headers.get("apikey"), "test-secret");
     assert.deepEqual(await request.json(), { p_server_id: "home" });
     if (broken) return Response.json({ message: "secret URL private" }, { status: 503 });
-    return Response.json(malformed ? [] : emptyInventory());
+    return Response.json(malformed ? [] : emptyPreview());
   };
   try {
     assert.equal((await previewRetention()).scope.serverId, "home"); assert.equal(calls, 1);

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-18 — Complete retention tasks R06-R07
+
+- Add read-only job/history eligibility for seven-day successes and 90-day
+  failures/recovered jobs. Preserve pending work, playback evidence, incomplete
+  attempts, leases, logical references and unproven idempotency/replay boundaries.
+- Add activity eligibility for seven-day debug/info, 30-day warnings and 90-day
+  errors, retaining playback/unknown-task records and linked failure context.
+  Keep history attached to the parent's final-completion policy.
+- Install service-only migration 018 and return validated version 2 aggregate
+  previews with candidate/protected counts, age ranges and primary hold reasons.
+  Leave other categories unevaluated, existing cleanup unchanged and deletion off.
+- Validation: 28 focused tests, TypeScript, scoped lint and production build pass;
+  hosted read-only RPC/permission checks show zero current candidates. Update
+  the contract, hosted evidence and task ledger.
+
 ## 2026-10-18 — Complete retention tasks R04-R05
 
 - Record the owner's viewing decisions: permanent resume retention by default,

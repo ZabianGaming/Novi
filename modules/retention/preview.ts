@@ -75,13 +75,56 @@ export function buildRetentionPreview(inventory: unknown, serverId: string, now 
   };
 }
 
+const assessedCategories = new Set<RetentionCategory>(["jobs", "job_history", "activity"]);
+const protectionCodes = new Set(["playback_hold", "nonterminal_job", "lease_or_claim", "invalid_completion_anchor",
+  "attempt_evidence_incomplete", "retention_period", "idempotency_replay_unproven", "job_relationship",
+  "activity_reference", "event_reference", "unknown_task_reference", "linked_job_not_safely_terminal",
+  "linked_failure_evidence_period", "invalid_creation_anchor", "unknown_severity"]);
+const safeCount = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+/** Validate aggregate eligibility without exposing IDs, payloads or arbitrary reason text. */
+export function buildEligibilityPreview(value: unknown, serverId: string) {
+  if (!value || typeof value !== "object") throw new RetentionPreviewError();
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.as_of !== "string" || !Number.isFinite(Date.parse(raw.as_of))) throw new RetentionPreviewError();
+  const asOf = Date.parse(raw.as_of);
+  const base = buildRetentionPreview(raw.categories, serverId, new Date(asOf));
+  const entries = raw.categories as Array<Record<string, unknown>>;
+  return {
+    ...base, version: 2, mode: "partial_eligibility_preview" as const,
+    notice: "Jobs, history and activity eligibility evaluated. Other categories remain unevaluated. No deletion is enabled; existing activity cleanup is unchanged.",
+    categories: base.categories.map(category => {
+      if (!assessedCategories.has(category.category)) return category;
+      const row = entries.find(entry => entry.category === category.category)!;
+      if (!safeCount(row.eligible_count) || !safeCount(row.protected_count)
+        || row.eligible_count + row.protected_count !== category.totalCount || !Array.isArray(row.protection_reasons)) throw new RetentionPreviewError();
+      const seen = new Set<string>();
+      const reasons = row.protection_reasons.map((item: unknown) => {
+        if (!item || typeof item !== "object") throw new RetentionPreviewError();
+        const reason = item as Record<string, unknown>;
+        if (typeof reason.code !== "string" || !protectionCodes.has(reason.code) || seen.has(reason.code)
+          || !safeCount(reason.count) || reason.count === 0) throw new RetentionPreviewError();
+        seen.add(reason.code); return { code: reason.code, count: reason.count };
+      });
+      if (reasons.reduce((sum, reason) => sum + reason.count, 0) !== row.protected_count) throw new RetentionPreviewError();
+      const oldest = row.oldest_eligible_at, newest = row.newest_eligible_at;
+      if (row.eligible_count === 0 ? oldest !== null || newest !== null
+        : typeof oldest !== "string" || typeof newest !== "string" || !Number.isFinite(Date.parse(oldest))
+          || !Number.isFinite(Date.parse(newest)) || Date.parse(oldest) > Date.parse(newest) || Date.parse(newest) > asOf) throw new RetentionPreviewError();
+      return { ...category, status: "evaluated" as const, eligibleCount: row.eligible_count,
+        protectedCount: row.protected_count, protectionReasons: reasons,
+        eligibleAgeRange: { field: category.category === "activity" ? "created_at" : category.category === "job_history" ? "parent_job.completed_at" : "completed_at", oldest, newest } };
+    }),
+  };
+}
+
 /** Never scans or falls back to local SQLite, and never calls a mutation RPC. */
 export async function previewRetention() {
   try {
     if (!cloudJobStoreEnabled() || !cloudActivityEnabled() || !cloudEventsEnabled()) throw new RetentionPreviewError();
     const { client, serverId } = catalogConnection();
-    const { data, error } = await client.rpc("novi_retention_inventory", { p_server_id: serverId }).abortSignal(AbortSignal.timeout(10_000));
+    const { data, error } = await client.rpc("novi_retention_preview", { p_server_id: serverId }).abortSignal(AbortSignal.timeout(10_000));
     if (error) throw new RetentionPreviewError();
-    return buildRetentionPreview(data, serverId);
+    return buildEligibilityPreview(data, serverId);
   } catch { throw new RetentionPreviewError(); }
 }

@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R05 complete; later implementation is pending.
+Recorded: 2026-10-18. Status: R01-R07 complete; later implementation is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -14,7 +14,7 @@ token budget, and record completion/deployment evidence. The rules in this file
 remain authoritative. The [R01-R03 audit and decisions](retention-audit-and-decisions.md)
 record the deployed activity hold and owner-approved operational periods.
 See [R04 viewing decisions](viewing-policy-decisions.md) and the
-[R05 preview contract](retention-preview.md) for the next completed tasks.
+[R05-R07 preview contract](retention-preview.md) for the next completed tasks.
 
 ## Goals
 
@@ -118,6 +118,8 @@ are decisions for implementation, not deployed rules or approval of a purge.
 Playback-session periods remain deferred proposals. See the audit/decision record
 for age-anchor gaps and failure/reference exceptions; a read-only impact preview
 and release review are still required before enabling new deletion policies.
+R06/R07 now evaluate job/history/activity eligibility without enabling execution;
+other categories remain unevaluated and protected.
 
 | Record category | Current automatic retention | Proposed retention and age anchor |
 | --- | --- | --- |

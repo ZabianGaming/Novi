@@ -1,6 +1,6 @@
 # Retention implementation plan
 
-Created: 2026-10-18. Status: R01-R05 complete; R06-R25 pending.
+Created: 2026-10-18. Status: R01-R07 complete; R08-R25 pending.
 
 The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
 are authoritative. This plan divides that work into selectable delivery units;
@@ -61,9 +61,10 @@ R10 does not require all R06-R09. For example, jobs alone can proceed after R06.
 Unimplemented or unselected categories must remain disabled. Later categories can
 reuse the same executor in separate, focused deliveries.
 
-R05's [shared contract](retention-preview.md) is installed and verified. Until
-category eligibility is implemented, `eligibleCount` is null (unknown), all rows
-are protected, and the report explicitly identifies itself as inventory only.
+The [shared contract](retention-preview.md) is installed and verified. R06/R07
+evaluate jobs/history/activity with protected reasons and candidate age ranges.
+Other categories retain null (unknown) eligibility and all rows protected.
+Deletion remains disabled, including for evaluated candidates.
 
 ## Phase C: durable viewing history
 
@@ -153,7 +154,7 @@ what is complete, what remains and which rollout controls are still disabled.
 
 ## Task ledger
 
-R01-R05 are complete; all other tasks remain pending. As work proceeds, add one
+R01-R07 are complete; all other tasks remain pending. As work proceeds, add one
 row per selected task/delivery, preserving the distinction between policy
 decisions, protective changes and deletion enablement:
 
@@ -164,6 +165,8 @@ decisions, protective changes and deletion enablement:
 | R03: operational decisions | Complete | R01-R03 bundled delivery; see Git history | Owner selected "Use these periods"; 7/30/90-day decisions and exceptions recorded | Documentation only; shorter periods not enabled | Playback-session proposals and R06/R08/R09 implementation gaps remain deferred; R04 choices now recorded below |
 | R04: viewing decisions | Complete | R04-R05 bundled delivery; see Git history | Owner chose permanent resume retention by default with optional expiry, overlaps counted once, and UTC/saved-zone/elapsed-speed rules; decision record linked above | Documentation only; no preference, collector or expiry enabled | R11-R21 implement and validate these rules |
 | R05: shared preview | Complete | Migration 017 and admin inventory endpoint in this delivery | 19 focused tests; TypeScript, lint, build; real hosted RPC and permission checks pass | Read-only aggregate RPC installed; all rows protected, eligibility unknown; no new deletion enabled | R06-R09 add category eligibility; R22 remains required before rollout |
+| R06: jobs/history eligibility | Complete | Migration 018 and version 2 preview; see Git history | 28 focused tests across R05-R07/activity, TypeScript, lint, build; hosted aggregate/role checks | Read-only RPC installed; 0 job/history candidates at observation; no deletion enabled | R10 executor and R22 release review; unproven replay/reference cases stay held |
+| R07: activity eligibility | Complete | Same migration 018 delivery | Severity boundaries, playback/unknown-task holds, linked failure windows and parent dependency tests pass | Read-only preview installed; all 128 hosted activity records held for playback; existing cleanup unchanged | R10 and R22 required before severity/failure rules affect deletion |
 
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.
