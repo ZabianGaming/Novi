@@ -25,8 +25,76 @@ enabled with no table read privilege for `anon` or `authenticated`; a real
 publishable-key read was denied with PostgreSQL code `42501`. The media worker
 continued calling acquisition/task endpoints successfully after the restart.
 
-The catalog, source/job, device/session, policy and event cutovers below are also active. Novi
-still requires its local file inventory, diagnostics and media-worker services.
+The catalog, source/job, device/session, policy, event and activity cutovers below
+are also active. Novi still requires its local file inventory, worker runtime
+associations, process log files and media-worker services.
+
+## Phase 7: activity history and playback diagnostics — active 2026-10-17
+
+`NOVI_ACTIVITY_STORE=supabase` makes `novi_activity_records` authoritative for
+activity history, playback-selection/opening failures, client playback diagnostics
+and artifact-response diagnostics. Cloud playback mode is required. Records are
+server-scoped, with RLS enabled and service-role-only table/RPC access. The activity
+API remains administrator-only; diagnostic uploads resolve the authenticated
+account's session before writing. Session/account/device/item associations are
+also checked by the diagnostic RPC, including all records in a batch before any
+insert. Activity history intentionally has no foreign keys that would erase its
+evidence when a catalog item, session or job is removed later.
+
+Client diagnostics retain the 200-record session budget and artifact diagnostics
+retain the 30-record budget. PostgreSQL locks serialize per-session/category
+budget checks across web instances. Fast initial artifact responses are recorded
+once per event type, while slow/error responses remain eligible within the budget.
+Diagnostic batches are transactional. Delivery-side diagnostics remain best effort
+and never interrupt media responses. Client diagnostic storage outages return a
+sanitized 503 response, without using local activity tables as fallback.
+
+Nested sensitive detail keys are redacted both before upload and in the database
+RPC, with bounded recursion. Existing media-fact validation, payload limits and
+URL/token exclusions remain in place. General activity writes preserve the event
+consumer's stable identity and duplicate handling. Event delivery retries a failed
+activity consumer without acknowledging it prematurely.
+
+The existing `activity.prune` job now applies the 90-day retention policy to the
+selected activity store. Admin listing preserves severity/category filters and
+bounded result limits; internal session/account filters support diagnostic review.
+Local backups exclude ACTIVITY authority alongside the other cloud stores.
+
+### Activity cutover
+
+1. Apply `supabase/migrations/202610170010_activity_diagnostics.sql` after the
+   cloud playback-session migration (006). It is rerunnable without deleting data.
+2. Stop the web process before changing storage authority. Old local activity and
+   diagnostic records on this installation are disposable test data; they are not
+   imported or deleted. Other installations must export/import any history they
+   want to retain before cutover. Old acknowledged events are not replayed merely
+   because the activity store changes.
+3. Set `NOVI_ACTIVITY_STORE=supabase`, keep the same server identity and restart.
+   Verify live diagnostic writes, the event activity consumer, administrator and
+   session ownership checks, retention and denied browser table/RPC access.
+   Do not revert to local authority after cloud writes without reconciliation.
+
+Console/web-process log files, media-worker output and diagnostic state attached
+to local transcode processes remain on their worker host. This phase moves durable
+application activity and playback observations; it does not upload raw log files,
+move media artifacts or replace deployment logging/monitoring.
+
+This installation applied migration 010, enabled cloud activity authority and
+restarted the web process. Hosted checks verified activity writes/filters,
+session ownership, duplicate handling, nested redaction, event-consumer
+idempotency and denied publishable-key table/RPC access without SQLite activity
+access. Retention was verified against temporary records on a separate server
+scope. Automatic approval review rejected manually forcing the real server's
+retention job because it could delete older records beyond the test fixture;
+that optional production cleanup was not run.
+
+The running task worker published a dedicated event and saved its activity and
+consumer acknowledgement in Supabase. Verification cloud records were removed
+afterward. Local activity stayed at 1165 rows and local event/consumer tables
+stayed at 28 rows each. Authentication configuration and worker ticks returned
+200; unauthenticated activity/diagnostic APIs returned 401. The production build
+and 850-test full suite passed, followed by passing final focused checks including
+an additional local-mode diagnostic regression.
 
 ## Phase 6: event delivery and streams — active 2026-10-17
 
@@ -78,6 +146,7 @@ Activity records, diagnostic files and the activity consumer's storage remain
 local. Event execution still needs the existing task runner; Supabase persistence
 alone does not schedule or run handlers. Local backups identify EVENT as an
 excluded cloud store; back up Supabase separately.
+Phase 7 above subsequently moves activity and persisted playback diagnostics.
 
 This installation applied migration 009 and restarted the web process with cloud
 event authority enabled. Hosted verification confirmed idempotent insertion,
@@ -400,8 +469,8 @@ Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.
 
-Next migrate activity/diagnostic records and backup metadata with server/account
-isolation. These are not redirected by the current storage modes.
+Next migrate backup metadata with server/account isolation. It is not redirected
+by the current storage modes.
 
 Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.

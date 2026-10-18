@@ -1,5 +1,6 @@
 import { createDefaultEventRegistry } from "../events/default-registry.ts";
 import { dispatchOutbox } from "../events/outbox.ts";
+import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
 import { recoverStaleTaskLeases } from "./repository.ts";
 import { TaskExecutorRegistry } from "./worker.ts";
@@ -71,8 +72,7 @@ export function createDefaultTaskExecutors(database: D1Database) {
   registry.register("activity.prune", async (_payload, context) => {
     await context.heartbeat(0.2, "Applying activity retention.");
     const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60_000).toISOString();
-    const result = await database.prepare("DELETE FROM activity_log WHERE created_at < ?").bind(cutoff).run();
-    return { deleted: Number(result.meta.changes ?? 0), cutoff };
+    return { deleted: await new D1ActivityRepository(database).prune(cutoff), cutoff };
   });
   registry.register("backup.create", async (_payload, context) => { await context.heartbeat(0.1, "Creating a verified server backup."); const { BackupService } = await import("../backups/service.ts"); const service = new BackupService(database); const backup = await service.create("scheduled"); const pruned = await service.prune(10); return { id: backup?.id, state: backup?.state, pruned }; });
   return registry;

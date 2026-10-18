@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
+import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
@@ -43,7 +44,8 @@ function fixture(path, overrides = {}) {
     "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
     "@/modules/playback/artifact-diagnostics": { recordArtifactDiagnostic: () => operation("diagnostic", null) },
     "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => [] },
-    "@/modules/observability/activity-repository": { D1ActivityRepository: class {} },
+    "@/modules/observability/activity-repository": { D1ActivityRepository: class { appendDiagnostics() { return operation("activity", 1); } } },
+    "@/modules/observability/cloud-store": { ActivityStorageError, cloudActivityEnabled: () => true },
   };
   return { route: compile(sessionPath + path, dependencies), calls, state };
 }
@@ -57,6 +59,42 @@ async function unavailable(response, code = "playback_storage_unavailable") {
   const body = await response.json(); assert.equal(body.type, `https://novi.local/problems/${code}`);
   assert.doesNotMatch(JSON.stringify(body), /SDK|secret|signed\.example/);
 }
+
+test("diagnostic uploads use activity authority and fail safely without local count queries", async () => {
+  const body = { events: [{ event: "waiting" }] };
+  const success = fixture("diagnostics/route.ts");
+  assert.equal((await invoke(success, "POST", body)).status, 204);
+  assert.ok(success.calls.includes("activity"));
+  const error = new ActivityStorageError(); error.message = secret;
+  const failure = fixture("diagnostics/route.ts", { failAt: "activity", error });
+  const response = await invoke(failure, "POST", body);
+  assert.equal(response.status, 503); assert.match(response.headers.get("cache-control"), /no-store/);
+  assert.doesNotMatch(await response.text(), /SDK|secret|signed\.example/);
+  const signedOut = fixture("diagnostics/route.ts", { user: null });
+  assert.equal((await invoke(signedOut, "POST", body)).status, 401);
+  assert.equal(signedOut.calls.length, 0);
+  const foreign = fixture("diagnostics/route.ts", { session: null });
+  assert.equal((await invoke(foreign, "POST", body)).status, 404);
+  assert.ok(!foreign.calls.includes("activity"));
+});
+
+test("cloud activity administration retains administrator authorization and sanitized outage responses", async () => {
+  const state = { user: null, admin: false, error: null }; let calls = 0;
+  const route = compile("../app/api/v1/admin/activity/route.ts", {
+    "@/modules/accounts/roles": { isAdmin: () => state.admin },
+    "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
+    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
+    "@/modules/observability/cloud-store": { ActivityStorageError, cloudActivityEnabled: () => true },
+    "@/modules/observability/activity-repository": { D1ActivityRepository: class { async list() { calls++; if (state.error) throw state.error; return []; } } },
+  });
+  const request = () => new Request("https://novi.test/api/v1/admin/activity");
+  assert.equal((await route.GET(request())).status, 401);
+  state.user = { id: "viewer" }; assert.equal((await route.GET(request())).status, 403); assert.equal(calls, 0);
+  state.admin = true; assert.equal((await route.GET(request())).status, 200);
+  state.error = new ActivityStorageError(); state.error.message = secret;
+  const response = await route.GET(request()); assert.equal(response.status, 503);
+  assert.match(response.headers.get("cache-control"), /no-store/); assert.doesNotMatch(await response.text(), /SDK|secret|signed\.example/);
+});
 
 test("session management fails safely on cloud reads and mutations", async () => {
   for (const [path, method, stage, body] of [

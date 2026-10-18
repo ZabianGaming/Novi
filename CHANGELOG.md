@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-17 — Move activity and playback diagnostics to Supabase
+
+- Add server-scoped activity history with RLS and server-role-only RPCs. Move
+  activity writers, administrator reads, client/artifact diagnostics and the
+  existing retention job to cloud authority with no local outage fallback.
+- Validate diagnostic session/account/device/item ownership and atomically
+  enforce per-session budgets across instances. Preserve artifact deduplication,
+  event-consumer idempotency, media-fact validation and non-blocking delivery
+  diagnostics. Redact nested sensitive detail fields before storage and in SQL.
+- Apply migration 010, enable NOVI_ACTIVITY_STORE=supabase and restart Novi.
+  Hosted and running-worker checks passed; local activity/event tables stayed
+  unchanged. Retention was tested with isolated temporary records; approval review
+  blocked manually forcing a production cleanup, so that optional check was omitted.
+- Validation: production build, 850-test full suite, final focused regressions
+  including an additional local-mode case, and scoped ESLint pass. Backup metadata,
+  worker/transcode state and raw process logs remain outside this phase.
+
 ## 2026-10-17 — Move event delivery and streams to Supabase
 
 - Add server-scoped outbox and consumer acknowledgements with RLS and

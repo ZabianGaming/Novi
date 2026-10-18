@@ -1,4 +1,5 @@
-import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { PlaybackStorageError, cloudPlaybackEnabled } from "@/modules/playback/cloud-session-store";
+import { ActivityStorageError, cloudActivityEnabled } from "@/modules/observability/cloud-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
@@ -8,9 +9,9 @@ import { validatePlaybackDiagnostics } from "@/modules/playback/client-diagnosti
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const headers = { "cache-control": "private, no-store" };
   const user = await getNoviUser(); if (!user) return Response.json({ detail: "Sign in to record playback diagnostics." }, { status: 401, headers });
-  const database = getRuntimeBindings().DB; if (!database) return Response.json({ detail: "Diagnostic storage unavailable." }, { status: 503, headers });
+  const database = getRuntimeBindings().DB; if (!database && !(cloudActivityEnabled() && cloudPlaybackEnabled())) return Response.json({ detail: "Diagnostic storage unavailable." }, { status: 503, headers });
   let session;
-  try { session = await new D1PlaybackSessionRepository(database).get((await context.params).id, user.id); } catch (error) { if (error instanceof PlaybackStorageError) return Response.json({ type: `https://novi.local/problems/${error.code}`, status: 503, detail: "Playback storage is temporarily unavailable. Retry shortly." }, { status: 503, headers: { ...headers, "content-type": "application/problem+json" } }); /* Invalid session ID. */ }
+  try { session = await new D1PlaybackSessionRepository(database!).get((await context.params).id, user.id); } catch (error) { if (error instanceof PlaybackStorageError) return Response.json({ type: `https://novi.local/problems/${error.code}`, status: 503, detail: "Playback storage is temporarily unavailable. Retry shortly." }, { status: 503, headers: { ...headers, "content-type": "application/problem+json" } }); /* Invalid session ID. */ }
   if (!session) return Response.json({ detail: "Playback session not found." }, { status: 404, headers });
   let events;
   try {
@@ -20,10 +21,13 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     finally { reader.releaseLock(); }
     events = validatePlaybackDiagnostics(JSON.parse(text));
   } catch { return Response.json({ detail: "Invalid playback diagnostics." }, { status: 400, headers }); }
-  const recorded = await database.prepare("SELECT count(*) AS total FROM activity_log WHERE session_id = ? AND category = 'playback-client'").bind(session.id).first<{ total: number }>();
-  const remaining = Math.max(0, 200 - Number(recorded?.total ?? 0));
   const activity = new D1ActivityRepository(database);
-  for (const { event, detail } of events.slice(0, remaining)) await activity.append({ id: crypto.randomUUID(), severity: ["error", "play-failed", "hls-error"].includes(event) ? "error" : ["waiting", "stalled", "no-progress", "play-blocked"].includes(event) ? "warning" : "info",
-    category: "playback-client", eventType: `playback.client.${event}`, userId: user.id, deviceId: session.deviceId, itemId: session.itemId, sessionId: session.id, taskRunId: null, message: `Player diagnostic: ${event}`, detail, createdAt: new Date().toISOString() });
+  try {
+    await activity.appendDiagnostics(events.map(({ event, detail }) => ({ id: crypto.randomUUID(), severity: ["error", "play-failed", "hls-error"].includes(event) ? "error" as const : ["waiting", "stalled", "no-progress", "play-blocked"].includes(event) ? "warning" as const : "info" as const,
+      category: "playback-client", eventType: `playback.client.${event}`, userId: user.id, deviceId: session.deviceId, itemId: session.itemId, sessionId: session.id, taskRunId: null, message: `Player diagnostic: ${event}`, detail, createdAt: new Date().toISOString() })));
+  } catch (error) {
+    if (error instanceof ActivityStorageError) return Response.json({ detail: "Diagnostic storage is temporarily unavailable." }, { status: 503, headers });
+    throw error;
+  }
   return new Response(null, { status: 204, headers });
 }
