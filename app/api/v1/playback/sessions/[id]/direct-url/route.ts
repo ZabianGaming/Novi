@@ -1,4 +1,4 @@
-import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { sessionId } from "@/modules/domain/ids";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
@@ -14,7 +14,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to renew playback.");
   const database = getRuntimeBindings().DB;
-  if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let id: string;
   try { id = sessionId((await context.params).id); }
   catch { return problem(400, "invalid_session_id", "A valid playback session is required."); }

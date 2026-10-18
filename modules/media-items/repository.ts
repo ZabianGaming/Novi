@@ -1,7 +1,7 @@
 import { ensureNoviSchema } from "../persistence.ts";
 import { itemId, type ItemId } from "../domain/ids.ts";
 import type { ExternalId, LibraryItem, LibraryItemKind, LibraryItemRepository, LibraryItemState } from "./types.ts";
-import { catalogConnection, catalogResult, cloudCatalogEnabled, mapCatalogItem, upsertCloudCatalog, type CatalogItemRow } from "./cloud-catalog.ts";
+import { CatalogStorageError, catalogConnection, catalogResult, cloudCatalogEnabled, mapCatalogItem, upsertCloudCatalog, type CatalogItemRow } from "./cloud-catalog.ts";
 
 interface ItemRow {
   id: string; kind: LibraryItemKind; parentId: string | null; preferredTitle: string; sortTitle: string;
@@ -18,8 +18,9 @@ function mapItem(row: ItemRow): LibraryItem {
 }
 
 export class D1LibraryItemRepository implements LibraryItemRepository {
-  private readonly database: D1Database;
-  constructor(database: D1Database) { this.database = database; }
+  private readonly binding?: D1Database;
+  constructor(database?: D1Database) { this.binding = database; }
+  private get database(): D1Database { if (!this.binding) throw new CatalogStorageError(); return this.binding; }
 
   async get(id: ItemId) {
     if (cloudCatalogEnabled()) {

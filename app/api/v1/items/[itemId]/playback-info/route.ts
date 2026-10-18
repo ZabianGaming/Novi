@@ -28,7 +28,7 @@ interface RequestBody { resumeSource?:boolean; delivery?: "torbox-direct" | "nov
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to start playback.");
-  const database = getRuntimeBindings().DB; if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   let input: RequestBody; try { input = await request.json() as RequestBody; } catch { return problem(400, "invalid_playback_request", "A JSON playback request is required."); }
   if (input.resumeSource !== undefined && typeof input.resumeSource !== "boolean") return problem(400, "invalid_resume_source", "The resume-source check is invalid.");
@@ -57,7 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let sessionCreated = false;
   let appleRemux = false;
   try {
-    if (cloudSourcesEnabled() && !cloudPlaybackEnabled()) {
+    if (database && cloudSourcesEnabled() && !cloudPlaybackEnabled()) {
       const identity = await sourceRecord(database, source.id, true); if (!identity) throw new SourceStorageError();
       await database.batch([...catalogIdentityStatements(database, [{ id: item.id, kind: item.kind, preferred_title: item.preferredTitle, sort_title: item.sortTitle, state: item.state }]), ...sourceIdentityStatements(database, [identity])]);
     }
@@ -106,6 +106,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
         reasons: [], qualityOptions: ["auto", "original"],
       }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });
     }
+    if (!database) return problem(503, "worker_storage_unavailable", "Worker storage is required for Novi delivery.");
     // Jellyfin-style playback decisions require real stream facts. Transient
     // TorBox sources have only a filename at registration time, so probe the
     // opened provider URL once before choosing Direct Play/remux/transcode.
@@ -181,8 +182,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
 }
 function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(typeof extra.retryAfterSeconds === "number" ? { "retry-after":String(extra.retryAfterSeconds) } : {}) } }); }
 function transcodeWeight(source: Awaited<ReturnType<ReturnType<typeof createDefaultMediaSourceManager>["resolve"]>>[number]) { const video = source.streams.find((stream) => stream.type === "video"); if ((video?.height ?? 0) > 2160 || (video?.bitDepth ?? 8) > 8) return 4; if ((video?.height ?? 0) > 1080) return 3; return 1; }
-async function sourceOwnership(database: D1Database, id: string) { const row = await sourceRecord(database, id, true); if (!row) throw new Error("Playback source ownership is unavailable."); return { providerKey: row.provider_key }; }
-async function saveProbe(database: D1Database, source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>) {
+async function sourceOwnership(database: D1Database | undefined, id: string) { const row = await sourceRecord(database, id, true); if (!row) throw new Error("Playback source ownership is unavailable."); return { providerKey: row.provider_key }; }
+async function saveProbe(database: D1Database | undefined, source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>) {
   await updateSourceProbe(database, source.id, { container: source.container, size: source.size, duration_seconds: source.durationSeconds, overall_bit_rate: source.overallBitRate, probe_version: source.probeVersion }, probeStreamRecords(source.id, probe.streams));
 }
 async function torboxInput(providerKey: string) {

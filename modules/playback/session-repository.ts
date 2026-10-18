@@ -3,7 +3,7 @@ import { deviceId, itemId, sessionId, sourceId, transcodeJobId } from "../domain
 import type { PlaybackPlan } from "./plan-types.ts";
 import type { PlaybackSession, PlaybackSessionState } from "./session-types.ts";
 import { setMetric } from "../observability/metrics.ts";
-import { cloudPlaybackEnabled, playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-session-store.ts";
+import { PlaybackStorageError, cloudPlaybackEnabled, playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-session-store.ts";
 import { attachLocalSessionResources, getLocalSessionResources } from "./local-runtime-resources.ts";
 
 interface SessionRow { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; planJson: string; sourceHandleId: string | null; transcodeJobId: string | null; tokenRevision: number; state: PlaybackSessionState; positionSeconds: number; clientSequence: number; failureCode: string | null; lastHeartbeatAt: string; createdAt: string; updatedAt: string; endedAt: string | null }
@@ -16,8 +16,9 @@ const TRANSITIONS: Record<PlaybackSessionState, PlaybackSessionState[]> = {
 };
 
 export class D1PlaybackSessionRepository {
-  private readonly database: D1Database;
-  constructor(database: D1Database) { this.database = database; }
+  private readonly binding?: D1Database;
+  constructor(database?: D1Database) { this.binding = database; }
+  private get database(): D1Database { if (!this.binding) throw new PlaybackStorageError(); return this.binding; }
   async create(input: { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; plan: PlaybackPlan; positionSeconds: number }) {
     if (cloudPlaybackEnabled()) {
       const row = await playbackRpc<CloudSessionRow | null>("novi_create_playback_session", { p_session: { id: sessionId(input.id), user_id: input.userId, device_id: deviceId(input.deviceId), item_id: itemId(input.itemId), source_id: sourceId(input.sourceId), plan_json: input.plan, plan_signature: input.plan.signature, position_seconds: Math.max(0, input.positionSeconds) } });

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-18 — Remove SQLite requirements from direct-play records
+
+- Register TorBox catalog/source records directly in Supabase without creating
+  local identity placeholders. Allow cloud catalog/source/device/direct-session
+  operations with no SQLite binding, including resume and session lifecycle APIs.
+- Honor cloud playback settings during selection/resolution without SQLite and
+  retain cloud selection diagnostics. Preserve saved-source ownership checks,
+  FFprobe inspection, compatibility rejection and worker handle cleanup.
+- Keep worker execution and Novi conversion storage unchanged. Return an explicit
+  unavailable response when Novi delivery lacks worker storage. Vercel deployment
+  remains separate; no new SQL migration or environment changes are required.
+- Validation: production build, all 868 tests and scoped ESLint pass. Read-only
+  hosted checks resolve real catalog/source/device/direct-session records without
+  SQLite; running device/resume/resolve APIs retain their authentication boundary.
+
 ## 2026-10-17 — Move backup metadata to Supabase
 
 - Store server-scoped backup history, checksums, size, creator, verification and

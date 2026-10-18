@@ -45,13 +45,11 @@ export async function verifyWatchDynamicRange(state: WatchState, input: Acquisit
   if (direct && acceptsHdrProbe(probe, input.streamingProfile?.hdrPreference, input.hdrCapabilities)) return state;
   const detail = !direct ? "This copy cannot play directly on this device. Looking for a compatible TorBox release." : "This file's HDR format, resolution or bitrate does not match this device or preference. Looking for a compatible release.";
   const database = getRuntimeBindings().DB;
-  if (database) {
-    try {
-      await new D1ActivityRepository(database).append({ id: crypto.randomUUID(), severity: "warning", category: "playback-selection", eventType: "playback.source.incompatible",
-        userId: input.userId ?? null, deviceId: input.deviceId, itemId: null, sessionId: null, taskRunId: null,
-        message: detail, detail: { title: input.title, jobId: state.jobId ?? null, source:state.streamHref.split("?")[0], container:probe.sourceProbe?.format ?? null, audio:probe.sourceProbe?.streams.filter(stream=>stream.codecType === "audio").map(stream=>({codec:stream.codecName,channels:stream.channels,language:stream.language,default:stream.default})) ?? [], reasons:compatibility.reasons, format: probe.format, video: probe.video ?? null, bitRate: probe.bitRate ?? null, capabilities: input.hdrCapabilities ?? {}, preference: input.streamingProfile?.hdrPreference ?? "auto" }, createdAt: new Date().toISOString() });
-    } catch { /* A diagnostic failure must not prevent trying another release. */ }
-  }
+  try {
+    await new D1ActivityRepository(database).append({ id: crypto.randomUUID(), severity: "warning", category: "playback-selection", eventType: "playback.source.incompatible",
+      userId: input.userId ?? null, deviceId: input.deviceId, itemId: null, sessionId: null, taskRunId: null,
+      message: detail, detail: { title: input.title, jobId: state.jobId ?? null, source:state.streamHref.split("?")[0], container:probe.sourceProbe?.format ?? null, audio:probe.sourceProbe?.streams.filter(stream=>stream.codecType === "audio").map(stream=>({codec:stream.codecName,channels:stream.channels,language:stream.language,default:stream.default})) ?? [], reasons:compatibility.reasons, format: probe.format, video: probe.video ?? null, bitRate: probe.bitRate ?? null, capabilities: input.hdrCapabilities ?? {}, preference: input.streamingProfile?.hdrPreference ?? "auto" }, createdAt: new Date().toISOString() });
+  } catch { /* A diagnostic failure must not prevent trying another release. */ }
   return { state: "incompatible", jobId: state.jobId, rejectedSource: state.streamHref.split("?")[0], detail };
 }
 

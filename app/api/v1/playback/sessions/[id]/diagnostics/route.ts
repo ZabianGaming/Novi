@@ -11,7 +11,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const user = await getNoviUser(); if (!user) return Response.json({ detail: "Sign in to record playback diagnostics." }, { status: 401, headers });
   const database = getRuntimeBindings().DB; if (!database && !(cloudActivityEnabled() && cloudPlaybackEnabled())) return Response.json({ detail: "Diagnostic storage unavailable." }, { status: 503, headers });
   let session;
-  try { session = await new D1PlaybackSessionRepository(database!).get((await context.params).id, user.id); } catch (error) { if (error instanceof PlaybackStorageError) return Response.json({ type: `https://novi.local/problems/${error.code}`, status: 503, detail: "Playback storage is temporarily unavailable. Retry shortly." }, { status: 503, headers: { ...headers, "content-type": "application/problem+json" } }); /* Invalid session ID. */ }
+  try { session = await new D1PlaybackSessionRepository(database).get((await context.params).id, user.id); } catch (error) { if (error instanceof PlaybackStorageError) return Response.json({ type: `https://novi.local/problems/${error.code}`, status: 503, detail: "Playback storage is temporarily unavailable. Retry shortly." }, { status: 503, headers: { ...headers, "content-type": "application/problem+json" } }); /* Invalid session ID. */ }
   if (!session) return Response.json({ detail: "Playback session not found." }, { status: 404, headers });
   let events;
   try {

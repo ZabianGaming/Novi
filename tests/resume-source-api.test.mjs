@@ -20,10 +20,10 @@ function fixture(overrides={}) {
   const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
   const state={user:{id:'viewer'},device:true,history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
   const route=compile('../app/api/v1/playback/resume/route.ts',{
-    '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{}},
+    '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{},cloudPlaybackEnabled:()=>true},
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
     '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
-    '@/modules/runtime':{getRuntimeBindings:()=>({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
+    '@/modules/runtime':{getRuntimeBindings:()=>state.noDatabase?{}:({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
     '@/modules/media-sources/cloud-store':{sourceByProviderKey:async()=>{if(state.sourceError)throw state.sourceError;return {item_id:state.sourceItem};}},
     '@/modules/playback/progress-store':{listPlaybackProgress:async user=>{calls.push(['history',user]);return state.history;}},
     '@/modules/playback/progress-policy':policy,
@@ -61,4 +61,10 @@ test('local resume verifies the stored file, keeps pending imports pinned, and d
  for(const [override,expected,status] of [[{},'ready',200],[{exists:false},'missing',200],[{asset:{state:'importing'}},'preparing',200],[{error:new ProviderError(404)},'missing',200],[{error:new ProviderError(503)},undefined,503]]){
  const f=fixture(override);f.state.history[0].playbackHref='/watch/local/11111111-1111-4111-8111-111111111111?tvdbId=10&mediaType=movie&name=Example';const response=await f.request();assert.equal(response.status,status);assert.equal((await response.json()).state,expected);
  }
+});
+
+ test('resume validates cloud source ownership and saved progress without SQLite',async()=>{
+ const f=fixture({noDatabase:true});const response=await f.request();assert.equal(response.status,200);assert.equal((await response.json()).positionSeconds,85);
+ const denied=fixture({noDatabase:true,device:false});assert.equal((await denied.request()).status,403);assert.ok(!denied.calls.some(call=>call[0]==='history'));
+ const foreign=fixture({noDatabase:true,sourceItem:'item_movie_tvdb_99'});assert.equal((await(await foreign.request()).json()).state,'missing');assert.ok(!foreign.calls.some(call=>call[0]==='download'));
 });

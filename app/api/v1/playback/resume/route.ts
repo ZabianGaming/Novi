@@ -1,4 +1,4 @@
-import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     return problem(400, "invalid_resume_request", "A title, episode when applicable, and registered device are required.");
   }
   const database = getRuntimeBindings().DB;
-  if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   try {
     if (!await getDevice(database, user.id, input.deviceId)) return problem(403, "device_not_registered", "Register this playback device first.");
     const key = input.mediaType === "series" ? `series:${input.tvdbId}:s${input.season}:e${input.episode}` : `movie:${input.tvdbId}`;

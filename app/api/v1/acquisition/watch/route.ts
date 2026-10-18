@@ -87,7 +87,7 @@ function parseExclusions(value: unknown): string[] | null {
 }
 async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<typeof getNoviUser>>) {
   const database = getRuntimeBindings().DB;
-  if (input.directOnly && database && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
+  if (input.directOnly && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
   // Recovery can narrow this attempt to SDR without changing account metadata.
   if (input.preferSdr) input.streamingProfile = normalizeStreamingProfile({ ...input.streamingProfile, hdrPreference: "sdr" });
   input.hdrCapabilities = {};
@@ -95,10 +95,10 @@ async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<ty
     if (input.directOnly) throw new AcquisitionError("Register this playback device before selecting a direct release.", 400, "device_required");
     return;
   }
-  const device = actor && database ? await getDevice(database, actor.id, input.deviceId) : null;
+  const device = actor ? await getDevice(database, actor.id, input.deviceId) : null;
   if (!device) throw new AcquisitionError("Register this playback device before selecting a release.", 403, "device_not_registered");
   input.deviceProfile = device.profile;
   input.devicePlatform = device.platform;
-  const settings = await loadPlaybackSettings(database!);
+  const settings = await loadPlaybackSettings(database);
   input.hdrCapabilities = { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs), maxBitRate: Math.min(settings.maximumBitRate, device.profile.maxStreamingBitRate) };
 }

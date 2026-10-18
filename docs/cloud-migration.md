@@ -29,6 +29,35 @@ The catalog, source/job, device/session, policy, event, activity and backup meta
 are also active. Novi still requires its local file inventory, worker runtime
 associations, process log files and media-worker services.
 
+## Phase 9: remove SQLite requirements from direct playback — 2026-10-18
+
+With configuration, catalog, source and playback stores set to Supabase,
+TorBox registration and watch resolution no longer initialize SQLite or write
+local catalog/source identities. Catalog/source repositories, device registration
+and direct-session create/start/heartbeat/stop/token/URL renewal accept an absent
+local database binding. Resume still validates the saved title, exact source and
+authenticated device against cloud records. Missing local storage never permits
+a cloud outage to fall back to old records.
+
+Direct-selection and watch-resolution settings are read from the configured
+store even without SQLite; the cloud direct-streaming toggle is no longer
+silently ignored. Selection diagnostics also use cloud activity storage without
+a local binding. Existing FFprobe inspection, codec/audio/HDR checks and temporary
+worker handle cleanup are unchanged. Inspection still needs the media worker.
+This phase migrates storage dependencies, not worker execution or deployment.
+
+Novi conversion/delivery still requires worker-local storage and reports a 503
+when it is absent. Imported assets retain their worker-local identity links.
+Existing SQLite files/records are neither deleted nor imported. No new SQL
+migration or environment switch is needed for this phase. Hosting Novi on Vercel
+or another provider is a separate project.
+
+Verification includes PostgreSQL-backed repository tests with no database
+binding, route tests for cloud selection/resolution/resume/session lifecycle,
+compatibility rejection and sanitized outage responses, plus read-only checks
+against existing hosted catalog/source/device/direct-session records. These do
+not substitute for a fresh mobile-to-desktop playback test.
+
 ## Phase 8: backup metadata â€” active 2026-10-17
 
 `NOVI_BACKUP_STORE=supabase` makes `novi_backup_metadata` authoritative for
@@ -536,9 +565,15 @@ Legacy asset/file projections and worker runtime associations remain local.
 Their later migration can remove identity placeholders when worker foreign keys
 no longer depend on local catalog/source/session tables.
 
-Backup metadata is covered by Phase 8 above. The next work is separating the
-remaining worker-local runtime/inventory dependencies from cloud web deployment,
-and establishing the cloud deployment and backup/restore operational workflow.
+Backup metadata is covered by Phase 8 above; direct-play storage dependencies
+are addressed in Phase 9. Optional legacy inventory, worker runtime projections,
+process logs, backup contents and household discovery aggregates still need
+separate decisions. The household aggregate currently reads the old local
+progress table; personal Continue Watching/progress already uses Supabase.
+A server-scoped cloud aggregate is a remaining data follow-up.
+
+Cloud deployment and its backup/restore operational workflow are separate from
+the Supabase storage migration. Worker hosting/execution is not part of Phase 9.
 
 Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.

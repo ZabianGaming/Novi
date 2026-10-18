@@ -74,7 +74,7 @@ test("cloud catalog owns records while source storage stays local", async (t) =>
     } catch (error) { return Response.json({ code: error.code || "TEST_ERROR", message: error.message }, { status: 400 }); }
   };
   try {
-    const repo = new D1LibraryItemRepository(local);
+    const repo = new D1LibraryItemRepository();
     let movie;
     await t.test("registration, lookup and authoritative edits leave only local identity placeholders", async () => {
       const id = await registerTorboxPlaybackSource(local, { tvdbId: 42, mediaType: "movie", title: "Cloud title", torrentId: 11, fileId: 1, fileName: "Movie.mp4" });

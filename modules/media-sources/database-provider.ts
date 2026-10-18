@@ -5,10 +5,10 @@ import type { MediaSource, MediaSourceProviderId, OpenedMediaSource } from "./ty
 
 export abstract class DatabaseMediaSourceProvider implements MediaSourceProvider {
   readonly providerId: MediaSourceProviderId;
-  protected readonly database: D1Database;
+  protected readonly database: D1Database | undefined;
   private readonly sources: D1MediaSourceRepository;
 
-  constructor(providerId: MediaSourceProviderId, database: D1Database) { this.providerId = providerId; this.database = database; this.sources = new D1MediaSourceRepository(database); }
+  constructor(providerId: MediaSourceProviderId, database: D1Database | undefined) { this.providerId = providerId; this.database = database; this.sources = new D1MediaSourceRepository(database); }
   supports(reference: MediaReference) { return !reference.provider || reference.provider === this.providerId; }
   async resolve(reference: MediaReference, context: SourceContext) { void context; return (await this.sources.listForItem(reference.itemId, true)).filter((source) => source.provider === this.providerId && (!reference.sourceId || source.id === reference.sourceId)); }
   async open(source: MediaSource, context: OpenSourceContext): Promise<OpenSourceCommand> {

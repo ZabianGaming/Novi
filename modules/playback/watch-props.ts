@@ -16,15 +16,15 @@ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackP
       canonicalItemId: context ? context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}` : null };
   }
   let canonicalItemId: string | null = null; const database = getRuntimeBindings().DB;
-  const {directStreamingEnabled} = database ? await loadTorBoxPlaybackSettings(database) : {directStreamingEnabled:true};
+  const {directStreamingEnabled} = await loadTorBoxPlaybackSettings(database);
   props.torboxDirectStreamingEnabled = directStreamingEnabled;
-  if (database && context && props.resumeSource) {
+  if ((database || cloudSourcesEnabled()) && context && props.resumeSource) {
     const expectedItemId = context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}`;
     const previous = await sourceByProviderKey(database, "torbox", `${Number(torrentId)}:${Number(fileId)}`);
     if (previous?.item_id !== expectedItemId) throw new Error("The previously watched source is no longer available for this title.");
     return { ...props, canonicalItemId:expectedItemId, sourceId:previous.id, fallbackHlsHref:`/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
   }
-  if (database && context) {
+  if ((database || cloudSourcesEnabled()) && context) {
     try {
       const download = (await new TorBoxClient().listDownloads()).find((item) => String(item.id) === torrentId);
       const file = download?.files.find((item) => String(item.id) === fileId);

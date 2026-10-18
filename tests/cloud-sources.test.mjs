@@ -49,29 +49,31 @@ test("cloud source records and probe facts remain authoritative and server-only"
     } catch (error) { return Response.json({ message: error.message }, { status: 400 }); }
   };
   try {
-    const repo = new D1MediaSourceRepository(local); let id; let source;
-    await t.test("registration leaves FK-only local source identities; all lookups and provider opens read cloud", async () => {
-      id = await registerTorboxPlaybackSource(local, { tvdbId: 42, mediaType: "movie", title: "Movie", torrentId: 11, fileId: 2, fileName: "Movie.mkv" });
+    const repo = new D1MediaSourceRepository(); let id; let source;
+    await t.test("TorBox registration and lookups need no SQLite; worker imports still retain FK identities", async () => {
+      id = await registerTorboxPlaybackSource(undefined, { tvdbId: 42, mediaType: "movie", title: "Movie", torrentId: 11, fileId: 2, fileName: "Movie.mkv" });
       source = (await repo.listForItem(id, true))[0]; assert.equal(source.id, "source_torbox_11_2"); assert.equal(source.provider, "torbox");
-      const identity = await local.prepare("select * from media_sources where id=?").bind(source.id).first(); assert.equal(identity.available, 0); assert.match(identity.provider_key, /^cloud-identity:/);
-      await local.prepare("update media_sources set provider_key='stale-decoy',display_name='Stale local source' where id=?").bind(source.id).run();
+      const identity = await local.prepare("select * from media_sources where id=?").bind(source.id).first(); assert.equal(identity, null);
+      assert.equal((await local.prepare("select count(*) as n from library_items").first()).n, 0);
+      await local.prepare("insert into library_items(id,kind,preferred_title,sort_title,state,created_at,updated_at) values(?,'movie','Stale','stale','active','2026-01-01','2026-01-01')").bind(id).run();
+      await local.prepare("insert into media_sources(id,item_id,provider,provider_key,protocol,display_name,fingerprint,created_at,updated_at) values(?,?,'torbox','stale-decoy','https','Stale local source','decoy','2026-01-01','2026-01-01')").bind(source.id,id).run();
       assert.equal((await repo.get(source.id)).displayName, "Movie.mkv");
-      assert.equal((await sourceByProviderKey(local, "torbox", "11:2")).item_id, id);
-      const command = await new TorBoxMediaSourceProvider(local).open(source, { requestId: "open-test" }); assert.equal(command.providerKey, "11:2");
-      assert.equal((await new TorBoxMediaSourceProvider(local).resolve({ itemId: id }, {}))[0].id, source.id);
+      assert.equal((await sourceByProviderKey(undefined, "torbox", "11:2")).item_id, id);
+      const command = await new TorBoxMediaSourceProvider(undefined).open(source, { requestId: "open-test" }); assert.equal(command.providerKey, "11:2");
+      assert.equal((await new TorBoxMediaSourceProvider(undefined).resolve({ itemId: id }, {}))[0].id, source.id);
       const chapter = await registerAudiobookPlaybackSource(local, { bookId: "book", title: "Book", assetId: "audio-1", fileName: "Chapter.m4b", chapterIndex: 1, chapterTitle: "Start", durationSeconds: 25 });
       assert.equal((await repo.listForItem(chapter, true))[0].durationSeconds, 25);
     });
     await t.test("probe header and complete stream facts persist atomically; partial source writes preserve them", async () => {
       const streams = probeStreamRecords(source.id, [{ index: 0, codecType: "video", codecName: "hevc", width: 1920, height: 1080, bitDepth: 10, colorTransfer: "smpte2084", default: true }]);
-      await updateSourceProbe(local, source.id, { container: "mkv", size: 1000, duration_seconds: 100, overall_bit_rate: 80, probe_version: 2 }, streams);
+      await updateSourceProbe(undefined, source.id, { container: "mkv", size: 1000, duration_seconds: 100, overall_bit_rate: 80, probe_version: 2 }, streams);
       assert.equal((await repo.get(source.id)).streams[0].bitDepth, 10); assert.equal((await repo.get(source.id)).streams[0].isDefault, true);
-      assert.equal((await sourceStreamRecords(local, source.id))[0].color_transfer, "smpte2084");
+      assert.equal((await sourceStreamRecords(undefined, source.id))[0].color_transfer, "smpte2084");
       await registerTorboxPlaybackSource(local, { tvdbId: 42, mediaType: "movie", title: "Movie", torrentId: 11, fileId: 2, fileName: "Movie.mkv" });
       assert.equal((await repo.get(source.id)).probeVersion, 2); assert.equal((await repo.get(source.id)).durationSeconds, 100);
       await assert.rejects(upsert([{ id: source.id, display_name: "Should roll back" }], [{ ...streams[0], source_id: "other-source" }]), /Invalid stream scope/);
       assert.equal((await sourceRecord(local, source.id)).display_name, "Movie.mkv");
-      assert.equal((await sourceStreamRecords(local, source.id)).length, 1);
+      assert.equal((await sourceStreamRecords(undefined, source.id)).length, 1);
     });
     await t.test("catalog/source foreign keys, provider uniqueness and role access enforce scope", async () => {
       await assert.rejects(upsert([{ id: "orphan", item_id: "absent", provider: "local", provider_key: "private", protocol: "file", display_name: "X", fingerprint: "x" }]), /foreign key/);
@@ -103,13 +105,13 @@ test("cloud source records and probe facts remain authoritative and server-only"
       assert.doesNotMatch(JSON.stringify(await sourceRecord(local, projected.id)), /private-path/);
       await setAssetSourcesAvailability(local, "asset-123", false); assert.equal((await repo.listForItem("item_movie_tvdb_123", true)).length, 0);
       await repo.setAvailability(source.id, false, "gone"); assert.equal((await sourceRecord(local, source.id)).last_error, "gone");
-      await assert.rejects(new TorBoxMediaSourceProvider(local).open(source, { requestId: "open-test" }), /unavailable/);
+      await assert.rejects(new TorBoxMediaSourceProvider(undefined).open(source, { requestId: "open-test" }), /unavailable/);
     });
     await t.test("cloud outages never read or publish local fallback records", async () => {
       const count = (await local.prepare("select count(*) as n from media_sources").first()).n;
       failCloud = true;
       await assert.rejects(repo.get(source.id), (error) => error.code === "source_storage_unavailable" && !error.message.includes("private-source-provider-error"));
-      await assert.rejects(sourceByProviderKey(local, "torbox", "11:2"));
+      await assert.rejects(sourceByProviderKey(undefined, "torbox", "11:2"));
       await assert.rejects(registerTorboxPlaybackSource(local, { tvdbId: 99, mediaType: "movie", title: "Failed", torrentId: 99, fileId: 1 }));
       assert.equal((await local.prepare("select count(*) as n from media_sources").first()).n, count);
       failCloud = false;

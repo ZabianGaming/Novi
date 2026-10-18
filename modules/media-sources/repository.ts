@@ -1,7 +1,7 @@
 import { ensureNoviSchema } from "../persistence.ts";
 import { itemId, sourceId, type ItemId, type SourceId } from "../domain/ids.ts";
 import type { MediaSource, MediaSourceProviderId, MediaStream, MediaStreamType } from "./types.ts";
-import { cloudSourcesEnabled, cloudSourceRecords, sourceRecord, sourceStreamRecords, upsertCloudSources, type SourceRecord, type StreamRecord } from "./cloud-store.ts";
+import { SourceStorageError, cloudSourcesEnabled, cloudSourceRecords, sourceRecord, sourceStreamRecords, upsertCloudSources, type SourceRecord, type StreamRecord } from "./cloud-store.ts";
 
 interface SourceRow {
   id: string; itemId: string; provider: MediaSourceProviderId; protocol: MediaSource["protocol"]; displayName: string;
@@ -34,11 +34,12 @@ function mapStream(row: StreamRow): MediaStream {
 }
 
 export class D1MediaSourceRepository implements MediaSourceRepository {
-  private readonly database: D1Database;
-  constructor(database: D1Database) { this.database = database; }
+  private readonly binding?: D1Database;
+  constructor(database?: D1Database) { this.binding = database; }
+  private get database(): D1Database { if (!this.binding) throw new SourceStorageError(); return this.binding; }
 
   async get(id: SourceId) {
-    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.database, id); return row ? this.cloudMap(row) : null; }
+    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.binding, id); return row ? this.cloudMap(row) : null; }
     await ensureNoviSchema(this.database);
     const row = await this.database.prepare(`${SOURCE_SELECT} WHERE id = ?`).bind(id).first<SourceRow>();
     if (!row) return null;
@@ -60,7 +61,7 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
   }
 
   async setAvailability(id: SourceId, available: boolean, error: string | null = null) {
-    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.database, id); if (row) await upsertCloudSources([{ id: row.id, available, last_error: error?.slice(0, 500) ?? null }]); return; }
+    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.binding, id); if (row) await upsertCloudSources([{ id: row.id, available, last_error: error?.slice(0, 500) ?? null }]); return; }
     await ensureNoviSchema(this.database);
     await this.database.prepare("UPDATE media_sources SET available = ?, last_error = ?, updated_at = ? WHERE id = ?").bind(available ? 1 : 0, error?.slice(0, 500) ?? null, new Date().toISOString(), id).run();
   }
@@ -70,7 +71,7 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
   }
 
   private async cloudMap(row: SourceRecord): Promise<MediaSource> {
-    return this.map({ id: row.id, itemId: row.item_id, provider: row.provider, protocol: row.protocol, displayName: row.display_name, container: row.container, size: row.size, durationSeconds: row.duration_seconds, overallBitRate: row.overall_bit_rate, seekable: Number(row.seekable), requiresOpening: Number(row.requires_opening), supportsRange: Number(row.supports_range), available: Number(row.available), fingerprint: row.fingerprint, probeVersion: row.probe_version }, (await sourceStreamRecords(this.database, row.id)).map(cloudStream));
+    return this.map({ id: row.id, itemId: row.item_id, provider: row.provider, protocol: row.protocol, displayName: row.display_name, container: row.container, size: row.size, durationSeconds: row.duration_seconds, overallBitRate: row.overall_bit_rate, seekable: Number(row.seekable), requiresOpening: Number(row.requires_opening), supportsRange: Number(row.supports_range), available: Number(row.available), fingerprint: row.fingerprint, probeVersion: row.probe_version }, (await sourceStreamRecords(this.binding, row.id)).map(cloudStream));
   }
 
   private async streams(ids: string[]) {

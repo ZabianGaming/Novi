@@ -11,7 +11,7 @@ test("cloud devices and playback enforce server/account scope, revocation and at
   const originals = Object.fromEntries(keys.map((key) => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   Object.assign(process.env, { NOVI_PLAYBACK_STORE: "supabase", NOVI_SOURCE_STORE: "supabase", NOVI_CATALOG_STORE: "supabase", SUPABASE_URL: "https://playback.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
   const pg = new PGlite(); let failCloud = false;
-  const local = { prepare() { throw new Error("Unexpected local playback authority read"); }, batch() { throw new Error("Unexpected local playback authority write"); } };
+  const local = undefined; // Cloud devices and direct sessions must work with no SQLite binding.
   const repo = new D1PlaybackSessionRepository(local);
   const scalar = async (sql, args = []) => (await pg.query(sql, args)).rows[0]?.value;
   const rpcNames = ["novi_register_device", "novi_revoke_device", "novi_create_playback_session", "novi_get_playback_session", "novi_mutate_playback_session", "novi_list_playback_sessions", "novi_expire_playback_sessions", "novi_active_playback_count", "novi_device_connection_counts"];
