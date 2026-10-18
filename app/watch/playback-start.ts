@@ -1,6 +1,18 @@
 type PlayableMedia = { play(): Promise<void> };
 export type PlaybackStartResult = "started" | "blocked" | "interrupted" | "failed";
 
+/** Keep the title's preparation UI active until the retained player has a delivery. */
+export function createPlaybackPreparation(signal: AbortSignal) {
+  let finish!: (ready: boolean) => void;
+  const ready = new Promise<boolean>((resolve) => {
+    finish = (value) => { signal.removeEventListener("abort", abort); resolve(value); };
+  });
+  function abort() { finish(false); }
+  if (signal.aborted) abort();
+  else signal.addEventListener("abort", abort, { once: true });
+  return { ready, finish: () => finish(!signal.aborted) };
+}
+
 /** Call play immediately, while a button's user activation is still valid. */
 export async function attemptPlayback(media: PlayableMedia): Promise<PlaybackStartResult> {
   try { await media.play(); return "started"; }

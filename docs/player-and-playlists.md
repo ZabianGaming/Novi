@@ -21,6 +21,11 @@ Audiobook chapter/listening tracking is separate.
 
 ## Player
 
+- Watch Now keeps acquisition, device registration and playback-session creation
+  in the title's preparation/status UI, with cancellation available. The retained
+  video element is still primed during the original tap for mobile permission.
+  The player opens once delivery is ready and shows buffering immediately until
+  video can play. Preparation failures reveal the existing error/fallback controls.
 - The timeline prefers the server-probed full runtime, so native HLS reporting
   an unknown or growing duration cannot collapse the scrubber to zero. Duration
   changes refresh the controls; a half-second sample keeps the clock current when

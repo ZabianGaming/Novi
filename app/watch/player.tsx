@@ -24,7 +24,7 @@ type SessionDelivery = { delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
-export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle> }) {
+export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const externalTrack = useRef<HTMLTrackElement>(null);
@@ -51,7 +51,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const surfacePointerType = useRef("mouse");
   const reportDiagnostic = useRef<(event: string, detail?: Record<string, unknown>) => void>(() => undefined);
   const [playing, setPlaying] = useState(false);
-  const [waiting, setWaiting] = useState(false);
+  const [waiting, setWaiting] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
@@ -196,6 +196,14 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     return () => { cancelled = true; sessionRequest.current?.abort(); };
   }, [canonicalItemId, openSession, pending, torboxDirectStreamingEnabled]);
 
+  useEffect(() => {
+    if (pending) return;
+    // A preparation failure must also reveal its actionable error/fallback UI.
+    // Do not strand the title's spinner when there is no playable delivery.
+    const ready = Boolean(sessionDelivery) || startupRecovery.current.terminal || !canonicalItemId;
+    onPreparationState?.(playbackNotice || "Preparing playback for this device…", ready);
+  }, [canonicalItemId, onPreparationState, pending, playbackNotice, sessionDelivery]);
+
   const offerFallback = useCallback((searchForCopy = true) => {
     if (searchForCopy && recoverDirectCopy.current()) return;
     startupRecovery.current.fail(); video.current?.pause();
@@ -291,7 +299,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       setWaiting(true); setPlaybackNotice(reason);
       restartTimer = setTimeout(() => { if (!cancelled) setDeliveryRevision((value) => value + 1); }, delayMs);
     };
-    queueMicrotask(() => { if (!cancelled && !startupRecovery.current.terminal) { setWaiting(true); setPlaybackNotice(startupRecovery.current.attempts ? "Reconnecting to the stream…" : "Preparing the stream…"); } });
+    queueMicrotask(() => { if (!cancelled && !startupRecovery.current.terminal) { setWaiting(true); setPlaybackNotice(startupRecovery.current.attempts ? "Reconnecting to the stream…" : "Buffering…"); } });
     const startupWatchdog = setTimeout(() => { if (!cancelled && !needsPlayGesture.current && !startupRecovery.current.terminal && media.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) retryDelivery("The stream is still preparing. Reconnecting…"); }, 25_000);
     startupRecovery.current.beginAttempt();
     const isHls = /\.m3u8(?:\?|$)/i.test(activeSource);
@@ -387,6 +395,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   useEffect(() => {
     if (pending) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      const dialog = player.current?.closest("dialog");
+      if (dialog && !dialog.open) return;
       if (event.key === "Escape") { event.preventDefault(); closePlayer(); return; }
       if (event.key === " " && event.target === document.body) { event.preventDefault(); togglePlayback(); }
     };
@@ -540,7 +550,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     <section ref={player} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => persist()} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); setWaiting(false); setPlaybackNotice(null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
+      <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => persist()} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
       {!nativeControls ? <button className={styles.surfaceButton} type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}

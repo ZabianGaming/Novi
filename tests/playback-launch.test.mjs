@@ -1,7 +1,38 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { prepareLaunchedPlayback } from "../app/watch/playback-start.ts";
+import { createPlaybackPreparation, prepareLaunchedPlayback } from "../app/watch/playback-start.ts";
 import { parsePlaybackTarget, standaloneCloseAction } from "../app/watch/playback-target.ts";
+
+test("resolving a watch target keeps preparation active until its device session is ready", async () => {
+  const controller = new AbortController();
+  const session = createPlaybackPreparation(controller.signal);
+  const calls = [];
+  const launch = (async () => {
+    await prepareLaunchedPlayback(() => calls.push("prime"), async () => "/watch/1/2", async () => ({ canonicalItemId: "movie" }), controller.signal);
+    calls.push("prepare-session");
+    if (await session.ready) calls.push("open-player");
+  })();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ["prime", "prepare-session"]);
+  session.finish();
+  await launch;
+  assert.deepEqual(calls, ["prime", "prepare-session", "open-player"]);
+});
+
+test("cancelling session preparation unblocks the launch and ignores a late delivery", async () => {
+  const controller = new AbortController();
+  const session = createPlaybackPreparation(controller.signal);
+  controller.abort();
+  assert.equal(await session.ready, false);
+  session.finish();
+  assert.equal(await session.ready, false);
+});
+
+test("an already-cancelled launch cannot open its player", async () => {
+  const session = createPlaybackPreparation(AbortSignal.abort());
+  session.finish();
+  assert.equal(await session.ready, false);
+});
 
 test("original gesture primes the retained video before asynchronous acquisition", async () => {
   const calls = []; let finish;

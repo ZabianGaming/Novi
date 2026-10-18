@@ -5,11 +5,11 @@ import { flushSync } from "react-dom";
 import { NoviPlayer, type NoviPlayerHandle } from "./player";
 import type { WatchPlaybackProps } from "./playback-target";
 import type { PlaybackContext } from "../playback-history";
-import { prepareLaunchedPlayback } from "./playback-start";
+import { createPlaybackPreparation, prepareLaunchedPlayback } from "./playback-start";
 
 type Launch = (context: PlaybackContext, acquire: (update: (message: string) => void, signal: AbortSignal) => Promise<string>, report: (message: string | null) => void) => Promise<void>;
 const LauncherContext = createContext<{ launch: Launch; cancel: () => void } | null>(null);
-type LaunchState = { context: PlaybackContext; message: string; props: WatchPlaybackProps | null; href?: string };
+type LaunchState = { context: PlaybackContext; message: string; props: WatchPlaybackProps | null; href?: string; opened?: boolean };
 
 export function PlaybackLauncherProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<LaunchState | null>(null);
@@ -17,8 +17,16 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
   const dialog = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const preparation = useRef<{ finish: () => void; report: (message: string | null) => void; signal: AbortSignal } | null>(null);
+  const preparationState = useCallback((message: string, ready: boolean) => {
+    const current = preparation.current;
+    if (!current || current.signal.aborted) return;
+    if (ready) current.finish();
+    else current.report(message);
+  }, []);
   const close = useCallback(() => {
     controller.current?.abort(); controller.current = null;
+    preparation.current = null;
     dialog.current?.close(); setActive(null);
     const target = returnFocus.current;
     requestAnimationFrame(() => target?.focus({ preventScroll: true }));
@@ -43,8 +51,14 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
         }, current.signal);
       if (prepared) {
         // Retain the primed element, but keep its dialog closed until the file
-        // and server playback props are ready. The title stays usable meanwhile.
+        // AND device-aware playback session are ready. The title stays usable.
+        const session = createPlaybackPreparation(current.signal);
+        preparation.current = { finish: session.finish, report, signal: current.signal };
+        report("Preparing playback for this device…");
         flushSync(() => setActive((value) => value ? { ...value, href: prepared.href, props: prepared.delivery } : value));
+        if (!await session.ready || current.signal.aborted) return;
+        preparation.current = null;
+        setActive((value) => value ? { ...value, opened: true } : value);
         dialog.current?.showModal();
         // Native dialogs initially focus the first button, which covers the
         // entire video. Focus the dialog itself; Tab still reveals control focus.
@@ -57,7 +71,7 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
     }
   }, [close]);
   useEffect(() => () => { controller.current?.abort(); }, []);
-  const opened = Boolean(active?.props);
+  const opened = Boolean(active?.opened);
   useEffect(() => {
     if (!opened) return;
     const overflow = document.body.style.overflow; document.body.style.overflow = "hidden";
@@ -67,7 +81,7 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
   return <LauncherContext.Provider value={{ launch, cancel: close }}>
     {children}
     {active ? <dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, margin: 0, padding: 0, width: "100vw", height: "100dvh", maxWidth: "none", maxHeight: "none", border: 0, outline: "none", background: "black", color: "white" }}>
-      <NoviPlayer {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} onClose={close} />
+      <NoviPlayer {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} onClose={close} onPreparationState={preparationState} />
     </dialog> : null}
   </LauncherContext.Provider>;
 }

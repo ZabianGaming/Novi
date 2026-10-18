@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-17 — Keep playback preparation in the title status UI
+
+- Keep Watch Now's loading/status flow active through device registration and
+  playback-session creation. Open the retained player only once delivery is ready,
+  showing Buffering immediately instead of a paused-looking preparation gap.
+- Preserve the original mobile playback gesture, preparation retry messages,
+  cancellation and actionable error/fallback controls. Prevent hidden-player
+  keyboard shortcuts from intercepting title-page input and late cancelled
+  sessions from reopening playback.
+- Validation: production build, all 826 tests and scoped ESLint pass. An isolated
+  browser fixture verified delayed session creation, buffering on handoff,
+  cancellation with late completion and visible session errors. Physical mobile
+  playback permission and cross-device acceptance remain for live testing.
+
 ## 2026-10-17 — Recover mobile startup from temporary offline fallbacks
 
 - Replace the single five-second navigation attempt with up to two eight-second
