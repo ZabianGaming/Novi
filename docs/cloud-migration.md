@@ -672,6 +672,38 @@ Library files, staging media, worker job files, subtitle caches and converted
 segments still use disk. Browser offline caches/outboxes stay on each device.
 Supabase persistence does not execute FFprobe/FFmpeg or eliminate the worker.
 
+## Idle maintenance and database growth — 2026-10-18
+
+Migration `202610180014_maintenance_readiness.sql` adds a service-only, server-scoped
+readiness RPC. The scheduler checks for deliverable events (including pending
+catalog events), stale live sessions and active local transcodes before creating
+maintenance jobs. Deferred/leased/dead-letter events and terminal sessions do not
+produce empty jobs. Cloud lease recovery remains in the worker/claim path; its
+redundant scheduled job is skipped. Manual task requests still run normally.
+
+Acquisition ticks check for runnable library/audiobook queue entries before
+creating a durable job. Local asset verification and kept-policy reconciliation
+run at most once per five minutes per application process, with immediate
+reconciliation after restart. Actual acquisitions keep their normal polling rate.
+
+The media worker honors idle backoff: 30 seconds for task polling and 60 seconds
+for acquisitions, returning to 5/15 seconds while active. New background work can
+wait up to the idle interval; interactive playback requests retain their direct
+request path. Definitions refresh once per minute and unchanged cloud definitions
+are not rewritten. Durable idempotency, leases, retries and failure history remain.
+
+An empty readiness check creates neither job nor history records. Occasional
+readiness races, real work, manual runs and ordinary daily/hourly maintenance still
+have records. This change does not delete old hosted history or introduce a
+retention policy; terminal-record retention remains a separate follow-up.
+
+Hosted verification: migration 014 installed with service-role execution allowed
+and authenticated execution denied. Readiness returned no pending work; three
+acquisition ticks and three task ticks returned idle without creating any jobs.
+Restarted the idle media worker to activate polling backoff. Full suite: 887 tests
+pass, followed by the added worker backoff regression; production build, TypeScript
+and scoped lint pass. Live playback remains a manual follow-up.
+
 ## Verification
 
 SQL tests execute PostgreSQL permissions, rollback and import behavior in PGlite.

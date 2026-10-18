@@ -23,6 +23,7 @@ function fixture(path, error, stage = "operation") {
   const fail = async () => { throw error; };
   const dependencies = {
     "@/modules/acquisition/transient-errors": { acquisitionTransientFailure },
+    "@/modules/tasks/readiness": { acquisitionTickReadiness: stage === "readiness" ? fail : async () => ({ needed: stage !== "idle", reconcileDue: true }), markAcquisitionReconciled() {} },
     "@/modules/acquisition/service": { AcquisitionError: DomainError, inspectLocalWatch: fail, inspectTorBoxWatch: fail, inspectWatch: fail, startWatch: fail, progressLibraryRequest: fail, runAcquisitionTick: fail },
     "@/modules/torbox/client": { TorBoxClientError: DomainError },
     "@/modules/indexers/client": { IndexerClientError: DomainError },
@@ -87,7 +88,7 @@ test("unknown errors stay safe gateway failures and cannot impersonate trusted t
 });
 
 test("tick settings/job setup and acquisition authentication failures use the same transient boundary", async () => {
-  for (const stage of ["layout", "durable-job"]) assert.equal((await invoke(endpoints[5], new JobStorageError(secret), stage)).status, 503);
+  for (const stage of ["layout", "readiness", "durable-job"]) assert.equal((await invoke(endpoints[5], new JobStorageError(secret), stage)).status, 503);
   for (const endpoint of endpoints.slice(0, 5).filter(row => row[0] !== "request GET")) {
     assert.equal((await invoke(endpoint, new SourceStorageError(), "authentication")).status, 503, endpoint[0]);
   }

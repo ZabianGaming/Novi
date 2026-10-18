@@ -80,6 +80,7 @@ const appUrl = (process.env.NOVI_APP_URL || "http://127.0.0.1:3000").replace(/\/
 const tickMs = Number(process.env.NOVI_ACQUISITION_TICK_MS || 15_000);
 let ticking = false;
 let acquisitionTickKey = null;
+let nextAcquisitionTickAt = 0;
 
 /**
  * Drive the web app's acquisition queue. The worker is the only long-running
@@ -88,13 +89,14 @@ let acquisitionTickKey = null;
  * downloads therefore continue with no browser open anywhere.
  */
 async function tick() {
-  if (ticking) return;
+  if (ticking || Date.now() < nextAcquisitionTickAt) return;
   ticking = true;
   try {
     acquisitionTickKey ||= `worker-${Date.now()}-${process.pid}`;
     const response = await fetch(`${appUrl}/api/v1/acquisition/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-idempotency-key": acquisitionTickKey }, signal: AbortSignal.timeout(Math.max(30_000, tickMs * 2)) });
     if (!response.ok) { process.stderr.write(`Novi acquisition tick failed: ${response.status}\n`); return; }
-    await response.body?.cancel();
+    const result = await response.json();
+    nextAcquisitionTickAt = Date.now() + Math.max(tickMs, Math.min(60_000, Number(result.retryAfterSeconds || 0) * 1000));
     acquisitionTickKey = null;
   } catch { /* The web app may still be starting; the next tick retries. */ }
   finally { ticking = false; }
@@ -107,13 +109,15 @@ void tick();
 const taskTickMs = Math.max(5_000, Number(process.env.NOVI_TASK_TICK_MS || 5_000));
 const workerId = `media-worker-${process.pid}`;
 let taskTicking = false;
+let nextTaskTickAt = 0;
 async function tickTasks() {
-  if (taskTicking) return;
+  if (taskTicking || Date.now() < nextTaskTickAt) return;
   taskTicking = true;
   try {
     const response = await fetch(`${appUrl}/api/v1/internal/tasks/tick`, { method: "POST", headers: { authorization: `Bearer ${token}`, "x-novi-worker-id": workerId }, signal: AbortSignal.timeout(Math.max(30_000, taskTickMs * 4)) });
-    if (!response.ok) process.stderr.write(`Novi task tick failed: ${response.status}\n`);
-    await response.body?.cancel();
+    if (!response.ok) { process.stderr.write(`Novi task tick failed: ${response.status}\n`); await response.body?.cancel(); return; }
+    const result = await response.json();
+    nextTaskTickAt = Date.now() + Math.max(taskTickMs, Math.min(30_000, Number(result.retryAfterSeconds || 0) * 1000));
   } catch { /* The application may still be starting; the next tick retries. */ }
   finally { taskTicking = false; }
 }

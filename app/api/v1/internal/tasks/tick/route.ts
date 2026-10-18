@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     const executors = createDefaultTaskExecutors(database);
     const queued = await enqueueDueTasks(database, new Date(), executors.keys());
     const results = await new TaskWorker(database, executors, workerId).runOnce(8);
-    return { queued, results };
+    return { queued, results, retryAfterSeconds: queued === 0 && results.length === 0 ? 30 : 5 };
   })();
   const tracked = run.finally(() => { inFlight = null; });
   inFlight = tracked;

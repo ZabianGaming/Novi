@@ -4,6 +4,7 @@ import { getLibrarySettings } from "@/modules/library/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { runDurableTask } from "@/modules/jobs/runner";
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
+import { acquisitionTickReadiness, markAcquisitionReconciled } from "@/modules/tasks/readiness";
 
 /**
  * Single-flight per isolate. A slow pass must not let the worker's timer stack
@@ -23,7 +24,11 @@ export async function POST(request: Request) {
     if (inFlight) return Response.json({ skipped: true, roots }, { headers: { "cache-control": "no-store" } });
     const database = getRuntimeBindings().DB;
     const idempotencyKey = request.headers.get("x-novi-idempotency-key") || `tick-${Math.floor(Date.now() / 15_000)}`;
-    const run = database ? runDurableTask(database, { taskKey: "acquisition-tick", idempotencyKey, leaseMs: 10 * 60_000, maxAttempts: 8 }, async ({ heartbeat }) => { await heartbeat(0.05, "Reconciling the acquisition queue."); const value = await runAcquisitionTick(); await heartbeat(0.95, "Acquisition queue pass completed."); return value; }).then((result) => result.executed ? result.value : { skipped: true, durableJobId: result.id }) : runAcquisitionTick();
+    const run = (async () => {
+      const readiness = database ? await acquisitionTickReadiness(database) : { needed: true, reconcileDue: true };
+      if (!readiness.needed) return { idle: true, retryAfterSeconds: 60 };
+      return database ? runDurableTask(database, { taskKey: "acquisition-tick", idempotencyKey, leaseMs: 10 * 60_000, maxAttempts: 8 }, async ({ heartbeat }) => { await heartbeat(0.05, "Reconciling the acquisition queue."); const value = await runAcquisitionTick(readiness.reconcileDue); await heartbeat(0.95, "Acquisition queue pass completed."); if (readiness.reconcileDue) markAcquisitionReconciled(database); return value; }).then((result) => result.executed ? result.value : { skipped: true, durableJobId: result.id }) : runAcquisitionTick();
+    })();
     const tracked = run.finally(() => { inFlight = null; });
     inFlight = tracked;
     return Response.json({ ...await tracked, roots }, { headers: { "cache-control": "no-store" } });

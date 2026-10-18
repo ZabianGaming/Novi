@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-18 — Reduce idle maintenance polling and job history
+
+- Gate recurring event dispatch, playback expiry, transcode reconciliation and
+  acquisition runs on pending work before creating durable jobs/history. Add
+  service-only, server-scoped readiness migration 014 and skip redundant cloud
+  lease-recovery scheduling; preserve manual runs, claims, retries and failures.
+- Back off worker HTTP checks to 30 seconds for idle tasks and 60 seconds for idle
+  acquisitions; resume normal active polling. Reconcile kept policies/local asset
+  verification at most every five minutes per process. Cache scheduler definitions
+  for one minute, avoid repeated bucket enqueues and unchanged cloud definition
+  writes. Leave existing hosted history intact.
+- Validation: all 887 full-suite tests and the additional worker polling regression
+  pass; production build, TypeScript and scoped lint pass. Apply migration 014,
+  verify worker-only execution permissions and observe zero new jobs across six
+  live idle tick requests. Restart the idle worker to activate polling backoff.
+
 ## 2026-10-18 — Store recent searches under Supabase accounts
 
 - Add owner-isolated recent-search storage and atomic per-query add/remove RPCs,

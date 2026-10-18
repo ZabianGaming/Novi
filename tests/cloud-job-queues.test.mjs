@@ -11,7 +11,7 @@ import { TaskExecutorRegistry, TaskWorker } from "../modules/tasks/worker.ts";
 import { durableMetricsSnapshot } from "../modules/observability/metrics.ts";
 
 test("cloud task runner and all queue consumers use authoritative PostgreSQL without local fallback", async (t) => {
-  const keys = ["NOVI_JOB_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
+  const keys = ["NOVI_JOB_STORE", "NOVI_EVENT_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const originals = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   const originalFetch = globalThis.fetch;
   Object.assign(process.env, { NOVI_JOB_STORE: "supabase", SUPABASE_URL: "https://queues.example.test", SUPABASE_SECRET_KEY: "test-service-secret", NOVI_SERVER_ID: "queue-family" });
@@ -23,6 +23,10 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
   let failCloud = false;
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await db.exec(await readFile(new URL("../supabase/migrations/202610170004_job_queues.sql", import.meta.url), "utf8"));
+  await db.exec(`create table novi_event_outbox(server_id text,published_at timestamptz,dead_lettered_at timestamptz,next_attempt_at timestamptz,lease_until timestamptz);
+    create table novi_catalog_events(server_id text,delivered_at timestamptz);
+    grant select on novi_event_outbox,novi_catalog_events to service_role;`);
+  await db.exec(await readFile(new URL("../supabase/migrations/202610180014_maintenance_readiness.sql", import.meta.url), "utf8"));
   await db.exec("set role service_role");
   globalThis.fetch = async (input, init) => {
     const request = new Request(input, init); const url = new URL(request.url);
@@ -32,10 +36,10 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
     try {
       if (url.pathname.includes("/rpc/")) {
         const name = url.pathname.split("/").at(-1);
-        assert.ok(["novi_seed_task_definitions", "novi_enqueue_job", "novi_claim_job", "novi_ready_jobs", "novi_heartbeat_job", "novi_finish_job", "novi_cancel_job", "novi_recover_job_leases"].includes(name));
+        assert.ok(["novi_maintenance_readiness", "novi_seed_task_definitions", "novi_enqueue_job", "novi_claim_job", "novi_ready_jobs", "novi_heartbeat_job", "novi_finish_job", "novi_cancel_job", "novi_recover_job_leases"].includes(name));
         const args = await request.json();
         assert.equal(args.p_server_id, "queue-family");
-        const params = Object.entries(args).map(([key, value]) => key === "p_task_keys" ? value : value !== null && typeof value === "object" ? JSON.stringify(value) : value);
+        const params = Object.entries(args).map(([key, value]) => ["p_task_keys", "p_keys"].includes(key) ? value : value !== null && typeof value === "object" ? JSON.stringify(value) : value);
         const named = Object.keys(args).map((key, index) => { assert.match(key, /^p_[a-z_]+$/); return `${key}=>$${index + 1}`; });
         if (name === "novi_ready_jobs") return Response.json((await db.query(`select * from public.${name}(${named.join(",")})`, params)).rows);
         return Response.json(await scalar(`select public.${name}(${named.join(",")}) as value`, params));
@@ -139,10 +143,15 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
     });
 
     await t.test("scheduler, manual enqueue, worker, admin reads and durable metrics select cloud", async () => {
+      process.env.NOVI_EVENT_STORE = "supabase"; process.env.NOVI_CATALOG_STORE = "supabase";
       await seedTaskDefinitions(local);
       assert.equal((await listTaskDefinitions(local)).length, 17);
       const registry = new TaskExecutorRegistry().register("events.dispatch", async (payload, context) => { await context.heartbeat(0.5); return payload; });
       const now = new Date();
+      const before = await scalar("select count(*)::integer as value from novi_job_runs");
+      for (let i = 0; i < 30; i++) assert.equal(await enqueueDueTasks(local, new Date(now.getTime() + i * 1000), registry.keys()), 0);
+      assert.equal(await scalar("select count(*)::integer as value from novi_job_runs"), before, "Idle checks do not create durable jobs");
+      await db.exec("reset role; insert into novi_event_outbox values('queue-family',null,null,now()-interval '1 second',null); set role service_role");
       assert.equal(await enqueueDueTasks(local, now, registry.keys()), 1);
       assert.equal(await enqueueDueTasks(local, now, registry.keys()), 0);
       const manual = await enqueueTask(local, { taskKey: "events.dispatch", idempotencyKey: "manual:one", payload: { authoritative: true }, trigger: "manual" });

@@ -303,9 +303,9 @@ async function enqueueRetentionLeased(policy: { tvdbId: number; mediaType: "movi
  * acquisitions, then advance a bounded batch of them. Called by the media
  * worker on a timer, so downloads never depend on a browser being open.
  */
-export async function runAcquisitionTick() { return withQueueLease(() => runAcquisitionTickLeased()); }
+export async function runAcquisitionTick(reconcile = true) { return withQueueLease(() => runAcquisitionTickLeased(reconcile)); }
 
-async function runAcquisitionTickLeased() {
+async function runAcquisitionTickLeased(reconcile: boolean) {
   const database = databaseBinding();
   if (!database) return { reconciled: 0, advanced: 0, active: 0, failed: 0, verified: 0, audiobooksAdvanced: 0 };
   await ensureNoviSchema(database);
@@ -314,7 +314,7 @@ async function runAcquisitionTickLeased() {
   // Verify before reconciling, so a file that vanished under a changed base is
   // re-queued in the same pass rather than a tick later.
   let verified = 0;
-  if (getLocalLibraryConfiguration().configured) {
+  if (reconcile && getLocalLibraryConfiguration().configured) {
     const stale = await database.prepare("SELECT id FROM media_assets WHERE state = 'stored' ORDER BY ifnull(verified_at, '') ASC LIMIT 50").all<{ id: string }>();
     if (stale.results.length) {
       try {
@@ -328,7 +328,7 @@ async function runAcquisitionTickLeased() {
     }
   }
   let reconciled = 0;
-  const kept = await listKeptRetentionPolicies(database);
+  const kept = reconcile ? await listKeptRetentionPolicies(database) : [];
   for (const policy of kept) {
     try { reconciled += (await enqueueRetention(policy)).enqueued; } catch { /* One unenqueueable policy must not stop the rest. */ }
   }
