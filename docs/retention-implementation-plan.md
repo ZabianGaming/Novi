@@ -1,0 +1,157 @@
+# Retention implementation plan
+
+Created: 2026-10-18. Status: planning only; all tasks below are pending.
+
+The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
+are authoritative. This plan divides that work into selectable delivery units;
+it does not approve proposed durations or enable deletion.
+
+## How to select work
+
+- Request one task, such as **R01**, or a bundle, such as **R05 and R06**.
+- Implement only selected tasks and already-authorized prerequisites. If a
+  prerequisite is incomplete, explain the dependency before expanding scope.
+- **Small** means a bounded audit, decision, schema change, API, or isolated policy.
+  **Medium** means integration with more edge cases or validation. These are
+  relative effort estimates, not guaranteed token counts. Reserve medium tasks
+  for sessions with more available tokens; split them further if requested.
+- A bundle means completing multiple tasks in the current conversation. It does
+  not request new chats, subagents, or simultaneous writes to shared files.
+- Finish each task at a reviewable stopping point: update its status/evidence,
+  preserve disabled rollout flags where applicable, run relevant checks, and
+  commit/push under the repository's delivery instructions.
+- Run focused checks for each unit. Run broader integration/build checks when
+  cross-cutting behavior changes or a release milestone warrants them. Do not
+  spend tokens repeatedly running the entire suite for unchanged documentation.
+- Mark a task complete only when its stated result and relevant verification are
+  done. Distinguish implemented, tested, deployed, enabled, and manually verified.
+
+## Phase A: establish the boundary
+
+These tasks can be completed individually without building the entire feature.
+
+| ID | Effort | Depends on | Deliverable / completion criteria |
+| --- | --- | --- | --- |
+| R01 | Small | None | Audit actual tables, age anchors, cascades, references, retry states, current cleanup and viewing-data dependencies. Record a compact inventory; no deletion. |
+| R02 | Small | R01 | Implement and test a playback-data hold in existing activity cleanup, preserving playback-related records while history/statistics are unfinished. Do not change unrelated retention. |
+| R03 | Small | R01 | Resolve operational durations with the owner and record the chosen age anchors, failure exceptions and protected categories. Unanswered choices stay unresolved. |
+| R04 | Small | R01 | Resolve viewing semantics: resume defaults/options, actual-watch-time measurement, playback speed, concurrency, offline activity and date/time-zone attribution. Record decisions before schema/collector work. |
+
+R02 is the first protective implementation task: the current 90-day activity
+policy does not yet honor the proposed playback-data hold. R03 and R04 are
+independent decisions after the audit; neither requires a UI implementation.
+
+## Phase B: operational cleanup, initially disabled
+
+Build one record category at a time. Viewing data remains protected throughout.
+
+| ID | Effort | Depends on | Deliverable / completion criteria |
+| --- | --- | --- | --- |
+| R05 | Small | R01, R03 | Create the shared read-only preview interface: category, cutoff, eligible/protected counts, age ranges and reasons. Scope by server/account as appropriate; deletion remains disabled. |
+| R06 | Small | R05 | Add job/history eligibility and preview. Verify success versus terminal failure, failed-then-successful attempts, pending leases/retries and idempotency/reference protection. No purge. |
+| R07 | Small | R02, R05 | Add severity-based activity eligibility and preview, with the playback hold and linked failure evidence protected. No purge. |
+| R08 | Small | R02, R05 | Add event/receipt eligibility and preview. Verify acknowledgment, consumer/replay dependencies, retries and dead letters; keep playback-related records held. No purge. |
+| R09 | Medium | R05 | Add acquisition eligibility and preview. Establish reliable terminal timestamps if missing; verify catalog/source independence and recoverable failures. Any timestamp migration must be additive and tested; no purge. |
+| R10 | Medium | R05 and selected category tasks | Implement bounded cleanup execution for only the selected categories, disabled by default. Recheck eligibility at deletion time; test concurrent changes, cascades, repeated runs, permissions and safe summaries. No live enablement or historical purge. |
+
+R10 does not require all R06-R09. For example, jobs alone can proceed after R06.
+Unimplemented or unselected categories must remain disabled. Later categories can
+reuse the same executor in separate, focused deliveries.
+
+## Phase C: durable viewing history
+
+| ID | Effort | Depends on | Deliverable / completion criteria |
+| --- | --- | --- | --- |
+| R11 | Small | R04 | Add compact account-owned viewing-history schema, constraints and access controls. Preserve partial/completed viewings, dates and repeat viewings without an indefinite resume-position copy. No cleanup enablement. |
+| R12 | Medium | R11 | Wire history recording to supported playback paths. Test repeat watches, partial playback, cross-device handoff, retries and offline reconciliation. Define any import of existing snapshots honestly; do not invent past viewings. |
+| R13 | Small | R12 | Paginate history reads and the existing history interface so the current 500-record ceiling does not hide older records. Verify account isolation, ordering and access to older pages. |
+
+## Phase D: accurate watch-time accounting
+
+| ID | Effort | Depends on | Deliverable / completion criteria |
+| --- | --- | --- | --- |
+| R14 | Small | R04, R11 | Add bounded watch-time contribution storage and idempotency constraints, linked to viewing records/dates. Represent unknown older time explicitly; do not infer it from progress/runtime. |
+| R15 | Medium | R04, R14 | Implement player-side measurements for playing, paused, buffering, seeking, stopped and rewatch states. Define reliable event/sequence identity and offline delivery; prove excluded time adds nothing. |
+| R16 | Medium | R12, R14, R15 | Implement authoritative ingestion with deduplication, stale/out-of-order handling, gap bounds, account checks and cross-device behavior. Verify that duplicates do not inflate time and valid offline contributions survive. |
+| R17 | Small | R16 | Add per-user/per-item totals and date-based timeline queries. Test sum consistency, date boundaries and decided concurrency/speed rules. Historical totals must survive removal of technical sessions/events. |
+
+Each schema task can stop after tested additive storage work. It does not require
+the player integration to fit into the same token budget. Do not enable raw
+playback-data deletion until the entire preservation path is verified.
+
+## Phase E: user-controlled resume expiry
+
+| ID | Effort | Depends on | Deliverable / completion criteria |
+| --- | --- | --- | --- |
+| R18 | Small | R04 | Store account-scoped resume-expiry preferences and expose validated read/write APIs. Confirm the agreed default; do not start deleting positions. |
+| R19 | Small | R18 | Add the account setting with clear wording: expiry deletes resume position while retaining history/watch time. Test save/reload and cross-device preference consistency. |
+| R20 | Medium | R12, R16-R18 | Implement server-side expiry behind a disabled rollout control, using actual viewing inactivity. Delete the resume position, preserve viewing history/totals, and prevent deriving an expired resume point from technical records. Test cutoffs, active playback and concurrent updates. |
+| R21 | Medium | R20 | Implement browser/offline reconciliation so cached progress and late uploads cannot resurrect expired positions, while preserving legitimate viewing contributions. Test two-device and offline/online races. Keep expiry disabled until release review. |
+
+R20 and R21 deliberately separate authoritative expiry from device reconciliation.
+Do not enable either as a partially completed user feature. Any tombstone/version
+design must avoid retaining the deleted position itself indefinitely.
+
+## Phase F: preview, controlled rollout and verification
+
+These tasks repeat for each independently selected release scope. A small
+operational cleanup does not have to wait for every user-facing feature.
+
+| ID | Effort | Depends on | Deliverable / completion criteria |
+| --- | --- | --- | --- |
+| R22 | Small | Selected implementation tasks | Generate a fresh read-only hosted preview for the exact release scope, including protected counts, failure exceptions and cascades. Confirm a recovery path and present the proposed enablement/historical purge for review. No deletion. |
+| R23 | Small | R22 and explicit approval of its scope | Apply/enable only the reviewed policies in bounded batches on the twice-daily schedule. Verify actual affected counts and protected data. Leave unrelated categories and unreleased features disabled; stop if results differ from the preview. |
+| R24 | Small | R23 | Verify the selected scope: repeat cleanup, review failures and subsequent scheduled execution, compare database growth and retained data, and record hosted/manual evidence. Include representative cross-device playback for playback-affecting releases. |
+
+Release dependencies in addition to each task's table entry:
+
+- **Non-playback operational cleanup:** R02, the chosen R06-R09 category, and R10.
+  Its R22-R24 release may precede Phases C-E; retain the playback hold.
+- **Resume expiry:** R12, R16-R21 must be verified before R22-R24 enables it.
+  Resume expiry needs explicit feature-scope review, not just operational-log approval.
+- **Technical playback session/event cleanup:** finish R11-R17 and verify that
+  history, watch-time contributions and all still-valid resume positions survive
+  deletion. Complete any additional eligibility/executor work for playback
+  categories as a separate R10 delivery, then perform its own R22-R24 review.
+  Operational retention must never act as a substitute for user-selected resume
+  expiry. R20-R21 are required wherever cleanup could affect resume enforcement.
+- **Recovery:** a recovery path must exist before deleting hosted records. A full
+  backup-management product is outside this plan; do not assume current local
+  snapshots back up the Supabase tables being purged.
+
+## Optional presentation follow-up
+
+| ID | Effort | Depends on | Deliverable / completion criteria |
+| --- | --- | --- | --- |
+| R25 | Small | R13, R17 | Display lifetime watch time and a basic dated viewing timeline in the account interface. Keep this separate from correct data capture and retention; use already verified queries. |
+
+R25 is optional presentation work, not permission to omit the durable totals and
+timeline data required by R14-R17. A richer analytics dashboard is separate scope.
+
+## Suggested selections by available budget
+
+| Available capacity | Example request | Result |
+| --- | --- | --- |
+| Very limited | "Do R01 only" | Audited inventory and next-step evidence; no application change. |
+| Limited | "Do R02 only" after R01 | A targeted protective change, with focused validation. |
+| Planning session | "Do R03 and R04" after R01 | Settle the policies and accounting choices without implementation. |
+| Moderate | "Do R05 and R06" after prerequisites | Shared preview plus one cleanup category; no deletion. |
+| Larger | "Do R11 and R14" after R04 | Two related additive schema tasks, still without collection or deletion. |
+| Integration session | "Do R15 only" or "Do R16 only" after prerequisites | One bounded medium integration task and its edge-case tests. |
+| Release review | "Do R22 for jobs only" after implementation | Concrete hosted impact preview; approval remains a separate step. |
+
+Do not interpret a bundle as permission to rush incomplete work when tokens run
+low. Prefer selecting fewer units up front; if work must stop, record exactly
+what is complete, what remains and which rollout controls are still disabled.
+
+## Task ledger
+
+All R01-R25 are **pending** at creation. Creating this plan completes none of the
+implementation tasks. As work proceeds, add one row per selected task/delivery:
+
+| Task / selected scope | Status | Implementation commit | Tests / evidence | Hosted deployment / enabled state | Remaining work |
+| --- | --- | --- | --- | --- | --- |
+| No tasks started | Planning only | N/A | Requirements and dependencies documented | No new policies enabled | R01-R25 pending |
+
+For repeatable tasks R10 and R22-R24, track separate rows by category/release.
+Completing jobs-only cleanup must not mark event or playback cleanup complete.

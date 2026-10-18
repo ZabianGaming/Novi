@@ -8,6 +8,11 @@ choices that still need review. This document does not enable deletion, apply
 migrations, or authorize a historical purge. Cloud hosting and worker migration
 remain separate work.
 
+Use [Retention implementation plan](retention-implementation-plan.md) to select
+small numbered tasks, check prerequisites, bundle work to suit the available
+token budget, and record completion/deployment evidence. The rules in this file
+remain authoritative; creating the task plan does not begin implementation.
+
 ## Goals
 
 - Keep short-lived operational data from consuming the database indefinitely.

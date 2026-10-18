@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-18 — Divide retention work into selectable tasks
+
+- Add an implementation plan with stable task IDs, small/medium effort estimates,
+  dependencies, reviewable deliverables, release gates and a task ledger. Support
+  single-task work and explicit bundles without assuming a fixed token cost.
+- Separate operational cleanup, durable history, actual watch-time accounting,
+  resume expiry and controlled rollout. Allow individual cleanup categories to
+  ship while playback data remains protected; keep all implementation tasks pending.
+- Link the plan from the requirements reference. Documentation-only change;
+  verify Markdown links, task IDs/dependencies and Git whitespace checks.
+
 ## 2026-10-18 — Document retention and viewing-history requirements
 
 - Record the owner's resume-expiry decision: delete expired resume positions while
