@@ -131,3 +131,8 @@ mutation/execution, the disabled control and zero expiry markers. Evidence is
 recorded in the implementation ledger. No hosted executor call or position deletion is part of this
 delivery. Before rollout, review exact candidates, unknown-activity holds, recovery,
 active/concurrent playback and cross-device/offline behavior under R22-R24.
+
+R22 has now recorded the [scope and recovery review](retention-release-review-2026-10-18.md):
+eight current records, zero candidates, no finite accounts, verified isolated
+personal-data recovery and unchanged disabled controls. R23 explicit approval
+and R24 live verification remain outstanding.

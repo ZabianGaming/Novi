@@ -1,6 +1,6 @@
 # Retention implementation plan
 
-Created: 2026-10-18. Status: R01-R21 complete; R10 and resume expiry remain disabled. R22-R25 pending.
+Created: 2026-10-18. Status: R01-R22 complete for the reviewed operational/resume scopes; execution remains disabled. R23-R25 pending.
 
 The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
 are authoritative. This plan divides that work into selectable delivery units;
@@ -156,6 +156,15 @@ Release dependencies in addition to each task's table entry:
 
 ## Optional presentation follow-up
 
+R22 review for jobs/activity/events (including their children) and separate
+user-selected resume expiry is complete. See the
+[dated scope, impact and recovery review](retention-release-review-2026-10-18.md).
+The hosted snapshot has zero candidates; recovery exports were verified in
+isolated PostgreSQL with full payload/constraint checks. Neither executor was
+called and all controls remain disabled. R23 approval must select operational,
+resume, or both scopes and the documented initial budgets. Acquisitions, bridge
+and technical playback cleanup remain excluded; changed scope needs a new R22.
+
 | ID | Effort | Depends on | Deliverable / completion criteria |
 | --- | --- | --- | --- |
 | R25 | Small | R13, R17 | Display lifetime watch time and a basic dated viewing timeline in the account interface. Keep this separate from correct data capture and retention; use already verified queries. |
@@ -181,7 +190,7 @@ what is complete, what remains and which rollout controls are still disabled.
 
 ## Task ledger
 
-R01-R21 and the jobs/activity/events scope of R10 are complete; rollout remains disabled. As work proceeds, add one
+R01-R22 for the documented scopes are complete; rollout remains disabled. As work proceeds, add one
 row per selected task/delivery, preserving the distinction between policy
 decisions, protective changes and deletion enablement:
 
@@ -208,6 +217,7 @@ decisions, protective changes and deletion enablement:
 | R19: account setting | Complete | ResumeSettings in User Settings | Actual component preset/custom save/reload on desktop/390px synthetic API; API/SQL persistence checks | Saves choices now; clearly states automatic expiry is disabled | Owner can verify save/reload across devices; no deletion yet |
 | R20: authoritative expiry | Complete, disabled | Migration 025 and internal adapter | Actual-viewing anchor, unknown/manual/Never/active holds, competing prepared writer, repeated expiry and completion/history/time preservation | App flag off; DB control false; no hosted execution, zero markers | R22 recovery/candidate review; then separately approved R23 enablement |
 | R21: cache/offline fencing | Complete, disabled rollout | Position-free epochs, progress guards and shared resume core | Direct REST/newer-timestamp stale writes, video/audio/file cache scrubbing, account isolation and audio in-flight acknowledgment tested | Version guards installed; normal generation-zero behavior retained; public shell v7 | Live cross-device playback regression check; offline devices reconcile when connected; rollout still disabled |
+| R22: operational and separate resume review | Complete, no enablement | Dated review, read-only SQL and scoped recovery tooling; see Git history | Fresh hosted counts/protection/FK/control inspection; operational and personal payloads restored into isolated PostgreSQL; 28 focused checks and lint | Zero eligible rows/positions; both flags off, no operational controls, resume control false; no mutation/executor call | R23 explicit approval of scope/budgets and refreshed preview/recovery coverage; R24 verification; excluded categories need separate reviews |
 
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.

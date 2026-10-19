@@ -2,6 +2,23 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## R22 scope and recovery review — 2026-10-18
+
+The [dated release review](retention-release-review-2026-10-18.md) separates
+operational jobs/activity/events from personal resume expiry. A fresh hosted
+snapshot found zero candidates: all 22,312 jobs, 22,194 history rows, 266 activity
+records and eight progress records are protected. Events/receipts are empty;
+14 catalog bridges and 17 technical sessions remain excluded. Never is still the
+account default, with no finite accounts or expiry markers.
+
+Private scoped operational and personal exports were restored only into isolated
+PostgreSQL, with matching full payloads, FKs and checks. The operational export is
+paged, not a transaction-consistent database backup; personal export is a single
+statement. The helper has no hosted restore/deletion mode. All 28 focused checks
+and scoped lint pass. No runtime/schema/control/scheduler change or deletion was
+made; both execution flags and database controls remain off. R23 must explicitly
+approve the proposed scope/budget and refresh preview/recovery coverage.
+
 ## Resume preferences and expiry R18-R21 — 2026-10-18
 
 Migration 025 adds Never-by-default account preferences, custom 1–3650-day

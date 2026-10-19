@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-18 — Complete read-only R22 release/recovery review
+
+- Record fresh hosted operational and personal-resume previews, failure/hold and
+  cascade evidence, disabled controls and exact separate proposed rollout scopes.
+  Find zero current candidates; retain acquisition, bridge and playback holds.
+- Capture ignored local recovery exports and verify full-payload/constraint
+  restoration in isolated PostgreSQL. Add a narrow SELECT-only export/local-only
+  rehearsal helper and owner read-only SQL; no hosted restore/deletion mode.
+- Pass 28 focused review/recovery/retention/resume checks and scoped lint.
+  Change no runtime, schema, execution control or scheduler; invoke no hosted
+  executor. Leave R23 approval and R24 verification pending.
+
 ## 2026-10-18 — Deliver resume preferences and disabled expiry R18-R21
 
 - Add account-scoped Never/default, preset and custom (1–3650 day) preferences

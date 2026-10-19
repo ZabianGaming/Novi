@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R21 complete; operational cleanup and resume expiry remain disabled. R22+ review/rollout is pending.
+Recorded: 2026-10-18. Status: R01-R22 complete for the reviewed scopes; operational cleanup and resume expiry remain disabled. R23 approval/rollout is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -23,6 +23,9 @@ storage, actual playback observations, overlap deduplication and dated totals.
 The owner confirmed R11-R13 cross-device playback; live measurement checks remain.
 See [R18-R21 resume preferences and expiry](resume-expiry.md) for the Never
 default, account setting, disabled executor and position-free device fencing.
+The [R22 release review](retention-release-review-2026-10-18.md) records fresh
+zero-candidate previews, protection/cascade checks and verified scoped recovery
+exports. It proposes separate operational/resume rollout scopes; it enables none.
 
 ## Goals
 
@@ -196,16 +199,19 @@ do not substitute an unrelated timestamp without review.
   keep execution disabled until R22/R23 review and approval.
 - [x] Make full long-term history accessible without the current 500-record ceiling
   silently hiding older records.
-- [ ] Produce a read-only preview by category: eligible/protected counts, age
-  ranges, failure exceptions, and any cascading effects. Review before deletion.
+- [x] Produce and present the R22 read-only preview by category, with protected
+  counts, eligible age ranges, failure exceptions and cascades. R23 still requires
+  explicit approval before deletion.
 - [ ] Test cutoff boundaries, prior failures followed by success, delayed retries,
   active leases, concurrent updates, account isolation, and repeated cleanup runs.
 - [x] Test that resume expiry removes the position while preserving partial/complete
   history, repeat viewings, dates, and unchanged accumulated watch time.
 - [x] Test that pauses/buffering/seeks add no watch time; rewatches do; duplicate
   updates and handoffs do not inflate totals.
-- [ ] Confirm a recovery path before purging existing hosted records. Apply the
-  historical purge only after its preview has been explicitly reviewed/approved.
+- [x] Confirm a recovery path for the R22 operational/resume scopes with private
+  exports and isolated full-payload/constraint restore rehearsals.
+- [ ] Apply any historical purge only after fresh preview/recovery coverage and
+  explicit R23 approval. R22 found no current candidates to purge.
 - [ ] Enable bounded twice-daily cleanup with safe failure reporting, short-lived
   execution summaries, and no frequent empty jobs or recursive logging growth.
 - [ ] Validate hosted behavior and representative cross-device playback; compare
