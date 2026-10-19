@@ -1,6 +1,6 @@
 import type { ActionTitle, RequestTarget } from "../acquisition-client";
 export type DownloadState = "queued" | "acquiring" | "preparing" | "transferring" | "ready" | "handed-off" | "failed" | "interrupted" | "cancelled";
-export interface DeviceDownload { id: string; title: ActionTitle; target: RequestTarget; state: DownloadState; detail: string; received: number; total: number | null; progress: number | null; exportId?: string; fileName?: string; createdAt: string }
+export interface DeviceDownload { id: string; title: ActionTitle; target: RequestTarget; state: DownloadState; detail: string; received: number; total: number | null; progress: number | null; sourceHref?: string; exportId?: string; fileName?: string; createdAt: string }
 const key = (owner: string) => `novi:device-downloads:v1:${owner}`;
 export function readDownloads(owner: string): DeviceDownload[] {
   try { const value = JSON.parse(localStorage.getItem(key(owner)) || "[]"); return Array.isArray(value) ? value.filter((item) => /^[a-f0-9-]{36}$/i.test(item?.id) && typeof item?.title?.name === "string").slice(0, 50) : []; } catch { return []; }

@@ -29,6 +29,7 @@ export async function GET(request: Request) {
   if (year && !/^(?:19|20)\d{2}$/.test(year)) return problem(400, "invalid_year", "A valid release year is required.");
   if (mediaType && mediaType !== "series" && mediaType !== "movie") return problem(400, "invalid_media_type", "A valid media type is required.");
   if (parameters.has("preferSdr") && !["0", "1"].includes(parameters.get("preferSdr")!)) return problem(400, "invalid_selection", "The SDR playback preference is invalid.");
+  if (parameters.has("download") && !["0", "1"].includes(parameters.get("download")!)) return problem(400, "invalid_selection", "The download preference is invalid.");
   if (parameters.has("directOnly") && !["0", "1"].includes(parameters.get("directOnly")!)) return problem(400, "invalid_selection", "The direct playback preference is invalid.");
   if (parameters.has("preferCompatible") && !["0", "1"].includes(parameters.get("preferCompatible")!)) return problem(400, "invalid_selection", "The compatibility preference is invalid.");
   const deviceId = parameters.get("deviceId") ?? undefined;
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
   if (seasonEpisodeCount === false || seasonEpisodeCount !== null && (seasonEpisodeCount < 1 || seasonEpisodeCount > 1000)) return problem(400, "invalid_episode_count", "A valid season episode count is required.");
   try {
     const actor = await getNoviUser();
-    const selection: AcquisitionInput = { preferCompatible: parameters.get("preferCompatible") === "1", directOnly: parameters.get("directOnly") === "1", preferSdr: parameters.get("preferSdr") === "1", userId: actor?.id, deviceId, excludedSources, tvdbId: 0, mediaType: normalizedMediaType ?? "series", title, year, season, episode, absoluteEpisode, isAnime, scope: "poll", query: title, runtimeMinutes, seasonEpisodeCount, streamingProfile: actor ? await readAccountStreamingProfile(actor.id) : undefined };
+    const selection: AcquisitionInput = { download: parameters.get("download") === "1", preferCompatible: parameters.get("preferCompatible") === "1", directOnly: parameters.get("directOnly") === "1", preferSdr: parameters.get("preferSdr") === "1", userId: actor?.id, deviceId, excludedSources, tvdbId: 0, mediaType: normalizedMediaType ?? "series", title, year, season, episode, absoluteEpisode, isAnime, scope: "poll", query: title, runtimeMinutes, seasonEpisodeCount, streamingProfile: actor ? await readAccountStreamingProfile(actor.id) : undefined };
     await applyDevice(selection, actor);
     return Response.json(await verifyWatchDynamicRange(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType, absoluteEpisode, isAnime, selection), selection), { headers: { "cache-control": "no-store" } });
   }
@@ -70,11 +71,12 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
   const excludedSources = parseExclusions(item.excludedSources);
   if (item.deviceId !== undefined && (typeof item.deviceId !== "string" || !/^device_[a-f0-9]{32}$/.test(item.deviceId)) || excludedSources === null) return problem(400, "invalid_selection", "The device or excluded sources are invalid.");
   if (item.preferSdr !== undefined && typeof item.preferSdr !== "boolean") return problem(400, "invalid_selection", "The SDR playback preference is invalid.");
+  if (item.download !== undefined && typeof item.download !== "boolean") return problem(400, "invalid_selection", "The download preference is invalid.");
   if (item.directOnly !== undefined && typeof item.directOnly !== "boolean") return problem(400, "invalid_selection", "The direct playback preference is invalid.");
   const phase = item.phase === "local" || item.phase === "torbox" || item.phase === "acquire" ? item.phase : "acquire";
   if (item.runtimeMinutes != null && (typeof item.runtimeMinutes !== "number" || !Number.isFinite(item.runtimeMinutes) || item.runtimeMinutes <= 0 || item.runtimeMinutes > 1440)) return problem(400, "invalid_runtime", "Runtime must be between 0 and 1440 minutes.");
   if (item.seasonEpisodeCount != null && (!Number.isSafeInteger(item.seasonEpisodeCount) || Number(item.seasonEpisodeCount) < 1 || Number(item.seasonEpisodeCount) > 1000)) return problem(400, "invalid_episode_count", "A valid season episode count is required.");
-  return { directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof item.runtimeMinutes === "number" ? item.runtimeMinutes : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase };
+  return { download: item.download === true, directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof item.runtimeMinutes === "number" ? item.runtimeMinutes : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase };
 }
 
 function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
@@ -87,7 +89,8 @@ function parseExclusions(value: unknown): string[] | null {
 }
 async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<typeof getNoviUser>>) {
   const database = getRuntimeBindings().DB;
-  if (input.directOnly && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
+  if (input.download) input.directOnly = true;
+  if (!input.download && input.directOnly && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
   // Recovery can narrow this attempt to SDR without changing account metadata.
   if (input.preferSdr) input.streamingProfile = normalizeStreamingProfile({ ...input.streamingProfile, hdrPreference: "sdr" });
   input.hdrCapabilities = {};

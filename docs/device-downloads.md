@@ -1,5 +1,47 @@
 # Downloading videos to Files
 
+## Direct TorBox downloads — 2026-10-19
+
+New Downloads entries select a device-compatible TorBox source and offer
+**Download original**. Media transfers from TorBox directly to the device:
+Novi requests the link but does not fetch, stage, remux or convert the file.
+Original filenames/formats are retained. Browser capability registration,
+H.264/SDR preference and existing brief source compatibility probes remain;
+this change does not remove FFprobe or change streaming delivery settings.
+
+The download selection explicitly skips local-library sources, independently
+of the server's direct-streaming toggle. Polling remains page-driven. Closing
+the page interrupts Novi's checks, while TorBox continues its own acquisition;
+Retry checks the existing selection/acquisition flow on return.
+
+Only the Novi source reference and display metadata are saved in device download
+history. Temporary CDN URLs are held in memory, refreshed while open and can be
+renewed with **Refresh download link**. Authenticated link issuance checks the
+configured TorBox account's file/readiness and preserves the existing explicit
+account-key-exposure policy. It never accepts an arbitrary source URL.
+
+The browser owns transfer progress; Novi records a request, not confirmed file
+completion. Safari may open media rather than save it depending on CDN headers.
+Save from the browser, copy the temporary link, or use **Download copy in VLC**.
+Original codecs must be supported by the selected player. External subtitle
+files are not bundled. Opening the saved file in Novi's offline player retains
+the existing matched-title progress/history/watch-time synchronization.
+
+Existing ready server-prepared MP4s remain accessible through the legacy signed
+handoff. Removing a direct entry only removes its list record, never the TorBox
+file or a copy already saved on the device. New entries create no prepared copy.
+Legacy conversion/export endpoints remain for compatibility; they are not used
+by the new Downloads flow.
+
+Automated provider/route/acquisition checks cover safe issuance, original file
+metadata, credential blocking, missing/not-ready files and direct selection.
+Physical iPhone/iPad save-to-Files and VLC handoffs still require device testing.
+Validation: 971 full-suite tests passed, followed by 18 final focused API/UI/
+acquisition checks, TypeScript and scoped ESLint. Production builds pass with
+the existing chunk-size and duplicate CSS-emission warnings.
+
+## Historical prepared-MP4 implementation
+
 Updated 2026-10-12 after physical-iPhone testing.
 
 ## Use

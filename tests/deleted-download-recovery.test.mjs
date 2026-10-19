@@ -12,6 +12,28 @@ const source = (await readFile(new URL("../app/acquisition-client.ts", import.me
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const { acquireWatch } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
 
+test("direct-download acquisition skips local media and carries download/device preferences through polling", async () => {
+  const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
+  globalThis.setTimeout = callback => { queueMicrotask(callback); return 0; };
+  const phases = [];
+  try {
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/v1/devices/register") return Response.json({});
+      if (!options?.body) {
+        const query = new URL(url, "https://novi.test").searchParams;
+        assert.equal(query.get("download"), "1"); assert.equal(query.get("directOnly"), "1");
+        assert.equal(query.get("preferCompatible"), "1"); assert.equal(query.get("preferSdr"), "1");
+        return Response.json({ state: "ready", streamHref: "/watch/5/0" });
+      }
+      const body = JSON.parse(options.body); phases.push(body.phase);
+      assert.equal(body.download, true); assert.equal(body.directOnly, true);
+      return Response.json({ state: "preparing", jobId: "5" });
+    };
+    assert.equal(await acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}, undefined, { download: true, directOnly: true, preferCompatible: true, preferSdr: true, resume: false }), "/watch/5/0");
+    assert.deepEqual(phases, ["torbox"]);
+  } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
+});
+
 test("a deleted preparing torrent is reacquired and repeated disappearance is bounded", async () => {
   const originalFetch = globalThis.fetch, originalTimeout = globalThis.setTimeout;
   const title = { tvdbId: 1, mediaType: "series", name: "Example", year: "2020", runtimeMinutes: 60 };

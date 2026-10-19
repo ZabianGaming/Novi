@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-19 — Begin direct TorBox device downloads
+
+- Make new device downloads select TorBox sources and hand original files
+  directly to the browser/Safari/VLC, without staging or converting on Novi.
+- Preserve measured-device compatibility selection and original formats, with
+  download acquisition independent of the direct-streaming toggle. Keep legacy
+  prepared MP4s accessible and leave playback/watch-time behavior unchanged.
+- Authenticate fresh link issuance, verify account file/readiness, enforce the
+  existing credential policy and keep temporary URLs out of persisted history.
+- Document browser-managed transfers and pending physical iPhone/iPad checks.
+- Validate with 971 full-suite tests, 18 final focused checks, production build,
+  TypeScript and scoped ESLint. Keep existing build chunk/CSS warnings visible.
+
 ## 2026-10-19 — Purge remaining legacy test polling jobs
 
 - Remove 4,936 fixed historical polling jobs and 4,936 attached history rows,

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { UserAccount } from "@/modules/accounts/model";
-import type { DownloadExport } from "@/modules/downloads/model";
 import { CatalogHeader } from "../catalog-header";
 import { acquireWatch, contextFor } from "../acquisition-client";
 import { playbackHref } from "../playback-history";
@@ -32,28 +31,13 @@ export function DownloadsView({ account }: { account: UserAccount }) {
   async function process(row: DeviceDownload, controller: AbortController) {
     const signal = controller.signal;
     try {
-      let exportId = row.exportId;
-      if (!exportId) {
-        update(row.id, { state: "acquiring", detail: "Finding a ready source…", progress: null });
-        const href = await acquireWatch(row.title, row.target, (detail) => update(row.id, { detail }), signal, { preferCompatible, resume:false });
-        const response = await fetch("/api/v1/downloads", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ href: playbackHref(href, contextFor(row.title, row.target)) }), signal });
-        const job = await response.json() as DownloadExport & { detail: string };
-        if (!response.ok) throw new Error(job.detail || "Could not prepare the download.");
-        exportId = job.id; update(row.id, { exportId, fileName: job.fileName });
-      }
-      update(row.id, { state: "preparing", detail: "Preparing an iPhone-compatible MP4…", progress: null });
-      let job: DownloadExport;
-      while (true) {
-        const response = await fetch(`/api/v1/downloads/${exportId}`, { signal, cache: "no-store" });
-        job = await response.json() as DownloadExport;
-        if (!response.ok) throw new Error("The prepared download is unavailable. Use Start again.");
-        if (["failed", "cancelled"].includes(job.state)) throw new Error(job.detail);
-        if (job.state === "ready") break;
-        update(row.id, { detail: job.detail, progress: job.progress });
-        await pause(2000, signal);
-      }
-      update(row.id, { fileName: job.fileName, total: job.size, progress: 0, received: 0 });
-      update(row.id, { state: "ready", received: 0, progress: 1, detail: "MP4 ready on the server. Tap Download MP4 to save it." });
+      update(row.id, { state: "acquiring", detail: "Finding a ready TorBox source…", progress: null });
+      const href = row.sourceHref || await acquireWatch(row.title, row.target, (detail) => update(row.id, { detail }), signal, { download: true, directOnly: true, preferCompatible, preferSdr: preferCompatible, resume: false });
+      const sourceHref = playbackHref(href, contextFor(row.title, row.target));
+      const response = await fetch("/api/v1/downloads/direct", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ href: sourceHref }), signal });
+      const result = await response.json() as { fileName?: string; size?: number; detail?: string };      signal.throwIfAborted();
+      if (!response.ok) throw new Error(result.detail || "Could not obtain a TorBox download link.");
+      update(row.id, { sourceHref, exportId: undefined, fileName: result.fileName, total: result.size ?? null, state: "ready", received: 0, progress: null, detail: "Ready on TorBox. Download the original file directly to this device." });
     } catch (failure) {
       const current = rows.current.find((item) => item.id === row.id);
       if (current?.state !== "cancelled") update(row.id, { state: signal.aborted ? "interrupted" : "failed", detail: signal.aborted ? "Download interrupted. Retry with this page open." : failure instanceof Error ? failure.message : "Download failed." });
@@ -74,23 +58,22 @@ export function DownloadsView({ account }: { account: UserAccount }) {
   }
   async function remove(row: DeviceDownload) {
     if (activeStates.has(row.state)) await cancel(row);
-    try { const dir = await downloadDirectory(account.id); await dir.removeEntry(`${row.id}.mp4`); } catch { /* Already absent. */ }
+    if (!row.sourceHref) {      try { const dir = await downloadDirectory(account.id); await dir.removeEntry(`${row.id}.mp4`); } catch { /* Already absent. */ }    }
     if (row.exportId) await fetch(`/api/v1/downloads/${row.exportId}`, { method: "DELETE" }).catch(() => {});
     replace(rows.current.filter((item) => item.id !== row.id));
   }
   return <main className={styles.page}><CatalogHeader section="account" account={account} mobileTitle="Downloads" /><h1>Downloads</h1>
     <p className={styles.notice}><a href="/offline.html">Open offline player</a> to watch a saved video from Files and sync its resume position when you reconnect. Open it once online before travelling.</p>
-    <p className={styles.notice}>Novi prepares an MP4 on the server. Tap Download MP4 beside the file. If the Home Screen app shows no download prompt, use Copy link for Safari, paste into Safari, and confirm its download prompt. Safari manages transfer progress; this page tracks preparation only. Home Screen web apps may not show download prompts. Subtitles are not included yet. Keep the prepared copy until Safari finishes downloading.</p>
+    <p className={styles.notice}>New downloads transfer the original file straight from TorBox to your device, without storing or converting it on Novi. Your browser manages the transfer; Novi cannot confirm completion. If a file opens instead of saving, use the browser’s save control or Download copy in VLC. External subtitle files are not included.</p>
     <label className={styles.preference}><input type="checkbox" checked={preferCompatible} onChange={(event) => { setPreferCompatible(event.target.checked); localStorage.setItem(`novi:download-compatible:${account.id}`, String(event.target.checked)); }} />Prefer device-compatible sources for new downloads</label>
-    <p className={styles.notice}>Prefer H.264/SDR releases to reduce conversion. Release names are hints; Novi verifies the actual codecs. Cached-source priority remains in place.</p>
-    {!loaded ? <p>Loading downloads…</p> : !items.length ? <p>Choose Download to Files on a movie or Download episode on an episode. Downloads on this device will appear here.</p> : <div className={styles.list}>{items.map((row) => <article className={styles.row} key={row.id}><div><h2>{row.title.name}{row.target.kind === "episode" ? ` · S${row.target.seasonNumber} E${row.target.episodeNumber}` : ""}</h2><p role="status">{row.detail}</p>{["preparing", "transferring"].includes(row.state) ? <progress aria-label={`${row.title.name} ${row.state === "preparing" ? "preparation" : "download"} progress`} max={1} value={row.progress ?? undefined} /> : null}{row.total ? <small>{bytes(row.total)} prepared on server</small> : null}</div>
-      <div className={styles.actions}>{["ready", "handed-off"].includes(row.state) && row.exportId ? <NativeDownloadAction exportId={row.exportId} onRequested={() => update(row.id, { state: "handed-off", detail: "Download requested. Safari/browser manages progress; check Files when finished." })} onExpired={() => update(row.id, { state: "failed", detail: "Prepared file expired or unavailable. Use Start again." })} /> : null}
+    <p className={styles.notice}>Prefer broadly compatible H.264/SDR releases using this browser’s playback capabilities. Existing compatibility checks inspect selected sources; unsupported files are replaced rather than converted. Original formats are preserved. VLC may support more formats than this browser.</p>
+    {!loaded ? <p>Loading downloads…</p> : !items.length ? <p>Choose Download to Files on a movie or Download episode on an episode. Downloads on this device will appear here.</p> : <div className={styles.list}>{items.map((row) => <article className={styles.row} key={row.id}><div><h2>{row.title.name}{row.target.kind === "episode" ? ` · S${row.target.seasonNumber} E${row.target.episodeNumber}` : ""}</h2><p role="status">{row.detail}</p>{["preparing", "transferring"].includes(row.state) ? <progress aria-label={`${row.title.name} ${row.state === "preparing" ? "preparation" : "download"} progress`} max={1} value={row.progress ?? undefined} /> : null}{row.total ? <small>{bytes(row.total)} file size</small> : null}</div>
+      <div className={styles.actions}>{["ready", "handed-off"].includes(row.state) && (row.sourceHref || row.exportId) ? <NativeDownloadAction sourceHref={row.sourceHref} exportId={row.exportId} onRequested={() => update(row.id, { state: "handed-off", detail: "Download requested. Safari/browser manages progress; check Files when finished." })} onExpired={() => update(row.id, { state: "failed", detail: "The file is no longer available. Use Start again." })} /> : null}
         {activeStates.has(row.state) || row.state === "queued" ? <button type="button" onClick={() => void cancel(row)}>Cancel</button> : null}
-        {["failed", "interrupted"].includes(row.state) ? <><button type="button" onClick={() => update(row.id, { state: "queued", received: 0, detail: "Queued to retry." })}>Retry</button><button type="button" onClick={() => update(row.id, { state: "queued", exportId: undefined, received: 0, detail: "Finding a new source…" })}>Start again</button></> : null}
+        {["failed", "interrupted"].includes(row.state) ? <><button type="button" onClick={() => update(row.id, { state: "queued", received: 0, detail: "Queued to retry." })}>Retry</button><button type="button" onClick={() => update(row.id, { state: "queued", exportId: undefined, sourceHref: undefined, received: 0, detail: "Finding a new source…" })}>Start again</button></> : null}
 
-        {!activeStates.has(row.state) && row.state !== "queued" ? <button type="button" onClick={() => void remove(row)}>Remove prepared copy</button> : null}
+        {!activeStates.has(row.state) && row.state !== "queued" ? <button type="button" onClick={() => void remove(row)}>{row.sourceHref ? "Remove from list" : "Remove prepared copy"}</button> : null}
       </div></article>)}</div>}
   </main>;
 }
 function bytes(value: number) { return value >= 1024 ** 3 ? `${(value / 1024 ** 3).toFixed(2)} GB` : `${(value / 1024 ** 2).toFixed(1)} MB`; }
-function pause(ms: number, signal: AbortSignal) { return new Promise<void>((resolve, reject) => { if (signal.aborted) return reject(signal.reason); const cancel = () => { clearTimeout(timer); reject(signal.reason); }; const timer = window.setTimeout(() => { signal.removeEventListener("abort", cancel); resolve(); }, ms); signal.addEventListener("abort", cancel, { once: true }); }); }
