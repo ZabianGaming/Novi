@@ -17,7 +17,11 @@ test('R18-R21 preference, disabled expiry and durable generation fencing',async 
   await t.test('Never is explicit by default; custom bounds and account isolation',async()=>{
    assert.deepEqual((await db.query('select novi_resume_preferences() p')).rows[0].p,{mode:'never',days:null,expiryEnabled:false});
    for(const [mode,days] of [['days',null],['days',0],['days',3651],['never',14],['bad',null],[null,null]])await assert.rejects(()=>prefs(mode,days));
-   assert.equal((await prefs('days',42)).days,42);await user(bob);assert.equal((await db.query('select novi_resume_preferences() p')).rows[0].p.mode,'never');await user(alice);
+   assert.equal((await prefs('days',42)).days,42);
+   await db.query("select novi_save_viewing_time_zone('UTC')");
+   assert.equal((await db.query('select novi_resume_preferences() p')).rows[0].p.days,42,'R25 time-zone saves preserve the finite resume policy');
+   await prefs('never');assert.equal((await db.query('select time_zone from novi_viewing_preferences where user_id=auth.uid()')).rows[0].time_zone,'UTC','Resume changes preserve the saved statistics time zone');
+   await prefs('days',42);await user(bob);assert.equal((await db.query('select novi_resume_preferences() p')).rows[0].p.mode,'never');await user(alice);
    assert.equal((await run()).state,'disabled');await assert.rejects(()=>db.exec('select novi_expire_resume_positions(100)'),e=>e.code==='42501');
   });
   const old=viewing();await history([old]);await save(progress());

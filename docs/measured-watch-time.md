@@ -98,9 +98,10 @@ lifetime totals.
 
 `POST /api/v1/watch-time` accepts `{expectedUserId,items}` and records sealed
 segments. `PUT` accepts `{expectedUserId,timeZone}` to save the validated IANA
-zone in `novi_viewing_preferences` using `novi_save_viewing_time_zone`. The account
-UI for this preference/metrics remains a later task. Existing Watch History dates
-still use the agreed initial zone until that interface is connected.
+zone in `novi_viewing_preferences` using `novi_save_viewing_time_zone`. R25 now
+provides [Watch Statistics](watch-statistics.md) for lifetime/date totals and that
+preference. Watch History also reads the saved zone on page load, with an explicit
+UTC fallback when the preference cannot be read.
 
 All API paths require authentication, pin the expected account and use its JWT,
 return private/no-store responses and have no SQLite/admin-key fallback. Queries
@@ -124,5 +125,6 @@ No synthetic playback rows were inserted into production for these checks.
 After delivery,
 the owner should play a short known interval, pause/buffer/seek, continue on another
 device and confirm measured totals grow only during confirmed playback. The
-statistics interface remains R25; the protected API supports this verification.
+statistics interface is now delivered in [R25](watch-statistics.md); R24 recorded
+the owner's successful playback and follow-up preservation review.
 All operational cleanup controls and the playback-data hold remain unchanged.

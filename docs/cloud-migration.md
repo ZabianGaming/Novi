@@ -2,6 +2,23 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## R24 verification complete; R25 statistics delivered — 2026-10-19
+
+The [final R24 review](retention-r24-verification-2026-10-18.md) confirms the
+scheduled run, owner playback, clean technical-session end and preserved history,
+resume and watch coverage. Overnight growth was four scheduled job/history pairs
+and 21 playback diagnostics, with no new failed/retry jobs. Fresh isolated restore
+drills pass; the standing recovery/impact requirement remains before a nonempty
+production purge, which has not occurred because there are no candidates.
+
+[Watch Statistics](watch-statistics.md) now presents lifetime measured time and a
+basic date-filtered timeline using the existing account API. Users can save their
+IANA time zone; Watch History honors it too. Resume preference independence,
+account isolation, error/retry and desktop/mobile layouts are verified. No new
+schema, job/polling loop or retention-control change was added. R01-R25 are complete
+for these reviewed scopes; excluded playback/acquisition/bridge cleanup is not
+implicitly released, and Vercel/worker hosting remains separate work.
+
 ## R24 verification started — 2026-10-18
 
 The same-key R23 validation replay queued/executed nothing. A distinct bounded
@@ -13,8 +30,9 @@ No runtime/control/policy change was needed. See the
 [dated evidence and remaining checklist](retention-r24-verification-2026-10-18.md).
 The October 19 08:00 America/New_York bucket subsequently completed at 08:11
 with one attempt, no errors and zero deletions/expiries; the owner confirmed
-playback working. R24 stays in progress for follow-up playback evidence and
-longer-window growth review. The short observation does not establish daily growth.
+playback working. The October 19 final review above subsequently closed the
+remaining preservation and overnight-growth checks. These observations do not
+establish long-term daily growth.
 
 ## R23 bounded retention rollout — 2026-10-18
 

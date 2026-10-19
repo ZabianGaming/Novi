@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-19 — Deliver watch statistics and saved time-zone presentation R25
+
+- Add Account → Watch Statistics with lifetime measured watch time, selected-date
+  totals and a basic daily timeline. Default to the last 30 dates in the saved
+  zone, allow up to 366 dates, and disclose missing measured playback history.
+- Save the IANA time zone through the existing account-scoped API; preserve
+  resume preferences and unsaved inputs. Apply it to Watch History dates with an
+  explicit UTC fallback if the preference cannot be loaded. Add no tables,
+  collection jobs, idle polling or retention-policy changes.
+- Cover date/DST/leap boundaries and malformed/wrong-owner responses, independent
+  zone/resume preferences and desktop/mobile loading/empty/error/save/retry/account
+  races. Pass 966 full-suite tests, 32 final focused checks, production build,
+  TypeScript and scoped lint. Record the synthetic UI evidence and R24 limits in
+  the phase documentation.
+
 ## 2026-10-19 — Complete R24 release verification
 
 - Finish playback/session/error and personal preservation review: clean stopped
