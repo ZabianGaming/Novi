@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-19 — Refresh retention recovery and impact review
+
+- Review current impact: zero eligible operational rows or resume positions;
+  retain 4,959 jobs/history each, 287 playback activity rows and eight progress
+  records. Confirm expected cascades, unchanged controls and excluded datasets.
+- Create fresh ignored operational/personal recovery copies and prove full-payload
+  FK/check-constrained restores in isolated PostgreSQL. Verify all payloads match
+  the final R24 checkpoint and document exact scope, hashes and recovery limits.
+- Change no runtime, schema, schedule or control; invoke no hosted executor,
+  deletion or restore. Keep fresh review required before a future nonempty purge.
+
 ## 2026-10-19 — Deliver watch statistics and saved time-zone presentation R25
 
 - Add Account → Watch Statistics with lifetime measured watch time, selected-date

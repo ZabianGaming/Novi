@@ -226,6 +226,11 @@ decisions, protective changes and deletion enablement:
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.
 
+October 19 post-R25 [recovery/impact refresh](retention-recovery-impact-2026-10-19.md):
+zero candidates; scoped operational/personal restores pass with complete payloads,
+and controls/dependencies remain unchanged. No new execution or hosted mutation.
+This dated checkpoint does not replace the standing pre-nonempty-purge review.
+
 R11-R13 verification: production build and full suite passed (936 tests).
 Final offline already-playing matching/pending-status refinements then passed
 all 36 focused regression checks, TypeScript and scoped lint (one unchanged

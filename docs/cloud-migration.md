@@ -2,6 +2,16 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Recovery/impact refresh — 2026-10-19
+
+The [dated review](retention-recovery-impact-2026-10-19.md) confirms zero current
+operational/resume candidates and unchanged scopes/cascades/controls. Fresh scoped
+operational and personal exports passed full-payload isolated restore drills and
+match the final R24 data. No hosted mutation or runtime change was performed.
+The earliest current non-playback seven-day age hold can clear October 24;
+that is not a deletion guarantee. Review fresh impact/recovery before the first
+nonempty purge; the report records exact coverage and restoration limits.
+
 ## R24 verification complete; R25 statistics delivered — 2026-10-19
 
 The [final R24 review](retention-r24-verification-2026-10-18.md) confirms the
