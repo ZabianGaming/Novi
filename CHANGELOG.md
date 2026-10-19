@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-18 — Manually clear obsolete test polling records
+
+- Honor the owner's separate one-time authorization to remove the R22 inventory's
+  12,435 event-dispatch and 4,924 acquisition-check jobs, with 17,241 cascaded
+  history rows. Preserve task definitions and all other jobs/history.
+- Save an ignored recovery export and verify its full payloads and constraints
+  in isolated PostgreSQL before cleanup. Record scope and verification in
+  `docs/test-polling-cleanup-2026-10-18.md`; leave automatic retention disabled.
+
 ## 2026-10-18 — Complete read-only R22 release/recovery review
 
 - Record fresh hosted operational and personal-resume previews, failure/hold and
