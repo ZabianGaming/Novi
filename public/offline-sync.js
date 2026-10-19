@@ -1,5 +1,6 @@
 import { PROFILE_KEY, load, store, downloadContexts, validContext, contextKey, choosePending, pendingSnapshot, acknowledgeProgress } from "./offline-core.js";
 import { flushViewingHistory } from "./viewing-history-core.js";
+import { flushWatchTime } from "./watch-time-core.js";
 let busy = false;
 export async function refreshOfflineProfile() {
   const response = await fetch("/api/v1/auth/session", { cache: "no-store" });
@@ -28,7 +29,7 @@ export async function syncOfflineProgress(expectedOwner) {
   try {
     let cachedOwner = expectedOwner;
     try { cachedOwner ||= JSON.parse(localStorage.getItem(PROFILE_KEY) || "null")?.id; } catch { /* No cached owner. */ }
-    if (cachedOwner) await flushViewingHistory(cachedOwner);
+    if (cachedOwner) await Promise.all([flushViewingHistory(cachedOwner),flushWatchTime(cachedOwner)]);
     const { user, progress } = await refreshOfflineProfile();
     if (expectedOwner && expectedOwner !== user.id) return { detail: "A different account is signed in. Your offline progress stays with its original account." };
     const snapshot = pendingSnapshot(user.id); const selected = choosePending(snapshot.items, progress);
@@ -41,7 +42,8 @@ export async function syncOfflineProgress(expectedOwner) {
     }
     acknowledgeProgress(snapshot);
     const historySynced = await flushViewingHistory(user.id);
+    const watchTimeSynced = await flushWatchTime(user.id);
     const detail = selected.length ? `Synced ${selected.length} offline progress record(s).` : "Progress is up to date; newer server progress is preserved.";
-    return { synced: selected.length, historySynced, detail: detail + (historySynced ? "" : " Viewing history stays saved on this device for retry.") };
+    return { synced: selected.length, historySynced, watchTimeSynced, detail: detail + (historySynced ? "" : " Viewing history stays saved on this device for retry.") + (watchTimeSynced ? "" : " Watch time stays saved on this device for retry.") };
   } finally { busy = false; }
 }

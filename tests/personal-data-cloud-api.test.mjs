@@ -83,6 +83,16 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     assert.deepEqual(calls.at(-1).body,{p_limit:51,p_before_at:null,p_before_id:null,p_media_key:null});
     const viewingCalls=calls.length;response=await request('/api/v1/viewing-history?expectedUserId=another-user');assert.equal(response.status,409);assert.equal(calls.length,viewingCalls);
     response=await worker.fetch(new Request(`http://localhost/api/v1/viewing-history?expectedUserId=${userId}`),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});assert.equal(response.status,401);
+    const measured={viewing,streamId:'55555555-5555-4555-8555-555555555555',sequence:1,startedAt:'2026-10-17T12:00:00Z',endedAt:'2026-10-17T12:00:10Z'};
+    response=await request('/api/v1/watch-time',{expectedUserId:userId,items:[measured]},'POST');assert.equal(response.status,200,await response.clone().text());assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_record_watch_time');assert.deepEqual(calls.at(-1).body,{p_items:[measured]});
+    response=await request(`/api/v1/watch-time?expectedUserId=${userId}&from=2026-10-01&to=2026-10-18&key=movie:123`);assert.equal(response.status,200,await response.clone().text());assert.equal(response.headers.get('cache-control'),'private, no-store');assert.deepEqual(calls.at(-1).body,{p_from:'2026-10-01',p_to:'2026-10-18',p_media_key:'movie:123',p_viewing_id:null});
+    response=await request('/api/v1/watch-time',{expectedUserId:userId,timeZone:'America/New_York'},'PUT');assert.equal(response.status,200,await response.clone().text());assert.deepEqual(calls.at(-1).body,{p_time_zone:'America/New_York'});
+    const timeCalls=calls.length;
+    for(const query of ['from=2026-02-30&to=2026-03-01','from=2026-10-18&to=2026-10-01','from=2025-01-01&to=2026-10-18','from=2026-10-01&to=2026-10-18&viewingId=bad','from=2026-10-01&to=2026-10-18&user_id=spoof'])assert.equal((await request(`/api/v1/watch-time?expectedUserId=${userId}&${query}`)).status,400);
+    for(const bad of [{...measured,sequence:0},{...measured,positionSeconds:5},{...measured,endedAt:'2026-10-17T12:01:00Z'}])assert.equal((await request('/api/v1/watch-time',{expectedUserId:userId,items:[bad]},'POST')).status,400);
+    assert.equal((await request('/api/v1/watch-time',{expectedUserId:userId,timeZone:'invalid'},'PUT')).status,400);
+    assert.equal((await request('/api/v1/watch-time',{expectedUserId:'another-user',items:[measured]},'POST')).status,409);assert.equal(calls.length,timeCalls);
+    response=await worker.fetch(new Request(`http://localhost/api/v1/watch-time?expectedUserId=${userId}&from=2026-10-01&to=2026-10-18`),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});assert.equal(response.status,401);
     const before = calls.length;
     response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:'another-user'}); assert.equal(response.status,409); assert.equal(calls.length,before);
     missing = true;

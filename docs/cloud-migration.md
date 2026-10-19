@@ -2,6 +2,23 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Measured watch time R14-R17 — 2026-10-18
+
+Migration 024 adds compact daily playback intervals, authenticated atomic
+ingestion, union-based account/title/viewing totals and local-date timelines.
+The existing video/audio/matched offline players measure confirmed elapsed time
+and preserve sealed contributions separately from resume snapshots. Retries and
+overlaps count once; manual marks/offsets/old history do not invent watch time.
+Saved IANA-zone grouping defaults to America/New_York and handles DST changes.
+
+Hosted forced RLS, restricted mutations, overlap accounting and disabled retention
+controls are verified. The full suite passed 950 tests; final refinements passed
+a new build, focused regressions, TypeScript and scoped lint (see the task ledger).
+The owner confirmed cross-device playback before this phase; measured-time live
+verification remains a follow-up. No cleanup/expiry change or new idle job was added.
+See [measurement rules, API and limits](measured-watch-time.md). The statistics
+interface remains R25.
+
 ## Durable viewing history R11-R13 — 2026-10-18
 
 Migrations 022/023 add account-owned viewing records, authenticated idempotent
@@ -14,7 +31,7 @@ Old progress remains intact; no historical viewings are inferred/imported. RLS a
 permissions are verified, 36 focused checks pass, and desktop/mobile component
 pagination was verified using synthetic data. No cleanup/expiry control changes.
 See [implementation and verification](durable-viewing-history.md); actual-time
-contributions and totals remain R14-R17.
+contributions and totals are now delivered in R14-R17 above.
 
 ## Retention R08-R10 — 2026-10-18
 

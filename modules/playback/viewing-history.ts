@@ -43,7 +43,7 @@ export async function listViewingHistory(userId: string, limit: number, cursor: 
   const rows = (checked(await client.rpc("novi_viewing_history_page", { p_limit: limit + 1, p_before_at: cursor?.at ?? null, p_before_id: cursor?.id ?? null, p_media_key: key })) || []) as HistoryRow[];
   const selected = rows.slice(0, limit), last = selected.at(-1);
   return { userId, items: selected.map(row => ({ viewingId: row.viewing_id, mediaKey: row.media_key, mediaType: row.media_type, mediaId: row.media_id, metadata: row.metadata,
-    origin: row.origin, firstObservedAt: row.first_observed_at, lastObservedAt: row.last_observed_at, completed: row.completed, watchTimeStatus: "unknown" as const })),
+    origin: row.origin, firstObservedAt: row.first_observed_at, lastObservedAt: row.last_observed_at, completed: row.completed, watchTimeStatus: "not_loaded" as const })),
     nextCursor: rows.length > limit && last ? Buffer.from(JSON.stringify({ at: last.last_observed_at, id: last.viewing_id })).toString("base64url") : null };
 }
 export async function saveViewingHistory(userId: string, items: ViewingRecord[]) {

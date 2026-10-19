@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-18 — Deliver measured watch time R14-R17
+
+- Measure confirmed elapsed playback across video, audio and matched offline
+  players, excluding pauses, buffering, seeks and unobserved gaps. Playback speed
+  does not multiply time; replaying content adds new real watching time.
+- Add a separate account-owned offline outbox and authenticated atomic ingestion.
+  Compact reports into daily interval coverage; union retries, handoffs and device
+  overlaps without permanent heartbeat rows or new idle jobs.
+- Add on-demand account/title/viewing totals, dated timelines and a saved IANA
+  time zone (initial America/New_York), including DST boundaries. Keep older
+  unmeasured time explicit; preserve independent attribution for concurrent titles.
+- Install migration 024 and verify hosted access controls, overlap accounting and
+  disabled cleanup. Pass 950 full-suite tests; final timing refinements pass a
+  fresh production build, 51 focused checks, TypeScript and scoped lint.
+- Keep cleanup holds, resume expiry and the later statistics interface unchanged.
+  Record the owner's successful cross-device playback test; new measured-time
+  verification remains a manual follow-up.
+
 ## 2026-10-18 — Deliver durable viewing history R11-R13
 
 - Add compact account-owned viewing history with forced RLS, authenticated

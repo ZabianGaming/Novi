@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R13 complete; R10 jobs/activity/events executor remains disabled. Later implementation is pending.
+Recorded: 2026-10-18. Status: R01-R17 complete; R10 jobs/activity/events executor remains disabled. R18+ implementation is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -18,6 +18,9 @@ See [R04 viewing decisions](viewing-policy-decisions.md) and the
 the acquisition dependency hold and disabled execution scope.
 See [R11-R13 durable viewing history](durable-viewing-history.md) for the separate
 ledger, supported recording paths, offline behavior and history pagination.
+See [R14-R17 measured watch time](measured-watch-time.md) for compact interval
+storage, actual playback observations, overlap deduplication and dated totals.
+The owner confirmed R11-R13 cross-device playback; live measurement checks remain.
 
 ## Goals
 
@@ -182,12 +185,13 @@ do not substitute an unrelated timestamp without review.
 - [x] Record owner-approved operational durations, age anchors and protected
   exceptions; retain unresolved implementation gaps for R06/R08/R09.
 - [x] Protect playback evidence in the existing activity-pruning path (R02).
-- [ ] Finalize resume preference defaults/options (R04).
-- [ ] Define history, actual-watch-time accounting, and date-bucketing semantics.
-- [ ] Implement and verify durable viewing records/statistics before releasing the
-  playback-data hold; decide how to represent unknown historical watch time.
+- [x] Finalize resume preference defaults/options (R04).
+- [x] Define history, actual-watch-time accounting, and date-bucketing semantics.
+- [x] Implement and automatically verify durable viewing records/statistics and
+  explicit unknown historical time (R11-R17). Live measurement/release review
+  remains required before releasing the playback-data hold.
 - [ ] Implement resume expiry and cross-device/offline stale-update protection.
-- [ ] Make full long-term history accessible without the current 500-record ceiling
+- [x] Make full long-term history accessible without the current 500-record ceiling
   silently hiding older records.
 - [ ] Produce a read-only preview by category: eligible/protected counts, age
   ranges, failure exceptions, and any cascading effects. Review before deletion.
@@ -195,7 +199,7 @@ do not substitute an unrelated timestamp without review.
   active leases, concurrent updates, account isolation, and repeated cleanup runs.
 - [ ] Test that resume expiry removes the position while preserving partial/complete
   history, repeat viewings, dates, and unchanged accumulated watch time.
-- [ ] Test that pauses/buffering/seeks add no watch time; rewatches do; duplicate
+- [x] Test that pauses/buffering/seeks add no watch time; rewatches do; duplicate
   updates and handoffs do not inflate totals.
 - [ ] Confirm a recovery path before purging existing hosted records. Apply the
   historical purge only after its preview has been explicitly reviewed/approved.

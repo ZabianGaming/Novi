@@ -1,5 +1,6 @@
 // Shared by the web and static offline players. History has no resume position
-// or elapsed-time estimate. Pending summaries stay separate from progress LWW.
+// or elapsed-time estimate. Measured contributions use their own durable outbox.
+import { attachWatchMeasurement, flushWatchTime, queueWatchTime } from "./watch-time-core.js";
 const PREFIX = "novi:viewing-outbox:v1:";
 const ACTIVE = "novi:viewing-active:v1:";
 export const VIEWING_HISTORY_CHANGED = "novi:viewing-history-changed";
@@ -68,7 +69,7 @@ export function flushViewingHistory(owner = viewingOwner()) {
 export function createViewingTracker(context, options = {}) {
   const media = viewingMedia(context);
   if (!media) return { ready:Promise.resolve(),observe(){},finish(){},flush:()=>Promise.resolve(false) };
-  let owner = options.owner || viewingOwner(), candidate = null, current = null, finished = false;
+  let owner = options.owner || viewingOwner(), candidate = null, current = null, finished = false, stream = null, sequence = 0;
   // Prefetch is read-only: opening a player is not a viewing. Once actual play
   // selects an identity, a late lookup cannot rewrite or merge that identity.
   const ready = (async () => {
@@ -90,6 +91,7 @@ export function createViewingTracker(context, options = {}) {
       current = { ...media, viewingId: continuation ? candidate.viewingId : crypto.randomUUID(), origin: "playback",
         firstObservedAt: continuation && Date.parse(candidate.firstObservedAt) < Date.parse(at) ? candidate.firstObservedAt : at, lastObservedAt: at, completed: false };
       finished = false;
+      stream = crypto.randomUUID(); sequence = 0;
     }
     current = { ...current, lastObservedAt: at, completed: current.completed || completed };
     queueViewing(owner, current);
@@ -98,9 +100,20 @@ export function createViewingTracker(context, options = {}) {
     if (!owner) { void ready.then(() => { if (owner) finish(at); }); return; }
     if (!finished) { observe(true, at); finished = true; }
   }
-  return { ready, observe, finish, flush() { return flushViewingHistory(owner); } };
+  function measure(startedAt, endedAt) {
+    if (!owner) { void ready.then(() => { if (owner) measure(startedAt,endedAt); }); return; }
+    if (!current || finished) return;
+    // Measurement's playing listener runs first; its anchor can precede the
+    // history listener by a millisecond. Keep the true measured start.
+    if (Date.parse(startedAt)<Date.parse(current.firstObservedAt)) current={...current,firstObservedAt:startedAt};
+    observe(false,endedAt);
+    queueWatchTime(owner,{viewing:{...current,metadata:{...current.metadata}},streamId:stream,sequence:++sequence,startedAt,endedAt});
+  }
+  return { ready, observe, finish, measure, async flush() { const [history,time]=await Promise.all([flushViewingHistory(owner),flushWatchTime(owner)]);return history&&time; } };
 }
 export function attachViewingTracker(media, tracker, options = {}) {
+  // Register measurement boundaries before history completion changes the viewing ID.
+  const measurement=attachWatchMeasurement(media,(start,end)=>tracker.measure?.(start,end));
   let last = 0, lastPosition = media.currentTime, lastFrame = null, lastComplete = false, hasPlayed = false, endedView = false;
   const complete = () => options.completed ? options.completed() : media.duration > 0 && media.currentTime / media.duration >= .9;
   const playing = () => { hasPlayed = true; endedView = false; lastFrame = new Date().toISOString(); lastComplete = complete(); tracker.observe(lastComplete,lastFrame); last = Date.now(); lastPosition = media.currentTime; };
@@ -114,8 +127,8 @@ export function attachViewingTracker(media, tracker, options = {}) {
   const flush = () => { if (hasPlayed && !endedView && lastFrame) tracker.observe(lastComplete,lastFrame); void tracker.flush(); };
   media.addEventListener("playing",playing); media.addEventListener("timeupdate",update); media.addEventListener("ended",ended); media.addEventListener("pause",flush);
   window.addEventListener("pagehide",flush); document.addEventListener("visibilitychange",flush);
-  if (options.alreadyPlaying && !media.paused && !media.seeking && media.readyState>=3) playing();
-  return () => { media.removeEventListener("playing",playing); media.removeEventListener("timeupdate",update); media.removeEventListener("ended",ended); media.removeEventListener("pause",flush); window.removeEventListener("pagehide",flush); document.removeEventListener("visibilitychange",flush); flush(); };
+  if (options.alreadyPlaying && !media.paused && !media.seeking && media.readyState>=3) { playing();measurement.start(); }
+  return () => { measurement.dispose();media.removeEventListener("playing",playing); media.removeEventListener("timeupdate",update); media.removeEventListener("ended",ended); media.removeEventListener("pause",flush); window.removeEventListener("pagehide",flush); document.removeEventListener("visibilitychange",flush); flush(); };
 }
 export function recordManualViewing(context, owner = viewingOwner(), at = new Date().toISOString()) {
   if (!owner) return;

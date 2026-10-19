@@ -1,8 +1,9 @@
 # Durable viewing history (R11-R13)
 
 Delivered: 2026-10-18. These tasks add account-owned history independently of
-resume positions. Accurate watch-time collection/totals remain R14-R17; resume
-expiry remains R18-R21. No technical-data hold or cleanup control is released.
+resume positions. [R14-R17 measured watch time](measured-watch-time.md) now adds
+collection/totals; resume expiry remains R18-R21. No technical-data hold or cleanup
+control is released.
 
 ## Storage and access
 
@@ -11,7 +12,9 @@ Each compact row stores movie/episode/book identity, bounded display metadata,
 first/last observed dates, completion and origin (`playback` or `manual`). It has
 no position, runtime, playback URL, media file handle or technical-session FK.
 Metadata accepts only name/year/episode/author fields. Watch time is explicitly
-unknown; this phase records no elapsed-time estimate or invented zero total.
+unknown in the R11-R13 baseline; R14-R17 stores measured intervals separately.
+History reads now use `watchTimeStatus: not_loaded`; use the watch-time API for
+measured totals and explicit unmeasured-history status, not an invented zero total.
 
 RLS is enabled and forced. Authenticated users can select only their own rows;
 anonymous/service roles cannot read or invoke the personal history RPCs. Direct
@@ -32,8 +35,9 @@ older offline observations retain their own dates rather than the upload date.
 ## Recording paths and grouping
 
 The shared public client core powers the web video player, audiobook player and
-matched static offline player. It is also precached as public code in the version-5
-offline shell; authenticated API responses are never added to that cache.
+matched static offline player. It was added to the version-5 public offline shell;
+R14-R17 advances that shell to version 6 with measured-time support. Authenticated
+API responses are never added to that cache.
 
 - A read-only initialization lookup may find the most recent incomplete playback
   for the account/title. Resuming that known viewing keeps its ID across devices
@@ -51,7 +55,7 @@ offline shell; authenticated API responses are never added to that cache.
   known local identity or a fresh UUID. Once observation has selected an ID, a
   late response cannot rewrite it. Independent/offline starts are not guessed to
   be the same viewing from coincident timestamps; ambiguous starts may remain
-  separate records. R16's actual-time accounting must still union overlaps.
+  separate records. R16's actual-time accounting now unions their overlaps.
 - Marking watched creates an explicit manual action, with one instant and no
   measured watch time. Unwatch/removal changes current progress, not past playback
   or manual-action history. These origins must remain distinguishable in metrics.
@@ -96,7 +100,8 @@ control, with loading/retry/account-change states and deduplication on append.
 It no longer reads the bounded 500-item browser resume snapshot as history.
 Account changes remount the page's state and abort outstanding reads. Dates show
 the agreed initial America/New_York zone, including its abbreviation; saved-zone
-preferences and dated watch-time metrics remain follow-up work.
+preferences and dated watch-time metrics are now available through the R17 API;
+connecting their interface remains follow-up work.
 
 Continue Watching, title actions and existing resume/offline progress APIs keep
 their existing behavior and caches. Their bounded snapshots are not a cap on
@@ -125,7 +130,6 @@ new history timeline begins with observed playback/manual actions after delivery
   function permissions were inspected. No historical import, cleanup invocation,
   resume expiry or watch-time preservation rollout was enabled.
 
-Manual production playback across mobile/desktop remains the owner's release
-check. A useful test is partial play, continuation on another device, completion
-and a fresh replay, then loading the history page. R14-R17 must finish accurate
-contributions/totals before technical playback evidence can be deleted.
+The owner confirmed production playback across mobile/desktop after this delivery.
+R14-R17 adds measured contributions/totals with a separate live measurement gate;
+that gate and R22 release review remain before technical evidence can be deleted.

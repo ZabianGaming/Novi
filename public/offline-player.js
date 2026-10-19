@@ -2,6 +2,7 @@ import { PROFILE_KEY, load, store, contextKey, validContext, matchFile, progress
 import { refreshOfflineProfile, syncOfflineProgress } from "./offline-sync.js";
 import { recoveryTarget, startOfflineRecovery } from "./offline-recovery.js";
 import { attachViewingTracker, createViewingTracker, pendingViewings } from "./viewing-history-core.js";
+import { pendingWatchTime } from "./watch-time-core.js";
 
 const element = (id) => document.getElementById(id);
 const video = element("video");
@@ -39,8 +40,8 @@ function updateStatus() {
   element("connection").textContent = navigator.onLine ? "Online connection available" : "Offline";
   element("profile").textContent = owner === "guest" ? "Local playback only. Sign in to Novi online first to prepare title matching and sync." : `Progress belongs to ${profile?.name || "your last signed-in account"}.`;
   const count = Object.keys(load(owner, "pending")).length;
-  let historyCount=0; try { historyCount=pendingViewings(owner).length; } catch { /* Storage unavailable. */ }
-  element("pending").textContent = count || historyCount ? `${count} progress record(s) and ${historyCount} viewing record(s) waiting to sync.` : "No offline changes waiting.";
+  let historyCount=0, timeCount=0; try { historyCount=pendingViewings(owner).length;timeCount=pendingWatchTime(owner).length; } catch { /* Storage unavailable. */ }
+  element("pending").textContent = count || historyCount || timeCount ? `${count} progress record(s), ${historyCount} viewing record(s) and ${timeCount} watch-time contribution(s) waiting to sync.` : "No offline changes waiting.";
 }
 function resumePosition(savedContext) {
   const local = load(owner, "files")[fileKey];
