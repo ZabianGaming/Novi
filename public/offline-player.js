@@ -3,6 +3,7 @@ import { refreshOfflineProfile, syncOfflineProgress } from "./offline-sync.js";
 import { recoveryTarget, startOfflineRecovery } from "./offline-recovery.js";
 import { attachViewingTracker, createViewingTracker, pendingViewings } from "./viewing-history-core.js";
 import { pendingWatchTime } from "./watch-time-core.js";
+import {resumeAllowed,resumeGeneration} from "./resume-core.js";
 
 const element = (id) => document.getElementById(id);
 const video = element("video");
@@ -46,7 +47,8 @@ function updateStatus() {
 function resumePosition(savedContext) {
   const local = load(owner, "files")[fileKey];
   const known = savedContext && load(owner, "known-progress")[contextKey(savedContext)];
-  return savedPosition(local, known);
+  const k=savedContext?contextKey(savedContext):null;
+  return savedPosition(resumeAllowed(owner,local,k)?local:null,resumeAllowed(owner,known,k)?known:null);
 }
 function seekResume() {
   if (!initialized || dirty) return;
@@ -60,7 +62,8 @@ function save() {
   if (!fileKey || !initialized || !dirty || !Number.isFinite(video.duration)) return;
   try {
     const watchedAt = new Date().toISOString();
-    const local = { positionSeconds: video.currentTime, durationSeconds: video.duration, completed: completedPlayback(video.currentTime, video.duration, video.ended), watchedAt, context };
+    const local = { positionSeconds: video.currentTime, durationSeconds: video.duration, completed: completedPlayback(video.currentTime, video.duration, video.ended), watchedAt, context,resumeGeneration:context?.resumeGeneration??0 };
+    if(context&&!resumeAllowed(owner,local,contextKey(context)))return;
     if (!trackablePlayback(local)) return;
     const files = load(owner, "files"); files[fileKey] = local;
     // Keep recent associations bounded; the media itself remains in Files.
@@ -91,6 +94,7 @@ element("file").addEventListener("change", (event) => {
   contexts = Object.values(load(owner, "library")).filter(validContext);
   const saved = load(owner, "files")[fileKey]?.context;
   context = validContext(saved) ? saved : null;
+  if(context)context={...context,resumeGeneration:resumeGeneration(owner,contextKey(context))};
   trackMatchedViewing();
   if (context && !contexts.some((item) => contextKey(item) === contextKey(context))) contexts.push(context);
   const matches = matchFile(file.name, contexts);
@@ -106,6 +110,7 @@ element("file").addEventListener("change", (event) => {
 });
 element("confirm").addEventListener("click", () => {
   context = contexts.find((item) => contextKey(item) === element("context").value) || null;
+  if(context)context={...context,resumeGeneration:resumeGeneration(owner,contextKey(context))};
   trackMatchedViewing();
   seekResume();
   // Matching alone is not viewing: preserve the watch timestamp and completion.
@@ -114,7 +119,7 @@ element("confirm").addEventListener("click", () => {
   files[fileKey] = { ...previous, context };
   try {
     store(owner, "files", files);
-    if (previous?.watchedAt && context && owner !== "guest") queueProgress(owner, progressRecord(context, previous.positionSeconds, previous.durationSeconds, previous.completed, previous.watchedAt));
+    if (previous?.watchedAt && context && owner !== "guest" && resumeAllowed(owner,previous,contextKey(context))) queueProgress(owner, progressRecord(context, previous.positionSeconds, previous.durationSeconds, previous.completed, previous.watchedAt));
   } catch { notice("The match could not be saved. Device storage is unavailable."); return; }
   notice(context ? `Matched to ${label(context)}. Progress will sync for this account.` : "Playing without a title match; resume stays on this device.");
 });

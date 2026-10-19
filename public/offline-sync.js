@@ -1,6 +1,7 @@
 import { PROFILE_KEY, load, store, downloadContexts, validContext, contextKey, choosePending, pendingSnapshot, acknowledgeProgress } from "./offline-core.js";
 import { flushViewingHistory } from "./viewing-history-core.js";
 import { flushWatchTime } from "./watch-time-core.js";
+import {applyResumeFences} from "./resume-core.js";
 let busy = false;
 export async function refreshOfflineProfile() {
   const response = await fetch("/api/v1/auth/session", { cache: "no-store" });
@@ -13,6 +14,7 @@ export async function refreshOfflineProfile() {
   if (!progressResponse.ok) throw new Error("Playback history is unavailable; offline progress is still saved.");
   const payload = await progressResponse.json();
   if (payload.userId !== user.id) throw new Error("Account changed. Offline progress was kept for retry.");
+  applyResumeFences(user.id,payload.resumeStates);
   const progress = Array.isArray(payload.items) ? payload.items : [];
   let downloads = [];
   try { downloads = JSON.parse(localStorage.getItem(`novi:device-downloads:v1:${user.id}`) || "[]"); } catch { /* Empty library. */ }
@@ -39,6 +41,7 @@ export async function syncOfflineProgress(expectedOwner) {
       if (!check.ok || (await check.json()).user?.id !== user.id) throw new Error("Account changed. Offline progress was kept for retry.");
       const response = await fetch("/api/v1/playback/progress/bulk", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ items: selected.slice(offset, offset + 100), removedKeys: [], expectedUserId: user.id }) });
       if (!response.ok) throw new Error(response.status === 401 ? "Sign in again to sync. Your progress is still saved." : "Sync failed. Your progress is still saved for retry.");
+      const saved=await response.json();applyResumeFences(user.id,saved.resumeStates);
     }
     acknowledgeProgress(snapshot);
     const historySynced = await flushViewingHistory(user.id);

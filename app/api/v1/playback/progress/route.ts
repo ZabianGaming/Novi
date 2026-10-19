@@ -7,13 +7,14 @@ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config
 import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
+import { readResumeFences } from "@/modules/playback/resume-policy";
 
 export async function GET(request: Request) {
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to load playback progress.");
   const expectedUserId = new URL(request.url).searchParams.get("expectedUserId");
   if (expectedUserId !== null && expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep offline progress for its original account.");
-  try { return Response.json({userId:user.id,items:await listPlaybackProgress(user.id)}, {headers:{"cache-control":"private, no-store"}}); }
+  try { const items=await listPlaybackProgress(user.id);const resumeStates=getSupabaseAuthConfiguration().testMode?undefined:await readResumeFences(user.id);return Response.json({userId:user.id,items,resumeStates}, {headers:{"cache-control":"private, no-store"}}); }
   catch(error) { return personalDataProblem(error,"Playback progress error"); }
 }
 
@@ -26,7 +27,7 @@ export async function PUT(request: Request) {
   if (!item) return problem(400, "invalid_progress", "The playback progress record is invalid.");
   if (!trackablePlayback(item)) return Response.json({ state: "ignored", key: item.key }, { headers: { "cache-control": "private, no-store" } });
   if (!getSupabaseAuthConfiguration().testMode) {
-    try { await cloudSaveProgress(user.id, [item]); return Response.json({ state: "saved", key: item.key }, { headers: { "cache-control": "private, no-store" } }); }
+    try { await cloudSaveProgress(user.id, [item]); return Response.json({ state: "saved", key: item.key,resumeStates:await readResumeFences(user.id) }, { headers: { "cache-control": "private, no-store" } }); }
     catch (error) { return personalDataProblem(error, "Playback progress error"); }
   }
   const database = getRuntimeBindings().DB;

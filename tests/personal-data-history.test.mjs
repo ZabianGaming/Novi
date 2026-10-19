@@ -5,6 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import * as core from '../public/offline-core.js';
 import * as policy from '../modules/playback/progress-policy.ts';
+import * as resumeCore from '../public/resume-core.js';
 
 test('fresh authenticated history ignores old test caches and durably retries failed saves', async () => {
  const previous = globalThis.localStorage; const values = new Map();
@@ -17,7 +18,7 @@ test('fresh authenticated history ignores old test caches and durably retries fa
  let source=readFileSync(new URL('../app/playback-history.ts',import.meta.url),'utf8');
  source=source.replace(/async function offlineCore\(\) \{[\s\S]*?\n\}/,'async function offlineCore() { return testCore; }');
  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const context={exports:{},require:path=>path.includes('progress-policy')?policy:({ACCOUNT_CHANGED_EVENT:'account-change'}),testCore:core,localStorage:storage,window:{dispatchEvent(){},addEventListener(){},removeEventListener(){}},CustomEvent:class{},URLSearchParams,fetch:async(url,options)=>{
+ const context={exports:{},require:path=>path.includes('resume-core')?resumeCore:path.includes('progress-policy')?policy:({ACCOUNT_CHANGED_EVENT:'account-change'}),testCore:core,localStorage:storage,window:{dispatchEvent(){},addEventListener(){},removeEventListener(){}},CustomEvent:class{},URLSearchParams,fetch:async(url,options)=>{
   if(options?.method==='PUT'){sent.push(JSON.parse(options.body));return new Response(null,{status:fail?503:200});}
   return Response.json({userId:'alice',items:remote});
  }};

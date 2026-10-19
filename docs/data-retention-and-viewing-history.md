@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R17 complete; R10 jobs/activity/events executor remains disabled. R18+ implementation is pending.
+Recorded: 2026-10-18. Status: R01-R21 complete; operational cleanup and resume expiry remain disabled. R22+ review/rollout is pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -21,6 +21,8 @@ ledger, supported recording paths, offline behavior and history pagination.
 See [R14-R17 measured watch time](measured-watch-time.md) for compact interval
 storage, actual playback observations, overlap deduplication and dated totals.
 The owner confirmed R11-R13 cross-device playback; live measurement checks remain.
+See [R18-R21 resume preferences and expiry](resume-expiry.md) for the Never
+default, account setting, disabled executor and position-free device fencing.
 
 ## Goals
 
@@ -190,14 +192,15 @@ do not substitute an unrelated timestamp without review.
 - [x] Implement and automatically verify durable viewing records/statistics and
   explicit unknown historical time (R11-R17). Live measurement/release review
   remains required before releasing the playback-data hold.
-- [ ] Implement resume expiry and cross-device/offline stale-update protection.
+- [x] Implement resume expiry and cross-device/offline stale-update protection;
+  keep execution disabled until R22/R23 review and approval.
 - [x] Make full long-term history accessible without the current 500-record ceiling
   silently hiding older records.
 - [ ] Produce a read-only preview by category: eligible/protected counts, age
   ranges, failure exceptions, and any cascading effects. Review before deletion.
 - [ ] Test cutoff boundaries, prior failures followed by success, delayed retries,
   active leases, concurrent updates, account isolation, and repeated cleanup runs.
-- [ ] Test that resume expiry removes the position while preserving partial/complete
+- [x] Test that resume expiry removes the position while preserving partial/complete
   history, repeat viewings, dates, and unchanged accumulated watch time.
 - [x] Test that pauses/buffering/seeks add no watch time; rewatches do; duplicate
   updates and handoffs do not inflate totals.

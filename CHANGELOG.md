@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-18 — Deliver resume preferences and disabled expiry R18-R21
+
+- Add account-scoped Never/default, preset and custom (1–3650 day) preferences
+  with validated APIs and a compact User Settings control. Explain offset deletion
+  and preserved history/watch time; show that automatic expiry remains disabled.
+- Add a bounded internal executor based on actual viewing inactivity, preserving
+  unknown/active records, completion, history and measured time. Exclude competing
+  writers and require both app/database rollout controls; add no execution schedule.
+- Fence expired titles with position-free generations. Reject stale RPC/REST saves
+  even with newer client timestamps; reconcile video/audio/offline caches and
+  pending uploads without discarding durable viewing contributions.
+- Install migration 025 with the control off and no expiry invocation. Pass 959
+  full-suite tests, production build, TypeScript and scoped lint; expanded final
+  acknowledgment checks pass 33 focused regressions. Verify synthetic desktop/mobile
+  save/reload and hosted access controls/zero expiry markers. Rollout remains R22+.
+
 ## 2026-10-18 — Deliver measured watch time R14-R17
 
 - Measure confirmed elapsed playback across video, audio and matched offline

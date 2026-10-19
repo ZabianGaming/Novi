@@ -1,6 +1,6 @@
 # R04: viewing policy decisions
 
-Recorded: 2026-10-18. Status: R04 complete; R11-R17 history/watch-time delivered; expiry implementation remains deferred.
+Recorded: 2026-10-18. Status: R04 complete; R11-R21 history/watch-time/resume implementation delivered; expiry rollout remains disabled.
 This records requirements; it does not add preferences, collect watch time or
 enable resume expiry. See the [implementation plan](retention-implementation-plan.md).
 
@@ -13,6 +13,8 @@ For implementation, represent those finite choices as 14, 42, 90, 180 and 365
 days; label them in days where needed to avoid implying calendar-month arithmetic.
 Validate custom days as a positive whole number with an explicit supported range
 in R18; reject invalid values rather than silently converting them to Never.
+R18 selected a supported custom range of 1–3650 whole days. Implementation and
+disabled-rollout details are in [Resume preferences and expiry](resume-expiry.md).
 
 A finite preference measures inactivity from actual viewing of that title.
 Metadata access, synchronization and pauses do not renew it. Expiry deletes the

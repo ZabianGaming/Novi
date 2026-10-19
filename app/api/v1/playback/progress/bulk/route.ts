@@ -6,6 +6,7 @@ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config
 import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
+import { readResumeFences } from "@/modules/playback/resume-policy";
 
 const PROGRESS_KEY = /^(?:movie:\d+|series:\d+:s\d+:e\d+)$/;
 
@@ -23,7 +24,7 @@ export async function PUT(request: Request) {
   if (validated.length !== rawItems.length || removedKeys.length !== rawKeys.length) return problem(400, "invalid_progress", "The progress batch contains an invalid entry.");
   if (!items.length && !removedKeys.length) return Response.json({ saved: 0, removed: 0 }, { headers: { "cache-control": "private, no-store" } });
   if (!getSupabaseAuthConfiguration().testMode) {
-    try { await cloudSaveProgress(user.id, items, removedKeys); return Response.json({ saved: items.length, removed: removedKeys.length }, { headers: { "cache-control": "private, no-store" } }); }
+    try { await cloudSaveProgress(user.id, items, removedKeys); return Response.json({ saved: items.length, removed: removedKeys.length,resumeStates:await readResumeFences(user.id) }, { headers: { "cache-control": "private, no-store" } }); }
     catch (error) { return personalDataProblem(error, "Playback progress error"); }
   }
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");

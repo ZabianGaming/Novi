@@ -4,7 +4,7 @@ import { getRuntimeBindings } from "../runtime.ts";
 import { registerAudiobookPlaybackSource } from "../media-sources/transient-registration.ts";
 
 export interface AudiobookAsset { id: string; itemId: string; bookId: string; fileName: string; chapterIndex: number; chapterTitle: string; durationSeconds: number | null; state: string; streamHref: string; embeddedChapters: Array<{ id: number; start: number; end: number; title: string | null }> }
-export interface ListeningProgress { bookId: string; title: string; author: string; coverUrl: string | null; assetId: string | null; chapterIndex: number; positionSeconds: number; totalPositionSeconds: number; durationSeconds: number; playbackRate: number; completed: boolean; updatedAt: string }
+export interface ListeningProgress { resumeGeneration?:number;bookId: string; title: string; author: string; coverUrl: string | null; assetId: string | null; chapterIndex: number; positionSeconds: number; totalPositionSeconds: number; durationSeconds: number; playbackRate: number; completed: boolean; updatedAt: string }
 
 export async function listBookAssets(bookId: string, bookTitle = bookId): Promise<AudiobookAsset[]> {
   const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
@@ -38,9 +38,10 @@ export async function listProgress(userId: string, bookId?: string | null): Prom
 export async function saveProgress(userId: string, value: unknown) {
   const item = validProgress(value); if (!item) throw Object.assign(new Error("The listening progress record is invalid."), {status:400});
   const incoming = value as Record<string, unknown>;
+  if(incoming.resumeGeneration!==undefined&&(!Number.isSafeInteger(incoming.resumeGeneration)||Number(incoming.resumeGeneration)<0))throw Object.assign(new Error("Invalid resume generation."),{status:400});
   if (incoming.updatedAt != null && (typeof incoming.updatedAt !== "string" || !Number.isFinite(Date.parse(incoming.updatedAt)))) throw Object.assign(new Error("The listening progress timestamp is invalid."), {status:400});
   const updatedAt = typeof incoming.updatedAt === "string" ? new Date(incoming.updatedAt).toISOString() : new Date().toISOString();
-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).saveCloudListeningProgress(userId, {...item, assetId:null, updatedAt});
+  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).saveCloudListeningProgress(userId, {...item, assetId:null, updatedAt,...(incoming.resumeGeneration!==undefined?{resumeGeneration:Number(incoming.resumeGeneration)}:{})});
   const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database); const now = updatedAt;
   await database.prepare("INSERT INTO audiobook_progress (user_id, book_id, title, author, cover_url, asset_id, chapter_index, position_seconds, total_position_seconds, duration_seconds, playback_rate, completed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, book_id) DO UPDATE SET title=excluded.title, author=excluded.author, cover_url=excluded.cover_url, asset_id=excluded.asset_id, chapter_index=excluded.chapter_index, position_seconds=excluded.position_seconds, total_position_seconds=excluded.total_position_seconds, duration_seconds=excluded.duration_seconds, playback_rate=excluded.playback_rate, completed=excluded.completed, updated_at=excluded.updated_at WHERE excluded.updated_at >= audiobook_progress.updated_at")
     .bind(userId, item.bookId, item.title, item.author, item.coverUrl, item.assetId, item.chapterIndex, item.positionSeconds, item.totalPositionSeconds, item.durationSeconds, item.playbackRate, item.completed ? 1 : 0, now).run();

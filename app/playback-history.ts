@@ -4,11 +4,13 @@ import { bulkProgressPayload } from "@/modules/playback/bulk";
 import { completedPlayback, resumablePlayback, trackablePlayback } from "@/modules/playback/progress-policy";
 import { loadOfflineModules } from "./offline-modules";
 import { recordManualViewing } from "./viewing-history-client";
+import {applyResumeFences,resumeAllowed,resumeGeneration} from "../public/resume-core.js";
 
 export const HISTORY_KEY = "novi:watch-history:v2";
 export const HISTORY_CHANGED_EVENT = "novi:playback-history-changed";
 
 export interface PlaybackContext {
+  resumeGeneration?: number;
   isAnime?: boolean;
   absoluteEpisode?: number | null;
   tvdbId: number;
@@ -69,7 +71,7 @@ export function readPlaybackHistory(): PlaybackHistoryItem[] {
     const stored = JSON.parse(localStorage.getItem(`${HISTORY_KEY}:${owner}`) ?? "[]") as unknown;
     if (!Array.isArray(stored)) return [];
     return stored.flatMap((value): PlaybackHistoryItem[] => {
-      if (!isHistoryItem(value)) return [];
+      if (!isHistoryItem(value)||!resumeAllowed(owner,value)) return [];
       return [{
         ...value,
         accountId: owner,
@@ -104,7 +106,7 @@ export function setPlaybackWatched(context: PlaybackContext, completed: boolean)
   const current = history.find((item) => item.key === key);
   if (!completed) { void removeItems([key]); return; }
   recordWatchedActions([context]);
-  writeItem({ ...context, key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() });
+  writeItem({ ...context,resumeGeneration:currentResumeGeneration(key), key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() });
 }
 
 /**
@@ -117,7 +119,7 @@ export function setPlaybackWatchedMany(contexts: PlaybackContext[], completed: b
   if (completed) recordWatchedActions(contexts);
   const history = readPlaybackHistory();
   const payload = bulkProgressPayload(contexts, completed, history, new Date().toISOString());
-  void saveMany(payload.items as Omit<PlaybackHistoryItem, "accountId">[], payload.removedKeys);
+  void saveMany(payload.items.map(item=>({...item,resumeGeneration:currentResumeGeneration(item.key)})) as Omit<PlaybackHistoryItem, "accountId">[], payload.removedKeys);
 
 }
 
@@ -157,6 +159,7 @@ async function removeItems(keys: string[]) { await saveMany([], keys); }
 async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removedKeys: string[]) {
   try {
     const owner = await resolveOwner(); if (!owner) return;
+    items=items.filter(item=>resumeAllowed(owner,item));
     const core = await offlineCore();
     for (const item of items) core.queueProgress(owner, item);
     const touched = new Set([...items.map((item) => item.key), ...removedKeys]);
@@ -171,7 +174,7 @@ async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removed
       } catch { return false; }
     });
     const response = await fetch("/api/v1/playback/progress/bulk", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ items, removedKeys, expectedUserId: owner }), keepalive: true });
-    if (response.ok) core.acknowledgeProgress({ storageKeys });
+    if (response.ok) {core.acknowledgeProgress({ storageKeys });const saved=await response.json() as {resumeStates?:unknown};applyResumeFences(owner,saved.resumeStates);}
     // Failed viewing progress stays queued; manual unwatch actions require a connection.
   } catch { /* Saving must not interrupt playback; the outbox retries when online. */ }
 }
@@ -181,10 +184,11 @@ export async function syncPlaybackHistory() {
     const owner = await resolveOwner(); if (!owner) return [];
     const response = await fetch(`/api/v1/playback/progress?expectedUserId=${encodeURIComponent(owner)}`, { cache: "no-store" });
     if (!response.ok) return readPlaybackHistory();
-    const payload = await response.json() as { userId?: string; items?: PlaybackHistoryItem[] };
+    const payload = await response.json() as { userId?: string; items?: PlaybackHistoryItem[];resumeStates?:unknown };
     if (payload.userId !== owner || currentOwner() !== owner) return readPlaybackHistory();
+    applyResumeFences(owner,payload.resumeStates);
     const core = await offlineCore();
-    const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem) : [];
+    const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem).filter(item=>resumeAllowed(owner,item)) : [];
     const pending = Object.values(core.pendingSnapshot(owner).items).filter(isHistoryItem);
     const merged = [...pending, ...remote].sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt)).filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index).map((item) => ({ ...item, accountId: owner })).slice(0, 500);
     writeHistory(merged, owner); return merged;
@@ -196,6 +200,7 @@ function writeHistory(history: PlaybackHistoryItem[], owner: string) {
 }
 
 function notifySubscribers() { for (const subscriber of subscribers) subscriber(); }
+export function currentResumeGeneration(key:string){const owner=currentOwner();return owner?resumeGeneration(owner,key):0;}
 function finite(value: unknown) { return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0; }
 function isHistoryItem(value: unknown): value is PlaybackHistoryItem {
   if (!value || typeof value !== "object") return false;

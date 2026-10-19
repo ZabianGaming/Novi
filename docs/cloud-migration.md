@@ -2,6 +2,23 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Resume preferences and expiry R18-R21 — 2026-10-18
+
+Migration 025 adds Never-by-default account preferences, custom 1–3650-day
+validation, the User Settings control, position-free per-title generations and a
+bounded internal executor. Stale video/audio/offline uploads cannot restore an
+expired position, including direct REST writes with newer client timestamps.
+Device reconciliation removes old offsets while retaining history/watch-time
+delivery. Actual-viewing anchors, unknown/active holds and competing-writer locks
+protect legitimate current playback. Completed state survives offset clearing.
+
+The full suite passed 959 tests, including production build; final expanded audio
+race checks passed all 33 focused regressions. Types/scoped lint and synthetic
+desktop/mobile preference save/reload pass. Hosted forced RLS, browser restrictions,
+zero expiry markers and the false control were verified. No executor was called
+and no hosted position was deleted. See [rules and release limits](resume-expiry.md).
+R22/R23 scope/recovery review and explicit enablement remain outstanding.
+
 ## Measured watch time R14-R17 — 2026-10-18
 
 Migration 024 adds compact daily playback intervals, authenticated atomic

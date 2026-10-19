@@ -8,7 +8,7 @@ import { createPlayerClickActions } from "./click-actions";
 import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { playbackStopHref } from "@/modules/playback/stop-href";
-import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, type PlaybackContext } from "../playback-history";
+import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
 import { measuredWebDevice } from "../client-device";
 import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
@@ -28,6 +28,8 @@ export type NoviPlayerHandle = { prime(): void };
 export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const resumeEpoch=useRef<number|null>(null);
+  useEffect(()=>{if(context&&resumeEpoch.current===null)resumeEpoch.current=currentResumeGeneration(playbackKey(context));},[context]);
   useEffect(() => {
     if (!context || !video.current) return;
     return attachViewingTracker(video.current, createViewingTracker(context, { restart: resumeFromStart }));
@@ -125,9 +127,10 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       const registration = await fetch("/api/v1/devices/register", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(device), signal:controller.signal });
       if (!registration.ok) { const problem = await registration.json().catch(() => null) as { detail?: unknown } | null; throw new PlaybackSessionRequestError(registration.status, problem?.detail); }
       const current = sessionDeliveryRef.current;
+      if(initial&&context){await syncPlaybackHistory();resumeEpoch.current=currentResumeGeneration(playbackKey(context));}
       const saved = context && !resumeFromStart ? readPlaybackHistory().find((item)=>item.key===playbackKey(context)) : null;
       // Capture before releasing the failed source, which resets the media clock.
-      const startPositionSeconds = initial ? (resumeFromStart ? 0 : resumePositionSeconds ?? (saved?.completed ? 0 : saved?.positionSeconds ?? 0)) : (pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime) ?? 0);
+      const startPositionSeconds = initial ? (resumeFromStart ? 0 : (resumeEpoch.current??0)>0 ? (saved?.completed?0:saved?.positionSeconds??0) : resumePositionSeconds ?? (saved?.completed ? 0 : saved?.positionSeconds ?? 0)) : (pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime) ?? 0);
       pendingPaused.current = preservePaused && !initial && !video.current?.error && Boolean(video.current?.paused);
       pendingSeek.current=startPositionSeconds;
       setOfferNoviFallback(false);
@@ -374,7 +377,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     const sourceDuration = sessionDelivery?.durationSeconds;
     const hasSourceDuration = typeof sourceDuration === "number" && Number.isFinite(sourceDuration) && sourceDuration > 0;
     const progressDuration = hasSourceDuration ? sourceDuration : media.duration;
-    if (Number.isFinite(progressDuration)) savePlaybackProgress(context, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, media.currentTime, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
+    if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, media.currentTime, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
   }, [compatibleDelivery, context, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href]);
 
   const closePlayer = useCallback(() => {

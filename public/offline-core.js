@@ -1,4 +1,5 @@
 export const PROFILE_KEY = "novi:offline:profile:v2";
+import {resumeAllowed} from "./resume-core.js";
 // Keep these static-shell rules aligned with modules/playback/progress-policy.ts.
 export const PLAYBACK_STARTED_SECONDS = 60;
 export const PLAYBACK_WATCHED_FRACTION = .9;
@@ -10,7 +11,7 @@ export function store(owner, type, value) { localStorage.setItem(key(owner, type
 // Immutable entries prevent sync cleanup in one tab from removing another tab's
 // newer write. Only the exact entry keys captured before a successful sync are removed.
 export function queueProgress(owner, record) {
-  if (!trackablePlayback(record)) return;
+  if (!trackablePlayback(record)||!resumeAllowed(owner,record)) return;
   const prefix = `${key(owner, "outbox")}:`;
   localStorage.setItem(`${prefix}${crypto.randomUUID()}`, JSON.stringify(record));
   // Compact older immutable entries for this title while retaining concurrent,
@@ -30,7 +31,7 @@ export function pendingSnapshot(owner) {
       const item = JSON.parse(localStorage.getItem(storageKey));
       if (validContext(item) && item.key === contextKey(item) && Number.isFinite(Date.parse(item.watchedAt))) {
         storageKeys.push(storageKey);
-        if (trackablePlayback(item) && (!items[item.key] || Date.parse(item.watchedAt) >= Date.parse(items[item.key].watchedAt))) items[item.key] = item;
+        if (trackablePlayback(item) && resumeAllowed(owner,item) && (!items[item.key] || Date.parse(item.watchedAt) >= Date.parse(items[item.key].watchedAt))) items[item.key] = item;
       }
     } catch { /* Leave unreadable entries untouched. */ }
   }
@@ -79,7 +80,7 @@ export function progressRecord(context, position, duration, ended, now = new Dat
     year: context.year || null, imdbId: context.imdbId || null, seasonNumber: context.seasonNumber ?? null,
     episodeNumber: context.episodeNumber ?? null, episodeTvdbId: context.episodeTvdbId || null,
     episodeName: context.episodeName || null, imageUrl: context.imageUrl?.startsWith("https://") ? context.imageUrl : null, playbackHref: `/title/${context.mediaType}/${context.tvdbId}?${parameters}`,
-    positionSeconds: safePosition, durationSeconds: safeDuration, completed: completedPlayback(safePosition, safeDuration, ended), watchedAt: now };
+    positionSeconds: safePosition, durationSeconds: safeDuration, completed: completedPlayback(safePosition, safeDuration, ended), watchedAt: now,...(context.resumeGeneration!==undefined?{resumeGeneration:context.resumeGeneration}:{}) };
 }
 export function choosePending(pending, remote) {
   const server = new Map(remote.map((item) => [item.key, item]));

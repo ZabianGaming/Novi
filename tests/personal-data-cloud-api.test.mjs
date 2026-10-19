@@ -24,6 +24,8 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     if (url.pathname === '/auth/v1/user') return Response.json(session.user);
     calls.push({url,body:options.body && JSON.parse(options.body)});
     if (missing) return Response.json({code:'PGRST205',message:'missing fixture'}, {status:404});
+    if(url.pathname.endsWith('/novi_resume_preferences'))return Response.json({mode:'never',days:null,expiryEnabled:false});
+    if(url.pathname.endsWith('/novi_save_resume_preferences')){const body=JSON.parse(options.body);return Response.json({mode:body.p_mode,days:body.p_days,expiryEnabled:false});}
     if (url.pathname.endsWith('/novi_recent_searches')) return Response.json(searches.map(query=>({query})));
     if (url.pathname.endsWith('/rpc/novi_update_recent_search')) {
       const body=JSON.parse(options.body); const same=query=>query.toLowerCase()===body.p_query.toLowerCase();
@@ -68,12 +70,11 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     assert.equal(response.status,200); assert.equal((await response.json()).saved,0);
     assert.equal(calls.filter(call=>call.url.pathname.endsWith('/novi_save_progress')).length,savesBeforePreview);
     response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:userId}); assert.equal(response.status,200,await response.clone().text());
-    assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_save_progress');
-    assert.equal(calls.at(-1).body.items[0].key,item.key);
+    assert.equal(calls.findLast(call=>call.url.pathname.endsWith('/novi_save_progress')).body.items[0].key,item.key);
     for(const path of ['/api/v1/audiobooks/progress?bookId=OL123W','/api/v1/audiobooks/follows','/api/v1/audiobooks/bookmarks?bookId=OL123W']) assert.equal((await request(path)).status,200,path);
     const listening={bookId:'OL123W',title:'Book',author:'Author',coverUrl:null,assetId:'local-file',chapterIndex:2,positionSeconds:40,totalPositionSeconds:240,durationSeconds:1000,playbackRate:1.5,completed:false,updatedAt:'2026-10-13T00:00:00Z',expectedUserId:userId};
     response=await request('/api/v1/audiobooks/progress',listening);assert.equal(response.status,200,await response.clone().text());
-    assert.equal(calls.at(-1).url.pathname,'/rest/v1/rpc/novi_save_listening_progress');assert.equal('assetId' in calls.at(-1).body.p_record,false);assert.equal(calls.at(-1).body.p_record.updatedAt,'2026-10-13T00:00:00.000Z');
+    const listeningSave=calls.findLast(call=>call.url.pathname.endsWith('/novi_save_listening_progress'));assert.equal('assetId' in listeningSave.body.p_record,false);assert.equal(listeningSave.body.p_record.updatedAt,'2026-10-13T00:00:00.000Z');
     response=await request('/api/v1/audiobooks/progress',{...listening,expectedUserId:'bob'});assert.equal(response.status,409);
     const viewing={viewingId:'44444444-4444-4444-8444-444444444444',mediaKey:'movie:123',mediaType:'movie',mediaId:'123',metadata:{name:'Movie'},origin:'playback',firstObservedAt:'2026-10-17T12:00:00Z',lastObservedAt:'2026-10-17T12:01:00Z',completed:false};
     response=await request('/api/v1/viewing-history',{expectedUserId:userId,items:[viewing]},'POST');assert.equal(response.status,200,await response.clone().text());
@@ -94,7 +95,15 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     assert.equal((await request('/api/v1/watch-time',{expectedUserId:'another-user',items:[measured]},'POST')).status,409);assert.equal(calls.length,timeCalls);
     response=await worker.fetch(new Request(`http://localhost/api/v1/watch-time?expectedUserId=${userId}&from=2026-10-01&to=2026-10-18`),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});assert.equal(response.status,401);
     const before = calls.length;
-    response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:'another-user'}); assert.equal(response.status,409); assert.equal(calls.length,before);
+    response=await request(`/api/v1/resume-policy?expectedUserId=${userId}`);assert.equal(response.status,200);assert.deepEqual(await response.json(),{userId,mode:'never',days:null,expiryEnabled:false});
+    response=await request('/api/v1/resume-policy',{expectedUserId:userId,mode:'days',days:42},'PUT');assert.equal(response.status,200);assert.equal((await response.json()).days,42);
+    response=await request('/api/v1/resume-policy',{expectedUserId:userId,keys:['movie:123','book:OL123W']},'POST');assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'private, no-store');
+    for(const body of [{mode:'days',days:0},{mode:'days',days:3651},{mode:'days',days:1.5},{mode:'never',days:42},{mode:'days',days:null}])assert.equal((await request('/api/v1/resume-policy',{expectedUserId:userId,...body},'PUT')).status,400);
+    assert.equal((await request('/api/v1/resume-policy',{expectedUserId:'another-user',mode:'never',days:null},'PUT')).status,409);
+    assert.equal((await request('/api/v1/resume-policy',{expectedUserId:userId,keys:['bad']},'POST')).status,400);
+    response=await worker.fetch(new Request(`http://localhost/api/v1/resume-policy?expectedUserId=${userId}`),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});assert.equal(response.status,401);
+    const afterPreferenceCalls=calls.length;
+    response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:'another-user'}); assert.equal(response.status,409); assert.equal(calls.length,afterPreferenceCalls);assert.ok(afterPreferenceCalls>before);
     missing = true;
     response = await request('/api/v1/watchlist'); assert.equal(response.status,503); assert.match((await response.json()).detail,/SQL/);
     response = await request('/api/v1/search-history'); assert.equal(response.status,503); assert.match(response.headers.get('cache-control'),/no-store/);

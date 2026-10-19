@@ -1,6 +1,6 @@
 # Retention implementation plan
 
-Created: 2026-10-18. Status: R01-R17 complete; R10 remains disabled for jobs/activity/events. R18-R25 pending.
+Created: 2026-10-18. Status: R01-R21 complete; R10 and resume expiry remain disabled. R22-R25 pending.
 
 The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
 are authoritative. This plan divides that work into selectable delivery units;
@@ -118,6 +118,15 @@ R20 and R21 deliberately separate authoritative expiry from device reconciliatio
 Do not enable either as a partially completed user feature. Any tombstone/version
 design must avoid retaining the deleted position itself indefinitely.
 
+R18-R21 are delivered in [Resume preferences and expiry](resume-expiry.md).
+Migration 025 is installed with expiry disabled and zero expiry markers. The
+account setting saves Never or finite/custom days; generation fences protect
+video/audio/offline copies and late uploads. The full suite passed 959 tests;
+the final expanded audio acknowledgment-race check passed with all 33 focused
+regressions. TypeScript, scoped lint and production build pass. The actual setting
+was checked with synthetic desktop/mobile save/reload. No hosted expiry executor
+was invoked and no preservation hold was released. R22/R23 remains required.
+
 ## Phase F: preview, controlled rollout and verification
 
 These tasks repeat for each independently selected release scope. A small
@@ -172,7 +181,7 @@ what is complete, what remains and which rollout controls are still disabled.
 
 ## Task ledger
 
-R01-R17 and the jobs/activity/events scope of R10 are complete; later tasks remain pending. As work proceeds, add one
+R01-R21 and the jobs/activity/events scope of R10 are complete; rollout remains disabled. As work proceeds, add one
 row per selected task/delivery, preserving the distinction between policy
 decisions, protective changes and deletion enablement:
 
@@ -195,6 +204,10 @@ decisions, protective changes and deletion enablement:
 | R15: player measurements | Complete | Shared native measurement core; see Git history | Fake-clock state/speed/seek/stall/replay/gap/clock/shutdown tests; first-frame timestamp edge covered | Active in existing video/audio/matched offline integrations; no new idle loop | Owner's live measured-time test; unobserved tails/gaps deliberately excluded |
 | R16: authoritative ingestion | Complete | Migration 024, API and separate outbox | Atomic invalid batches, union dedup, out-of-order reports, handoffs/accounts and in-flight acknowledgment tests | Authenticated JWT RPC installed; no direct mutations/service-role access | Device storage failures cannot guarantee recovery of unsaved contributions |
 | R17: totals and timeline | Complete | Union query RPC and saved-zone API | Same/different-title overlap, lifetime/day consistency, midnight, both DST changes, preference regrouping and resume independence | On-demand account/title/viewing totals plus up to 366 local dates; initial America/New_York | Metrics and zone controls UI remain R25; cleanup/expiry still disabled |
+| R18: resume preference | Complete | Migration 025 and resume-policy API; see Git history | Explicit Never default, mode/day bounds (1–3650), JWT/owner and independent-zone preservation | Account-scoped schema/API installed; expiry control false | R22/R23 feature-scope review |
+| R19: account setting | Complete | ResumeSettings in User Settings | Actual component preset/custom save/reload on desktop/390px synthetic API; API/SQL persistence checks | Saves choices now; clearly states automatic expiry is disabled | Owner can verify save/reload across devices; no deletion yet |
+| R20: authoritative expiry | Complete, disabled | Migration 025 and internal adapter | Actual-viewing anchor, unknown/manual/Never/active holds, competing prepared writer, repeated expiry and completion/history/time preservation | App flag off; DB control false; no hosted execution, zero markers | R22 recovery/candidate review; then separately approved R23 enablement |
+| R21: cache/offline fencing | Complete, disabled rollout | Position-free epochs, progress guards and shared resume core | Direct REST/newer-timestamp stale writes, video/audio/file cache scrubbing, account isolation and audio in-flight acknowledgment tested | Version guards installed; normal generation-zero behavior retained; public shell v7 | Live cross-device playback regression check; offline devices reconcile when connected; rollout still disabled |
 
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.
