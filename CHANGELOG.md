@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-19 — Purge remaining legacy test polling jobs
+
+- Remove 4,936 fixed historical polling jobs and 4,936 attached history rows,
+  clearing approximately 6.43 MB of compact record JSON. Leave 23 jobs and 23
+  history rows with unchanged payloads.
+- Verify a fresh isolated recovery restore before deletion and complete retained
+  operational/personal payload comparisons afterward. Preserve resume, viewing
+  history and watch coverage; change no runtime, schedule or retention controls.
+- Record the exact scope and private recovery-copy location in the dated purge
+  report. Keep existing automatic cleanup exclusions in place.
+
 ## 2026-10-19 — Refresh retention recovery and impact review
 
 - Review current impact: zero eligible operational rows or resume positions;

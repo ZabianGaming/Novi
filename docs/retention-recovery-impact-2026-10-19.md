@@ -1,5 +1,9 @@
 # Retention recovery and impact review — October 19, 2026
 
+Historical pre-purge snapshot: the owner subsequently authorized a
+[manual legacy polling purge](legacy-polling-purge-2026-10-19.md), leaving 23 jobs
+and 23 attached history rows. Counts below describe the earlier read-only review.
+
 Result: **current scope reviewed; zero deletion candidates**. Read-only hosted
 snapshot at `2026-10-19T12:42:21.911354Z` (08:42 America/New_York).
 Server: `novi-kella-dev`; personal resume scope: all accounts in this project.

@@ -2,6 +2,16 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## Manual legacy polling purge — 2026-10-19
+
+The owner-authorized [one-time purge](legacy-polling-purge-2026-10-19.md) removed
+4,936 old polling jobs and 4,936 attached history rows, approximately 6.43 MB of
+compact record JSON. Current inventory is 23 jobs and 23 history rows. A fresh
+recovery restore passed before deletion; retained operational and personal
+payload comparisons passed afterward. Resume/history/watch time are intact.
+No runtime, schema, schedule or automatic-retention control changed. The review
+below is a historical pre-purge snapshot, superseded for current inventory.
+
 ## Recovery/impact refresh — 2026-10-19
 
 The [dated review](retention-recovery-impact-2026-10-19.md) confirms zero current
