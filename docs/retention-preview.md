@@ -1,5 +1,9 @@
 # R05-R10: retention preview and disabled execution
 
+R23 status: the owner subsequently enabled both reviewed scopes through existing
+twice-daily bounded maintenance. See [current rollout](retention-r23-rollout-2026-10-18.md).
+The disabled controls described below record the original R05-R10 delivery.
+
 Updated: 2026-10-18. Operational previews cover jobs/history, activity,
 events/receipts and acquisitions. Acquisition dependency uncertainty is an
 explicit hold, not approval to delete. Catalog bridge records and playback

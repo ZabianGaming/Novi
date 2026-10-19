@@ -1,9 +1,12 @@
 # Resume preferences and expiry (R18-R21)
 
-Delivered 2026-10-18. This implements the agreed preference and reconciliation
-path. **Expiry remains disabled**, with no execution route, schedule or live
-expiry invocation. R22 scope/recovery review and explicit R23 approval remain
-required. Operational retention and the playback-data hold are unchanged.
+Delivered 2026-10-18. R23 subsequently enabled optional resume expiry with the
+owner's explicit approval of both reviewed scopes. The existing twice-daily
+maintenance task now makes one bounded call, without automatic retry. Never
+remains the account default; playback-data holds remain. See the
+[R23 rollout and rollback](retention-r23-rollout-2026-10-18.md) for current controls
+and the zero-expiry first live pass. Earlier validation sections describe the
+original disabled R18-R21 delivery.
 
 ## Account preference
 
@@ -17,8 +20,8 @@ The account User Settings page offers Never, 14/42/90/180/365 days and custom
 whole days from 1 through 3650 (ten 365-day years). Presets are labeled in days
 where calendar-month arithmetic would be misleading. It explains that expiry
 deletes the resume position while keeping viewing history, completion and watch
-time. Finite preferences may be saved now, but the disabled-rollout notice makes
-clear they do not currently delete anything. Save/discard, error/loading and
+time. The rollout notice reflects the database control; enabled finite policies
+are now processed on twice-daily maintenance. Save/discard, error/loading and
 account-change protections use the existing account settings patterns.
 
 `/api/v1/resume-policy` requires the original `expectedUserId` and authenticated
@@ -39,9 +42,10 @@ than enabling it. Browser roles cannot invoke `novi_expire_resume_positions`;
 the service role can invoke it but cannot change the control or marker tables.
 The control is deployment scope, separate from each account's Never/day choice.
 
-The explicit internal call processes at most 100 **positions** per transaction;
-marker writes are additional. There is no automatic call, HTTP execution API,
-scheduler or new idle poll. Never and unknown-activity records are excluded.
+The internal call processes at most 100 **positions** per transaction; marker
+writes are additional. R23 schedules one call through the existing twice-daily
+maintenance task, with no dedicated HTTP execution API or added idle poll.
+Never and unknown-activity records are excluded.
 Eligibility uses the latest playback-origin durable observation for that exact
 title, not the progress save/upload timestamp. Opening metadata, paused progress
 saves, manual watched actions and ordinary sync cannot renew this anchor. Legacy
@@ -134,5 +138,6 @@ active/concurrent playback and cross-device/offline behavior under R22-R24.
 
 R22 has now recorded the [scope and recovery review](retention-release-review-2026-10-18.md):
 eight current records, zero candidates, no finite accounts, verified isolated
-personal-data recovery and unchanged disabled controls. R23 explicit approval
-and R24 live verification remain outstanding.
+personal-data recovery and disabled controls at that time. R23 is now enabled
+with a fresh recovery drill and zero-expiry first application pass; subsequent
+scheduled execution and representative cross-device playback remain R24 work.

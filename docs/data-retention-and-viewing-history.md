@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R22 complete for the reviewed scopes; operational cleanup and resume expiry remain disabled. R23 approval/rollout is pending.
+Recorded: 2026-10-18. Status: R01-R23 complete for the reviewed scopes. Both operational cleanup and optional resume expiry are enabled on bounded twice-daily maintenance; Never remains the account default. See [R23 rollout](retention-r23-rollout-2026-10-18.md). R24-R25 remain pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design
@@ -15,14 +15,14 @@ remain authoritative. The [R01-R03 audit and decisions](retention-audit-and-deci
 record the deployed activity hold and owner-approved operational periods.
 See [R04 viewing decisions](viewing-policy-decisions.md) and the
 [R05-R10 preview and execution contract](retention-preview.md) for completed tasks,
-the acquisition dependency hold and disabled execution scope.
+the acquisition dependency hold and original execution scope.
 See [R11-R13 durable viewing history](durable-viewing-history.md) for the separate
 ledger, supported recording paths, offline behavior and history pagination.
 See [R14-R17 measured watch time](measured-watch-time.md) for compact interval
 storage, actual playback observations, overlap deduplication and dated totals.
 The owner confirmed R11-R13 cross-device playback; live measurement checks remain.
 See [R18-R21 resume preferences and expiry](resume-expiry.md) for the Never
-default, account setting, disabled executor and position-free device fencing.
+default, account setting, bounded executor and position-free device fencing.
 The [R22 release review](retention-release-review-2026-10-18.md) records fresh
 zero-candidate previews, protection/cascade checks and verified scoped recovery
 exports. It proposes separate operational/resume rollout scopes; it enables none.

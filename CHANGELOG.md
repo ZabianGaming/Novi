@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-18 — Enable bounded twice-daily retention R23
+
+- Enable the owner's explicitly selected operational and optional resume scopes
+  behind their independent application/database controls. Reuse `activity.prune`
+  every 12 hours: one 100-total-row operational batch and one 100-position resume
+  batch, with one job attempt and no drain/retry loop or added idle polling.
+- Preserve approved 7/30/90-day rules, playback/acquisition/bridge holds, Never
+  default, viewing history and measured watch time. Add guarded owner enablement
+  SQL that refuses the changed/nonempty rollout previews reviewed in this pass.
+- Refresh and restore-check private recovery exports; the first live application
+  maintenance pass completes with zero deletions/expiries. Compare retained
+  operational and all personal payloads before/after; only its job/history are new.
+- Pass all 964 tests, production build, TypeScript and scoped lint. Record rollout,
+  rollback and R24 follow-up in `docs/retention-r23-rollout-2026-10-18.md`.
+
 ## 2026-10-18 — Manually clear obsolete test polling records
 
 - Honor the owner's separate one-time authorization to remove the R22 inventory's

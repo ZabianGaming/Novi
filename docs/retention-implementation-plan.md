@@ -1,6 +1,6 @@
 # Retention implementation plan
 
-Created: 2026-10-18. Status: R01-R22 complete for the reviewed operational/resume scopes; execution remains disabled. R23-R25 pending.
+Created: 2026-10-18. Status: R01-R23 complete for the reviewed operational/resume scopes; both are enabled on bounded twice-daily maintenance. R24-R25 pending. See [R23 rollout](retention-r23-rollout-2026-10-18.md); earlier ledger entries describe their delivery-time controls.
 
 The requirements in [Data retention and viewing history](data-retention-and-viewing-history.md)
 are authoritative. This plan divides that work into selectable delivery units;
@@ -159,11 +159,12 @@ Release dependencies in addition to each task's table entry:
 R22 review for jobs/activity/events (including their children) and separate
 user-selected resume expiry is complete. See the
 [dated scope, impact and recovery review](retention-release-review-2026-10-18.md).
-The hosted snapshot has zero candidates; recovery exports were verified in
-isolated PostgreSQL with full payload/constraint checks. Neither executor was
-called and all controls remain disabled. R23 approval must select operational,
-resume, or both scopes and the documented initial budgets. Acquisitions, bridge
-and technical playback cleanup remain excluded; changed scope needs a new R22.
+At R22, the hosted snapshot had zero candidates; recovery exports were verified
+in isolated PostgreSQL with full payload/constraint checks, with controls disabled.
+R23 subsequently received explicit approval of both scopes and documented budgets,
+refreshed recovery/preview evidence, and enabled them with a zero-deletion first
+pass. Acquisitions, bridge and technical playback cleanup remain excluded;
+changed scope needs a new R22. See the [R23 rollout](retention-r23-rollout-2026-10-18.md).
 
 | ID | Effort | Depends on | Deliverable / completion criteria |
 | --- | --- | --- | --- |
@@ -218,6 +219,7 @@ decisions, protective changes and deletion enablement:
 | R20: authoritative expiry | Complete, disabled | Migration 025 and internal adapter | Actual-viewing anchor, unknown/manual/Never/active holds, competing prepared writer, repeated expiry and completion/history/time preservation | App flag off; DB control false; no hosted execution, zero markers | R22 recovery/candidate review; then separately approved R23 enablement |
 | R21: cache/offline fencing | Complete, disabled rollout | Position-free epochs, progress guards and shared resume core | Direct REST/newer-timestamp stale writes, video/audio/file cache scrubbing, account isolation and audio in-flight acknowledgment tested | Version guards installed; normal generation-zero behavior retained; public shell v7 | Live cross-device playback regression check; offline devices reconcile when connected; rollout still disabled |
 | R22: operational and separate resume review | Complete, no enablement | Dated review, read-only SQL and scoped recovery tooling; see Git history | Fresh hosted counts/protection/FK/control inspection; operational and personal payloads restored into isolated PostgreSQL; 28 focused checks and lint | Zero eligible rows/positions; both flags off, no operational controls, resume control false; no mutation/executor call | R23 explicit approval of scope/budgets and refreshed preview/recovery coverage; R24 verification; excluded categories need separate reviews |
+| R23: operational and optional resume release | Complete, enabled | Existing twice-daily activity.prune, one-attempt bounded adapter, guarded owner SQL; dated rollout | 964 tests, build, types, lint; fresh restore drills and full retained/personal payload checks | Owner explicitly selected both; both app/DB controls enabled; live pass completed with zero deletions/expiries | R24 subsequent scheduled/repeat execution, failures/growth and representative cross-device playback; refresh recovery before first nonempty purge |
 
 For repeatable tasks R10 and R22-R24, track separate rows by category/release.
 Completing jobs-only cleanup must not mark event or playback cleanup complete.

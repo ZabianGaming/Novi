@@ -1,5 +1,5 @@
 import {catalogConnection} from "../media-items/cloud-catalog.ts";
-/** Explicit internal use only. No route/schedule; R23 controls rollout. */
+/** Internal bounded call. R23 maintenance schedules one call; no automatic retry. */
 export async function runResumeExpiry(limit=100){
  if(!Number.isSafeInteger(limit)||limit<1||limit>100)throw new TypeError("Invalid resume expiry limit.");
  if(process.env.NOVI_RESUME_EXPIRY_ENABLED!=="true")return {state:"disabled",expired:0};

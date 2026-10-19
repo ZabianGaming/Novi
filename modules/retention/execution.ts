@@ -14,8 +14,8 @@ export class RetentionExecutionError extends Error {
   constructor() { super("Retention execution is unavailable; no successful batch was confirmed."); }
 }
 
-/** Internal explicit call only: no API, scheduler or automatic retry. Database
- * owner controls independently gate the same server/categories. R23 enables later. */
+/** Internal bounded call; R23's maintenance task schedules one call, without
+ * automatic retry. Database owner controls independently gate server/categories. */
 export async function runRetentionBatch(categories: ExecutableRetentionCategory[], limit = 100): Promise<RetentionExecutionResult> {
   if (!Array.isArray(categories) || categories.length === 0 || categories.length > 3
     || new Set(categories).size !== categories.length || categories.some(category => !EXECUTABLE_RETENTION_CATEGORIES.includes(category))

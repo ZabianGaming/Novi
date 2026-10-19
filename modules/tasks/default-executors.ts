@@ -7,6 +7,7 @@ import { TaskExecutorRegistry } from "./worker.ts";
 import { backfillCanonicalLibrary, canonicalConsistency } from "../media-items/backfill.ts";
 import { D1TranscodeRepository } from "../playback/transcode-repository.ts";
 import { bridgeCatalogEvents, cloudCatalogEnabled, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
+import { runRetentionMaintenance } from "../retention/maintenance.ts";
 
 export function createDefaultTaskExecutors(database: D1Database) {
   const registry = new TaskExecutorRegistry();
@@ -71,6 +72,8 @@ export function createDefaultTaskExecutors(database: D1Database) {
   });
   registry.register("activity.prune", async (_payload, context) => {
     await context.heartbeat(0.2, "Applying activity retention.");
+    const retention = await runRetentionMaintenance();
+    if (retention) return retention;
     const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60_000).toISOString();
     return { deleted: await new D1ActivityRepository(database).prune(cutoff), cutoff };
   });

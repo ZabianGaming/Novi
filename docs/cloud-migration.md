@@ -2,6 +2,20 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## R23 bounded retention rollout — 2026-10-18
+
+The owner selected both operational cleanup and optional finite-policy resume
+expiry. Both app and owner database controls are enabled; the existing twice-daily
+`activity.prune` task runs one 100-total-row operational batch and one 100-position
+resume batch, with one attempt and no drain/retry loop. No extra poll/task was
+added. Never and all excluded playback/acquisition/bridge data remain protected.
+The first live application pass matched the refreshed preview: zero removals.
+All prior job/history payloads and all personal payloads remained identical;
+only that pass's own job/history were added. All 964 tests, build, types and lint
+pass. See [rollout and rollback evidence](retention-r23-rollout-2026-10-18.md).
+R24 repeat/scheduled-run and playback verification remains pending. The following
+R22 section describes the earlier review snapshot and disabled controls then.
+
 ## R22 scope and recovery review — 2026-10-18
 
 The [dated release review](retention-release-review-2026-10-18.md) separates
