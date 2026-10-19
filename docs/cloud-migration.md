@@ -2,6 +2,19 @@
 
 Branch: `cloud-migration`, based on `main`.
 
+## R24 verification started — 2026-10-18
+
+The same-key R23 validation replay queued/executed nothing. A distinct bounded
+live application maintenance pass completed with zero deletion/expiry. All prior
+operational and all personal payloads match the R23 baseline; growth is exactly
+that validation job and history row (1,442 compact JSON bytes). No failed/retry
+jobs were added. Fresh recovery restoration and 74 focused checks pass.
+No runtime/control/policy change was needed. See the
+[dated evidence and remaining checklist](retention-r24-verification-2026-10-18.md).
+R24 stays in progress until the subsequent scheduled run and representative
+cross-device playback can be checked; the next UTC bucket starts October 19
+at 08:00 America/New_York. The short observation does not establish daily growth.
+
 ## R23 bounded retention rollout — 2026-10-18
 
 The owner selected both operational cleanup and optional finite-policy resume

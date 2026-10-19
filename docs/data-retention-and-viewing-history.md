@@ -1,6 +1,6 @@
 # Data retention and viewing history
 
-Recorded: 2026-10-18. Status: R01-R23 complete for the reviewed scopes. Both operational cleanup and optional resume expiry are enabled on bounded twice-daily maintenance; Never remains the account default. See [R23 rollout](retention-r23-rollout-2026-10-18.md). R24-R25 remain pending.
+Recorded: 2026-10-18. Status: R01-R23 complete for the reviewed scopes. Both operational cleanup and optional resume expiry are enabled on bounded twice-daily maintenance; Never remains the account default. See [R23 rollout](retention-r23-rollout-2026-10-18.md). [R24 verification](retention-r24-verification-2026-10-18.md) is in progress; R25 remains pending.
 
 Use this document as the checklist for the Supabase retention work. It records
 the owner's decisions and distinguishes them from proposed durations and design

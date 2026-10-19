@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-18 — Begin R24 post-rollout retention verification
+
+- Confirm replaying the R23 validation job queues/executes no new work. Run a
+  separate one-attempt live maintenance pass: zero operational deletions and zero
+  resume expiries, matching the fresh preview. Find no new failed/retry jobs.
+- Compare complete retained operational and all six personal-table payloads with
+  the R23 baseline. Only the new validation job/history are added: 1,442 compact
+  JSON bytes. Restore-check the fresh private operational recovery export.
+- Pass 74 focused retention/resume/history/watch-time/direct-stream regressions.
+  Add an owner read-only inspection query and a dated evidence/checklist report.
+  Leave runtime, schedules, controls, policies and user preferences unchanged.
+- Keep R24 **in progress**: the first post-rollout scheduled bucket is October 19
+  at 08:00 America/New_York; representative cross-device playback remains pending.
+
 ## 2026-10-18 — Enable bounded twice-daily retention R23
 
 - Enable the owner's explicitly selected operational and optional resume scopes
