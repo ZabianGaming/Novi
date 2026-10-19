@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-19 — Confirm first scheduled R24 retention pass
+
+- Verify the 08:00 New York bucket's retention job completed at 08:11:08 with
+  trigger=schedule, the expected bucket key, one attempt and no errors. Both
+  operational deletion and optional resume expiry affected zero records.
+- Confirm the same bucket's backup, metadata and canonical checks completed
+  successfully. Record the owner's successful playback report; keep remaining
+  R24 log/growth/nonempty-purge checks open. No runtime or controls changed.
+
 ## 2026-10-18 — Begin R24 post-rollout retention verification
 
 - Confirm replaying the R23 validation job queues/executes no new work. Run a

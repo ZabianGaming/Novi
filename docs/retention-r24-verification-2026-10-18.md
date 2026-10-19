@@ -1,8 +1,29 @@
 # R24 post-rollout verification — 2026-10-18
 
-Status: **in progress**, not a completed scheduled-run or live playback sign-off.
+Status: **in progress**. The first scheduled run and owner playback confirmation
+are recorded; follow-up playback evidence and growth review remain open.
 Scope remains the operational and optional resume release approved in R23.
 This pass changes no runtime, schedule, policy, control or real user preference.
+
+## October 19 scheduled-run and owner playback follow-up
+
+At `2026-10-19T12:14:14.509Z`, the hosted queue confirmed the first post-rollout
+scheduled retention job, `c29fe474-1ceb-4c56-bb42-acb87985f8c4`, completed. Its
+key is `schedule:activity.prune:41491`, trigger `schedule`, attempts=1 and
+maxAttempts=1, with no error code. It started at **08:11:06.573** and completed
+at **08:11:08.560 America/New_York**. The timing falls inside the documented
+approximately 15-minute idle-sweep allowance after the 08:00 bucket opened.
+
+Both results matched the reviewed zero-candidate outcome: operational
+`completed`/totalDeleted=0 with all five deletion counts zero; resume
+`complete`/expired=0. Canonical verification, stale-metadata refresh and the
+verified backup also completed once without an error in that bucket; no backup
+was pruned. Evidence: `.novi/r24/scheduled-run-2026-10-19.json`.
+
+The owner also confirmed playback working on October 19. This records the live
+user result; it does not claim a fresh session/history/watch-time log inspection.
+R24 remains in progress for that evidence, longer-window growth review and the
+first nonempty-purge recovery check. No runtime or control changes were needed.
 
 ## Evidence collected
 
@@ -88,14 +109,12 @@ that entire suite or build.
 - [x] Fresh preview/control/definition/failure review.
 - [x] Recovery restoration and complete preserved-payload comparison.
 - [x] Short-window measured growth and 74 relevant regressions.
-- [ ] First subsequent scheduled run: next UTC bucket is **2026-10-19 12:00**, or
-  **October 19 at 08:00 America/New_York**, with the existing idle sweep potentially
-  delaying execution by about 15 minutes. Verify trigger=schedule, its expected
-  bucket key, one attempt and both bounded result summaries; do not accelerate the
-  clock, replay old buckets or label a manual pass as this observation.
+- [x] First subsequent scheduled run: **October 19 at 08:11 America/New_York**;
+  trigger=schedule, expected bucket key 41491, one attempt and both zero-deletion
+  bounded summaries confirmed. No clock acceleration or manual substitute.
 - [ ] Representative desktop/mobile playback with resume, followed by session,
-  error and durable history/watch-time review. The owner has been asked to test;
-  no new cross-device test has been confirmed in this pass.
+  error and durable history/watch-time review. The owner confirmed playback
+  working on October 19; the follow-up log/preservation review remains pending.
 - [ ] Review longer-window growth and any subsequent failure/busy outcomes.
 - [ ] Before the first real nonempty purge, refresh the applicable recovery and
   compare actual affected counts with current eligibility. No account currently
