@@ -1,7 +1,9 @@
 # R24 post-rollout verification — 2026-10-18
 
-Status: **in progress**. The first scheduled run and owner playback confirmation
-are recorded; follow-up playback evidence and growth review remain open.
+Status: **complete for the currently eligible, zero-deletion release**. Scheduled
+execution, owner playback, follow-up logs/preservation and overnight growth are
+verified. First-nonempty-purge recovery remains a standing operational requirement,
+not a reason to age records or change a real user's preference for validation.
 Scope remains the operational and optional resume release approved in R23.
 This pass changes no runtime, schedule, policy, control or real user preference.
 
@@ -26,6 +28,34 @@ R24 remains in progress for that evidence, longer-window growth review and the
 first nonempty-purge recovery check. No runtime or control changes were needed.
 
 ## Evidence collected
+
+Final follow-up at `2026-10-19T12:23Z`: all baseline operational rows remained
+byte-for-byte equivalent after canonical JSON comparison. Since the prior repeat
+snapshot, exactly four scheduled jobs/history pairs were added (backup, canonical
+verification, stale metadata and retention), all completed once; activity grew
+from 266 to 287, entirely due to 21 playback diagnostics. Compact exported JSON
+grew 20,711 bytes over approximately 10.5 hours, including those diagnostics.
+This is measured short-window logical growth, not a physical database-size or
+long-term daily forecast. No new failed/retry jobs or busy cleanup outcomes were
+observed. Jobs/history now total 4,959 each; events/receipts remain empty.
+
+The new technical playback session started at 07:25:29 New York time, used a
+direct-play plan/file delivery, advanced to 663.228 seconds and stopped normally
+at 07:25:59 with no failure code. There were no error-severity diagnostics.
+Waiting and two stalled warnings were followed by playing events; they are
+recorded buffering observations, not a retention failure. Only one new technical
+session is present in this review window; the owner's cross-device confirmation
+is separate evidence and must not be represented as two newly observed sessions.
+
+Personal verification retained all eight progress rows, with one expected newer
+playback update, preserved the existing viewing's first observation and advanced
+its last observation. Both old coverage rows were unchanged and one new stream
+coverage row was added. No preference or expiry marker was added. Fresh final
+operational and personal exports both passed isolated full-payload/FK/check
+restore drills. Evidence is private under `.novi/r24/`: `final-playback.json`,
+`final-owner-review.json`, `final-proof.json`, `final-operational.json.gz`,
+`final-personal.json.gz` and their verification files. This closes the live and
+growth checks without claiming a real nonempty production purge occurred.
 
 Fresh owner snapshot: `2026-10-19T01:47:59.239391Z` (October 18, 9:47 PM New York).
 Server `novi-kella-dev`. The reusable owner query
@@ -112,15 +142,17 @@ that entire suite or build.
 - [x] First subsequent scheduled run: **October 19 at 08:11 America/New_York**;
   trigger=schedule, expected bucket key 41491, one attempt and both zero-deletion
   bounded summaries confirmed. No clock acceleration or manual substitute.
-- [ ] Representative desktop/mobile playback with resume, followed by session,
-  error and durable history/watch-time review. The owner confirmed playback
-  working on October 19; the follow-up log/preservation review remains pending.
-- [ ] Review longer-window growth and any subsequent failure/busy outcomes.
-- [ ] Before the first real nonempty purge, refresh the applicable recovery and
+- [x] Representative desktop/mobile playback confirmed by owner; follow-up session,
+  error, resume/history/watch-time preservation review completed October 19.
+- [x] Review overnight growth and subsequent failure/busy outcomes, with the
+  measured-window limits stated above.
+- Standing runbook requirement: before the first real nonempty purge, refresh the applicable recovery and
   compare actual affected counts with current eligibility. No account currently
   opts into finite expiry, so production position deletion has not been observed;
   do not change a real preference or age real records just to make a test pass.
 
 No new recurring monitor or frequent polling was created for these future checks.
-Keep R24 open until its required live/scheduled evidence is recorded; R25 remains
-a separate task.
+R24's required live/scheduled evidence is recorded. Real finite-policy expiry and
+nonempty production cleanup remain unobserved because there are no candidates;
+retain the standing recovery/impact check for that future operation. R25 is a
+separate presentation task.

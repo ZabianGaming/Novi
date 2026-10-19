@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-19 — Complete R24 release verification
+
+- Finish playback/session/error and personal preservation review: clean stopped
+  session, no playback errors, retained history/coverage and a newer resume save
+  plus one new coverage row. Record recovered waiting/stalled observations.
+- Verify overnight growth is exactly four scheduled job/history pairs and 21
+  playback diagnostics (20,711 compact JSON bytes), with no failed/retry additions.
+  Restore-check fresh final operational and personal snapshots in isolation.
+- Close R24 for the zero-candidate release; keep fresh recovery/impact review as
+  a standing requirement before the first real nonempty purge. Change no runtime,
+  policy, control or account preference.
+
 ## 2026-10-19 — Confirm first scheduled R24 retention pass
 
 - Verify the 08:00 New York bucket's retention job completed at 08:11:08 with
