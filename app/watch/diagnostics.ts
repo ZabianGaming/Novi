@@ -2,17 +2,22 @@ export function mediaDiagnosticSnapshot(media: HTMLVideoElement) {
   const buffered: number[][] = [];
   try { for (let index = Math.max(0, media.buffered.length - 3); index < media.buffered.length; index++) buffered.push([media.buffered.start(index), media.buffered.end(index)]); } catch { /* Buffer ranges can change while reading. */ }
   let decodedFrames: number | undefined;
-  try { decodedFrames = media.getVideoPlaybackQuality?.().totalVideoFrames ?? (media as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount; } catch { /* Optional browser API. */ }
+  let droppedFrames: number | undefined;
+  try {
+    const quality = media.getVideoPlaybackQuality?.();
+    decodedFrames = quality?.totalVideoFrames ?? (media as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
+    droppedFrames = quality?.droppedVideoFrames ?? (media as HTMLVideoElement & { webkitDroppedFrameCount?: number }).webkitDroppedFrameCount;
+  } catch { /* Optional browser API. */ }
   return { position: media.currentTime, duration: Number.isFinite(media.duration) ? media.duration : null, readyState: media.readyState, networkState: media.networkState,
     paused: media.paused, ended: media.ended, seeking: media.seeking, errorCode: media.error?.code ?? null,
-    videoWidth: media.videoWidth, videoHeight: media.videoHeight, decodedFrames, buffered,
+    videoWidth: media.videoWidth, videoHeight: media.videoHeight, decodedFrames, droppedFrames, buffered,
     delivery: media.currentSrc.startsWith("blob:") ? "mse" : /\.m3u8(?:\?|$)/i.test(media.currentSrc) ? "native-hls" : "file" };
 }
 
 /** Batch sparse events and sample stalls; never send timeupdate events or source URLs. */
 export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: string, send: typeof fetch = fetch) {
   const started = performance.now(); let count = 0; let queue: Record<string, unknown>[] = []; let disposed = false;
-  let previousPosition = media.currentTime;
+  let previousPosition = media.currentTime, frameSamples = 0;
   const flush = () => {
     if (!queue.length) return;
     const events = queue; queue = [];
@@ -29,6 +34,7 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   const stalled = setInterval(() => {
     if (!media.paused && !media.ended && Math.abs(media.currentTime - previousPosition) < .1) record("no-progress");
     else if (!media.paused && media.readyState < 3) record("no-progress");
+    else if (!media.paused && !media.ended && frameSamples++ % 3 === 0) record("frame-sample");
     previousPosition = media.currentTime;
   }, 10_000);
   record("attached");

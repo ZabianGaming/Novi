@@ -12,6 +12,7 @@ import { magnetInfoHash, torrentInfoHash } from "../modules/acquisition/torrent-
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
 
 const scope = "a".repeat(64), item = "item_movie_tvdb_1";
 const hash = index => index.toString(16).padStart(40, "0");
@@ -75,6 +76,7 @@ test("acquisition saves three, provisions cached backups and switches without an
   const dependencies = {
     "./version-store": { readVersions, saveVersions, versionItemKey, versionAccountScope: async () => scope },
     "./preparation-cache": { PreparationCache }, "./cache-priority": { findCachedRelease },
+    "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
     "../runtime": { getRuntimeBindings: () => ({ DB: db }) },
@@ -103,7 +105,7 @@ test("acquisition saves three, provisions cached backups and switches without an
   const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { submitBestTorrent };";
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions:{ module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => dependencies[name] ?? {}, process, crypto, TextEncoder, Date });
-  const input = { directOnly:true, tvdbId:1, mediaType:"movie", title:"Example", year:"2020", query:"Example 2020", scope:"title", streamingProfile:{preset:"balanced"}, deviceProfile:{directPlayProfiles:[{container:["mp4"]}]} };
+  const input = { directOnly:true, tvdbId:1, mediaType:"movie", title:"Example", year:"2020", query:"Example 2020", scope:"title", streamingProfile:{preset:"balanced"}, deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]} };
   try {
     const first = await exports.submitBestTorrent(input, false);
     assert.equal(first.jobId, "1"); assert.equal(searches, 1);

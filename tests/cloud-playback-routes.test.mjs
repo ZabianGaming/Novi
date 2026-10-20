@@ -6,6 +6,7 @@ import ts from "typescript";
 import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
+import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
@@ -164,10 +165,11 @@ function playbackInfoFixture(failAt, options = {}) {
   for (const match of readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/from "([^"]+)"/g)) dependencies[match[1]] = {};
   Object.assign(dependencies, {
     "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => true },
+    "@/modules/acquisition/direct-format": { directFormatAllowed },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => ({ id: "viewer" }) },
     "@/modules/runtime": { getRuntimeBindings: () => options.noDatabase ? {} : ({ DB: { batch() { throw new Error("Cloud playback must not publish local session identities"); } } }) },
     "@/modules/domain/ids": { itemId: value => value },
-    "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: { id: "profile_one" } }) },
+    "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: options.profile ?? { id: "profile_one" } }) },
     "@/modules/media-items/repository": { D1LibraryItemRepository: class { get() { return operation("item", { id: "item_one" }); } } },
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
@@ -178,7 +180,7 @@ function playbackInfoFixture(failAt, options = {}) {
       releaseSource() { return operation("release", null); }
     }, LocalLibraryError: ProviderError },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: () => operation("provider", { url: new URL("https://example.test/file"), expiresAt: Date.now() + 100000 }) },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: () => operation("provider", { fileName: options.fileName, url: new URL("https://example.test/file"), expiresAt: Date.now() + 100000 }) },
     "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
@@ -197,6 +199,13 @@ test("playback creation catches device and session outages, with no local identi
     if (stage === "device") assert.ok(!f.calls.includes("provider"));
   }
   const f = playbackInfoFixture(null); assert.equal((await f.invoke()).status, 201); assert.ok(f.calls.includes("create"));
+});
+
+test("direct session creation refuses known codecs outside the current device profile without opening a worker",async()=>{
+ const f=playbackInfoFixture(null,{fileName:"Example.1080p.x265.mp4",profile:{id:"profile_one",directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}});
+ const response=await f.invoke({delivery:"torbox-direct"});
+ assert.equal(response.status,409);assert.equal((await response.json()).type,"https://novi.local/problems/direct_source_incompatible");
+ assert.ok(!f.calls.includes("create"));assert.ok(!f.calls.includes("open"));assert.ok(!f.calls.includes("probe"));
 });
 
 function deviceFixture(path, overrides = {}) {

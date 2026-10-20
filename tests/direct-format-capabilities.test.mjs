@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
+import { smoothPlaybackCodecs } from "../app/watch/codec-capabilities.ts";
+
+const windows = { directOnly:true, deviceProfile:{directPlayProfiles:[{container:["mp4","webm"],videoCodecs:["h264","vp9","av1"]}]} };
+
+test("MP4 does not make HEVC eligible on a Windows profile without HEVC, even with conservative formats off",()=>{
+  for(const name of ["Minions.2015.1080p.BluRay.x265-RARBG.mp4","Now.You.See.Me.2.2016.1080p.BluRay.x265-RARBG.mp4","Example.H.265.mp4"]) {
+    assert.equal(directFormatAllowed(name,{...windows,preferConservativeFormats:false}),false);
+  }
+  assert.equal(directFormatAllowed("movie.mp4",windows,"Release.1080p.HEVC"),false);
+  assert.equal(directFormatAllowed("Example.x264.mp4",windows),true);
+  assert.equal(directFormatAllowed("Example.AV1.mp4",windows),true);
+  assert.equal(directFormatAllowed("Example.x264.mkv",windows),false);
+  assert.equal(directFormatAllowed("Unknown.mp4",windows),true);
+  assert.equal(directFormatAllowed("Example.x265.mp4",{...windows,directOnly:false}),true);
+  assert.equal(directFormatAllowed("Example.x265.mp4",{...windows,download:true}),true,"offline/VLC downloads are not browser decoding sessions");
+});
+
+test("eligible HEVC remains available when reported usable; file hints override pack hints",()=>{
+  const supported={directOnly:true,deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264","hevc"]}]}};
+  assert.equal(directFormatAllowed("Example.x265.mp4",supported),true);
+  assert.equal(directFormatAllowed("Example.x264.mp4",windows,"Collection.x265"),true);
+});
+
+test("smoothness checks remove codecs explicitly reported unsupported or not smooth and cache the estimate",async()=>{
+  let checks=0;
+  const capabilities={decodingInfo:async config=>{checks++;assert.equal(config.type,"file");assert.equal(config.video.width,1920);return {supported:true,smooth:!config.video.contentType.includes("hvc1"),powerEfficient:false};}};
+  assert.deepEqual(await smoothPlaybackCodecs(["h264","hevc","av1"],capabilities),["h264","av1"]);
+  assert.equal(checks,2);
+  await smoothPlaybackCodecs(["h264","hevc","av1"],capabilities);
+  assert.equal(checks,2);
+  assert.deepEqual(await smoothPlaybackCodecs(["hevc"],{decodingInfo:async()=>({supported:false,smooth:false})}),[]);
+  assert.deepEqual(await smoothPlaybackCodecs(["hevc"],{decodingInfo:async()=>({supported:true,smooth:true,powerEfficient:false})}),["hevc"],"software decoding alone does not imply stutter");
+});
+
+test("missing, throwing or timed-out capabilities preserve known support and do not block playback",async()=>{
+  assert.deepEqual(await smoothPlaybackCodecs(["h264","hevc"]),["h264","hevc"]);
+  assert.deepEqual(await smoothPlaybackCodecs(["hevc"],{decodingInfo:async()=>{throw Error("Unavailable");}}),["hevc"]);
+  assert.deepEqual(await smoothPlaybackCodecs(["hevc"],{decodingInfo:()=>new Promise(()=>{})},5),["hevc"]);
+});

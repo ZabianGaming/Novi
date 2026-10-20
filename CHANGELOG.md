@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-19 — Respect browser codec eligibility during direct playback
+
+- Fix a confirmed container-only selection gap: HEVC MP4 sources could be selected
+  for browsers whose device profiles did not advertise HEVC. Apply a shared codec
+  hint check to acquisition/backups, Resume and direct session creation, independent
+  of the conservative-format preference. Preserve offline/VLC downloads and Novi routing.
+- Measure advertised HEVC/AV1 smoothness with a bounded, cached browser capability
+  check and valid HEVC codec strings; keep unknown/error cases on browser validation.
+- Record dropped video frames and sparse frame samples to distinguish picture
+  jitter from buffering. Document the observed Windows mismatch and remaining
+  need for a device retest; no claim that the full jitter cause is confirmed.
+- Pass all 999 regression tests, production build, TypeScript, scoped lint and
+  whitespace checks. Retain existing build warnings.
+
 ## 2026-10-19 — Save TorBox backups and replace poor versions
 
 - Add **Try another version** to desktop/mobile player controls. Capture the

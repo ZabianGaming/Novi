@@ -7,7 +7,7 @@ import ts from "typescript";
 const source = (await readFile(new URL("../app/acquisition-client.ts", import.meta.url), "utf8"))
   .replace('import { previousPlaybackSource } from "./resume-source";', 'const previousPlaybackSource = async () => null; // This fixture has no saved playback history.')
   .replace('"./torbox-retry"', JSON.stringify(new URL("../app/torbox-retry.ts", import.meta.url).href))
-  .replace('import { clientDeviceId, measuredWebDevice } from "./client-device";', 'const clientDeviceId = () => "device_fixture"; const measuredWebDevice = () => ({ id: clientDeviceId() });')
+  .replace('import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";', 'const clientDeviceId = () => "device_fixture"; const measuredWebDeviceForPlayback = () => ({ id: clientDeviceId() });')
   .replace('import { getActiveAccount } from "@/modules/accounts/client";', 'const getActiveAccount = () => ({ id: "fixture-user" });');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
 const { acquireWatch } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);

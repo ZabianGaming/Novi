@@ -72,7 +72,7 @@ test("discovery is isolated by actor, title/episode and provider configuration",
 test("page preparation only registers the device and sends a scoped discovery request", async () => {
   const requests = [], exports = {};
   const dependencies = {
-    "./resume-source": {}, "./torbox-retry": {}, "./client-device": { measuredWebDevice: () => ({ id: "device" }), clientDeviceId: () => "device" },
+    "./resume-source": {}, "./torbox-retry": {}, "./client-device": { measuredWebDeviceForPlayback: () => ({ id: "device" }), clientDeviceId: () => "device" },
     "@/modules/accounts/client": { getActiveAccount: () => ({ id: "alice" }) },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/acquisition-client.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,

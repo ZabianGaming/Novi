@@ -1,6 +1,6 @@
 import { previousPlaybackSource } from "./resume-source";
 import { fetchWithTorBoxRetry } from "./torbox-retry";
-import { clientDeviceId, measuredWebDevice } from "./client-device";
+import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";
 import type { PlaybackContext } from "./playback-history";
 import { getActiveAccount } from "@/modules/accounts/client";
 
@@ -12,7 +12,7 @@ export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; se
 export async function prepareWatch(title: ActionTitle, target: RequestTarget, signal?: AbortSignal) {
   if (target.kind === "season" || title.mediaType === "series" && target.kind !== "episode") return;
   try {
-    const device = measuredWebDevice();
+    const device = await measuredWebDeviceForPlayback();
     const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
     if (!registered.ok) return;
     await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" },
@@ -21,7 +21,7 @@ export async function prepareWatch(title: ActionTitle, target: RequestTarget, si
 }
 
 export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
-  const device = measuredWebDevice();
+  const device = await measuredWebDeviceForPlayback();
   update("Checking playback capabilities...");
   const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
   if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");

@@ -9,7 +9,7 @@ import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { playbackStopHref } from "@/modules/playback/stop-href";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
-import { measuredWebDevice } from "../client-device";
+import { measuredWebDeviceForPlayback } from "../client-device";
 import { prepareWatch } from "../acquisition-client";
 import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
@@ -127,7 +127,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     forceVideo ||= !initial && sessionDeliveryRef.current?.requiresVideoTranscode === true;
     sessionRequest.current?.abort(); const controller = new AbortController(); sessionRequest.current = controller;
     try {
-      const device = measuredWebDevice();
+      const device = await measuredWebDeviceForPlayback();
       const registration = await fetch("/api/v1/devices/register", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(device), signal:controller.signal });
       if (!registration.ok) { const problem = await registration.json().catch(() => null) as { detail?: unknown } | null; throw new PlaybackSessionRequestError(registration.status, problem?.detail); }
       const current = sessionDeliveryRef.current;

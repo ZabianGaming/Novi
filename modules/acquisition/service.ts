@@ -1,3 +1,4 @@
+import { directFormatAllowed } from "./direct-format";
 import { queueInsert, queueUpdate, queueRecords, withQueueLease, assertQueueLease, QueueLeaseError } from "./cloud-queue.ts";
 import type { DeviceProfile } from "../devices/types";
 import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../profiles/dynamic-range.ts";
@@ -488,7 +489,7 @@ export async function prepareWatchBackups(input: AcquisitionInput) {
 }
 
 function selectionIdentity(input: AcquisitionInput) {
-  return JSON.stringify([input.streamingProfile, input.preferConservativeFormats, Boolean(input.preferCompatible), input.deviceProfile, input.hdrCapabilities]);
+  return JSON.stringify([input.streamingProfile, input.preferConservativeFormats, Boolean(input.preferCompatible), Boolean(input.download), input.deviceProfile, input.hdrCapabilities]);
 }
 
 async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], readyFallback?: { download: TorBoxDownload; file: TorBoxDownload["files"][number] }, saveOnly = false) {
@@ -504,8 +505,8 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
   const rejected = knownDownloads.filter((download) => download.ready && (!selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input)));
   const profile = await getPlaybackQuality(databaseBinding(), normalizeStreamingProfile(input.streamingProfile).preset);
   profile.streaming = normalizeStreamingProfile(input.streamingProfile);
-  const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected).filter(candidate => directContainerAllowed(candidate.title, input) && !input.rejectedVersionHashes?.includes(magnetInfoHash(candidate.sourceUrl ?? "") ?? ""));
-  const ranked = input.preferConservativeFormats || input.preferCompatible ? [...eligible].sort((a, b) => Number(directContainerAllowed(b.title, input)) - Number(directContainerAllowed(a.title, input)) || directCandidateHint(b.title) - directCandidateHint(a.title)) : eligible;
+  const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected).filter(candidate => directFormatAllowed(candidate.title, input) && !input.rejectedVersionHashes?.includes(magnetInfoHash(candidate.sourceUrl ?? "") ?? ""));
+  const ranked = input.preferConservativeFormats || input.preferCompatible ? [...eligible].sort((a, b) => Number(directFormatAllowed(b.title, input)) - Number(directFormatAllowed(a.title, input)) || directCandidateHint(b.title) - directCandidateHint(a.title)) : eligible;
   if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent({ ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, readyFallback, saveOnly);
   if (!ranked[0]?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
@@ -608,7 +609,7 @@ async function localRangeAllowed(id: string, input: AcquisitionInput) {
 }
 
 function allowedWatchFile(download: TorBoxDownload, file: TorBoxDownload["files"][number], input: AcquisitionInput) {
-  return !input.rejectedVersionHashes?.includes(download.hash ?? "") && movieFileMatches(download, file, input) && directContainerAllowed(file.name, input) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
+  return !input.rejectedVersionHashes?.includes(download.hash ?? "") && movieFileMatches(download, file, input) && directFormatAllowed(file.name, input, download.name) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
 }
 
 /** A collection matching one movie must never lend that identity to its other files. */
@@ -623,14 +624,6 @@ function movieFileMatches(download: TorBoxDownload, file: TorBoxDownload["files"
 
 function movieBasename(name: string) {
   return name.split(/[\\/]/).at(-1)!.replace(/\.(?:mkv|mp4|m4v|webm|avi|mov)$/i, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
-}
-
-/** Release labels are hints; skip explicitly unsupported containers for direct delivery. */
-function directContainerAllowed(name: string, input: AcquisitionInput) {
-  if (!input.directOnly || !input.deviceProfile) return true;
-  const extension = name.match(/\.(mkv|mp4|m4v|webm|avi|mov)$/i)?.[1]?.toLowerCase();
-  if (!extension) return true;
-  return input.deviceProfile.directPlayProfiles.some(profile => profile.container.includes(extension === "m4v" ? "mp4" : extension));
 }
 
 async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInput> {

@@ -9,7 +9,7 @@ class Media extends EventTarget {
   videoWidth = 1920; videoHeight = 1080;
   currentSrc = "https://private.test/master.m3u8?token=secret";
   buffered = { length: 1, start: () => 0, end: () => 6 };
-  getVideoPlaybackQuality() { return { totalVideoFrames: 0 }; }
+  getVideoPlaybackQuality() { return { totalVideoFrames: 0, droppedVideoFrames: 7 }; }
 }
 
 test("buffer snapshots capture useful media facts without signed URLs or browser messages", () => {
@@ -17,6 +17,7 @@ test("buffer snapshots capture useful media facts without signed URLs or browser
   const snapshot = mediaDiagnosticSnapshot(media);
   assert.equal(snapshot.errorCode, 3); assert.equal(snapshot.duration, null);
   assert.deepEqual(snapshot.buffered, [[0, 6]]); assert.equal(snapshot.decodedFrames, 0);
+  assert.equal(snapshot.droppedFrames, 7);
   assert.equal(snapshot.delivery, "native-hls"); assert.doesNotMatch(JSON.stringify(snapshot), /secret|private\.test/);
 });
 
@@ -44,7 +45,10 @@ test("progressing or paused media does not generate repeated stall samples", (co
   context.mock.timers.enable({ apis: ["setInterval"] }); const sent = []; const media = new Media(); media.readyState = 4;
   const logger = installPlaybackDiagnostics(media, "session_fixture", async (_url, init) => { sent.push(JSON.parse(init.body)); return new Response(); });
   media.currentTime = 10; context.mock.timers.tick(10_000); media.paused = true; context.mock.timers.tick(20_000); logger.dispose();
-  assert.deepEqual(sent.flatMap((batch) => batch.events).map((event) => event.event), ["attached"]);
+  assert.deepEqual(sent.flatMap((batch) => batch.events).map((event) => event.event), ["attached","frame-sample"]);
+  const sample=sent.flatMap(batch=>batch.events).find(event=>event.event==="frame-sample");
+  assert.equal(sample.droppedFrames,7);
+  assert.equal(validatePlaybackDiagnostics({events:[sample]})[0].detail.droppedFrames,7);
 });
 
 test("server validation drops unknown sensitive fields and rejects invalid batches", () => {

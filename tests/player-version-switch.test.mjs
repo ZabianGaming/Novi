@@ -20,7 +20,7 @@ export function versionPlayerFixture(title = "Example") {
     "./direct-delivery":{DirectCopyRecovery,DirectDeliveryRecovery},"./startup-recovery":{StartupRecovery},
     "./session-request":{webPlaybackRequest,PlaybackSessionRequestError},
     "../playback-history":{currentResumeGeneration:()=>0,playbackKey:()=>"movie:1",readPlaybackHistory:()=>[],savePlaybackProgress:()=>requests.push({kind:"progress"})},
-    "../client-device":{measuredWebDevice:()=>({id:"device"})},
+    "../client-device":{measuredWebDeviceForPlayback:()=>({id:"device"})},
     "./click-actions":{createPlayerClickActions:()=>({cancel(){}})},
     "./sdr-recovery":{findCompatibleDirectPlayback:async(...args)=>{replacements.push(args);if(failReplacement)throw new Error("No replacement currently available");return {sourceId:"source_torbox_2_0",canonicalItemId:"item_movie_tvdb_1",href:"/watch/2/0?resumePosition=567.25"};}},
     "../torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,...init});return Response.json({delivery:"torbox-direct",selectedSourceId:"source_torbox_2_0",playSessionId:"new-session",streamUrl:"https://media.fixture/two",method:"direct-play",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]});}},

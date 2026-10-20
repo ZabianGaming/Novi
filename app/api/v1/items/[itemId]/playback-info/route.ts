@@ -4,6 +4,7 @@ import { readAccountStreamingProfile } from "@/modules/profiles/account-streamin
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
+import { directFormatAllowed } from "@/modules/acquisition/direct-format";
 import { D1LibraryItemRepository } from "@/modules/media-items/repository";
 import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
 import { resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
@@ -66,6 +67,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");
       const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]));
+      if (!directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)) return problem(409, "direct_source_incompatible", "This version's video format is not eligible for smooth direct playback on this device. Novi needs another version.");
       assertBrowserSafeTorBoxUrl(direct.url);
       // Browser delivery deliberately does not probe or convert the media.
       // The browser handles compatibility, including resumed sources.

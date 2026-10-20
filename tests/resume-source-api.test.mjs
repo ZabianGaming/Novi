@@ -3,6 +3,7 @@ import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { directFormatAllowed } from '../modules/acquisition/direct-format.ts';
 
 function compile(path, dependencies = {}) {
   const context = {exports:{}, Response, URL, URLSearchParams, require:name => {
@@ -26,6 +27,8 @@ function fixture(overrides={}) {
     '@/modules/runtime':{getRuntimeBindings:()=>state.noDatabase?{}:({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
     '@/modules/media-sources/cloud-store':{sourceByProviderKey:async()=>{if(state.sourceError)throw state.sourceError;return {item_id:state.sourceItem};}},
     '@/modules/acquisition/version-store':{VersionStorageError:class extends Error{},versionAccountScope:async()=>"fixture",readVersions:async()=>state.versions??[]},
+    '@/modules/acquisition/direct-format':{directFormatAllowed},
+    '@/modules/torbox/playback-settings':{loadTorBoxPlaybackSettings:async()=>({directStreamingEnabled:state.directStreaming!==false})},
     '@/modules/playback/progress-store':{listPlaybackProgress:async user=>{calls.push(['history',user]);return state.history;}},
     '@/modules/playback/progress-policy':policy,
     '@/modules/playback/href':href,
@@ -45,6 +48,12 @@ test('resume pins the saved exact file and authoritative position, stripping sta
 });
 test('authentication and device ownership precede history and provider access',async()=>{
  for(const [overrides,status] of [[{user:null},401],[{device:false},403]]){const f=fixture(overrides);assert.equal((await f.request()).status,status);assert.ok(!f.calls.some(call=>call[0]==='history'||call[0]==='download'));}
+});
+
+test('resume skips a known unsupported HEVC copy for direct playback without rejecting the file household-wide',async()=>{
+ const values={device:{profile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}},download:{id:25,ready:true,name:"Example.HEVC",files:[{id:2,streamable:true,name:"Example.x265.mp4"}]}};
+ assert.equal((await(await fixture(values).request()).json()).state,'missing');
+ assert.equal((await(await fixture({...values,directStreaming:false}).request()).json()).state,'ready','Novi conversion remains eligible');
 });
 test('completed, cross-title, cross-episode and arbitrary stored URLs cannot resume',async()=>{
  for(const mutate of [s=>s.completed=true,s=>s.playbackHref='https://evil.test/video',s=>s.playbackHref='/watch/25/2?tvdbId=11&mediaType=movie&name=Other',s=>{Object.assign(s,{key:'series:10:s1:e2',mediaType:'series',seasonNumber:1,episodeNumber:2,playbackHref:'/watch/25/2?tvdbId=10&mediaType=series&name=Example&season=1&episode=3'});}]){

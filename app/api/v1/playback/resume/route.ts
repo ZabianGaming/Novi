@@ -10,6 +10,8 @@ import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
 import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
 import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
+import { directFormatAllowed } from "@/modules/acquisition/direct-format";
+import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 
 const headers = { "cache-control": "private, no-store" };
 const missing = () => Response.json({ state: "missing" }, { headers });
@@ -33,7 +35,8 @@ export async function POST(request: Request) {
   const database = getRuntimeBindings().DB;
   if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   try {
-    if (!await getDevice(database, user.id, input.deviceId)) return problem(403, "device_not_registered", "Register this playback device first.");
+    const device = await getDevice(database, user.id, input.deviceId);
+    if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
     const key = input.mediaType === "series" ? `series:${input.tvdbId}:s${input.season}:e${input.episode}` : `movie:${input.tvdbId}`;
     const saved = (await listPlaybackProgress(user.id)).find((item) => item.key === key);
     if (!saved || !resumablePlayback(saved) || saved.tvdbId !== input.tvdbId || saved.mediaType !== input.mediaType ||
@@ -58,6 +61,8 @@ export async function POST(request: Request) {
       if (scope && download.hash && (await readVersions(database, scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return missing();
       if (!download.ready) return Response.json({ state: "preparing", jobId: String(download.id), detail: "TorBox is still preparing your previously watched file." }, { headers });
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return missing();
+      const file = download.files.find(file => file.id === fileId)!;
+      if ((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return missing();
       pathname = `/watch/${torrentId}/${fileId}`;
     } else if (target.assetId) {
       const worker = new LocalLibraryClient();

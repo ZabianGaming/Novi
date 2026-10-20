@@ -5,9 +5,11 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as identity from "../modules/acquisition/release-identity.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
+import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
 
 const exports = {};
 const dependencies = {
+  "./direct-format": { directFormatAllowed },
   "./release-identity": identity,
   "./release-match": { hasPlausibleMediaIntent: () => true },
   "./release-language": { acceptsPlaybackLanguage: () => true },
@@ -16,10 +18,10 @@ const dependencies = {
   "../downloads/compatibility.ts": { downloadCompatibilityHint },
   "../profiles/dynamic-range.ts": { dynamicRangeFileHint: () => "sdr" },
 };
-const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { selectMediaFile, inspectDownloads, directContainerAllowed, findDownload };";
+const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { selectMediaFile, inspectDownloads, directFormatAllowed, findDownload };";
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports, require: name => dependencies[name] ?? {} });
-const input = { tvdbId:584, title:"The Incredible Hulk", year:"2008", mediaType:"movie", scope:"movie", query:"Hulk", directOnly:true, deviceProfile:{directPlayProfiles:[{container:["mp4"]}]} };
+const input = { tvdbId:584, title:"The Incredible Hulk", year:"2008", mediaType:"movie", scope:"movie", query:"Hulk", directOnly:true, deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264","hevc"]}]} };
 const file = (id,name,size=100) => ({id,name,size,streamable:true,mediaType:"video/mp4"});
 const collection = {id:121000839,name:"Marvel MCU DC collection",ready:true,cached:true,files:[file(29,"Man.of.Steel.2013.mp4",900),file(24,"Justice.League.2017.mp4",800),file(10,"2. The Incredible Hulk (2008) 720p x264.mp4",100)]};
 const select = (download, options=input) => exports.selectMediaFile(download,null,null,null,options);
@@ -58,9 +60,9 @@ test("unsupported containers reject a whole ready pack before compatibility retr
   assert.equal(inspect(mkv).state,"missing");
   assert.notEqual(inspect(mkv,input,String(mkv.id)).state,"ready");
   assert.equal(select(mkv,{...input,directOnly:false}).id,10);
-  assert.equal(exports.directContainerAllowed("The Incredible Hulk 1080p",input),true);
-  assert.equal(exports.directContainerAllowed("The Incredible Hulk.mkv",input),false);
-  assert.equal(exports.directContainerAllowed("The Incredible Hulk.m4v",input),true,"M4V uses the MP4 container family");
+  assert.equal(exports.directFormatAllowed("The Incredible Hulk 1080p",input),true);
+  assert.equal(exports.directFormatAllowed("The Incredible Hulk.mkv",input),false);
+  assert.equal(exports.directFormatAllowed("The Incredible Hulk.m4v",input),true,"M4V uses the MP4 container family");
 });
 test("series packs retain episode selection",()=>{
   const series={...collection,files:[file(1,"Show.S01E01.mp4",900),file(2,"Show.S01E02.mp4",100)]};

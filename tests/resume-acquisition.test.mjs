@@ -9,7 +9,7 @@ function fixture(saved = "/watch/25/2?resumeSource=1", prepare = false) {
   const dependencies={
     "./resume-source":{previousPlaybackSource:async()=>{calls.push("saved");if(saved instanceof Error)throw saved;return saved;}},
     "./torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,init});calls.push(init.body ? JSON.parse(init.body).phase : "poll");return Response.json(prepare && init.body ? {state:"preparing",jobId:"99"} : {state:"ready",streamHref:"/watch/99/0"});}},
-    "./client-device":{clientDeviceId:()=>"phone",measuredWebDevice:()=>({id:"phone"})},
+    "./client-device":{clientDeviceId:()=>"phone",measuredWebDeviceForPlayback:()=>({id:"phone"})},
     "@/modules/accounts/client":{getActiveAccount:()=>({id:"viewer"})},
   };
   const context={exports:{},Response,URLSearchParams,setTimeout:prepare ? callback=>setTimeout(callback,0) : setTimeout,clearTimeout,fetch:async()=>{calls.push("register");return Response.json({});},require:name=>{assert.ok(name in dependencies,name);return dependencies[name];}};
