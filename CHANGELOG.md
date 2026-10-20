@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-19 — Save TorBox backups and replace poor versions
+
+- Add **Try another version** to desktop/mobile player controls. Capture the
+  position before stopping the old session, persist its rejection, resume a
+  replacement at that offset, guard duplicate clicks and preserve failed-switch
+  retry positions. Manual replacement respects the conservative-format setting.
+- Save up to three ranked cached candidates; prepare cached-only TorBox backups,
+  inspect actual file lists, retain file references and refill in the background.
+  Reuse saved choices before indexer searches; recheck availability and invalidate
+  reuse after device/profile/format-preference changes.
+- Persist household rejections by account/title-or-episode/torrent hash, preserve
+  tombstones across shortlist refreshes, and prevent Resume selecting rejected
+  copies. Do not delete TorBox media or reject other titles from the same pack.
+- Add and apply the service-only Supabase shortlist migration with RLS, serialized
+  writes and three active candidates per item/account; preserve local SQLite mode.
+  Store metadata only, never signed URLs or video data.
+- Pass all 993 regression tests, production build, TypeScript, scoped lint and
+  whitespace checks. Verify actual-component previews at 1280/390/320 pixels with
+  long titles and no overflow/overlap; retain existing build warnings.
+
 ## 2026-10-19 — Warm title-page playback discovery
 
 - Start authenticated indexer discovery after opening a released title page,

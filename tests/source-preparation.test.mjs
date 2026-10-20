@@ -100,7 +100,7 @@ test("preparation API returns no acquisition references and never starts playbac
     "@/modules/devices/registration": { getDevice: async (_db, user) => user === "alice" ? { platform: "Windows", profile: { directPlayProfiles: [], maxStreamingBitRate: 10e6 } } : null },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/library/client": { LocalLibraryError: class extends Error {} },
-    "@/modules/acquisition/service": { AcquisitionError, startWatch: () => assert.fail("no acquisition"), inspectTorBoxWatch: () => assert.fail("no provider requests") },
+    "@/modules/acquisition/service": { AcquisitionError, prepareWatchBackups: async input => { assert.equal(input.userId, "alice"); searches++; }, startWatch: () => assert.fail("no acquisition"), inspectTorBoxWatch: () => assert.fail("no provider requests") },
     "@/modules/indexers/client": { IndexerClientError: class extends Error {} },
     "@/modules/torbox/client": { TorBoxClientError: class extends Error {} },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => actor },

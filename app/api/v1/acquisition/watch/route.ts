@@ -5,18 +5,19 @@ import { verifyWatchDynamicRange } from "@/modules/acquisition/hdr-verification"
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryError } from "@/modules/library/client";
-import { AcquisitionError, inspectLocalWatch, inspectTorBoxWatch, inspectWatch, startWatch, type AcquisitionInput } from "@/modules/acquisition/service";
+import { AcquisitionError, inspectLocalWatch, inspectTorBoxWatch, inspectWatch, startWatch, prepareWatchBackups, rejectWatchVersion, type AcquisitionInput } from "@/modules/acquisition/service";
 import { IndexerClientError } from "@/modules/indexers/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/profiles/account-streaming-profile";
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
-import { prepareWatchSearch } from "@/modules/acquisition/prepared-search";
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
   const title = parameters.get("title")?.trim() || "";
+  const tvdbId = parameters.has("tvdbId") ? Number(parameters.get("tvdbId")) : 0;
+  if (!Number.isSafeInteger(tvdbId) || tvdbId < 0) return problem(400, "invalid_title", "A valid title identity is required.");
   const jobId = parameters.get("jobId")?.trim() || null;
   const season = optionalNumber(parameters.get("season"));
   const episode = optionalNumber(parameters.get("episode"));
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
   if (seasonEpisodeCount === false || seasonEpisodeCount !== null && (seasonEpisodeCount < 1 || seasonEpisodeCount > 1000)) return problem(400, "invalid_episode_count", "A valid season episode count is required.");
   try {
     const actor = await getNoviUser();
-    const selection: AcquisitionInput = { download: parameters.get("download") === "1", preferCompatible: parameters.get("preferCompatible") === "1", directOnly: parameters.get("directOnly") === "1", preferSdr: parameters.get("preferSdr") === "1", userId: actor?.id, deviceId, excludedSources, tvdbId: 0, mediaType: normalizedMediaType ?? "series", title, year, season, episode, absoluteEpisode, isAnime, scope: "poll", query: title, runtimeMinutes, seasonEpisodeCount, streamingProfile: actor ? await readAccountStreamingProfile(actor.id) : undefined };
+    const selection: AcquisitionInput = { download: parameters.get("download") === "1", preferCompatible: parameters.get("preferCompatible") === "1", directOnly: parameters.get("directOnly") === "1", preferSdr: parameters.get("preferSdr") === "1", userId: actor?.id, deviceId, excludedSources, tvdbId, mediaType: normalizedMediaType ?? "series", title, year, season, episode, absoluteEpisode, isAnime, scope: "poll", query: title, runtimeMinutes, seasonEpisodeCount, streamingProfile: actor ? await readAccountStreamingProfile(actor.id) : undefined };
     await applyDevice(selection, actor);
     return Response.json(await verifyWatchDynamicRange(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType, absoluteEpisode, isAnime, selection), selection), { headers: { "cache-control": "no-store" } });
   }
@@ -55,13 +56,18 @@ export async function POST(request: Request) {
   if (input instanceof Response) return input;
   try {
     const actor = await getNoviUser(); input.userId = actor?.id ?? (!getSupabaseAuthConfiguration().configured ? input.userId : null);
-    if (input.phase === "prepare" && !actor) return problem(401, "authentication_required", "Sign in to prepare playback.");
+    if ((input.phase === "prepare" || input.phase === "reject") && !actor) return problem(401, "authentication_required", "Sign in to manage playback versions.");
     if (actor) input.streamingProfile = await readAccountStreamingProfile(actor.id);
     await applyDevice(input, actor);
+    if (input.phase === "reject") {
+      if (!input.rejectSource) return problem(400, "source_required", "A current source is required.");
+      await rejectWatchVersion(input, input.rejectSource);
+      return Response.json({ state: "rejected" }, { headers: { "cache-control": "no-store" } });
+    }
     if (input.phase === "prepare") {
       if (!input.directOnly) return Response.json({ state: "skipped" }, { headers: { "cache-control": "no-store" } });
       if (input.mediaType === "series" && (input.season == null || input.episode == null)) return problem(400, "episode_required", "Select an episode to prepare playback.");
-      await prepareWatchSearch(input);
+      await prepareWatchBackups(input);
       return Response.json({ state: "prepared" }, { headers: { "cache-control": "no-store" } });
     }
     const selected = input.phase === "local" ? await inspectLocalWatch(input) : input.phase === "torbox" ? await inspectTorBoxWatch(input) : await startWatch(input);
@@ -71,7 +77,7 @@ export async function POST(request: Request) {
   catch (error) { return handled(error); }
 }
 
-async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" | "prepare" }) | Response> {
+async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" | "prepare" | "reject"; rejectSource?: string }) | Response> {
   let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
@@ -81,10 +87,11 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
   if (item.preferSdr !== undefined && typeof item.preferSdr !== "boolean") return problem(400, "invalid_selection", "The SDR playback preference is invalid.");
   if (item.download !== undefined && typeof item.download !== "boolean") return problem(400, "invalid_selection", "The download preference is invalid.");
   if (item.directOnly !== undefined && typeof item.directOnly !== "boolean") return problem(400, "invalid_selection", "The direct playback preference is invalid.");
-  const phase = item.phase === "local" || item.phase === "torbox" || item.phase === "acquire" || item.phase === "prepare" ? item.phase : "acquire";
+  if (item.rejectSource !== undefined && (typeof item.rejectSource !== "string" || !/^source_torbox_\d+_\d+$/.test(item.rejectSource))) return problem(400, "invalid_source", "A valid TorBox source is required.");
+  const phase = item.phase === "local" || item.phase === "torbox" || item.phase === "acquire" || item.phase === "prepare" || item.phase === "reject" ? item.phase : "acquire";
   if (item.runtimeMinutes != null && (typeof item.runtimeMinutes !== "number" || !Number.isFinite(item.runtimeMinutes) || item.runtimeMinutes <= 0 || item.runtimeMinutes > 1440)) return problem(400, "invalid_runtime", "Runtime must be between 0 and 1440 minutes.");
   if (item.seasonEpisodeCount != null && (!Number.isSafeInteger(item.seasonEpisodeCount) || Number(item.seasonEpisodeCount) < 1 || Number(item.seasonEpisodeCount) > 1000)) return problem(400, "invalid_episode_count", "A valid season episode count is required.");
-  return { download: item.download === true, directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof item.runtimeMinutes === "number" ? item.runtimeMinutes : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase };
+  return { rejectSource: typeof item.rejectSource === "string" ? item.rejectSource : undefined, download: item.download === true, directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof item.runtimeMinutes === "number" ? item.runtimeMinutes : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase };
 }
 
 function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }

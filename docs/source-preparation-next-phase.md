@@ -1,29 +1,28 @@
-# Next phase: prepared sources + viewer feedback
+# Prepared sources + viewer feedback
 
-## Phase 1 delivered: discovery warmup
+Branch: `conservative-direct-playback`.
 
-- [x] Title open warms indexer discovery after 500 ms, after history sync; series use resume/next episode, not every visible episode row. Skip unreleased titles and hidden pages.
-- [x] Play joins matching in-flight discovery or reuses results for 2 minutes; actor/title/episode/provider configuration isolation. Current quality/device rules rerank at Play.
-- [x] Bound speculative work: 2 searches, 40 entries per server process; foreground work bypasses unrelated congestion. Failed/partial/empty results are not retained.
-- [x] Authenticated preparation returns status only; no TorBox submissions, playback links, media reads, FFprobe or schema changes.
-- Limits: memory resets on restart; separate server instances do not share cache. Warms search only, not actual-file verification. Supabase shortlist, success promotion and viewer rejection remain below.
+## Delivered
 
-## Remaining goals
+- [x] Title-open discovery; resume/next episode after history sync; skip hidden/unreleased pages.
+- [x] Play joins/reuses discovery for 2 minutes; bounded speculative work, failed searches retry normally.
+- [x] Save up to 3 cached candidates in Supabase, scoped by server/TorBox account/title/episode. Reuse for 6 hours only with matching device/profile/format settings; rerank/recheck before use.
+- [x] Background preparation adds cached-only torrents, checks actual file lists, saves file IDs/names/sizes; skips known unsupported containers. No media transfer/probing. Maximum 2 tasks/process, bounded selection rounds; fewer than 3 candidates allowed.
+- [x] Prefer existing conservative hints when enabled; preserve opt-out. Compatibility remains inferred until playback succeeds.
+- [x] "Try another version": capture position, stop old session, persist household rejection, select backup, resume at offset. Block double clicks; preserve position through failed switches/retries.
+- [x] Reject by torrent hash + canonical movie/episode; aliases/new TorBox IDs cannot revive it for that item. Other titles/episodes in a pack remain eligible. No TorBox media deletion.
+- [x] Resume skips rejected sources. Player requests background refill after session creation; exhausted choices expose retry/error controls.
+- [x] Apply `202610190026_playback_versions.sql`: service-only RLS table/RPC, serialized writes, 3 active rows plus durable rejection tombstones. Preserve SQLite mode. Store no signed/indexer URLs or media.
+- [x] Validate shortlist persistence, rejection survival, alias deduplication, account/item isolation, cached-only provisioning, reuse without indexer calls, exact switch offset, duplicate clicks and failed-switch retry.
+- [x] Pass 993 tests, production build, TypeScript/lint; inspect actual-component previews at 1280/390/320px without overflow/overlap.
 
-- [ ] Extend title-open discovery to TorBox availability + actual-file source preparation; movies = selected title, shows = next unwatched/selected episode. Episode changes use separate keys.
-- [ ] Extend discovery reuse to completed/in-flight file verification; deduplicate, limit concurrency, reuse fresh results. No page-render blocking.
-- [ ] Persist shortlist in Supabase: title/episode identity, torrent hash + file identity, account-scoped IDs, actual filename/size, format evidence, availability/check time, playback outcomes, rejection reason/scope.
-- [ ] Target 1 preferred + 2 backups. Prefer cached MP4/H.264/SDR/8-bit/AAC-LC (stereo), <=1080p, normal movie frame rates; respect quality settings and conservative-format opt-out.
-- [ ] Distinguish inferred compatibility from device-confirmed playback; unknown metadata stays unknown. No mandatory FFprobe/transcoding.
-- [ ] Skip known unsupported containers early; validate actual file/title/episode before selection. Deduplicate alternate listings of the same source.
-- [ ] At Play: recheck readiness/ownership/device eligibility, generate fresh direct TorBox URL; stale/missing candidates fall back to existing acquisition. Store no signed URLs; transfer no media through Novi.
-- [ ] Promote after sustained advancing playback, not session creation. Device failures remain device/browser-scoped; success cannot override incompatibility, quality preferences or rejection.
-- [ ] Add "Try another version": capture position, stop current playback, persist household rejection of exact source file, remove from active shortlist, promote backup, resume replacement at captured position.
-- [ ] Keep rejection tombstones so refresh/search/alternate listings cannot reintroduce rejected files. Provide undo/reset for accidental rejection.
-- [ ] Refill backups in background after rejection; if no suitable replacement exists, show explicit retry state. Preserve progress/history/watch time; account for edition/duration differences.
-- [ ] Later: optional quality downvote + reason (picture/audio/wrong content/subtitles/other). Feedback alone does not interrupt playback; explicit replacement does.
-- [ ] Keep format/decode failures separate from network/auth/provider errors. Bound recovery and avoid repeated rejected sources or duplicate submissions.
-- [ ] Validate cold/warm page-open -> Play timing, immediate Play during preparation, episode switches, stale cache, concurrent users, cross-device outcomes, durable rejection, replacement resume and exhausted shortlist.
-- [ ] Later: refresh watchlist/next episodes, then optional bulk catalog (~1,000 movies); reuse same pipeline. Measure 50-title pilot before scaling; throttle/back off provider calls.
+## Next
 
-Scope: implement phase 1 on `conservative-direct-playback`; later goals remain planned. No bulk scan, schema migration or hosting change in this phase.
+- [ ] Owner device test: real stuttering copy -> replacement at same offset; confirm backup preparation and fewer indexer calls.
+- [ ] Promote sources after sustained advancing playback; device-specific success/failure evidence cannot override rejection or current preferences.
+- [ ] Add rejection undo/reset.
+- [ ] Optional quality downvote + reason; feedback alone does not interrupt playback.
+- [ ] Benchmark cold/warm page-open -> Play; tune cache TTL/concurrency and concurrent-device shortlist replacement.
+- [ ] Optional watchlist/next-episode refresh, then bulk catalog (~1,000 titles); measure 50-title pilot first.
+
+Limits: no guarantee every cached candidate plays smoothly; no FFprobe/transcoding or codec facts guessed as verified. Background additions are cached-only; foreground acquisition retains its existing uncached fallback. No hosting migration.

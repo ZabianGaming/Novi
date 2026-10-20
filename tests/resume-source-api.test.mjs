@@ -25,6 +25,7 @@ function fixture(overrides={}) {
     '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
     '@/modules/runtime':{getRuntimeBindings:()=>state.noDatabase?{}:({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
     '@/modules/media-sources/cloud-store':{sourceByProviderKey:async()=>{if(state.sourceError)throw state.sourceError;return {item_id:state.sourceItem};}},
+    '@/modules/acquisition/version-store':{VersionStorageError:class extends Error{},versionAccountScope:async()=>"fixture",readVersions:async()=>state.versions??[]},
     '@/modules/playback/progress-store':{listPlaybackProgress:async user=>{calls.push(['history',user]);return state.history;}},
     '@/modules/playback/progress-policy':policy,
     '@/modules/playback/href':href,

@@ -9,6 +9,7 @@ import { parsePlaybackTarget } from "@/app/watch/playback-target";
 import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
 import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
+import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
 
 const headers = { "cache-control": "private, no-store" };
 const missing = () => Response.json({ state: "missing" }, { headers });
@@ -53,6 +54,8 @@ export async function POST(request: Request) {
       if (!integer(torrentId, 1) || !integer(fileId, 0)) return missing();
       const download = await new TorBoxClient().getDownload(torrentId);
       if (!download) return missing();
+      const scope = await versionAccountScope();
+      if (scope && download.hash && (await readVersions(database, scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return missing();
       if (!download.ready) return Response.json({ state: "preparing", jobId: String(download.id), detail: "TorBox is still preparing your previously watched file." }, { headers });
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return missing();
       pathname = `/watch/${torrentId}/${fileId}`;
@@ -71,7 +74,7 @@ export async function POST(request: Request) {
     query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
     return Response.json({ state: "ready", streamHref: `${pathname}?${query}`, positionSeconds: saved.positionSeconds }, { headers });
   } catch (error) {
-    if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
+    if (error instanceof PlaybackStorageError || error instanceof VersionStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) {
       if (error.status === 404) return missing();
       return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);

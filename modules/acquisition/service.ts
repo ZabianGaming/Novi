@@ -27,19 +27,32 @@ import { hasPlausibleMediaIntent } from "./release-match";
 import { evaluateReleaseIdentity } from "./release-identity";
 import { acceptsPlaybackLanguage } from "./release-language";
 import { rankEligibleReleases } from "./release-selection";
-import { findCachedRelease } from "./cache-priority";
+import { findCachedRelease, type TorrentSource } from "./cache-priority";
 import { searchWatchReleases } from "./prepared-search";
+import { readVersions, saveVersions, versionAccountScope, versionItemKey, type VersionCandidate } from "./version-store";
+import { PreparationCache } from "./preparation-cache";
+import { sourceRecord } from "../media-sources/cloud-store";
 import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 import { listKeptRetentionPolicies } from "../library/retention.ts";
 
-export interface AcquisitionInput extends HdrContext { preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
+export interface AcquisitionInput extends HdrContext { rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; is_anime: number; episode_map: string; minimum_audio_tier: number; created_at: string; updated_at: string; }
 
 export class AcquisitionError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); this.name = "AcquisitionError"; }
+}
+
+export async function rejectWatchVersion(input: AcquisitionInput, id: string) {
+  const item = versionItemKey(input), scope = await versionAccountScope();
+  const source = await sourceRecord(databaseBinding() ?? undefined, id);
+  if (!item || !scope || !source || source.item_id !== item || source.provider !== "torbox") throw new AcquisitionError("This version does not belong to the requested title.", 403, "invalid_version");
+  const remote = /^(\d+):(\d+)$/.exec(source.provider_key);
+  const download = remote && await new TorBoxClient().getDownload(Number(remote[1]));
+  if (!download?.hash || !download.files.some(file => file.id === Number(remote![2]))) throw new AcquisitionError("The current TorBox version is unavailable. Try again.", 409, "version_unavailable");
+  await saveVersions(databaseBinding(), scope, item, [], download.hash);
 }
 
 export async function startWatch(input: AcquisitionInput): Promise<WatchState> {
@@ -437,24 +450,73 @@ async function progressSeasonImport(database: D1Database, row: AcquisitionRow, m
   return { id: row.id, state: summary.state, progress: episodes.length ? summary.stored / episodes.length : 0, detail, title: row.title, scope: row.scope };
 }
 
-async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], readyFallback?: { download: TorBoxDownload; file: TorBoxDownload["files"][number] }) {
+let backupPreparation: PreparationCache<boolean> | undefined;
+export async function prepareWatchBackups(input: AcquisitionInput) {
+  input = await playbackSelection(input);
+  const item = versionItemKey(input), scope = await versionAccountScope();
+  if (!item || !scope || !input.directOnly) return;
+  backupPreparation ??= new PreparationCache<boolean>(30_000, 40, 2);
+  await backupPreparation.run(JSON.stringify([scope, item, selectionIdentity(input)]), async () => {
+    const client = new TorBoxClient(), downloads = await client.listDownloads();
+    const verified = new Map<string, { hash: string; candidate: VersionCandidate }>();
+    for (let round = 0; round < 2 && verified.size < 3; round++) {
+      let plan: Awaited<ReturnType<typeof submitBestTorrent>>;
+      try { plan = await submitBestTorrent({ ...input, skipSavedVersions: true }, true, downloads, undefined, true); }
+      catch (error) { if (error instanceof AcquisitionError && error.status === 404) break; throw error; }
+      if (!("versions" in plan) || !plan.versions?.length) break;
+      for (const entry of plan.versions) {
+        if (verified.has(entry.hash)) continue;
+        try {
+          let download = downloads.find(row => row.hash === entry.hash);
+          if (!download) {
+            const job = entry.source?.file ? await client.createTorrentFile(entry.source.file, entry.source.filename || "release.torrent", true) : await client.createTorrent(`magnet:?xt=urn:btih:${entry.hash}`, true);
+            download = await client.getDownload(Number(job.jobId)) ?? undefined;
+            if (download) downloads.push(download);
+          }
+          if (!download?.ready) continue;
+          const file = selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input);
+          if (file) verified.set(entry.hash, { hash: entry.hash, candidate: { ...entry.candidate, torrentId: download.id, fileId: file.id, fileName: file.name, size: file.size } });
+        } catch (error) {
+          // No uncached fallback; stop on provider limits instead of amplifying them.
+          if (error instanceof TorBoxClientError && (error.status === 429 || error.status === 401 || error.status === 403 || error.retryAfter)) throw error;
+        }
+      }
+    }
+    if (verified.size) await saveVersions(databaseBinding(), scope, item, [...verified.values()].slice(0, 3), undefined, selectionIdentity(input));
+    return true;
+  }, true);
+}
+
+function selectionIdentity(input: AcquisitionInput) {
+  return JSON.stringify([input.streamingProfile, input.preferConservativeFormats, Boolean(input.preferCompatible), input.deviceProfile, input.hdrCapabilities]);
+}
+
+async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], readyFallback?: { download: TorBoxDownload; file: TorBoxDownload["files"][number] }, saveOnly = false) {
   input=await playbackSelection(input);
   const queries = [input.query, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
-  const responses = await Promise.all(queries.map((query) => searchWatchReleases(input, query)));
+  const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
+  const selectionKey = selectionIdentity(input);
+  const saved = item && scope && !input.skipSavedVersions ? (await readVersions(databaseBinding(), scope, item)).filter(row => !row.rejected && row.candidate.selectionKey === selectionKey && Date.now() - Date.parse(row.updatedAt) < 6 * 60 * 60_000).map(row => ({ ...row.candidate, sourceUrl: `magnet:?xt=urn:btih:${row.hash}` })) : [];
+  const savedCached = saved.length ? await new TorBoxClient().cachedHashes(saved.flatMap(row => magnetInfoHash(row.sourceUrl!) ?? [])) : new Set<string>();
+  const reusable = saved.filter(row => savedCached.has(magnetInfoHash(row.sourceUrl!)!));
+  const responses = reusable.length ? [{ results: reusable }] : await Promise.all(queries.map((query) => searchWatchReleases(input, query, saveOnly)));
   const merged = new Map(responses.flatMap((response) => response.results).map((item) => [`${item.providerId}:${item.resultId}`, item]));
   const rejected = knownDownloads.filter((download) => download.ready && (!selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input)));
   const profile = await getPlaybackQuality(databaseBinding(), normalizeStreamingProfile(input.streamingProfile).preset);
   profile.streaming = normalizeStreamingProfile(input.streamingProfile);
-  const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected);
+  const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected).filter(candidate => directContainerAllowed(candidate.title, input) && !input.rejectedVersionHashes?.includes(magnetInfoHash(candidate.sourceUrl ?? "") ?? ""));
   const ranked = input.preferConservativeFormats || input.preferCompatible ? [...eligible].sort((a, b) => Number(directContainerAllowed(b.title, input)) - Number(directContainerAllowed(a.title, input)) || directCandidateHint(b.title) - directCandidateHint(a.title)) : eligible;
+  if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent({ ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, readyFallback, saveOnly);
   if (!ranked[0]?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
     const torbox = new TorBoxClient();
-    const resolve = (candidate: typeof ranked[number]) => candidate.protocol === "native"
+    const resolve = (candidate: typeof ranked[number]): Promise<TorrentSource> => magnetInfoHash(candidate.sourceUrl ?? "") ? Promise.resolve({ magnet: candidate.sourceUrl! }) : candidate.protocol === "native"
       ? resolveNativeSource(candidate.providerId, candidate.sourceUrl!)
       : resolveConfiguredSource(candidate.providerId, candidate.sourceUrl!);
-    const rejectedHashes = new Set(rejected.flatMap(download => download.hash ? [download.hash] : []));
-    const availability = await findCachedRelease(ranked, resolve, (hashes) => torbox.cachedHashes(hashes), rejectedHashes);
+    const rejectedHashes = new Set([...(input.rejectedVersionHashes ?? []), ...rejected.flatMap(download => download.hash ? [download.hash] : [])]);
+    const availability = await findCachedRelease(ranked, resolve, (hashes) => torbox.cachedHashes(hashes), rejectedHashes, item ? 3 : 1);
+    if (item && scope && availability.selections.length) await saveVersions(databaseBinding(), scope, item, availability.selections, undefined, selectionKey);
+    if (saveOnly) return { jobId: "", detail: "Saved cached version candidates.", candidate: ranked[0], profile, versions: availability.selections };
     if (cachedOnly && !availability.selected) throw new AcquisitionError("No suitable cached release was found. Waiting for the existing download.", 404, "no_cached_candidate");
     const candidate = availability.selected?.candidate ?? ranked.find(item => !availability.excluded.has(item));
     if (!candidate) throw new AcquisitionError("The available releases resolve to files already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");
@@ -546,7 +608,7 @@ async function localRangeAllowed(id: string, input: AcquisitionInput) {
 }
 
 function allowedWatchFile(download: TorBoxDownload, file: TorBoxDownload["files"][number], input: AcquisitionInput) {
-  return movieFileMatches(download, file, input) && directContainerAllowed(file.name, input) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
+  return !input.rejectedVersionHashes?.includes(download.hash ?? "") && movieFileMatches(download, file, input) && directContainerAllowed(file.name, input) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
 }
 
 /** A collection matching one movie must never lend that identity to its other files. */
@@ -581,7 +643,9 @@ async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInpu
   const streamingProfile=normalizeStreamingProfile(preference);
   const qualityWeights=await getPlaybackQuality(databaseBinding(),streamingProfile.preset);
   const { preferConservativeFormats } = await loadPlaybackSettings(databaseBinding() ?? undefined);
-  return {...input, preferConservativeFormats, streamingProfile,qualityWeights};
+  const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
+  const rejectedVersionHashes = item && scope ? (await readVersions(databaseBinding(), scope, item)).filter(row => row.rejected).map(row => row.hash) : [];
+  return {...input, rejectedVersionHashes, preferConservativeFormats, streamingProfile,qualityWeights};
 }
 
 /** Rank conservative format hints without promising actual codec compatibility. */
