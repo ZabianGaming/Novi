@@ -10,3 +10,12 @@
 - Limit: this fixes a verified selection mismatch, not a confirmed complete explanation of the owner's observed jitter. Previous diagnostics lacked dropped-frame counters. Browser smoothness is an estimate, not actual-file verification. Owner retest required; inspect new frame samples if picture jitter remains.
 - No mandatory FFprobe, conversion, media staging, household rejection or settings changes introduced.
 - Validation: 999 regression tests, production build, TypeScript, scoped lint and whitespace checks passed. Tests cover codec opt-out/device eligibility, capability errors/timeouts/caching, direct-session backstop, Resume and dropped-frame sanitization.
+
+## Retest / observed playback performance
+
+- Switch sequence, 03:47–03:49 UTC Oct 20: TorBox 123317111/1 (H264) smooth, 123317106/2 (HEVC) jittery, 123318762/3 (H264) smooth. H264 samples had zero dropped frames. HEVC dropped 46 of 212 additional frames by the 10-second sample and 63 of 286 by pause; readyState 4 with buffered video. This is observed presentation loss, rather than a repeated source reload or empty network buffer.
+- Capability prediction remains optimistic for this HEVC file. It cannot certify actual-file performance, profile/bit-depth or browser/GPU decoder behavior.
+- On manual replacement, learn only from a visible, uninterrupted playback interval of at least 8 seconds / 120 frames with at least 12 drops and 10% loss. Reset the baseline at seek, buffering, pause, visibility changes and media replacement. No per-frame polling or additional network calls.
+- Direct session response supplies filename/release codec hint without probing. A qualifying replacement avoids HEVC/AV1/VP9 in that browser's playback profile for 7 days using localStorage; acquisition, backups and session backstop receive the updated profile before the next search. Downloads and household conservative preference are unaffected. Smooth replacements, unknown codec hints and H264 do not create codec avoidance.
+- No automatic version switch: the owner's button initiates replacement and retains its existing source rejection and resume behavior. Previous, pre-update replacements cannot retrospectively teach the browser. File hints and dropped-frame counters remain imperfect; retest on the affected Windows browser.
+- Follow-up validation: all 1,004 tests, production build, TypeScript, scoped lint and whitespace checks passed; existing build warnings retained.

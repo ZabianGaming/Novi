@@ -7,6 +7,7 @@ import { PlaybackSessionRequestError, webPlaybackRequest } from "./session-reque
 import { createPlayerClickActions } from "./click-actions";
 import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
+import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
 import { measuredWebDeviceForPlayback } from "../client-device";
@@ -22,7 +23,7 @@ import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timel
 type SubtitleState = { url: string | null; status: string; label: string };
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
-type SessionDelivery = { delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
+type SessionDelivery = { videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
@@ -59,6 +60,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const retrySession = useRef<() => void>(() => undefined);
   const needsPlayGesture = useRef(false);
   const surfacePointerType = useRef("mouse");
+  const learnPlaybackProblem = useRef<() => void>(() => undefined);
   const reportDiagnostic = useRef<(event: string, detail?: Record<string, unknown>) => void>(() => undefined);
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(true);
@@ -149,7 +151,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
         } catch (error) { stopTarget.current = previous; throw error; }
       };
       if (forceVideo) await stopCurrent();
-      type SessionResponse = {delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
+      type SessionResponse = {videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
       let replacement = current?.replacement;
       let sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
       if (chooseDirectCopy && context) {
@@ -182,7 +184,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
       const previous=stopTarget.current; stopTarget.current=null;
       startupRecovery.current = new StartupRecovery();
-      setSessionDelivery({delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
+      setSessionDelivery({videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
       setCompatibleDelivery(Boolean(value.masterPlaylistUrl)); setWaiting(true); setSettingsOpen(false);
       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
     } catch (error) {
@@ -286,7 +288,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     if (!media || !id || pending) return;
     const diagnostics = installPlaybackDiagnostics(media, id);
     reportDiagnostic.current = diagnostics.record;
-    return () => { diagnostics.dispose(); reportDiagnostic.current = () => undefined; };
+    learnPlaybackProblem.current = () => { if (sessionDeliveryRef.current?.delivery === "torbox-direct" && diagnostics.hasHeavyFrameDrops()) avoidJitteryCodec(sessionDeliveryRef.current.videoCodecHint); };
+    return () => { diagnostics.dispose(); learnPlaybackProblem.current = () => undefined; reportDiagnostic.current = () => undefined; };
   }, [sessionDelivery?.id, pending]);
 
   useEffect(() => {
@@ -394,6 +397,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const tryAnotherVersion = useCallback(() => {
     const current = sessionDeliveryRef.current;
     if (versionSwitchPending.current || !context || !canonicalItemId || assetId || !current?.sourceId?.startsWith("source_torbox_")) return;
+    learnPlaybackProblem.current();
     pendingSeek.current = pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime ?? playbackPosition.current);
     persist();
     versionSwitchPending.current = true; setSwitchingVersion(true);

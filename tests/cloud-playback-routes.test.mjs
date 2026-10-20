@@ -6,7 +6,7 @@ import ts from "typescript";
 import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
-import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
+import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
@@ -165,7 +165,7 @@ function playbackInfoFixture(failAt, options = {}) {
   for (const match of readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/from "([^"]+)"/g)) dependencies[match[1]] = {};
   Object.assign(dependencies, {
     "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => true },
-    "@/modules/acquisition/direct-format": { directFormatAllowed },
+    "@/modules/acquisition/direct-format": { directFormatAllowed, videoCodecHint },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => ({ id: "viewer" }) },
     "@/modules/runtime": { getRuntimeBindings: () => options.noDatabase ? {} : ({ DB: { batch() { throw new Error("Cloud playback must not publish local session identities"); } } }) },
     "@/modules/domain/ids": { itemId: value => value },
@@ -206,6 +206,13 @@ test("direct session creation refuses known codecs outside the current device pr
  const response=await f.invoke({delivery:"torbox-direct"});
  assert.equal(response.status,409);assert.equal((await response.json()).type,"https://novi.local/problems/direct_source_incompatible");
  assert.ok(!f.calls.includes("create"));assert.ok(!f.calls.includes("open"));assert.ok(!f.calls.includes("probe"));
+});
+
+test("direct playback exposes a filename codec hint for device-local frame-drop learning",async()=>{
+ const f=playbackInfoFixture(null,{fileName:"Example.1080p.x264.mp4",profile:{id:"profile_one",directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}});
+ const response=await f.invoke({delivery:"torbox-direct"});
+ assert.equal(response.status,201);assert.equal((await response.json()).videoCodecHint,"h264");
+ assert.equal(f.calls.includes("probe"),false);
 });
 
 function deviceFixture(path, overrides = {}) {

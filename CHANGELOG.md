@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-19 — Learn from jittery version replacements
+
+- Confirm the Windows replacement's HEVC stream dropped about 22% of frames;
+  the initial and final H264 streams had zero drops despite the same player.
+- When Try another version replaces a stream with sustained heavy frame loss,
+  avoid its advanced codec on that browser for seven days. Apply the learned
+  playback profile before selecting the next saved candidate or starting a session.
+- Exclude startup/seek, buffering, pauses and hidden-tab intervals from learning;
+  preserve smooth-stream replacement, download eligibility and household settings.
+- Add regression coverage for frame measurements, expiry, blocked storage,
+  direct-session codec hints and learning before version replacement.
+- Pass all 1,004 tests, production build, TypeScript, scoped lint and whitespace
+  checks. Affected Windows browser retest remains required.
+
 ## 2026-10-19 — Respect browser codec eligibility during direct playback
 
 - Fix a confirmed container-only selection gap: HEVC MP4 sources could be selected

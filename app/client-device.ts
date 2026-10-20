@@ -1,4 +1,5 @@
 import { smoothPlaybackCodecs } from "./watch/codec-capabilities";
+import { experiencedPlaybackCodecs } from "./watch/codec-experience";
 const STORAGE_KEY = "novi-device-installation-id";
 
 export function clientDeviceId() {
@@ -31,7 +32,7 @@ export function measuredWebDevice() {
 
 export async function measuredWebDeviceForPlayback() {
   const device = measuredWebDevice();
-  for (const profile of device.profile.directPlayProfiles) profile.videoCodecs = await smoothPlaybackCodecs(profile.videoCodecs, navigator.mediaCapabilities);
+  for (const profile of device.profile.directPlayProfiles) profile.videoCodecs = experiencedPlaybackCodecs(await smoothPlaybackCodecs(profile.videoCodecs, navigator.mediaCapabilities));
   return device;
 }
 

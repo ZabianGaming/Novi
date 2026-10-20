@@ -7,13 +7,15 @@ import { DirectCopyRecovery, DirectDeliveryRecovery } from "../app/watch/direct-
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
 
-export function versionPlayerFixture(title = "Example") {
+export function versionPlayerFixture(title = "Example", jitter = false) {
   const slots=[], effects=[], requests=[], replacements=[];
   let cursor=0, initialized=false, failReplacement=false;
   const jsx=(type,props)=>({type,props});
-  const initialFixtureSession={id:"old-session",sourceId:"source_torbox_1_0",delivery:"torbox-direct",url:"https://media.fixture/one",durationSeconds:3600,quality:"auto",qualityOptions:["auto","original"],audioStreams:[],selectedAudioStreamIndex:null,method:"direct-play"};
+  const initialFixtureSession={videoCodecHint:"hevc",id:"old-session",sourceId:"source_torbox_1_0",delivery:"torbox-direct",url:"https://media.fixture/one",durationSeconds:3600,quality:"auto",qualityOptions:["auto","original"],audioStreams:[],selectedAudioStreamIndex:null,method:"direct-play"};
   const state=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value;}];};
   const deps={
+    "./diagnostics":{installPlaybackDiagnostics:()=>({record(){},hasHeavyFrameDrops:()=>jitter,dispose(){}})},
+    "./codec-experience":{avoidJitteryCodec:codec=>requests.push({kind:"learn-codec",codec})},
     react:{useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
     "react/jsx-runtime":{jsx,jsxs:jsx,Fragment:Symbol.for("react.fragment")},
     "./watch.module.css":{default:new Proxy({},{get:(_target,name)=>name})},
@@ -39,8 +41,22 @@ export function versionPlayerFixture(title = "Example") {
   const video=find(node=>node.type==="video");
   video.props.ref.current={currentTime:567.25,duration:3600,paused:false,readyState:4,error:null,pause(){this.paused=true;},removeAttribute(){},load(){this.currentTime=0;this.readyState=0;}};
   effects.find(fn=>String(fn).includes("stopTarget.current = sessionDelivery"))();
+  effects.find(fn=>String(fn).includes("installPlaybackDiagnostics"))();
   return {render,find,requests,replacements,media:video.props.ref.current,failReplacement:value=>{failReplacement=value;}};
 }
+
+test("manual replacement learns a struggling codec before requesting the next version", async()=>{
+  const fixture=versionPlayerFixture("Example",true);
+  fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(fixture.requests[0].kind,"learn-codec");
+  assert.equal(fixture.requests[0].codec,"hevc");
+  assert.equal(fixture.replacements.length,1);
+  const smooth=versionPlayerFixture();
+  smooth.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(smooth.requests.some(row=>row.kind==="learn-codec"),false);
+});
 
 test("player switch saves the offset before detaching, stops old delivery, rejects it and prevents double clicks",async()=>{
   const fixture=versionPlayerFixture();

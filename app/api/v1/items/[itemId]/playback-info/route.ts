@@ -4,7 +4,7 @@ import { readAccountStreamingProfile } from "@/modules/profiles/account-streamin
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
-import { directFormatAllowed } from "@/modules/acquisition/direct-format";
+import { directFormatAllowed, videoCodecHint } from "@/modules/acquisition/direct-format";
 import { D1LibraryItemRepository } from "@/modules/media-items/repository";
 import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
 import { resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
@@ -89,7 +89,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       return Response.json({
         durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
         delivery: "torbox-direct", refreshAfterSeconds: Math.max(1, Math.min(7200, Math.floor((direct.expiresAt - Date.now()) / 1000) - 300)),
-        selectedSourceId: source.id, method: "direct-play", streamUrl: direct.url.toString(), masterPlaylistUrl: null,
+        selectedSourceId: source.id, videoCodecHint: videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: "direct-play", streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
         reasons: [], qualityOptions: ["auto", "original"],
       }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });

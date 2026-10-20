@@ -1,3 +1,5 @@
+import { heavyFrameDrops, type FrameSample } from "./codec-experience.ts";
+
 export function mediaDiagnosticSnapshot(media: HTMLVideoElement) {
   const buffered: number[][] = [];
   try { for (let index = Math.max(0, media.buffered.length - 3); index < media.buffered.length; index++) buffered.push([media.buffered.start(index), media.buffered.end(index)]); } catch { /* Buffer ranges can change while reading. */ }
@@ -18,6 +20,18 @@ export function mediaDiagnosticSnapshot(media: HTMLVideoElement) {
 export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: string, send: typeof fetch = fetch) {
   const started = performance.now(); let count = 0; let queue: Record<string, unknown>[] = []; let disposed = false;
   let previousPosition = media.currentTime, frameSamples = 0;
+  let frameBaseline: FrameSample | null = null;
+  const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
+  const resetFrames = () => { frameBaseline = null; };
+  const sampleFrames = () => {
+    if (!visible() || media.paused || media.ended || media.seeking || media.readyState < 3) { resetFrames(); return; }
+    // Begin after playback advances beyond startup/seek, not at keyframe decode.
+    if (!frameBaseline) frameBaseline = mediaDiagnosticSnapshot(media);
+  };
+  const frameResetEvents = ["seeking", "seeked", "waiting", "stalled", "pause", "emptied", "loadstart"];
+  for (const event of frameResetEvents) media.addEventListener(event, resetFrames);
+  media.addEventListener("timeupdate", sampleFrames);
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", resetFrames);
   const flush = () => {
     if (!queue.length) return;
     const events = queue; queue = [];
@@ -38,5 +52,5 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
     previousPosition = media.currentTime;
   }, 10_000);
   record("attached");
-  return { record, dispose() { if (disposed) return; flush(); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); } };
+  return { record, hasHeavyFrameDrops() { return !disposed && visible() && !media.paused && !media.ended && !media.seeking && media.readyState >= 3 && heavyFrameDrops(frameBaseline, mediaDiagnosticSnapshot(media)); }, dispose() { if (disposed) return; flush(); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); for (const event of frameResetEvents) media.removeEventListener(event, resetFrames); media.removeEventListener("timeupdate", sampleFrames); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", resetFrames); } };
 }
