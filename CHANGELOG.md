@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-20 — Match playback buttons and animate preparation
+
+- Match the player's circular close button to the refreshed control borders,
+  backgrounds, hover feedback and keyboard focus treatment.
+- Restyle Start watching with an off-white surface, dark play icon and spaced
+  uppercase label. Keep Resume/series labels and the existing playback flow.
+- Show a repeating left-to-right reflective sheen while preparing media; retain
+  button width, expose busy state and honor reduced-motion preferences.
+- Verify ready/loading states and hover feedback in desktop and 390px component
+  previews; production build, TypeScript, scoped lint and whitespace checks pass.
+
 ## 2026-10-19 — Learn from jittery version replacements
 
 - Confirm the Windows replacement's HEVC stream dropped about 22% of frames;

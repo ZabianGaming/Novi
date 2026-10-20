@@ -52,7 +52,7 @@
 .overview{margin-top:12px;font-size:.92rem;line-height:1.55}
 .overviewText{--overview-lines:3;-webkit-line-clamp:3}.overviewToggle{font-size:.86rem}
 .actionArea{margin-top:16px}.actions{display:flex;flex-direction:column;align-items:stretch;gap:10px;max-width:520px}
-.primaryActions{display:flex;flex-wrap:wrap;gap:8px}.primaryActions .watchButton{flex:1 0 100%;width:100%;min-height:54px;justify-content:center;font-size:1rem;letter-spacing:.01em;padding:14px 20px}
+.primaryActions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}.primaryActions .watchButton{flex:0 1 auto;max-width:100%}
 .primaryActions .startOver{min-height:40px;padding:8px 14px;font-size:.82rem}
 .watchButton svg,.episodeWatch svg{flex:none}.episodeWatch{display:inline-flex;align-items:center;justify-content:center;gap:7px}.episodeWatch svg{width:16px;height:16px}
 .secondaryActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.secondaryActions .watchlistButton{justify-content:center;min-height:44px;padding:10px 8px;font-size:.82rem;line-height:1.35;background:rgba(20,22,32,.7)}
@@ -71,14 +71,6 @@
 }
 @media(min-width:761px) and (max-width:1050px){.episode{grid-template-columns:150px minmax(0,1fr)}.episodeActions{grid-column:2;max-width:320px}}
 .mobileRestart{display:none}@media(max-width:720px){.mobileRestart{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;margin-bottom:12px;border:1px solid rgba(var(--brand-tint),.2);border-radius:6px;background:var(--surface-1);color:var(--text-primary);font-size:.85rem;cursor:pointer}}
-@media(min-width:721px){
-  .primaryActions .watchButton{background:var(--brand);color:var(--brand-ink);border:1px solid transparent;cursor:pointer;transition:background .16s ease,box-shadow .16s ease,transform .16s ease}
-  .primaryActions .watchButton:hover:not(:disabled){background:var(--brand-bright);box-shadow:0 4px 14px rgba(var(--brand-tint),.22);transform:translateY(-1px)}
-  .primaryActions .watchButton:active:not(:disabled){background:var(--brand-soft);box-shadow:none;transform:translateY(0)}
-  .primaryActions .watchButton:focus-visible{outline:2px solid var(--brand-bright);outline-offset:4px}
-  .primaryActions .watchButton:disabled{opacity:.55;cursor:wait;box-shadow:none;transform:none}
-}
-@media(prefers-reduced-motion:reduce){.primaryActions .watchButton{transition:none}.primaryActions .watchButton:hover:not(:disabled){transform:none}}
 /* Artwork keeps its width and top anchor as Title options expands. */
 .detailHero{background-size:100% 100%,100% auto;background-position:center top;background-repeat:no-repeat}
 .seasonPicker label{font-size:.95rem;font-weight:750;color:var(--foreground)}
@@ -95,3 +87,4 @@
 
 .episodeSummary>span{font-size:.7rem;color:var(--text-muted);letter-spacing:.02em}
 .episodeSummary [data-episode-number]{display:none}
+.watchButton{position:relative;isolation:isolate;overflow:hidden;justify-content:center;min-height:46px;min-width:180px;padding:12px 21px;gap:10px;border:1px solid rgba(255,255,255,.65);border-radius:5px;background:linear-gradient(180deg,#fffdfb,#eeeae7);color:#171719;box-shadow:inset 0 1px 0 #fff,0 3px 12px rgba(0,0,0,.16);font-size:.76rem;font-weight:650;letter-spacing:.12em;text-transform:uppercase;transition:background .18s ease,border-color .18s ease,box-shadow .18s ease,transform .18s ease}.watchButton svg{position:relative;z-index:1;flex-shrink:0;width:17px;height:17px}.watchButtonText{position:relative;z-index:1;display:grid}.watchButtonText>span{grid-area:1/1}.watchButtonText>[aria-hidden=true]{visibility:hidden}.watchButton:hover:not(:disabled){background:linear-gradient(180deg,#fff,#fff8f3);border-color:#fff;box-shadow:inset 0 1px 0 #fff,0 5px 18px rgba(0,0,0,.25);transform:translateY(-1px)}.watchButton:active:not(:disabled){transform:translateY(0);box-shadow:inset 0 1px 3px rgba(0,0,0,.12)}.watchButton:focus-visible{outline:2px solid #a9c6ff;outline-offset:4px}.watchButton[aria-busy=true]{opacity:1;cursor:wait;background:linear-gradient(180deg,#e5e0dc,#c8c3bf);border-color:#eee8e2}.watchButton[aria-busy=true]::after{content:"";position:absolute;z-index:0;inset:-50% auto -50% 0;width:45%;background:linear-gradient(105deg,transparent,rgba(255,255,255,.12) 25%,rgba(255,255,255,.85) 50%,rgba(255,255,255,.12) 75%,transparent);transform:translateX(-240%);animation:watchButtonSheen 1.8s ease-in-out infinite;pointer-events:none}@keyframes watchButtonSheen{0%{transform:translateX(-240%)}75%,100%{transform:translateX(340%)}}@media(prefers-reduced-motion:reduce){.watchButton{transition:none}.watchButton:hover:not(:disabled){transform:none}.watchButton[aria-busy=true]::after{animation:none;transform:translateX(65%);opacity:.4}}
