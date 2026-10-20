@@ -22,7 +22,7 @@ account-key-exposure policy. It never accepts an arbitrary source URL.
 
 The browser owns transfer progress; Novi records a request, not confirmed file
 completion. Safari may open media rather than save it depending on CDN headers.
-Save from the browser, copy the temporary link, or use **Download copy in VLC**.
+Save from the browser, copy the temporary link, or use **Download in VLC**.
 Original codecs must be supported by the selected player. External subtitle
 files are not bundled. Opening the saved file in Novi's offline player retains
 the existing matched-title progress/history/watch-time synchronization.

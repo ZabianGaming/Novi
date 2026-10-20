@@ -33,8 +33,7 @@ export function NativeDownloadAction({ exportId, sourceHref, onRequested, onExpi
   }
   return <div className={styles.nativeAction}>{link && appLinks ? <>
     <a className={styles.save} href={safariDownload ? appLinks.safari! : link.href} download={safariDownload ? undefined : link.name} target={safariDownload ? undefined : "_blank"} rel="noreferrer" onClick={() => { onRequested(); if (safariDownload) launch("Safari"); }}>{sourceHref ? "Download original" : "Download MP4"}</a>
-    <a href={appLinks.vlcDownload} onClick={() => launch("VLC")}>Download copy in VLC</a>
-    <a href={appLinks.vlcPlay} onClick={() => launch("VLC")}>Play in VLC</a>
+    <a href={appLinks.vlcDownload} onClick={() => { onRequested(); launch("VLC"); }}>Download in VLC</a>
     <button type="button" onClick={copy}>Copy download link</button>
     {sourceHref ? <button type="button" onClick={() => setAttempt(value => value + 1)}>Refresh download link</button> : null}
     <p className={styles.launchHelp}>Download opens Safari on HTTPS iPhone/iPad. VLC download fetches a separate copy; use Files → Share → VLC for an already saved file. Links are temporary. Downloaded original files must be supported by your chosen player.</p>

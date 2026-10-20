@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-19 — Simplify VLC download action
+
+- Replace the two VLC actions with one **Download in VLC** link that saves the
+  original file inside VLC. Remove the stream-only action and record the handoff
+  as a download request. The owner confirmed direct downloads work on-device.
+- Verify the VLC download URL, action label and request tracking with the focused
+  UI and native-link tests; pass TypeScript and scoped ESLint.
+
 ## 2026-10-19 — Begin direct TorBox device downloads
 
 - Make new device downloads select TorBox sources and hand original files

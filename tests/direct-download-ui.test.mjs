@@ -38,8 +38,11 @@ test("direct download controls hand the original CDN URL to Safari/VLC and allow
   const download = elements.find(element => element.props?.children === "Download original");
   assert.equal(download.props.href, "x-safari-https://storage.tb-cdn.io/Original.mp4?signature=private");
   download.props.onClick(); assert.equal(requested, 1); assert.equal(expired, 0);
-  const vlc = elements.find(element => element.props?.children === "Download copy in VLC");
+  const vlc = elements.find(element => element.props?.children === "Download in VLC");
+  assert.equal(new URL(vlc.props.href).pathname, "/download");
   assert.equal(new URL(vlc.props.href).searchParams.get("url"), "https://storage.tb-cdn.io/Original.mp4?signature=private");
+  vlc.props.onClick(); assert.equal(requested, 2);
+  assert.equal(elements.some(element => ["Download copy in VLC", "Play in VLC"].includes(element.props?.children)), false);
   assert.ok(elements.some(element => element.props?.children === "Refresh download link"));
   cleanups.forEach(cleanup => cleanup?.());
 });
