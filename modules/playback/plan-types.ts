@@ -19,6 +19,7 @@ export interface StreamPlan { action: "copy" | "transcode" | "drop"; codec: stri
 export interface SubtitlePlan { action: "none" | "external" | "convert" | "burn-in"; codec: string | null }
 
 export interface PlaybackPlan {
+  sourcePreparation?: { accountScope: string; deviceKey: string };
   id: string;
   method: PlaybackMethod;
   sourceId: SourceId;

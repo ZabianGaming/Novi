@@ -15,11 +15,14 @@ Branch: `conservative-direct-playback`.
 - [x] Apply `202610190026_playback_versions.sql`: service-only RLS table/RPC, serialized writes, 3 active rows plus durable rejection tombstones. Preserve SQLite mode. Store no signed/indexer URLs or media.
 - [x] Validate shortlist persistence, rejection survival, alias deduplication, account/item isolation, cached-only provisioning, reuse without indexer calls, exact switch offset, duplicate clicks and failed-switch retry.
 - [x] Pass 993 tests, production build, TypeScript/lint; inspect actual-component previews at 1280/390/320px without overflow/overlap.
+- [x] Owner tested stuttering source -> replacement; accepted jitter recovery as successful. Backup latency/indexer-call benchmark remains separate.
+- [x] Promote recent successful versions for the same device/profile after at least 60s visible, advancing playback with <=1% frame drops. Reset on stalls/seeks/pauses/hidden tabs; report once/session through diagnostics.
+- [x] Store up to 3 successful hashes per account/item/device profile for 30-day ranking reuse; support Supabase and SQLite. Match current codec, format, HDR and size/quality preferences; rejection always wins. Existing browser-local codec failure learning remains separate from household quality rejection.
+- [x] Apply `202610200027_playback_version_success.sql` to hosted Supabase; verify server read access. Pass 1,011 tests, production build, TypeScript/lint and whitespace checks.
 
 ## Next
 
-- [ ] Owner device test: real stuttering copy -> replacement at same offset; confirm backup preparation and fewer indexer calls.
-- [ ] Promote sources after sustained advancing playback; device-specific success/failure evidence cannot override rejection or current preferences.
+- [ ] Owner retest: watch >70s without seeking/pausing, reopen same title/device and confirm reuse of the successful version. Check backup preparation/indexer-call counts.
 - [ ] Add rejection undo/reset.
 - [ ] Optional quality downvote + reason; feedback alone does not interrupt playback.
 - [ ] Benchmark cold/warm page-open -> Play; tune cache TTL/concurrency and concurrent-device shortlist replacement.

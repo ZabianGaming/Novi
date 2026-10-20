@@ -1,4 +1,5 @@
 import { heavyFrameDrops, type FrameSample } from "./codec-experience.ts";
+import { SourceSuccessTracker } from "./source-success.ts";
 
 export function mediaDiagnosticSnapshot(media: HTMLVideoElement) {
   const buffered: number[][] = [];
@@ -21,14 +22,15 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   const started = performance.now(); let count = 0; let queue: Record<string, unknown>[] = []; let disposed = false;
   let previousPosition = media.currentTime, frameSamples = 0;
   let frameBaseline: FrameSample | null = null;
+  const success = new SourceSuccessTracker();
   const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
-  const resetFrames = () => { frameBaseline = null; };
+  const resetFrames = () => { frameBaseline = null; success.reset(); };
   const sampleFrames = () => {
     if (!visible() || media.paused || media.ended || media.seeking || media.readyState < 3) { resetFrames(); return; }
     // Begin after playback advances beyond startup/seek, not at keyframe decode.
     if (!frameBaseline) frameBaseline = mediaDiagnosticSnapshot(media);
   };
-  const frameResetEvents = ["seeking", "seeked", "waiting", "stalled", "pause", "emptied", "loadstart"];
+  const frameResetEvents = ["seeking", "seeked", "waiting", "stalled", "pause", "emptied", "loadstart", "error", "abort", "ended"];
   for (const event of frameResetEvents) media.addEventListener(event, resetFrames);
   media.addEventListener("timeupdate", sampleFrames);
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", resetFrames);
@@ -46,6 +48,8 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   const listeners = events.map((event) => { const listener = () => record(event); media.addEventListener(event, listener); return { event, listener }; });
   const timer = setInterval(flush, 5_000);
   const stalled = setInterval(() => {
+    const evidence = success.observe(mediaDiagnosticSnapshot(media), performance.now(), visible());
+    if (evidence) record("source-success", evidence);
     if (!media.paused && !media.ended && Math.abs(media.currentTime - previousPosition) < .1) record("no-progress");
     else if (!media.paused && media.readyState < 3) record("no-progress");
     else if (!media.paused && !media.ended && frameSamples++ % 3 === 0) record("frame-sample");

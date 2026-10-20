@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
+import { playbackDeviceKey, saveVersionSuccess, successfulVersions } from "../modules/acquisition/version-success.ts";
 
 const scope = "a".repeat(64), item = "item_movie_tvdb_1";
 const hash = index => index.toString(16).padStart(40, "0");
@@ -71,21 +72,24 @@ test("Supabase schema is repeatable, service-only and keeps rejection tombstones
 test("acquisition saves three, provisions cached backups and switches without another indexer search", async () => {
   const root = await mkdtemp(join(tmpdir(), "novi-versions-flow-")), db = createLocalD1(join(root, "state.sqlite"));
   const previous = process.env.NOVI_SOURCE_STORE; process.env.NOVI_SOURCE_STORE = "local";
-  let searches = 0, enabled = false;
+  let searches = 0, enabled = false, nearTarget = true;
   const downloads = new Map(), submissions = [];
   const dependencies = {
+    "./version-success.ts": { playbackDeviceKey, successfulVersions },
     "./version-store": { readVersions, saveVersions, versionItemKey, versionAccountScope: async () => scope },
     "./preparation-cache": { PreparationCache }, "./cache-priority": { findCachedRelease },
     "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
     "../runtime": { getRuntimeBindings: () => ({ DB: db }) },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1 },
+    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({}) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
     "./release-selection": { rankEligibleReleases: values => values },
+    "./release-match": { hasPlausibleMediaIntent: () => true },
+    "./release-language": { acceptsPlaybackLanguage: () => true },
     "../downloads/compatibility.ts": { downloadCompatibilityHint: () => 2 },
-    "./release-identity": { evaluateReleaseIdentity: () => ({ accepted: true }) },
+    "./release-identity": { evaluateReleaseIdentity: () => ({ accepted: true, identity: { year: "2020" } }) },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint: () => "sdr" },
     "./cloud-queue.ts": { assertQueueLease: async () => {} },
     "../media-sources/cloud-store": { sourceRecord: async (_db, id) => ({ item_id: id === "wrong" ? "item_movie_tvdb_2" : item, provider: "torbox", provider_key: `${Number(id.split("_")[2])}:0` }) },
@@ -102,7 +106,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     } },
   };
   const exports = {};
-  const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { submitBestTorrent };";
+  const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { submitBestTorrent, findDownload };";
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions:{ module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => dependencies[name] ?? {}, process, crypto, TextEncoder, Date });
   const input = { directOnly:true, tvdbId:1, mediaType:"movie", title:"Example", year:"2020", query:"Example 2020", scope:"title", streamingProfile:{preset:"balanced"}, deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]} };
@@ -113,6 +117,17 @@ test("acquisition saves three, provisions cached backups and switches without an
     await exports.prepareWatchBackups(input);
     assert.deepEqual([...downloads.keys()], [1,2,3]);
     assert.ok((await readVersions(db, scope, item)).every(row => row.candidate.fileName?.endsWith(".mp4")));
+    const deviceInput={...input,deviceId:"device-one"};
+    await saveVersionSuccess(db,scope,item,await playbackDeviceKey(deviceInput.deviceId,input.deviceProfile),hash(3));
+    assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"3","successful source becomes first saved candidate for this device");
+    assert.equal((await exports.submitBestTorrent({...deviceInput,deviceId:"another-device"},false)).jobId,"1","success does not transfer between devices");
+    nearTarget=false;
+    assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"1","current size/quality preference wins over prior success");
+    nearTarget=true;
+    const selection={...deviceInput,successfulVersionHashes:[hash(3)]};
+    assert.equal(exports.findDownload([...downloads.values()],"Example",null,null,"2020",null,0,false,"movie",selection).id,3,"existing ready copies use the same success preference");
+    await exports.rejectWatchVersion(deviceInput,"source_torbox_3_0");
+    assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"1","rejection overrides successful evidence");
     const beforeSwitch = searches;
     await exports.rejectWatchVersion(input, "source_torbox_1_0");
     const next = await exports.submitBestTorrent(input, false);

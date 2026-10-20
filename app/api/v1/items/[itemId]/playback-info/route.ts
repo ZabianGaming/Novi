@@ -5,6 +5,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
 import { directFormatAllowed, videoCodecHint } from "@/modules/acquisition/direct-format";
+import { playbackDeviceKey } from "@/modules/acquisition/version-success";
+import { versionAccountScope } from "@/modules/acquisition/version-store";
 import { D1LibraryItemRepository } from "@/modules/media-items/repository";
 import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
 import { resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
@@ -74,6 +76,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       const video = planningSource.streams.find((stream) => stream.type === "video");
       const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
       plan = {
+        sourcePreparation: await versionAccountScope().then(async accountScope => accountScope ? { accountScope, deviceKey: await playbackDeviceKey(device.id, device.profile) } : undefined),
         id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
         method: "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
         selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,

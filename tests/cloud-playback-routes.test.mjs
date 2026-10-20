@@ -44,7 +44,8 @@ function fixture(path, overrides = {}) {
     "@/modules/playback/hls-codecs": { hevcCodecFromInit: () => null },
     "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
     "@/modules/playback/artifact-diagnostics": { recordArtifactDiagnostic: () => operation("diagnostic", null) },
-    "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => [] },
+    "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => state.events ?? [] },
+    "@/modules/playback/source-success": { recordSourceSuccess: () => operation("success-evidence", null) },
     "@/modules/observability/activity-repository": { D1ActivityRepository: class { appendDiagnostics() { return operation("activity", 1); } } },
     "@/modules/observability/cloud-store": { ActivityStorageError, cloudActivityEnabled: () => true },
   };
@@ -77,6 +78,16 @@ test("diagnostic uploads use activity authority and fail safely without local co
   const foreign = fixture("diagnostics/route.ts", { session: null });
   assert.equal((await invoke(foreign, "POST", body)).status, 404);
   assert.ok(!foreign.calls.includes("activity"));
+});
+
+test("source promotion is optional and remains behind session ownership",async()=>{
+ const events=[{event:"source-success",detail:{}}];
+ const success=fixture("diagnostics/route.ts",{events});
+ assert.equal((await invoke(success,"POST",{events})).status,204);assert.ok(success.calls.includes("success-evidence"));
+ const unavailable=fixture("diagnostics/route.ts",{events,failAt:"success-evidence",error:Error("temporary storage failure")});
+ assert.equal((await invoke(unavailable,"POST",{events})).status,204);
+ const foreign=fixture("diagnostics/route.ts",{events,session:null});
+ assert.equal((await invoke(foreign,"POST",{events})).status,404);assert.equal(foreign.calls.includes("success-evidence"),false);
 });
 
 test("cloud activity administration retains administrator authorization and sanitized outage responses", async () => {
@@ -166,6 +177,8 @@ function playbackInfoFixture(failAt, options = {}) {
   Object.assign(dependencies, {
     "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => true },
     "@/modules/acquisition/direct-format": { directFormatAllowed, videoCodecHint },
+    "@/modules/acquisition/version-success": { playbackDeviceKey: async () => "c".repeat(64) },
+    "@/modules/acquisition/version-store": { versionAccountScope: async () => null },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => ({ id: "viewer" }) },
     "@/modules/runtime": { getRuntimeBindings: () => options.noDatabase ? {} : ({ DB: { batch() { throw new Error("Cloud playback must not publish local session identities"); } } }) },
     "@/modules/domain/ids": { itemId: value => value },

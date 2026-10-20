@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-10-20 — Prefer successfully played sources on the same device
+
+- Record one success observation after a continuous minute of visible, advancing,
+  buffered playback with at most 1% frame drops. Seeking, stalls, pauses, hidden
+  tabs and missing frame counters prevent premature promotion.
+- Persist up to three recent successful hashes per server/TorBox account,
+  canonical movie/episode and device profile. Use evidence for 30 days when
+  ranking eligible cached candidates and existing ready TorBox files.
+- Keep rejections, conservative formats, codec compatibility, audio requirements
+  and current size/quality/HDR preferences ahead of success. Device/profile or
+  TorBox-account changes cannot inherit another profile's evidence.
+- Send the signal through existing diagnostics; derive identities on the server,
+  require a sufficiently old owned session and tolerate optional evidence outages.
+  Store only hashes, profile fingerprints and timestamps; no media or signed URLs.
+- Apply `202610200027_playback_version_success.sql` to hosted Supabase; verify
+  server access. Retain SQLite support and service-only RLS/RPC permissions.
+- Pass all 1,011 tests, production build, TypeScript, scoped lint and whitespace
+  checks. Real-device success/reopen behavior remains an owner retest.
+
 ## 2026-10-20 — Match playback buttons and animate preparation
 
 - Match the player's circular close button to the refreshed control borders,
