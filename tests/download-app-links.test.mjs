@@ -21,3 +21,14 @@ test("Safari default applies to iPhones and iPads without redirecting desktop do
   assert.equal(isAppleMobile("Mozilla Macintosh Safari", "MacIntel", 0), false);
   assert.equal(isAppleMobile("Mozilla Windows Chrome", "Win32", 0), false);
 });
+
+test("direct TorBox handoffs preserve the CDN URL and original format in native links", () => {
+  const href = "https://storage.tb-cdn.io/folder/Original.mkv?signature=private&file=2";
+  const links = downloadAppLinks(href, "Original.mkv", "https://novi.example", true);
+  assert.equal(new URL(links.vlcDownload).searchParams.get("url"), href);
+  assert.equal(new URL(links.vlcDownload).searchParams.get("filename"), "Original.mkv");
+  assert.equal(links.safari, href.replace("https:", "x-safari-https:"));
+  for (const invalid of ["http://storage.tb-cdn.io/file", "javascript:alert(1)", "https://user:password@storage.tb-cdn.io/file"]) {
+    assert.throws(() => downloadAppLinks(invalid, "file", "https://novi.example", true));
+  }
+});

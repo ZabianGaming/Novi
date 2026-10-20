@@ -1,6 +1,6 @@
-export function downloadAppLinks(fileHref: string, fileName: string, origin: string) {
+export function downloadAppLinks(fileHref: string, fileName: string, origin: string, direct = false) {
   const url = new URL(fileHref, origin);
-  if (url.origin !== new URL(origin).origin || !["http:", "https:"].includes(url.protocol)) throw new Error("Invalid download origin.");
+  if ((direct ? url.protocol !== "https:" || Boolean(url.username || url.password) : url.origin !== new URL(origin).origin || !["http:", "https:"].includes(url.protocol))) throw new Error("Invalid download origin.");
   const encoded = encodeURIComponent(url.href);
   return {
     vlcPlay: `vlc-x-callback://x-callback-url/stream?url=${encoded}`,

@@ -1,5 +1,36 @@
 # Changelog
 
+## 2026-10-19 — Repair desktop Downloads layout
+
+- Keep title, status and file size above the download actions so wide action
+  groups cannot collapse the file details into a narrow column. Wrap controls
+  at their normal height and keep help text on its own line.
+- Show platform-relevant handoff guidance on desktop and iPhone/iPad.
+- Verify the actual stylesheet with synthetic download rows at 320, 390, 768,
+  1028 and 1440 pixels; inspect desktop/mobile captures and confirm no overflow,
+  overlap or stretched controls. Pass five focused tests, TypeScript and lint.
+
+## 2026-10-19 — Simplify VLC download action
+
+- Replace the two VLC actions with one **Download in VLC** link that saves the
+  original file inside VLC. Remove the stream-only action and record the handoff
+  as a download request. The owner confirmed direct downloads work on-device.
+- Verify the VLC download URL, action label and request tracking with the focused
+  UI and native-link tests; pass TypeScript and scoped ESLint.
+
+## 2026-10-19 — Begin direct TorBox device downloads
+
+- Make new device downloads select TorBox sources and hand original files
+  directly to the browser/Safari/VLC, without staging or converting on Novi.
+- Preserve measured-device compatibility selection and original formats, with
+  download acquisition independent of the direct-streaming toggle. Keep legacy
+  prepared MP4s accessible and leave playback/watch-time behavior unchanged.
+- Authenticate fresh link issuance, verify account file/readiness, enforce the
+  existing credential policy and keep temporary URLs out of persisted history.
+- Document browser-managed transfers and pending physical iPhone/iPad checks.
+- Validate with 971 full-suite tests, 18 final focused checks, production build,
+  TypeScript and scoped ESLint. Keep existing build chunk/CSS warnings visible.
+
 ## 2026-10-19 — Purge remaining legacy test polling jobs
 
 - Remove 4,936 fixed historical polling jobs and 4,936 attached history rows,

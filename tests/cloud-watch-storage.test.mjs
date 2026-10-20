@@ -59,8 +59,9 @@ test("direct selection uses cloud device/settings without SQLite and retains ins
     if (key.endsWith("/indexers/client")) dependencies[key] = { IndexerClientError: Failure };
   }
   const route = compile(path, dependencies);
-  const request = () => route.POST(new Request("https://novi.test/watch", { method: "POST", body: JSON.stringify({ tvdbId: 10, mediaType: "movie", title: "Movie", phase: "torbox", directOnly: true, deviceId: "device_" + "a".repeat(32) }) }));
+  const request = (download = false) => route.POST(new Request("https://novi.test/watch", { method: "POST", body: JSON.stringify({ tvdbId: 10, mediaType: "movie", title: "Movie", phase: "torbox", directOnly: true, download, deviceId: "device_" + "a".repeat(32) }) }));
   assert.equal((await request()).status, 200); assert.equal(selections[0].directOnly, true); assert.equal(inspections, 1);
   enabled = false; assert.equal((await request()).status, 200); assert.equal(selections[1].directOnly, false);
-  registered = false; assert.equal((await request()).status, 403); assert.equal(selections.length, 2);
+  assert.equal((await request(true)).status, 200); assert.equal(selections[2].directOnly, true, "downloads must remain direct when streaming is routed through Novi");
+  registered = false; assert.equal((await request(true)).status, 403); assert.equal(selections.length, 3);
 });
