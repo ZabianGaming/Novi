@@ -23,6 +23,7 @@ function fixture(path, error, stage = "operation") {
   const fail = async () => { throw error; };
   const dependencies = {
     "@/modules/acquisition/transient-errors": { acquisitionTransientFailure },
+    "@/modules/acquisition/prepared-search": { prepareWatchSearch: fail },
     "@/modules/tasks/readiness": { acquisitionTickReadiness: stage === "readiness" ? fail : async () => ({ needed: stage !== "idle", reconcileDue: true }), markAcquisitionReconciled() {}, needsTaskMonitoring: async () => false },
     "@/modules/acquisition/service": { AcquisitionError: DomainError, inspectLocalWatch: fail, inspectTorBoxWatch: fail, inspectWatch: fail, startWatch: fail, progressLibraryRequest: fail, runAcquisitionTick: fail },
     "@/modules/torbox/client": { TorBoxClientError: DomainError },

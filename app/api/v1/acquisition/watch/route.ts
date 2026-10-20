@@ -12,6 +12,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/profiles/account-streaming-profile";
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
+import { prepareWatchSearch } from "@/modules/acquisition/prepared-search";
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -54,8 +55,15 @@ export async function POST(request: Request) {
   if (input instanceof Response) return input;
   try {
     const actor = await getNoviUser(); input.userId = actor?.id ?? (!getSupabaseAuthConfiguration().configured ? input.userId : null);
+    if (input.phase === "prepare" && !actor) return problem(401, "authentication_required", "Sign in to prepare playback.");
     if (actor) input.streamingProfile = await readAccountStreamingProfile(actor.id);
     await applyDevice(input, actor);
+    if (input.phase === "prepare") {
+      if (!input.directOnly) return Response.json({ state: "skipped" }, { headers: { "cache-control": "no-store" } });
+      if (input.mediaType === "series" && (input.season == null || input.episode == null)) return problem(400, "episode_required", "Select an episode to prepare playback.");
+      await prepareWatchSearch(input);
+      return Response.json({ state: "prepared" }, { headers: { "cache-control": "no-store" } });
+    }
     const selected = input.phase === "local" ? await inspectLocalWatch(input) : input.phase === "torbox" ? await inspectTorBoxWatch(input) : await startWatch(input);
     const result = await verifyWatchDynamicRange(selected, input);
     return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } });
@@ -63,7 +71,7 @@ export async function POST(request: Request) {
   catch (error) { return handled(error); }
 }
 
-async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" }) | Response> {
+async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" | "prepare" }) | Response> {
   let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
@@ -73,7 +81,7 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
   if (item.preferSdr !== undefined && typeof item.preferSdr !== "boolean") return problem(400, "invalid_selection", "The SDR playback preference is invalid.");
   if (item.download !== undefined && typeof item.download !== "boolean") return problem(400, "invalid_selection", "The download preference is invalid.");
   if (item.directOnly !== undefined && typeof item.directOnly !== "boolean") return problem(400, "invalid_selection", "The direct playback preference is invalid.");
-  const phase = item.phase === "local" || item.phase === "torbox" || item.phase === "acquire" ? item.phase : "acquire";
+  const phase = item.phase === "local" || item.phase === "torbox" || item.phase === "acquire" || item.phase === "prepare" ? item.phase : "acquire";
   if (item.runtimeMinutes != null && (typeof item.runtimeMinutes !== "number" || !Number.isFinite(item.runtimeMinutes) || item.runtimeMinutes <= 0 || item.runtimeMinutes > 1440)) return problem(400, "invalid_runtime", "Runtime must be between 0 and 1440 minutes.");
   if (item.seasonEpisodeCount != null && (!Number.isSafeInteger(item.seasonEpisodeCount) || Number(item.seasonEpisodeCount) < 1 || Number(item.seasonEpisodeCount) > 1000)) return problem(400, "invalid_episode_count", "A valid season episode count is required.");
   return { download: item.download === true, directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof item.runtimeMinutes === "number" ? item.runtimeMinutes : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase };

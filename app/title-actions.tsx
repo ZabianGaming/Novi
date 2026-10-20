@@ -3,7 +3,7 @@ import { DownloadButton } from "./downloads/download-button";
 
 import { useEffect, useMemo, useState } from "react";
 import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
-import { acquireWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
+import { acquireWatch, prepareWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
 import { RetentionControls } from "./retention-controls";
 import { entryFor, useLibraryEntries } from "./library-status";
 import styles from "./title/title.module.css";
@@ -20,7 +20,7 @@ export function TitleActions({ title, episodes = [], canManageRetention = false 
 
 function TitleActionsContent({ title, episodes, canManageRetention }: { title: ActionTitle; episodes: EpisodeActionTarget[]; canManageRetention: boolean }) {
   const launchPlayback = usePlaybackLauncher();
-  const history = usePlaybackHistory();
+  const { history, loaded: historyLoaded } = usePlaybackHistory();
   const libraryEntries = useLibraryEntries();
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
@@ -41,6 +41,17 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
   const watchedEpisodes = title.mediaType === "series" ? episodes.filter((episode) => history.find((item) => item.key === playbackKey(contextFor(title, episode)))?.completed).length : 0;
   const unreleasedMovie = title.mediaType === "movie" && isUpcomingRelease(title) && entryFor(libraryEntries, null, null)?.state !== "stored";
   const allEpisodesWatched = title.mediaType === "series" && episodes.length > 0 && watchedEpisodes === episodes.length;
+
+  const preparationKey = JSON.stringify({ title, target: watchTarget });
+  const canPrepare = historyLoaded && !unreleasedMovie && (title.mediaType === "movie" || Boolean(seriesAction));
+  useEffect(() => {
+    if (!canPrepare) return;
+    const controller = new AbortController();
+    const { title: selectedTitle, target } = JSON.parse(preparationKey) as { title: ActionTitle; target: EpisodeActionTarget | { kind: "title" } };
+    // Avoid searches for pages passed through quickly or hidden tabs.
+    const timer = setTimeout(() => { if (document.visibilityState === "visible") void prepareWatch(selectedTitle, target, controller.signal); }, 500);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [preparationKey, canPrepare]);
 
   async function watch(resume = true) {
     setWatching(true);
@@ -91,7 +102,7 @@ export function EpisodeActions({ title, target }: { title: ActionTitle; target: 
 
 function EpisodeActionsContent({ title, target }: { title: ActionTitle; target: EpisodeActionTarget }) {
   const launchPlayback = usePlaybackLauncher();
-  const history = usePlaybackHistory();
+  const { history } = usePlaybackHistory();
   const libraryEntry = entryFor(useLibraryEntries(), target.seasonNumber, target.episodeNumber);
   const [watching, setWatching] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -122,4 +133,16 @@ function historyTarget(item: PlaybackHistoryItem): EpisodeActionTarget { return 
 function episodeOrder(left: EpisodeActionTarget, right: EpisodeActionTarget) { const leftSeason = left.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : left.seasonNumber; const rightSeason = right.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : right.seasonNumber; return leftSeason - rightSeason || left.episodeNumber - right.episodeNumber; }
 function episodeIsUpcoming(title: ActionTitle, episode: EpisodeActionTarget) { return isUpcomingRelease(episode) || (!episode.releaseDate && isUpcomingRelease(title)); }
 function progressPercent(item: PlaybackHistoryItem) { return item.durationSeconds ? Math.max(1, Math.min(99, Math.round(item.positionSeconds / item.durationSeconds * 100))) : 0; }
-function usePlaybackHistory() { const [history, setHistory] = useState<PlaybackHistoryItem[]>([]); useEffect(() => { const refresh = () => setHistory(readPlaybackHistory()); refresh(); void syncPlaybackHistory().then(setHistory); return subscribePlaybackHistory(refresh); }, []); return history; }
+function usePlaybackHistory() {
+  const [history, setHistory] = useState<PlaybackHistoryItem[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => setHistory(readPlaybackHistory());
+    refresh();
+    void syncPlaybackHistory().then(value => { if (active) setHistory(value); }).catch(() => undefined).finally(() => { if (active) setLoaded(true); });
+    const unsubscribe = subscribePlaybackHistory(refresh);
+    return () => { active = false; unsubscribe(); };
+  }, []);
+  return { history, loaded };
+}

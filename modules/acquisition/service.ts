@@ -2,7 +2,6 @@ import { queueInsert, queueUpdate, queueRecords, withQueueLease, assertQueueLeas
 import type { DeviceProfile } from "../devices/types";
 import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../profiles/dynamic-range.ts";
 import { IndexerClient, IndexerClientError } from "../indexers/client";
-import { searchConfiguredIndexers } from "../indexers/search";
 import { resolveIndexerConfigurations } from "../indexers/store";
 import { TorBoxClient, TorBoxClientError, type TorBoxDownload } from "../torbox/client";
 import { getRuntimeBindings } from "../runtime";
@@ -29,6 +28,7 @@ import { evaluateReleaseIdentity } from "./release-identity";
 import { acceptsPlaybackLanguage } from "./release-language";
 import { rankEligibleReleases } from "./release-selection";
 import { findCachedRelease } from "./cache-priority";
+import { searchWatchReleases } from "./prepared-search";
 import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
@@ -440,7 +440,7 @@ async function progressSeasonImport(database: D1Database, row: AcquisitionRow, m
 async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], readyFallback?: { download: TorBoxDownload; file: TorBoxDownload["files"][number] }) {
   input=await playbackSelection(input);
   const queries = [input.query, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
-  const responses = await Promise.all(queries.map((query) => searchConfiguredIndexers(query, { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode })));
+  const responses = await Promise.all(queries.map((query) => searchWatchReleases(input, query)));
   const merged = new Map(responses.flatMap((response) => response.results).map((item) => [`${item.providerId}:${item.resultId}`, item]));
   const rejected = knownDownloads.filter((download) => download.ready && (!selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input)));
   const profile = await getPlaybackQuality(databaseBinding(), normalizeStreamingProfile(input.streamingProfile).preset);

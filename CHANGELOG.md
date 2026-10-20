@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-19 — Warm title-page playback discovery
+
+- Start authenticated indexer discovery after opening a released title page,
+  targeting a show's resume/next episode after history synchronization.
+- Reuse matching in-flight and recent prepared searches during Play; isolate by
+  account, title/episode and provider configuration. Bound speculative work and
+  retain results for two minutes; retry failed or incomplete searches normally.
+- Keep acquisition, TorBox readiness, device compatibility and quality selection
+  on the existing playback path. Preparation returns status only and submits no
+  torrents, creates no sessions and reads no media. Persistent shortlists and
+  viewer feedback remain later phases.
+- Pass all 986 regression tests, production build, TypeScript, scoped lint and
+  whitespace checks. Retain existing build chunk-size/CSS-emission warnings.
+
+## 2026-10-19 — Record source preparation and feedback goals
+
+- Add a compact next-phase checklist for title-open preparation, persistent source
+  rankings, device playback evidence, rejected-source retention and position-preserving
+  version replacement; defer bulk catalog work and optional quality ratings.
+
 ## 2026-10-19 — Prefer conservative formats and remove direct-play probe requirements
 
 - Add the default-on **Prefer more conservative video formats** system setting

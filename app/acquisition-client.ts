@@ -8,6 +8,18 @@ export interface ActionTitle { runtimeMinutes?: number | null; seasonEpisodeCoun
 export interface RequestTarget { runtimeMinutes?: number | null; kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
+/** Quiet, read-only discovery. Playback never depends on this request succeeding. */
+export async function prepareWatch(title: ActionTitle, target: RequestTarget, signal?: AbortSignal) {
+  if (target.kind === "season" || title.mediaType === "series" && target.kind !== "episode") return;
+  try {
+    const device = measuredWebDevice();
+    const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
+    if (!registered.ok) return;
+    await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...acquisitionBody(title, target), directOnly: true, phase: "prepare" }), signal });
+  } catch { /* Speculative discovery must not surface playback errors. */ }
+}
+
 export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
   const device = measuredWebDevice();
   update("Checking playback capabilities...");
