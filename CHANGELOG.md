@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-19 — Repair desktop Downloads layout
+
+- Keep title, status and file size above the download actions so wide action
+  groups cannot collapse the file details into a narrow column. Wrap controls
+  at their normal height and keep help text on its own line.
+- Show platform-relevant handoff guidance on desktop and iPhone/iPad.
+- Verify the actual stylesheet with synthetic download rows at 320, 390, 768,
+  1028 and 1440 pixels; inspect desktop/mobile captures and confirm no overflow,
+  overlap or stretched controls. Pass five focused tests, TypeScript and lint.
+
 ## 2026-10-19 — Simplify VLC download action
 
 - Replace the two VLC actions with one **Download in VLC** link that saves the

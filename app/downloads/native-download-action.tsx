@@ -36,7 +36,7 @@ export function NativeDownloadAction({ exportId, sourceHref, onRequested, onExpi
     <a href={appLinks.vlcDownload} onClick={() => { onRequested(); launch("VLC"); }}>Download in VLC</a>
     <button type="button" onClick={copy}>Copy download link</button>
     {sourceHref ? <button type="button" onClick={() => setAttempt(value => value + 1)}>Refresh download link</button> : null}
-    <p className={styles.launchHelp}>Download opens Safari on HTTPS iPhone/iPad. VLC download fetches a separate copy; use Files → Share → VLC for an already saved file. Links are temporary. Downloaded original files must be supported by your chosen player.</p>
+    <p className={styles.launchHelp}>{safariDownload ? "Download opens Safari. " : "Your browser manages download progress. "}Download in VLC saves a copy inside VLC. Links are temporary; refresh the link if it expires.</p>
   </> : message ? <button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry download link</button> : <button type="button" disabled>Preparing download link…</button>}{message ? <p role="status">{message}</p> : null}</div>;
 }
 
