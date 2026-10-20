@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-19 — Merge direct downloads and reassess Vercel hosting
+
+- Merge `torbox-direct-downloads` into `main`, including direct original-file
+  handoff, the simplified VLC action and responsive desktop/mobile Downloads.
+- Record the updated Vercel assessment: no inherent media-store/container need
+  for the agreed scope, but worker-dependent compatibility/resume checks, build
+  adaptation and bounded cloud maintenance still need migration work.
+- Document current free-tier limits, foreground acquisition reconciliation,
+  origin/private-key handling and the deployment/measurement release gates.
+- Verify the merge tree matches the tested branch; pass 23 focused checks,
+  TypeScript and whitespace checks on main. Change no runtime or database policy.
+
 ## 2026-10-19 — Repair desktop Downloads layout
 
 - Keep title, status and file size above the download actions so wide action
