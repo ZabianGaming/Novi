@@ -62,7 +62,7 @@ function FeatureActions({ item, catalog, href }: { item: ContinueFeature | null;
   const launcher = usePlaybackLauncher(); const [busy, setBusy] = useState(false); const [message, setMessage] = useState<string | null>(null);
   async function play() {
     if (busy || !launcher) return; setBusy(true);
-    try { const title = item?.title ?? catalog; const target = item?.target ?? {kind:"title" as const}; const context = contextFor(title, target); await launcher.launch(context, async (update, signal) => playbackHref(await acquireWatch(title, target, update, signal), context), setMessage); }
+    try { const title = item?.title ?? catalog; const target = item?.target ?? {kind:"title" as const}; const context = contextFor(title, target); await launcher.launch(context, async (update, signal) => playbackHref(await acquireWatch(title, target, update, signal, { directOnly:true }), context), setMessage); }
     catch (failure) { setMessage(failure instanceof Error ? failure.message : "Playback could not be prepared."); } finally { setBusy(false); }
   }
   return <div className={styles.actionArea}><div className={styles.actions}>

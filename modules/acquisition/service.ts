@@ -12,10 +12,11 @@ import { resolveNativeSource } from "../indexers/native";
 import { candidateScore, isBrowserCompatibleName } from "./playback-profile";
 import type { NormalizedIndexerResult } from "../indexers/types";
 import { normalizeStreamingProfile, nearStreamingTarget, streamingFit, STREAMING_PRESETS, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile";
-import { downloadCompatibilityHint, preferDownloadCandidates } from "../downloads/compatibility.ts";
+import { downloadCompatibilityHint } from "../downloads/compatibility.ts";
 import { selectSeasonFiles } from "./season-files";
 import { rollUpChildren } from "./children";
 import { getLocalLibraryConfiguration } from "../library/config";
+import { loadPlaybackSettings } from "../playback/settings.ts";
 import { LocalLibraryClient, type LocalImportJob } from "../library/client";
 import { resolveSearchProfile, getPlaybackQuality } from "../profiles/search-profiles";
 import { getLibrarySettings } from "../library/settings";
@@ -33,7 +34,7 @@ import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 import { listKeptRetentionPolicies } from "../library/retention.ts";
 
-export interface AcquisitionInput extends HdrContext { download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
+export interface AcquisitionInput extends HdrContext { preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; is_anime: number; episode_map: string; minimum_audio_tier: number; created_at: string; updated_at: string; }
 
@@ -445,7 +446,7 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
   const profile = await getPlaybackQuality(databaseBinding(), normalizeStreamingProfile(input.streamingProfile).preset);
   profile.streaming = normalizeStreamingProfile(input.streamingProfile);
   const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected);
-  const ranked = input.directOnly ? [...eligible].sort((a, b) => Number(directContainerAllowed(b.title, input)) - Number(directContainerAllowed(a.title, input)) || directCandidateHint(b.title) - directCandidateHint(a.title)) : input.preferCompatible ? preferDownloadCandidates(eligible) : eligible;
+  const ranked = input.preferConservativeFormats || input.preferCompatible ? [...eligible].sort((a, b) => Number(directContainerAllowed(b.title, input)) - Number(directContainerAllowed(a.title, input)) || directCandidateHint(b.title) - directCandidateHint(a.title)) : eligible;
   if (!ranked[0]?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
     const torbox = new TorBoxClient();
@@ -483,7 +484,7 @@ async function resolveConfiguredSource(providerId: string, sourceUrl: string) {
 function findDownload(downloads: TorBoxDownload[], title: string, season?: number | null, episode?: number | null, year?: string | null, absoluteEpisode?: number | null, minimumAudioTier = 0, preferAnimeAudio = false, mediaType: "movie" | "series" | null = null, selection?: AcquisitionInput) {
   return downloads.filter(download => !selection || !download.ready && !mainVideoFiles(download).length || Boolean(selectMediaFile(download, season, episode, absoluteEpisode, selection))).filter((download) => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier).map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year, absoluteEpisode, mediaType, preferAnimeAudio) }))
     .filter((match) => match.score >= 0)
-    .sort((left, right) => (selection?.directOnly ? directCandidateHint(`${right.download.name} ${right.download.files.map(file => file.name).join(" ")}`) - directCandidateHint(`${left.download.name} ${left.download.files.map(file => file.name).join(" ")}`) : 0) || (preferAnimeAudio ? animeAudioTier(right.download.name) - animeAudioTier(left.download.name) : 0) || (selection ? existingFit(right.download, selection) - existingFit(left.download, selection) : 0) || right.score - left.score)[0]?.download;
+    .sort((left, right) => (selection?.preferConservativeFormats || selection?.preferCompatible ? directCandidateHint(`${right.download.name} ${right.download.files.map(file => file.name).join(" ")}`) - directCandidateHint(`${left.download.name} ${left.download.files.map(file => file.name).join(" ")}`) : 0) || (preferAnimeAudio ? animeAudioTier(right.download.name) - animeAudioTier(left.download.name) : 0) || (selection ? existingFit(right.download, selection) - existingFit(left.download, selection) : 0) || right.score - left.score)[0]?.download;
 }
 function existingRelease(download: TorBoxDownload, file: TorBoxDownload["files"][number]): NormalizedIndexerResult {
   return { providerId: "torbox-existing", providerName: "TorBox", protocol: "native", resultId: String(download.id), title: `${download.name} ${file.name}`, size: file.size, publishedAt: null, categories: [], seeders: null, peers: null, grabs: null };
@@ -562,7 +563,7 @@ function movieBasename(name: string) {
   return name.split(/[\\/]/).at(-1)!.replace(/\.(?:mkv|mp4|m4v|webm|avi|mov)$/i, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
 }
 
-/** Unknown release labels still need probing; an explicit unsupported container does not. */
+/** Release labels are hints; skip explicitly unsupported containers for direct delivery. */
 function directContainerAllowed(name: string, input: AcquisitionInput) {
   if (!input.directOnly || !input.deviceProfile) return true;
   const extension = name.match(/\.(mkv|mp4|m4v|webm|avi|mov)$/i)?.[1]?.toLowerCase();
@@ -579,10 +580,11 @@ async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInpu
   }
   const streamingProfile=normalizeStreamingProfile(preference);
   const qualityWeights=await getPlaybackQuality(databaseBinding(),streamingProfile.preset);
-  return {...input, preferCompatible: input.directOnly || input.preferCompatible, streamingProfile,qualityWeights};
+  const { preferConservativeFormats } = await loadPlaybackSettings(databaseBinding() ?? undefined);
+  return {...input, preferConservativeFormats, streamingProfile,qualityWeights};
 }
 
-/** Rank broad browser compatibility; the real probe remains authoritative. */
+/** Rank conservative format hints without promising actual codec compatibility. */
 function directCandidateHint(name: string) {
   return downloadCompatibilityHint(name) * 10 + (/\baac\b/i.test(name) ? 2 : 0) + (/\bmp4\b/i.test(name) ? 1 : 0);
 }

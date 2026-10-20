@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as identity from "../modules/acquisition/release-identity.ts";
+import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 
 const exports = {};
 const dependencies = {
@@ -12,9 +13,10 @@ const dependencies = {
   "./release-language": { acceptsPlaybackLanguage: () => true },
   "../profiles/streaming-profile": { normalizeStreamingProfile: () => ({}), streamingFit: () => 0 },
   "./playback-profile": { isBrowserCompatibleName: () => true },
-  "../downloads/compatibility.ts": { downloadCompatibilityHint: () => 2 },
+  "../downloads/compatibility.ts": { downloadCompatibilityHint },
+  "../profiles/dynamic-range.ts": { dynamicRangeFileHint: () => "sdr" },
 };
-const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { selectMediaFile, inspectDownloads, directContainerAllowed };";
+const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { selectMediaFile, inspectDownloads, directContainerAllowed, findDownload };";
 vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports, require: name => dependencies[name] ?? {} });
 const input = { tvdbId:584, title:"The Incredible Hulk", year:"2008", mediaType:"movie", scope:"movie", query:"Hulk", directOnly:true, deviceProfile:{directPlayProfiles:[{container:["mp4"]}]} };
@@ -22,6 +24,14 @@ const file = (id,name,size=100) => ({id,name,size,streamable:true,mediaType:"vid
 const collection = {id:121000839,name:"Marvel MCU DC collection",ready:true,cached:true,files:[file(29,"Man.of.Steel.2013.mp4",900),file(24,"Justice.League.2017.mp4",800),file(10,"2. The Incredible Hulk (2008) 720p x264.mp4",100)]};
 const select = (download, options=input) => exports.selectMediaFile(download,null,null,null,options);
 const inspect = (download, options=input, jobId=null) => exports.inspectDownloads([download],options.title,jobId,null,null,options.year,"movie",null,false,options);
+
+test("conservative ranking promotes broad formats only when requested, without changing title matching", () => {
+  const high = { id: 1, name: "The Incredible Hulk 2008 2160p HEVC", ready: true, files: [file(0, "The.Incredible.Hulk.2008.HEVC.mp4")] };
+  const broad = { id: 2, name: "The Incredible Hulk 2008 1080p H264 AAC", ready: true, files: [file(0, "The.Incredible.Hulk.2008.H264.AAC.mp4")] };
+  const find = preferConservativeFormats => exports.findDownload([high, broad], input.title, null, null, input.year, null, 0, false, "movie", { ...input, preferConservativeFormats });
+  assert.equal(find(true).id, 2);
+  assert.equal(find(false).id, 1);
+});
 
 test("movie collection selection preserves individual title before size ranking",()=>{
   assert.equal(select(collection).id,10);

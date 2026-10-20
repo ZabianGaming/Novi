@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { SearchProfile } from "@/modules/profiles/search-profiles";
 import styles from "./settings.module.css";
+import { ConservativeFormatSettings } from "./conservative-format-settings";
 
 
 export function SearchProfileSettings() {
@@ -48,6 +49,7 @@ export function SearchProfileSettings() {
     setProfiles(items => items.map(profile => profile.id === profileId ? { ...profile, [field]: value } : profile));
   }
   return <div className={styles.profilePanel}>
+    <ConservativeFormatSettings />
     <div className={styles.profileGrid}>{profiles.map((profile) => <article className={styles.profileCard} key={profile.id}><div className={styles.profileTitle}><div><strong>{profile.name}</strong></div></div>
       <Slider label="Quality preference" value={profile.quality} onChange={(value) => change(profile.id, "quality", value)} disabled={saving} stops={["Any quality", "SD / 720p", "1080p", "High bitrate", "4K / remux"]} />
       <Slider label="File size preference" value={profile.efficientSize} onChange={(value) => change(profile.id, "efficientSize", value)} disabled={saving} stops={["Any size", "Slightly smaller", "Balanced", "Compact", "Smallest practical"]} />

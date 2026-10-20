@@ -91,6 +91,18 @@ test("direct replacement excludes the failed copy, keeps episode and timestamp, 
   } finally { globalThis.fetch=originalFetch; globalThis.__sdrAcquire=originalAcquire; }
 });
 
+test("successive direct replacements retain prior exclusions and refuse to revisit failed files", async () => {
+  const originalFetch = globalThis.fetch, originalAcquire = globalThis.__sdrAcquire;
+  try {
+    globalThis.__sdrAcquire = async (...args) => {
+      assert.deepEqual(args[4].excludedSources, ["/watch/11/0", "/watch/44/1"]);
+      return "/watch/11/0";
+    };
+    globalThis.fetch = async () => assert.fail("a failed file must not be resolved again");
+    await assert.rejects(findCompatibleDirectPlayback(context, "source_torbox_44_1", 3600, () => {}, new AbortController().signal, 125, ["/watch/11/0"]), /previously failed/);
+  } finally { globalThis.fetch = originalFetch; globalThis.__sdrAcquire = originalAcquire; }
+});
+
 test("direct replacement rejects local routes, external addresses, wrong episodes and the failed file", async () => {
   const originalFetch=globalThis.fetch, originalAcquire=globalThis.__sdrAcquire;
   try {

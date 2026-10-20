@@ -6,7 +6,7 @@ import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
 import { D1LibraryItemRepository } from "@/modules/media-items/repository";
 import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
-import { checkResumeCompatibility, resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
+import { resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
 import { planPlayback, PlaybackPlanningError } from "@/modules/playback/planner";
 import { playbackWorkerPlan } from "@/modules/playback/worker-plan";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
@@ -67,22 +67,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       if (!identity) throw new Error("TorBox source identity is invalid.");
       const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]));
       assertBrowserSafeTorBoxUrl(direct.url);
-      if (input.resumeSource) {
-        handle = await worker.openSource({ provider:source.provider, providerKey:row.providerKey, sourceId:source.id, sessionId:playSessionId, supportsRange:source.supportsRange, input:direct.url.toString() });
-        let probe;
-        try { probe = await worker.probeSource(handle.handleId); }
-        catch { throw new LocalLibraryError("Novi could not check this file's compatibility. Try again shortly.",503,"resume_probe_unavailable"); }
-        finally { await worker.releaseSource(handle.handleId,playSessionId).catch(() => null); handle = null; }
-        planningSource = applyProbe(source,probe);
-        await saveProbe(database, planningSource, probe);
-        const settings = await loadPlaybackSettings(database);
-        const range = dynamicRangeFromProbe(probe.streams);
-        const preference = await readAccountStreamingProfile(user.id);
-        const compatible = await checkResumeCompatibility(planningSource,device.profile,input,settings.maximumBitRate,resumeNeedsAppleRemux(device.platform,probe.streams));
-        if (!compatible.direct || !acceptsDynamicRange(range,preference.hdrPreference,device.profile)) return problem(409,"direct_source_incompatible","This copy does not match this device’s direct playback checks.",{ reasons:compatible.reasons });
-      }
       // Browser delivery deliberately does not probe or convert the media.
-      // Unsupported files can be retried through the explicit Novi fallback.
+      // The browser handles compatibility, including resumed sources.
       const video = planningSource.streams.find((stream) => stream.type === "video");
       const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
       plan = {

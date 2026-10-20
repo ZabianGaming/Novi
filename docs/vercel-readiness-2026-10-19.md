@@ -1,5 +1,11 @@
 # Vercel reassessment after direct TorBox downloads
 
+Follow-up: [conservative direct playback](conservative-direct-playback.md) removes
+the mandatory local FFprobe dependency from direct acquisition and resume, while
+retaining inspection for explicit Novi conversion. This resolves that specific
+blocker below; hosting adaptation, maintenance and optional subtitle-worker
+behavior still need their own deployment work.
+
 Reviewed October 19, 2026, after merging `torbox-direct-downloads` into `main`.
 This is a source/documentation assessment, not a deployed Vercel benchmark.
 The owner confirmed real direct downloads and the corrected desktop layout.

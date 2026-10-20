@@ -87,6 +87,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     releases=[release(70,1e9),release(71,8e9,"2160p")];
     assert.equal((await request(ids[0],"/api/v1/profiles/search","PUT",{profileId:"balanced",quality:100,efficientSize:0})).status,200);
     assert.equal((await (await request(ids[1],"/api/v1/profiles/streaming")).json()).presets.find(profile=>profile.id==="balanced").quality,100);
+    assert.equal((await (await request(ids[0], "/api/v1/admin/playback/settings")).json()).settings.preferConservativeFormats, true);
+    assert.equal((await request(ids[0], "/api/v1/admin/playback/settings", "PATCH", { preferConservativeFormats: false })).status, 200);
+    assert.equal((await (await request(ids[0], "/api/v1/admin/playback/settings")).json()).settings.preferConservativeFormats, false);
     assert.match((await (await request(ids[1],"/api/v1/acquisition/watch","POST",body)).json()).streamHref,/\/watch\/71\/1/);
     assert.equal((await request(ids[0],"/api/v1/profiles/search","PUT",{profileId:"balanced",quality:0,efficientSize:100})).status,200);
     assert.match((await (await request(ids[1],"/api/v1/acquisition/watch","POST",body)).json()).streamHref,/\/watch\/70\/1/);
@@ -258,15 +261,12 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(checkedSurround.status,201,await checkedSurround.clone().text());
     assert.equal((await checkedSurround.json()).delivery,"torbox-direct","stereo encoder policy must not reject supported AAC surround");
     resumeProbeMode = "container";
-    const badContainer = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
-    assert.equal(badContainer.status,409,"the probe must override a misleading MP4 filename");
-    const sessionsBeforeIncompatible = (await database.prepare("SELECT count(*) AS total FROM playback_sessions").first()).total;
+    const uncheckedContainer = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
+    assert.equal(uncheckedContainer.status,201,"direct resume defers actual compatibility to the device");
     resumeProbeMode = "audio-conversion";
-    const checkedIncompatible = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
-    assert.equal(checkedIncompatible.status,409,await checkedIncompatible.clone().text());
-    const incompatibleBody = await checkedIncompatible.json();
-    assert.equal(incompatibleBody.type.endsWith("direct_source_incompatible"),true);assert.equal(incompatibleBody.streamUrl,undefined);
-    assert.equal((await database.prepare("SELECT count(*) AS total FROM playback_sessions").first()).total,sessionsBeforeIncompatible,"compatibility rejection must not open a session or conversion job");
+    const uncheckedAudio = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
+    assert.equal(uncheckedAudio.status,201);
+    assert.equal((await uncheckedAudio.json()).delivery,"torbox-direct");
     const torboxSettingsPath="/api/v1/admin/torbox/settings";
     assert.equal((await request(null,torboxSettingsPath)).status,401);
     assert.equal((await request(ids[1],torboxSettingsPath,"PUT",{directStreamingEnabled:false})).status,403);
@@ -303,11 +303,13 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal((await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...directSelection, deviceId:undefined })).status,400);
     assert.equal((await request(ids[1], "/api/v1/acquisition/watch", "POST", directSelection)).status,403);
     releases = [release(23,1e9)];
-    const rejectedDirect = await request(ids[0], "/api/v1/acquisition/watch", "POST", directSelection);
-    const directRejection = await rejectedDirect.json();
-    assert.equal(directRejection.state,"incompatible"); assert.equal(directRejection.rejectedSource,"/watch/23/1");
+    const beforeDirectProbeCalls = workerCalls;
+    const uncheckedDirect = await request(ids[0], "/api/v1/acquisition/watch", "POST", directSelection);
+    const directChoice = await uncheckedDirect.json();
+    assert.equal(directChoice.state,"ready"); assert.equal(directChoice.streamHref,"/watch/23/1");
+    assert.equal(workerCalls, beforeDirectProbeCalls, "direct acquisition must not call local probes");
     resumeProbeMode = "compatible";
-    // A separate file ID bypasses the five-minute immutable-file probe cache.
+    // Another selected source is also handed directly to the browser.
     releases = [release(24,1e9)];
     const selectedDirect = await request(ids[0], "/api/v1/acquisition/watch", "POST", directSelection);
     assert.equal(selectedDirect.status,200,await selectedDirect.clone().text());

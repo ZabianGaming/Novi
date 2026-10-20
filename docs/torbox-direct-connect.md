@@ -1,5 +1,12 @@
 # Direct TorBox playback
 
+The [conservative direct-playback update](conservative-direct-playback.md) removes
+mandatory worker probes from direct acquisition and resume. The device now tests
+actual playback, with bounded replacement for reported format/decode failures.
+The default-on system preference favors conservative format hints. Probe-related
+descriptions below record the earlier implementation; explicit Novi routing still
+uses real media inspection for conversion planning.
+
 TorBox video sessions default to browser-to-CDN media delivery when direct
 streaming is enabled in System Settings → TorBox. Novi authenticates
 the viewer, selects the registered source and creates a tracking session, but does

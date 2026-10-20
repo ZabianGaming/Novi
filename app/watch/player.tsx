@@ -14,7 +14,7 @@ import { attachViewingTracker, createViewingTracker } from "../viewing-history-c
 import styles from "./watch.module.css";
 import { SettingsIcon } from "../settings-icon";
 import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
-import { DirectDeliveryRecovery, refreshDirectDelivery } from "./direct-delivery";
+import { DirectCopyRecovery, DirectDeliveryRecovery, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 
@@ -45,7 +45,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const startupRecovery = useRef(new StartupRecovery());
   const compatibilityAttempted = useRef(false);
   const routeThroughNovi = useRef(!torboxDirectStreamingEnabled);
-  const automaticCopyAttempted = useRef(false);
+  const directCopyRecovery = useRef(new DirectCopyRecovery());
   const recoverDirectCopy = useRef<() => boolean>(() => false);
   const directRecovery = useRef(new DirectDeliveryRecovery());
   const directRefreshRequest = useRef<AbortController | null>(null);
@@ -151,7 +151,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       if (chooseDirectCopy && context) {
         routeThroughNovi.current = false;
         setWaiting(true); setPlaybackNotice("Finding a compatible copy to stream directly from TorBox…");
-        replacement = await findCompatibleDirectPlayback(context, sourceId ?? undefined, current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, startPositionSeconds);
+        replacement = await findCompatibleDirectPlayback(context, sourceId ?? undefined, current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, startPositionSeconds, directCopyRecovery.current.exclusions());
         sourceId = replacement.sourceId;
         forceVideo = false;
       }
@@ -193,13 +193,13 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     }
   },[assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,resumeFromStart,resumeSource,resumePositionSeconds,torboxDirectStreamingEnabled,source]);
 
-  retrySession.current = () => { automaticCopyAttempted.current = false; const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
+  retrySession.current = () => { directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
 
   useEffect(() => {
     if (pending || !canonicalItemId) return;
     let cancelled = false;
     routeThroughNovi.current = !torboxDirectStreamingEnabled;
-    startupRecovery.current = new StartupRecovery(); compatibilityAttempted.current = false; sdrFallbackAttempted.current = false; automaticCopyAttempted.current = false;
+    startupRecovery.current = new StartupRecovery(); compatibilityAttempted.current = false; sdrFallbackAttempted.current = false; directCopyRecovery.current = new DirectCopyRecovery();
     queueMicrotask(() => { if (!cancelled) void openSession("auto", null, true); });
     return () => { cancelled = true; sessionRequest.current?.abort(); };
   }, [canonicalItemId, openSession, pending, torboxDirectStreamingEnabled]);
@@ -212,7 +212,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     onPreparationState?.(playbackNotice || "Preparing playback for this device…", ready);
   }, [canonicalItemId, onPreparationState, pending, playbackNotice, sessionDelivery]);
 
-  const offerFallback = useCallback((searchForCopy = true) => {
+  const offerFallback = useCallback((searchForCopy = false) => {
     if (searchForCopy && recoverDirectCopy.current()) return;
     startupRecovery.current.fail(); video.current?.pause();
     setPlaying(false); setWaiting(false); setControlsVisible(true); setOfferNoviFallback(true);
@@ -243,8 +243,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   }, [offerFallback]);
 
   recoverDirectCopy.current = () => {
-    if (automaticCopyAttempted.current || routeThroughNovi.current || !torboxDirectStreamingEnabled || assetId || !context || !canonicalItemId) return false;
-    automaticCopyAttempted.current = true;
+    if (routeThroughNovi.current || !torboxDirectStreamingEnabled || assetId || !context || !canonicalItemId) return false;
+    if (!directCopyRecovery.current.reject(sessionDeliveryRef.current?.sourceId ?? initialSourceId)) return false;
     directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
     directRecovery.current = new DirectDeliveryRecovery();
     startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
@@ -315,6 +315,11 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       media.src = activeSource; media.load(); if (!pendingPaused.current) void startPlayback(() => !cancelled);
       const nativeError = () => {
         if (cancelled || switching || startupRecovery.current.terminal) return;
+        if (isDirectFormatError(media.error?.code) && sessionDelivery?.delivery === "torbox-direct") {
+          switching = true;
+          if (!recoverDirectCopy.current()) offerFallback(false);
+          return;
+        }
         if ([3, 4].includes(media.error?.code ?? 0) && sessionDelivery?.delivery !== "torbox-direct" && canonicalItemId && sessionDelivery?.id && sessionDelivery.method !== "video-transcode" && !compatibilityAttempted.current) {
           compatibilityAttempted.current = true; switching = true;
           clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer);

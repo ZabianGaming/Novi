@@ -273,13 +273,12 @@ test("cloud device and direct-session lifecycle APIs work without a SQLite bindi
 });
 
 
-test("resumed direct playback still probes through the worker and persists facts without SQLite", async () => {
-  const f = playbackInfoFixture(null, { noDatabase: true });
-  const response = await f.invoke({ resumeSource: true, sourceId: "source_one" });
-  assert.equal(response.status, 201, await response.clone().text());
-  for (const stage of ["open", "probe", "release", "save-probe", "compatibility", "create"]) assert.ok(f.calls.includes(stage), stage);
-  assert.ok(f.calls.indexOf("compatibility") < f.calls.indexOf("create"));
-  const denied = playbackInfoFixture(null, { noDatabase: true, compatible: false });
-  assert.equal((await denied.invoke({ resumeSource: true, sourceId: "source_one" })).status, 409);
-  assert.ok(denied.calls.includes("release") && !denied.calls.includes("create"));
+test("resumed direct playback starts without worker probes or conversion even without SQLite", async () => {
+  for (const stage of ["open", "probe", "release", "save-probe", "compatibility"]) {
+    const f = playbackInfoFixture(stage, { noDatabase: true, compatible: false });
+    const response = await f.invoke({ resumeSource: true, sourceId: "source_one", startPositionSeconds: 123 });
+    assert.equal(response.status, 201, await response.clone().text());
+    assert.ok(f.calls.includes("create"));
+    assert.ok(!f.calls.includes(stage), stage);
+  }
 });

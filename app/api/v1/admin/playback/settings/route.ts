@@ -14,10 +14,27 @@ export async function PUT(request: Request) {
   let value: unknown;
   try { value = await request.json(); } catch { return problem(400, "invalid_playback_settings", "JSON settings are required."); }
   if (!value || typeof value !== "object") return problem(400, "invalid_playback_settings", "Playback settings are invalid.");
-  const settings = normalizePlaybackSettings(value);
-  try { await writeServerConfiguration(access.database, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings) }); }
+  if ("preferConservativeFormats" in value && typeof value.preferConservativeFormats !== "boolean") return problem(400, "invalid_playback_settings", "The conservative format preference must be enabled or disabled.");
+  let settings;
+  try {
+    const current = await loadPlaybackSettings(access.database);
+    settings = normalizePlaybackSettings({ ...current, ...value });
+    await writeServerConfiguration(access.database, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings) });
+  }
   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
   return Response.json({ settings }, { headers: { "cache-control": "private, no-store" } });
+}
+/** Change only the format preference; preserve independent encoder settings. */
+export async function PATCH(request: Request) {
+  const access = await admin(); if (access instanceof Response) return access;
+  let value: unknown;
+  try { value = await request.json(); } catch { return problem(400, "invalid_playback_settings", "JSON settings are required."); }
+  if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).length !== 1 || !("preferConservativeFormats" in value) || typeof value.preferConservativeFormats !== "boolean") return problem(400, "invalid_playback_settings", "The conservative format preference must be enabled or disabled.");
+  try {
+    const settings = { ...await loadPlaybackSettings(access.database), preferConservativeFormats: value.preferConservativeFormats };
+    await writeServerConfiguration(access.database, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings) });
+    return Response.json({ settings }, { headers: { "cache-control": "private, no-store" } });
+  } catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
 }
 async function admin() {
   const user = await getNoviUser();

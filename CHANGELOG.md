@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-19 — Prefer conservative formats and remove direct-play probe requirements
+
+- Add the default-on **Prefer more conservative video formats** system setting
+  under Playback quality, with persisted save/discard state and administrator-only
+  partial updates preserving independent encoder settings. Opt-out removes the
+  general ranking bias while retaining explicit compatible-download preferences.
+- Let devices validate direct TorBox playback, acquisition and resume without
+  local FFprobe; retain provider/ownership checks and probing for Novi conversion.
+- Replace reported unsupported/decode sources up to three times, carrying all
+  failed-file exclusions and the saved position. Keep connection/provider errors
+  on their own retry path and preserve progress/history/watch-time collection.
+- Document the compatibility tradeoff and remaining physical-device validation.
+- Pass 979 full-suite tests and 44 final focused checks, production build,
+  TypeScript and scoped lint; inspect real-component previews at desktop/mobile
+  widths. Preserve existing build warnings and the existing featured-image lint warning.
+
 ## 2026-10-19 — Merge direct downloads and reassess Vercel hosting
 
 - Merge `torbox-direct-downloads` into `main`, including direct original-file
