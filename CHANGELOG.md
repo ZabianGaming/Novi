@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-21 — Retire lingering legacy settings streams
+
+- Confirm remaining idle traffic is the obsolete novi_client_events feed, still
+  polling every two seconds from a legacy connection.
+- Retire /api/v1/events with an authenticated HTTP 204 so older EventSource
+  clients stop reconnecting. Remove its timers, database reads and open streams.
+  Keep the newer visible-pane REST refreshes and internal event processing.
+- Verify auth/204/no-poll regression tests, TypeScript, scoped lint and build.
+  Restart the verified Novi stack; web/media health return 200. Post-restart
+  gateway sample contains no legacy event polls (only two configuration reads).
+
 ## 2026-10-21 — Reduce idle Supabase traffic
 
 - Remove the settings page's two-second event subscription. Fetch only the
