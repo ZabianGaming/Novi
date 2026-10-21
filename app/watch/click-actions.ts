@@ -1,6 +1,6 @@
 /** Resolve a surface click before changing playback, so a double click only
  * toggles fullscreen. Ordinary control buttons still respond immediately. */
-export function createPlayerClickActions(single: () => void, double: () => void, delay = 400, touchSingle: () => void = single) {
+export function createPlayerClickActions(single: () => void, double: () => void, delay = 300, touchSingle: () => void = single) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const cancel = () => { if (timer !== null) clearTimeout(timer); timer = null; };
   return {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-21 — Compact retention controls and 300 ms clicks
+
+- Reduce the player surface click delay to 300 ms; retain double-click fullscreen.
+- Align Title options cards at the top so AirLock details cannot stretch adjacent
+  local-retention or watched controls. Remove a duplicate AirLock text style.
+- Validate click-control tests, TypeScript, scoped lint and desktop/mobile layouts.
+
 ## 2026-10-21 — Quicker player surface clicks
 
 - Reduce the mouse single-click wait from 500 to 400 ms before play/pause.
