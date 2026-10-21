@@ -1,6 +1,7 @@
 "use client";
 import { DownloadButton } from "./downloads/download-button";
 import { PlaybackVersionMaintenance } from "./playback-version-maintenance";
+import { AirlockControls } from "./airlock-controls";
 
 import { useEffect, useMemo, useState } from "react";
 import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
@@ -25,6 +26,7 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
   const libraryEntries = useLibraryEntries();
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
+  const [optionsOpened, setOptionsOpened] = useState(false);
   const seriesAction = useMemo(() => {
     if (title.mediaType !== "series" || !episodes.length) return null;
     const ordered = [...episodes].sort(episodeOrder).filter((episode) => !episodeIsUpcoming(title, episode) || entryFor(libraryEntries, episode.seasonNumber, episode.episodeNumber)?.state === "stored");
@@ -80,8 +82,9 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
     </div>
     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
     {unreleasedMovie ? <p className={styles.availability}>Coming {releaseLabel(title.releaseDate) || title.year || "soon"}. Watch Now appears if a local file is added.</p> : null}
-    <details id="title-management" className={styles.titleOptions}><summary>Title options</summary>{!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.mobileRestart} type="button" disabled={watching} onClick={() => void watch(false)}>Start over</button> : null}<div className={styles.titleSettings}>
+    <details id="title-management" className={styles.titleOptions} onToggle={event => { if (event.currentTarget.open) setOptionsOpened(true); }}><summary>Title options</summary>{!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.mobileRestart} type="button" disabled={watching} onClick={() => void watch(false)}>Start over</button> : null}<div className={styles.titleSettings}>
       {canManageRetention ? <RetentionControls title={title} /> : null}
+      {canManageRetention && !unreleasedMovie && optionsOpened ? <AirlockControls title={title} target={watchTarget} episodes={episodes} /> : null}
       {title.mediaType === "movie" ? <button className={`${styles.watchedControl} ${movieHistory?.completed ? styles.watchedControlActive : ""}`} type="button" aria-pressed={Boolean(movieHistory?.completed)} onClick={() => setPlaybackWatched(contextFor(title, { kind: "title" }), !movieHistory?.completed)}>
         <span className={styles.settingIcon} aria-hidden="true">✓</span>
         <span className={styles.settingCopy}><strong>{movieHistory?.completed ? "Movie watched" : "Mark movie as watched"}</strong><small>{movieHistory?.completed ? "This title is complete in your history." : resumable(movieHistory) ? `Currently ${progressPercent(movieHistory!)}% complete.` : "Update your personal watch history."}</small></span>

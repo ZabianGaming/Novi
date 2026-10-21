@@ -12,6 +12,9 @@ import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
 import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
 import { directFormatAllowed } from "@/modules/acquisition/direct-format";
 import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+import { preferredAirlockWatch } from "@/modules/acquisition/service";
+import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
+import { registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
 
 const headers = { "cache-control": "private, no-store" };
 const missing = () => Response.json({ state: "missing" }, { headers });
@@ -51,6 +54,17 @@ export async function POST(request: Request) {
     const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : target.assetId;
     const registered = providerKey ? await sourceByProviderKey(database, provider, providerKey) : null;
     if (registered?.item_id !== expectedItem) return missing();
+    const protectedCopy = await preferredAirlockWatch({
+      tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
+      season: saved.seasonNumber, episode: saved.episodeNumber,
+      absoluteEpisode: context.absoluteEpisode, isAnime: context.isAnime,
+      scope: "resume", query: saved.name, userId: user.id, deviceId: device.id, deviceProfile: device.profile,
+      directOnly: (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,
+      streamingProfile: await readAccountStreamingProfile(user.id),
+      hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs) },
+    });
+    const protectedTarget = protectedCopy?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
+    if (protectedTarget) target = { ...target, torrentId: protectedTarget[1], fileId: protectedTarget[2], assetId: undefined };
     let pathname: string;
     if (target.torrentId && target.fileId) {
       const torrentId = Number(target.torrentId); const fileId = Number(target.fileId);
@@ -63,6 +77,9 @@ export async function POST(request: Request) {
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return missing();
       const file = download.files.find(file => file.id === fileId)!;
       if ((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return missing();
+      if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
+        await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
+      }
       pathname = `/watch/${torrentId}/${fileId}`;
     } else if (target.assetId) {
       const worker = new LocalLibraryClient();

@@ -68,7 +68,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
         <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 14v5h14v-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </span>
       <span className={styles.settingCopy}>
-        <strong>Keep on server</strong>
+        <strong>Keep on this server</strong>
         <small>{status === "loading" ? "Checking server retention…" : status === "unavailable" ? "Retention settings are currently unavailable." : asset ? "A local copy is ready for reliable playback." : policy?.keep ? "Novi will download and retain a local copy." : "Stream on demand without using server storage."}</small>
       </span>
       <span className={styles.switchTrack} aria-hidden="true"><span /></span>

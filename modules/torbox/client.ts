@@ -4,11 +4,11 @@ const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
 interface TorBoxFileRecord { id?: number | string; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
-interface TorBoxTorrentRecord { id?: number | string; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
+interface TorBoxTorrentRecord { airlocked?: boolean; id?: number | string; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
 export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
-export interface TorBoxDownload { id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
+export interface TorBoxDownload { airlocked?: boolean; id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
   readonly status:number;readonly code:string;readonly retryAfter?:number;
@@ -58,9 +58,40 @@ export class TorBoxClient {
   }
 
   async listDownloads(): Promise<TorBoxDownload[]> {
-    const payload = await this.call("torrents/mylist?limit=1000&offset=0&bypass_cache=true", { method: "GET" });
-    const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
-    return records.flatMap(normalizeDownload);
+    const downloads: TorBoxDownload[] = [];
+    for (let offset = 0; offset < 20_000; offset += 1000) {
+      const payload = await this.call(`torrents/mylist?limit=1000&offset=${offset}&bypass_cache=true&_novi=${Date.now()}`, { method: "GET" });
+      const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
+      downloads.push(...records.flatMap(normalizeDownload));
+      if (records.length < 1000) return downloads;
+    }
+    throw new TorBoxClientError("The TorBox account listing is too large to verify completely.", 502, "torbox_listing_incomplete");
+  }
+
+  /** Provider enforces shared AirLock quota atomically, including web/Usenet saves. */
+  async setAirlocked(torrentId: number, airlocked: boolean): Promise<TorBoxDownload & { airlockPending?: boolean }> {
+    if (!Number.isSafeInteger(torrentId) || torrentId < 1 || typeof airlocked !== "boolean") throw new TorBoxClientError("Invalid AirLock request.", 400, "invalid_airlock");
+    // Single-ID metadata can retain stale airlocked values even with bypass_cache.
+    const download = (await this.listDownloads()).find(item => item.id === torrentId);
+    if (!download || !download.ready) throw new TorBoxClientError("The torrent must finish preparing before saving to AirLock.", 409, "airlock_not_ready");
+    if (download.airlocked === airlocked) return download;
+    if (airlocked) {
+      const { capacity, used } = await this.airlockUsage();
+      if (capacity === null || used === null || capacity <= 0) throw new TorBoxClientError("This TorBox account has no available AirLock allowance.", 409, "airlock_unavailable");
+      if (download.size === null || download.size > capacity - used) throw new TorBoxClientError("The full torrent size is unknown or exceeds this account's AirLock allowance.", 409, "airlock_too_large");
+    }
+    await this.call("torrents/edittorrent", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ torrent_id: torrentId, airlocked }) });
+    const verified = (await this.listDownloads()).find(item => item.id === torrentId);
+    // Provider metadata/usage caches can disagree after a successful edit. Keep
+    // acceptance distinct from confirmation; the browser polls until it settles.
+    return { ...(verified ?? download), airlockPending: verified?.airlocked !== airlocked };
+  }
+
+  async airlockUsage(): Promise<{ capacity: number | null; used: number | null }> {
+    const payload = await this.call("user/stats?general=true&bandwidth=false", { method: "GET" });
+    const data = payload.data as { general?: { airlock_storage_limit?: unknown; airlocked_downloads?: unknown } } | null;
+    const bytes = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+    return { capacity: bytes(data?.general?.airlock_storage_limit), used: bytes(data?.general?.airlocked_downloads) };
   }
 
   /** Check provider cache without adding anything to the account. */
@@ -203,7 +234,7 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
     id, name: record.name, hash: typeof record.hash === "string" ? record.hash.toLowerCase() : null, state,
     progress: typeof record.progress === "number" ? Math.min(1, Math.max(0, record.progress)) : ready ? 1 : 0,
     size: typeof record.size === "number" && record.size >= 0 ? record.size : null,
-    ready, cached: record.cached === true,
+    ready, cached: record.cached === true, airlocked: record.airlocked === true,
     files: (record.files ?? []).flatMap((file): TorBoxFile[] => {
       const fileId=integerId(file.id,true);if (fileId===null || !(file.short_name || file.name) || file.infected === true) return [];
       const mediaType = file.mimetype || null;

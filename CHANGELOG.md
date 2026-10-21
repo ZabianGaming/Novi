@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-20 — Save titles to TorBox AirLock
+
+- Add an admin-only Save to TorBox switch in Title options, with an episode
+  selector, full torrent size, account usage/allowance and refresh/retry feedback.
+  Check storage when options first open; distinguish Keep on this server.
+- Save through normal device-aware acquisition, then protect the ready torrent
+  with the existing server-held TorBox key. Enforce full-pack quota checks;
+  turning off releases protection without deleting the torrent. No local media
+  copy, new credentials or database migration is required.
+- Prefer eligible AirLocked copies before other versions, including resume from
+  another source with the existing position. Preserve title/episode matching,
+  device/HDR restrictions and Try another version rejections.
+- Handle TorBox's stale metadata as pending confirmation, not a successful save;
+  poll after accepted edits and show a refresh message if status stays delayed.
+  Paginate account listings and include the provider's shared AirLock usage.
+- Live test: TMNT (2014), torrent 123919146, 1,756,677,155 bytes (1.64 GiB),
+  confirmed AirLocked with matching account usage. Leave this test copy saved.
+- Validate 1,022 tests, TypeScript, scoped lint, production build and desktop/390px
+  previews; final focused checks cover the last resume-registration refinement.
+
 ## 2026-10-20 — Restore rejected playback versions from maintenance options
 
 - Add a collapsed Playback source maintenance section inside Title options, with

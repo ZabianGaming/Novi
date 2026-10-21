@@ -19,8 +19,11 @@ class ProviderError extends Error { constructor(status, retryAfter) {super('Prov
 function fixture(overrides={}) {
   const calls=[];
   const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
-  const state={user:{id:'viewer'},device:true,history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
+  const state={user:{id:'viewer'},device:{id:"phone",profile:{directPlayProfiles:[]}},history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
   const route=compile('../app/api/v1/playback/resume/route.ts',{
+    '@/modules/acquisition/service':{preferredAirlockWatch:async()=>state.airlock??null},
+    '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({})},
+    '@/modules/media-sources/transient-registration':{registerTorboxPlaybackSource:async(db,value)=>{calls.push(['register',value.torrentId,value.fileId]);}},
     '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{},cloudPlaybackEnabled:()=>true},
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
     '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
@@ -77,4 +80,11 @@ test('local resume verifies the stored file, keeps pending imports pinned, and d
  const f=fixture({noDatabase:true});const response=await f.request();assert.equal(response.status,200);assert.equal((await response.json()).positionSeconds,85);
  const denied=fixture({noDatabase:true,device:false});assert.equal((await denied.request()).status,403);assert.ok(!denied.calls.some(call=>call[0]==='history'));
  const foreign=fixture({noDatabase:true,sourceItem:'item_movie_tvdb_99'});assert.equal((await(await foreign.request()).json()).state,'missing');assert.ok(!foreign.calls.some(call=>call[0]==='download'));
+});
+
+test('AirLock replaces a different previous TorBox copy while preserving the resume position', async()=>{
+ const f=fixture({airlock:{state:'ready',streamHref:'/watch/99/4'},download:{id:99,ready:true,files:[{id:4,streamable:true}]}});
+ const response=await f.request();assert.equal(response.status,200);const body=await response.json();
+ const url=new URL(body.streamHref,'https://novi.test');assert.equal(url.pathname,'/watch/99/4');assert.equal(url.searchParams.get('resumePosition'),'85');
+ assert.ok(f.calls.some(call=>call[0]==='register'&&call[1]===99&&call[2]===4));
 });

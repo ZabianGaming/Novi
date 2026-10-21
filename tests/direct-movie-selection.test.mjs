@@ -75,3 +75,14 @@ test("explicit movie polling uses the chosen file's year rather than collection 
   const manOfSteel={...input,title:"Man of Steel",year:"2013"};
   assert.equal(inspect(pack,manOfSteel,String(pack.id)).streamHref,"/watch/121000839/29");
 });
+
+test("AirLock outranks ordinary and successful copies but never bypasses compatibility or rejection",()=>{
+ const saved={id:1,hash:"a".repeat(40),airlocked:true,name:"The Incredible Hulk 2008 1080p HEVC",ready:true,files:[file(0,"The.Incredible.Hulk.2008.HEVC.mp4")]};
+ const broad={id:2,hash:"b".repeat(40),name:"The Incredible Hulk 2008 1080p H264 AAC",ready:true,files:[file(0,"The.Incredible.Hulk.2008.H264.AAC.mp4")]};
+ const find=options=>exports.findDownload([broad,saved],input.title,null,null,input.year,null,0,false,"movie",{...input,preferConservativeFormats:true,successfulVersionHashes:[broad.hash],...options});
+ assert.equal(find({}).id,1);
+ assert.equal(find({rejectedVersionHashes:[saved.hash]}).id,2);
+ assert.equal(find({excludedSources:["/watch/1/0"]}).id,2);
+ assert.equal(find({deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}}).id,2);
+ assert.equal(exports.findDownload([{...saved,name:"Man of Steel 2013",files:[file(0,"Man.of.Steel.2013.mp4")]},broad],input.title,null,null,input.year,null,0,false,"movie",input).id,2);
+});
