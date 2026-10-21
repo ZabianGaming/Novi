@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-20 — Restore rejected playback versions from maintenance options
+
+- Add a collapsed Playback source maintenance section inside Title options, with
+  muted outline controls below the main playback actions. Load rejections only
+  when opened; choose an episode for series, restore one copy or reset all
+  rejections for the selected movie/episode.
+- Authenticate management requests and derive the TorBox account scope on the
+  server. Restore eligibility through normal discovery instead of inserting stale
+  copies into the shortlist. Clear prior success promotions for restored hashes;
+  preserve other titles/accounts and the active shortlist.
+- Apply service-only `202610200028_restore_playback_versions.sql` to Supabase;
+  verify the RPC using a non-matching scope without changing live rejections.
+  Preserve SQLite mode, retries and protection against stale episode responses.
+- Remove the separate downvote/rating system from the plan. Try another version
+  remains the source rejection action; successful playback promotion is verified.
+- Pass all 1,016 tests plus final focused checks, production build, TypeScript,
+  scoped lint and whitespace checks. Inspect desktop/390px component previews.
+
 ## 2026-10-20 — Prefer successfully played sources on the same device
 
 - Record one success observation after a continuous minute of visible, advancing,

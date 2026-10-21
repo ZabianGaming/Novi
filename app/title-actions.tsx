@@ -1,5 +1,6 @@
 "use client";
 import { DownloadButton } from "./downloads/download-button";
+import { PlaybackVersionMaintenance } from "./playback-version-maintenance";
 
 import { useEffect, useMemo, useState } from "react";
 import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
@@ -92,6 +93,7 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
         <span className={styles.settingAction}>{allEpisodesWatched ? "Undo" : "Mark all"}</span>
       </button> : null}
     </div>
+      <PlaybackVersionMaintenance title={title} episodes={episodes} defaultSeason={watchTarget.kind === "episode" ? watchTarget.seasonNumber : undefined} defaultEpisode={watchTarget.kind === "episode" ? watchTarget.episodeNumber : undefined} />
     </details>
   </div>;
 }

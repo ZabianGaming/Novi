@@ -60,3 +60,24 @@ export async function saveVersions(database: D1Database | null | undefined, scop
     await db.batch(statements);
   } catch { throw new VersionStorageError(); }
 }
+
+/** Remove rejection tombstones, leaving discovery to revalidate restored copies. */
+export async function restoreVersions(database: D1Database | null | undefined, scope: string, item: string, hash: string | null) {
+  if (hash !== null && !/^[a-f0-9]{40}$/.test(hash)) throw new TypeError("Invalid version hash");
+  try {
+    if (cloudSourcesEnabled()) {
+      const { client, serverId } = catalogConnection();
+      const { error } = await client.rpc("novi_restore_playback_versions", { p_server_id: serverId, p_scope: scope, p_item: item, p_hash: hash });
+      if (error) throw error;
+      return;
+    }
+    const db = await local(database);
+    // Success storage is optional, but clear prior promotions for restored copies.
+    await db.prepare("CREATE TABLE IF NOT EXISTS playback_version_success(account_scope TEXT NOT NULL,item_key TEXT NOT NULL,device_key TEXT NOT NULL,hash TEXT NOT NULL,succeeded_at TEXT NOT NULL,PRIMARY KEY(account_scope,item_key,device_key,hash))").run();
+    const args = hash ? [scope, item, hash] : [scope, item];
+    await db.batch([
+      db.prepare(`DELETE FROM playback_version_success WHERE account_scope=? AND item_key=? AND hash IN (SELECT hash FROM playback_versions WHERE account_scope=? AND item_key=? AND rejected=1${hash ? " AND hash=?" : ""})`).bind(scope, item, ...args),
+      db.prepare(`DELETE FROM playback_versions WHERE account_scope=? AND item_key=? AND rejected=1${hash ? " AND hash=?" : ""}`).bind(...args),
+    ]);
+  } catch { throw new VersionStorageError(); }
+}

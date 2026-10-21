@@ -1,4 +1,4 @@
-# Prepared sources + viewer feedback
+# Prepared sources + recovery
 
 Branch: `conservative-direct-playback`.
 
@@ -19,12 +19,14 @@ Branch: `conservative-direct-playback`.
 - [x] Promote recent successful versions for the same device/profile after at least 60s visible, advancing playback with <=1% frame drops. Reset on stalls/seeks/pauses/hidden tabs; report once/session through diagnostics.
 - [x] Store up to 3 successful hashes per account/item/device profile for 30-day ranking reuse; support Supabase and SQLite. Match current codec, format, HDR and size/quality preferences; rejection always wins. Existing browser-local codec failure learning remains separate from household quality rejection.
 - [x] Apply `202610200027_playback_version_success.sql` to hosted Supabase; verify server read access. Pass 1,011 tests, production build, TypeScript/lint and whitespace checks.
+- [x] Owner confirmed visible playback emits source-success and persists device/profile evidence.
+- [x] Rejection undo/reset: lazy-loaded, collapsed maintenance panel under Title options; individual restore or movie/episode reset. Clear prior promotions for restored copies, preserve active shortlist, recheck compatibility/preferences through normal discovery. Quiet outline controls; episode selector for series.
+- [x] No separate downvote/rating system; Try another version remains the rejection control.
+- [x] Apply `202610200028_restore_playback_versions.sql`; hosted no-match RPC check, 1,016 tests, final build/TypeScript/lint and desktop/390px previews pass.
 
 ## Next
 
-- [ ] Owner retest: watch >70s without seeking/pausing, reopen same title/device and confirm reuse of the successful version. Check backup preparation/indexer-call counts.
-- [ ] Add rejection undo/reset.
-- [ ] Optional quality downvote + reason; feedback alone does not interrupt playback.
+- [ ] Confirm successful version reuse after reopening; measure backup preparation/indexer-call counts.
 - [ ] Benchmark cold/warm page-open -> Play; tune cache TTL/concurrency and concurrent-device shortlist replacement.
 - [ ] Optional watchlist/next-episode refresh, then bulk catalog (~1,000 titles); measure 50-title pilot first.
 
