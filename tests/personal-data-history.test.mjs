@@ -14,13 +14,13 @@ test('fresh authenticated history ignores old test caches and durably retries fa
  const record={key:'movie:123',tvdbId:123,mediaType:'movie',name:'Movie',year:null,positionSeconds:75,durationSeconds:300,completed:false,watchedAt:'2026-10-13T00:00:00.000Z'};
  values.set('novi:watch-history:v1',JSON.stringify([record]));
  values.set(core.PROFILE_KEY,JSON.stringify({id:'alice'}));
- let fail=true, remote=[], sent=[];
+ let fail=true, remote=[], sent=[], reads=0;
  let source=readFileSync(new URL('../app/playback-history.ts',import.meta.url),'utf8');
  source=source.replace(/async function offlineCore\(\) \{[\s\S]*?\n\}/,'async function offlineCore() { return testCore; }');
  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  const context={exports:{},require:path=>path.includes('resume-core')?resumeCore:path.includes('progress-policy')?policy:({ACCOUNT_CHANGED_EVENT:'account-change'}),testCore:core,localStorage:storage,window:{dispatchEvent(){},addEventListener(){},removeEventListener(){}},CustomEvent:class{},URLSearchParams,fetch:async(url,options)=>{
   if(options?.method==='PUT'){sent.push(JSON.parse(options.body));return new Response(null,{status:fail?503:200});}
-  return Response.json({userId:'alice',items:remote});
+  reads++;return Response.json({userId:'alice',items:remote});
  }};
  try {
   vm.runInNewContext(compiled,context);const history=context.exports;
@@ -53,6 +53,17 @@ test('fresh authenticated history ignores old test caches and durably retries fa
   history.savePlaybackProgress(record,'/title/movie/123',270,300);
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(history.readPlaybackHistory()[0].completed,true);
+  const beforeSnapshot=reads;
+  await history.syncPlaybackHistory({userId:'alice',items:[{...record,positionSeconds:90}],readStartedAt:Date.now()+1});
+  assert.equal(reads,beforeSnapshot,'reuse the authenticated offline-sync history without a second GET');
+  assert.equal(history.readPlaybackHistory()[0].positionSeconds,90);
+  await history.syncPlaybackHistory({userId:'alice',items:[],readStartedAt:0});
+  assert.equal(history.readPlaybackHistory()[0].positionSeconds,90,'older sync snapshots cannot erase newer local history');
+  await history.syncPlaybackHistory({userId:'bob',items:[],readStartedAt:Date.now()+1});
+  assert.equal(history.readPlaybackHistory()[0].positionSeconds,90,'another account snapshot cannot alter this cache');
+  values.set(`${history.HISTORY_KEY}:alice`,JSON.stringify([{...record,accountId:'alice',positionSeconds:100,watchedAt:new Date(Date.now()+100).toISOString()}]));
+  await history.syncPlaybackHistory({userId:'alice',items:[],readStartedAt:Date.now()+1});
+  assert.equal(history.readPlaybackHistory()[0].positionSeconds,100,'a newer save from another tab survives the older snapshot');
   values.set(core.PROFILE_KEY,JSON.stringify({id:'bob'}));
   assert.equal(history.readPlaybackHistory().length,0);
   assert.equal((await history.syncPlaybackHistory()).length,0); // wrong-owner response ignored

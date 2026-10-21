@@ -3,7 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./settings.module.css";
 import { NetworkSettings } from "./network-settings";
 import { DiagnosticsLogs } from "./diagnostics-logs";
-import { SettingsPanel } from "./settings-workspace";
+import { createVisiblePoller } from "../visible-poller";
+import { SettingsPanel, useSettingsPane } from "./settings-workspace";
 interface Task { taskKey: string; name: string; description: string; enabled: boolean; runnable: boolean; concurrencyGroup: string } interface Run { id: string; taskKey: string; state: string; progress: number }
 interface Backup { id: string; state: string; sizeBytes: number; reason: string; verifiedAt: string | null; restoredAt: string | null; createdAt: string }
 interface Health { status: string; checkedAt?: string; dependencies: Array<{ key: string; status: string; required?: boolean; latencyMs?: number; message?: string }> }
@@ -12,34 +13,45 @@ const cardDependencies = new Set(["database", "media-worker", "source-local", "s
 const initialPlayback = { maximumBitRate: 20_000_000, hardwareAcceleration: "auto", hdrToneMapping: true, adaptiveHls: true, maximumTranscodes: 2, cacheHours: 6 };
 export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
   const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [backups,setBackups]=useState<Backup[]>([]);const [health,setHealth]=useState<Health | null>(null);const [playback,setPlayback]=useState(initialPlayback);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
+  const pane = useSettingsPane();
   const playbackLoaded = useRef(false);
-  const load = useCallback(async () => {
-    const endpoints = ["tasks", "health", "playback", "backups"] as const;
-    const paths = ["/api/v1/admin/tasks", "/api/v1/admin/system/health", "/api/v1/admin/playback/settings", "/api/v1/admin/backups"];
-    const results = await Promise.allSettled(paths.map(async path => {
-      const response = await fetch(path, { cache: "no-store" });
+  const poller = useRef<ReturnType<typeof createVisiblePoller> | null>(null);
+  const load = useCallback(async (signal?: AbortSignal): Promise<number | null> => {
+    const path = pane === "overview" ? "/api/v1/admin/system/health"
+      : pane === "tasks" ? "/api/v1/admin/tasks"
+      : pane === "backups" ? "/api/v1/admin/backups"
+      : pane === "playback-transcoding" && !playbackLoaded.current ? "/api/v1/admin/playback/settings" : null;
+    if (!path) return null;
+    try {
+      const response = await fetch(path, { cache: "no-store", signal });
       if (!response.ok) throw new Error("Unavailable");
-      return response.json() as Promise<{ tasks: Task[]; runs: Run[]; health: Health; settings: typeof initialPlayback; backups: Backup[] }>;
-    }));
-    results.forEach((result, index) => {
-      if (result.status === "rejected") { if (endpoints[index] === "health") setHealthError("System health could not be loaded. Refresh to retry."); return; }
-      const value = result.value;
-      switch (endpoints[index]) {
-        case "tasks": setTasks(value.tasks); setRuns(value.runs); break;
-        case "health": setHealth(value.health); setHealthError(""); break;
-        case "playback": if (!playbackLoaded.current) { setPlayback(value.settings); playbackLoaded.current = true; } break;
-        case "backups": setBackups(value.backups); break;
-      }
-    });
-  }, []);
-  useEffect(()=>{const frame=requestAnimationFrame(()=>void load());const events=new EventSource("/api/v1/events");for(const type of ["task-progressed.v1","task-completed.v1","library-item-updated.v1"])events.addEventListener(type,()=>void load());return()=>{cancelAnimationFrame(frame);events.close()}},[load]);
+      const value = await response.json() as { tasks: Task[]; runs: Run[]; health: Health; settings: typeof initialPlayback; backups: Backup[] };
+      if (signal?.aborted) return null;
+      if (pane === "overview") { setHealth(value.health); setHealthError(""); }
+      if (pane === "tasks") { setTasks(value.tasks); setRuns(value.runs); }
+      if (pane === "backups") setBackups(value.backups);
+      if (pane === "playback-transcoding" && !playbackLoaded.current) { setPlayback(value.settings); playbackLoaded.current = true; }
+      if (pane === "tasks") return value.runs.some(run => !hiddenTasks.has(run.taskKey) && ["queued", "running", "retry"].includes(run.state)) ? 5_000 : 30_000;
+      if (pane === "backups") return value.backups.some(backup => ["queued", "creating", "verifying", "running"].includes(backup.state)) ? 5_000 : 30_000;
+      return null;
+    } catch (error) {
+      if (!signal?.aborted && pane === "overview") setHealthError("System health could not be loaded. Refresh to retry.");
+      throw error;
+    }
+  }, [pane]);
+  useEffect(() => {
+    const updates = createVisiblePoller(load);
+    poller.current = updates;
+    return () => { updates.dispose(); if (poller.current === updates) poller.current = null; };
+  }, [load]);
+  function refresh() { poller.current?.refresh(); }
   async function save(){setMessage("Saving playback settings…");const response=await fetch("/api/v1/admin/playback/settings",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(playback)});setMessage(response.ok?"Playback settings saved.":"Playback settings could not be saved.")}
-  async function run(key:string){const response=await fetch(`/api/v1/admin/tasks/${encodeURIComponent(key)}/runs`,{method:"POST"});setMessage(response.ok?`${key} queued.`:`${key} could not be queued.`);await load()}
-  async function cancel(runId:string){const response=await fetch(`/api/v1/admin/task-runs/${encodeURIComponent(runId)}`,{method:"DELETE"});setMessage(response.ok?"Task cancellation requested.":"Task could not be cancelled.");await load()}
-  async function createBackup(){setMessage("Creating and verifying backup…");const response=await fetch("/api/v1/admin/backups",{method:"POST"});setMessage(response.ok?"Verified backup created.":"Backup creation failed.");await load()}
-  async function verifyBackup(id:string){const response=await fetch(`/api/v1/admin/backups/${encodeURIComponent(id)}/verify`,{method:"POST"});setMessage(response.ok?"Backup checksum verified.":"Backup verification failed.");await load()}
-  async function restoreBackup(id:string){if(!window.confirm("Restore this backup? Novi creates a safety backup first, then replaces the saved configuration and local records covered by this snapshot. Media files and Supabase data are not restored."))return;const response=await fetch(`/api/v1/admin/backups/${encodeURIComponent(id)}/restore`,{method:"POST",headers:{"x-novi-confirm-restore":"restore"}});setMessage(response.ok?"Backup restored. Restart Novi before resuming playback.":"Restore failed; the active database was retained.");await load()}
-  return <><SettingsPanel id="overview"><section className={styles.section} id="overview"><Heading title="Overview" detail="Check server readiness, provider configuration and metadata caching in one place."/><div className={styles.overviewToolbar}><strong>System health: {health?.status ?? "Checking"}</strong><button type="button" onClick={()=>void load()}>Refresh health</button></div>{healthError?<p role="alert">{healthError}</p>:null}<div className={styles.healthCards}>{health?.dependencies.filter(item=>cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}</p>{item.message?<small>{item.message}</small>:null}</div></article>)}</div><div className={styles.connectionList}>{health?.dependencies.filter(item=>!cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}{item.message ? ` · ${item.message}` : ""}</p></div></article>)??<p>Loading system health…</p>}{overviewConnections?.map(item => <article className={styles.storageCard} key={item.name}><span className={item.configured ? styles.statusDot : styles.statusDotOff}/><div><strong>{item.name}</strong><p>{item.detail}</p></div><span>{item.status}</span></article>)}</div></section></SettingsPanel><SettingsPanel id="network-connections"><NetworkSettings /></SettingsPanel>
+  async function run(key:string){const response=await fetch(`/api/v1/admin/tasks/${encodeURIComponent(key)}/runs`,{method:"POST"});setMessage(response.ok?`${key} queued.`:`${key} could not be queued.`);refresh()}
+  async function cancel(runId:string){const response=await fetch(`/api/v1/admin/task-runs/${encodeURIComponent(runId)}`,{method:"DELETE"});setMessage(response.ok?"Task cancellation requested.":"Task could not be cancelled.");refresh()}
+  async function createBackup(){setMessage("Creating and verifying backup…");const response=await fetch("/api/v1/admin/backups",{method:"POST"});setMessage(response.ok?"Verified backup created.":"Backup creation failed.");refresh()}
+  async function verifyBackup(id:string){const response=await fetch(`/api/v1/admin/backups/${encodeURIComponent(id)}/verify`,{method:"POST"});setMessage(response.ok?"Backup checksum verified.":"Backup verification failed.");refresh()}
+  async function restoreBackup(id:string){if(!window.confirm("Restore this backup? Novi creates a safety backup first, then replaces the saved configuration and local records covered by this snapshot. Media files and Supabase data are not restored."))return;const response=await fetch(`/api/v1/admin/backups/${encodeURIComponent(id)}/restore`,{method:"POST",headers:{"x-novi-confirm-restore":"restore"}});setMessage(response.ok?"Backup restored. Restart Novi before resuming playback.":"Restore failed; the active database was retained.");refresh()}
+  return <><SettingsPanel id="overview"><section className={styles.section} id="overview"><Heading title="Overview" detail="Check server readiness, provider configuration and metadata caching in one place."/><div className={styles.overviewToolbar}><strong>System health: {health?.status ?? "Checking"}</strong><button type="button" onClick={refresh}>Refresh health</button></div>{healthError?<p role="alert">{healthError}</p>:null}<div className={styles.healthCards}>{health?.dependencies.filter(item=>cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}</p>{item.message?<small>{item.message}</small>:null}</div></article>)}</div><div className={styles.connectionList}>{health?.dependencies.filter(item=>!cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}{item.message ? ` · ${item.message}` : ""}</p></div></article>)??<p>Loading system health…</p>}{overviewConnections?.map(item => <article className={styles.storageCard} key={item.name}><span className={item.configured ? styles.statusDot : styles.statusDotOff}/><div><strong>{item.name}</strong><p>{item.detail}</p></div><span>{item.status}</span></article>)}</div></section></SettingsPanel><SettingsPanel id="network-connections"><NetworkSettings /></SettingsPanel>
   <SettingsPanel id="playback-transcoding"><section className={styles.section} id="playback-transcoding"><Heading title="Playback & Transcoding" detail="Device negotiation selects Direct Play, remux, audio conversion, or video conversion."/><div className={styles.opsForm}><label>Maximum streaming bitrate<input type="number" value={playback.maximumBitRate} onChange={event=>setPlayback({...playback,maximumBitRate:Number(event.target.value)})}/></label><label>Hardware acceleration<select value={playback.hardwareAcceleration} onChange={event=>setPlayback({...playback,hardwareAcceleration:event.target.value})}>{["auto","software","nvenc","qsv","vaapi","videotoolbox","amf"].map(value=><option key={value}>{value}</option>)}</select></label><label>Concurrent transcodes<input type="number" min="1" max="16" value={playback.maximumTranscodes} onChange={event=>setPlayback({...playback,maximumTranscodes:Number(event.target.value)})}/></label><label>Cache retention hours<input type="number" min="1" max="168" value={playback.cacheHours} onChange={event=>setPlayback({...playback,cacheHours:Number(event.target.value)})}/></label><label className={styles.opsCheck}><input type="checkbox" checked={playback.adaptiveHls} onChange={event=>setPlayback({...playback,adaptiveHls:event.target.checked})}/>Adaptive HLS</label><label className={styles.opsCheck}><input type="checkbox" checked={playback.hdrToneMapping} onChange={event=>setPlayback({...playback,hdrToneMapping:event.target.checked})}/>HDR tone mapping</label><button type="button" onClick={()=>void save()}>Save playback settings</button></div></section></SettingsPanel>
 
   <SettingsPanel id="tasks"><section className={styles.section} id="tasks"><Heading title="Tasks" detail="Run available maintenance tasks and cancel active work. Planned tasks are marked as future features."/><div className={styles.opsList}>{tasks.filter(task=>!hiddenTasks.has(task.taskKey)).map(task=>{const active=runs.find(run=>run.taskKey===task.taskKey&&["queued","running","retry"].includes(run.state));return <article key={task.taskKey}><div><strong>{task.name}</strong><p>{task.description} · {task.concurrencyGroup}{active?` · ${active.state} ${Math.round(active.progress*100)}%`:""}</p></div>{!task.runnable?<span className={styles.futureFeature}>Future feature</span>:active?<button type="button" onClick={()=>void cancel(active.id)}>Cancel</button>:<button type="button" onClick={()=>void run(task.taskKey)}>Run</button>}</article>})}</div></section></SettingsPanel>

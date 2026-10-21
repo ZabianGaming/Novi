@@ -66,7 +66,8 @@ export async function hydrateRuntimeConfiguration() {
   if ((!database && !cloud) || !secret) return;
   const identity = cloud ? cloudIdentity : database!;
   const cached = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
-  if (cached?.database === identity && (!cloud || Date.now() - (cached.loadedAt || 0) < 10_000)) return cached.promise;
+  // Saves update this process immediately; other instances refresh within a minute.
+  if (cached?.database === identity && (!cloud || Date.now() - (cached.loadedAt || 0) < 60_000)) return cached.promise;
   const promise = (async () => {
     const revision = configurationRevision;
     const rows = await readServerConfiguration(database);

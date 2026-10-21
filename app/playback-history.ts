@@ -36,6 +36,7 @@ export interface PlaybackHistoryItem extends PlaybackContext {
 }
 
 const subscribers = new Set<() => void>();
+const historyWrittenAt = new Map<string, number>();
 let browserEventsAttached = false;
 
 export function subscribePlaybackHistory(listener: () => void) {
@@ -178,15 +179,22 @@ async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removed
     // Failed viewing progress stays queued; manual unwatch actions require a connection.
   } catch { /* Saving must not interrupt playback; the outbox retries when online. */ }
 }
-export async function syncPlaybackHistory() {
+export async function syncPlaybackHistory(snapshot?: { userId: string; items: unknown[]; resumeStates?: unknown; readStartedAt?: number }) {
   if (typeof window === "undefined") return [];
   try {
     const owner = await resolveOwner(); if (!owner) return [];
-    const response = await fetch(`/api/v1/playback/progress?expectedUserId=${encodeURIComponent(owner)}`, { cache: "no-store" });
-    if (!response.ok) return readPlaybackHistory();
-    const payload = await response.json() as { userId?: string; items?: PlaybackHistoryItem[];resumeStates?:unknown };
+    let payload = snapshot;
+    if (!payload) {
+      const response = await fetch(`/api/v1/playback/progress?expectedUserId=${encodeURIComponent(owner)}`, { cache: "no-store" });
+      if (!response.ok) return readPlaybackHistory();
+      payload = await response.json() as { userId: string; items: unknown[]; resumeStates?: unknown };
+    }
     if (payload.userId !== owner || currentOwner() !== owner) return readPlaybackHistory();
     applyResumeFences(owner,payload.resumeStates);
+    // An offline-sync snapshot predates its uploads. Never overwrite history
+    // changed by active playback or another refresh while that sync was running.
+    const readStartedAt = snapshot?.readStartedAt;
+    if (readStartedAt !== undefined && ((historyWrittenAt.get(owner) ?? -Infinity) >= readStartedAt || readPlaybackHistory().some(item => Date.parse(item.watchedAt) >= readStartedAt))) return readPlaybackHistory();
     const core = await offlineCore();
     const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem).filter(item=>resumeAllowed(owner,item)) : [];
     const pending = Object.values(core.pendingSnapshot(owner).items).filter(isHistoryItem);
@@ -196,6 +204,7 @@ export async function syncPlaybackHistory() {
 }
 function writeHistory(history: PlaybackHistoryItem[], owner: string) {
   localStorage.setItem(`${HISTORY_KEY}:${owner}`, JSON.stringify(history));
+  historyWrittenAt.set(owner, Date.now());
   window.dispatchEvent(new CustomEvent(HISTORY_CHANGED_EVENT));
 }
 

@@ -4,7 +4,7 @@ type OfflineModules = {
     pendingSnapshot: (owner: string) => { items: Record<string, unknown>; storageKeys: string[] };
     acknowledgeProgress: (snapshot: { storageKeys: string[] }) => void;
   };
-  syncOfflineProgress: () => Promise<{ synced?: number }>;
+  syncOfflineProgress: () => Promise<{ synced?: number; pending?: boolean; historySynced?: boolean; watchTimeSynced?: boolean; history?: { userId: string; items: unknown[]; resumeStates?: unknown; readStartedAt?: number } }>;
 };
 declare global { interface Window { noviOfflineModules?: OfflineModules } }
 

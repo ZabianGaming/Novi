@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-21 — Reduce idle Supabase traffic
+
+- Remove the settings page's two-second event subscription. Fetch only the
+  selected maintenance section; refresh tasks/backups every 30 seconds when idle
+  or 5 seconds during visible active work. Keep unsaved playback settings intact.
+- Pause automatic settings, diagnostics and background progress refreshes while
+  hidden/offline; refresh on return and serialize requests. Keep server jobs and
+  active playback heartbeats independent of these UI refreshes.
+- Sync idle background history every 5 minutes, retry pending/failed uploads in
+  1 minute, and reuse the authenticated offline-sync read instead of fetching it
+  twice. Preserve account checks, resume resets and newer same/other-tab saves.
+- Cache hydrated cloud configuration for 60 seconds instead of 10; local saves
+  still apply immediately. Bump the offline shell cache for the updated sync API.
+- Pass 1,026 full-suite tests plus final focused polling/history/configuration
+  checks, TypeScript, scoped lint and the normal production build.
+
 ## 2026-10-21 — Compact retention controls and 300 ms clicks
 
 - Reduce the player surface click delay to 300 ms; retain double-click fullscreen.

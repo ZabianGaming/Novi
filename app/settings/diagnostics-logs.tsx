@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSettingsPane } from "./settings-workspace";
+import { createVisiblePoller } from "../visible-poller";
 import { buildDiagnosticEntries, filterDiagnosticEntries, type DiagnosticActivity, type DiagnosticSession, type DiagnosticTranscode } from "./diagnostics-model";
 import styles from "./diagnostics-logs.module.css";
 import settings from "./settings.module.css";
@@ -40,6 +41,7 @@ export function DiagnosticsLogs() {
         return payload[key];
       }));
       if (signal?.aborted) return;
+      if (signal?.aborted) return;
       const failures: string[] = [];
       results.forEach((result, index) => {
         if (result.status === "rejected") { failures.push(feeds[index][0]); return; }
@@ -55,11 +57,9 @@ export function DiagnosticsLogs() {
     } finally { inFlight.current = false; setLoading(false); }
   }, []);
   useEffect(() => {
-    if (!active) return;
-    const controller = new AbortController();
-    const frame = live ? requestAnimationFrame(() => void load(controller.signal)) : undefined;
-    const timer = live ? setInterval(() => { if (!document.hidden) void load(controller.signal); }, 15_000) : undefined;
-    return () => { if (frame !== undefined) cancelAnimationFrame(frame); clearInterval(timer); controller.abort(); };
+    if (!active || !live) return;
+    const poller = createVisiblePoller(async signal => { await load(signal); return 15_000; }, 15_000);
+    return () => poller.dispose();
   }, [active, live, load]);
   const entries = buildDiagnosticEntries(activity, sessions, transcodes);
   const filtered = filterDiagnosticEntries(entries, { query, severity, source });
