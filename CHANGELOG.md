@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-21 — Quicker player surface clicks
+
+- Reduce the mouse single-click wait from 500 to 400 ms before play/pause.
+  Preserve double-click fullscreen, immediate keyboard controls and touch behavior.
+- Verify existing click-control tests at the new boundary, TypeScript and scoped lint.
+
 ## 2026-10-20 — Save titles to TorBox AirLock
 
 - Add an admin-only Save to TorBox switch in Title options, with an episode

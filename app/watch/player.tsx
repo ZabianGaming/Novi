@@ -583,7 +583,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     setSettingsOpen(false); setSubtitlesOpen(false);
     setControlsVisible((visible) => !visible);
   }, []);
-  const surfaceClicks = useMemo(() => createPlayerClickActions(togglePlayback, () => { void toggleFullscreen(); }, 500, toggleControls), [toggleFullscreen, togglePlayback, toggleControls]);
+  const surfaceClicks = useMemo(() => createPlayerClickActions(togglePlayback, () => { void toggleFullscreen(); }, 400, toggleControls), [toggleFullscreen, togglePlayback, toggleControls]);
   useEffect(() => () => surfaceClicks.cancel(), [surfaceClicks]);
   function surfaceClick(event: React.MouseEvent<HTMLElement>) {
     surfaceClicks.click(event.detail, surfacePointerType.current);

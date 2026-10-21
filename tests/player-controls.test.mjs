@@ -5,7 +5,7 @@ import { createPlayerClickActions, skippedPosition } from "../app/watch/click-ac
 test("a double click toggles fullscreen without changing playback", (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] }); let playbackChanges = 0; let fullscreenChanges = 0;
   const actions = createPlayerClickActions(() => playbackChanges++, () => fullscreenChanges++);
-  actions.click(1); context.mock.timers.tick(400); actions.click(2); actions.doubleClick(); context.mock.timers.tick(1000);
+  actions.click(1); context.mock.timers.tick(399); actions.click(2); actions.doubleClick(); context.mock.timers.tick(1000);
   assert.equal(playbackChanges, 0); assert.equal(fullscreenChanges, 1);
   actions.click(1); actions.click(2); actions.doubleClick(); context.mock.timers.tick(1000);
   assert.equal(playbackChanges, 0); assert.equal(fullscreenChanges, 2);
@@ -14,7 +14,7 @@ test("a double click toggles fullscreen without changing playback", (context) =>
 test("single and keyboard clicks toggle playback once and cleanup cancels pending clicks", (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] }); let changes = 0;
   const actions = createPlayerClickActions(() => changes++, () => assert.fail("unexpected fullscreen"));
-  actions.click(1); context.mock.timers.tick(499); assert.equal(changes, 0);
+  actions.click(1); context.mock.timers.tick(399); assert.equal(changes, 0);
   context.mock.timers.tick(1); assert.equal(changes, 1);
   actions.click(0); assert.equal(changes, 2);
   actions.click(1); actions.cancel(); context.mock.timers.tick(1000); assert.equal(changes, 2);
