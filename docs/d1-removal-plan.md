@@ -1,0 +1,82 @@
+# D1 removal / Novi Cloud
+
+Branch: `conservative-direct-playback`. Target: Workers + static assets, Supabase
+authority, direct TorBox delivery. Keep one shared codebase with local Novi.
+No deployment, hosted mutation or local-data deletion is part of phase 1.
+
+## Phase 1 — inventory and deployment foundation
+
+- [x] Classify verified dependencies below; do not count every `D1Database` type
+  as a live cloud dependency.
+- [x] Add deployment-only `NOVI_DEPLOYMENT_MODE=local|cloud`; default local,
+  including installations already using Supabase. Reject invalid values.
+- [x] Cloud health checks: require Supabase operational store choices,
+  encryption-key presence, readable cloud settings, direct playback enabled and
+  connected TorBox. Do not access D1, R2 or the local media worker.
+- [x] Preserve local health behavior, including required DB/media-worker checks.
+- [x] Test cloud health with absent/poisoned local bindings and unavailable local
+  services; reject bad cloud settings, provider outages and invalid modes.
+
+Scope limit: the mode currently selects health behavior only. It does NOT yet
+enforce cloud feature restrictions or make the whole application deployable.
+Health probes configuration access/provider connectivity, not every table/RPC.
+Do not enable it on the live local server as a migration shortcut.
+
+## Verified inventory
+
+| Area | Current source / finding | Treatment |
+|---|---|---|
+| Catalog, sources, devices, sessions | `modules/media-items/repository.ts`, `modules/media-sources/cloud-store.ts`, `modules/devices/registration.ts`, `modules/playback/cloud-session-store.ts`: existing Supabase branches | Preserve; test supported flows with no DB |
+| Indexers, profiles, settings | `modules/indexers/store.ts`, `modules/profiles/search-profiles.ts`, `modules/settings/server-configuration.ts`: Supabase branches before local reads | Preserve; verify all mutations/failure paths |
+| Shortlists, rejection, success | `modules/acquisition/version-store.ts`, `version-success.ts`: server/account/item-scoped cloud authority | Preserve without a new database |
+| Health | `modules/observability/health.ts` formerly required DB + media worker unconditionally | Phase 1 removes those requirements only in explicit cloud mode |
+| Scheduler and tasks | definitions/claims/state already support Supabase; internal tick route rejects absent DB, scheduler cache identity and local execution paths still assume DB | Phase 3: reuse cloud storage, remove entry/runtime DB requirements for eligible tasks |
+| Local acquisition/import | `startLibraryRequest`, retention execution, local inventory/imports in acquisition service | Disable for cloud at API and UI boundaries; preserve local implementation |
+| Local retention | retention policies already have cloud storage; retention UI/API also inspect local assets and queue imports | Disable local-copy actions in cloud; retain AirLock |
+| Health/metrics/maintenance UI | admin task/metrics paths and local-worker checks remain | Capability-aware responses and UI, no fake healthy fallbacks |
+| Subtitle paths | direct TorBox path already skips embedded extraction; local/Novi paths use worker; R2 subtitle cache optional | Guard worker paths; keep sidecar/external subtitles and optional small cache |
+| Build/runtime bindings | `vite.config.ts` declares placeholder DB/MEDIA; `worker/index.ts` supplies bindings | Separate cloud configuration after supported-route tests pass |
+| Ephemeral caches | TorBox links/cooldowns and preparation deduplication use process maps | Correctness cannot depend on instance affinity; phase 4 concurrency tests |
+
+Inventory is scoped to the traced cloud/direct-play paths, not an exhaustive
+claim that every endpoint has been audited. Expand it during phase 2 tests.
+
+## Phase 2 — cloud capability boundaries and no-DB request tests
+
+- [ ] Gate local retention/import/remux/transcode/library filesystem/backups and
+  local-network discovery at server boundaries; hide/disable corresponding UI.
+- [ ] Ensure cloud playback cannot silently route through a local worker.
+- [ ] Verify browse/search, indexer configuration, preferences, registration,
+  playback resolve/resume/session/progress/watch-time, subtitles, downloads,
+  AirLock, shortlist/rejection/restore with DB and media-worker absent.
+- [ ] Inject poisoned local bindings and cloud outages: no fallback/local writes.
+- [ ] Separate unsupported actions from unavailable cloud dependencies.
+
+## Phase 3 — maintenance without the local worker
+
+- [ ] Keep only cloud-relevant tasks; reuse existing Supabase definitions/claims/state.
+- [ ] Remove task-entry DB/token assumptions; add authenticated scheduled entry.
+- [ ] Preserve leases, idempotency, bounded cleanup and existing retention rules.
+- [ ] Preserve foreground/reopen acquisition; no new always-on polling loop.
+- [ ] Verify repeated/concurrent scheduled runs and preview isolation.
+
+## Phase 4 — cold starts, providers and credentials
+
+- [ ] Verify all required indexers/providers are publicly reachable from Workers.
+- [ ] Verify expiring links/direct seeking/downloads across browser/device IPs.
+- [ ] Preserve current signed-URL credential checks; keep account data private.
+- [ ] Test independent instances/cold starts; shared durable limits where needed.
+- [ ] Measure SSR/search CPU, subrequests, idle calls and playback startup.
+
+## Phase 5 — deployable cloud profile and staged cutover
+
+- [ ] Remove placeholder DB binding from cloud build; omit MEDIA unless a small
+  cache has a demonstrated need. Keep local development configuration separate.
+- [ ] Pin compatible build/runtime versions; run actual Workers compatibility tests.
+- [ ] Configure preview/production secrets, Supabase redirects, server identity
+  and encryption key; isolate preview writes/jobs from production.
+- [ ] Run a real preview with local Novi stopped; family/device acceptance tests.
+- [ ] Confirm backup/restore and rollback, then separately approve domain cutover.
+
+Acceptance: supported cloud flows work with no D1 binding, no media worker and no
+host filesystem; idle traffic stays bounded; local Novi still passes its checks.

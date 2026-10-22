@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-22 — Plan D1 removal and add cloud health foundation
+
+- Record the dependency inventory and five-phase cloud migration plan in
+  docs/d1-removal-plan.md, distinguishing existing Supabase support from hard
+  local binding requirements.
+- Add explicit local/cloud deployment mode, defaulting to local. Cloud health
+  checks Supabase store configuration, encryption-key presence, cloud settings,
+  direct playback and TorBox without accessing D1 or the local media worker.
+- Preserve local health behavior. The mode currently governs health only;
+  capability restrictions, remaining routes, scheduling and deployment follow.
+- Verify absent/poisoned local bindings, cloud failure handling and local
+  compatibility with focused tests, TypeScript, scoped lint and production build.
+
 ## 2026-10-21 — Retire lingering legacy settings streams
 
 - Confirm remaining idle traffic is the obsolete novi_client_events feed, still
