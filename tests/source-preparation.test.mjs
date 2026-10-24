@@ -1,3 +1,5 @@
+import * as deploymentProfile from "../modules/deployment/profile.ts";
+import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -51,7 +53,7 @@ function preparedFixture() {
     "../indexers/search": { searchConfiguredIndexers: async () => { calls++; return { results: [{ sourceUrl: "server-only-reference" }], providers: [{ status: "ok" }] }; } },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/prepared-search.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => { assert.ok(dependencies[name], name); return dependencies[name]; }, process, crypto, TextEncoder, Uint8Array });
+    { exports, require: name => { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(dependencies[name], name); return dependencies[name]; }, process, crypto, TextEncoder, Uint8Array });
   return { ...exports, calls: () => calls, change: () => { configuration = "second"; } };
 }
 
@@ -110,7 +112,7 @@ test("preparation API returns no acquisition references and never starts playbac
     "@/modules/acquisition/prepared-search": { prepareWatchSearch: async input => { assert.equal(input.userId, "alice"); searches++; return { sourceUrl: "must-never-leak" }; } },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/watch/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => { assert.ok(dependencies[name], name); return dependencies[name]; }, Response });
+    { exports, require: name => { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(dependencies[name], name); return dependencies[name]; }, Response });
   const body = { tvdbId: 1, title: "Example", query: "Example 2020", mediaType: "movie", deviceId: `device_${"a".repeat(32)}`, phase: "prepare", directOnly: true, userId: "spoofed" };
   const request = overrides => exports.POST(new Request("https://novi.test/api/v1/acquisition/watch", { method: "POST", body: JSON.stringify({ ...body, ...overrides }) }));
   const response = await request({});

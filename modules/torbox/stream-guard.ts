@@ -1,3 +1,4 @@
+import { requireLocalCapability } from "../deployment/capabilities.ts";
 import { TorBoxClient } from "./client";
 
 const SOURCE_TTL_MS = 2.5 * 60 * 60 * 1000;
@@ -20,6 +21,7 @@ export class TorBoxStreamGuardError extends Error {
 }
 
 export async function openGuardedTorBoxStream(torrentId: number, fileId: number, range: string | null) {
+  requireLocalCapability();
   const key = `${torrentId}:${fileId}`;
   if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
   if (providerCooldownUntil) providerCooldownUntil = 0;

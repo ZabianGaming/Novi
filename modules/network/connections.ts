@@ -1,3 +1,5 @@
+import { deploymentMode } from "../deployment/profile.ts";
+import { requireLocalCapability } from "../deployment/capabilities.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import { wakeBackgroundWork } from "../tasks/wake.ts";
 import { cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "../settings/server-configuration.ts";
@@ -18,6 +20,7 @@ const SETTINGS_KEY = "network.connections.v1";
 const SERVER_ID_KEY = "network.server-id";
 
 export async function loadConnectionSettings(database?: D1Database) {
+  const cloud = deploymentMode() === "cloud";
   let stored: Partial<ConnectionSettings> = {};
   if (database || cloudConfigurationEnabled()) {
     const [row] = await readServerConfiguration(database, [SETTINGS_KEY]);
@@ -28,16 +31,17 @@ export async function loadConnectionSettings(database?: D1Database) {
     serverId,
     serverName: stored.serverName ?? process.env.NOVI_SERVER_NAME ?? "Novi",
     publicUrl: stored.publicUrl ?? process.env.NOVI_PUBLIC_URL ?? null,
-    lanUrls: stored.lanUrls ?? split(process.env.NOVI_LAN_URLS),
+    lanUrls: cloud ? [] : stored.lanUrls ?? split(process.env.NOVI_LAN_URLS),
     trustedProxyCidrs: stored.trustedProxyCidrs ?? split(process.env.NOVI_TRUSTED_PROXY_CIDRS),
-    lanNetworks: stored.lanNetworks ?? split(process.env.NOVI_LAN_NETWORKS),
-    discoveryEnabled: stored.discoveryEnabled ?? process.env.NOVI_LAN_DISCOVERY_ENABLED !== "0",
+    lanNetworks: cloud ? [] : stored.lanNetworks ?? split(process.env.NOVI_LAN_NETWORKS),
+    discoveryEnabled: !cloud && (stored.discoveryEnabled ?? process.env.NOVI_LAN_DISCOVERY_ENABLED !== "0"),
     requireHttps: stored.requireHttps ?? process.env.NOVI_REQUIRE_HTTPS === "1",
     revision: stored.revision ?? 1,
   });
 }
 
 export async function saveConnectionSettings(database: D1Database | undefined, input: unknown) {
+  requireLocalCapability();
   const current = await loadConnectionSettings(database);
   const candidate = input && typeof input === "object" ? input as Partial<ConnectionSettings> : {};
   const settings = normalizeConnectionSettings({ ...current, ...candidate, serverId: current.serverId, revision: current.revision + 1 });

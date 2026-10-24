@@ -1,3 +1,5 @@
+import * as deploymentProfile from "../modules/deployment/profile.ts";
+import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -108,7 +110,7 @@ test("acquisition saves three, provisions cached backups and switches without an
   const exports = {};
   const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { submitBestTorrent, findDownload };";
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions:{ module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name] ?? {}, process, crypto, TextEncoder, Date });
+    { exports, require: name => name.includes("/deployment/profile") ? deploymentProfile : name.includes("/deployment/capabilities") ? deploymentCapabilities : dependencies[name] ?? {}, process, crypto, TextEncoder, Date });
   const input = { directOnly:true, tvdbId:1, mediaType:"movie", title:"Example", year:"2020", query:"Example 2020", scope:"title", streamingProfile:{preset:"balanced"}, deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]} };
   try {
     const first = await exports.submitBestTorrent(input, false);

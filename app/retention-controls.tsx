@@ -1,4 +1,5 @@
 "use client";
+import { useDeploymentCapabilities } from "./deployment-capabilities";
 
 import { useCallback, useEffect, useState } from "react";
 import type { ActionTitle } from "./acquisition-client";
@@ -13,6 +14,7 @@ interface Asset { id: string; scope: string; state: string }
  * showing controls that would not work.
  */
 export function RetentionControls({ title, seasonNumber = null, episodes = [] }: { title: ActionTitle; seasonNumber?: number | null; episodes?: Array<{ episodeNumber: number; absoluteNumber?: number | null }> }) {
+  const { localMedia } = useDeploymentCapabilities();
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -24,6 +26,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
   const asset = assets.find((item) => item.scope === scopeLabel && item.state === "stored");
 
   const load = useCallback(async () => {
+    if (!localMedia) return;
     try {
       const response = await fetch(`/api/v1/library/retention?tvdbId=${title.tvdbId}&mediaType=${title.mediaType}`, { cache: "no-store" });
       if (!response.ok) { setStatus("unavailable"); return; }
@@ -32,7 +35,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
     } catch {
       setStatus("unavailable");
     }
-  }, [title.mediaType, title.tvdbId]);
+  }, [localMedia, title.mediaType, title.tvdbId]);
 
   useEffect(() => { const frame = requestAnimationFrame(() => { void load(); }); return () => cancelAnimationFrame(frame); }, [load]);
 
@@ -54,6 +57,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
     setBusy(false);
   }
 
+  if (!localMedia) return null;
   return <div className={styles.retention} aria-busy={status === "loading"}>
     <button
       className={styles.retentionSwitch}

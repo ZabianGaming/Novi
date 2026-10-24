@@ -7,13 +7,14 @@ import { DirectCopyRecovery, DirectDeliveryRecovery } from "../app/watch/direct-
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
 
-export function versionPlayerFixture(title = "Example", jitter = false) {
+export function versionPlayerFixture(title = "Example", jitter = false, cloud = false) {
   const slots=[], effects=[], requests=[], replacements=[];
   let cursor=0, initialized=false, failReplacement=false;
   const jsx=(type,props)=>({type,props});
   const initialFixtureSession={videoCodecHint:"hevc",id:"old-session",sourceId:"source_torbox_1_0",delivery:"torbox-direct",url:"https://media.fixture/one",durationSeconds:3600,quality:"auto",qualityOptions:["auto","original"],audioStreams:[],selectedAudioStreamIndex:null,method:"direct-play"};
   const state=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value;}];};
   const deps={
+    "../deployment-capabilities":{useDeploymentCapabilities:()=>({noviDelivery:!cloud})},
     "./diagnostics":{installPlaybackDiagnostics:()=>({record(){},hasHeavyFrameDrops:()=>jitter,dispose(){}})},
     "./codec-experience":{avoidJitteryCodec:codec=>requests.push({kind:"learn-codec",codec})},
     react:{useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
@@ -83,4 +84,16 @@ test("retrying a failed version switch retains the captured position after the o
   assert.equal(retry.props.disabled,false);retry.props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(fixture.replacements.length,2);assert.equal(fixture.replacements[1][5],567.25);
+});
+
+
+test("cloud version replacement preserves offset and opens only direct delivery", async () => {
+  const f = versionPlayerFixture("Cloud example", false, true);
+  assert.equal(f.find(node => node.type === "button" && node.props?.children === "Try streaming through Novi"), undefined);
+  f.find(node => node.type === "button" && node.props?.children === "Try another version").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.replacements[0][5], 567.25);
+  const opened = f.requests.filter(row => row.url?.includes("playback-info"));
+  assert.equal(opened.length, 1);
+  assert.equal(JSON.parse(opened[0].body).delivery, "torbox-direct");
 });

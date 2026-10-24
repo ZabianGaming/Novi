@@ -1,3 +1,4 @@
+import { deploymentMode, assertCloudOperationalStores } from "../modules/deployment/profile";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -33,7 +34,7 @@ const worker = {
     // its local bindings before loading this bundle, so never erase them when
     // vinext invokes the worker entry without an Env object.
     if (env) globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: env.DB, MEDIA: env.MEDIA };
-    try { await hydrateRuntimeConfiguration(); }
+    try { if (deploymentMode() === "cloud") assertCloudOperationalStores(); await hydrateRuntimeConfiguration(); }
     catch {
       return Response.json({ type: "https://novi.local/problems/settings_storage_unavailable", title: "Configuration unavailable", status: 503, detail: "Novi cannot load its settings. Check configuration storage and the deployment encryption key." }, { status: 503, headers: { "cache-control": "private, no-store", "content-type": "application/problem+json" } });
     }

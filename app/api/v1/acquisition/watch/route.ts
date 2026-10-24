@@ -1,3 +1,4 @@
+import { deploymentMode } from "@/modules/deployment/profile";
 import { normalizeStreamingProfile } from "@/modules/profiles/streaming-profile";
 import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
@@ -104,8 +105,8 @@ function parseExclusions(value: unknown): string[] | null {
 }
 async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<typeof getNoviUser>>) {
   const database = getRuntimeBindings().DB;
-  if (input.download) input.directOnly = true;
-  if (!input.download && input.directOnly && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
+  if (input.download || deploymentMode() === "cloud") input.directOnly = true;
+  if (deploymentMode() !== "cloud" && !input.download && input.directOnly && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
   // Recovery can narrow this attempt to SDR without changing account metadata.
   if (input.preferSdr) input.streamingProfile = normalizeStreamingProfile({ ...input.streamingProfile, hdrPreference: "sdr" });
   input.hdrCapabilities = {};

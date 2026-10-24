@@ -1,3 +1,5 @@
+import { deploymentMode } from "@/modules/deployment/profile";
+import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
 import { OpenSubtitlesClient, SubtitleProviderError, subtitleFromTorBox, type SubtitleSearchInput } from "@/modules/subtitles/client";
 import { getSubtitleConfiguration } from "@/modules/subtitles/config";
 import { SubDlClient } from "@/modules/subtitles/subdl";
@@ -18,6 +20,9 @@ export async function GET(request: Request) {
   const tvdbId = integer(parameters.get("tvdbId"), 1);
   const assetId = parameters.get("assetId")?.trim() || null;
   if (!title || title.length > 240 || (mediaType !== "series" && mediaType !== "movie")) return problem(400, "invalid_subtitle_context", "Valid playback metadata is required for subtitle discovery.");
+  const cloud = deploymentMode() === "cloud";
+  if (cloud && assetId) return unsupportedCloudResponse();
+  const direct = cloud || parameters.get("delivery") === "direct";
   const cacheKey = tvdbId ? subtitleCacheKey(mediaType, tvdbId, season, episode, torrentId, fileId, assetId) : null;
   const media = getRuntimeBindings().MEDIA;
   if (media && cacheKey) {
@@ -27,10 +32,10 @@ export async function GET(request: Request) {
   let releaseName: string | null = null;
   if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
     try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) { await cacheTrack(media, cacheKey, embedded, "embedded"); return track(embedded, "embedded", Boolean(media && cacheKey)); } } catch { /* Continue to sidecars and external providers. */ }
-  } else if (torrentId !== null && fileId !== null && parameters.get("delivery") !== "direct") {
+  } else if (torrentId !== null && fileId !== null && !direct) {
     try { const source = await getGuardedTorBoxSource(torrentId, fileId); releaseName = [source.releaseName, source.fileName].filter(Boolean).join(" ") || null; const embedded = await worker.remoteEnglishSubtitle({ torrentId, fileId, sourceUrl: source.url }); if (embedded) { await cacheTrack(media, cacheKey, embedded, "embedded"); return track(embedded, "embedded", Boolean(media && cacheKey)); } } catch { /* Continue to sidecars and external providers. */ }
   }
-  if (torrentId !== null && parameters.get("delivery") === "direct") {
+  if (torrentId !== null && direct) {
     // Direct playback must not start FFprobe/FFmpeg reads merely to discover CC.
     try { const download = await new TorBoxClient().getDownload(torrentId); releaseName = download?.name ?? null; } catch { /* Sidecars and external providers can still work. */ }
   }

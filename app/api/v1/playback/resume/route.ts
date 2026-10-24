@@ -1,3 +1,4 @@
+import { deploymentMode } from "@/modules/deployment/profile";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
@@ -82,6 +83,7 @@ export async function POST(request: Request) {
       }
       pathname = `/watch/${torrentId}/${fileId}`;
     } else if (target.assetId) {
+      if (deploymentMode() === "cloud") return missing();
       const worker = new LocalLibraryClient();
       const asset = await worker.importStatus(target.assetId);
       if (["missing", "deleted", "failed"].includes(asset.state)) return missing();

@@ -1,3 +1,5 @@
+import { deploymentMode } from "@/modules/deployment/profile";
+import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { dynamicRangeFromProbe, dynamicRangeHint, acceptsDynamicRange, type DynamicRange } from "@/modules/profiles/dynamic-range";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
@@ -49,6 +51,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
   const source = input.sourceId ? sources.find((candidate) => candidate.id === input.sourceId) : sources[0];
   if (!source) return problem(409, "source_unavailable", "No available source can play this item.");
+  if (deploymentMode() === "cloud" && (source.provider !== "torbox" || input.delivery === "novi")) return unsupportedCloudResponse();
   const playSessionId = `session_${crypto.randomUUID().replaceAll("-", "")}`;
   const worker = new LocalLibraryClient(correlationId);
   let handle: Awaited<ReturnType<LocalLibraryClient["openSource"]>> | null = null;

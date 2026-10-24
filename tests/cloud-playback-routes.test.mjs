@@ -1,3 +1,5 @@
+import * as deploymentProfile from "../modules/deployment/profile.ts";
+import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -12,7 +14,7 @@ const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
 class ProviderError extends Error {}
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -170,7 +172,7 @@ function playbackInfoFixture(failAt, options = {}) {
   const calls = [];
   const error = new PlaybackStorageError(); error.message = secret;
   const operation = async (stage, value) => { calls.push(stage); if (stage === failAt) throw error; return value; };
-  const source = { id: "source_one", provider: "torbox", container: "mp4", streams: [] };
+  const source = { id: "source_one", provider: options.provider ?? "torbox", container: "mp4", streams: [] };
   const dependencies = {};
   const path = "../app/api/v1/items/[itemId]/playback-info/route.ts";
   for (const match of readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/from "([^"]+)"/g)) dependencies[match[1]] = {};
@@ -198,6 +200,8 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
   Object.assign(dependencies, {
+    "@/modules/deployment/profile": { deploymentMode: () => options.deployment ?? "local" },
+    "@/modules/deployment/capabilities": deploymentCapabilities,
     "@/modules/playback/resume-compatibility": { checkResumeCompatibility: () => operation("compatibility", { direct: options.compatible !== false, reasons: [] }), resumeNeedsAppleRemux: () => false },
     "@/modules/profiles/dynamic-range": { dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
@@ -309,5 +313,21 @@ test("resumed direct playback starts without worker probes or conversion even wi
     assert.equal(response.status, 201, await response.clone().text());
     assert.ok(f.calls.includes("create"));
     assert.ok(!f.calls.includes(stage), stage);
+  }
+});
+
+
+test("explicit cloud deployment rejects Novi/local delivery even with a stale D1 binding", async () => {
+  for (const noDatabase of [true, false]) {
+    for (const options of [{ provider: "local" }, { provider: "r2" }, { delivery: "novi" }]) {
+      const f = playbackInfoFixture(null, { deployment: "cloud", noDatabase, ...options });
+      const response = await f.invoke(options.delivery ? { delivery: options.delivery } : {});
+      assert.equal(response.status, 409);
+      assert.match((await response.json()).type, /cloud_feature_unsupported$/);
+      assert.ok(!f.calls.some(call => ["provider", "open", "probe", "create", "save-probe"].includes(call)));
+    }
+    const f = playbackInfoFixture(null, { deployment: "cloud", noDatabase });
+    assert.equal((await f.invoke({ delivery: "torbox-direct" })).status, 201);
+    assert.ok(!f.calls.includes("open") && !f.calls.includes("probe"));
   }
 });

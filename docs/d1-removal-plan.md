@@ -2,7 +2,7 @@
 
 Branch: `conservative-direct-playback`. Target: Workers + static assets, Supabase
 authority, direct TorBox delivery. Keep one shared codebase with local Novi.
-No deployment, hosted mutation or local-data deletion is part of phase 1.
+No deployment, hosted mutation or local-data deletion is part of phases 1–2.
 
 ## Phase 1 — inventory and deployment foundation
 
@@ -17,10 +17,10 @@ No deployment, hosted mutation or local-data deletion is part of phase 1.
 - [x] Test cloud health with absent/poisoned local bindings and unavailable local
   services; reject bad cloud settings, provider outages and invalid modes.
 
-Scope limit: the mode currently selects health behavior only. It does NOT yet
-enforce cloud feature restrictions or make the whole application deployable.
-Health probes configuration access/provider connectivity, not every table/RPC.
-Do not enable it on the live local server as a migration shortcut.
+Phase 2 extends the mode to feature restrictions and runtime bindings. Health
+still probes configuration access/provider connectivity, not every table/RPC.
+The application is not yet ready to deploy; do not enable cloud mode on the live
+local server as a migration shortcut.
 
 ## Verified inventory
 
@@ -43,14 +43,38 @@ claim that every endpoint has been audited. Expand it during phase 2 tests.
 
 ## Phase 2 — cloud capability boundaries and no-DB request tests
 
-- [ ] Gate local retention/import/remux/transcode/library filesystem/backups and
+- [x] Gate local retention/import/remux/transcode/library filesystem/backups and
   local-network discovery at server boundaries; hide/disable corresponding UI.
-- [ ] Ensure cloud playback cannot silently route through a local worker.
-- [ ] Verify browse/search, indexer configuration, preferences, registration,
+- [x] Ensure cloud playback cannot silently route through a local worker.
+- [x] Verify browse/search, indexer configuration, preferences, registration,
   playback resolve/resume/session/progress/watch-time, subtitles, downloads,
   AirLock, shortlist/rejection/restore with DB and media-worker absent.
-- [ ] Inject poisoned local bindings and cloud outages: no fallback/local writes.
-- [ ] Separate unsupported actions from unavailable cloud dependencies.
+- [x] Inject poisoned local bindings and cloud outages: no fallback/local writes.
+- [x] Separate unsupported actions from unavailable cloud dependencies.
+
+Implementation / verification:
+
+- Cloud drops supplied DB bindings and requires all operational stores to remain
+  Supabase; bootstrap rejects store misconfiguration before loading settings.
+- Proxy rejects local-only requests with 409 `cloud_feature_unsupported`, after
+  origin/user checks (supported token-authenticated paths retain route auth).
+  Worker client, local import/retention entry points and media relay helpers also
+  refuse cloud use. Direct settings override saved local relay preferences;
+  cloud admins cannot disable direct delivery. Local settings remain intact.
+- UI hides local retention, library/network/transcode/backups/task panes and
+  relay fallback. AirLock, direct downloads and Playback quality remain usable.
+  Old local hashes open Overview. Local audiobook import/listening is unsupported;
+  book metadata, watchlists and follows remain. No new audiobook delivery path.
+- Maintenance/task/metrics APIs are deliberately unsupported until phase 3
+  supplies a cloud scheduler and supported task set. Do not treat this as a
+  permanent removal of cloud maintenance.
+- Tests: `cloud-deployment-boundaries`, `cloud-playback-routes`,
+  `cloud-watch-storage`, `resume-source-api`, `player-version-switch` verify
+  explicit mode, poisoned/absent DB, direct-only sessions, offsets, subtitles,
+  auth, UI boundaries and safe outages. Existing cloud catalog/source/policy,
+  device/session/progress/watch-time, AirLock, direct-download and version suites
+  cover the underlying Supabase paths. Tests use isolated fixtures/transports;
+  real Workers compatibility and local-server-off acceptance remain phase 5.
 
 ## Phase 3 — maintenance without the local worker
 

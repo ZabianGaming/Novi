@@ -1,4 +1,5 @@
 "use client";
+import { useDeploymentCapabilities } from "../deployment-capabilities";
 import { useCallback, useEffect, useRef, useState } from "react";
 import styles from "./settings.module.css";
 import { NetworkSettings } from "./network-settings";
@@ -14,9 +15,11 @@ const initialPlayback = { maximumBitRate: 20_000_000, hardwareAcceleration: "aut
 export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
   const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [backups,setBackups]=useState<Backup[]>([]);const [health,setHealth]=useState<Health | null>(null);const [playback,setPlayback]=useState(initialPlayback);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
   const pane = useSettingsPane();
+  const { localMaintenance } = useDeploymentCapabilities();
   const playbackLoaded = useRef(false);
   const poller = useRef<ReturnType<typeof createVisiblePoller> | null>(null);
   const load = useCallback(async (signal?: AbortSignal): Promise<number | null> => {
+    if (!localMaintenance && pane !== "overview") return null;
     const path = pane === "overview" ? "/api/v1/admin/system/health"
       : pane === "tasks" ? "/api/v1/admin/tasks"
       : pane === "backups" ? "/api/v1/admin/backups"
@@ -38,7 +41,7 @@ export function OperationsSettings({ overviewConnections }: { overviewConnection
       if (!signal?.aborted && pane === "overview") setHealthError("System health could not be loaded. Refresh to retry.");
       throw error;
     }
-  }, [pane]);
+  }, [pane, localMaintenance]);
   useEffect(() => {
     const updates = createVisiblePoller(load);
     poller.current = updates;

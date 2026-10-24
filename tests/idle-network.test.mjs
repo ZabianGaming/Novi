@@ -61,6 +61,7 @@ function operationsFixture() {
     useEffect: (fn, deps) => { const i = ei++; if (!same(effects[i]?.deps, deps)) { effects[i]?.cleanup?.(); effects[i] = { deps, cleanup: fn() }; } },
   };
   const dependencies = {
+    "../deployment-capabilities": { useDeploymentCapabilities: () => ({ localMaintenance: true }) },
     react, "react/jsx-runtime": { jsx, jsxs: jsx }, "./settings.module.css": { default: {} },
     "./settings-workspace": { SettingsPanel: () => null, useSettingsPane: () => pane },
     "./network-settings": {}, "./diagnostics-logs": {}, "../visible-poller": { createVisiblePoller },
@@ -92,6 +93,7 @@ test("background sync reuses history, backs off when idle, retries pending write
   let action, cleanup, disposed = false, result, listeningOk = true, abortDuringSync;
   const histories = [], history = { userId: "alice", items: [], readStartedAt: 123 };
   const dependencies = {
+    "../deployment-capabilities": { useDeploymentCapabilities: () => ({ localMaintenance: true }) },
     react: { useEffect: fn => { cleanup = fn(); } },
     "./playback-history": { syncPlaybackHistory: async snapshot => histories.push(snapshot) },
     "./listening-progress": { syncListeningProgress: async () => listeningOk },

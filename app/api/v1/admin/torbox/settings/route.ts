@@ -1,3 +1,5 @@
+import { deploymentMode } from "@/modules/deployment/profile";
+import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -19,6 +21,7 @@ export async function PUT(request: Request) {
   if (!value || typeof value !== "object" || Array.isArray(value) || !("directStreamingEnabled" in value) || typeof value.directStreamingEnabled !== "boolean") {
     return problem(400, "invalid_torbox_settings", "Direct streaming must be enabled or disabled.");
   }
+  if (deploymentMode() === "cloud" && !value.directStreamingEnabled) return unsupportedCloudResponse();
   const settings = { directStreamingEnabled: value.directStreamingEnabled };
   try { await writeServerConfiguration(access.database, { [TORBOX_PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings.directStreamingEnabled) }); }
   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }

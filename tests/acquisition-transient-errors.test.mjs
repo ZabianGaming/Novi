@@ -1,3 +1,5 @@
+import * as deploymentProfile from "../modules/deployment/profile.ts";
+import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -15,7 +17,7 @@ import { ConfigurationStorageError } from "../modules/settings/server-configurat
 const secret = "private SDK key=secret https://signed.example.test/file?token=secret C:\\private\\media";
 class DomainError extends Error { constructor() { super("Expected provider error"); this.status = 422; this.code = "provider_error"; } }
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, URL, Date, require(name) { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, URL, Date, require(name) { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }

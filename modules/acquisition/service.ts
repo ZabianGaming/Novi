@@ -1,3 +1,5 @@
+import { deploymentMode } from "../deployment/profile.ts";
+import { requireLocalCapability } from "../deployment/capabilities.ts";
 import { directFormatAllowed } from "./direct-format";
 import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
 import { queueInsert, queueUpdate, queueRecords, withQueueLease, assertQueueLease, QueueLeaseError } from "./cloud-queue.ts";
@@ -106,7 +108,7 @@ export async function startWatch(input: AcquisitionInput): Promise<WatchState> {
 
 /** Resolve only server-owned media so clients can report the acquisition phases accurately. */
 export async function inspectLocalWatch(input: AcquisitionInput): Promise<WatchState> {
-  if (input.directOnly) return { state: "missing", detail: "Checking TorBox for direct playback." };
+  if (input.directOnly || deploymentMode() === "cloud") return { state: "missing", detail: "Checking TorBox for direct playback." };
   const foundLocal = await findLocalAsset(input);
   const local = foundLocal && !input.excludedSources?.includes(`/watch/local/${foundLocal.id}`) && (!input.preferCompatible || await compatibleLocalDownload(foundLocal.id)) ? foundLocal : null;
   return local
@@ -173,9 +175,10 @@ function inspectDownloads(downloads: TorBoxDownload[], title: string, jobId?: st
   return { state: "preparing", jobId: String(match.id), progress: match.progress, detail: `Reusing the matching TorBox download. TorBox is preparing ${match.name}.` };
 }
 
-export async function startLibraryRequest(input: AcquisitionInput) { return withQueueLease(() => startLibraryRequestLeased(input)); }
+export async function startLibraryRequest(input: AcquisitionInput) { requireLocalCapability(); return withQueueLease(() => startLibraryRequestLeased(input)); }
 
 async function startLibraryRequestLeased(input: AcquisitionInput) {
+  requireLocalCapability();
   const database = databaseBinding();
   if (!database) throw new AcquisitionError("Persistent request storage is unavailable.", 503, "request_storage_unavailable");
   if (!getLocalLibraryConfiguration().configured && !mediaBinding()) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
@@ -203,9 +206,10 @@ async function startLibraryRequestLeased(input: AcquisitionInput) {
   }
 }
 
-export async function progressLibraryRequest(id: string) { return withQueueLease(() => progressLibraryRequestLeased(id)); }
+export async function progressLibraryRequest(id: string) { requireLocalCapability(); return withQueueLease(() => progressLibraryRequestLeased(id)); }
 
 async function progressLibraryRequestLeased(id: string) {
+  requireLocalCapability();
   const database = databaseBinding();
   const media = mediaBinding();
   const local = getLocalLibraryConfiguration();
@@ -292,7 +296,7 @@ async function progressLibraryRequestLeased(id: string) {
  * stored asset or an already live acquisition short-circuits, so the tick can
  * reconcile every policy on every pass without piling up duplicate work.
  */
-export async function enqueueRetention(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) { return withQueueLease(() => enqueueRetentionLeased(policy)); }
+export async function enqueueRetention(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) { requireLocalCapability(); return withQueueLease(() => enqueueRetentionLeased(policy)); }
 
 async function enqueueRetentionLeased(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) {
   const database = databaseBinding();
@@ -649,6 +653,7 @@ function movieBasename(name: string) {
 }
 
 async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInput> {
+  if (deploymentMode() === "cloud") input = { ...input, directOnly: true };
   let preference=input.streamingProfile;
   if (!preference) {
     const assigned=await resolveSearchProfile(databaseBinding(),input.userId);

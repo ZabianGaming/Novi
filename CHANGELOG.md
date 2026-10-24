@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-10-24 — Enforce cloud capabilities and direct-only playback
+
+- Complete phase 2 of docs/d1-removal-plan.md. Explicit cloud mode requires
+  Supabase operational stores, ignores supplied D1 bindings and blocks local
+  media imports/retention, filesystem exports/backups, discovery and relay/HLS
+  delivery. Unsupported actions return a distinct 409 problem response.
+- Force direct TorBox delivery without overwriting saved local preferences;
+  retain AirLock, direct downloads, sessions, resume, progress and watch time.
+  Skip embedded worker subtitle extraction even for stale clients.
+- Hide local-only settings/retention and the player relay fallback in cloud mode.
+  Keep local audiobook playback/import unavailable until a cloud path exists.
+  Task/metrics controls remain unavailable pending phase 3 cloud maintenance.
+- Add cloud boundary, auth, poisoned-binding, outage, subtitle and UI coverage;
+  extend direct-session and version-switch tests. Preserve local behavior and
+  disable the local test-auth bypass on cloud hosts.
+- Pass all 1,041 tests, TypeScript, scoped lint and the production build.
+
 ## 2026-10-22 — Plan D1 removal and add cloud health foundation
 
 - Record the dependency inventory and five-phase cloud migration plan in

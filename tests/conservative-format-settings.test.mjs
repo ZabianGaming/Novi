@@ -1,3 +1,5 @@
+import * as deploymentProfile from "../modules/deployment/profile.ts";
+import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
@@ -6,7 +8,7 @@ import ts from "typescript";
 import { normalizePlaybackSettings, DEFAULT_PLAYBACK_SETTINGS } from "../modules/playback/settings.ts";
 
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, Response, require: name => { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -49,7 +51,7 @@ test("server-side selection reads the saved preference instead of accepting a cl
     "./version-store": { versionItemKey: () => null },
   };
   const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { playbackSelection };";
-  const context = { exports: {}, require: name => dependencies[name] ?? {} };
+  const context = { exports: {}, require: name => name.includes("/deployment/profile") ? deploymentProfile : name.includes("/deployment/capabilities") ? deploymentCapabilities : dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const input = { directOnly: true, streamingProfile: { preset: "balanced" }, preferConservativeFormats: false };
   assert.equal((await context.exports.playbackSelection(input)).preferConservativeFormats, true);
