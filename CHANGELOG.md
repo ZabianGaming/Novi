@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-24 — Begin cloud provider and cold-start readiness
+
+- Scope TorBox link caches by project/server/account/session, bound issuance,
+  refresh from actual remaining lifetime and reject account rotation during I/O.
+- Add atomic Supabase renewal admission for cloud instances, with ownership,
+  namespace and outage coverage. Keep local throttling; leave migration unapplied.
+- Preserve browser credential consent and sanitize provider errors. Restrict
+  cloud indexer requests to public HTTPS while retaining local connector support.
+- Add bounded manual provider preflight and phase-4 acceptance notes. Verify
+  local TorBox connectivity; leave Workers egress, device/IP and CPU tests pending.
+- Pass all 1,058 tests, the final playback-route regression checks, TypeScript
+  and scoped lint; normal production build succeeds.
+
 ## 2026-10-24 — Cloud maintenance without a local worker
 
 - Add opt-in Cloudflare scheduled and dedicated-token HTTP maintenance entries.

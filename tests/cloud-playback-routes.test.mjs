@@ -1,3 +1,4 @@
+import * as linkLifetime from "../modules/torbox/link-lifetime.ts";
 import * as deploymentProfile from "../modules/deployment/profile.ts";
 import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
@@ -14,7 +15,7 @@ const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
 class ProviderError extends Error {}
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -31,6 +32,7 @@ function fixture(path, overrides = {}) {
   };
   const delivery = { session: state.session, payload: { userId: "viewer" }, source: state.source };
   const dependencies = {
+    "@/modules/playback/direct-renewal": { claimDirectRenewal: () => operation("renewal", state.renewal ?? { state: "allowed", retryAfterSeconds: 0 }) },
     "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => state.cloud !== false },
     "@/modules/media-sources/cloud-store": { SourceStorageError, sourceRecord: () => operation("source", state.source) },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
@@ -330,4 +332,15 @@ test("explicit cloud deployment rejects Novi/local delivery even with a stale D1
     assert.equal((await f.invoke({ delivery: "torbox-direct" })).status, 201);
     assert.ok(!f.calls.includes("open") && !f.calls.includes("probe"));
   }
+});
+
+
+test("renewal admission failures never fetch provider links and preserve retry instructions", async () => {
+  for (const [renewal, status] of [[{ state: "limited", retryAfterSeconds: 10 }, 429], [{ state: "unavailable", retryAfterSeconds: 0 }, 409]]) {
+    const f = fixture("direct-url/route.ts", { renewal }); const response = await invoke(f);
+    assert.equal(response.status, status); assert.ok(!f.calls.includes("provider"));
+    if (status === 429) assert.equal(response.headers.get("retry-after"), "10");
+  }
+  const f = fixture("direct-url/route.ts", { failAt: "renewal", error: new PlaybackStorageError() });
+  await unavailable(await invoke(f)); assert.ok(!f.calls.includes("provider"));
 });

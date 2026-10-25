@@ -93,9 +93,16 @@ triggers remain deployment work in phase 5; PostgreSQL fixtures verified phase 3
 
 - [ ] Verify all required indexers/providers are publicly reachable from Workers.
 - [ ] Verify expiring links/direct seeking/downloads across browser/device IPs.
-- [ ] Preserve current signed-URL credential checks; keep account data private.
+- [x] Preserve current signed-URL credential checks; keep account data private.
 - [ ] Test independent instances/cold starts; shared durable limits where needed.
 - [ ] Measure SSR/search CPU, subrequests, idle calls and playback startup.
+
+Initial implementation and local evidence: `docs/cloud-readiness-phase4.md`.
+Session/account-scoped links, expiry-aware renewal, atomic cloud renewal limits,
+private-indexer boundaries and a bounded manual preflight are implemented.
+Cold-instance fixtures pass; actual Workers connectivity, device/CDN acceptance
+and resource measurements remain open. Apply the new renewal migration before
+cloud mode; no live migration or deployment has been performed.
 
 ## Phase 5 — deployable cloud profile and staged cutover
 

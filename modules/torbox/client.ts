@@ -1,3 +1,4 @@
+import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
@@ -20,6 +21,7 @@ export class TorBoxClientError extends Error {
 }
 
 export class TorBoxClient {
+  private readonly configuration = getTorBoxConfiguration();
   private readonly fetcher:typeof fetch;
   constructor(fetcher: typeof fetch = fetch) {this.fetcher=fetcher;}
 
@@ -153,7 +155,7 @@ export class TorBoxClient {
   }
 
   private async requestDownloadSource(torrentId: number, fileId: number): Promise<URL> {
-    const apiKey = getTorBoxConfiguration().apiKey!;
+    const apiKey = this.configuration.apiKey!;
     const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
     const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_stream_redirect_blocked");
@@ -166,15 +168,16 @@ export class TorBoxClient {
     if (!response.ok || download.success === false || typeof download.data !== "string") throw new TorBoxClientError("TorBox could not create a stream link.", 502, "torbox_stream_link_failed");
     let url: URL;
     try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
-    if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    if (url.protocol !== "https:" || url.username || url.password || isPrivateDestinationHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
     // This source remains server-only unless the browser issuance boundary
     // separately verifies that it does not disclose the account credential.
     if (url.hostname === "api.torbox.app") throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
     return url;
   }
 
   private async call(path: string, init: RequestInit): Promise<TorBoxResponse> {
-    const apiKey = getTorBoxConfiguration().apiKey;
+    const apiKey = this.configuration.apiKey;
     if (!apiKey) throw new TorBoxClientError("TorBox is not configured.", 503, "torbox_not_configured");
     let response: Response;
     try {
@@ -200,7 +203,7 @@ export class TorBoxClient {
     }
     if (!response.ok || payload.success === false) {
       const authenticationFailed = response.status === 401 || response.status === 403;
-      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : (payload.detail || "TorBox rejected the request."), authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
+      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : "TorBox rejected the request.", authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
     }
     return payload;
   }
@@ -244,11 +247,6 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
   }];
 }
 function integerId(value:number|string|undefined,allowZero:boolean){const number=typeof value==="string"&&/^\d+$/.test(value)?Number(value):value;return Number.isSafeInteger(number)&&Number(number)>=(allowZero?0:1)?Number(number):null}
-
-function isPrivateHost(hostname: string) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  return host === "localhost" || host === "::1" || host.endsWith(".local") || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-}
 
 function subtitleScore(subtitle: string, media: string) {
   const lower = subtitle.toLowerCase();

@@ -10,7 +10,7 @@ export async function searchWatchReleases(input: AcquisitionInput, query: string
   const context = { imdbId: input.imdbId, mediaType: input.mediaType, season: input.season, episode: input.episode };
   const configuration = await Promise.all([resolveIndexerConfigurations(), resolveNativeIndexers()]);
   // Fingerprint changes invalidate cached server-only acquisition references.
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([process.env.NOVI_SERVER_ID, configuration])));
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([process.env.SUPABASE_URL, process.env.NOVI_SERVER_ID, configuration])));
   const scope = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   const key = JSON.stringify([scope, input.userId, input.tvdbId, query, context]);
   const result = await prepared.run(key, () => searchConfiguredIndexers(query, context, configuration), prepare,

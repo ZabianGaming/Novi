@@ -32,7 +32,7 @@ test("provider errors fail and delayed AirLock metadata stays explicitly pending
   try {
     for (const rejected of [false, true]) {
       const client = new TorBoxClient(async url => Response.json(url.endsWith("edittorrent") && rejected ? { success: false, detail: "AirLock quota exceeded" } : { success: true, data: url.includes("user/stats") ? { general: { airlock_storage_limit: 100, airlocked_downloads: 0 } } : [{ id: 1, name: "Movie", size: 10, download_finished: true, airlocked: false }] }));
-      if (rejected) await assert.rejects(client.setAirlocked(1, true), /quota exceeded/);
+      if (rejected) await assert.rejects(client.setAirlocked(1, true), /TorBox rejected the request/);
       else { const result = await client.setAirlocked(1, true); assert.equal(result.airlockPending, true); assert.equal(result.airlocked, false); }
     }
   } finally { if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }

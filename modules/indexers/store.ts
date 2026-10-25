@@ -1,4 +1,4 @@
-import { assertSafeIndexerUrl } from "./network-policy.ts";
+import { assertSafeIndexerUrl, assertStoredIndexerUrl } from "./network-policy.ts";
 import { getIndexerConfigurations } from "./config.ts";
 import { getRuntimeBindings } from "../runtime.ts";
 import { ensureNoviSchema } from "../persistence.ts";
@@ -135,7 +135,7 @@ function validate(input: IndexerConfigurationInput) {
 }
 
 async function fromRow(row: StoredRow, secret: string): Promise<IndexerConfiguration> {
-  safeStoredEndpoint(row.base_url, row.allow_private_address === 1);
+  safeStoredEndpoint(row.base_url, row.allow_private_address === 1, true);
   let categories: number[] = [];
   try { const value = JSON.parse(row.categories); if (Array.isArray(value)) categories = value.filter((item): item is number => Number.isSafeInteger(item) && item > 0); } catch { categories = []; }
   return { id: row.id, name: row.name, protocol: row.protocol as IndexerProtocol, baseUrl: row.base_url, apiKey: await decrypt(row.encrypted_api_key, secret), enabled: row.enabled === 1, priority: row.priority, categories, allowPrivateAddress: row.allow_private_address === 1 };
@@ -147,8 +147,8 @@ async function decrypt(value: string, secret: string) { const [rawIv, rawBytes] 
 function base64(value: Uint8Array) { let binary = ""; for (const byte of value) binary += String.fromCharCode(byte); return btoa(binary); }
 function unbase64(value: string) { return Uint8Array.from(atob(value), (character) => character.charCodeAt(0)); }
 function redactEndpoint(value: string) { try { const url = new URL(value); return `${url.protocol}//${url.host}${url.pathname}`; } catch { return "Configured endpoint"; } }
-function safeStoredEndpoint(value: string, allowPrivateAddress: boolean) {
-  const url = assertSafeIndexerUrl(value, allowPrivateAddress);
+function safeStoredEndpoint(value: string, allowPrivateAddress: boolean, stored = false) {
+  const url = stored ? assertStoredIndexerUrl(value, allowPrivateAddress) : assertSafeIndexerUrl(value, allowPrivateAddress);
   for (const name of url.searchParams.keys()) {
     if (/^(?:api[-_]?key|key|token|access[-_]?token|password|pass|secret|auth|authorization)$/i.test(name)) throw new Error("Credentials must be provided in the API key field, not the indexer URL.");
   }

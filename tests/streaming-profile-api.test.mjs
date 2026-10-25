@@ -225,8 +225,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(recovered.status,201,await recovered.clone().text());
     credentialLinks = true;
     const credentialRequest = { deviceId:hdrDevice, sourceId:resolved.sourceId };
-    // Renewal invalidates the previously safe cached URL before browser policy runs.
-    const credentialSession = await (await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", credentialRequest)).json();
+    // Renew the existing safe session; a new session now requests its own link
+    // and would immediately reject this credential-bearing provider URL.
+    const credentialSession = await recovered.json();
     const credentialPath = `/api/v1/playback/sessions/${credentialSession.playSessionId}`;
     const blocked = await request(ids[0], `${credentialPath}/direct-url`, "POST");
     assert.equal(blocked.status, 409);
