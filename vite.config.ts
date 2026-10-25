@@ -1,6 +1,7 @@
 import vinext from "vinext";
 import { defineConfig, loadEnv } from "vite";
 import { sites } from "./build/sites-vite-plugin";
+import { cloudBuildEnvDirectory, cloudBuildTarget, cloudWorkerConfig, isolateCloudBuildEnvironment } from "./build/cloud-profile";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
   "00000000-0000-4000-8000-000000000000";
@@ -43,6 +44,10 @@ const localBindingConfig = {
 };
 
 export default defineConfig(async ({ mode }) => {
+  const cloud = process.env.NOVI_BUILD_PROFILE === "cloud";
+  if (process.env.NOVI_BUILD_PROFILE && !cloud) throw new Error("Unknown NOVI_BUILD_PROFILE.");
+  const target = cloud ? cloudBuildTarget() : null;
+  if (cloud) isolateCloudBuildEnvironment();
   // Read the per-machine hostname allowlist again when Vite reloads its config.
   const fileEnvironment = loadEnv(mode, process.cwd(), "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS");
   const additionalHosts = (process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS || fileEnvironment.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS || "")
@@ -57,6 +62,7 @@ export default defineConfig(async ({ mode }) => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    ...(cloud ? { envDir: cloudBuildEnvDirectory } : {}),
     // `next/link` resolves to a client-marked vinext shim. Pre-bundling it can
     // make Vite publish mixed React optimizer generations during a cold start.
     optimizeDeps: {
@@ -74,10 +80,10 @@ export default defineConfig(async ({ mode }) => {
     },
     plugins: [
       vinext(),
-      sites(),
+      ...(cloud ? [] : [sites()]),
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
-        config: localBindingConfig,
+        ...(target ? { configPath: "./cloud/wrangler.json", config: cloudWorkerConfig(target), persistState: false } : { config: localBindingConfig }),
       }),
     ],
   };

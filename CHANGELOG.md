@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-24 — Prepare the Cloudflare Worker deployment profile
+
+- Separate cloud builds from local bindings and Sites packaging. Verify cloud
+  artifacts contain ASSETS only, safe environment defaults and no local secrets;
+  copy validated output to ignored dist-cloud and preserve the local build path.
+- Pin the Worker simulator; run the compiled application in workerd with isolated
+  fixtures. Add preview/project identity guards before cloud reads, retain cloud
+  authentication/rate limits and disable preview maintenance/cleanup by default.
+- Add deployment-secret validation and a staged preview/acceptance/rollback
+  runbook. Wrangler packaging dry-run passes at about 893 KiB compressed.
+- Leave hosted deployment, database changes, domain cutover and real-device/
+  Worker CPU/provider acceptance pending account/test-project setup.
+- Pass 1,061 full-suite tests and final artifact/security checks, TypeScript,
+  scoped lint, local workerd smoke, cloud build and deployment dry-run.
+
 ## 2026-10-24 — Begin cloud provider and cold-start readiness
 
 - Scope TorBox link caches by project/server/account/session, bound issuance,

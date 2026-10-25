@@ -1,5 +1,5 @@
 import { runCloudMaintenance } from "../modules/tasks/cloud-maintenance";
-import { deploymentMode, assertCloudOperationalStores } from "../modules/deployment/profile";
+import { deploymentMode, assertCloudOperationalStores, assertCloudDeploymentIdentity } from "../modules/deployment/profile";
 /** Cloudflare Worker entry point for the vinext-starter template. */
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
@@ -31,6 +31,7 @@ interface ExecutionContext {
 
 const worker = {
   async scheduled(_controller: { scheduledTime: number }, env: Env | undefined, ctx: ExecutionContext): Promise<void> {
+    assertCloudDeploymentIdentity();
     if (env) globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: env.DB, MEDIA: env.MEDIA };
     // Return the bounded promise as well so scheduler failures remain observable.
     const run = runCloudMaintenance();
@@ -48,7 +49,7 @@ const worker = {
     // before its sweep deadline exists. Keep normal proxy/origin/auth routing.
     try {
       const cloud = deploymentMode() === "cloud";
-      if (cloud) assertCloudOperationalStores();
+      if (cloud) { assertCloudOperationalStores(); assertCloudDeploymentIdentity(); }
       const maintenance = cloud && request.method === "POST" && url.pathname === "/api/v1/internal/maintenance";
       if (!maintenance) await hydrateRuntimeConfiguration();
     }

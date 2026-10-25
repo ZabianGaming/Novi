@@ -1,0 +1,122 @@
+# Cloud deployment — phase 5
+
+Status: build/runtime preparation implemented; hosted preview and cutover pending.
+Use Cloudflare Workers + static assets with this Vinext build, not Pages upload.
+Keep local Novi running until hosted acceptance and rollback are confirmed.
+
+## Verified locally
+
+- `npm ci` uses locked Vinext 1.0.0-beta.2, Cloudflare Vite plugin 1.37.1,
+  Wrangler 4.92.0 and Miniflare/workerd 4.20260515.0. Compatibility date pinned
+  to 2026-05-15 with `nodejs_compat`, including runtime `process.env` population.
+- `npm run build:cloud` defaults to preview. It isolates local application env
+  before plugin evaluation, uses a separate empty dotenv directory, omits Sites
+  packaging and verifies the result before copying it into ignored `dist-cloud/`.
+  Provider, NEXT_PUBLIC and VITE credential canaries stayed out of both bundles.
+- Cloud has only ASSETS; no D1, R2, service/media-worker bindings or crons.
+  Maintenance and both cleanup executors are off. Invocation logs are off;
+  runtime metrics remain available. No production route is configured.
+- `npm run test:cloud-runtime` executes the actual compiled app in local workerd,
+  with synthetic credentials and all outbound requests intercepted. It verifies
+  SSR/CSS, sign-in config, authentication, supported settings, cloud restrictions,
+  origin/Host checks, rate limits, independent cold instances, no added requests
+  during a 250 ms idle fixture window,
+  isolated deployment pins and configuration outages. It is not a hosted test.
+- Wrangler preview dry-run: 3,314.98 KiB raw / 892.98 KiB gzip Worker upload;
+  161 static files packaged separately. Size does not establish CPU allowance.
+
+Commands (builds also replace `dist/`; rebuild local before packaging local Novi):
+
+```powershell
+npm ci
+npm run build:cloud
+npm run test:cloud-runtime
+npx wrangler deploy --dry-run --config dist-cloud/server/wrangler.json --outdir .novi/cloud-dry-run
+```
+
+Always use the explicit generated config path. The Vite plugin writes a default
+Wrangler redirect that a later local/cloud build can replace. Do not run a bare
+`wrangler deploy`, deploy the local `dist/server/wrangler.json`, or upload source
+`cloud/wrangler.json` without first building. Do not use `--env` to retarget a
+built artifact; target selection happens at build time.
+
+## Hosted preview prerequisites
+
+1. Sign into the intended Cloudflare account with `npx wrangler login` and confirm
+   the selected account. This machine was not authenticated during implementation.
+2. Create a separate Supabase test project and a distinct preview server ID.
+   Account-owned data spans a project, so a server namespace alone is insufficient.
+   Apply all `supabase/migrations/*.sql` in filename order to that test project,
+   including `202610240001_cloud_maintenance.sql` and
+   `202610240002_direct_link_renewal.sql`. Do not run a migration against production
+   merely to test a preview. No live migration was performed for phase 5.
+3. Create a preview owner/invitation setup. Seed only deliberate test settings,
+   indexers and media through supported flows; do not copy family account tables.
+   Fresh settings can use a new encryption key. Copying encrypted operational
+   settings requires their original key, which must never enter Git or the build.
+4. Copy `cloud/secrets.example.json` to ignored `.novi/cloud-preview-secrets.json`.
+   Fill the preview Supabase connection keys, preview ID, owner email, stable
+   encryption/playback secrets (32+ characters), and HTTPS preview URL.
+   `NOVI_PRODUCTION_SERVER_ID` and `NOVI_PRODUCTION_SUPABASE_URL` are comparison
+   pins identifying the existing production installation, not its credentials.
+   Preview must differ from both; production must match both. Worker bootstrap
+   checks these before any settings read. Supply optional provider credentials
+   via secrets or the encrypted Settings UI. Explicit TorBox browser credential
+   exposure consent, when needed, remains a separate deliberate configuration.
+   Supabase isolation does not isolate external provider accounts: a shared TorBox
+   account still sees preview torrent/AirLock actions. Use deliberate test titles
+   or separate provider credentials for those acceptance tests.
+5. Add the exact preview URL's `/auth/callback` to the **test project's** Supabase
+   Auth redirect allowlist; set its site URL as appropriate. Confirm invitations
+   and sign-in stay within that project. The configured preview URL must match
+   the Worker address selected in the intended Cloudflare account.
+
+Validate without uploading:
+
+```powershell
+node scripts/check-cloud-deployment.mjs preview .novi/cloud-preview-secrets.json
+```
+
+Once account/project setup is complete, publish the preview artifact with secrets
+in the same deployment (the validator rejects unknown/unsafe environment keys):
+
+```powershell
+node scripts/check-cloud-deployment.mjs preview .novi/cloud-preview-secrets.json
+# Continue only if the check passes:
+npx wrangler deploy --config dist-cloud/server/wrangler.json --secrets-file .novi/cloud-preview-secrets.json
+```
+
+Do not upload the example or empty secrets. `keep_vars` preserves runtime values;
+Wrangler secret files are additive, so inspect/remove obsolete secrets separately.
+Never add secrets to Wrangler `vars`, VITE/NEXT_PUBLIC values, build logs or Git.
+Deploying preview with incomplete pins returns 503 before accessing Supabase.
+
+## Hosted acceptance and release
+
+- Complete the remaining [phase-4 provider/device/CPU checks](cloud-readiness-phase4.md)
+  from this preview. Local smoke timing includes simulator startup and fixture
+  traffic; it measures neither hosted CPU nor CDN startup.
+- With local Novi stopped for the acceptance window, test browse/details/search,
+  top-three preparation, play/resume/watch time, Try another version, subtitles,
+  AirLock and TorBox-to-device download. Include Windows and iPhone/iPad, a second
+  network/IP, expiry and renewal, seeking and simultaneous devices. Record safe
+  timings, Worker CPU/subrequests and Supabase idle traffic; no signed URLs/keys.
+- Verify uninvited access fails and preview cannot see production personal data.
+  Preview accounts, catalog/session IDs and saved settings must belong to preview.
+- Back up the production Supabase database and original encryption key; retain
+  a known-good local release/config. Test restore into a separate project and
+  compare settings, catalog, sources, resume/history/watch time and policies.
+  Cloud preparation here is not a fresh production backup or recovery drill.
+- Production: apply reviewed missing migrations, prepare matching production
+  pins/secrets, add the production callback URL, then `npm run build:cloud -- production`
+  and validate with `check-cloud-deployment.mjs production ...`. Production has
+  `workers_dev=false` and no domain routes; domain cutover remains separately
+  approved after preview acceptance. Keep maintenance disabled until its own
+  namespace/trigger checks pass; enabling it requires an explicit profile change.
+- Rollback: route clients back to the retained local release using the same
+  production Supabase identity/encryption key, disable new cloud traffic/jobs,
+  verify resume/watch time and sign-in, and preserve compatible additive schema.
+  Do not reverse migrations or restore stale personal data as a routine rollback.
+
+References: [Vite generated deployment configuration](https://developers.cloudflare.com/workers/vite-plugin/reference/cloudflare-environments/),
+[Wrangler configuration](https://developers.cloudflare.com/workers/wrangler/configuration/).

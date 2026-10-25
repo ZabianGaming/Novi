@@ -106,13 +106,19 @@ cloud mode; no live migration or deployment has been performed.
 
 ## Phase 5 — deployable cloud profile and staged cutover
 
-- [ ] Remove placeholder DB binding from cloud build; omit MEDIA unless a small
+- [x] Remove placeholder DB binding from cloud build; omit MEDIA unless a small
   cache has a demonstrated need. Keep local development configuration separate.
 - [ ] Pin compatible build/runtime versions; run actual Workers compatibility tests.
 - [ ] Configure preview/production secrets, Supabase redirects, server identity
   and encryption key; isolate preview writes/jobs from production.
 - [ ] Run a real preview with local Novi stopped; family/device acceptance tests.
 - [ ] Confirm backup/restore and rollback, then separately approve domain cutover.
+
+Build/runtime preparation: `docs/cloud-deployment.md`. Cloud artifacts omit local
+bindings/hosting metadata, protect build credentials and default to isolated
+preview with no scheduled jobs. Actual compiled-application workerd smoke and
+Wrangler dry-run pass; a hosted preview still requires Cloudflare login and a
+separate Supabase test project. Production/cutover has not been performed.
 
 Acceptance: supported cloud flows work with no D1 binding, no media worker and no
 host filesystem; idle traffic stays bounded; local Novi still passes its checks.

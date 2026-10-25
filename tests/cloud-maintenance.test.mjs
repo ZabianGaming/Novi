@@ -108,7 +108,7 @@ test("Cloudflare scheduled entry waits for the sweep and reports failures withou
   let executions = 0, fail = false; const promises = [];
   const dependencies = {
     "../modules/tasks/cloud-maintenance": { runCloudMaintenance: async () => { executions++; if (fail) throw Error("Scheduled failure"); } },
-    "../modules/deployment/profile": {},
+    "../modules/deployment/profile": { assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": {},
     "vinext/server/image-optimization": {},
     "vinext/server/app-router-entry": {},
@@ -127,7 +127,7 @@ test("HTTP maintenance reaches normal auth routing before its own bounded settin
   let bootstrap = 0, routing = 0;
   const dependencies = {
     "../modules/tasks/cloud-maintenance": {},
-    "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudOperationalStores() {} },
+    "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudOperationalStores() {}, assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": { hydrateRuntimeConfiguration: () => { bootstrap++; return new Promise(() => {}); } },
     "vinext/server/image-optimization": {},
     "vinext/server/app-router-entry": { default: { fetch: async () => { routing++; return new Response(null, { status: 401 }); } } },

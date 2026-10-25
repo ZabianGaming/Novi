@@ -1,0 +1,13 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "novi-cloud-preview",
+  "main": "../worker/index.ts",
+  "compatibility_date": "2026-05-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "keep_vars": true,
+  "assets": { "binding": "ASSETS" },
+  "triggers": { "crons": [] },
+  "observability": { "enabled": true, "logs": { "enabled": false, "invocation_logs": false } }
+}
