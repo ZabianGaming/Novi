@@ -16,7 +16,7 @@ export async function cloudMaintenanceReadiness(keys: ReadinessKey[]): Promise<P
 }
 
 /** Readiness is advisory; the executor still owns the atomic claim/change. */
-export async function maintenanceReadiness(database: D1Database, keys: Set<string>, now: Date) {
+export async function maintenanceReadiness(database: D1Database | undefined, keys: Set<string>, now: Date) {
   const cloudKeys: ReadinessKey[] = [];
   if (keys.has("events.dispatch")) {
     if (cloudEventsEnabled()) cloudKeys.push("events");
@@ -26,6 +26,7 @@ export async function maintenanceReadiness(database: D1Database, keys: Set<strin
   const cloud = await cloudMaintenanceReadiness(cloudKeys);
   const ready = new Map<string, boolean>();
   const exists = async (sql: string, ...values: string[]) => {
+    if (!database) throw new Error("Local task storage is unavailable.");
     await ensureNoviSchema(database);
     return Boolean(await database.prepare(sql).bind(...values).first());
   };

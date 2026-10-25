@@ -2,7 +2,7 @@ import { deploymentMode } from "./profile.ts";
 
 export function deploymentCapabilities() {
   const cloud = deploymentMode() === "cloud";
-  return { mode: cloud ? "cloud" as const : "local" as const, localMedia: !cloud, localMaintenance: !cloud, noviDelivery: !cloud };
+  return { mode: cloud ? "cloud" as const : "local" as const, localMedia: !cloud, localMaintenance: !cloud, taskMaintenance: !cloud || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED === "true", noviDelivery: !cloud };
 }
 
 export class UnsupportedCloudFeatureError extends Error {
@@ -28,7 +28,7 @@ export function cloudRequestGuard(pathname: string) {
   const local = (under("/api/v1/library") && !under("/api/v1/library/airlock"))
     || (under("/api/v1/downloads") && !under("/api/v1/downloads/direct"))
     || ["/api/v1/admin/backups", "/api/v1/admin/network", "/api/v1/admin/retention", "/api/v1/admin/playback/transcodes",
-      "/api/v1/internal/network", "/api/v1/internal/tasks", "/api/v1/admin/tasks", "/api/v1/admin/task-runs", "/api/v1/admin/system/metrics",
+      "/api/v1/internal/network", "/api/v1/internal/tasks", "/api/v1/admin/system/metrics",
       "/api/v1/playback/assets", "/watch/local", "/api/v1/audiobooks/acquisition", "/listen"].some(under)
     || /^\/downloads\/[^/]+\/save$/.test(path)
     || path === "/api/v1/acquisition/tick" || under("/api/v1/acquisition/requests")

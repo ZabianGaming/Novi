@@ -24,10 +24,10 @@ function subscribe(listener: () => void) {
 }
 
 export function SettingsWorkspace({ children }: { children: ReactNode }) {
-  const { localMaintenance } = useDeploymentCapabilities();
-  const availableGroups = groups.map(group => ({ ...group, items: group.items.filter(([id]) => localMaintenance || !localSettingsPanes.has(id)) })).filter(group => group.items.length);
+  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+  const availableGroups = groups.map(group => ({ ...group, items: group.items.filter(([id]) => localMaintenance || !localSettingsPanes.has(id) || id === "tasks" && taskMaintenance) })).filter(group => group.items.length);
   const selected = useSyncExternalStore(subscribe, selectedPane, () => "overview");
-  const active = !localMaintenance && localSettingsPanes.has(selected) ? "overview" : selected;
+  const active = !localMaintenance && localSettingsPanes.has(selected) && !(selected === "tasks" && taskMaintenance) ? "overview" : selected;
   const pane = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   useEffect(() => { if (window.location.hash === "#devices") window.location.replace("/account/settings#devices"); }, []);
@@ -59,7 +59,7 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
 /** Hide rather than unmount panes so switching does not discard unsaved edits. */
 export function SettingsPanel({ id, children }: { id: string; children: ReactNode }) {
   const active = useContext(ActivePane);
-  const { localMaintenance } = useDeploymentCapabilities();
-  if (!localMaintenance && localSettingsPanes.has(id)) return null;
+  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+  if (!localMaintenance && localSettingsPanes.has(id) && !(id === "tasks" && taskMaintenance)) return null;
   return <div className={styles.panel} hidden={active !== id} role="region" aria-label={labels.get(id) || id}>{children}</div>;
 }

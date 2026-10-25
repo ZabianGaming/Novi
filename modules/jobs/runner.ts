@@ -8,8 +8,9 @@ export class TaskLeaseLostError extends Error { constructor(message = "Task work
 export interface DurableTaskContext { signal: AbortSignal; heartbeat(progress?: number, detail?: string): Promise<void>; throwIfCancelled(): Promise<void> }
 export interface DurableTaskOptions { taskKey: string; idempotencyKey: string; payload?: unknown; leaseMs?: number; maxAttempts?: number; maxRuntimeMs?: number; workerId?: string; trigger?: string; parentRunId?: string; concurrencyGroup?: string }
 
-export async function runDurableTask<T>(database: D1Database, options: DurableTaskOptions, operation: (context: DurableTaskContext) => Promise<T>) {
+export async function runDurableTask<T>(database: D1Database | undefined, options: DurableTaskOptions, operation: (context: DurableTaskContext) => Promise<T>) {
   if (cloudJobStoreEnabled()) return runCloudDurableTask(options, operation);
+  if (!database) throw new Error("Local task storage is unavailable.");
   await ensureNoviSchema(database);
   const now = new Date(); const stamp = now.toISOString(); const id = crypto.randomUUID();
   const deadlineAt = options.maxRuntimeMs ? new Date(now.getTime() + options.maxRuntimeMs).toISOString() : null;

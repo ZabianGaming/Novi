@@ -2,7 +2,7 @@
 
 Branch: `conservative-direct-playback`. Target: Workers + static assets, Supabase
 authority, direct TorBox delivery. Keep one shared codebase with local Novi.
-No deployment, hosted mutation or local-data deletion is part of phases 1–2.
+No deployment, hosted mutation or local-data deletion is part of phases 1–3.
 
 ## Phase 1 — inventory and deployment foundation
 
@@ -65,9 +65,8 @@ Implementation / verification:
   relay fallback. AirLock, direct downloads and Playback quality remain usable.
   Old local hashes open Overview. Local audiobook import/listening is unsupported;
   book metadata, watchlists and follows remain. No new audiobook delivery path.
-- Maintenance/task/metrics APIs are deliberately unsupported until phase 3
-  supplies a cloud scheduler and supported task set. Do not treat this as a
-  permanent removal of cloud maintenance.
+- Phase 3 reopens supported task administration behind its enable flag and
+  namespace checks. Metrics and local maintenance remain unavailable in cloud.
 - Tests: `cloud-deployment-boundaries`, `cloud-playback-routes`,
   `cloud-watch-storage`, `resume-source-api`, `player-version-switch` verify
   explicit mode, poisoned/absent DB, direct-only sessions, offsets, subtitles,
@@ -78,11 +77,17 @@ Implementation / verification:
 
 ## Phase 3 — maintenance without the local worker
 
-- [ ] Keep only cloud-relevant tasks; reuse existing Supabase definitions/claims/state.
-- [ ] Remove task-entry DB/token assumptions; add authenticated scheduled entry.
-- [ ] Preserve leases, idempotency, bounded cleanup and existing retention rules.
-- [ ] Preserve foreground/reopen acquisition; no new always-on polling loop.
-- [ ] Verify repeated/concurrent scheduled runs and preview isolation.
+- [x] Keep only cloud-relevant tasks; reuse existing Supabase definitions/claims/state.
+- [x] Remove task-entry DB/token assumptions; add authenticated scheduled entry.
+- [x] Preserve leases, idempotency, bounded cleanup and existing retention rules.
+- [x] Preserve foreground/reopen acquisition; no new always-on polling loop.
+- [x] Verify repeated/concurrent scheduled runs and preview isolation.
+
+See `docs/cloud-maintenance.md` for the new migration, disabled-by-default
+configuration, namespace pins, dedicated HTTP token, scheduled handler, task
+subset and execution budgets. Global resume expiry stays with local maintenance
+because its RPC is not server-scoped. Actual migration application, secrets and
+triggers remain deployment work in phase 5; PostgreSQL fixtures verified phase 3.
 
 ## Phase 4 — cold starts, providers and credentials
 

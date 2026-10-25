@@ -12,7 +12,7 @@ import { loadTorBoxPlaybackSettings } from "../modules/torbox/playback-settings.
 import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
 
 async function cloud(run) {
-  const values = { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:3101", NOVI_MEDIA_WORKER_TOKEN: "fixture", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
+  const values = { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:3101", NOVI_MEDIA_WORKER_TOKEN: "fixture", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
   const bindings = globalThis.__NOVI_RUNTIME_BINDINGS__, fetcher = globalThis.fetch;
   Object.assign(process.env, values);
@@ -23,13 +23,13 @@ async function cloud(run) {
 }
 
 test("cloud request boundary rejects local endpoints and keeps supported flows available", () => cloud(async () => {
-  for (const path of ["/api/v1/library/retention", "/api/v1/library/layout", "/api/v1/library/status", "/api/v1/library/assets/one/stream", "/api/v1/admin/backups/one/restore", "/api/v1/internal/network/discovery", "/api/v1/admin/network/settings", "/api/v1/admin/playback/transcodes", "/api/v1/admin/retention/preview", "/api/v1/downloads", "/api/v1/downloads/one/file", "/downloads/one/save", "/watch/local/one", "/api/v1/acquisition/requests/one", "/api/v1/acquisition/tick", "/api/v1/internal/tasks/tick", "/api/v1/admin/tasks", "/api/v1/admin/task-runs/one", "/api/v1/admin/system/metrics", "/api/v1/playback/assets/one", "/api/v1/playback/torbox/1/0", "/api/v1/playback/torbox/1/0/hls/index.m3u8", "/api/v1/playback/sessions/one/stream", "/api/v1/playback/sessions/one/master.m3u8", "/api/v1/playback/sessions/one/hls/source/index.m3u8"]) {
+  for (const path of ["/api/v1/library/retention", "/api/v1/library/layout", "/api/v1/library/status", "/api/v1/library/assets/one/stream", "/api/v1/admin/backups/one/restore", "/api/v1/internal/network/discovery", "/api/v1/admin/network/settings", "/api/v1/admin/playback/transcodes", "/api/v1/admin/retention/preview", "/api/v1/downloads", "/api/v1/downloads/one/file", "/downloads/one/save", "/watch/local/one", "/api/v1/acquisition/requests/one", "/api/v1/acquisition/tick", "/api/v1/internal/tasks/tick", "/api/v1/admin/system/metrics", "/api/v1/playback/assets/one", "/api/v1/playback/torbox/1/0", "/api/v1/playback/torbox/1/0/hls/index.m3u8", "/api/v1/playback/sessions/one/stream", "/api/v1/playback/sessions/one/master.m3u8", "/api/v1/playback/sessions/one/hls/source/index.m3u8"]) {
     const response = cloudRequestGuard(`${path}/`);
     assert.equal(response?.status, 409, path);
     assert.match(response.headers.get("cache-control"), /no-store/);
     assert.match((await response.json()).type, /cloud_feature_unsupported$/);
   }
-  for (const path of ["/browse", "/title/movie/1", "/watch/1/0", "/downloads", "/api/v1/downloads/direct", "/api/v1/library/airlock", "/api/v1/acquisition/watch", "/api/v1/acquisition/versions", "/api/v1/playback/resolve", "/api/v1/playback/resume", "/api/v1/items/one/playback-info", "/api/v1/playback/sessions/one", "/api/v1/playback/sessions/one/start", "/api/v1/playback/sessions/one/direct-url", "/api/v1/playback/progress", "/api/v1/watch-time", "/api/v1/subtitles/english", "/api/v1/devices", "/api/v1/indexers", "/api/v1/profiles/search", "/api/v1/admin/playback/settings"]) assert.equal(cloudRequestGuard(path), null, path);
+  for (const path of ["/api/v1/admin/tasks", "/api/v1/admin/task-runs/one", "/api/v1/internal/maintenance", "/browse", "/title/movie/1", "/watch/1/0", "/downloads", "/api/v1/downloads/direct", "/api/v1/library/airlock", "/api/v1/acquisition/watch", "/api/v1/acquisition/versions", "/api/v1/playback/resolve", "/api/v1/playback/resume", "/api/v1/items/one/playback-info", "/api/v1/playback/sessions/one", "/api/v1/playback/sessions/one/start", "/api/v1/playback/sessions/one/direct-url", "/api/v1/playback/progress", "/api/v1/watch-time", "/api/v1/subtitles/english", "/api/v1/devices", "/api/v1/indexers", "/api/v1/profiles/search", "/api/v1/admin/playback/settings"]) assert.equal(cloudRequestGuard(path), null, path);
   process.env.NOVI_DEPLOYMENT_MODE = "local";
   assert.equal(cloudRequestGuard("/api/v1/library/retention"), null);
   assert.doesNotThrow(requireLocalCapability);
@@ -89,6 +89,10 @@ test("cloud settings navigation omits local panes and stale local pane children 
     assert.equal(context.exports.SettingsPanel({ id: pane, children: "must never mount" }), null);
   }
   assert.equal(tree.props.value, "overview", "old local hash opens a supported pane");
+  process.env.NOVI_CLOUD_MAINTENANCE_ENABLED = "true";
+  hrefs.length = 0; walk(context.exports.SettingsWorkspace({ children: "content" }));
+  assert.ok(hrefs.includes("#tasks"));
+  assert.notEqual(context.exports.SettingsPanel({ id: "tasks", children: "cloud tasks" }), null);
 }));
 
 test("cloud worker client refuses operations before network access even with loopback configured", () => cloud(async () => {

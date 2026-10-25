@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-24 — Cloud maintenance without a local worker
+
+- Add opt-in Cloudflare scheduled and dedicated-token HTTP maintenance entries.
+  Require explicit production/preview namespace pins; retain local worker ticks.
+- Run only bounded session expiry, event delivery and enabled operational
+  retention. Keep acquisition foreground-driven and exclude filesystem/media
+  work, backups and global personal resume expiry from cloud execution.
+- Reuse Supabase definitions, schedule idempotency, atomic claims, cancellation,
+  fencing and retry policy without D1. Bound each sweep by jobs, requests and
+  deadlines; add bounded expiry/recovery SQL migration.
+- Restore supported cloud task administration with owner checks and namespace
+  guards. Document migration/enablement in docs/cloud-maintenance.md; leave live
+  settings and database unchanged.
+- Pass 1,051 full-suite tests, final maintenance/bootstrap regression checks,
+  TypeScript, scoped lint and normal production build. Bound waits on settings
+  hydration shared with ordinary requests so stalled bootstrap cannot retain
+  the maintenance in-flight guard indefinitely.
+
 ## 2026-10-24 — Enforce cloud capabilities and direct-only playback
 
 - Complete phase 2 of docs/d1-removal-plan.md. Explicit cloud mode requires

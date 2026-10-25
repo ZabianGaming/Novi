@@ -1,7 +1,7 @@
 import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import { EVENT_TYPES, EventRegistry } from "./registry.ts";
 
-export function createDefaultEventRegistry(database: D1Database) {
+export function createDefaultEventRegistry(database: D1Database | undefined) {
   const registry = new EventRegistry();
   const activity = new D1ActivityRepository(database);
   for (const type of EVENT_TYPES) {

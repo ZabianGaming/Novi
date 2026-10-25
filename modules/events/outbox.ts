@@ -2,8 +2,9 @@ import { D1OutboxRepository } from "./outbox-repository.ts";
 import { EventRegistry, type RegisteredEventType } from "./registry.ts";
 import { claimCloudEvent, cloudEventsEnabled, eventRpc, mutateCloudEvent } from "./cloud-store.ts";
 
-export async function dispatchOutbox(database: D1Database, registry: EventRegistry, limit = 50) {
+export async function dispatchOutbox(database: D1Database | undefined, registry: EventRegistry, limit = 50) {
   if (cloudEventsEnabled()) return dispatchCloudOutbox(registry, limit);
+  if (!database) throw new Error("Local event storage is unavailable.");
   const repository = new D1OutboxRepository(database);
   const events = await repository.ready(limit);
   let published = 0; let failed = 0;
