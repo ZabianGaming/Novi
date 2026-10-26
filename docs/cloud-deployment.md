@@ -4,6 +4,38 @@ Status: build/runtime preparation implemented; hosted preview and cutover pendin
 Use Cloudflare Workers + static assets with this Vinext build, not Pages upload.
 Keep local Novi running until hosted acceptance and rollback are confirmed.
 
+## Account connection — 2026-10-26
+
+- Cloudflare plugin authentication and account/Worker-list access are verified.
+  No Workers are deployed in the connected account at this check.
+- The account API reports no `workers.dev` subdomain. Open Workers & Pages once
+  to complete initial account setup:
+  https://dash.cloudflare.com/?to=/:account/workers/workers-and-pages
+  Then query the account subdomain again before enabling a preview URL. No
+  account-wide subdomain was chosen or changed automatically.
+- Plugin OAuth does not log in the local Wrangler CLI; its independent auth
+  check still reports unauthenticated. Plugin API access is available meanwhile.
+- Supabase project rebuild remains deferred at the owner's request. Do not
+  bypass the preview isolation guard or use production credentials to make a
+  preview appear functional. No hosted writes/deployment were performed here.
+- `worker/provider-probe.mjs` is a standalone temporary public-connectivity
+  probe, excluded from the Novi entry point. Once Workers account setup is ready,
+  upload it through the plugin with a fresh secret `PROBE_TOKEN` (32+ characters)
+  and `PROBE_EXPIRES_AT` (epoch milliseconds, ten minutes ahead). Disable logs,
+  attach no resources, and configure no cron/custom domain. Invoke `POST /probe`
+  once with the bearer secret, record only its sanitized JSON, then delete the
+  temporary Worker. Do not overwrite an existing Worker with that name.
+- The probe permits only twelve fixed public GETs, two connections at a time,
+  four seconds per endpoint and a twenty-second overall deadline. It cancels
+  bodies, blocks redirects and caller-selected destinations, expires closed and
+  never receives Supabase/provider keys or media URLs. HTTP status connectivity
+  does not verify authenticated provider calls, searches, CDN playback or CPU
+  performance of the full Novi application. Audiobook acquisition remains outside
+  the supported cloud profile.
+
+Probe checks: `node --test tests/cloud-provider-probe.test.mjs`; scoped ESLint.
+Remote probe execution remains pending Workers account initialization.
+
 ## Verified locally
 
 - `npm ci` uses locked Vinext 1.0.0-beta.2, Cloudflare Vite plugin 1.37.1,

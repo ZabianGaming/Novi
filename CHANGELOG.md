@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-26 — Verify Cloudflare access and prepare hosted connectivity checks
+
+- Confirm plugin account/Worker access; record the remaining first-time
+  workers.dev initialization and separate local Wrangler login requirement.
+- Add a standalone, expiring, token-protected public-provider connectivity probe
+  with fixed destinations, bounded concurrency/deadlines, no redirects or media
+  transfers, and sanitized results. Keep it outside the Novi application bundle.
+- Pass probe authorization/expiry/destination/concurrency/body-cancellation/error
+  tests and scoped lint. Leave remote execution pending account initialization;
+  honor the deferred Supabase rebuild and preserve production data/configuration.
+
 ## 2026-10-24 — Prepare the Cloudflare Worker deployment profile
 
 - Separate cloud builds from local bindings and Sites packaging. Verify cloud

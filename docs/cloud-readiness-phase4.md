@@ -4,6 +4,11 @@ Status: initial implementation verified locally; hosted acceptance pending.
 Branch: `conservative-direct-playback`. No deployment, live database migration,
 scheduled polling or media transfer was performed for this phase.
 
+2026-10-26: Cloudflare plugin account access is confirmed. Hosted connectivity
+probe implementation is ready (`worker/provider-probe.mjs`); remote execution
+awaits initial `workers.dev` account setup. See `cloud-deployment.md`. The owner
+has deferred the Supabase test-project rebuild; production remains untouched.
+
 ## Implemented
 
 - TorBox URL caches/in-flight requests are scoped by hashed Supabase project,
