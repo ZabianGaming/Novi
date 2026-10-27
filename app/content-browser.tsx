@@ -19,19 +19,22 @@ import { loadRecommendations } from "./recommendations-client";
 import { readPlaybackHistory, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import styles from "./content-browser.module.css";
 import type { WatchlistItem } from "@/modules/watchlist/store";
+import { CardQuickActions, CONTINUE_CHANGED_EVENT } from "./card-quick-actions";
+import { continueDismissed, normalizeContinueDismissals, type ContinueDismissals } from "@/modules/playback/continue-dismissals";
 
 import { resolveContinueWatching, watchlistCatalogItem, type ContinueItem } from "./home-personal-rows";
 
 export type CatalogView = "home" | "series" | "movie";
 
-interface Props { configured: boolean; unavailable: boolean; trending: Record<CatalogView, TrendingItem[]>; newReleases: CatalogItem[]; upcoming: CatalogItem[]; genres: readonly CatalogGenre[]; view: CatalogView; initialSearchOpen?: boolean; initialWatchlist?: WatchlistItem[]; initialHistory?: PlaybackHistoryItem[]; initialContinueItems?: ContinueItem[]; initialAccount?: UserAccount }
+interface Props { configured: boolean; unavailable: boolean; trending: Record<CatalogView, TrendingItem[]>; newReleases: CatalogItem[]; upcoming: CatalogItem[]; genres: readonly CatalogGenre[]; view: CatalogView; initialSearchOpen?: boolean; initialWatchlist?: WatchlistItem[]; initialHistory?: PlaybackHistoryItem[]; initialContinueItems?: ContinueItem[]; initialAccount?: UserAccount; initialDismissals?: ContinueDismissals }
 
 
-export function ContentBrowser({ configured, unavailable, trending, newReleases, upcoming, genres, view, initialSearchOpen = false, initialWatchlist, initialHistory, initialContinueItems, initialAccount }: Props) {
+export function ContentBrowser({ configured, unavailable, trending, newReleases, upcoming, genres, view, initialSearchOpen = false, initialWatchlist, initialHistory, initialContinueItems, initialAccount, initialDismissals }: Props) {
   const [account, setAccount] = useState<UserAccount>(initialAccount ?? DEFAULT_ACCOUNT);
   const [history, setHistory] = useState<PlaybackHistoryItem[]>(initialHistory ?? []);
   const [historyLoaded, setHistoryLoaded] = useState(initialHistory !== undefined);
   const [continueItems, setContinueItems] = useState<ContinueItem[]>(initialContinueItems ?? []);
+  const [dismissals, setDismissals] = useState<ContinueDismissals>(initialDismissals ?? {});
   const [taste, setTaste] = useState<{ token: string; items: RecommendedTitle[] } | null>(null);
   const [searchOpen, setSearchOpen] = useState(initialSearchOpen);
   const [watchlist, setWatchlist] = useState<CatalogItem[]>(() => (initialWatchlist ?? []).flatMap(watchlistCatalogItem));
@@ -59,11 +62,28 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   }, [initialWatchlist]);
 
   useEffect(() => {
-    if (!historyLoaded || (history === initialHistory && initialContinueItems !== undefined)) return;
+    if (!historyLoaded || (history === initialHistory && initialContinueItems !== undefined && dismissals === initialDismissals)) return;
     let cancelled = false;
-    resolveContinueWatching(history, catalog).then((items) => { if (!cancelled) setContinueItems(items); });
+    resolveContinueWatching(history, catalog, undefined, undefined, dismissals).then((items) => { if (!cancelled) setContinueItems(items); });
     return () => { cancelled = true; };
-  }, [catalog, history, historyLoaded, initialHistory, initialContinueItems]);
+  }, [catalog, history, historyLoaded, initialHistory, initialContinueItems, dismissals, initialDismissals]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const apply = (value: { userId?: string; dismissals?: unknown }) => {
+      if (cancelled || value.userId !== account.id) return;
+      const next = normalizeContinueDismissals(value.dismissals);
+      setDismissals(next);
+      setContinueItems(items => items.filter(item => {
+        const recent = history.filter(row => row.tvdbId === item.tvdbId && row.mediaType === item.mediaType).sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt))[0];
+        return !recent || !continueDismissed(recent, next);
+      }));
+    };
+    const changed = (event: Event) => apply((event as CustomEvent).detail);
+    if (initialDismissals === undefined) void fetch("/api/v1/continue-watching", { cache: "no-store" }).then(response => response.ok ? response.json() : null).then(value => { if (value) apply(value); }).catch(() => undefined);
+    window.addEventListener(CONTINUE_CHANGED_EVENT, changed);
+    return () => { cancelled = true; window.removeEventListener(CONTINUE_CHANGED_EVENT, changed); };
+  }, [account.id, initialDismissals, history]);
 
   const tasteToken = useMemo(() => `${view}|${history.map((item) => `${item.key}@${item.watchedAt}`).sort().join(",")}`, [history, view]);
   const recommendations = taste?.token === tasteToken ? taste.items : [];
@@ -129,7 +149,7 @@ function ContinueRail({ items, account }: { items: ContinueItem[]; account: User
 
 function ContinueCard({ item }: { item: ContinueItem }) {
   const body = <><div className={styles.continueImage}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}<i>{item.mediaType === "series" ? "Series" : "Movie"}</i>{item.progress !== null ? <em><b style={{ width: `${item.progress}%` }} /></em> : null}</div><div className={styles.continueCopy}><span>{item.label}</span><h3>{item.name}</h3><p>{item.detail}</p></div></>;
-  return <a data-continue-card className={styles.continueCard} href={continueDetailsHref(item)} aria-label={`View details for ${item.name}: ${item.label}`}>{body}</a>;
+  return <article data-continue-card className={styles.continueCard}><a href={continueDetailsHref(item)} aria-label={`View details for ${item.name}: ${item.label}`}>{body}</a><CardQuickActions item={{ ...item, releaseDate: item.title.releaseDate ?? null, overview: null, slug: null, score: 0 }} target={item.target} /></article>;
 }
 
 function continueDetailsHref(item: ContinueItem) {

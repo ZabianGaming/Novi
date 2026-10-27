@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-27 — Add three-dot action menus to media cards
+
+- Replace card watchlist/playlist icon pairs with a compact hover/click menu;
+  include watched, unwatched and Remove from Continue Watching actions. Add the
+  same menu to continuation cards, targeting their episode when applicable.
+- Preserve the existing playlist picker and watchlist controls; support keyboard,
+  touch, focus return and menus outside clipped rails. Closed cards do not fetch.
+- Save title dismissals per account without deleting progress, completion,
+  viewing history or watch time. A later viewing restores the title; use existing
+  Supabase account metadata without a database migration.
+- Validate account ownership and surface save failures; retain existing offline
+  progress handling and batch whole-series watched changes within API limits.
+- Verify desktop/mobile menu interactions, the full regression run with refreshed
+  closed-card expectations and 75 affected checks, TypeScript/scoped lint, both
+  builds and compiled Worker smoke. Deploy the updated Cloudflare preview.
+
 ## 2026-10-26 — Show configured credentials as masked dots
 
 - Show a fixed dot placeholder for configured secret fields in Connections & API

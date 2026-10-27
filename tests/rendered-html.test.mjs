@@ -207,8 +207,8 @@ test("renders catalog cards as direct title links", async () => {
     assert.match(html, /href="\/title\/series\/101"/);
     assert.match(html, /href="\/title\/movie\/202"/);
     const document = parseHtml(html);
-    assert.ok(document.querySelector('button[aria-label="Add Fixture Movie to watchlist"]'));
-    assert.ok(document.querySelector('button[aria-label="Add Fixture Movie to playlist"]'));
+    assert.ok(document.querySelector('button[aria-label="More actions for Fixture Movie"][aria-haspopup="menu"][aria-expanded="false"]'));
+    assert.equal(document.querySelectorAll('button[aria-label="Add Fixture Movie to watchlist"], button[aria-label="Add Fixture Movie to playlist"]').length, 0);
     assert.equal(document.querySelectorAll("article a button").length, 0);
     assert.doesNotMatch(html, /id="continue-watching"|id="watchlist"/);
     assert.match(html, /aria-label="Featured titles"/);
