@@ -23,6 +23,9 @@ test("cloud identity requires separate preview projects and namespaces and pins 
   assert.throws(() => assertCloudDeploymentIdentity({ ...env, NOVI_DEPLOYMENT_ENVIRONMENT: "production" }));
   assert.doesNotThrow(() => assertCloudDeploymentIdentity({ ...env, NOVI_DEPLOYMENT_ENVIRONMENT: "production", SUPABASE_URL: env.NOVI_PRODUCTION_SUPABASE_URL, NOVI_SERVER_ID: "home" }));
   assert.doesNotThrow(() => assertCloudDeploymentIdentity({ NOVI_DEPLOYMENT_MODE: "local" }));
+  const shared = { ...env, SUPABASE_URL: env.NOVI_PRODUCTION_SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" };
+  assert.doesNotThrow(() => assertCloudDeploymentIdentity(shared));
+  for (const edit of [{ NOVI_SERVER_ID: "home" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "TRUE" }, { NOVI_CLOUD_MAINTENANCE_ENABLED: "true" }, { NOVI_RETENTION_EXECUTION_ENABLED: "true" }, { NOVI_RESUME_EXPIRY_ENABLED: "true" }, { NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home" }]) assert.throws(() => assertCloudDeploymentIdentity({ ...shared, ...edit }));
 });
 
 test("artifact inspection rejects local bindings, credential files and leaked build credentials", async () => {

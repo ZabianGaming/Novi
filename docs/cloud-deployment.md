@@ -1,6 +1,7 @@
 # Cloud deployment — phase 5
 
-Status: build/runtime preparation implemented; hosted preview and cutover pending.
+Status: shared-project hosted preview deployed and baseline smoke passed;
+owner/device acceptance and production cutover pending.
 Use Cloudflare Workers + static assets with this Vinext build, not Pages upload.
 Keep local Novi running until hosted acceptance and rollback are confirmed.
 
@@ -73,9 +74,15 @@ built artifact; target selection happens at build time.
 
 ## Hosted preview prerequisites
 
+The owner authorized using the existing Supabase project on 2026-10-26; migrations
+are verified and the shared-project preview is now deployed. Use the
+explicit [shared-project preview procedure](shared-project-preview.md) for this
+installation. A separate project remains the default for installations that need
+personal-data isolation; the exception does not permit reusing the local server ID.
+
 1. Wrangler login and account selection were verified on 2026-10-26. Use
    `npx wrangler whoami` to check; repeat `npx wrangler login` only if needed.
-2. Create a separate Supabase test project and a distinct preview server ID.
+2. By default, create a separate Supabase test project and a distinct preview server ID.
    Account-owned data spans a project, so a server namespace alone is insufficient.
    Apply all `supabase/migrations/*.sql` in filename order to that test project,
    including `202610240001_cloud_maintenance.sql` and
@@ -90,7 +97,8 @@ built artifact; target selection happens at build time.
    encryption/playback secrets (32+ characters), and HTTPS preview URL.
    `NOVI_PRODUCTION_SERVER_ID` and `NOVI_PRODUCTION_SUPABASE_URL` are comparison
    pins identifying the existing production installation, not its credentials.
-   Preview must differ from both; production must match both. Worker bootstrap
+   Preview must differ from both unless shared-project use is explicitly enabled;
+   its server ID must always differ. Production must match both. Worker bootstrap
    checks these before any settings read. Supply optional provider credentials
    via secrets or the encrypted Settings UI. Explicit TorBox browser credential
    exposure consent, when needed, remains a separate deliberate configuration.

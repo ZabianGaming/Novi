@@ -10,10 +10,14 @@ try {
   const secrets = JSON.parse(await readFile(path, "utf8"));
   if (!secrets || Array.isArray(secrets) || typeof secrets !== "object" || Object.entries(secrets).some(([key, value]) => !allowed.has(key) || typeof value !== "string")) throw new Error("Invalid or unsupported secret keys.");
   if (secrets.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE !== undefined && !["true", "false"].includes(secrets.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE)) throw new Error("Invalid credential consent value.");
-  const config = await verifyCloudArtifact("dist-cloud", target, Object.values(secrets));
+  // Public sender/contact addresses can legitimately match application defaults.
+  // Scan credentials, rather than treating every deployment string as a secret.
+  const credentials = Object.entries(secrets).filter(([key]) => /(?:API_KEY|TOKEN|SECRET(?:_KEY)?|SERVICE_ROLE_KEY|ENCRYPTION_KEY|SUBSCRIBER_PIN|ACCESS_CODE|PASSWORD)$/.test(key) || key === "SUPABASE_PUBLISHABLE_KEY").map(([, value]) => value);
+  const config = await verifyCloudArtifact("dist-cloud", target, credentials);
   assertCloudDeploymentIdentity({ ...config.vars, ...secrets });
-  console.log(`Validated ${target} artifact and isolated deployment identity. Values were not printed. No upload, migration or deployment performed.`);
+  console.log(`Validated ${target} artifact and deployment identity. Values were not printed. No upload, migration or deployment performed.`);
+  if (secrets.NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT === "true") console.log("Shared-project preview explicitly enabled: personal account data is shared; maintenance/cleanup must remain disabled.");
 } catch {
-  console.error("Cloud deployment check failed. Check the artifact target, required secret fields, HTTPS origins, key lengths and isolated preview project/server pins. No values are shown.");
+  console.error("Cloud deployment check failed. Check the target, required fields, HTTPS origins, key lengths, project/server pins and shared-project consent. No values are shown.");
   process.exitCode = 1;
 }

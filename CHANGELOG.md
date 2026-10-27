@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-26 — Support an explicitly authorized shared-project preview
+
+- Permit reusing the existing Supabase project only with deployment-managed
+  shared-preview consent. Retain a distinct preview server ID, default project
+  isolation, strict production pins and disabled preview maintenance/cleanup.
+- Extend guard and workerd coverage for allowed consent and rejected unsafe
+  settings. Validate credentials without mistaking public sender defaults for
+  leaked secrets. Prepare private preview settings without database writes.
+- Verify the existing schema and prepare the two missing cloud SQL migrations
+  for the owner's SQL Editor. Verify both RPCs after the owner applied them.
+- Deploy novi-cloud-preview with the authorized shared project and verify hosted
+  bootstrap/sign-in/CSS, signed-out API denial, origin protection and private-key
+  omission. Pass 1,063 full-suite tests, workerd smoke, TypeScript and scoped lint.
+  No reset/deletion, media transfer, cleanup schedule or production cutover ran.
+
 ## 2026-10-26 — Complete the first hosted Cloudflare connectivity check
 
 - Complete Wrangler OAuth and verify the intended account and setup Worker.

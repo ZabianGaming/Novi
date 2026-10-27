@@ -120,8 +120,12 @@ preview with no scheduled jobs. Actual compiled-application workerd smoke and
 Wrangler dry-run pass. Cloudflare login, initial account setup and a temporary
 hosted public-connectivity probe are now verified; the probe was removed.
 See `docs/cloud-connectivity-2026-10-26.md`. Full hosted Novi acceptance still
-requires the deferred separate Supabase test project. Production/cutover has
-not been performed.
+requires application/device, resource and local-server-off acceptance.
+The owner authorized the existing Supabase project on 2026-10-26, applied both
+cloud migrations, and the preview was deployed with explicit shared-project
+consent, a distinct namespace and maintenance disabled. Real bootstrap, sign-in,
+assets and signed-out/origin security smoke passed. See
+`docs/shared-project-preview.md`. Production/domain cutover has not been performed.
 
 Acceptance: supported cloud flows work with no D1 binding, no media worker and no
 host filesystem; idle traffic stays bounded; local Novi still passes its checks.

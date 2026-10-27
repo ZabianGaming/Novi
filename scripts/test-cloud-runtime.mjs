@@ -91,6 +91,14 @@ for (const overrides of [{ NOVI_SERVER_ID: fixture.NOVI_PRODUCTION_SERVER_ID }, 
   finally { await worker.dispose(); }
 }
 assert.equal(outbound, before, "bad deployment pins must fail before any storage read");
+const shared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" });
+try { const response = await dispatch(shared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 200); await response.arrayBuffer(); }
+finally { await shared.dispose(); }
+const beforeUnsafeShared = outbound;
+const unsafeShared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true", NOVI_CLOUD_MAINTENANCE_ENABLED: "true" });
+try { const response = await dispatch(unsafeShared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503); }
+finally { await unsafeShared.dispose(); }
+assert.equal(outbound, beforeUnsafeShared, "unsafe shared-project preview must fail before storage reads");
 outage = true;
 const worker = await start();
 try {

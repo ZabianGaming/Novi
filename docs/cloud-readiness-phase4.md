@@ -1,13 +1,16 @@
 # Phase 4 — provider and direct-link readiness
 
-Status: local implementation and initial hosted connectivity check verified;
-application acceptance pending. Branch: `conservative-direct-playback`.
-Only the temporary probe was deployed, tested and removed. No Novi application
-deployment, live database migration, scheduled polling or media transfer occurred.
+Status: local implementation, initial hosted connectivity and deployed-preview
+bootstrap/sign-in smoke verified; device/application acceptance pending.
+Branch: `conservative-direct-playback`. The temporary probe was removed. A full
+Novi preview is now deployed with explicit shared-project consent, a distinct
+server namespace and maintenance disabled. The owner applied the two cloud SQL
+migrations, and both RPCs were verified. No reset, deletion or media transfer ran.
 
 2026-10-26: Workers setup and Wrangler login are complete. The first hosted
 public-endpoint check ran from ATL; see `cloud-connectivity-2026-10-26.md` for
-results and their limits. Supabase rebuild remains deferred; production is untouched.
+results and their limits. A Supabase rebuild was replaced by owner-authorized
+reuse of the existing project; see `shared-project-preview.md` for current status.
 
 ## Implemented
 

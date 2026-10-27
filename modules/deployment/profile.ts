@@ -19,8 +19,8 @@ export function assertCloudOperationalStores(environment: Record<string, string 
   if (missing.length) throw new Error(`Cloud deployment requires Supabase storage: ${missing.join(", ")}.`);
 }
 
-/** Fail before the first cloud read/write if a preview points at production.
- * Personal account data is project-wide, so a namespace alone is insufficient. */
+/** Separate projects by default. An explicitly authorized shared-project preview
+ * still needs its own namespace and must keep all maintenance disabled. */
 export function assertCloudDeploymentIdentity(environment: Record<string, string | undefined> = process.env) {
   if (deploymentMode(environment) !== "cloud") return;
   const target = environment.NOVI_DEPLOYMENT_ENVIRONMENT;
@@ -29,7 +29,11 @@ export function assertCloudDeploymentIdentity(environment: Record<string, string
   const origin = (value: string | undefined) => { try { const url = new URL(value ?? ""); return url.protocol === "https:" && !url.username && !url.password && url.pathname === "/" && !url.search && !url.hash ? url.origin : null; } catch { return null; } };
   const project = origin(environment.SUPABASE_URL), productionProject = origin(environment.NOVI_PRODUCTION_SUPABASE_URL);
   if (!project || !productionProject || !origin(environment.NOVI_PUBLIC_URL)) throw new Error("Cloud deployment URLs must be explicit HTTPS origins.");
-  if (target === "preview" ? id === productionId || project === productionProject : id !== productionId || project !== productionProject) throw new Error("Cloud preview must use an isolated project and server; production must match its pins.");
+  const consent = environment.NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT;
+  if (consent !== undefined && consent !== "true" && consent !== "false") throw new Error("Shared preview consent must be true or false.");
+  const shared = consent === "true";
+  if (target === "preview" ? id === productionId || project === productionProject && !shared : shared || id !== productionId || project !== productionProject) throw new Error("Cloud preview requires a distinct server and explicit shared-project consent; production must match its pins.");
+  if (target === "preview" && shared && ["NOVI_CLOUD_MAINTENANCE_ENABLED", "NOVI_RETENTION_EXECUTION_ENABLED", "NOVI_RESUME_EXPIRY_ENABLED"].some(key => environment[key] !== undefined && environment[key] !== "false")) throw new Error("Shared-project previews must keep maintenance and cleanup disabled.");
   if (!environment.SUPABASE_PUBLISHABLE_KEY?.trim() || !environment.SUPABASE_SECRET_KEY?.trim() || !environment.NOVI_OWNER_EMAIL?.trim()
     || (environment.NOVI_CONFIG_ENCRYPTION_KEY?.length ?? 0) < 32 || (environment.NOVI_PLAYBACK_TOKEN_SECRET?.length ?? 0) < 32) throw new Error("Cloud deployment credentials are incomplete.");
 }
