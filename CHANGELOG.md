@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-27 — Always offer Mark as watched
+
+- Keep Mark as watched visible for unstarted, partial and completed targets,
+  including while contextual actions load. Retain click-only menus and conditional
+  unwatch/Continue Watching removal. Remove redundant completion eligibility logic.
+- Pass six focused regressions, TypeScript/scoped lint, the cloud build and the
+  browser menu check, including marking an already completed target again.
+
 ## 2026-10-27 — Keep card menus relevant and click-only
 
 - Open card menus only on click/tap or keyboard activation; remove hover opening

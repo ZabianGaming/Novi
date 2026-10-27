@@ -5,8 +5,8 @@
   work. Portal the menu outside clipped/scrolled/transformed cards; bound it to
   the viewport. Mount watchlist/playlist controls only while open.
 - Resolve action relevance on opening and after mutations: show unwatch only for
-  a started/completed title or targeted episode; hide mark-watched for completed
-  targets (whole series requires all released main episodes). Show Continue
+  a started/completed title or targeted episode; always offer mark-watched,
+  including completed targets. Show Continue
   removal only for a currently eligible, undismissed continuation, including a
   generated next episode. Reuse the home row resolver; no closed-card work/polling.
 - Reuse the existing watchlist toggle and playlist dialog. Keep the picker mounted

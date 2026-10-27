@@ -7,19 +7,15 @@ import type { PlaybackHistoryItem } from "./playback-history";
 import type { ContinueDismissals } from "@/modules/playback/continue-dismissals";
 import { resolveContinueWatching } from "./home-personal-rows";
 
-export interface CardActionState { canMarkWatched: boolean; canMarkUnwatched: boolean; inContinueWatching: boolean }
+export interface CardActionState { canMarkUnwatched: boolean; inContinueWatching: boolean }
 
 /** Read on menu opening/actions, never by polling or for every closed card. */
 export async function cardActionState(item: CatalogItem, history: PlaybackHistoryItem[], dismissals: ContinueDismissals, target?: RequestTarget, loadDetail = fetchTitleDetail): Promise<CardActionState> {
   const rows = history.filter(row => row.mediaType === item.mediaType && row.tvdbId === item.tvdbId);
   const selected = target?.kind === "episode" ? rows.filter(row => row.seasonNumber === target.seasonNumber && row.episodeNumber === target.episodeNumber) : rows;
   const detail = item.mediaType === "series" && rows.some(row => row.completed) ? await loadDetail("series", item.tvdbId) : null;
-  const released = detail?.seasons.flatMap(season => season.episodes).filter(episode => episode.seasonNumber > 0 && !isUpcomingRelease({ releaseDate: episode.aired })) ?? [];
-  const fullyWatched = item.mediaType === "series" && target?.kind !== "episode"
-    ? released.length > 0 && released.every(episode => rows.some(row => row.completed && row.seasonNumber === episode.seasonNumber && row.episodeNumber === episode.episodeNumber))
-    : selected.some(row => row.completed);
   const continuation = await resolveContinueWatching(rows, [item], async () => detail, undefined, dismissals);
-  return { canMarkWatched: !fullyWatched, canMarkUnwatched: selected.some(row => row.completed || row.positionSeconds > 0), inContinueWatching: continuation.length > 0 };
+  return { canMarkUnwatched: selected.some(row => row.completed || row.positionSeconds > 0), inContinueWatching: continuation.length > 0 };
 }
 
 export async function markCardWatched(item: CatalogItem, completed: boolean, userId: string, target?: RequestTarget) {

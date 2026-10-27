@@ -118,8 +118,8 @@ export function CardQuickActions({ item, inline = false, target }: { item: Catal
       <div className={styles.menuTitle}>{item.name}</div>
       <WatchlistButton menuItem className={styles.menuItem} item={{ ...title, metadata: { releaseDate: item.releaseDate, overview: item.overview } }} />
       <PlaylistButton menuItem className={styles.menuItem} item={title} onDialogOpenChange={playlistChanged} />
-      {actions && (actions.canMarkWatched || actions.canMarkUnwatched) ? <div role="separator" className={styles.divider} /> : null}
-      {actions?.canMarkWatched ? <button role="menuitem" type="button" className={styles.menuItem} disabled={!userId || busy} onClick={() => void update("watched")}><span aria-hidden="true">✓</span>Mark {episode ? "episode " : item.mediaType === "series" ? "series " : ""}as watched</button> : null}
+      <div role="separator" className={styles.divider} />
+      <button role="menuitem" type="button" className={styles.menuItem} disabled={!userId || busy} onClick={() => void update("watched")}><span aria-hidden="true">✓</span>Mark {episode ? "episode " : item.mediaType === "series" ? "series " : ""}as watched</button>
       {actions?.canMarkUnwatched ? <button role="menuitem" type="button" className={styles.menuItem} disabled={!userId || busy} onClick={() => void update("unwatched")}><span aria-hidden="true">↺</span>Mark {episode ? "episode " : item.mediaType === "series" ? "series " : ""}as unwatched</button> : null}
       {actions?.inContinueWatching ? <><div role="separator" className={styles.divider} /><button role="menuitem" type="button" className={styles.menuItem} disabled={!userId || busy} onClick={() => void update("remove")}><span aria-hidden="true">−</span>Remove from Continue Watching</button></> : null}
       {message ? <p className={styles.message} role="status">{message}</p> : null}
