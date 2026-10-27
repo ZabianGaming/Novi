@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-26 — Show configured credentials as masked dots
+
+- Show a fixed dot placeholder for configured secret fields in Connections & API
+  Keys, whether stored in Novi or supplied by the deployment environment.
+- Keep replacement fields empty underneath the indicator: untouched secrets are
+  preserved and entered replacements use the existing encrypted save path.
+  Add accessible guidance; retain unset, clear and deployment-managed behavior.
+- Verify the rendered form and replacement submission in Chrome; pass the ten
+  settings-storage checks, TypeScript, scoped lint and the cloud build.
+
 ## 2026-10-26 — Prevent the observed Windows HEVC jitter recurrence
 
 - Confirm Minions on the hosted preview lost roughly 21% of video frames while
