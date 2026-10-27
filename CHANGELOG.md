@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-27 — Keep card menus relevant and click-only
+
+- Open card menus only on click/tap or keyboard activation; remove hover opening
+  and pointer-leave dismissal, including their speculative requests.
+- Show unwatch only for started/completed targets, hide mark-watched for completed
+  targets, and offer Continue Watching removal only for eligible undismissed titles.
+  Reuse continuation logic for series next episodes and refresh after each change.
+- Verify untouched, partial, completed, dismissed and episode-specific states;
+  pass 14 focused checks, TypeScript/scoped lint, cloud build and desktop/mobile
+  browser checks for click-only behavior, live menu updates and playlist/keyboard use.
+
 ## 2026-10-27 — Add three-dot action menus to media cards
 
 - Replace card watchlist/playlist icon pairs with a compact hover/click menu;

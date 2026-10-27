@@ -79,6 +79,7 @@ test("continue routes reject signed-out and changed accounts before writing", as
 test("card watched actions target an episode or released series episodes and carry account identity", async () => {
   const calls = [], item = { mediaType: "series", tvdbId: 2, name: "Series" };
   const { markCardWatched } = load("../app/card-progress-actions.ts", {
+    "./home-personal-rows": { resolveContinueWatching: async () => [] },
     "@/modules/tvdb/release": { isUpcomingRelease: value => value.releaseDate === "future" },
     "./recommendations-client": { fetchTitleDetail: async () => ({ seasons: [{ episodes: [{ seasonNumber: 1, episodeNumber: 1, tvdbId: 21 }, { seasonNumber: 1, episodeNumber: 2, tvdbId: 22, aired: "future" }] }] }) },
     "./acquisition-client": { contextFor: (title, target) => ({ ...title, ...target }) },
@@ -89,4 +90,35 @@ test("card watched actions target an episode or released series episodes and car
   await markCardWatched(item, true, "owner");
   assert.equal(calls[1][0].length, 1); assert.equal(calls[1][0][0].episodeNumber, 1);
   assert.equal(calls[1][2], "owner");
+});
+
+test("card menus only offer watched/reset and continue removal actions when relevant", async () => {
+  const { resolveContinueWatching } = load("../app/home-personal-rows.ts", {
+    "./playback-history": { playbackKey, resumable: row => !row.completed && row.positionSeconds > 0 },
+    "./recommendations-client": { fetchTitleDetail: async () => null },
+    "@/modules/tvdb/release": { isUpcomingRelease: () => false },
+    "@/modules/playback/continue-dismissals": { continueDismissed },
+  });
+  let metadataCalls = 0;
+  const detail = { tvdbId: 2, name: "Series", genres: [], seasons: [{ episodes: [{ seasonNumber: 1, episodeNumber: 1, tvdbId: 21 }, { seasonNumber: 1, episodeNumber: 2, tvdbId: 22 }] }] };
+  const { cardActionState } = load("../app/card-progress-actions.ts", {
+    "./home-personal-rows": { resolveContinueWatching },
+    "@/modules/tvdb/release": { isUpcomingRelease: () => false },
+    "./recommendations-client": { fetchTitleDetail: async () => { metadataCalls++; return detail; } },
+    "./acquisition-client": {}, "./playback-history": {},
+  });
+  const movie = { mediaType: "movie", tvdbId: 1, name: "Movie" };
+  const partial = { ...movie, playbackHref: "/watch/1/1", key: "movie:1", positionSeconds: 45, completed: false, watchedAt: "2026-10-27T11:00:00Z" };
+  const plain = value => JSON.parse(JSON.stringify(value));
+  assert.deepEqual(plain(await cardActionState(movie, [], {})), { canMarkWatched: true, canMarkUnwatched: false, inContinueWatching: false });
+  assert.equal(metadataCalls, 0, "unstarted titles need no metadata lookup");
+  assert.deepEqual(plain(await cardActionState(movie, [partial], {})), { canMarkWatched: true, canMarkUnwatched: true, inContinueWatching: true });
+  assert.deepEqual(plain(await cardActionState(movie, [{ ...partial, completed: true }], {})), { canMarkWatched: false, canMarkUnwatched: true, inContinueWatching: false });
+  assert.equal((await cardActionState(movie, [partial], { "movie:1": "2026-10-27T12:00:00Z" })).inContinueWatching, false);
+  const series = { mediaType: "series", tvdbId: 2, name: "Series" };
+  const first = { ...partial, ...series, key: "series:2:s1:e1", seasonNumber: 1, episodeNumber: 1, completed: true };
+  const next = { kind: "episode", seasonNumber: 1, episodeNumber: 2 };
+  assert.deepEqual(plain(await cardActionState(series, [first], {}, next)), { canMarkWatched: true, canMarkUnwatched: false, inContinueWatching: true });
+  assert.deepEqual(plain(await cardActionState(series, [first, { ...first, key: "series:2:s1:e2", episodeNumber: 2 }], {})), { canMarkWatched: false, canMarkUnwatched: true, inContinueWatching: false });
+  assert.equal((await cardActionState(series, [first], { "series:2": "2026-10-27T12:00:00Z" }, next)).inContinueWatching, false);
 });
