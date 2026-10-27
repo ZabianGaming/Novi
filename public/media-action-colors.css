@@ -1,0 +1,68 @@
+/* Kept outside the transformed CSS bundle. Dark Reader explicitly skips
+   stylus-marked stylesheets: src/inject/dynamic-theme/style-manager.ts.
+   Do not use its own `darkreader` class: it deletes those nodes on disable.
+   Only colors are protected; layout, disabled states and motion stay in modules. */
+@media (forced-colors: none) {
+  [data-novi-media-actions] [data-novi-action],
+  [data-novi-secondary-actions] > button,
+  [data-novi-media-actions] [data-novi-download-action] > button {
+    color: #f7f7f5 !important;
+    text-shadow: none !important;
+  }
+
+  [data-novi-media-actions] [data-novi-action] *,
+  [data-novi-secondary-actions] > button *,
+  [data-novi-media-actions] [data-novi-download-action] > button * {
+    color: inherit !important;
+    text-shadow: none !important;
+  }
+
+  [data-novi-media-actions] [data-novi-action="auxiliary"] {
+    background: transparent !important;
+    border-color: rgba(255, 255, 255, .28) !important;
+  }
+  [data-novi-media-actions] [data-novi-action="auxiliary"]:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, .55) !important;
+  }
+
+  [data-novi-secondary-actions] > button {
+    background: rgba(20, 22, 32, .7) !important;
+    border-color: rgba(255, 255, 255, .26) !important;
+  }
+  [data-novi-secondary-actions] > button[aria-pressed="true"] {
+    color: #ffd66b !important;
+    border-color: rgba(255, 214, 107, .6) !important;
+  }
+  [data-novi-media-actions] [data-novi-download-action] > button {
+    background: rgba(154, 165, 240, .09) !important;
+    border-color: rgba(154, 165, 240, .3) !important;
+  }
+  [data-novi-media-actions] [data-novi-download-action] > button:hover:not(:disabled) {
+    border-color: #cbcdf6 !important;
+  }
+
+  [data-novi-media-actions] [data-novi-action="play"] {
+    background: linear-gradient(180deg, #fffdfb, #eeeae7) !important;
+    color: #171719 !important;
+    border-color: rgba(255, 255, 255, .65) !important;
+    box-shadow: inset 0 1px 0 #fff, 0 3px 12px rgba(0, 0, 0, .16) !important;
+  }
+  [data-novi-media-actions] [data-novi-action="play"]:hover:not(:disabled) {
+    background: linear-gradient(180deg, #fff, #fff8f3) !important;
+    border-color: #fff !important;
+    box-shadow: inset 0 1px 0 #fff, 0 5px 18px rgba(0, 0, 0, .25) !important;
+  }
+  [data-novi-media-actions] [data-novi-action="play"]:active:not(:disabled) {
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, .12) !important;
+  }
+  [data-novi-media-actions] [data-novi-action="play"]:focus-visible {
+    outline-color: #a9c6ff !important;
+  }
+  [data-novi-media-actions] [data-novi-action="play"][aria-busy="true"] {
+    background: linear-gradient(180deg, #e5e0dc, #c8c3bf) !important;
+    border-color: #eee8e2 !important;
+  }
+  [data-novi-media-actions] [data-novi-action="play"][aria-busy="true"]::after {
+    background: linear-gradient(105deg, transparent, rgba(255, 255, 255, .12) 25%, rgba(255, 255, 255, .85) 50%, rgba(255, 255, 255, .12) 75%, transparent) !important;
+  }
+}

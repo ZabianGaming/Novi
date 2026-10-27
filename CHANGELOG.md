@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-26 — Preserve media button colors with Dark Reader
+
+- Protect the title's watch/resume, start-over, watchlist, playlist and download
+  button palette from Dark Reader's dynamic color rewriting. Preserve existing
+  hover/loading behavior and Windows forced-color accessibility.
+- Verify Dark Reader 4.9.133 on/off toggles in headless Chrome, including loading
+  and selected states; leave the rest of the page available to the extension.
+- Pass TypeScript, scoped lint, 11 relevant tests and both deployment builds.
+  Deploy the preview and verify the protected stylesheet is linked and served.
+
 ## 2026-10-26 — Support an explicitly authorized shared-project preview
 
 - Permit reusing the existing Supabase project only with deployment-managed
