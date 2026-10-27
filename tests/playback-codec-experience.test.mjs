@@ -47,3 +47,49 @@ test("player measurements reset around seeks, waits and pauses and remove listen
   logger.dispose(); update(); media.currentTime+=12;total+=288;dropped+=63;
   assert.equal(logger.hasHeavyFrameDrops(),false);
 });
+
+test("settled frame loss is learned automatically once without switching playback", context => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  const media = Object.assign(new EventTarget(), { currentTime: 0, duration: 500, readyState: 4, networkState: 1, paused: false, ended: false, seeking: false, currentSrc: "", buffered: { length: 0 } });
+  let total = 8, dropped = 0, learned = 0;
+  media.getVideoPlaybackQuality = () => ({ totalVideoFrames: total, droppedVideoFrames: dropped });
+  const logger = installPlaybackDiagnostics(media, "test", async () => new Response(), () => learned++);
+  media.dispatchEvent(new Event("timeupdate"));
+  media.currentTime = 8.88; total = 217; dropped = 45;
+  context.mock.timers.tick(10_000);
+  assert.equal(learned, 1);
+  media.currentTime = 19; total = 450; dropped = 90;
+  context.mock.timers.tick(10_000);
+  assert.equal(learned, 1);
+  assert.equal(media.paused, false);
+  logger.dispose(); context.mock.timers.tick(10_000);
+  assert.equal(learned, 1);
+});
+
+test("automatic learning excludes seeks, buffering, pauses, hidden playback and insufficient evidence", context => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  const previousDocument = globalThis.document;
+  const document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+  globalThis.document = document;
+  try {
+    for (const state of ["seeking", "waiting", "pause", "hidden", "short", "smooth", "disposed"]) {
+      const media = Object.assign(new EventTarget(), { currentTime: 0, duration: 500, readyState: 4, networkState: 1, paused: false, ended: false, seeking: false, currentSrc: "", buffered: { length: 0 } });
+      let total = 8, dropped = 0, learned = 0;
+      media.getVideoPlaybackQuality = () => ({ totalVideoFrames: total, droppedVideoFrames: dropped });
+      const logger = installPlaybackDiagnostics(media, "test", async () => new Response(), () => learned++);
+      media.dispatchEvent(new Event("timeupdate"));
+      media.currentTime = state === "short" ? 3 : 9; total = 220; dropped = state === "smooth" ? 1 : 45;
+      if (state === "seeking") { media.seeking = true; media.dispatchEvent(new Event("seeking")); }
+      if (state === "waiting") { media.readyState = 2; media.dispatchEvent(new Event("waiting")); }
+      if (state === "pause") { media.paused = true; media.dispatchEvent(new Event("pause")); }
+      if (state === "hidden") { document.visibilityState = "hidden"; document.dispatchEvent(new Event("visibilitychange")); }
+      if (state === "disposed") logger.dispose();
+      context.mock.timers.tick(10_000);
+      assert.equal(learned, 0, state);
+      logger.dispose(); document.visibilityState = "visible";
+    }
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document;
+    else globalThis.document = previousDocument;
+  }
+});

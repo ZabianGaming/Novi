@@ -18,12 +18,14 @@ export function mediaDiagnosticSnapshot(media: HTMLVideoElement) {
 }
 
 /** Batch sparse events and sample stalls; never send timeupdate events or source URLs. */
-export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: string, send: typeof fetch = fetch) {
+export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: string, send: typeof fetch = fetch, onHeavyFrameDrops?: () => void) {
   const started = performance.now(); let count = 0; let queue: Record<string, unknown>[] = []; let disposed = false;
   let previousPosition = media.currentTime, frameSamples = 0;
   let frameBaseline: FrameSample | null = null;
+  let reportedFrameDrops = false;
   const success = new SourceSuccessTracker();
   const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
+  const hasHeavyFrameDrops = () => !disposed && visible() && !media.paused && !media.ended && !media.seeking && media.readyState >= 3 && heavyFrameDrops(frameBaseline, mediaDiagnosticSnapshot(media));
   const resetFrames = () => { frameBaseline = null; success.reset(); };
   const sampleFrames = () => {
     if (!visible() || media.paused || media.ended || media.seeking || media.readyState < 3) { resetFrames(); return; }
@@ -48,6 +50,10 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   const listeners = events.map((event) => { const listener = () => record(event); media.addEventListener(event, listener); return { event, listener }; });
   const timer = setInterval(flush, 5_000);
   const stalled = setInterval(() => {
+    if (!reportedFrameDrops && hasHeavyFrameDrops()) {
+      reportedFrameDrops = true;
+      try { onHeavyFrameDrops?.(); } catch { /* Optional learning must not interrupt playback. */ }
+    }
     const evidence = success.observe(mediaDiagnosticSnapshot(media), performance.now(), visible());
     if (evidence) record("source-success", evidence);
     if (!media.paused && !media.ended && Math.abs(media.currentTime - previousPosition) < .1) record("no-progress");
@@ -56,5 +62,5 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
     previousPosition = media.currentTime;
   }, 10_000);
   record("attached");
-  return { record, hasHeavyFrameDrops() { return !disposed && visible() && !media.paused && !media.ended && !media.seeking && media.readyState >= 3 && heavyFrameDrops(frameBaseline, mediaDiagnosticSnapshot(media)); }, dispose() { if (disposed) return; flush(); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); for (const event of frameResetEvents) media.removeEventListener(event, resetFrames); media.removeEventListener("timeupdate", sampleFrames); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", resetFrames); } };
+  return { record, hasHeavyFrameDrops, dispose() { if (disposed) return; flush(); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); for (const event of frameResetEvents) media.removeEventListener(event, resetFrames); media.removeEventListener("timeupdate", sampleFrames); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", resetFrames); } };
 }

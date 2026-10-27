@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
-import { smoothPlaybackCodecs } from "../app/watch/codec-capabilities.ts";
+import { browserPlaybackCodecs, smoothPlaybackCodecs } from "../app/watch/codec-capabilities.ts";
 
 const windows = { directOnly:true, deviceProfile:{directPlayProfiles:[{container:["mp4","webm"],videoCodecs:["h264","vp9","av1"]}]} };
+
+test("Windows Chromium playback excludes optimistic HEVC support without restricting other browsers", () => {
+  const all = ["h264", "hevc", "vp9", "av1"];
+  for (const agent of ["Windows NT 10.0 Chrome/142.0", "Windows NT 10.0 Chrome/142.0 Edg/142.0", "Windows NT 10.0 Chromium/142.0", "Windows NT 10.0 Chrome/142.0 OPR/124.0"]) {
+    const codecs = browserPlaybackCodecs(all, agent);
+    assert.deepEqual(codecs, ["h264", "vp9", "av1"]);
+    const input = { directOnly: true, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: codecs }] } };
+    assert.equal(directFormatAllowed("Minions.2015.1080p.BluRay.x265-RARBG.mp4", input), false);
+    assert.equal(directFormatAllowed("Minions.2015.1080p.BluRay.x265-RARBG.mp4", { ...input, download: true }), true);
+    assert.equal(directFormatAllowed("Minions.2015.1080p.BluRay.x265-RARBG.mp4", { ...input, directOnly: false }), true);
+  }
+  for (const agent of ["Windows NT 10.0 Firefox/144.0", "Macintosh Chrome/142.0", "Linux Chrome/142.0", "iPhone Safari/604.1", "Android Chrome/142.0", ""]) assert.deepEqual(browserPlaybackCodecs(all, agent), all);
+  assert.deepEqual(all, ["h264", "hevc", "vp9", "av1"]);
+});
 
 test("MP4 does not make HEVC eligible on a Windows profile without HEVC, even with conservative formats off",()=>{
   for(const name of ["Minions.2015.1080p.BluRay.x265-RARBG.mp4","Now.You.See.Me.2.2016.1080p.BluRay.x265-RARBG.mp4","Example.H.265.mp4"]) {

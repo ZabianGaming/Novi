@@ -4,6 +4,13 @@ const samples: Record<string, string> = {
 };
 const caches = new WeakMap<Pick<MediaCapabilities, "decodingInfo">, Map<string, { expires: number; value: Promise<string[]> }>>();
 
+/** Windows Chromium has repeatedly advertised smooth HEVC while dropping frames.
+ * Keep that format out of browser playback; downloads use a separate codec gate. */
+export function browserPlaybackCodecs(codecs: string[], userAgent: string) {
+  return /Windows NT/i.test(userAgent) && /\b(?:Chrome|Chromium|Edg|OPR)\//i.test(userAgent)
+    ? codecs.filter(codec => codec !== "hevc") : codecs;
+}
+
 /** A bounded capability estimate, not a probe of the selected media file. */
 export function smoothPlaybackCodecs(codecs: string[], capabilities?: Pick<MediaCapabilities, "decodingInfo">, timeoutMs = 500) {
   if (!capabilities?.decodingInfo) return Promise.resolve(codecs);

@@ -1,4 +1,4 @@
-import { smoothPlaybackCodecs } from "./watch/codec-capabilities";
+import { browserPlaybackCodecs, smoothPlaybackCodecs } from "./watch/codec-capabilities";
 import { experiencedPlaybackCodecs } from "./watch/codec-experience";
 const STORAGE_KEY = "novi-device-installation-id";
 
@@ -14,7 +14,7 @@ export function measuredWebDevice() {
   return {
     id: clientDeviceId(), name: `${family} on ${platformName(userAgent)}`, client: "Novi Web", clientVersion: "0.13", platform: platformName(userAgent),
     profile: {
-      profileVersion: 3,
+      profileVersion: 4,
       maxStreamingBitRate: connection?.effectiveType === "2g" ? 2_000_000 : 40_000_000,
       maxStaticBitRate: 100_000_000,
       maxWidth: Math.max(1280, Math.min(7680, Math.round(width))), maxHeight: Math.max(720, Math.min(4320, Math.round(height))),
@@ -23,7 +23,7 @@ export function measuredWebDevice() {
       supportsDolbyVision: false,
       directPlayProfiles: [{
         container: ["mp4","m4a","m4b","mp3","aac","flac","ogg","opus","webm"],
-        videoCodecs: [media.canPlayType('video/mp4; codecs="avc1.42E01E"')?"h264":null,(media.canPlayType('video/mp4; codecs="hvc1.1.6.L120.B0"') || media.canPlayType('video/mp4; codecs="hev1.1.6.L120.B0"'))?"hevc":null,media.canPlayType('video/webm; codecs="vp9"')?"vp9":null,media.canPlayType('video/mp4; codecs="av01.0.05M.08"')?"av1":null].filter((value):value is string=>Boolean(value)),
+        videoCodecs: experiencedPlaybackCodecs(browserPlaybackCodecs([media.canPlayType('video/mp4; codecs="avc1.42E01E"')?"h264":null,(media.canPlayType('video/mp4; codecs="hvc1.1.6.L120.B0"') || media.canPlayType('video/mp4; codecs="hev1.1.6.L120.B0"'))?"hevc":null,media.canPlayType('video/webm; codecs="vp9"')?"vp9":null,media.canPlayType('video/mp4; codecs="av01.0.05M.08"')?"av1":null].filter((value):value is string=>Boolean(value)), userAgent)),
         audioCodecs: [media.canPlayType('audio/mp4; codecs="mp4a.40.2"')?"aac":null,media.canPlayType('audio/mpeg')?"mp3":null,media.canPlayType('audio/flac')?"flac":null,media.canPlayType('audio/ogg; codecs="opus"')?"opus":null].filter((value):value is string=>Boolean(value)),conditions:[],
       }],
     },

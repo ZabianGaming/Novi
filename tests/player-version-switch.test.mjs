@@ -9,13 +9,13 @@ import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/se
 
 export function versionPlayerFixture(title = "Example", jitter = false, cloud = false) {
   const slots=[], effects=[], requests=[], replacements=[];
-  let cursor=0, initialized=false, failReplacement=false;
+  let cursor=0, initialized=false, failReplacement=false, reportFrameDrops;
   const jsx=(type,props)=>({type,props});
   const initialFixtureSession={videoCodecHint:"hevc",id:"old-session",sourceId:"source_torbox_1_0",delivery:"torbox-direct",url:"https://media.fixture/one",durationSeconds:3600,quality:"auto",qualityOptions:["auto","original"],audioStreams:[],selectedAudioStreamIndex:null,method:"direct-play"};
   const state=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value;}];};
   const deps={
     "../deployment-capabilities":{useDeploymentCapabilities:()=>({noviDelivery:!cloud})},
-    "./diagnostics":{installPlaybackDiagnostics:()=>({record(){},hasHeavyFrameDrops:()=>jitter,dispose(){}})},
+    "./diagnostics":{installPlaybackDiagnostics:(_media,_id,_send,onHeavyFrameDrops)=>{reportFrameDrops=onHeavyFrameDrops;return {record(){},hasHeavyFrameDrops:()=>jitter,dispose(){}};}},
     "./codec-experience":{avoidJitteryCodec:codec=>requests.push({kind:"learn-codec",codec})},
     react:{useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
     "react/jsx-runtime":{jsx,jsxs:jsx,Fragment:Symbol.for("react.fragment")},
@@ -43,8 +43,20 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   video.props.ref.current={currentTime:567.25,duration:3600,paused:false,readyState:4,error:null,pause(){this.paused=true;},removeAttribute(){},load(){this.currentTime=0;this.readyState=0;}};
   effects.find(fn=>String(fn).includes("stopTarget.current = sessionDelivery"))();
   effects.find(fn=>String(fn).includes("installPlaybackDiagnostics"))();
-  return {render,find,requests,replacements,media:video.props.ref.current,failReplacement:value=>{failReplacement=value;}};
+  return {render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
 }
+
+test("automatic codec learning only applies to the current direct session and never switches the file", () => {
+  const fixture=versionPlayerFixture("Minions",true,true);
+  fixture.reportFrameDrops();
+  assert.deepEqual(fixture.requests,[{kind:"learn-codec",codec:"hevc"}]);
+  assert.equal(fixture.media.paused,false);
+  assert.equal(fixture.replacements.length,0);
+  fixture.setSession({delivery:"novi"}); fixture.reportFrameDrops();
+  assert.equal(fixture.requests.length,1);
+  fixture.setSession({delivery:"torbox-direct",id:"another-session"}); fixture.reportFrameDrops();
+  assert.equal(fixture.requests.length,1,"late evidence cannot teach a replacement's codec");
+});
 
 test("manual replacement learns a struggling codec before requesting the next version", async()=>{
   const fixture=versionPlayerFixture("Example",true);

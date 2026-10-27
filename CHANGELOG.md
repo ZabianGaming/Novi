@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-26 — Prevent the observed Windows HEVC jitter recurrence
+
+- Confirm Minions on the hosted preview lost roughly 21% of video frames while
+  Chrome still advertised HEVC support. Exclude HEVC from Windows Chromium
+  playback profiles; retain downloads, conversion and other platforms' rules.
+- Apply browser-local codec experience to both registration paths and learn
+  sustained frame loss automatically with existing sampling. Preserve manual
+  replacement, resume offsets, quality preferences and normal playback continuity.
+- Bump device profile revision to invalidate incompatible prepared candidates.
+  Record evidence and remaining affected-browser retest in the investigation note.
+- Pass 43 focused regressions, TypeScript, scoped lint and compiled Worker smoke;
+  build and deploy the updated Cloudflare preview.
+
 ## 2026-10-26 — Preserve media button colors with Dark Reader
 
 - Protect the title's watch/resume, start-over, watchlist, playlist and download

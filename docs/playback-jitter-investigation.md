@@ -19,3 +19,31 @@
 - Direct session response supplies filename/release codec hint without probing. A qualifying replacement avoids HEVC/AV1/VP9 in that browser's playback profile for 7 days using localStorage; acquisition, backups and session backstop receive the updated profile before the next search. Downloads and household conservative preference are unaffected. Smooth replacements, unknown codec hints and H264 do not create codec avoidance.
 - No automatic version switch: the owner's button initiates replacement and retains its existing source rejection and resume behavior. Previous, pre-update replacements cannot retrospectively teach the browser. File hints and dropped-frame counters remain imperfect; retest on the affected Windows browser.
 - Follow-up validation: all 1,004 tests, production build, TypeScript, scoped lint and whitespace checks passed; existing build warnings retained.
+
+## Cloud preview recurrence — 2026-10-26
+
+- Minions on Windows Chrome used `Minions.2015.1080p.BluRay.x265-RARBG.mp4`.
+  After playback began, counters rose from 8 frames / 0 drops to 121 / 24 at
+  position 4.84s, then 217 / 45 at 8.88s. Ready state remained 4, without a
+  repeated reload or decode-error sequence. This confirms presentation loss;
+  it does not identify the underlying decoder/GPU/compositor defect.
+- The device still advertised HEVC after capability checks. Earlier browser-local
+  codec experience does not carry from the local origin to the preview origin.
+  Capability predictions are insufficient to prevent the observed recurrence.
+- Profile revision 4 excludes HEVC from Windows Chromium browser playback
+  (Chrome/Edge/Chromium/Opera). This is a targeted application compatibility policy,
+  not a claim that every Windows device fails HEVC. Other browsers/platforms,
+  offline downloads, server conversion and household quality settings retain
+  their existing rules. Shared raw/playback registration applies the same policy
+  and learned exclusions, preventing background registration from restoring them.
+- Existing ten-second diagnostics now persist qualifying codec experience once
+  per session, even without manual replacement. Keep visibility/seek/pause/buffer
+  resets, bounded storage and manual fallback; do not automatically switch files
+  or add timers/network requests. New profiles invalidate prepared selections
+  through the existing selection fingerprint and direct-session format backstop.
+- Owner retest on the affected preview browser remains necessary. Filename hints
+  cannot identify every file; this change does not claim universal jitter recovery.
+
+Reference: [Media Capabilities explainer](https://github.com/w3c/media-capabilities/blob/main/explainer.md)
+describes these results as capability estimates; power efficiency alone is not
+proof of smooth playback for the selected file.

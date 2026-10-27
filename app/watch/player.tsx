@@ -290,9 +290,13 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   useEffect(() => {
     const media = video.current; const id = sessionDelivery?.id;
     if (!media || !id || pending) return;
-    const diagnostics = installPlaybackDiagnostics(media, id);
+    const learn = () => {
+      const current = sessionDeliveryRef.current;
+      if (current?.id === id && current.delivery === "torbox-direct") avoidJitteryCodec(current.videoCodecHint);
+    };
+    const diagnostics = installPlaybackDiagnostics(media, id, fetch, learn);
     reportDiagnostic.current = diagnostics.record;
-    learnPlaybackProblem.current = () => { if (sessionDeliveryRef.current?.delivery === "torbox-direct" && diagnostics.hasHeavyFrameDrops()) avoidJitteryCodec(sessionDeliveryRef.current.videoCodecHint); };
+    learnPlaybackProblem.current = () => { if (diagnostics.hasHeavyFrameDrops()) learn(); };
     return () => { diagnostics.dispose(); learnPlaybackProblem.current = () => undefined; reportDiagnostic.current = () => undefined; };
   }, [sessionDelivery?.id, pending]);
 
