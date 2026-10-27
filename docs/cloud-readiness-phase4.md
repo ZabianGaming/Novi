@@ -1,13 +1,13 @@
 # Phase 4 — provider and direct-link readiness
 
-Status: initial implementation verified locally; hosted acceptance pending.
-Branch: `conservative-direct-playback`. No deployment, live database migration,
-scheduled polling or media transfer was performed for this phase.
+Status: local implementation and initial hosted connectivity check verified;
+application acceptance pending. Branch: `conservative-direct-playback`.
+Only the temporary probe was deployed, tested and removed. No Novi application
+deployment, live database migration, scheduled polling or media transfer occurred.
 
-2026-10-26: Cloudflare plugin account access is confirmed. Hosted connectivity
-probe implementation is ready (`worker/provider-probe.mjs`); remote execution
-awaits initial `workers.dev` account setup. See `cloud-deployment.md`. The owner
-has deferred the Supabase test-project rebuild; production remains untouched.
+2026-10-26: Workers setup and Wrangler login are complete. The first hosted
+public-endpoint check ran from ATL; see `cloud-connectivity-2026-10-26.md` for
+results and their limits. Supabase rebuild remains deferred; production is untouched.
 
 ## Implemented
 

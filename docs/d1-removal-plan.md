@@ -117,8 +117,11 @@ cloud mode; no live migration or deployment has been performed.
 Build/runtime preparation: `docs/cloud-deployment.md`. Cloud artifacts omit local
 bindings/hosting metadata, protect build credentials and default to isolated
 preview with no scheduled jobs. Actual compiled-application workerd smoke and
-Wrangler dry-run pass; a hosted preview still requires Cloudflare login and a
-separate Supabase test project. Production/cutover has not been performed.
+Wrangler dry-run pass. Cloudflare login, initial account setup and a temporary
+hosted public-connectivity probe are now verified; the probe was removed.
+See `docs/cloud-connectivity-2026-10-26.md`. Full hosted Novi acceptance still
+requires the deferred separate Supabase test project. Production/cutover has
+not been performed.
 
 Acceptance: supported cloud flows work with no D1 binding, no media worker and no
 host filesystem; idle traffic stays bounded; local Novi still passes its checks.

@@ -6,21 +6,18 @@ Keep local Novi running until hosted acceptance and rollback are confirmed.
 
 ## Account connection — 2026-10-26
 
-- Cloudflare plugin authentication and account/Worker-list access are verified.
-  No Workers are deployed in the connected account at this check.
-- The account API reports no `workers.dev` subdomain. Open Workers & Pages once
-  to complete initial account setup:
-  https://dash.cloudflare.com/?to=/:account/workers/workers-and-pages
-  Then query the account subdomain again before enabling a preview URL. No
-  account-wide subdomain was chosen or changed automatically.
-- Plugin OAuth does not log in the local Wrangler CLI; its independent auth
-  check still reports unauthenticated. Plugin API access is available meanwhile.
+- Initial Workers setup is complete. The owner's setup Worker returned HTTP 200
+  with Hello World. No account-wide subdomain was chosen/changed by the agent.
+- Plugin access was verified earlier; plugin tools were unavailable in the latest
+  chat turn. Separate Wrangler OAuth now succeeded and the intended account was
+  verified before deployment. Plugin OAuth alone does not authenticate Wrangler.
 - Supabase project rebuild remains deferred at the owner's request. Do not
   bypass the preview isolation guard or use production credentials to make a
-  preview appear functional. No hosted writes/deployment were performed here.
+  preview appear functional. The only hosted mutation was creating/removing the
+  temporary connectivity Worker described below; no database was accessed.
 - `worker/provider-probe.mjs` is a standalone temporary public-connectivity
-  probe, excluded from the Novi entry point. Once Workers account setup is ready,
-  upload it through the plugin with a fresh secret `PROBE_TOKEN` (32+ characters)
+  probe, excluded from the Novi entry point. For a deliberate rerun, upload it
+  through Wrangler or the plugin with a fresh secret `PROBE_TOKEN` (32+ characters)
   and `PROBE_EXPIRES_AT` (epoch milliseconds, ten minutes ahead). Disable logs,
   attach no resources, and configure no cron/custom domain. Invoke `POST /probe`
   once with the bearer secret, record only its sanitized JSON, then delete the
@@ -34,7 +31,9 @@ Keep local Novi running until hosted acceptance and rollback are confirmed.
   the supported cloud profile.
 
 Probe checks: `node --test tests/cloud-provider-probe.test.mjs`; scoped ESLint.
-Remote probe execution remains pending Workers account initialization.
+One authenticated run completed on Cloudflare ATL after confirming an unauthenticated
+request returned 401. The temporary Worker was successfully deleted immediately
+afterward. Results: [hosted connectivity report](cloud-connectivity-2026-10-26.md).
 
 ## Verified locally
 
@@ -74,8 +73,8 @@ built artifact; target selection happens at build time.
 
 ## Hosted preview prerequisites
 
-1. Sign into the intended Cloudflare account with `npx wrangler login` and confirm
-   the selected account. This machine was not authenticated during implementation.
+1. Wrangler login and account selection were verified on 2026-10-26. Use
+   `npx wrangler whoami` to check; repeat `npx wrangler login` only if needed.
 2. Create a separate Supabase test project and a distinct preview server ID.
    Account-owned data spans a project, so a server namespace alone is insufficient.
    Apply all `supabase/migrations/*.sql` in filename order to that test project,

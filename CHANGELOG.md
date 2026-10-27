@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-26 — Complete the first hosted Cloudflare connectivity check
+
+- Complete Wrangler OAuth and verify the intended account and setup Worker.
+- Deploy the private expiring probe, reject anonymous access, run twelve bounded
+  public-endpoint checks from ATL and successfully remove the temporary Worker.
+- Record reachable TorBox/TVDB services, successful public responses and provider
+  refusals/timeouts in docs/cloud-connectivity-2026-10-26.md. Keep search, private
+  provider access, playback and application CPU acceptance explicitly pending.
+- Preserve the owner's setup Worker, local Novi and all Supabase data/config.
+
 ## 2026-10-26 — Verify Cloudflare access and prepare hosted connectivity checks
 
 - Confirm plugin account/Worker access; record the remaining first-time
