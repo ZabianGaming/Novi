@@ -13,6 +13,13 @@ are reassessed. GitHub main remains at the migration merge baseline.
 
 ## Search controls and paging (2026-10-28)
 
+Mobile search now separates the initial popular/recent view, live query completions
+with four compact top matches, and an explicit full-results grid. Completions use
+only the current account's history and returned catalog names; no new provider
+requests or fabricated suggestions are added. Clear all removes the displayed
+history snapshot through the existing account-checked RPCs, preserving other-device
+additions and stopping on errors/account changes. No schema change is needed.
+
 The catalog overlay now offers relevance, ascending release date and descending
 release date. The API sorts the entire retrieved pool before returning 36-title
 pages with `nextOffset`; the client appends pages when approaching the bottom and

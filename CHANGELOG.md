@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-28 — Refine mobile catalog search
+
+- Add a mobile popular-title poster rail, expandable popular grid and readable
+  recent-search rows with individual removal and Clear all. Reuse the existing
+  account-scoped API; stop clearing on failures or account changes and preserve
+  new searches from other devices. No database migration is needed.
+- Show real query completions and four compact top results while typing. Enter,
+  suggestion selection or See all opens the full three-column poster grid with
+  loaded-result counts, type/date-order filters and existing progressive loading.
+- Add mobile loading skeletons, sticky compact search controls, readable title/year
+  metadata, usable action targets and TVDB attribution. Preserve the desktop grid,
+  result actions, sorting, retries and overlay dismissal behavior.
+- Validate all 1,111 application tests, TypeScript, scoped ESLint and production
+  build, plus 320px/390px mobile and desktop checks using an isolated catalog/history
+  fixture. Verify history clearing, type/sort controls and loading all filtered pages.
+
 ## 2026-10-28 — Initialize the confirmed production Worker
 
 - Confirm `novi` as the owner's production target. Its initial dashboard-template
