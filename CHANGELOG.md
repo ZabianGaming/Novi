@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-28 — Open search sort choices directly
+
+- Make the mobile Sort By control open the native relevance/newest/oldest picker
+  in one tap. Remove the intermediate panel and nested Sort order field while
+  preserving the selected order and keyboard access.
+
 ## 2026-10-28 — Simplify mobile search sorting
 
 - Replace the mobile Filter menu with Sort By and a sort icon. Keep only
