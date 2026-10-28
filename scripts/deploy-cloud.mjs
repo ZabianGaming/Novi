@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, rmdir, writeFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { assertReleaseBranch, prepareCloudRelease, releaseTargets } from "./cloud-release.mjs";
+import { assertReleaseBranch, prepareCloudRelease } from "./cloud-release.mjs";
 import { smokeCloudRelease } from "./smoke-cloud-release.mjs";
 
 function execute(command, args, { capture = false, env = process.env } = {}) {
@@ -34,10 +34,18 @@ export async function deployCloud({ target, secretsFile, environment = process.e
     if (remote.split(/\s+/)[0] !== sha) throw new Error("Push this exact revision to origin before releasing.");
   };
   checkRevision();
-  const privateFile = resolve(secretsFile ?? releaseTargets[target].secretsFile);
-  // Read before building so a missing file fails without spending time on a build.
+  // Existing Worker secrets/vars are the default. A file is only an explicit
+  // setup/configuration change, never a prerequisite for a code-only release.
+  const privateFile = secretsFile ? resolve(secretsFile) : undefined;
   let secretsJson;
-  try { secretsJson = await readFile(privateFile, "utf8"); } catch { throw new Error("The private deployment secrets file is unavailable."); }
+  if (privateFile) {
+    try { secretsJson = await readFile(privateFile, "utf8"); } catch { throw new Error("The explicitly supplied deployment secrets file is unavailable."); }
+  }
+  let baseline;
+  if (!privateFile) {
+    try { baseline = await smoke(target); }
+    catch { throw new Error("The existing Worker is not configured or failed preflight. Configure that Worker before a code-only release."); }
+  }
   const state = resolve(stateDirectory), lock = join(state, "manual-cloud-release.lock");
   await mkdir(state, { recursive: true });
   try { await mkdir(lock); } catch { throw new Error("A local release is already running, or its lock needs operator review."); }
@@ -49,12 +57,12 @@ export async function deployCloud({ target, secretsFile, environment = process.e
     const release = await prepareCloudRelease({ target, ref, secretsJson, artifactDirectory });
     node(["scripts/test-cloud-runtime.mjs", target]);
     checkRevision();
-    if (await readFile(privateFile, "utf8") !== secretsJson) throw new Error("Deployment secrets changed during release; restart validation.");
+    if (privateFile && await readFile(privateFile, "utf8") !== secretsJson) throw new Error("Deployment secrets changed during release; restart validation.");
     node(["node_modules/wrangler/bin/wrangler.js", "deploy", "--config", join(artifactDirectory, "server/wrangler.json"),
-      "--secrets-file", privateFile, "--message", `Novi ${branch} ${sha}`]);
+      "--keep-vars", ...(privateFile ? ["--secrets-file", privateFile] : []), "--message", `Novi ${branch} ${sha}`]);
     uploaded = true;
     await writeFile(join(state, `last-${target}-release.json`), JSON.stringify({ target, branch, sha, publicUrl: release.publicUrl, smokePassed: false, deployedAt: new Date().toISOString() }, null, 2));
-    await smoke(target, privateFile);
+    await smoke(target, privateFile, undefined, baseline);
     await writeFile(join(state, `last-${target}-release.json`), JSON.stringify({ target, branch, sha, publicUrl: release.publicUrl, smokePassed: true, deployedAt: new Date().toISOString() }, null, 2));
     return { ...release, sha, branch };
   } catch (error) {
@@ -73,8 +81,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     console.log(`Released ${result.sha} from ${result.branch} to ${result.publicUrl}; hosted smoke checks passed.`);
   } catch (error) {
     // Provider responses/assertions can contain credentials: show only our fixed messages.
-    console.error(error instanceof Error && error.message.startsWith("Worker upload completed") ? error.message
-      : "Local cloud release failed. Check clean/pushed branch, private secrets, build/runtime output and Wrangler authentication. No secret values are shown.");
+    console.error(error instanceof Error && (error.message.startsWith("Worker upload completed") || error.message.startsWith("The existing Worker")) ? error.message
+      : "Local cloud release failed. Check clean/pushed branch, existing Worker configuration, build/runtime output and Wrangler authentication. No secret values are shown.");
     process.exitCode = 1;
   }
 }

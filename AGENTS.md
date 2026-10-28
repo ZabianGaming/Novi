@@ -24,7 +24,7 @@ its own server ID and maintenance/cleanup stays disabled.
   The owner authorizes this local deployment as part of a requested main merge.
   Never merge into or push `main` without an explicit merge/release request.
 - Use `scripts/deploy-cloud.mjs` for local releases: it requires a clean, pushed
-  checkout, builds the selected target, validates identity/secrets, runs compiled
+  checkout, builds the selected target, validates the existing Worker, runs compiled
   runtime checks, deploys the explicit generated config, and checks hosted smoke.
   Do not replace this with a Git hook, GitHub deploy job or a bare Wrangler upload.
 - Preserve unrelated or unfinished edits. Group independent changes into focused
@@ -36,9 +36,11 @@ its own server ID and maintenance/cleanup stays disabled.
 - Keep schema migrations manual and reviewed while preview and production share
   a database. A preview migration changes the production schema immediately.
 - Keep credentials, local environment files, runtime databases, media, logs and
-  generated verification images out of Git. Respect `.gitignore`. Existing
-  private preview credentials are in `.novi/cloud-shared-preview-secrets.json`;
-  production defaults to `.novi/cloud-production-secrets.json`. Never print them.
+  generated verification images out of Git. Respect `.gitignore`. Routine code
+  deployments preserve existing Worker secrets and dashboard variables; no local
+  secrets file is required. Supply a private file only for deliberate initial
+  configuration or credential updates, never merely because a default file is
+  missing. Never print secret values or copy preview identity into production.
 - If validation, pushing or deployment fails, resolve it when safe; otherwise
   explain the blocker and leave the work intact. Verify the remote SHA after
   pushing. Report upload and hosted verification separately; a failed smoke

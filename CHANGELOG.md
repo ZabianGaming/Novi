@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-10-28 — Initialize the confirmed production Worker
+
+- Confirm `novi` as the owner's production target. Its initial dashboard-template
+  version had no bindings or secrets, so its first full application release needs
+  the established deployment settings rather than an ordinary code-only upload.
+- Verify the production project/server pins and original encryption key against
+  the local bootstrap and existing deployment records. Retain shared provider
+  configuration and use a separate new production playback signing key.
+- Keep credential setup to this initial release; routine uploads preserve the
+  settings stored in Cloudflare without a local deployment secrets file.
+
+## 2026-10-28 — Preserve existing Cloudflare secrets on routine releases
+
+- Correct the local helper's unnecessary requirement for a deployment secrets
+  JSON. Ordinary code uploads retain stored Worker secrets and dashboard variables
+  with `--keep-vars`; private files are optional explicit configuration updates.
+- Verify hosted auth/login/access before upload and compare the public auth
+  configuration afterward. Fail before upload when the existing Worker is not
+  configured. Keep branch, artifact and compiled-runtime checks in place.
+- Confirm that preview is configured; the production Worker `novi` currently has
+  no bindings or secrets and reports authentication as unconfigured. This is a
+  separate initial-configuration issue, not a missing local JSON requirement.
+
 ## 2026-10-28 — Promote local releases and retire develop
 
 - Merge the manual Cloudflare release branch through `develop` into `main` at
