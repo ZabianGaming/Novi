@@ -38,6 +38,8 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:true})).status,200);
     assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:"yes"})).status,400);
     assert.equal((await request("/playlists/public")).status,200);
+    const linkedPage = await request(`/playlists/public?playlist=${foreign.id}`);
+    assert.equal(linkedPage.status,200); assert.ok((await linkedPage.text()).includes(foreign.id));
     const page = await request("/playlists"); assert.equal(page.status, 200); assert.match(await page.text(), /Playlists/);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}/items`, "DELETE", item)).status, 200);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}`, "DELETE")).status, 200);

@@ -12,6 +12,10 @@ import mobile from "./mobile.module.css";
 import { MobileIcon } from "./mobile-icon";
 import { SearchHistoryClient, type SearchHistoryState } from "./search-history-client";
 import { MobileBottomNav } from "./catalog-header";
+import type { PlaylistSummary } from "@/modules/playlists/store";
+import { matchingPlaylists } from "./catalog-search-view";
+import { PlaylistSearchResults } from "./playlist-search-results";
+import { playlistRequest } from "./playlists/dialog";
 
 const MIN_QUERY = 2;
 const MAX_QUERY = 120;
@@ -26,6 +30,7 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [], 
   const [fullResults, setFullResults] = useState(false);
   const [sort, setSort] = useState<SearchSort>("relevance");
   const [outcome, setOutcome] = useState(emptySearch);
+  const [publicPlaylists, setPublicPlaylists] = useState<PlaylistSummary[]>([]);
   const searchClient = useRef<CatalogSearchClient | null>(null);
   const layer = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -39,6 +44,17 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [], 
   const requestKey = searchKey(wanted, scope, sort);
   const answered = outcome.request === requestKey;
   const searching = wanted.length >= MIN_QUERY && (!answered || outcome.loading);
+  const playlists = matchingPlaylists(wanted, publicPlaylists);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    // Public summaries use the signed-in user's existing permissions. This
+    // supplemental result must not delay or fail the media provider's search.
+    void playlistRequest<{ playlists: PlaylistSummary[] }>("/api/v1/playlists/public", { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setPublicPlaylists(value.playlists); })
+      .catch(() => { /* Media search remains available if public playlists are unavailable. */ });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const previous = document.activeElement;
@@ -131,13 +147,14 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [], 
       {history.loading ? "Loading recent searches…" : history.pending ? "Saving recent searches…" : history.message}
       {history.message && !history.pending && !history.loading ? <button type="button" onClick={() => { void historyClient.current?.load(); }}>Reload recent searches</button> : null}
     </div>
-    <MobileSearch query={wanted} items={visible} popularTitles={popularTitles} history={history} searching={searching} hasMore={answered && outcome.nextOffset !== null} fullResults={fullResults} scope={scope} sort={sort}
+    <MobileSearch query={wanted} items={visible} playlists={playlists} popularTitles={popularTitles} history={history} searching={searching} hasMore={answered && outcome.nextOffset !== null} fullResults={fullResults} scope={scope} sort={sort}
       onSubmit={submit} onShowAll={showAll} onSort={setSort}
       onForget={removeRecent} onClearAll={() => { void historyClient.current?.forgetAll(); }} onReload={() => { void historyClient.current?.load(); }} onRemember={remember} />
     {wanted.length < MIN_QUERY ? <div data-search-content className={`${mobile.searchSuggestions} ${ui.desktopOnly}`}>{suggestions.length ? <><h2>Popular titles</h2><div className={mobile.filters}>{suggestions.map((name) => <button key={name} type="button" onClick={() => { setQuery(name); remember(name); }}>{name}</button>)}</div></> : null}{recent.length ? <><h2>Recently searched</h2><div className={mobile.list}>{recent.map((name) => <div className={mobile.item} key={name}><button className={mobile.recentQuery} type="button" onClick={() => setQuery(name)}><MobileIcon name="search" />{name}</button><button className={mobile.rowAction} type="button" aria-label={`Forget search ${name}`} onClick={() => removeRecent(name)}><MobileIcon name="close" /></button></div>)}</div></> : <p className={mobile.message}>Search movies and TV shows by title.</p>}</div> : null}
     <div className={styles.searchResults} aria-live="polite" aria-busy={searching} onClickCapture={(event) => { if (event.target instanceof Element && event.target.closest("a")) remember(wanted); }}>
       {message ? <p data-search-content className={styles.searchMessage}>{message} <button type="button" onClick={() => searchClient.current?.retry()}>Retry</button></p> : null}
-      {!message && ready && !visible.length ? <p className={styles.searchMessage}>Nothing matched “{wanted}”. Try fewer words.</p> : null}
+      {!message && ready && !visible.length && !playlists.length ? <p className={styles.searchMessage}>Nothing matched “{wanted}”. Try fewer words.</p> : null}
+      <div className={ui.desktopOnly}><PlaylistSearchResults playlists={playlists} onSelect={() => remember(wanted)} /></div>
       {visible.length ? <div data-search-content className={`${ui.resultsGrid} ${fullResults ? ui.gridVisible : ""}`}><CardGrid items={visible} /></div> : null}
       {answered && (outcome.nextOffset !== null || outcome.loading || visible.length > 0) ? <div ref={sentinel} className={`${styles.searchPagination} ${ui.continuation} ${fullResults ? ui.gridVisible : ""}`} data-search-content>
         {outcome.loading ? <span>Loading results…</span> : outcome.nextOffset !== null ? <button type="button" disabled={!!message} onClick={() => searchClient.current?.loadMore()}>Load more results</button> : <span>End of results · {visible.length} titles</span>}

@@ -65,6 +65,17 @@ Backups do not back up the hosted Supabase playlist data.
 
 ### Public playlists — 2026-10-16
 
+Catalog search also places up to two matching public playlists ahead of media
+results on mobile and desktop. Matching uses a contiguous whole phrase in the
+playlist name, ignoring case, accents and punctuation: `Pokemon` finds `Pokémon
+Movies`, but `Iron Man` does not find `Marvel Movies` from its contents or
+description. Exact full-name matches rank first. The rows show playlist/title
+counts and open `/playlists/public?playlist=<id>` with that collection selected.
+Media-type buttons and release sorting continue to apply to individual titles.
+This reuses authenticated public summaries; no migration or provider lookup is
+needed for playlist matching, and a playlist-service failure does not stop media
+search. The existing public browser's 200-community-playlist limit still applies.
+
 - **Browse Public Playlists** on `/playlists` opens `/playlists/public`, with
   curated starters and user collections explicitly marked **Public playlist**.
   Public means available to signed-in Novi users, not anonymous visitors.

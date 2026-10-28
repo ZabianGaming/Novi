@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-28 — Reinforce catalog search with named public playlists
+
+- Show up to two public playlists before media results on mobile and desktop
+  when the search phrase occurs in the playlist name. Ignore case and accents;
+  never match descriptions or contained movie/TV titles. Prefer exact full names.
+- Label matches as public playlists with title counts and open the selected
+  collection directly. Reuse authenticated public reads without a migration;
+  playlist availability does not block normal media search or pagination.
+- Validate 12 focused search/playlist tests, TypeScript, scoped ESLint and the
+  production build, plus mobile/desktop matches and direct collection navigation
+  using an isolated fixture.
+
 ## 2026-10-28 — Open search sort choices directly
 
 - Make the mobile Sort By control open the native relevance/newest/oldest picker

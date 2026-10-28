@@ -12,7 +12,7 @@ import { PlaylistButton } from "./playlist-button";
 
 type Edit = { kind: "create" } | { kind: "rename" | "delete"; playlist: PlaylistSummary };
 
-export function PlaylistLibrary({ account, publicBrowse=false }: { account: UserAccount; publicBrowse?:boolean }) {
+export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId=null }: { account: UserAccount; publicBrowse?:boolean; initialSelectedId?:string|null }) {
   const endpoint=publicBrowse ? "/api/v1/playlists/public" : "/api/v1/playlists";
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]); const [selectedId, setSelectedId] = useState<string | null>(null);
   const [items, setItems] = useState<PlaylistItem[]>([]); const [loading, setLoading] = useState(true); const [loadingItems, setLoadingItems] = useState(true);
@@ -23,11 +23,12 @@ export function PlaylistLibrary({ account, publicBrowse=false }: { account: User
   useEffect(() => {
     const controller = new AbortController();
     void playlistRequest<{ playlists: PlaylistSummary[] }>(endpoint, { signal: controller.signal }).then((value) => {
-      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : window.matchMedia("(max-width:720px)").matches ? null : value.playlists[0]?.id ?? null);
+      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : initialSelectedId ? value.playlists.find(playlist => playlist.id === initialSelectedId)?.id ?? null : window.matchMedia("(max-width:720px)").matches ? null : value.playlists[0]?.id ?? null);
+      if (initialSelectedId && !value.playlists.some(playlist => playlist.id === initialSelectedId)) setError("This public playlist is no longer available.");
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Playlists could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [retry,endpoint]);
+  }, [retry,endpoint,initialSelectedId]);
 
   useEffect(() => {
     if (!selectedId) return; const controller = new AbortController();

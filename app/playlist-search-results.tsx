@@ -1,0 +1,14 @@
+import type { PlaylistSummary } from "@/modules/playlists/store";
+import { MobileIcon } from "./mobile-icon";
+import ui from "./catalog-search.module.css";
+
+export function PlaylistSearchResults({ playlists, onSelect }: { playlists: PlaylistSummary[]; onSelect: () => void }) {
+  if (!playlists.length) return null;
+  return <div className={ui.playlistResults} data-search-content>{playlists.map(playlist =>
+    <a key={playlist.id} href={`/playlists/public?playlist=${encodeURIComponent(playlist.id)}`} onClick={onSelect}>
+      <MobileIcon name="list" />
+      <span><strong>{playlist.name}</strong><small>Public playlist · {playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></span>
+      <MobileIcon name="chevron" />
+    </a>
+  )}</div>;
+}

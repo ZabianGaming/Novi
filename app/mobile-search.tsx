@@ -9,15 +9,17 @@ import type { SearchHistoryState } from "./search-history-client";
 import { cardKey, titleHref } from "./catalog-card";
 import { MobileIcon } from "./mobile-icon";
 import ui from "./catalog-search.module.css";
+import type { PlaylistSummary } from "@/modules/playlists/store";
+import { PlaylistSearchResults } from "./playlist-search-results";
 
 interface Props {
-  query: string; items: CatalogItem[]; popularTitles: CatalogItem[]; history: SearchHistoryState;
+  query: string; items: CatalogItem[]; playlists: PlaylistSummary[]; popularTitles: CatalogItem[]; history: SearchHistoryState;
   searching: boolean; hasMore: boolean; fullResults: boolean; scope: SearchScope; sort: SearchSort;
   onSubmit: (query: string) => void; onShowAll: () => void; onSort: (sort: SearchSort) => void;
   onForget: (query: string) => void; onClearAll: () => void; onReload: () => void; onRemember: (query: string) => void;
 }
 
-export function MobileSearch({ query, items, popularTitles, history, searching, hasMore, fullResults, scope, sort, onSubmit, onShowAll, onSort, onForget, onClearAll, onReload, onRemember }: Props) {
+export function MobileSearch({ query, items, playlists, popularTitles, history, searching, hasMore, fullResults, scope, sort, onSubmit, onShowAll, onSort, onForget, onClearAll, onReload, onRemember }: Props) {
   const [expandedPopular, setExpandedPopular] = useState(false);
   const popular = searchPage([...new Map(popularTitles.filter(item => scope === "all" || item.mediaType === scope).map(item => [cardKey(item), item])).values()], sort, 0, 12).data;
   const completions = catalogCompletions(query, [...history.queries, ...popularTitles.map(item => item.name), ...items.map(item => item.name)]);
@@ -32,10 +34,12 @@ export function MobileSearch({ query, items, popularTitles, history, searching, 
       </section>
     </> : !fullResults ? <>
       <ul className={ui.completions} aria-label="Search suggestions">{completions.map(name => <li key={name}><button type="button" onClick={() => onSubmit(name)}><MobileIcon name="search" /><span>{name}</span><span className={ui.completionArrow} aria-hidden="true">↖</span></button></li>)}</ul>
-      <div className={ui.sectionHeading}><h2>Top results</h2>{items.length ? <button type="button" onClick={onShowAll}>See all<MobileIcon name="chevron" /></button> : null}</div>
+      <div className={ui.sectionHeading}><h2>Top results</h2>{items.length || playlists.length ? <button type="button" onClick={onShowAll}>See all<MobileIcon name="chevron" /></button> : null}</div>
+      <PlaylistSearchResults playlists={playlists} onSelect={() => onRemember(query)} />
       {searching && !items.length ? <SearchSkeleton rows /> : <div className={ui.topResults}>{items.slice(0, 4).map(item => <a href={titleHref(item)} key={cardKey(item)} onClick={() => onRemember(query)}><SearchPoster item={item} /><span><strong>{item.name}</strong><small>{item.year || "Year unknown"} · {item.mediaType === "movie" ? "Movie" : "TV Show"}</small></span><MobileIcon name="chevron" /></a>)}</div>}
     </> : <>
       <div className={ui.sectionHeading}><h2>Results <span aria-label={`${items.length} results loaded`}>({items.length}{hasMore ? "+" : ""})</span></h2><label className={ui.sortMenu}><MobileIcon name="sort" /><span>Sort By</span><select aria-label="Sort By" value={sort} onChange={event => onSort(event.target.value as SearchSort)}><option value="relevance">Relevance</option><option value="release-desc">Newest first</option><option value="release-asc">Oldest first</option></select></label></div>
+      <PlaylistSearchResults playlists={playlists} onSelect={() => onRemember(query)} />
       {searching && !items.length ? <SearchSkeleton /> : null}
     </>}
   </div>;
