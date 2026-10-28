@@ -374,6 +374,38 @@ test("returns English TVDB translations in search result cards", async () => {
   }
 });
 
+test("search API ranks established Pokemon titles without extra detail or fallback requests", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const searched = [];
+  process.env.TVDB_API_KEY = "fixture-franchise-ranking-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-franchise-token" } });
+    if (url.pathname.endsWith("/search")) {
+      searched.push(url.searchParams.get("query"));
+      return Response.json({ status: "success", data: [
+        { tvdb_id: "91001", type: "series", name: "Pokémon Violet", year: "2022", score: 0 },
+        { tvdb_id: "91002", type: "movie", name: "Pokémon: The First Movie", year: "1998", score: 3000 },
+        { tvdb_id: "91003", type: "series", name: "Pokémon", year: "1997", score: 10000 },
+      ] });
+    }
+    throw new Error(`Unexpected search enrichment: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=Pokemon", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.data.map((entry) => entry.tvdbId), [91003, 91002, 91001]);
+    assert.deepEqual(searched.sort(), ["Pokemon", "pokemon"]);
+    const movies = await request("/api/v1/metadata/tvdb/search?query=Pokemon&type=movie", "application/json");
+    assert.deepEqual((await movies.json()).data.map((entry) => entry.tvdbId), [91002]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("search recovers a complete title from a distinctive phrase when TVDB rejects the full query", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;

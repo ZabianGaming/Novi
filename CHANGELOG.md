@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-27 — Begin catalog search optimization
+
+- Add docs/search-optimization.md with phased ranking, candidate retrieval,
+  metadata signal and performance goals; keep live deployment deferred.
+- Protect exact titles and explicit editions; remove search recency bonuses and
+  increase bounded provider prominence among partial matches. Preserve numeric
+  title names and niche results, and treat invalid scores as neutral.
+- Pass 39 query/ranking regressions and eight compiled API/search checks, including
+  Pokemon franchise ordering, type filtering, translations and phrase fallback;
+  TypeScript, scoped lint and both local/cloud builds pass. Provider request
+  budgets remain unchanged; no deployment performed.
+- Live provider recall and score quality remain a separate audit before retrieval
+  expansion; fixtures do not certify that missing movies are in the provider pool.
+
 ## 2026-10-27 — Merge cloud migration baseline
 
 - Merge conservative-direct-playback into main after the owner's hosted acceptance

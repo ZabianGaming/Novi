@@ -45,7 +45,7 @@ test("ranking puts the real Spider-Man above the noise the provider returns", ()
   assert.deepEqual(names(results).slice(0, 2), ["Spider-Man", "Spider-Man: Homecoming"]);
 });
 
-test("a broad joined franchise term balances title relevance with release recency", () => {
+test("a broad franchise term keeps the exact original ahead of newer spinoffs", () => {
   const year = new Date().getUTCFullYear();
   const results = rankResults("spiderman", [
     item("Spider-Man", { tvdbId: 1, year: String(year - 24) }),
@@ -54,7 +54,7 @@ test("a broad joined franchise term balances title relevance with release recenc
     item("Spider-Man: Brand New Day", { tvdbId: 4, year: String(year) }),
     item("Spider-Man: Beyond the Spider-Verse", { tvdbId: 5, year: String(year + 1) }),
   ]);
-  assert.equal(results[0].name, "Spider-Man: Brand New Day");
+  assert.equal(results[0].name, "Spider-Man");
 });
 
 test("specific multi-term matches remain relevance-first rather than blindly newest", () => {
@@ -84,9 +84,60 @@ test("a year typed in the query pulls that edition to the top", () => {
   assert.equal(results[0].tvdbId, 2);
 });
 
-test("popularity only breaks ties between equally good matches", () => {
+test("provider prominence breaks ties between exact editions", () => {
   const results = rankResults("the office", [item("The Office", { tvdbId: 1, year: "2001", score: 10 }), item("The Office", { tvdbId: 2, year: "2005", score: 5000 })]);
   assert.equal(results[0].tvdbId, 2);
+});
+
+test("Pokemon surfaces the original and established movies before recent playthroughs", () => {
+  const results = rankResults("Pokemon", [
+    item("Pokémon Y Chesslocke", { tvdbId: 1, year: "2024", score: 0 }),
+    item("Pokémon Violet", { tvdbId: 2, year: "2022", score: 0 }),
+    item("Pokémon", { tvdbId: 3, mediaType: "series", year: "1997", score: 10000 }),
+    item("Pokémon: The First Movie", { tvdbId: 4, year: "1998", score: 3000 }),
+    item("Pokémon the Movie 2000: The Power of One", { tvdbId: 5, year: "1999", score: 2000 }),
+    item("Pokémon Playthrough Challenges [MandJTV]", { tvdbId: 6, year: "2021", score: 0 }),
+  ]);
+  assert.deepEqual(results.slice(0, 3).map((entry) => entry.tvdbId), [3, 4, 5]);
+  assert.equal(results.length, 6, "niche titles remain discoverable");
+});
+
+test("exact niche intent beats a popular partial match without special-casing franchises", () => {
+  for (const title of ["Pokémon Violet", "Batman: Dying Is Easy", "Spider-Man: Lotus"]) {
+    const results = rankResults(title, [
+      item(`${title}: Behind the Scenes`, { tvdbId: 1, score: 1e20 }),
+      item(title, { tvdbId: 2, score: 0 }),
+    ]);
+    assert.equal(results[0].tvdbId, 2);
+  }
+});
+
+test("title numbers survive edition detection and explicit years select the intended edition", () => {
+  assert.equal(rankResults("Pokemon 2000", [
+    item("Pokémon 2000", { tvdbId: 1, year: "1999" }),
+    item("Pokémon", { tvdbId: 2, year: "2000", score: 10000 }),
+  ])[0].tvdbId, 1);
+  assert.equal(rankResults("Batman 1989", [
+    item("Batman", { tvdbId: 1, year: "1989", score: 10 }),
+    item("Batman", { tvdbId: 2, year: "2022", score: 10000 }),
+  ])[0].tvdbId, 1);
+});
+
+test("missing, negative and invalid prominence cannot poison ranking or hide exact titles", () => {
+  for (const score of [0, -10, NaN, Infinity, undefined]) {
+    const results = rankResults("Dune", [
+      { ...item("Dune", { tvdbId: 1 }), score },
+      item("Dune: Extras", { tvdbId: 2, score: 100000 }),
+      item("Antiques Roadshow", { tvdbId: 3, score: 1e20 }),
+    ]);
+    assert.deepEqual(results.map((entry) => entry.tvdbId), [1, 2]);
+  }
+});
+
+test("release year and provider input order do not decide otherwise tied results", () => {
+  const entries = [item("Star Wars: Beta", { tvdbId: 2, year: "2026" }), item("Star Wars: Alfa", { tvdbId: 1, year: "1977" })];
+  assert.deepEqual(names(rankResults("star wars", entries)), names(rankResults("star wars", [...entries].reverse())));
+  assert.equal(rankResults("star wars", entries)[0].tvdbId, 1);
 });
 
 test("results unrelated to the query are dropped rather than padded in", () => {

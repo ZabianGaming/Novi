@@ -35,39 +35,28 @@ export function rankResults<T extends CatalogItem>(rawQuery: string, items: T[],
   const limit = options.limit ?? DEFAULT_LIMIT;
   const floor = options.floor ?? DEFAULT_FLOOR;
   const normalized = normalizeQuery(rawQuery);
-  const year = /(?:^|\s)((?:19|20)\d{2})(?:\s|$)/.exec(normalized)?.[1] ?? null;
+  // A number can be part of the title (Pokémon 2000), rather than an edition filter.
+  const year = hasExactMatch(normalized, items) ? null : /(?:^|\s)((?:19|20)\d{2})(?:\s|$)/.exec(normalized)?.[1] ?? null;
   const query = year ? normalized.replace(year, " ").trim().replace(/\s+/g, " ") : normalized;
   if (!query) return [];
 
-  const genericJoinedTerm = query.split(" ").length === 1 && query.length >= 5;
-  const best = new Map<string, { item: T; total: number; matched: number; year: number }>();
+  const wanted = squash(query);
+  const best = new Map<string, { item: T; total: number; matched: number; exact: number; yearMatch: number }>();
   for (const item of items) {
     const matched = relevance(query, item);
     if (matched < floor) continue;
-    const itemYear = numericYear(item.year);
-    const total = matched + (year && item.year === year ? 0.25 : 0) + freshness(itemYear, genericJoinedTerm) + popularity(item.score);
+    const exact = Number(squash(item.name) === wanted);
+    const yearMatch = Number(Boolean(year && item.year === year));
+    const total = matched + popularity(item.score);
     const key = `${item.mediaType}:${item.tvdbId}`;
     const existing = best.get(key);
-    if (!existing || total > existing.total) best.set(key, { item, total, matched, year: itemYear });
+    if (!existing || exact > existing.exact || (exact === existing.exact && (yearMatch > existing.yearMatch || (yearMatch === existing.yearMatch && total > existing.total)))) best.set(key, { item, total, matched, exact, yearMatch });
   }
-  return [...best.values()].sort((left, right) => right.total - left.total || right.matched - left.matched || right.year - left.year || right.item.score - left.item.score || left.item.name.localeCompare(right.item.name)).slice(0, Math.max(0, limit)).map((entry) => entry.item);
+  return [...best.values()].sort((left, right) => right.exact - left.exact || right.yearMatch - left.yearMatch || right.total - left.total || right.matched - left.matched || left.item.name.localeCompare(right.item.name) || left.item.mediaType.localeCompare(right.item.mediaType) || left.item.tvdbId - right.item.tvdbId).slice(0, Math.max(0, limit)).map((entry) => entry.item);
 }
 
-function popularity(score: number) { return Math.min(0.05, Math.log10(Math.max(0, score) + 1) / 150); }
-
-/** A strong freshness signal is reserved for joined franchise-style terms such as `spiderman`. */
-function freshness(year: number, strong: boolean) {
-  if (!year) return 0;
-  const current = new Date().getUTCFullYear();
-  if (year > current) return Math.max(0, 0.06 - (year - current - 1) * 0.02);
-  const age = current - year;
-  return strong ? Math.max(0, 0.2 - age * 0.025) : Math.max(0, 0.04 - age * 0.005);
-}
-
-function numericYear(value: string | null) {
-  const parsed = Number(value);
-  return Number.isInteger(parsed) && parsed >= 1800 && parsed <= 2200 ? parsed : 0;
-}
+/** Bounded provider prominence, not a quality rating; never overrides exact-title intent. */
+function popularity(score: number) { return Number.isFinite(score) ? Math.min(0.18, Math.log10(Math.max(0, score) + 1) / 30) : 0; }
 
 /** Rewards complete term coverage even when punctuation, joined compounds, or word order differ. */
 function termRelevance(query: string, title: string) {
