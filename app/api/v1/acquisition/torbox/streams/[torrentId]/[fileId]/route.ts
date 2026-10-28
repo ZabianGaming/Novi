@@ -1,3 +1,6 @@
+import { deploymentMode } from "@/modules/deployment/profile";
+import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+import { cloudConfigurationEnabled } from "@/modules/settings/server-configuration";
 import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, openGuardedTorBoxStream, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
@@ -11,7 +14,7 @@ export async function POST(_request: Request, context: { params: Promise<{ torre
   const torrent=Number(torrentId),file=Number(fileId);
   if (!Number.isSafeInteger(torrent) || torrent <= 0 || !Number.isSafeInteger(file) || file < 0) return problem(400,"invalid_torbox_file","Invalid TorBox stream selection.");
   const database=getRuntimeBindings().DB;
-  if (!database) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
+  if (!database && !cloudConfigurationEnabled()) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
   try {
     const {directStreamingEnabled}=await loadTorBoxPlaybackSettings(database);
     if (!directStreamingEnabled) return Response.json({delivery:"novi",streamUrl:`/api/v1/acquisition/torbox/streams/${torrent}/${file}`},{headers:{"cache-control":"private, no-store"}});
@@ -25,6 +28,7 @@ export async function POST(_request: Request, context: { params: Promise<{ torre
 }
 
 export async function GET(request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
+  if (deploymentMode() === "cloud") return unsupportedCloudResponse();
   const { torrentId, fileId } = await context.params;
   const torrent = Number(torrentId);
   const file = Number(fileId);

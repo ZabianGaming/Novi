@@ -1,4 +1,5 @@
 "use client";
+import { useDeploymentCapabilities } from "./deployment-capabilities";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { QualitySummary } from "@/modules/library/quality";
@@ -11,8 +12,10 @@ export interface StatusEntry { scope: string; seasonNumber: number | null; episo
  * an empty list and the page simply shows nothing rather than an error.
  */
 export function useLibraryStatus(tvdbId: number, mediaType: "series" | "movie") {
+  const { localMedia } = useDeploymentCapabilities();
   const [entries, setEntries] = useState<StatusEntry[]>([]);
   useEffect(() => {
+    if (!localMedia) return;
     let cancelled = false;
     const frame = requestAnimationFrame(() => { void load(); });
     return () => { cancelled = true; cancelAnimationFrame(frame); };
@@ -24,7 +27,7 @@ export function useLibraryStatus(tvdbId: number, mediaType: "series" | "movie") 
         if (!cancelled) setEntries(payload.entries ?? []);
       } catch { /* Availability is advisory; the page is still usable without it. */ }
     }
-  }, [mediaType, tvdbId]);
+  }, [localMedia, mediaType, tvdbId]);
   return entries;
 }
 

@@ -1,12 +1,18 @@
+import { directLinkRefreshSeconds } from "@/modules/torbox/link-lifetime";
+import { deploymentMode } from "@/modules/deployment/profile";
+import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { dynamicRangeFromProbe, dynamicRangeHint, acceptsDynamicRange, type DynamicRange } from "@/modules/profiles/dynamic-range";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
+import { directFormatAllowed, videoCodecHint } from "@/modules/acquisition/direct-format";
+import { playbackDeviceKey } from "@/modules/acquisition/version-success";
+import { versionAccountScope } from "@/modules/acquisition/version-store";
 import { D1LibraryItemRepository } from "@/modules/media-items/repository";
 import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
-import { checkResumeCompatibility, resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
+import { resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
 import { planPlayback, PlaybackPlanningError } from "@/modules/playback/planner";
 import { playbackWorkerPlan } from "@/modules/playback/worker-plan";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
@@ -46,6 +52,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
   const source = input.sourceId ? sources.find((candidate) => candidate.id === input.sourceId) : sources[0];
   if (!source) return problem(409, "source_unavailable", "No available source can play this item.");
+  if (deploymentMode() === "cloud" && (source.provider !== "torbox" || input.delivery === "novi")) return unsupportedCloudResponse();
   const playSessionId = `session_${crypto.randomUUID().replaceAll("-", "")}`;
   const worker = new LocalLibraryClient(correlationId);
   let handle: Awaited<ReturnType<LocalLibraryClient["openSource"]>> | null = null;
@@ -65,27 +72,15 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       row = await sourceOwnership(database, source.id);
       const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");
-      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]));
+      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId });
+      if (!directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)) return problem(409, "direct_source_incompatible", "This version's video format is not eligible for smooth direct playback on this device. Novi needs another version.");
       assertBrowserSafeTorBoxUrl(direct.url);
-      if (input.resumeSource) {
-        handle = await worker.openSource({ provider:source.provider, providerKey:row.providerKey, sourceId:source.id, sessionId:playSessionId, supportsRange:source.supportsRange, input:direct.url.toString() });
-        let probe;
-        try { probe = await worker.probeSource(handle.handleId); }
-        catch { throw new LocalLibraryError("Novi could not check this file's compatibility. Try again shortly.",503,"resume_probe_unavailable"); }
-        finally { await worker.releaseSource(handle.handleId,playSessionId).catch(() => null); handle = null; }
-        planningSource = applyProbe(source,probe);
-        await saveProbe(database, planningSource, probe);
-        const settings = await loadPlaybackSettings(database);
-        const range = dynamicRangeFromProbe(probe.streams);
-        const preference = await readAccountStreamingProfile(user.id);
-        const compatible = await checkResumeCompatibility(planningSource,device.profile,input,settings.maximumBitRate,resumeNeedsAppleRemux(device.platform,probe.streams));
-        if (!compatible.direct || !acceptsDynamicRange(range,preference.hdrPreference,device.profile)) return problem(409,"direct_source_incompatible","This copy does not match this device’s direct playback checks.",{ reasons:compatible.reasons });
-      }
       // Browser delivery deliberately does not probe or convert the media.
-      // Unsupported files can be retried through the explicit Novi fallback.
+      // The browser handles compatibility, including resumed sources.
       const video = planningSource.streams.find((stream) => stream.type === "video");
       const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
       plan = {
+        sourcePreparation: await versionAccountScope().then(async accountScope => accountScope ? { accountScope, deviceKey: await playbackDeviceKey(device.id, device.profile) } : undefined),
         id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
         method: "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
         selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,
@@ -100,8 +95,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       await sessions.transition(playSessionId, user.id, "ready");
       return Response.json({
         durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
-        delivery: "torbox-direct", refreshAfterSeconds: Math.max(1, Math.min(7200, Math.floor((direct.expiresAt - Date.now()) / 1000) - 300)),
-        selectedSourceId: source.id, method: "direct-play", streamUrl: direct.url.toString(), masterPlaylistUrl: null,
+        delivery: "torbox-direct", refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
+        selectedSourceId: source.id, videoCodecHint: videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: "direct-play", streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
         reasons: [], qualityOptions: ["auto", "original"],
       }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });
@@ -176,7 +171,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
     if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
     if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
-    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message, { ...(error instanceof TorBoxClientError && error.retryAfter ? { retryAfterSeconds:error.retryAfter } : {}) });
+    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message, { ...((error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) && error.retryAfter ? { retryAfterSeconds:error.retryAfter } : {}) });
     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }
 }

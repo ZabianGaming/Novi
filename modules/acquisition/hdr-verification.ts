@@ -39,6 +39,8 @@ export async function verifyWatchDynamicRange(state: WatchState, input: Acquisit
   const remote = /^\/watch\/(\d+)\/(\d+)/.exec(state.streamHref);
   const local = /^\/watch\/local\/([a-zA-Z0-9_-]+)/.exec(state.streamHref);
   if (!remote && !local) return state;
+  // Direct TorBox delivery is verified by the browser, never the local worker.
+  if (remote && input.directOnly) return state;
   const probe = await probeRange(remote ? "torbox" : "local", remote ? `${remote[1]}:${remote[2]}` : local![1]);
   const compatibility = input.directOnly ? await inspectDirectCompatibility(probe, input) : {direct:true,reasons:[]};
   const direct = compatibility.direct;

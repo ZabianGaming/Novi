@@ -11,23 +11,25 @@ export async function findSdrPlayback(context: PlaybackContext, failedSource: st
 }
 
 /** Choose a different TorBox file without enabling Novi delivery. */
-export async function findCompatibleDirectPlayback(context: PlaybackContext, failedSource: string | undefined, durationSeconds: number | undefined | null, update: (message: string) => void, signal: AbortSignal, positionSeconds: number): Promise<SdrPlayback> {
-  return findReplacement(context, failedSource, durationSeconds, update, signal, undefined, true, positionSeconds);
+export async function findCompatibleDirectPlayback(context: PlaybackContext, failedSource: string | undefined, durationSeconds: number | undefined | null, update: (message: string) => void, signal: AbortSignal, positionSeconds: number, excludedSources: string[] = [], rejectCurrent = false): Promise<SdrPlayback> {
+  return findReplacement(context, failedSource, durationSeconds, update, signal, undefined, true, positionSeconds, excludedSources, rejectCurrent);
 }
 
-async function findReplacement(context: PlaybackContext, failedSource: string | undefined, durationSeconds: number | undefined | null, update: (message: string) => void, signal: AbortSignal, failedAssetId: string | undefined, directOnly: boolean, positionSeconds = 0): Promise<SdrPlayback> {
+async function findReplacement(context: PlaybackContext, failedSource: string | undefined, durationSeconds: number | undefined | null, update: (message: string) => void, signal: AbortSignal, failedAssetId: string | undefined, directOnly: boolean, positionSeconds = 0, previousExclusions: string[] = [], rejectCurrent = false): Promise<SdrPlayback> {
   signal.throwIfAborted();
   const target: RequestTarget = context.mediaType === "series" && context.seasonNumber != null && context.episodeNumber != null
     ? { kind: "episode", seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, episodeTvdbId: context.episodeTvdbId ?? undefined, episodeName: context.episodeName ?? undefined, ...(context.absoluteEpisode != null ? { absoluteNumber: context.absoluteEpisode } : {}) }
     : { kind: "title" };
   const remote = /^source_torbox_(\d+)_(\d+)$/.exec(failedSource ?? "");
-  const excludedSources = remote ? [`/watch/${remote[1]}/${remote[2]}`] : failedAssetId ? [`/watch/local/${failedAssetId}`] : [];
-  const href = await acquireWatch({ ...context, runtimeMinutes: durationSeconds && durationSeconds > 0 ? durationSeconds / 60 : null }, target, update, signal, directOnly ? { resume:false, directOnly:true, preferCompatible:true, excludedSources } : { preferSdr: true, preferCompatible: true, excludedSources });
+  const currentExclusions = remote ? [`/watch/${remote[1]}/${remote[2]}`] : failedAssetId ? [`/watch/local/${failedAssetId}`] : [];
+  const excludedSources = [...new Set([...previousExclusions, ...currentExclusions])].slice(0, 8);
+  const href = await acquireWatch({ ...context, runtimeMinutes: durationSeconds && durationSeconds > 0 ? durationSeconds / 60 : null }, target, update, signal, directOnly ? { resume:false, directOnly:true, preferCompatible:!rejectCurrent, ...(rejectCurrent ? { rejectSource: failedSource } : {}), excludedSources } : { preferSdr: true, preferCompatible: true, excludedSources });
   signal.throwIfAborted();
   const url = new URL(href, "https://novi.invalid");
   for (const [key, value] of playbackSearchParams(context, {})) url.searchParams.set(key, value);
   if (directOnly) {
     if (url.origin !== "https://novi.invalid" || !/^\/watch\/\d+\/\d+$/.test(url.pathname)) throw new Error("No compatible direct TorBox copy was found.");
+    if (excludedSources.includes(url.pathname)) throw new Error("Novi selected a previously failed source.");
     url.searchParams.delete("delivery");
   }
   const contextualHref = url.pathname + url.search;

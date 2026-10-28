@@ -225,3 +225,4 @@
 .setupCard small{font-size:.78rem}
 
 .cardReason{color:var(--brand-bright)!important}
+.continueCard>a{display:block;color:inherit;text-decoration:none}.continueCard:focus-within{border-color:#555761;outline:none}

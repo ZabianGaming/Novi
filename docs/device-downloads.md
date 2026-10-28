@@ -1,5 +1,11 @@
 # Downloading videos to Files
 
+Direct-source selection now uses conservative format hints and device playback
+validation instead of mandatory FFprobe checks. See the
+[format preference and direct-playback update](conservative-direct-playback.md).
+Original-file compatibility is not guaranteed before saving; server conversion
+and legacy prepared exports remain separate features.
+
 ## Direct TorBox downloads — 2026-10-19
 
 New Downloads entries select a device-compatible TorBox source and offer

@@ -4,13 +4,15 @@ import type { ActionTitle, EpisodeActionTarget, RequestTarget } from "./acquisit
 import { playbackKey, resumable, type PlaybackHistoryItem } from "./playback-history";
 import { fetchTitleDetail } from "./recommendations-client";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
+import { continueDismissed, type ContinueDismissals } from "@/modules/playback/continue-dismissals";
 
 export interface ContinueItem { id: string; tvdbId: number; mediaType: CatalogItem["mediaType"]; name: string; imageUrl: string | null; year: string | null; label: string; detail: string; progress: number | null; title: ActionTitle; target: RequestTarget }
-export async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[], loadDetail = fetchTitleDetail, loadLocal = fetchLocalEpisodeKeys): Promise<ContinueItem[]> {
+export async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[], loadDetail = fetchTitleDetail, loadLocal = fetchLocalEpisodeKeys, dismissals: ContinueDismissals = {}): Promise<ContinueItem[]> {
   const latest = [...history].sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt));
-  const groups = [...new Map(latest.map((item) => [`${item.mediaType}:${item.tvdbId}`, latest.filter((candidate) => candidate.mediaType === item.mediaType && candidate.tvdbId === item.tvdbId)])).entries()].slice(0, 20);
+  const groups = [...new Map(latest.map((item) => [`${item.mediaType}:${item.tvdbId}`, latest.filter((candidate) => candidate.mediaType === item.mediaType && candidate.tvdbId === item.tvdbId)])).entries()].filter(([, rows]) => !continueDismissed(rows[0], dismissals)).slice(0, 20);
   const items = await Promise.all(groups.map(async ([, titleHistory]): Promise<ContinueItem | null> => {
     const recent = titleHistory[0];
+    if (continueDismissed(recent, dismissals)) return null;
     const catalogItem = catalog.find((item) => item.mediaType === recent.mediaType && item.tvdbId === recent.tvdbId);
     if (recent.mediaType === "movie") {
       const progress = titleHistory.find(resumable);

@@ -1,3 +1,4 @@
+import { cloudRequestGuard } from "./modules/deployment/capabilities";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAuthConfiguration } from "./modules/accounts/supabase-config";
@@ -23,7 +24,7 @@ export async function proxy(request: NextRequest) {
     const result = secure(NextResponse.redirect(login), request); result.headers.set("cache-control", "private, no-store"); return result;
   }
   const downloadHandoff = request.method === "GET" || request.method === "HEAD" ? (/^\/downloads\/[a-f0-9-]{36}\/save$/i.test(request.nextUrl.pathname) || /^\/api\/v1\/downloads\/[a-f0-9-]{36}\/file$/i.test(request.nextUrl.pathname)) && request.nextUrl.searchParams.has("ticket") : false;
-  if (configuration.testMode || offlineAsset || downloadHandoff || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
+  if (configuration.testMode || offlineAsset || downloadHandoff || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(cloudRequestGuard(request.nextUrl.pathname) ?? NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(configuration.url!, configuration.publishableKey!, {
     cookies: {
@@ -41,7 +42,7 @@ export async function proxy(request: NextRequest) {
   const email = typeof claims?.email === "string" ? claims.email.toLowerCase() : "";
   const app = claims?.app_metadata && typeof claims.app_metadata === "object" ? claims.app_metadata as Record<string, unknown> : {};
   const allowed = !error && Boolean(claims?.sub) && (email === configuration.ownerEmail || (app.novi_access === true && app.novi_server_id === configuration.serverId));
-  if (allowed) return secure(response, request);
+  if (allowed) return secure(cloudRequestGuard(request.nextUrl.pathname) ?? response, request);
   if (request.nextUrl.pathname.startsWith("/api/")) return secure(Response.json({ type: "https://novi.local/problems/authentication-required", title: "Authentication required", status: 401, detail: "Sign in with an invited Novi account." }, { status: 401, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }), request);
   const login = request.nextUrl.clone();
   login.pathname = "/login";

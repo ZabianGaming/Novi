@@ -13,3 +13,19 @@ export class DirectDeliveryRecovery {
   private refreshed = false;
   retry() { if (this.refreshed) return false; this.refreshed = true; return true; }
 }
+
+/** Keep failed files excluded across at most three automatic source changes. */
+export function isDirectFormatError(code: number | undefined) { return code === 3 || code === 4; }
+
+export class DirectCopyRecovery {
+  private readonly failed = new Set<string>();
+  reject(sourceId: string | null | undefined) {
+    const match = /^source_torbox_(\d+)_(\d+)$/.exec(sourceId ?? "");
+    if (!match) return false;
+    const href = `/watch/${match[1]}/${match[2]}`;
+    if (this.failed.size >= 3 || this.failed.has(href)) return false;
+    this.failed.add(href);
+    return true;
+  }
+  exclusions() { return [...this.failed]; }
+}

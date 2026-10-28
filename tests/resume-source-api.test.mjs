@@ -1,11 +1,14 @@
+import * as deploymentProfile from "../modules/deployment/profile.ts";
+import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { directFormatAllowed } from '../modules/acquisition/direct-format.ts';
 
 function compile(path, dependencies = {}) {
-  const context = {exports:{}, Response, URL, URLSearchParams, require:name => {
+  const context = {exports:{}, Response, URL, URLSearchParams, require:name => { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
     assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name];
   }};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url),'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
@@ -18,13 +21,19 @@ class ProviderError extends Error { constructor(status, retryAfter) {super('Prov
 function fixture(overrides={}) {
   const calls=[];
   const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
-  const state={user:{id:'viewer'},device:true,history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
+  const state={user:{id:'viewer'},device:{id:"phone",profile:{directPlayProfiles:[]}},history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
   const route=compile('../app/api/v1/playback/resume/route.ts',{
+    '@/modules/acquisition/service':{preferredAirlockWatch:async()=>state.airlock??null},
+    '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({})},
+    '@/modules/media-sources/transient-registration':{registerTorboxPlaybackSource:async(db,value)=>{calls.push(['register',value.torrentId,value.fileId]);}},
     '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{},cloudPlaybackEnabled:()=>true},
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
     '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
     '@/modules/runtime':{getRuntimeBindings:()=>state.noDatabase?{}:({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
     '@/modules/media-sources/cloud-store':{sourceByProviderKey:async()=>{if(state.sourceError)throw state.sourceError;return {item_id:state.sourceItem};}},
+    '@/modules/acquisition/version-store':{VersionStorageError:class extends Error{},versionAccountScope:async()=>"fixture",readVersions:async()=>state.versions??[]},
+    '@/modules/acquisition/direct-format':{directFormatAllowed},
+    '@/modules/torbox/playback-settings':{loadTorBoxPlaybackSettings:async()=>({directStreamingEnabled:state.directStreaming!==false})},
     '@/modules/playback/progress-store':{listPlaybackProgress:async user=>{calls.push(['history',user]);return state.history;}},
     '@/modules/playback/progress-policy':policy,
     '@/modules/playback/href':href,
@@ -44,6 +53,12 @@ test('resume pins the saved exact file and authoritative position, stripping sta
 });
 test('authentication and device ownership precede history and provider access',async()=>{
  for(const [overrides,status] of [[{user:null},401],[{device:false},403]]){const f=fixture(overrides);assert.equal((await f.request()).status,status);assert.ok(!f.calls.some(call=>call[0]==='history'||call[0]==='download'));}
+});
+
+test('resume skips a known unsupported HEVC copy for direct playback without rejecting the file household-wide',async()=>{
+ const values={device:{profile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}},download:{id:25,ready:true,name:"Example.HEVC",files:[{id:2,streamable:true,name:"Example.x265.mp4"}]}};
+ assert.equal((await(await fixture(values).request()).json()).state,'missing');
+ assert.equal((await(await fixture({...values,directStreaming:false}).request()).json()).state,'ready','Novi conversion remains eligible');
 });
 test('completed, cross-title, cross-episode and arbitrary stored URLs cannot resume',async()=>{
  for(const mutate of [s=>s.completed=true,s=>s.playbackHref='https://evil.test/video',s=>s.playbackHref='/watch/25/2?tvdbId=11&mediaType=movie&name=Other',s=>{Object.assign(s,{key:'series:10:s1:e2',mediaType:'series',seasonNumber:1,episodeNumber:2,playbackHref:'/watch/25/2?tvdbId=10&mediaType=series&name=Example&season=1&episode=3'});}]){
@@ -67,4 +82,11 @@ test('local resume verifies the stored file, keeps pending imports pinned, and d
  const f=fixture({noDatabase:true});const response=await f.request();assert.equal(response.status,200);assert.equal((await response.json()).positionSeconds,85);
  const denied=fixture({noDatabase:true,device:false});assert.equal((await denied.request()).status,403);assert.ok(!denied.calls.some(call=>call[0]==='history'));
  const foreign=fixture({noDatabase:true,sourceItem:'item_movie_tvdb_99'});assert.equal((await(await foreign.request()).json()).state,'missing');assert.ok(!foreign.calls.some(call=>call[0]==='download'));
+});
+
+test('AirLock replaces a different previous TorBox copy while preserving the resume position', async()=>{
+ const f=fixture({airlock:{state:'ready',streamHref:'/watch/99/4'},download:{id:99,ready:true,files:[{id:4,streamable:true}]}});
+ const response=await f.request();assert.equal(response.status,200);const body=await response.json();
+ const url=new URL(body.streamHref,'https://novi.test');assert.equal(url.pathname,'/watch/99/4');assert.equal(url.searchParams.get('resumePosition'),'85');
+ assert.ok(f.calls.some(call=>call[0]==='register'&&call[1]===99&&call[2]===4));
 });

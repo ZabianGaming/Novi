@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DirectDeliveryRecovery, refreshDirectDelivery } from "../app/watch/direct-delivery.ts";
+import { DirectCopyRecovery, DirectDeliveryRecovery, isDirectFormatError, refreshDirectDelivery } from "../app/watch/direct-delivery.ts";
+
+test("only reported decode/unsupported format errors initiate source replacement", () => {
+  for (const code of [undefined, 0, 1, 2]) assert.equal(isDirectFormatError(code), false);
+  for (const code of [3, 4]) assert.equal(isDirectFormatError(code), true);
+});
+
+test("format recovery excludes every failed file, rejects repeats and stops after three source changes", () => {
+  const recovery = new DirectCopyRecovery();
+  assert.equal(recovery.reject("source_torbox_1_0"), true);
+  assert.equal(recovery.reject("source_torbox_1_0"), false);
+  assert.equal(recovery.reject("source_torbox_2_0"), true);
+  assert.equal(recovery.reject("source_torbox_3_1"), true);
+  assert.equal(recovery.reject("source_torbox_4_1"), false);
+  assert.equal(recovery.reject("source_local_private"), false);
+  assert.deepEqual(recovery.exclusions(), ["/watch/1/0", "/watch/2/0", "/watch/3/1"]);
+});
 
 test("direct failures allow one provider URL refresh before copy recovery", () => {
   const recovery = new DirectDeliveryRecovery();

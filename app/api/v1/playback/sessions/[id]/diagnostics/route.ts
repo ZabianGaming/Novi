@@ -5,6 +5,7 @@ import { getRuntimeBindings } from "@/modules/runtime";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import { validatePlaybackDiagnostics } from "@/modules/playback/client-diagnostics";
+import { recordSourceSuccess } from "@/modules/playback/source-success";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const headers = { "cache-control": "private, no-store" };
@@ -29,5 +30,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (error instanceof ActivityStorageError) return Response.json({ detail: "Diagnostic storage is temporarily unavailable." }, { status: 503, headers });
     throw error;
   }
+  // Optional evidence must not interfere with diagnostics or active playback.
+  if (events.some(row => row.event === "source-success")) await recordSourceSuccess(database, session, events).catch(() => undefined);
   return new Response(null, { status: 204, headers });
 }

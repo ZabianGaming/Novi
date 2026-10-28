@@ -1,3 +1,4 @@
+import { deploymentMode } from "../deployment/profile.ts";
 export interface SupabaseAuthConfiguration {
   url: string | null;
   publishableKey: string | null;
@@ -9,7 +10,7 @@ export interface SupabaseAuthConfiguration {
 }
 
 export function getSupabaseAuthConfiguration(): SupabaseAuthConfiguration {
-  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1") return { url: null, publishableKey: null, secretKey: null, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
+  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1" && deploymentMode() !== "cloud") return { url: null, publishableKey: null, secretKey: null, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
   const url = validUrl(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL);
   const publishableKey = clean(process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
   const secretKey = clean(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);

@@ -1,3 +1,5 @@
+import { DeploymentCapabilitiesProvider } from "./deployment-capabilities";
+import { deploymentCapabilities } from "../modules/deployment/capabilities";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -35,7 +37,14 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} ${geistMono.variable}`}>{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></body>
+      {/* Dark Reader leaves stylus-marked sheets unchanged and preserves them
+          when toggled off. Only the media action palette uses this sheet. */}
+      <head>
+        {/* A separate, untransformed sheet is required for the extension exclusion. */}
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" className="stylus" href="/media-action-colors.css" />
+      </head>
+      <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}>{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider></body>
     </html>
   );
 }

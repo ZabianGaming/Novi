@@ -4,25 +4,25 @@ import { useEffect } from "react";
 import { syncPlaybackHistory } from "./playback-history";
 import { syncListeningProgress } from "./listening-progress";
 import { loadOfflineModules } from "./offline-modules";
+import { createVisiblePoller } from "./visible-poller";
 
 /** Cache only the public player shell; account history remains authenticated. */
 export function OfflineBridge() {
   useEffect(() => {
-    let disposed = false;
-    async function sync() {
-      if (!navigator.onLine || disposed) return;
-      void syncListeningProgress().catch(() => undefined);
+    async function sync(signal: AbortSignal) {
+      const listening = syncListeningProgress().catch(() => false);
       try {
         const offline = await loadOfflineModules();
-        await offline.syncOfflineProgress();
-        if (!disposed) await syncPlaybackHistory();
-      } catch { /* The durable outbox remains available in the offline player. */ }
+        if (signal.aborted) return null;
+        const result = await offline.syncOfflineProgress();
+        if (!signal.aborted) await syncPlaybackHistory(result.history);
+        const listeningSynced = await listening;
+        return !listeningSynced || result.pending || result.synced || result.historySynced === false || result.watchTimeSynced === false ? 60_000 : 5 * 60_000;
+      } catch { return 60_000; /* The durable outbox remains available for retry. */ }
     }
     if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/offline-sw.js").catch(() => undefined);
-    void sync();
-    window.addEventListener("online", sync);
-    const timer = window.setInterval(sync, 60000);
-    return () => { disposed = true; window.clearInterval(timer); window.removeEventListener("online", sync); };
+    const poller = createVisiblePoller(sync, 60_000);
+    return () => poller.dispose();
   }, []);
   return null;
 }

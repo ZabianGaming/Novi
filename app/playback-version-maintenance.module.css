@@ -1,0 +1,14 @@
+.maintenance{margin-top:12px;border-top:1px solid rgba(255,255,255,.08);color:var(--text-secondary,#b7bac5);font-size:.78rem}
+.maintenance>summary{display:flex;align-items:center;gap:9px;min-height:44px;list-style:none;cursor:pointer;font-weight:500;color:var(--text-muted,#969aa7)}
+.maintenance>summary::-webkit-details-marker{display:none}
+.maintenance>summary::before{content:"";width:5px;height:5px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);transition:transform .16s ease}
+.maintenance[open]>summary::before{transform:rotate(45deg)}
+.content{padding:0 0 12px;max-width:680px}.content p{margin:0 0 10px;line-height:1.5;color:var(--text-muted,#969aa7)}
+.content button{flex-shrink:0;min-height:40px;padding:7px 11px;border:1px solid rgba(255,255,255,.16);border-radius:5px;background:transparent;color:var(--text-secondary,#b7bac5);font:inherit;cursor:pointer;transition:background .16s ease,border-color .16s ease}
+.content button:hover:not(:disabled){border-color:rgba(255,255,255,.35);background:rgba(255,255,255,.04)}
+.content button:disabled{opacity:.5;cursor:wait}.content button:focus-visible,.episode select:focus-visible,.maintenance>summary:focus-visible{outline:2px solid #a9c6ff;outline-offset:3px}
+.list{padding:0;margin:0 0 10px;list-style:none}.list li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.list li>div{flex:1;min-width:0}.list span{display:block;overflow-wrap:anywhere;line-height:1.4}.list small{display:block;margin-top:4px;font-size:.7rem;color:var(--text-muted,#969aa7)}
+.reset{margin-bottom:10px}.episode{display:grid;gap:6px;margin-bottom:12px}.episode select{width:100%;min-height:40px;border:1px solid rgba(255,255,255,.16);border-radius:5px;padding:7px 10px;background:var(--surface-1,#15171e);color:inherit;font:inherit}
+@media(hover:none) and (pointer:coarse){.content button,.episode select{min-height:44px}}
+@media(prefers-reduced-motion:reduce){.content button,.maintenance>summary::before{transition:none}}

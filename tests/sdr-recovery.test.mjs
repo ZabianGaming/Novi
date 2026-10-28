@@ -91,6 +91,33 @@ test("direct replacement excludes the failed copy, keeps episode and timestamp, 
   } finally { globalThis.fetch=originalFetch; globalThis.__sdrAcquire=originalAcquire; }
 });
 
+test("successive direct replacements retain prior exclusions and refuse to revisit failed files", async () => {
+  const originalFetch = globalThis.fetch, originalAcquire = globalThis.__sdrAcquire;
+  try {
+    globalThis.__sdrAcquire = async (...args) => {
+      assert.deepEqual(args[4].excludedSources, ["/watch/11/0", "/watch/44/1"]);
+      return "/watch/11/0";
+    };
+    globalThis.fetch = async () => assert.fail("a failed file must not be resolved again");
+    await assert.rejects(findCompatibleDirectPlayback(context, "source_torbox_44_1", 3600, () => {}, new AbortController().signal, 125, ["/watch/11/0"]), /previously failed/);
+  } finally { globalThis.fetch = originalFetch; globalThis.__sdrAcquire = originalAcquire; }
+});
+
+test("manual version replacement records rejection, respects format opt-out and preserves the exact offset", async () => {
+  const originalFetch = globalThis.fetch, originalAcquire = globalThis.__sdrAcquire;
+  let options;
+  try {
+    globalThis.__sdrAcquire = async (...args) => { options = args[4]; return "/watch/66/1"; };
+    globalThis.fetch = async () => Response.json({ sourceId:"source_torbox_66_1", canonicalItemId:"item_series_tvdb_91_s2_e3" });
+    const result = await findCompatibleDirectPlayback(context,"source_torbox_44_1",3600,()=>{},new AbortController().signal,567.25,[],true);
+    assert.equal(options.rejectSource,"source_torbox_44_1");
+    assert.equal(options.preferCompatible,false);
+    assert.equal(options.resume,false);
+    assert.equal(result.resumePositionSeconds,567.25);
+    assert.equal(new URL(result.href,"https://novi.test").searchParams.get("resumePosition"),"567.25");
+  } finally { globalThis.fetch=originalFetch; globalThis.__sdrAcquire=originalAcquire; }
+});
+
 test("direct replacement rejects local routes, external addresses, wrong episodes and the failed file", async () => {
   const originalFetch=globalThis.fetch, originalAcquire=globalThis.__sdrAcquire;
   try {

@@ -66,8 +66,9 @@ test("durable sync isolates accounts, preserves failed/new writes, and uses orig
     loginChange = false; writeDuringSync = true; await syncOfflineProgress("alice");
     assert.equal(load("alice", "pending")[pending.key].watchedAt, newer);
     writeDuringSync = false; remote = [{ ...pending, watchedAt: newer, positionSeconds: 95 }];
-    const before = writes.length; await syncOfflineProgress("alice");
+    const before = writes.length; const idle = await syncOfflineProgress("alice");
     assert.equal(writes.length, before); assert.deepEqual(load("alice", "pending"), {});
+    assert.equal(idle.pending,false);assert.equal(idle.history.userId,"alice");assert.equal(idle.history.items[0].positionSeconds,95);assert.ok(Number.isFinite(idle.history.readStartedAt));
     assert.equal(JSON.parse(values.get(PROFILE_KEY)).id, "alice");
   } finally { globalThis.fetch = savedFetch; globalThis.localStorage = savedStorage; }
 });

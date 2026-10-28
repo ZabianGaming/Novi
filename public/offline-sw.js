@@ -1,5 +1,5 @@
 // Bump this version when changing any precached shell asset.
-const CACHE = "novi-offline-shell-2026-10-18-v7";
+const CACHE = "novi-offline-shell-2026-10-21-v8";
 const ASSETS = ["/offline.html", "/offline-player.css", "/offline-player.js", "/offline-core.js", "/offline-sync.js", "/offline-recovery.js", "/viewing-history-core.js", "/watch-time-core.js", "/resume-core.js"];
 self.addEventListener("install", (event) => { event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (event) => { event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("novi-offline-shell-") && key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim())); });

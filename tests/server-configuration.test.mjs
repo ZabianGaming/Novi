@@ -53,6 +53,16 @@ after(async () => {
 });
 
 test("cloud settings preserve encryption, scope and defaults without a local database", async (t) => {
+  await t.test("reuse hydrated cloud settings for 60 seconds and coalesce concurrent refreshes", async () => {
+    const now = Date.now; let clock = 100_000; Date.now = () => clock;
+    try {
+      delete globalThis.__NOVI_RUNTIME_CONFIGURATION__;
+      await runtime.hydrateRuntimeConfiguration(); const before = requests.length;
+      clock += 59_999; await runtime.hydrateRuntimeConfiguration(); assert.equal(requests.length, before);
+      clock++; await Promise.all([runtime.hydrateRuntimeConfiguration(),runtime.hydrateRuntimeConfiguration()]);
+      assert.equal(requests.length, before + 1);
+    } finally { Date.now = now; delete globalThis.__NOVI_RUNTIME_CONFIGURATION__; }
+  });
   await t.test("provider settings save ciphertext and hydrate without SQLite", async () => {
     const settings = await runtime.saveRuntimeConfiguration({ values: { TORBOX_API_KEY: "cloud-torbox-key" } });
     assert.equal(settings.find((row) => row.key === "TORBOX_API_KEY").value, "");

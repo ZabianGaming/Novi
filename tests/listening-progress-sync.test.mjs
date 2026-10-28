@@ -9,8 +9,8 @@ test('listening progress queues failed writes for the original owner and preserv
  assert.equal(await lib.saveListeningProgress('alice',item),false);assert.equal(bodies[0].expectedUserId,'alice');assert.equal(bodies[0].assetId,null);
  actor='bob';await lib.syncListeningProgress();assert.equal(bodies.length,1);assert.equal((await lib.loadListeningProgress(item.bookId)).item,null);
  actor='alice';assert.equal((await lib.loadListeningProgress(item.bookId)).item.positionSeconds,40);
- writeDuring=true;await lib.syncListeningProgress();assert.equal((await lib.loadListeningProgress(item.bookId)).item.positionSeconds,80);
- fail=false;await lib.syncListeningProgress();assert.equal([...values.keys()].filter(k=>k.includes('outbox')).length,0);assert.equal(bodies.at(-1).updatedAt,'2026-10-13T13:00:00Z');
+ writeDuring=true;assert.equal(await lib.syncListeningProgress(),false);assert.equal((await lib.loadListeningProgress(item.bookId)).item.positionSeconds,80);
+ fail=false;assert.equal(await lib.syncListeningProgress(),true);assert.equal([...values.keys()].filter(k=>k.includes('outbox')).length,0);assert.equal(bodies.at(-1).updatedAt,'2026-10-13T13:00:00Z');
  fences=[{key:'book:OL123W',generation:1}];assert.equal((await lib.loadListeningProgress(item.bookId)).item,null);assert.equal(await lib.saveListeningProgress('alice',item),false);
  fences=[{key:'book:OL123W',generation:2}];assert.equal(await lib.saveListeningProgress('alice',{...item,resumeGeneration:1}),true);assert.equal(JSON.parse(values.get('novi:listening-cache:v1:alice:OL123W')||'null'),null);
 });

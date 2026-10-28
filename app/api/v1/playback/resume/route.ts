@@ -1,3 +1,4 @@
+import { deploymentMode } from "@/modules/deployment/profile";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
@@ -9,6 +10,12 @@ import { parsePlaybackTarget } from "@/app/watch/playback-target";
 import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
 import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
+import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
+import { directFormatAllowed } from "@/modules/acquisition/direct-format";
+import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+import { preferredAirlockWatch } from "@/modules/acquisition/service";
+import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
+import { registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
 
 const headers = { "cache-control": "private, no-store" };
 const missing = () => Response.json({ state: "missing" }, { headers });
@@ -32,7 +39,8 @@ export async function POST(request: Request) {
   const database = getRuntimeBindings().DB;
   if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   try {
-    if (!await getDevice(database, user.id, input.deviceId)) return problem(403, "device_not_registered", "Register this playback device first.");
+    const device = await getDevice(database, user.id, input.deviceId);
+    if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
     const key = input.mediaType === "series" ? `series:${input.tvdbId}:s${input.season}:e${input.episode}` : `movie:${input.tvdbId}`;
     const saved = (await listPlaybackProgress(user.id)).find((item) => item.key === key);
     if (!saved || !resumablePlayback(saved) || saved.tvdbId !== input.tvdbId || saved.mediaType !== input.mediaType ||
@@ -47,16 +55,35 @@ export async function POST(request: Request) {
     const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : target.assetId;
     const registered = providerKey ? await sourceByProviderKey(database, provider, providerKey) : null;
     if (registered?.item_id !== expectedItem) return missing();
+    const protectedCopy = await preferredAirlockWatch({
+      tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
+      season: saved.seasonNumber, episode: saved.episodeNumber,
+      absoluteEpisode: context.absoluteEpisode, isAnime: context.isAnime,
+      scope: "resume", query: saved.name, userId: user.id, deviceId: device.id, deviceProfile: device.profile,
+      directOnly: (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,
+      streamingProfile: await readAccountStreamingProfile(user.id),
+      hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs) },
+    });
+    const protectedTarget = protectedCopy?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
+    if (protectedTarget) target = { ...target, torrentId: protectedTarget[1], fileId: protectedTarget[2], assetId: undefined };
     let pathname: string;
     if (target.torrentId && target.fileId) {
       const torrentId = Number(target.torrentId); const fileId = Number(target.fileId);
       if (!integer(torrentId, 1) || !integer(fileId, 0)) return missing();
       const download = await new TorBoxClient().getDownload(torrentId);
       if (!download) return missing();
+      const scope = await versionAccountScope();
+      if (scope && download.hash && (await readVersions(database, scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return missing();
       if (!download.ready) return Response.json({ state: "preparing", jobId: String(download.id), detail: "TorBox is still preparing your previously watched file." }, { headers });
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return missing();
+      const file = download.files.find(file => file.id === fileId)!;
+      if ((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return missing();
+      if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
+        await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
+      }
       pathname = `/watch/${torrentId}/${fileId}`;
     } else if (target.assetId) {
+      if (deploymentMode() === "cloud") return missing();
       const worker = new LocalLibraryClient();
       const asset = await worker.importStatus(target.assetId);
       if (["missing", "deleted", "failed"].includes(asset.state)) return missing();
@@ -71,7 +98,7 @@ export async function POST(request: Request) {
     query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
     return Response.json({ state: "ready", streamHref: `${pathname}?${query}`, positionSeconds: saved.positionSeconds }, { headers });
   } catch (error) {
-    if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
+    if (error instanceof PlaybackStorageError || error instanceof VersionStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) {
       if (error.status === 404) return missing();
       return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);

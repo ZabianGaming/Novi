@@ -11,6 +11,7 @@ const eslintConfig = defineConfig([
   globalIgnores([
     ".next/**",
     "dist/**",
+    "dist-cloud/**",
     "out/**",
     "build/**",
     ".novi/**",

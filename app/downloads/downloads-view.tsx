@@ -35,7 +35,8 @@ export function DownloadsView({ account }: { account: UserAccount }) {
       const href = row.sourceHref || await acquireWatch(row.title, row.target, (detail) => update(row.id, { detail }), signal, { download: true, directOnly: true, preferCompatible, preferSdr: preferCompatible, resume: false });
       const sourceHref = playbackHref(href, contextFor(row.title, row.target));
       const response = await fetch("/api/v1/downloads/direct", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ href: sourceHref }), signal });
-      const result = await response.json() as { fileName?: string; size?: number; detail?: string };      signal.throwIfAborted();
+      const result = await response.json() as { fileName?: string; size?: number; detail?: string };
+      signal.throwIfAborted();
       if (!response.ok) throw new Error(result.detail || "Could not obtain a TorBox download link.");
       update(row.id, { sourceHref, exportId: undefined, fileName: result.fileName, total: result.size ?? null, state: "ready", received: 0, progress: null, detail: "Ready on TorBox. Download the original file directly to this device." });
     } catch (failure) {
@@ -58,7 +59,9 @@ export function DownloadsView({ account }: { account: UserAccount }) {
   }
   async function remove(row: DeviceDownload) {
     if (activeStates.has(row.state)) await cancel(row);
-    if (!row.sourceHref) {      try { const dir = await downloadDirectory(account.id); await dir.removeEntry(`${row.id}.mp4`); } catch { /* Already absent. */ }    }
+    if (!row.sourceHref) {
+      try { const dir = await downloadDirectory(account.id); await dir.removeEntry(`${row.id}.mp4`); } catch { /* Already absent. */ }
+    }
     if (row.exportId) await fetch(`/api/v1/downloads/${row.exportId}`, { method: "DELETE" }).catch(() => {});
     replace(rows.current.filter((item) => item.id !== row.id));
   }
@@ -66,7 +69,7 @@ export function DownloadsView({ account }: { account: UserAccount }) {
     <p className={styles.notice}><a href="/offline.html">Open offline player</a> to watch a saved video from Files and sync its resume position when you reconnect. Open it once online before travelling.</p>
     <p className={styles.notice}>New downloads transfer the original file straight from TorBox to your device, without storing or converting it on Novi. Your browser manages the transfer; Novi cannot confirm completion. If a file opens instead of saving, use the browser’s save control or Download in VLC. External subtitle files are not included.</p>
     <label className={styles.preference}><input type="checkbox" checked={preferCompatible} onChange={(event) => { setPreferCompatible(event.target.checked); localStorage.setItem(`novi:download-compatible:${account.id}`, String(event.target.checked)); }} />Prefer device-compatible sources for new downloads</label>
-    <p className={styles.notice}>Prefer broadly compatible H.264/SDR releases using this browser’s playback capabilities. Existing compatibility checks inspect selected sources; unsupported files are replaced rather than converted. Original formats are preserved. VLC may support more formats than this browser.</p>
+    <p className={styles.notice}>Prefer broadly compatible H.264/SDR releases using this browser’s playback capabilities. Release names and file extensions are hints, not a guarantee of compatibility; your device checks playback. Original formats are preserved. VLC may support more formats than this browser.</p>
     {!loaded ? <p>Loading downloads…</p> : !items.length ? <p>Choose Download to Files on a movie or Download episode on an episode. Downloads on this device will appear here.</p> : <div className={styles.list}>{items.map((row) => <article className={styles.row} key={row.id}><div><h2>{row.title.name}{row.target.kind === "episode" ? ` · S${row.target.seasonNumber} E${row.target.episodeNumber}` : ""}</h2><p role="status">{row.detail}</p>{["preparing", "transferring"].includes(row.state) ? <progress aria-label={`${row.title.name} ${row.state === "preparing" ? "preparation" : "download"} progress`} max={1} value={row.progress ?? undefined} /> : null}{row.total ? <small>{bytes(row.total)} file size</small> : null}</div>
       <div className={styles.actions}>{["ready", "handed-off"].includes(row.state) && (row.sourceHref || row.exportId) ? <NativeDownloadAction sourceHref={row.sourceHref} exportId={row.exportId} onRequested={() => update(row.id, { state: "handed-off", detail: "Download requested. Safari/browser manages progress; check Files when finished." })} onExpired={() => update(row.id, { state: "failed", detail: "The file is no longer available. Use Start again." })} /> : null}
         {activeStates.has(row.state) || row.state === "queued" ? <button type="button" onClick={() => void cancel(row)}>Cancel</button> : null}

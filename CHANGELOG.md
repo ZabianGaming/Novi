@@ -1,5 +1,392 @@
 # Changelog
 
+## 2026-10-27 — Merge cloud migration baseline
+
+- Merge conservative-direct-playback into main after the owner's hosted acceptance
+  testing; verify TypeScript and 22 focused card, codec and cloud boundary checks.
+- Start codex/search-relevance from the merged baseline for catalog retrieval and
+  ranking improvements. Search behavior remains unchanged at this handoff.
+
+## 2026-10-27 — Measure hosted usage against Workers Free
+
+- Read account/preview analytics without changing deployment or billing. Record
+  1,483 account requests, 11.254 ms median / 192.724 ms P99 preview CPU and zero
+  invocation errors; confirm CPU units through analytics schema descriptions.
+- Document request headroom, CPU risk, multi-deployment measurement limits and
+  pending current-build profiling in docs/cloud-usage-2026-10-27.md.
+
+## 2026-10-27 — Always offer Mark as watched
+
+- Keep Mark as watched visible for unstarted, partial and completed targets,
+  including while contextual actions load. Retain click-only menus and conditional
+  unwatch/Continue Watching removal. Remove redundant completion eligibility logic.
+- Pass six focused regressions, TypeScript/scoped lint, the cloud build and the
+  browser menu check, including marking an already completed target again.
+
+## 2026-10-27 — Keep card menus relevant and click-only
+
+- Open card menus only on click/tap or keyboard activation; remove hover opening
+  and pointer-leave dismissal, including their speculative requests.
+- Show unwatch only for started/completed targets, hide mark-watched for completed
+  targets, and offer Continue Watching removal only for eligible undismissed titles.
+  Reuse continuation logic for series next episodes and refresh after each change.
+- Verify untouched, partial, completed, dismissed and episode-specific states;
+  pass 14 focused checks, TypeScript/scoped lint, cloud build and desktop/mobile
+  browser checks for click-only behavior, live menu updates and playlist/keyboard use.
+
+## 2026-10-27 — Add three-dot action menus to media cards
+
+- Replace card watchlist/playlist icon pairs with a compact hover/click menu;
+  include watched, unwatched and Remove from Continue Watching actions. Add the
+  same menu to continuation cards, targeting their episode when applicable.
+- Preserve the existing playlist picker and watchlist controls; support keyboard,
+  touch, focus return and menus outside clipped rails. Closed cards do not fetch.
+- Save title dismissals per account without deleting progress, completion,
+  viewing history or watch time. A later viewing restores the title; use existing
+  Supabase account metadata without a database migration.
+- Validate account ownership and surface save failures; retain existing offline
+  progress handling and batch whole-series watched changes within API limits.
+- Verify desktop/mobile menu interactions, the full regression run with refreshed
+  closed-card expectations and 75 affected checks, TypeScript/scoped lint, both
+  builds and compiled Worker smoke. Deploy the updated Cloudflare preview.
+
+## 2026-10-26 — Show configured credentials as masked dots
+
+- Show a fixed dot placeholder for configured secret fields in Connections & API
+  Keys, whether stored in Novi or supplied by the deployment environment.
+- Keep replacement fields empty underneath the indicator: untouched secrets are
+  preserved and entered replacements use the existing encrypted save path.
+  Add accessible guidance; retain unset, clear and deployment-managed behavior.
+- Verify the rendered form and replacement submission in Chrome; pass the ten
+  settings-storage checks, TypeScript, scoped lint and the cloud build.
+
+## 2026-10-26 — Prevent the observed Windows HEVC jitter recurrence
+
+- Confirm Minions on the hosted preview lost roughly 21% of video frames while
+  Chrome still advertised HEVC support. Exclude HEVC from Windows Chromium
+  playback profiles; retain downloads, conversion and other platforms' rules.
+- Apply browser-local codec experience to both registration paths and learn
+  sustained frame loss automatically with existing sampling. Preserve manual
+  replacement, resume offsets, quality preferences and normal playback continuity.
+- Bump device profile revision to invalidate incompatible prepared candidates.
+  Record evidence and remaining affected-browser retest in the investigation note.
+- Pass 43 focused regressions, TypeScript, scoped lint and compiled Worker smoke;
+  build and deploy the updated Cloudflare preview.
+
+## 2026-10-26 — Preserve media button colors with Dark Reader
+
+- Protect the title's watch/resume, start-over, watchlist, playlist and download
+  button palette from Dark Reader's dynamic color rewriting. Preserve existing
+  hover/loading behavior and Windows forced-color accessibility.
+- Verify Dark Reader 4.9.133 on/off toggles in headless Chrome, including loading
+  and selected states; leave the rest of the page available to the extension.
+- Pass TypeScript, scoped lint, 11 relevant tests and both deployment builds.
+  Deploy the preview and verify the protected stylesheet is linked and served.
+
+## 2026-10-26 — Support an explicitly authorized shared-project preview
+
+- Permit reusing the existing Supabase project only with deployment-managed
+  shared-preview consent. Retain a distinct preview server ID, default project
+  isolation, strict production pins and disabled preview maintenance/cleanup.
+- Extend guard and workerd coverage for allowed consent and rejected unsafe
+  settings. Validate credentials without mistaking public sender defaults for
+  leaked secrets. Prepare private preview settings without database writes.
+- Verify the existing schema and prepare the two missing cloud SQL migrations
+  for the owner's SQL Editor. Verify both RPCs after the owner applied them.
+- Deploy novi-cloud-preview with the authorized shared project and verify hosted
+  bootstrap/sign-in/CSS, signed-out API denial, origin protection and private-key
+  omission. Pass 1,063 full-suite tests, workerd smoke, TypeScript and scoped lint.
+  No reset/deletion, media transfer, cleanup schedule or production cutover ran.
+
+## 2026-10-26 — Complete the first hosted Cloudflare connectivity check
+
+- Complete Wrangler OAuth and verify the intended account and setup Worker.
+- Deploy the private expiring probe, reject anonymous access, run twelve bounded
+  public-endpoint checks from ATL and successfully remove the temporary Worker.
+- Record reachable TorBox/TVDB services, successful public responses and provider
+  refusals/timeouts in docs/cloud-connectivity-2026-10-26.md. Keep search, private
+  provider access, playback and application CPU acceptance explicitly pending.
+- Preserve the owner's setup Worker, local Novi and all Supabase data/config.
+
+## 2026-10-26 — Verify Cloudflare access and prepare hosted connectivity checks
+
+- Confirm plugin account/Worker access; record the remaining first-time
+  workers.dev initialization and separate local Wrangler login requirement.
+- Add a standalone, expiring, token-protected public-provider connectivity probe
+  with fixed destinations, bounded concurrency/deadlines, no redirects or media
+  transfers, and sanitized results. Keep it outside the Novi application bundle.
+- Pass probe authorization/expiry/destination/concurrency/body-cancellation/error
+  tests and scoped lint. Leave remote execution pending account initialization;
+  honor the deferred Supabase rebuild and preserve production data/configuration.
+
+## 2026-10-24 — Prepare the Cloudflare Worker deployment profile
+
+- Separate cloud builds from local bindings and Sites packaging. Verify cloud
+  artifacts contain ASSETS only, safe environment defaults and no local secrets;
+  copy validated output to ignored dist-cloud and preserve the local build path.
+- Pin the Worker simulator; run the compiled application in workerd with isolated
+  fixtures. Add preview/project identity guards before cloud reads, retain cloud
+  authentication/rate limits and disable preview maintenance/cleanup by default.
+- Add deployment-secret validation and a staged preview/acceptance/rollback
+  runbook. Wrangler packaging dry-run passes at about 893 KiB compressed.
+- Leave hosted deployment, database changes, domain cutover and real-device/
+  Worker CPU/provider acceptance pending account/test-project setup.
+- Pass 1,061 full-suite tests and final artifact/security checks, TypeScript,
+  scoped lint, local workerd smoke, cloud build and deployment dry-run.
+
+## 2026-10-24 — Begin cloud provider and cold-start readiness
+
+- Scope TorBox link caches by project/server/account/session, bound issuance,
+  refresh from actual remaining lifetime and reject account rotation during I/O.
+- Add atomic Supabase renewal admission for cloud instances, with ownership,
+  namespace and outage coverage. Keep local throttling; leave migration unapplied.
+- Preserve browser credential consent and sanitize provider errors. Restrict
+  cloud indexer requests to public HTTPS while retaining local connector support.
+- Add bounded manual provider preflight and phase-4 acceptance notes. Verify
+  local TorBox connectivity; leave Workers egress, device/IP and CPU tests pending.
+- Pass all 1,058 tests, the final playback-route regression checks, TypeScript
+  and scoped lint; normal production build succeeds.
+
+## 2026-10-24 — Cloud maintenance without a local worker
+
+- Add opt-in Cloudflare scheduled and dedicated-token HTTP maintenance entries.
+  Require explicit production/preview namespace pins; retain local worker ticks.
+- Run only bounded session expiry, event delivery and enabled operational
+  retention. Keep acquisition foreground-driven and exclude filesystem/media
+  work, backups and global personal resume expiry from cloud execution.
+- Reuse Supabase definitions, schedule idempotency, atomic claims, cancellation,
+  fencing and retry policy without D1. Bound each sweep by jobs, requests and
+  deadlines; add bounded expiry/recovery SQL migration.
+- Restore supported cloud task administration with owner checks and namespace
+  guards. Document migration/enablement in docs/cloud-maintenance.md; leave live
+  settings and database unchanged.
+- Pass 1,051 full-suite tests, final maintenance/bootstrap regression checks,
+  TypeScript, scoped lint and normal production build. Bound waits on settings
+  hydration shared with ordinary requests so stalled bootstrap cannot retain
+  the maintenance in-flight guard indefinitely.
+
+## 2026-10-24 — Enforce cloud capabilities and direct-only playback
+
+- Complete phase 2 of docs/d1-removal-plan.md. Explicit cloud mode requires
+  Supabase operational stores, ignores supplied D1 bindings and blocks local
+  media imports/retention, filesystem exports/backups, discovery and relay/HLS
+  delivery. Unsupported actions return a distinct 409 problem response.
+- Force direct TorBox delivery without overwriting saved local preferences;
+  retain AirLock, direct downloads, sessions, resume, progress and watch time.
+  Skip embedded worker subtitle extraction even for stale clients.
+- Hide local-only settings/retention and the player relay fallback in cloud mode.
+  Keep local audiobook playback/import unavailable until a cloud path exists.
+  Task/metrics controls remain unavailable pending phase 3 cloud maintenance.
+- Add cloud boundary, auth, poisoned-binding, outage, subtitle and UI coverage;
+  extend direct-session and version-switch tests. Preserve local behavior and
+  disable the local test-auth bypass on cloud hosts.
+- Pass all 1,041 tests, TypeScript, scoped lint and the production build.
+
+## 2026-10-22 — Plan D1 removal and add cloud health foundation
+
+- Record the dependency inventory and five-phase cloud migration plan in
+  docs/d1-removal-plan.md, distinguishing existing Supabase support from hard
+  local binding requirements.
+- Add explicit local/cloud deployment mode, defaulting to local. Cloud health
+  checks Supabase store configuration, encryption-key presence, cloud settings,
+  direct playback and TorBox without accessing D1 or the local media worker.
+- Preserve local health behavior. The mode currently governs health only;
+  capability restrictions, remaining routes, scheduling and deployment follow.
+- Verify absent/poisoned local bindings, cloud failure handling and local
+  compatibility with focused tests, TypeScript, scoped lint and production build.
+
+## 2026-10-21 — Retire lingering legacy settings streams
+
+- Confirm remaining idle traffic is the obsolete novi_client_events feed, still
+  polling every two seconds from a legacy connection.
+- Retire /api/v1/events with an authenticated HTTP 204 so older EventSource
+  clients stop reconnecting. Remove its timers, database reads and open streams.
+  Keep the newer visible-pane REST refreshes and internal event processing.
+- Verify auth/204/no-poll regression tests, TypeScript, scoped lint and build.
+  Restart the verified Novi stack; web/media health return 200. Post-restart
+  gateway sample contains no legacy event polls (only two configuration reads).
+
+## 2026-10-21 — Reduce idle Supabase traffic
+
+- Remove the settings page's two-second event subscription. Fetch only the
+  selected maintenance section; refresh tasks/backups every 30 seconds when idle
+  or 5 seconds during visible active work. Keep unsaved playback settings intact.
+- Pause automatic settings, diagnostics and background progress refreshes while
+  hidden/offline; refresh on return and serialize requests. Keep server jobs and
+  active playback heartbeats independent of these UI refreshes.
+- Sync idle background history every 5 minutes, retry pending/failed uploads in
+  1 minute, and reuse the authenticated offline-sync read instead of fetching it
+  twice. Preserve account checks, resume resets and newer same/other-tab saves.
+- Cache hydrated cloud configuration for 60 seconds instead of 10; local saves
+  still apply immediately. Bump the offline shell cache for the updated sync API.
+- Pass 1,026 full-suite tests plus final focused polling/history/configuration
+  checks, TypeScript, scoped lint and the normal production build.
+
+## 2026-10-21 — Compact retention controls and 300 ms clicks
+
+- Reduce the player surface click delay to 300 ms; retain double-click fullscreen.
+- Align Title options cards at the top so AirLock details cannot stretch adjacent
+  local-retention or watched controls. Remove a duplicate AirLock text style.
+- Validate click-control tests, TypeScript, scoped lint and desktop/mobile layouts.
+
+## 2026-10-21 — Quicker player surface clicks
+
+- Reduce the mouse single-click wait from 500 to 400 ms before play/pause.
+  Preserve double-click fullscreen, immediate keyboard controls and touch behavior.
+- Verify existing click-control tests at the new boundary, TypeScript and scoped lint.
+
+## 2026-10-20 — Save titles to TorBox AirLock
+
+- Add an admin-only Save to TorBox switch in Title options, with an episode
+  selector, full torrent size, account usage/allowance and refresh/retry feedback.
+  Check storage when options first open; distinguish Keep on this server.
+- Save through normal device-aware acquisition, then protect the ready torrent
+  with the existing server-held TorBox key. Enforce full-pack quota checks;
+  turning off releases protection without deleting the torrent. No local media
+  copy, new credentials or database migration is required.
+- Prefer eligible AirLocked copies before other versions, including resume from
+  another source with the existing position. Preserve title/episode matching,
+  device/HDR restrictions and Try another version rejections.
+- Handle TorBox's stale metadata as pending confirmation, not a successful save;
+  poll after accepted edits and show a refresh message if status stays delayed.
+  Paginate account listings and include the provider's shared AirLock usage.
+- Live test: TMNT (2014), torrent 123919146, 1,756,677,155 bytes (1.64 GiB),
+  confirmed AirLocked with matching account usage. Leave this test copy saved.
+- Validate 1,022 tests, TypeScript, scoped lint, production build and desktop/390px
+  previews; final focused checks cover the last resume-registration refinement.
+
+## 2026-10-20 — Restore rejected playback versions from maintenance options
+
+- Add a collapsed Playback source maintenance section inside Title options, with
+  muted outline controls below the main playback actions. Load rejections only
+  when opened; choose an episode for series, restore one copy or reset all
+  rejections for the selected movie/episode.
+- Authenticate management requests and derive the TorBox account scope on the
+  server. Restore eligibility through normal discovery instead of inserting stale
+  copies into the shortlist. Clear prior success promotions for restored hashes;
+  preserve other titles/accounts and the active shortlist.
+- Apply service-only `202610200028_restore_playback_versions.sql` to Supabase;
+  verify the RPC using a non-matching scope without changing live rejections.
+  Preserve SQLite mode, retries and protection against stale episode responses.
+- Remove the separate downvote/rating system from the plan. Try another version
+  remains the source rejection action; successful playback promotion is verified.
+- Pass all 1,016 tests plus final focused checks, production build, TypeScript,
+  scoped lint and whitespace checks. Inspect desktop/390px component previews.
+
+## 2026-10-20 — Prefer successfully played sources on the same device
+
+- Record one success observation after a continuous minute of visible, advancing,
+  buffered playback with at most 1% frame drops. Seeking, stalls, pauses, hidden
+  tabs and missing frame counters prevent premature promotion.
+- Persist up to three recent successful hashes per server/TorBox account,
+  canonical movie/episode and device profile. Use evidence for 30 days when
+  ranking eligible cached candidates and existing ready TorBox files.
+- Keep rejections, conservative formats, codec compatibility, audio requirements
+  and current size/quality/HDR preferences ahead of success. Device/profile or
+  TorBox-account changes cannot inherit another profile's evidence.
+- Send the signal through existing diagnostics; derive identities on the server,
+  require a sufficiently old owned session and tolerate optional evidence outages.
+  Store only hashes, profile fingerprints and timestamps; no media or signed URLs.
+- Apply `202610200027_playback_version_success.sql` to hosted Supabase; verify
+  server access. Retain SQLite support and service-only RLS/RPC permissions.
+- Pass all 1,011 tests, production build, TypeScript, scoped lint and whitespace
+  checks. Real-device success/reopen behavior remains an owner retest.
+
+## 2026-10-20 — Match playback buttons and animate preparation
+
+- Match the player's circular close button to the refreshed control borders,
+  backgrounds, hover feedback and keyboard focus treatment.
+- Restyle Start watching with an off-white surface, dark play icon and spaced
+  uppercase label. Keep Resume/series labels and the existing playback flow.
+- Show a repeating left-to-right reflective sheen while preparing media; retain
+  button width, expose busy state and honor reduced-motion preferences.
+- Verify ready/loading states and hover feedback in desktop and 390px component
+  previews; production build, TypeScript, scoped lint and whitespace checks pass.
+
+## 2026-10-19 — Learn from jittery version replacements
+
+- Confirm the Windows replacement's HEVC stream dropped about 22% of frames;
+  the initial and final H264 streams had zero drops despite the same player.
+- When Try another version replaces a stream with sustained heavy frame loss,
+  avoid its advanced codec on that browser for seven days. Apply the learned
+  playback profile before selecting the next saved candidate or starting a session.
+- Exclude startup/seek, buffering, pauses and hidden-tab intervals from learning;
+  preserve smooth-stream replacement, download eligibility and household settings.
+- Add regression coverage for frame measurements, expiry, blocked storage,
+  direct-session codec hints and learning before version replacement.
+- Pass all 1,004 tests, production build, TypeScript, scoped lint and whitespace
+  checks. Affected Windows browser retest remains required.
+
+## 2026-10-19 — Respect browser codec eligibility during direct playback
+
+- Fix a confirmed container-only selection gap: HEVC MP4 sources could be selected
+  for browsers whose device profiles did not advertise HEVC. Apply a shared codec
+  hint check to acquisition/backups, Resume and direct session creation, independent
+  of the conservative-format preference. Preserve offline/VLC downloads and Novi routing.
+- Measure advertised HEVC/AV1 smoothness with a bounded, cached browser capability
+  check and valid HEVC codec strings; keep unknown/error cases on browser validation.
+- Record dropped video frames and sparse frame samples to distinguish picture
+  jitter from buffering. Document the observed Windows mismatch and remaining
+  need for a device retest; no claim that the full jitter cause is confirmed.
+- Pass all 999 regression tests, production build, TypeScript, scoped lint and
+  whitespace checks. Retain existing build warnings.
+
+## 2026-10-19 — Save TorBox backups and replace poor versions
+
+- Add **Try another version** to desktop/mobile player controls. Capture the
+  position before stopping the old session, persist its rejection, resume a
+  replacement at that offset, guard duplicate clicks and preserve failed-switch
+  retry positions. Manual replacement respects the conservative-format setting.
+- Save up to three ranked cached candidates; prepare cached-only TorBox backups,
+  inspect actual file lists, retain file references and refill in the background.
+  Reuse saved choices before indexer searches; recheck availability and invalidate
+  reuse after device/profile/format-preference changes.
+- Persist household rejections by account/title-or-episode/torrent hash, preserve
+  tombstones across shortlist refreshes, and prevent Resume selecting rejected
+  copies. Do not delete TorBox media or reject other titles from the same pack.
+- Add and apply the service-only Supabase shortlist migration with RLS, serialized
+  writes and three active candidates per item/account; preserve local SQLite mode.
+  Store metadata only, never signed URLs or video data.
+- Pass all 993 regression tests, production build, TypeScript, scoped lint and
+  whitespace checks. Verify actual-component previews at 1280/390/320 pixels with
+  long titles and no overflow/overlap; retain existing build warnings.
+
+## 2026-10-19 — Warm title-page playback discovery
+
+- Start authenticated indexer discovery after opening a released title page,
+  targeting a show's resume/next episode after history synchronization.
+- Reuse matching in-flight and recent prepared searches during Play; isolate by
+  account, title/episode and provider configuration. Bound speculative work and
+  retain results for two minutes; retry failed or incomplete searches normally.
+- Keep acquisition, TorBox readiness, device compatibility and quality selection
+  on the existing playback path. Preparation returns status only and submits no
+  torrents, creates no sessions and reads no media. Persistent shortlists and
+  viewer feedback remain later phases.
+- Pass all 986 regression tests, production build, TypeScript, scoped lint and
+  whitespace checks. Retain existing build chunk-size/CSS-emission warnings.
+
+## 2026-10-19 — Record source preparation and feedback goals
+
+- Add a compact next-phase checklist for title-open preparation, persistent source
+  rankings, device playback evidence, rejected-source retention and position-preserving
+  version replacement; defer bulk catalog work and optional quality ratings.
+
+## 2026-10-19 — Prefer conservative formats and remove direct-play probe requirements
+
+- Add the default-on **Prefer more conservative video formats** system setting
+  under Playback quality, with persisted save/discard state and administrator-only
+  partial updates preserving independent encoder settings. Opt-out removes the
+  general ranking bias while retaining explicit compatible-download preferences.
+- Let devices validate direct TorBox playback, acquisition and resume without
+  local FFprobe; retain provider/ownership checks and probing for Novi conversion.
+- Replace reported unsupported/decode sources up to three times, carrying all
+  failed-file exclusions and the saved position. Keep connection/provider errors
+  on their own retry path and preserve progress/history/watch-time collection.
+- Document the compatibility tradeoff and remaining physical-device validation.
+- Pass 979 full-suite tests and 44 final focused checks, production build,
+  TypeScript and scoped lint; inspect real-component previews at desktop/mobile
+  widths. Preserve existing build warnings and the existing featured-image lint warning.
+
 ## 2026-10-19 — Merge direct downloads and reassess Vercel hosting
 
 - Merge `torbox-direct-downloads` into `main`, including direct original-file

@@ -1,6 +1,8 @@
-import { TorBoxClient } from "./client";
+import { getTorBoxConfiguration } from "./config.ts";
+import { TORBOX_SOURCE_TTL_MS } from "./link-lifetime.ts";
+import { requireLocalCapability } from "../deployment/capabilities.ts";
+import { TorBoxClient } from "./client.ts";
 
-const SOURCE_TTL_MS = 2.5 * 60 * 60 * 1000;
 const DEFAULT_COOLDOWN_MS = 60 * 1000;
 const MAX_COOLDOWN_MS = 10 * 60 * 1000;
 const MAX_CONNECTIONS_PER_FILE = 3;
@@ -13,16 +15,22 @@ const sources = new Map<string, SourceRecord>();
 const sourceRequests = new Map<string, Promise<SourceRecord>>();
 const gates = new Map<string, Gate>();
 const cooldowns = new Map<string, number>();
-let providerCooldownUntil = 0;
+const providerCooldowns = new Map<string, number>();
 
 export class TorBoxStreamGuardError extends Error {
-  constructor(message: string, readonly status: number, readonly code: string, readonly retryAfter?: number) { super(message); this.name = "TorBoxStreamGuardError"; }
+  readonly status: number;
+  readonly code: string;
+  readonly retryAfter?: number;
+  constructor(message: string, status: number, code: string, retryAfter?: number) { super(message); this.name = "TorBoxStreamGuardError"; this.status = status; this.code = code; this.retryAfter = retryAfter; }
 }
 
 export async function openGuardedTorBoxStream(torrentId: number, fileId: number, range: string | null) {
-  const key = `${torrentId}:${fileId}`;
+  requireLocalCapability();
+  const account = await accountKey();
+  const key = `${account}:server:${torrentId}:${fileId}`;
+  const providerCooldownUntil = providerCooldowns.get(account) ?? 0;
   if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
-  if (providerCooldownUntil) providerCooldownUntil = 0;
+  if (providerCooldownUntil) providerCooldowns.delete(account);
   const blockedUntil = cooldowns.get(key) ?? 0;
   if (blockedUntil > Date.now()) throw rateLimited(blockedUntil - Date.now());
   if (blockedUntil) cooldowns.delete(key);
@@ -34,7 +42,7 @@ export async function openGuardedTorBoxStream(torrentId: number, fileId: number,
     if (upstream.status === 429) {
       const cooldown = retryDelay(upstream.headers.get("retry-after"));
       cooldowns.set(key, Date.now() + cooldown);
-      providerCooldownUntil = Math.max(providerCooldownUntil, Date.now() + cooldown);
+      providerCooldowns.set(account, Math.max(providerCooldownUntil, Date.now() + cooldown));
       sources.delete(key);
       await upstream.body?.cancel();
       release();
@@ -58,24 +66,32 @@ export async function openGuardedTorBoxStream(torrentId: number, fileId: number,
   }
 }
 
-export async function getGuardedTorBoxSource(torrentId: number, fileId: number, options: { refresh?: boolean } = {}) {
-  const key = `${torrentId}:${fileId}`;
+export async function getGuardedTorBoxSource(torrentId: number, fileId: number, options: { refresh?: boolean; consumer?: string } = {}) {
+  const client = new TorBoxClient();
+  const account = await accountKey();
+  const key = `${account}:${options.consumer ?? "server"}:${torrentId}:${fileId}`;
+  const providerCooldownUntil = providerCooldowns.get(account) ?? 0;
   if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
   const blockedUntil = cooldowns.get(key) ?? 0;
   if (blockedUntil > Date.now()) throw rateLimited(blockedUntil - Date.now());
   // Share in-flight issuance, including concurrent renewals, but never reuse a
   // completed cached URL when the player explicitly asks for renewal.
   if (options.refresh) sources.delete(key);
-  return getSource(key, torrentId, fileId);
+  return getSource(key, torrentId, fileId, client);
 }
 
-async function getSource(key: string, torrentId: number, fileId: number) {
+async function getSource(key: string, torrentId: number, fileId: number, client: TorBoxClient) {
+  const now = Date.now();
+  for (const [id, source] of sources) if (source.expiresAt <= now) sources.delete(id);
+  for (const map of [cooldowns, providerCooldowns]) for (const [id, until] of map) if (until <= now) map.delete(id);
   const cached = sources.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached;
   const pending = sourceRequests.get(key);
   if (pending) return pending;
-  const request = new TorBoxClient().getStreamSource(torrentId, fileId).then((source) => {
-    const record = { ...source, expiresAt: Date.now() + SOURCE_TTL_MS };
+  if (sourceRequests.size >= 64) throw new TorBoxStreamGuardError("Playback link preparation is busy. Try again shortly.", 503, "torbox_link_busy", 5);
+  const request = client.getStreamSource(torrentId, fileId).then((source) => {
+    const record = { ...source, expiresAt: Date.now() + TORBOX_SOURCE_TTL_MS };
+    if (sources.size >= 256 && !sources.has(key)) sources.delete(sources.keys().next().value!);
     sources.set(key, record);
     return record;
   });
@@ -106,3 +122,11 @@ function retryDelay(value: string | null) {
   return Number.isFinite(date) ? Math.min(MAX_COOLDOWN_MS, Math.max(DEFAULT_COOLDOWN_MS, date - Date.now())) : DEFAULT_COOLDOWN_MS;
 }
 function rateLimited(milliseconds: number) { return new TorBoxStreamGuardError("TorBox temporarily limited this stream. Novi has paused upstream requests to protect the connection; retry shortly.", 503, "torbox_stream_rate_limited", Math.max(1, Math.ceil(milliseconds / 1000))); }
+
+
+async function accountKey() {
+  const { apiKey } = getTorBoxConfiguration();
+  if (!apiKey) throw new TorBoxStreamGuardError("TorBox is not configured.", 503, "torbox_not_configured");
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([process.env.SUPABASE_URL, process.env.NOVI_SERVER_ID, apiKey])));
+  return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+}

@@ -1,3 +1,5 @@
+import { claimDirectRenewal } from "@/modules/playback/direct-renewal";
+import { directLinkRefreshSeconds } from "@/modules/torbox/link-lifetime";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { sessionId } from "@/modules/domain/ids";
@@ -6,9 +8,6 @@ import { getRuntimeBindings } from "@/modules/runtime";
 import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { sourceRecord, SourceStorageError } from "@/modules/media-sources/cloud-store";
-
-const renewals = new Map<string, number>();
-const RENEWAL_INTERVAL_MS = 10_000;
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getNoviUser();
@@ -29,18 +28,15 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     catch (error) { if (error instanceof SourceStorageError) return problem(503, error.code, "Playback source storage is temporarily unavailable. Retry shortly."); throw error; }
     const identity = source?.provider === "torbox" ? /^(\d+):(\d+)$/.exec(source.provider_key) : null;
     if (!identity) return problem(409, "source_unavailable", "That TorBox source is unavailable.");
-    const now = Date.now();
-    for (const [key, time] of renewals) if (now - time >= RENEWAL_INTERVAL_MS) renewals.delete(key);
-    if (renewals.has(id)) return problem(429, "renewal_rate_limited", "Wait a few seconds before renewing playback again.");
-    // Bound memory as well as provider requests in this server instance.
-    if (renewals.size >= 4096) return problem(429, "renewal_rate_limited", "Playback renewal is busy. Try again shortly.");
-    renewals.set(id, now);
+    const renewal = await claimDirectRenewal(user.id, id);
+    if (renewal.state === "unavailable") return problem(409, "session_ended", "That playback session is unavailable.");
+    if (renewal.state === "limited") return problem(429, "renewal_rate_limited", "Wait a few seconds before renewing playback again.", renewal.retryAfterSeconds);
     try {
-      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { refresh: true });
+      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { refresh: true, consumer: id });
       assertBrowserSafeTorBoxUrl(direct.url);
-      return Response.json({ streamUrl: direct.url.toString(), refreshAfterSeconds: 7200 }, { headers: { "cache-control": "private, no-store" } });
+      return Response.json({ streamUrl: direct.url.toString(), refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt) }, { headers: { "cache-control": "private, no-store" } });
     } catch (error) {
-      if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);
+      if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message, error.retryAfter);
       return problem(502, "direct_url_failed", "Novi could not renew the TorBox playback link.");
     }
   } catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return problem(502, "direct_url_failed", "Novi could not renew the TorBox playback link."); }

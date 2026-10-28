@@ -1,6 +1,6 @@
 import { previousPlaybackSource } from "./resume-source";
 import { fetchWithTorBoxRetry } from "./torbox-retry";
-import { clientDeviceId, measuredWebDevice } from "./client-device";
+import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";
 import type { PlaybackContext } from "./playback-history";
 import { getActiveAccount } from "@/modules/accounts/client";
 
@@ -8,12 +8,29 @@ export interface ActionTitle { runtimeMinutes?: number | null; seasonEpisodeCoun
 export interface RequestTarget { runtimeMinutes?: number | null; kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
-  const device = measuredWebDevice();
+/** Quiet, read-only discovery. Playback never depends on this request succeeding. */
+export async function prepareWatch(title: ActionTitle, target: RequestTarget, signal?: AbortSignal) {
+  if (target.kind === "season" || title.mediaType === "series" && target.kind !== "episode") return;
+  try {
+    const device = await measuredWebDeviceForPlayback();
+    const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
+    if (!registered.ok) return;
+    await fetch("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...acquisitionBody(title, target), directOnly: true, phase: "prepare" }), signal });
+  } catch { /* Speculative discovery must not surface playback errors. */ }
+}
+
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
+  const device = await measuredWebDeviceForPlayback();
   update("Checking playback capabilities...");
   const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
   if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");
   const body = { ...acquisitionBody(title, target), download: options.download === true, directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
+  if (options.rejectSource) {
+    update("Removing this version from future selections…");
+    const rejected = await fetchWithTorBoxRetry("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, phase: "reject", rejectSource: options.rejectSource }), signal }, update);
+    if (!rejected.ok) { const problem = await rejected.json().catch(() => null) as { detail?: string } | null; throw new Error(problem?.detail || "Novi could not save this version rejection. Try again."); }
+  }
   if (options.resume !== false && !options.preferSdr && !options.excludedSources?.length && target.kind !== "season") {
     update("Checking your previously watched file…");
     const previous = await previousPlaybackSource({ tvdbId:title.tvdbId, mediaType:title.mediaType, seasonNumber:target.seasonNumber, episodeNumber:target.episodeNumber },device.id,update,signal);
@@ -73,7 +90,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
       continue;
     }
     await delay(3_000, signal);
-    const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType });
+    const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType, tvdbId: String(title.tvdbId) });
     if ("download" in retryBody && retryBody.download) parameters.set("download", "1");
     if ("directOnly" in retryBody && retryBody.directOnly) parameters.set("directOnly", "1");
     if ("preferCompatible" in retryBody && retryBody.preferCompatible) parameters.set("preferCompatible", "1");

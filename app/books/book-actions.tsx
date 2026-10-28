@@ -1,4 +1,5 @@
 "use client";
+import { useDeploymentCapabilities } from "../deployment-capabilities";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AudiobookAsset } from "@/modules/audiobooks/store";
@@ -8,12 +9,13 @@ import styles from "./books.module.css";
 interface Acquisition { id?: string; state: string; detail?: string | null; progress?: number | null }
 
 export function BookActions({ bookId, title, author, authorId, coverUrl, year, initialAssets }: { bookId: string; title: string; author: string; authorId: string | null; coverUrl: string | null; year: string | null; initialAssets: AudiobookAsset[] }) {
+  const { localMedia } = useDeploymentCapabilities();
   const [assets, setAssets] = useState(initialAssets); const [acquisition, setAcquisition] = useState<Acquisition | null>(null); const [loaded, setLoaded] = useState(false); const [message, setMessage] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [followed, setFollowed] = useState(false);
   const playable = assets.find((asset) => asset.state === "stored");
   const requested = Boolean(acquisition && acquisition.state !== "missing");
   const active = acquisition?.state === "preparing" || acquisition?.state === "importing" || acquisition?.state === "searching";
   const percent = useMemo(() => requestPercent(acquisition), [acquisition]);
-  const loadStatus = useCallback(async () => { const response = await fetch(`/api/v1/audiobooks/acquisition?bookId=${bookId}`, { cache: "no-store" }); if (!response.ok) { setLoaded(true); return; } const payload = await response.json() as { assets?: AudiobookAsset[]; acquisition?: Acquisition | null; state?: string }; setAssets(payload.assets ?? []); setAcquisition(payload.acquisition ? { ...payload.acquisition, state: payload.state === "available" ? "available" : payload.acquisition.state } : payload.state && payload.state !== "missing" ? { state: payload.state } : null); setLoaded(true); }, [bookId]);
+  const loadStatus = useCallback(async () => { if (!localMedia) return; const response = await fetch(`/api/v1/audiobooks/acquisition?bookId=${bookId}`, { cache: "no-store" }); if (!response.ok) { setLoaded(true); return; } const payload = await response.json() as { assets?: AudiobookAsset[]; acquisition?: Acquisition | null; state?: string }; setAssets(payload.assets ?? []); setAcquisition(payload.acquisition ? { ...payload.acquisition, state: payload.state === "available" ? "available" : payload.acquisition.state } : payload.state && payload.state !== "missing" ? { state: payload.state } : null); setLoaded(true); }, [bookId, localMedia]);
 
   useEffect(() => { const frame = requestAnimationFrame(() => { void loadStatus(); }); return () => cancelAnimationFrame(frame); }, [loadStatus]);
   useEffect(() => { if (!active) return; const timer = window.setInterval(() => { void loadStatus(); }, 4000); return () => window.clearInterval(timer); }, [active, loadStatus]);
@@ -23,7 +25,7 @@ export function BookActions({ bookId, title, author, authorId, coverUrl, year, i
   async function toggleFollow() { if (!authorId) return; const next = !followed; setFollowed(next); const response = await fetch("/api/v1/audiobooks/follows", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ authorId, authorName: author, followed: next }) }); if (!response.ok) setFollowed(!next); }
 
   return <><div className={styles.actions}>
-    {playable ? <a className={styles.primary} href={`/listen/${bookId}/${playable.id}`}>▶ Listen now</a> : <button className={styles.primary} disabled={!loaded || busy || requested} onClick={() => void request()}>{busy ? "Requesting…" : requested ? requestLabel(acquisition?.state) : "Request audiobook"}</button>}
+    {!localMedia ? <span>Audiobook playback requires a local Novi server.</span> : playable ? <a className={styles.primary} href={`/listen/${bookId}/${playable.id}`}>▶ Listen now</a> : <button className={styles.primary} disabled={!loaded || busy || requested} onClick={() => void request()}>{busy ? "Requesting…" : requested ? requestLabel(acquisition?.state) : "Request audiobook"}</button>}
     <WatchlistButton className={styles.secondary} item={{ mediaType: "book", mediaId: bookId, title, imageUrl: coverUrl, year, metadata: { author, authorId } }} />
     {authorId ? <button className={styles.follow} onClick={() => void toggleFollow()}>{followed ? "✓ Following author" : "+ Follow author"}</button> : null}
   </div>{requested && !playable ? <div className={styles.requestProgress} data-state={acquisition?.state || "preparing"}><div><span>{requestLabel(acquisition?.state)}</span><b>{percent}%</b></div><progress max="100" value={percent}>{percent}%</progress><small>{acquisition?.detail || "Novi is preparing this audiobook. You can safely leave this page."}</small></div> : null}<p className={styles.message} aria-live="polite">{message}</p></>;

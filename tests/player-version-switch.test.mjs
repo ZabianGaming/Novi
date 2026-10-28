@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import { DirectCopyRecovery, DirectDeliveryRecovery } from "../app/watch/direct-delivery.ts";
+import { StartupRecovery } from "../app/watch/startup-recovery.ts";
+import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
+
+export function versionPlayerFixture(title = "Example", jitter = false, cloud = false) {
+  const slots=[], effects=[], requests=[], replacements=[];
+  let cursor=0, initialized=false, failReplacement=false, reportFrameDrops;
+  const jsx=(type,props)=>({type,props});
+  const initialFixtureSession={videoCodecHint:"hevc",id:"old-session",sourceId:"source_torbox_1_0",delivery:"torbox-direct",url:"https://media.fixture/one",durationSeconds:3600,quality:"auto",qualityOptions:["auto","original"],audioStreams:[],selectedAudioStreamIndex:null,method:"direct-play"};
+  const state=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value;}];};
+  const deps={
+    "../deployment-capabilities":{useDeploymentCapabilities:()=>({noviDelivery:!cloud})},
+    "./diagnostics":{installPlaybackDiagnostics:(_media,_id,_send,onHeavyFrameDrops)=>{reportFrameDrops=onHeavyFrameDrops;return {record(){},hasHeavyFrameDrops:()=>jitter,dispose(){}};}},
+    "./codec-experience":{avoidJitteryCodec:codec=>requests.push({kind:"learn-codec",codec})},
+    react:{useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
+    "react/jsx-runtime":{jsx,jsxs:jsx,Fragment:Symbol.for("react.fragment")},
+    "./watch.module.css":{default:new Proxy({},{get:(_target,name)=>name})},
+    "./direct-delivery":{DirectCopyRecovery,DirectDeliveryRecovery},"./startup-recovery":{StartupRecovery},
+    "./session-request":{webPlaybackRequest,PlaybackSessionRequestError},
+    "../playback-history":{currentResumeGeneration:()=>0,playbackKey:()=>"movie:1",readPlaybackHistory:()=>[],savePlaybackProgress:()=>requests.push({kind:"progress"})},
+    "../client-device":{measuredWebDeviceForPlayback:()=>({id:"device"})},
+    "./click-actions":{createPlayerClickActions:()=>({cancel(){}})},
+    "./sdr-recovery":{findCompatibleDirectPlayback:async(...args)=>{replacements.push(args);if(failReplacement)throw new Error("No replacement currently available");return {sourceId:"source_torbox_2_0",canonicalItemId:"item_movie_tvdb_1",href:"/watch/2/0?resumePosition=567.25"};}},
+    "../torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,...init});return Response.json({delivery:"torbox-direct",selectedSourceId:"source_torbox_2_0",playSessionId:"new-session",streamUrl:"https://media.fixture/two",method:"direct-play",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]});}},
+  };
+  const environment={exports:{},initialFixtureSession,AbortController,URL,URLSearchParams,setTimeout,clearTimeout,queueMicrotask,
+    window:{location:{pathname:"/watch/1/0",search:"",origin:"http://novi.test"}},
+    require:name=>deps[name]??{},
+    fetch:async(url,init)=>{requests.push({url,...init});return new Response(null,{status:204});},
+  };
+  const source=readFileSync(new URL("../app/watch/player.tsx",import.meta.url),"utf8").replace("useState<SessionDelivery | null>(null)","useState<SessionDelivery | null>(initialFixtureSession)");
+  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,environment);
+  const props={canonicalItemId:"item_movie_tvdb_1",sourceId:"source_torbox_1_0",torrentId:"1",fileId:"0",torboxDirectStreamingEnabled:true,context:{tvdbId:1,mediaType:"movie",name:title,year:"2020"}};
+  const render=()=>{cursor=0;const tree=environment.exports.NoviPlayer(props);initialized=true;return tree;};
+  const find=predicate=>{let found;const walk=node=>{if(!node||typeof node!=="object")return;if(Array.isArray(node))return node.forEach(walk);if(predicate(node))found=node;walk(node.props?.children);};walk(render());return found;};
+  render();
+  const video=find(node=>node.type==="video");
+  video.props.ref.current={currentTime:567.25,duration:3600,paused:false,readyState:4,error:null,pause(){this.paused=true;},removeAttribute(){},load(){this.currentTime=0;this.readyState=0;}};
+  effects.find(fn=>String(fn).includes("stopTarget.current = sessionDelivery"))();
+  effects.find(fn=>String(fn).includes("installPlaybackDiagnostics"))();
+  return {render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
+}
+
+test("automatic codec learning only applies to the current direct session and never switches the file", () => {
+  const fixture=versionPlayerFixture("Minions",true,true);
+  fixture.reportFrameDrops();
+  assert.deepEqual(fixture.requests,[{kind:"learn-codec",codec:"hevc"}]);
+  assert.equal(fixture.media.paused,false);
+  assert.equal(fixture.replacements.length,0);
+  fixture.setSession({delivery:"novi"}); fixture.reportFrameDrops();
+  assert.equal(fixture.requests.length,1);
+  fixture.setSession({delivery:"torbox-direct",id:"another-session"}); fixture.reportFrameDrops();
+  assert.equal(fixture.requests.length,1,"late evidence cannot teach a replacement's codec");
+});
+
+test("manual replacement learns a struggling codec before requesting the next version", async()=>{
+  const fixture=versionPlayerFixture("Example",true);
+  fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(fixture.requests[0].kind,"learn-codec");
+  assert.equal(fixture.requests[0].codec,"hevc");
+  assert.equal(fixture.replacements.length,1);
+  const smooth=versionPlayerFixture();
+  smooth.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(smooth.requests.some(row=>row.kind==="learn-codec"),false);
+});
+
+test("player switch saves the offset before detaching, stops old delivery, rejects it and prevents double clicks",async()=>{
+  const fixture=versionPlayerFixture();
+  const button=fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version");
+  button.props.onClick();button.props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(fixture.replacements.length,1);
+  const args=fixture.replacements[0];
+  assert.equal(args[1],"source_torbox_1_0");assert.equal(args[5],567.25);assert.equal(args[7],true);
+  assert.equal(fixture.media.currentTime,0,"old media was detached after capturing the offset");
+  const stopped=fixture.requests.find(row=>row.method==="DELETE");assert.equal(stopped.url,"/api/v1/playback/sessions/old-session");
+  const opened=fixture.requests.find(row=>row.url?.includes("playback-info"));
+  assert.equal(JSON.parse(opened.body).startPositionSeconds,567.25);
+  assert.equal(JSON.parse(opened.body).sourceId,"source_torbox_2_0");
+  assert.ok(fixture.requests.find(row=>row.kind==="progress"));
+});
+
+test("retrying a failed version switch retains the captured position after the old media clock resets",async()=>{
+  const fixture=versionPlayerFixture();fixture.failReplacement(true);
+  fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  fixture.failReplacement(false);
+  const retry=fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version");
+  assert.equal(retry.props.disabled,false);retry.props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(fixture.replacements.length,2);assert.equal(fixture.replacements[1][5],567.25);
+});
+
+
+test("cloud version replacement preserves offset and opens only direct delivery", async () => {
+  const f = versionPlayerFixture("Cloud example", false, true);
+  assert.equal(f.find(node => node.type === "button" && node.props?.children === "Try streaming through Novi"), undefined);
+  f.find(node => node.type === "button" && node.props?.children === "Try another version").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.replacements[0][5], 567.25);
+  const opened = f.requests.filter(row => row.url?.includes("playback-info"));
+  assert.equal(opened.length, 1);
+  assert.equal(JSON.parse(opened[0].body).delivery, "torbox-direct");
+});

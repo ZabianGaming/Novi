@@ -1,3 +1,6 @@
+import * as linkLifetime from "../modules/torbox/link-lifetime.ts";
+import * as deploymentProfile from "../modules/deployment/profile.ts";
+import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
@@ -6,12 +9,13 @@ import ts from "typescript";
 import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
+import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
 class ProviderError extends Error {}
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -28,6 +32,7 @@ function fixture(path, overrides = {}) {
   };
   const delivery = { session: state.session, payload: { userId: "viewer" }, source: state.source };
   const dependencies = {
+    "@/modules/playback/direct-renewal": { claimDirectRenewal: () => operation("renewal", state.renewal ?? { state: "allowed", retryAfterSeconds: 0 }) },
     "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => state.cloud !== false },
     "@/modules/media-sources/cloud-store": { SourceStorageError, sourceRecord: () => operation("source", state.source) },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
@@ -43,7 +48,8 @@ function fixture(path, overrides = {}) {
     "@/modules/playback/hls-codecs": { hevcCodecFromInit: () => null },
     "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
     "@/modules/playback/artifact-diagnostics": { recordArtifactDiagnostic: () => operation("diagnostic", null) },
-    "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => [] },
+    "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => state.events ?? [] },
+    "@/modules/playback/source-success": { recordSourceSuccess: () => operation("success-evidence", null) },
     "@/modules/observability/activity-repository": { D1ActivityRepository: class { appendDiagnostics() { return operation("activity", 1); } } },
     "@/modules/observability/cloud-store": { ActivityStorageError, cloudActivityEnabled: () => true },
   };
@@ -76,6 +82,16 @@ test("diagnostic uploads use activity authority and fail safely without local co
   const foreign = fixture("diagnostics/route.ts", { session: null });
   assert.equal((await invoke(foreign, "POST", body)).status, 404);
   assert.ok(!foreign.calls.includes("activity"));
+});
+
+test("source promotion is optional and remains behind session ownership",async()=>{
+ const events=[{event:"source-success",detail:{}}];
+ const success=fixture("diagnostics/route.ts",{events});
+ assert.equal((await invoke(success,"POST",{events})).status,204);assert.ok(success.calls.includes("success-evidence"));
+ const unavailable=fixture("diagnostics/route.ts",{events,failAt:"success-evidence",error:Error("temporary storage failure")});
+ assert.equal((await invoke(unavailable,"POST",{events})).status,204);
+ const foreign=fixture("diagnostics/route.ts",{events,session:null});
+ assert.equal((await invoke(foreign,"POST",{events})).status,404);assert.equal(foreign.calls.includes("success-evidence"),false);
 });
 
 test("cloud activity administration retains administrator authorization and sanitized outage responses", async () => {
@@ -158,16 +174,19 @@ function playbackInfoFixture(failAt, options = {}) {
   const calls = [];
   const error = new PlaybackStorageError(); error.message = secret;
   const operation = async (stage, value) => { calls.push(stage); if (stage === failAt) throw error; return value; };
-  const source = { id: "source_one", provider: "torbox", container: "mp4", streams: [] };
+  const source = { id: "source_one", provider: options.provider ?? "torbox", container: "mp4", streams: [] };
   const dependencies = {};
   const path = "../app/api/v1/items/[itemId]/playback-info/route.ts";
   for (const match of readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/from "([^"]+)"/g)) dependencies[match[1]] = {};
   Object.assign(dependencies, {
     "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => true },
+    "@/modules/acquisition/direct-format": { directFormatAllowed, videoCodecHint },
+    "@/modules/acquisition/version-success": { playbackDeviceKey: async () => "c".repeat(64) },
+    "@/modules/acquisition/version-store": { versionAccountScope: async () => null },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => ({ id: "viewer" }) },
     "@/modules/runtime": { getRuntimeBindings: () => options.noDatabase ? {} : ({ DB: { batch() { throw new Error("Cloud playback must not publish local session identities"); } } }) },
     "@/modules/domain/ids": { itemId: value => value },
-    "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: { id: "profile_one" } }) },
+    "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: options.profile ?? { id: "profile_one" } }) },
     "@/modules/media-items/repository": { D1LibraryItemRepository: class { get() { return operation("item", { id: "item_one" }); } } },
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
@@ -178,11 +197,13 @@ function playbackInfoFixture(failAt, options = {}) {
       releaseSource() { return operation("release", null); }
     }, LocalLibraryError: ProviderError },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: () => operation("provider", { url: new URL("https://example.test/file"), expiresAt: Date.now() + 100000 }) },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: () => operation("provider", { fileName: options.fileName, url: new URL("https://example.test/file"), expiresAt: Date.now() + 100000 }) },
     "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
   Object.assign(dependencies, {
+    "@/modules/deployment/profile": { deploymentMode: () => options.deployment ?? "local" },
+    "@/modules/deployment/capabilities": deploymentCapabilities,
     "@/modules/playback/resume-compatibility": { checkResumeCompatibility: () => operation("compatibility", { direct: options.compatible !== false, reasons: [] }), resumeNeedsAppleRemux: () => false },
     "@/modules/profiles/dynamic-range": { dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
@@ -197,6 +218,20 @@ test("playback creation catches device and session outages, with no local identi
     if (stage === "device") assert.ok(!f.calls.includes("provider"));
   }
   const f = playbackInfoFixture(null); assert.equal((await f.invoke()).status, 201); assert.ok(f.calls.includes("create"));
+});
+
+test("direct session creation refuses known codecs outside the current device profile without opening a worker",async()=>{
+ const f=playbackInfoFixture(null,{fileName:"Example.1080p.x265.mp4",profile:{id:"profile_one",directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}});
+ const response=await f.invoke({delivery:"torbox-direct"});
+ assert.equal(response.status,409);assert.equal((await response.json()).type,"https://novi.local/problems/direct_source_incompatible");
+ assert.ok(!f.calls.includes("create"));assert.ok(!f.calls.includes("open"));assert.ok(!f.calls.includes("probe"));
+});
+
+test("direct playback exposes a filename codec hint for device-local frame-drop learning",async()=>{
+ const f=playbackInfoFixture(null,{fileName:"Example.1080p.x264.mp4",profile:{id:"profile_one",directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}});
+ const response=await f.invoke({delivery:"torbox-direct"});
+ assert.equal(response.status,201);assert.equal((await response.json()).videoCodecHint,"h264");
+ assert.equal(f.calls.includes("probe"),false);
 });
 
 function deviceFixture(path, overrides = {}) {
@@ -273,13 +308,39 @@ test("cloud device and direct-session lifecycle APIs work without a SQLite bindi
 });
 
 
-test("resumed direct playback still probes through the worker and persists facts without SQLite", async () => {
-  const f = playbackInfoFixture(null, { noDatabase: true });
-  const response = await f.invoke({ resumeSource: true, sourceId: "source_one" });
-  assert.equal(response.status, 201, await response.clone().text());
-  for (const stage of ["open", "probe", "release", "save-probe", "compatibility", "create"]) assert.ok(f.calls.includes(stage), stage);
-  assert.ok(f.calls.indexOf("compatibility") < f.calls.indexOf("create"));
-  const denied = playbackInfoFixture(null, { noDatabase: true, compatible: false });
-  assert.equal((await denied.invoke({ resumeSource: true, sourceId: "source_one" })).status, 409);
-  assert.ok(denied.calls.includes("release") && !denied.calls.includes("create"));
+test("resumed direct playback starts without worker probes or conversion even without SQLite", async () => {
+  for (const stage of ["open", "probe", "release", "save-probe", "compatibility"]) {
+    const f = playbackInfoFixture(stage, { noDatabase: true, compatible: false });
+    const response = await f.invoke({ resumeSource: true, sourceId: "source_one", startPositionSeconds: 123 });
+    assert.equal(response.status, 201, await response.clone().text());
+    assert.ok(f.calls.includes("create"));
+    assert.ok(!f.calls.includes(stage), stage);
+  }
+});
+
+
+test("explicit cloud deployment rejects Novi/local delivery even with a stale D1 binding", async () => {
+  for (const noDatabase of [true, false]) {
+    for (const options of [{ provider: "local" }, { provider: "r2" }, { delivery: "novi" }]) {
+      const f = playbackInfoFixture(null, { deployment: "cloud", noDatabase, ...options });
+      const response = await f.invoke(options.delivery ? { delivery: options.delivery } : {});
+      assert.equal(response.status, 409);
+      assert.match((await response.json()).type, /cloud_feature_unsupported$/);
+      assert.ok(!f.calls.some(call => ["provider", "open", "probe", "create", "save-probe"].includes(call)));
+    }
+    const f = playbackInfoFixture(null, { deployment: "cloud", noDatabase });
+    assert.equal((await f.invoke({ delivery: "torbox-direct" })).status, 201);
+    assert.ok(!f.calls.includes("open") && !f.calls.includes("probe"));
+  }
+});
+
+
+test("renewal admission failures never fetch provider links and preserve retry instructions", async () => {
+  for (const [renewal, status] of [[{ state: "limited", retryAfterSeconds: 10 }, 429], [{ state: "unavailable", retryAfterSeconds: 0 }, 409]]) {
+    const f = fixture("direct-url/route.ts", { renewal }); const response = await invoke(f);
+    assert.equal(response.status, status); assert.ok(!f.calls.includes("provider"));
+    if (status === 429) assert.equal(response.headers.get("retry-after"), "10");
+  }
+  const f = fixture("direct-url/route.ts", { failAt: "renewal", error: new PlaybackStorageError() });
+  await unavailable(await invoke(f)); assert.ok(!f.calls.includes("provider"));
 });

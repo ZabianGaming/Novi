@@ -1,14 +1,15 @@
+import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
 interface TorBoxFileRecord { id?: number | string; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
-interface TorBoxTorrentRecord { id?: number | string; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
+interface TorBoxTorrentRecord { airlocked?: boolean; id?: number | string; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
 export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
-export interface TorBoxDownload { id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
+export interface TorBoxDownload { airlocked?: boolean; id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
   readonly status:number;readonly code:string;readonly retryAfter?:number;
@@ -20,6 +21,7 @@ export class TorBoxClientError extends Error {
 }
 
 export class TorBoxClient {
+  private readonly configuration = getTorBoxConfiguration();
   private readonly fetcher:typeof fetch;
   constructor(fetcher: typeof fetch = fetch) {this.fetcher=fetcher;}
 
@@ -58,9 +60,40 @@ export class TorBoxClient {
   }
 
   async listDownloads(): Promise<TorBoxDownload[]> {
-    const payload = await this.call("torrents/mylist?limit=1000&offset=0&bypass_cache=true", { method: "GET" });
-    const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
-    return records.flatMap(normalizeDownload);
+    const downloads: TorBoxDownload[] = [];
+    for (let offset = 0; offset < 20_000; offset += 1000) {
+      const payload = await this.call(`torrents/mylist?limit=1000&offset=${offset}&bypass_cache=true&_novi=${Date.now()}`, { method: "GET" });
+      const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
+      downloads.push(...records.flatMap(normalizeDownload));
+      if (records.length < 1000) return downloads;
+    }
+    throw new TorBoxClientError("The TorBox account listing is too large to verify completely.", 502, "torbox_listing_incomplete");
+  }
+
+  /** Provider enforces shared AirLock quota atomically, including web/Usenet saves. */
+  async setAirlocked(torrentId: number, airlocked: boolean): Promise<TorBoxDownload & { airlockPending?: boolean }> {
+    if (!Number.isSafeInteger(torrentId) || torrentId < 1 || typeof airlocked !== "boolean") throw new TorBoxClientError("Invalid AirLock request.", 400, "invalid_airlock");
+    // Single-ID metadata can retain stale airlocked values even with bypass_cache.
+    const download = (await this.listDownloads()).find(item => item.id === torrentId);
+    if (!download || !download.ready) throw new TorBoxClientError("The torrent must finish preparing before saving to AirLock.", 409, "airlock_not_ready");
+    if (download.airlocked === airlocked) return download;
+    if (airlocked) {
+      const { capacity, used } = await this.airlockUsage();
+      if (capacity === null || used === null || capacity <= 0) throw new TorBoxClientError("This TorBox account has no available AirLock allowance.", 409, "airlock_unavailable");
+      if (download.size === null || download.size > capacity - used) throw new TorBoxClientError("The full torrent size is unknown or exceeds this account's AirLock allowance.", 409, "airlock_too_large");
+    }
+    await this.call("torrents/edittorrent", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ torrent_id: torrentId, airlocked }) });
+    const verified = (await this.listDownloads()).find(item => item.id === torrentId);
+    // Provider metadata/usage caches can disagree after a successful edit. Keep
+    // acceptance distinct from confirmation; the browser polls until it settles.
+    return { ...(verified ?? download), airlockPending: verified?.airlocked !== airlocked };
+  }
+
+  async airlockUsage(): Promise<{ capacity: number | null; used: number | null }> {
+    const payload = await this.call("user/stats?general=true&bandwidth=false", { method: "GET" });
+    const data = payload.data as { general?: { airlock_storage_limit?: unknown; airlocked_downloads?: unknown } } | null;
+    const bytes = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+    return { capacity: bytes(data?.general?.airlock_storage_limit), used: bytes(data?.general?.airlocked_downloads) };
   }
 
   /** Check provider cache without adding anything to the account. */
@@ -122,7 +155,7 @@ export class TorBoxClient {
   }
 
   private async requestDownloadSource(torrentId: number, fileId: number): Promise<URL> {
-    const apiKey = getTorBoxConfiguration().apiKey!;
+    const apiKey = this.configuration.apiKey!;
     const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
     const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_stream_redirect_blocked");
@@ -135,15 +168,16 @@ export class TorBoxClient {
     if (!response.ok || download.success === false || typeof download.data !== "string") throw new TorBoxClientError("TorBox could not create a stream link.", 502, "torbox_stream_link_failed");
     let url: URL;
     try { url = new URL(download.data); } catch { throw new TorBoxClientError("TorBox returned an invalid stream link.", 502, "torbox_invalid_stream_link"); }
-    if (url.protocol !== "https:" || url.username || url.password || isPrivateHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    if (url.protocol !== "https:" || url.username || url.password || isPrivateDestinationHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
     // This source remains server-only unless the browser issuance boundary
     // separately verifies that it does not disclose the account credential.
     if (url.hostname === "api.torbox.app") throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
     return url;
   }
 
   private async call(path: string, init: RequestInit): Promise<TorBoxResponse> {
-    const apiKey = getTorBoxConfiguration().apiKey;
+    const apiKey = this.configuration.apiKey;
     if (!apiKey) throw new TorBoxClientError("TorBox is not configured.", 503, "torbox_not_configured");
     let response: Response;
     try {
@@ -169,7 +203,7 @@ export class TorBoxClient {
     }
     if (!response.ok || payload.success === false) {
       const authenticationFailed = response.status === 401 || response.status === 403;
-      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : (payload.detail || "TorBox rejected the request."), authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
+      throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : "TorBox rejected the request.", authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
     }
     return payload;
   }
@@ -203,7 +237,7 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
     id, name: record.name, hash: typeof record.hash === "string" ? record.hash.toLowerCase() : null, state,
     progress: typeof record.progress === "number" ? Math.min(1, Math.max(0, record.progress)) : ready ? 1 : 0,
     size: typeof record.size === "number" && record.size >= 0 ? record.size : null,
-    ready, cached: record.cached === true,
+    ready, cached: record.cached === true, airlocked: record.airlocked === true,
     files: (record.files ?? []).flatMap((file): TorBoxFile[] => {
       const fileId=integerId(file.id,true);if (fileId===null || !(file.short_name || file.name) || file.infected === true) return [];
       const mediaType = file.mimetype || null;
@@ -213,11 +247,6 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
   }];
 }
 function integerId(value:number|string|undefined,allowZero:boolean){const number=typeof value==="string"&&/^\d+$/.test(value)?Number(value):value;return Number.isSafeInteger(number)&&Number(number)>=(allowZero?0:1)?Number(number):null}
-
-function isPrivateHost(hostname: string) {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
-  return host === "localhost" || host === "::1" || host.endsWith(".local") || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
-}
 
 function subtitleScore(subtitle: string, media: string) {
   const lower = subtitle.toLowerCase();

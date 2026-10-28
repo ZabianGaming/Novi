@@ -44,7 +44,7 @@ export function MobileFeatured({ items, trending, releases, fallback }: { items:
         const href = `/title/${catalog.mediaType}/${catalog.tvdbId}${resume?.target.kind === "episode" ? `?season=${resume.target.seasonNumber}&episode=${resume.target.episodeNumber}#episode-s${resume.target.seasonNumber}-e${resume.target.episodeNumber}` : ""}`;
         return <article className={styles.card} key={`${catalog.mediaType}:${catalog.tvdbId}`} role="group" aria-roledescription="slide" aria-label={`${position + 1} of ${choices.length}: ${catalog.name}`}>
           {catalog.imageUrl ? <img className={styles.artwork} src={catalog.imageUrl} alt="" loading={position ? "lazy" : "eager"} /> : null}
-          <CardQuickActions item={catalog} />
+          <CardQuickActions item={catalog} target={resume?.target} />
           <div className={styles.content}>
             <span className={styles.label}>{resume ? "Continue Watching" : "Featured"}</span><h2>{catalog.name}</h2>
             <p className={styles.meta}>{resume?.detail || [catalog.year, catalog.mediaType === "series" ? "TV Series" : "Movie"].filter(Boolean).join(" · ")}</p>
@@ -62,7 +62,7 @@ function FeatureActions({ item, catalog, href }: { item: ContinueFeature | null;
   const launcher = usePlaybackLauncher(); const [busy, setBusy] = useState(false); const [message, setMessage] = useState<string | null>(null);
   async function play() {
     if (busy || !launcher) return; setBusy(true);
-    try { const title = item?.title ?? catalog; const target = item?.target ?? {kind:"title" as const}; const context = contextFor(title, target); await launcher.launch(context, async (update, signal) => playbackHref(await acquireWatch(title, target, update, signal), context), setMessage); }
+    try { const title = item?.title ?? catalog; const target = item?.target ?? {kind:"title" as const}; const context = contextFor(title, target); await launcher.launch(context, async (update, signal) => playbackHref(await acquireWatch(title, target, update, signal, { directOnly:true }), context), setMessage); }
     catch (failure) { setMessage(failure instanceof Error ? failure.message : "Playback could not be prepared."); } finally { setBusy(false); }
   }
   return <div className={styles.actionArea}><div className={styles.actions}>

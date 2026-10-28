@@ -36,6 +36,7 @@ export interface PlaybackHistoryItem extends PlaybackContext {
 }
 
 const subscribers = new Set<() => void>();
+const historyWrittenAt = new Map<string, number>();
 let browserEventsAttached = false;
 
 export function subscribePlaybackHistory(listener: () => void) {
@@ -100,13 +101,13 @@ export function savePlaybackProgress(context: PlaybackContext, playbackHrefValue
   writeItem({ ...context, key: playbackKey(context), playbackHref: playbackHrefValue, positionSeconds: completed ? duration : position, durationSeconds: duration, completed, watchedAt: new Date().toISOString() });
 }
 
-export function setPlaybackWatched(context: PlaybackContext, completed: boolean) {
+export function setPlaybackWatched(context: PlaybackContext, completed: boolean, expectedAccount?: string) {
   const history = readPlaybackHistory();
   const key = playbackKey(context);
   const current = history.find((item) => item.key === key);
-  if (!completed) { void removeItems([key]); return; }
-  recordWatchedActions([context]);
-  writeItem({ ...context,resumeGeneration:currentResumeGeneration(key), key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() });
+  if (!completed) return removeItems([key], expectedAccount);
+  recordWatchedActions([context], expectedAccount);
+  return writeItem({ ...context,resumeGeneration:currentResumeGeneration(key), key, playbackHref: current?.playbackHref ?? null, positionSeconds: current?.durationSeconds ?? 0, durationSeconds: current?.durationSeconds ?? 0, completed: true, watchedAt: new Date().toISOString() }, expectedAccount);
 }
 
 /**
@@ -114,12 +115,12 @@ export function setPlaybackWatched(context: PlaybackContext, completed: boolean)
  * instead of one per episode, so a sixty-episode series does not become sixty
  * round trips.
  */
-export function setPlaybackWatchedMany(contexts: PlaybackContext[], completed: boolean) {
-  if (!contexts.length) return;
-  if (completed) recordWatchedActions(contexts);
+export function setPlaybackWatchedMany(contexts: PlaybackContext[], completed: boolean, expectedAccount?: string) {
+  if (!contexts.length) return Promise.resolve(true);
+  if (completed) recordWatchedActions(contexts, expectedAccount);
   const history = readPlaybackHistory();
   const payload = bulkProgressPayload(contexts, completed, history, new Date().toISOString());
-  void saveMany(payload.items.map(item=>({...item,resumeGeneration:currentResumeGeneration(item.key)})) as Omit<PlaybackHistoryItem, "accountId">[], payload.removedKeys);
+  return saveMany(payload.items.map(item=>({...item,resumeGeneration:currentResumeGeneration(item.key)})) as Omit<PlaybackHistoryItem, "accountId">[], payload.removedKeys, expectedAccount);
 
 }
 
@@ -148,17 +149,17 @@ async function resolveOwner() {
   localStorage.setItem("novi:offline:profile:v2", JSON.stringify({ id: user.id, name: user.displayName }));
   return user.id as string;
 }
-function writeItem(item: Omit<PlaybackHistoryItem, "accountId"> | PlaybackHistoryItem) {
-  void saveMany([item], []);
+function writeItem(item: Omit<PlaybackHistoryItem, "accountId"> | PlaybackHistoryItem, expectedAccount?: string) {
+  return saveMany([item], [], expectedAccount);
 }
-function recordWatchedActions(contexts: PlaybackContext[]) {
+function recordWatchedActions(contexts: PlaybackContext[], expectedAccount?: string) {
   const at = new Date().toISOString();
-  void resolveOwner().then(owner => { if (owner) for (const context of contexts) recordManualViewing(context, owner, at); }).catch(() => undefined);
+  void resolveOwner().then(owner => { if (owner && (!expectedAccount || owner === expectedAccount)) for (const context of contexts) recordManualViewing(context, owner, at); }).catch(() => undefined);
 }
-async function removeItems(keys: string[]) { await saveMany([], keys); }
-async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removedKeys: string[]) {
+async function removeItems(keys: string[], expectedAccount?: string) { return saveMany([], keys, expectedAccount); }
+async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removedKeys: string[], expectedAccount?: string) {
   try {
-    const owner = await resolveOwner(); if (!owner) return;
+    const owner = await resolveOwner(); if (!owner || expectedAccount && expectedAccount !== owner) return false;
     items=items.filter(item=>resumeAllowed(owner,item));
     const core = await offlineCore();
     for (const item of items) core.queueProgress(owner, item);
@@ -176,17 +177,25 @@ async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removed
     const response = await fetch("/api/v1/playback/progress/bulk", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ items, removedKeys, expectedUserId: owner }), keepalive: true });
     if (response.ok) {core.acknowledgeProgress({ storageKeys });const saved=await response.json() as {resumeStates?:unknown};applyResumeFences(owner,saved.resumeStates);}
     // Failed viewing progress stays queued; manual unwatch actions require a connection.
-  } catch { /* Saving must not interrupt playback; the outbox retries when online. */ }
+    return response.ok;
+  } catch { return false; /* Saving must not interrupt playback; the outbox retries when online. */ }
 }
-export async function syncPlaybackHistory() {
+export async function syncPlaybackHistory(snapshot?: { userId: string; items: unknown[]; resumeStates?: unknown; readStartedAt?: number }) {
   if (typeof window === "undefined") return [];
   try {
     const owner = await resolveOwner(); if (!owner) return [];
-    const response = await fetch(`/api/v1/playback/progress?expectedUserId=${encodeURIComponent(owner)}`, { cache: "no-store" });
-    if (!response.ok) return readPlaybackHistory();
-    const payload = await response.json() as { userId?: string; items?: PlaybackHistoryItem[];resumeStates?:unknown };
+    let payload = snapshot;
+    if (!payload) {
+      const response = await fetch(`/api/v1/playback/progress?expectedUserId=${encodeURIComponent(owner)}`, { cache: "no-store" });
+      if (!response.ok) return readPlaybackHistory();
+      payload = await response.json() as { userId: string; items: unknown[]; resumeStates?: unknown };
+    }
     if (payload.userId !== owner || currentOwner() !== owner) return readPlaybackHistory();
     applyResumeFences(owner,payload.resumeStates);
+    // An offline-sync snapshot predates its uploads. Never overwrite history
+    // changed by active playback or another refresh while that sync was running.
+    const readStartedAt = snapshot?.readStartedAt;
+    if (readStartedAt !== undefined && ((historyWrittenAt.get(owner) ?? -Infinity) >= readStartedAt || readPlaybackHistory().some(item => Date.parse(item.watchedAt) >= readStartedAt))) return readPlaybackHistory();
     const core = await offlineCore();
     const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem).filter(item=>resumeAllowed(owner,item)) : [];
     const pending = Object.values(core.pendingSnapshot(owner).items).filter(isHistoryItem);
@@ -196,6 +205,7 @@ export async function syncPlaybackHistory() {
 }
 function writeHistory(history: PlaybackHistoryItem[], owner: string) {
   localStorage.setItem(`${HISTORY_KEY}:${owner}`, JSON.stringify(history));
+  historyWrittenAt.set(owner, Date.now());
   window.dispatchEvent(new CustomEvent(HISTORY_CHANGED_EVENT));
 }
 

@@ -1,0 +1,108 @@
+import assert from "node:assert/strict";
+import { performance } from "node:perf_hooks";
+import { readdir } from "node:fs/promises";
+import { resolve, join } from "node:path";
+import { Miniflare, Log, LogLevel } from "miniflare";
+import { unstable_getMiniflareWorkerOptions } from "wrangler";
+import { verifyCloudArtifact } from "./cloud-artifact.mjs";
+
+// Built application in workerd, with fixture-only bindings and intercepted egress.
+// No local server, D1, R2, hosted writes, provider searches or media requests.
+const config = await verifyCloudArtifact("dist-cloud", "preview");
+const options = unstable_getMiniflareWorkerOptions("dist-cloud/server/wrangler.json");
+const modules = [{ type: "ESModule", path: options.main }];
+async function collect(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) await collect(path);
+    else if (/\.(?:js|mjs)$/.test(entry.name) && path !== options.main) modules.push({ type: "ESModule", path });
+  }
+}
+await collect(resolve("dist-cloud/server"));
+const fixture = {
+  ...config.vars, SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key",
+  NOVI_SERVER_ID: "preview-fixture", NOVI_PRODUCTION_SERVER_ID: "production-fixture", NOVI_PRODUCTION_SUPABASE_URL: "https://production.supabase.co",
+  NOVI_PUBLIC_URL: "https://novi.test", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-encryption-key-32-characters", NOVI_PLAYBACK_TOKEN_SECRET: "fixture-playback-key-32-characters",
+  NOVI_AUTH_DISABLED_FOR_TESTS: "1", // Cloud must ignore this, even in workerd.
+};
+const user = { id: "11111111-1111-4111-8111-111111111111", email: "owner@example.com", app_metadata: { novi_access: true, novi_server_id: fixture.NOVI_SERVER_ID }, user_metadata: {}, aud: "authenticated", created_at: "2026-10-24", email_confirmed_at: "2026-10-24" };
+const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, email: user.email, app_metadata: user.app_metadata, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.alloc(32).toString("base64url")}`;
+const cookie = `sb-fixture-auth-token=base64-${encode({ access_token: token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user })}`;
+let outbound = 0, outage = false;
+async function start(overrides = {}) {
+  return new Miniflare({
+    ...options.workerOptions, modules, modulesRoot: resolve("dist-cloud/server"), bindings: { ...fixture, ...overrides },
+    log: new Log(LogLevel.ERROR), cf: false, inspectorPort: undefined,
+    outboundService: async request => {
+      outbound++;
+      const url = new URL(request.url);
+      assert.equal(url.origin, fixture.SUPABASE_URL, "Unexpected provider/local/media egress");
+      if (outage) return new Response(null, { status: 503 });
+      if (url.pathname === "/auth/v1/user") return Response.json(user);
+      if (["/rest/v1/rpc/novi_list_search_profiles", "/rest/v1/rpc/novi_resolve_search_profile"].includes(url.pathname)) {
+        assert.equal(request.method, "POST"); const args = await request.json(); assert.equal(args.p_server_id, fixture.NOVI_SERVER_ID);
+        const profile = { id: "balanced", name: "Balanced", quality: 50, efficientSize: 50, version: 1, builtIn: true };
+        return Response.json(url.pathname.endsWith("novi_list_search_profiles") ? [profile] : profile);
+      }
+      assert.equal(request.method, "GET", "Runtime smoke must not write hosted data");
+      assert.equal(url.searchParams.get("server_id"), `eq.${fixture.NOVI_SERVER_ID}`);
+      assert.ok(["/rest/v1/novi_server_configuration"].includes(url.pathname), "Unexpected storage read");
+      return Response.json([]);
+    },
+  });
+}
+// Miniflare's loopback transport supplies its own Host. Use that same origin so
+// the production Host consistency check remains enabled during this smoke test.
+const dispatch = async (worker, url, init = {}) => { const input = new URL(url), local = new URL(await worker.ready); return worker.dispatchFetch(new URL(input.pathname + input.search, local), init); };
+const measurements = [];
+for (const cold of [true, false]) {
+  const worker = await start();
+  try {
+    const at = performance.now(), before = outbound;
+    const auth = await dispatch(worker, "https://novi.test/api/v1/auth/config");
+    assert.equal(auth.status, 200, await auth.clone().text());
+    const payload = await auth.json(); assert.equal(payload.configured, true); assert.equal(payload.publishableKey, fixture.SUPABASE_PUBLISHABLE_KEY);
+    assert.ok(!JSON.stringify(payload).includes(fixture.SUPABASE_SECRET_KEY));
+    const reads = outbound - before; assert.equal(reads, 1, "one cold configuration read");
+    const login = await dispatch(worker, "https://novi.test/login");
+    assert.equal(login.status, 200); const html = await login.text(); assert.match(html, /Welcome back/);
+    const css = /href="([^"]+\.css(?:\?[^"]*)?)"/.exec(html)?.[1]; assert.ok(css, "SSR must reference its built stylesheet");
+    const stylesheet = await dispatch(worker, new URL(css, fixture.NOVI_PUBLIC_URL).href); assert.equal(stylesheet.status, 200); assert.match(stylesheet.headers.get("content-type"), /css/); await stylesheet.arrayBuffer();
+    const denied = await dispatch(worker, "https://novi.test/api/v1/profiles/streaming");
+    assert.equal(denied.status, 401, "test auth bypass must remain disabled");
+    const profile = await dispatch(worker, "https://novi.test/api/v1/profiles/streaming", { headers: { cookie } });
+    assert.equal(profile.status, 200, await profile.clone().text()); assert.equal((await profile.json()).profile.preset, "balanced");
+    const unsupported = await dispatch(worker, "https://novi.test/api/v1/library/retention", { headers: { cookie } });
+    assert.equal(unsupported.status, 409, await unsupported.clone().text());
+    const crossOrigin = await dispatch(worker, "https://novi.test/api/v1/auth/session", { method: "POST", headers: { origin: "https://foreign.test" } });
+    assert.equal(crossOrigin.status, 403);
+    let throttled;
+    for (let i = 0; i < 20; i++) { const response = await dispatch(worker, "https://novi.test/api/v1/auth/config"); throttled = response.status; await response.arrayBuffer(); }
+    assert.equal(throttled, 429, "cloud request limits ignore the test-auth flag");
+    const idle = outbound; await new Promise(resolve => setTimeout(resolve, 250)); assert.equal(outbound, idle, "idle worker must not poll");
+    measurements.push({ instance: cold ? "first" : "independent", wallMs: Math.round(performance.now() - at), configurationReads: reads, idleRequests: 0 });
+  } finally { await worker.dispose(); }
+}
+const before = outbound;
+for (const overrides of [{ NOVI_SERVER_ID: fixture.NOVI_PRODUCTION_SERVER_ID }, { SUPABASE_URL: fixture.NOVI_PRODUCTION_SUPABASE_URL }, { NOVI_PLAYBACK_TOKEN_SECRET: "" }]) {
+  const worker = await start(overrides);
+  try { const response = await dispatch(worker, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503); assert.match(response.headers.get("cache-control"), /no-store/); }
+  finally { await worker.dispose(); }
+}
+assert.equal(outbound, before, "bad deployment pins must fail before any storage read");
+const shared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" });
+try { const response = await dispatch(shared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 200); await response.arrayBuffer(); }
+finally { await shared.dispose(); }
+const beforeUnsafeShared = outbound;
+const unsafeShared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true", NOVI_CLOUD_MAINTENANCE_ENABLED: "true" });
+try { const response = await dispatch(unsafeShared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503); }
+finally { await unsafeShared.dispose(); }
+assert.equal(outbound, beforeUnsafeShared, "unsafe shared-project preview must fail before storage reads");
+outage = true;
+const worker = await start();
+try {
+  const response = await dispatch(worker, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503);
+  assert.ok(!(await response.text()).includes(fixture.SUPABASE_SECRET_KEY));
+} finally { await worker.dispose(); }
+console.log(JSON.stringify({ runtime: "local-workerd", passed: true, measurements, hostedEgressTested: false, workerCpuMeasured: false }, null, 2));

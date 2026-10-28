@@ -1,3 +1,4 @@
+import { maintenanceFetchOptions } from "../tasks/cloud-context.ts";
 import { createClient } from "@supabase/supabase-js";
 import { ensureNoviSchema } from "../persistence.ts";
 
@@ -35,7 +36,7 @@ export function cloudConfigurationConnection() {
 
 function cloud() {
   const connection = cloudConfigurationConnection();
-  return { ...connection, client: createClient(connection.url, connection.secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
+  return { ...connection, client: createClient(connection.url, connection.secret, { ...maintenanceFetchOptions(connection.serverId), auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
 }
 
 /** No local fallback in cloud mode: outages must never create divergent copies. */

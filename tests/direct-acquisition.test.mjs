@@ -11,11 +11,10 @@ test("direct acquisition verifies real container, audio, video and device limits
  assert.equal(await isDirectCompatible({format:"sdr"},input),false);
  assert.equal(await isDirectCompatible(probe,{...input,deviceProfile:undefined}),false);
 });
-test("incompatible ready sources are excluded without falling back to local or proxy",async()=>{
+test("direct ready sources use browser validation and local sources remain excluded",async()=>{
  const ready={state:"ready",streamHref:"/watch/25/2",detail:"Ready"};
  assert.equal((await verifyWatchDynamicRange(ready,input,async()=>probe)).state,"ready");
- const rejected=await verifyWatchDynamicRange(ready,input,async()=>({...probe,sourceProbe:{...facts,streams:[facts.streams[0],{...facts.streams[1],codecName:"dts"}]}}));
- assert.equal(rejected.state,"incompatible");assert.equal(rejected.rejectedSource,"/watch/25/2");assert.equal(rejected.streamHref,undefined);
+ assert.equal((await verifyWatchDynamicRange(ready,input,async()=>assert.fail("direct sources must not open the worker"))).state,"ready");
  const local=await verifyWatchDynamicRange({...ready,streamHref:"/watch/local/asset"},input,async()=>assert.fail("local must not be probed"));assert.equal(local.state,"incompatible");
  assert.equal((await verifyWatchDynamicRange(ready,{...input,directOnly:false},async()=>({...probe,sourceProbe:undefined}))).state,"ready");
 });

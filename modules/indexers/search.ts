@@ -1,16 +1,16 @@
 import { IndexerClient, IndexerClientError } from "./client";
 import { resolveIndexerConfigurations } from "./store";
 import { resolveNativeIndexers } from "./store";
-import { searchNativeIndexer, type NativeSearchInput } from "./native";
-import type { NormalizedIndexerResult } from "./types";
+import { searchNativeIndexer, type NativeSearchInput, type NativeIndexer } from "./native";
+import type { NormalizedIndexerResult, IndexerConfiguration } from "./types";
 
 export interface FederatedSearchResponse {
   results: NormalizedIndexerResult[];
   providers: Array<{ id: string; name: string; status: "ok" | "failed"; resultCount: number; reason?: string }>;
 }
 
-export async function searchConfiguredIndexers(query: string, context: Omit<NativeSearchInput, "query"> = {}): Promise<FederatedSearchResponse> {
-  const [configured, native] = await Promise.all([resolveIndexerConfigurations(), resolveNativeIndexers()]);
+export async function searchConfiguredIndexers(query: string, context: Omit<NativeSearchInput, "query"> = {}, configuration?: [IndexerConfiguration[], NativeIndexer[]]): Promise<FederatedSearchResponse> {
+  const [configured, native] = configuration ?? await Promise.all([resolveIndexerConfigurations(), resolveNativeIndexers()]);
   const indexers = configured.filter((indexer) => indexer.enabled).sort((a, b) => a.priority - b.priority);
   const nativeIndexers = native.filter((indexer) => indexer.enabled).sort((a, b) => a.priority - b.priority);
   if (!indexers.length && !nativeIndexers.length) throw new IndexerClientError("No indexers are enabled.", "indexers_not_configured", 503);

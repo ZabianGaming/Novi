@@ -1,3 +1,4 @@
+import { maintenanceFetchOptions } from "../tasks/cloud-context.ts";
 import { createClient } from "@supabase/supabase-js";
 import { cloudConfigurationConnection } from "../settings/server-configuration.ts";
 import { itemId } from "../domain/ids.ts";
@@ -22,7 +23,7 @@ export function cloudCatalogEnabled() {
 
 export function catalogConnection() {
   const { url, secret, serverId } = cloudConfigurationConnection();
-  return { serverId, client: createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
+  return { serverId, client: createClient(url, secret, { ...maintenanceFetchOptions(serverId), auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
 }
 
 export async function catalogResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {

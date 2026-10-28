@@ -1,15 +1,22 @@
+import { deploymentMode } from "../deployment/profile.ts";
 import { enqueueTask, listTaskDefinitions, seedTaskDefinitions } from "./repository.ts";
 import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
 import { maintenanceReadiness } from "./readiness.ts";
 
-const schedules = new WeakMap<D1Database, { refreshedAt: number; definitions: Awaited<ReturnType<typeof listTaskDefinitions>>; buckets: Map<string, number> }>();
+type Schedule = { refreshedAt: number; definitions: Awaited<ReturnType<typeof listTaskDefinitions>>; buckets: Map<string, number> };
+const schedules = new WeakMap<D1Database, Schedule>();
+const cloudSchedules = new Map<string, Schedule>();
 
-export async function enqueueDueTasks(database: D1Database, now = new Date(), executableKeys?: Iterable<string>) {
-  let schedule = schedules.get(database);
+export async function enqueueDueTasks(database: D1Database | undefined, now = new Date(), executableKeys?: Iterable<string>) {
+  const cloud = cloudJobStoreEnabled();
+  if (!database && !cloud) throw new Error("Task storage is unavailable.");
+  const cloudKey = `${deploymentMode()}:${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
+  let schedule = cloud ? cloudSchedules.get(cloudKey) : schedules.get(database!);
   if (!schedule || now.getTime() - schedule.refreshedAt >= 60_000 || now.getTime() < schedule.refreshedAt) {
     await seedTaskDefinitions(database);
     schedule = { refreshedAt: now.getTime(), definitions: await listTaskDefinitions(database), buckets: schedule?.buckets ?? new Map() };
-    schedules.set(database, schedule);
+    if (cloud) { if (cloudSchedules.size >= 16 && !cloudSchedules.has(cloudKey)) cloudSchedules.delete(cloudSchedules.keys().next().value!); cloudSchedules.set(cloudKey, schedule); }
+    else schedules.set(database!, schedule);
   }
   const definitions = schedule.definitions;
   const executable = executableKeys ? new Set(executableKeys) : null;

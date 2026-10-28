@@ -18,8 +18,8 @@ export async function runCloudDurableTask<T>(options: DurableTaskOptions, operat
     if (state !== "running") throw abort(new TaskLeaseLostError());
     throwIfAborted();
   };
-  const remaining = claimed.deadline_at ? Math.max(0, Date.parse(claimed.deadline_at) - Date.now()) : null;
-  const timer = remaining === null ? null : setTimeout(() => abort(new TaskDeadlineError()), remaining);
+  const remaining = Math.min(claimed.deadline_at ? Math.max(0, Date.parse(claimed.deadline_at) - Date.now()) : Infinity, options.maxRuntimeMs ?? Infinity);
+  const timer = remaining === Infinity ? null : setTimeout(() => abort(new TaskDeadlineError()), remaining);
   // A task can spend minutes in a service call without reporting progress.
   // Renew and poll cancellation independently, stopping on any storage failure.
   let renewing = false;

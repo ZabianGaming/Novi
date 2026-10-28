@@ -1,3 +1,5 @@
+import { deploymentMode } from "../deployment/profile.ts";
+import { createCloudTaskExecutors } from "./cloud-executors.ts";
 import { createDefaultEventRegistry } from "../events/default-registry.ts";
 import { dispatchOutbox } from "../events/outbox.ts";
 import { D1ActivityRepository } from "../observability/activity-repository.ts";
@@ -9,7 +11,9 @@ import { D1TranscodeRepository } from "../playback/transcode-repository.ts";
 import { bridgeCatalogEvents, cloudCatalogEnabled, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
 import { runRetentionMaintenance } from "../retention/maintenance.ts";
 
-export function createDefaultTaskExecutors(database: D1Database) {
+export function createDefaultTaskExecutors(database: D1Database | undefined) {
+  if (deploymentMode() === "cloud") return createCloudTaskExecutors();
+  if (!database) throw new Error("Local task storage is unavailable.");
   const registry = new TaskExecutorRegistry();
   registry.register("architecture.canonical-backfill", async (_payload, context) => {
     let processed = 0; let result = await backfillCanonicalLibrary(database, 100);

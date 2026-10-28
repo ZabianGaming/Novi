@@ -1,4 +1,5 @@
 "use client";
+import { useDeploymentCapabilities } from "./deployment-capabilities";
 
 import { useCallback, useEffect, useState } from "react";
 import type { ActionTitle } from "./acquisition-client";
@@ -13,6 +14,7 @@ interface Asset { id: string; scope: string; state: string }
  * showing controls that would not work.
  */
 export function RetentionControls({ title, seasonNumber = null, episodes = [] }: { title: ActionTitle; seasonNumber?: number | null; episodes?: Array<{ episodeNumber: number; absoluteNumber?: number | null }> }) {
+  const { localMedia } = useDeploymentCapabilities();
   const [status, setStatus] = useState<"loading" | "ready" | "unavailable">("loading");
   const [policies, setPolicies] = useState<Policy[]>([]);
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -24,6 +26,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
   const asset = assets.find((item) => item.scope === scopeLabel && item.state === "stored");
 
   const load = useCallback(async () => {
+    if (!localMedia) return;
     try {
       const response = await fetch(`/api/v1/library/retention?tvdbId=${title.tvdbId}&mediaType=${title.mediaType}`, { cache: "no-store" });
       if (!response.ok) { setStatus("unavailable"); return; }
@@ -32,7 +35,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
     } catch {
       setStatus("unavailable");
     }
-  }, [title.mediaType, title.tvdbId]);
+  }, [localMedia, title.mediaType, title.tvdbId]);
 
   useEffect(() => { const frame = requestAnimationFrame(() => { void load(); }); return () => cancelAnimationFrame(frame); }, [load]);
 
@@ -54,6 +57,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
     setBusy(false);
   }
 
+  if (!localMedia) return null;
   return <div className={styles.retention} aria-busy={status === "loading"}>
     <button
       className={styles.retentionSwitch}
@@ -68,7 +72,7 @@ export function RetentionControls({ title, seasonNumber = null, episodes = [] }:
         <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 3v11m0 0 4-4m-4 4-4-4M5 14v5h14v-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </span>
       <span className={styles.settingCopy}>
-        <strong>Keep on server</strong>
+        <strong>Keep on this server</strong>
         <small>{status === "loading" ? "Checking server retention…" : status === "unavailable" ? "Retention settings are currently unavailable." : asset ? "A local copy is ready for reliable playback." : policy?.keep ? "Novi will download and retain a local copy." : "Stream on demand without using server storage."}</small>
       </span>
       <span className={styles.switchTrack} aria-hidden="true"><span /></span>

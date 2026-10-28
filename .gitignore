@@ -37,10 +37,13 @@ yarn-error.log*
 .vercel
 
 /dist/
+/dist-cloud/
 /.wrangler/
 /outputs/
 /work/
 /.novi/
+**/.dev.vars
+**/.dev.vars.*
 
 # Local AI/editor orchestration state is not part of the Novi application.
 /.claude/

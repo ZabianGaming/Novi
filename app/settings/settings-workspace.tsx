@@ -1,4 +1,5 @@
 "use client";
+import { useDeploymentCapabilities } from "../deployment-capabilities";
 
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import styles from "./settings-workspace.module.css";
@@ -11,6 +12,7 @@ const groups = [
   { name: "Maintenance", items: [["tasks", "Tasks"], ["backups", "Config Backups"]] },
   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
 ] as const;
+export const localSettingsPanes = new Set(["library", "network-connections", "playback-transcoding", "tasks", "backups"]);
 const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
 const ActivePane = createContext("overview");
 const legacyPanes: Record<string, string> = { storage: "library", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
@@ -22,7 +24,10 @@ function subscribe(listener: () => void) {
 }
 
 export function SettingsWorkspace({ children }: { children: ReactNode }) {
-  const active = useSyncExternalStore(subscribe, selectedPane, () => "overview");
+  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+  const availableGroups = groups.map(group => ({ ...group, items: group.items.filter(([id]) => localMaintenance || !localSettingsPanes.has(id) || id === "tasks" && taskMaintenance) })).filter(group => group.items.length);
+  const selected = useSyncExternalStore(subscribe, selectedPane, () => "overview");
+  const active = !localMaintenance && localSettingsPanes.has(selected) && !(selected === "tasks" && taskMaintenance) ? "overview" : selected;
   const pane = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   useEffect(() => { if (window.location.hash === "#devices") window.location.replace("/account/settings#devices"); }, []);
@@ -45,8 +50,8 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
   }
   return <ActivePane.Provider value={active}><div className={styles.workspace}>
     <aside ref={sidebar} className={styles.sidebar}><h1>System Settings</h1><nav aria-label="Settings sections">
-      {groups.map((group) => <div className={styles.group} key={group.name}><h2>{group.name}</h2>{group.items.map(([id, label]) => <a href={`#${id}`} key={id} aria-current={active === id ? "page" : undefined} onClick={(event) => { event.preventDefault(); select(id); }}>{label}</a>)}</div>)}
-    </nav><label className={styles.mobileSelect}>Settings section<select value={active} onChange={(event) => select(event.target.value)}>{groups.map((group) => <optgroup key={group.name} label={group.name}>{group.items.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</optgroup>)}</select></label></aside>
+      {availableGroups.map((group) => <div className={styles.group} key={group.name}><h2>{group.name}</h2>{group.items.map(([id, label]) => <a href={`#${id}`} key={id} aria-current={active === id ? "page" : undefined} onClick={(event) => { event.preventDefault(); select(id); }}>{label}</a>)}</div>)}
+    </nav><label className={styles.mobileSelect}>Settings section<select value={active} onChange={(event) => select(event.target.value)}>{availableGroups.map((group) => <optgroup key={group.name} label={group.name}>{group.items.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</optgroup>)}</select></label></aside>
     <div ref={pane} className={styles.content}>{children}</div>
   </div></ActivePane.Provider>;
 }
@@ -54,5 +59,7 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
 /** Hide rather than unmount panes so switching does not discard unsaved edits. */
 export function SettingsPanel({ id, children }: { id: string; children: ReactNode }) {
   const active = useContext(ActivePane);
+  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+  if (!localMaintenance && localSettingsPanes.has(id) && !(id === "tasks" && taskMaintenance)) return null;
   return <div className={styles.panel} hidden={active !== id} role="region" aria-label={labels.get(id) || id}>{children}</div>;
 }

@@ -1,3 +1,5 @@
+import { cloudTaskApiGuard } from "@/modules/tasks/cloud-api";
+import { cloudJobStoreEnabled } from "@/modules/jobs/cloud-store";
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -10,8 +12,9 @@ export async function POST(_request: Request, context: { params: Promise<{ taskK
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to run tasks.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can run tasks.");
+  const blocked = cloudTaskApiGuard(); if (blocked) return blocked;
   const database = getRuntimeBindings().DB;
-  if (!database) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
+  if (!database && !cloudJobStoreEnabled()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
   const key = (await context.params).taskKey;
   const definition = taskDefinition(key);
   if (!definition) return problem(404, "task_not_found", "That task is not registered.");
