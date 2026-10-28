@@ -32,7 +32,7 @@ export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) 
       userId: input.userId ?? null, deviceId: input.deviceId ?? null,
       itemId: input.mediaType === "movie" ? `item_movie_tvdb_${input.tvdbId}` : input.season != null && input.episode != null ? `item_series_tvdb_${input.tvdbId}_s${input.season}_e${input.episode}` : null,
       sessionId: null, taskRunId: null, createdAt: new Date(started).toISOString(),
-      message: outcome !== "finished" ? `Playback selection ${outcome}.` : mode === "resume" ? "Reused a previously watched playback source." : reusedAccountCopy ? "Reused a playable TorBox account copy." : discoveryQueries ? "Playback selection completed after indexer discovery." : "Playback selection completed without indexer discovery.",
+      message: outcome !== "finished" ? `Playback selection ${outcome}.` : mode === "resume" ? "Verified a source for saved-playback resume." : reusedAccountCopy ? "Reused a playable TorBox account copy." : discoveryQueries ? "Playback selection completed after indexer discovery." : "Playback selection completed without indexer discovery.",
       detail: {
         attemptId: id, mode, elapsedMs: elapsed(), tvdbId: input.tvdbId, mediaType: input.mediaType, season: input.season ?? null, episode: input.episode ?? null,
         outcome, state: result?.state ?? null, indexersContacted: discoveryQueries > 0, discoveryQueries, cacheChecks, reusedAccountCopy, preparingRelease,
