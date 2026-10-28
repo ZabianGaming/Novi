@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-28 — Keep provider HLS sessions independent of local storage
+
+- Fix TorBox HLS sessions incorrectly requesting local worker resources because
+  their playback method is remux. Provider sessions now retain Supabase session
+  records without requiring a local media-worker database.
+- Reproduce the failure against the real session repository and PostgreSQL
+  migrations, then verify creation, reads, transitions, progress, listing, renewal
+  and stopping with no local database binding.
+
 ## 2026-10-28 — Play cached MKV episodes through TorBox Pro
 
 - Use TorBox's provider HLS service for cached files whose containers cannot

@@ -51,6 +51,21 @@ test("cloud devices and playback enforce server/account scope, revocation and at
         return Response.json((await pg.query(`select * from novi_devices where ${conditions.join(" and ")} order by last_seen_at desc`, args)).rows);
       } catch (error) { return Response.json({ message: error.message }, { status: 400 }); }
     };
+    await t.test("provider HLS sessions complete their lifecycle without a local runtime database", async () => {
+      await registerDevice(local, "alice", device(), "lan");
+      const providerPlan = { ...plan, method: "remux", protocol: "hls-ts", signature: "torbox-direct:provider_hls" };
+      const session = await create("provider_hls", "alice", { plan: providerPlan });
+      assert.equal(session.plan.method, "remux");
+      assert.equal(session.sourceHandleId, null);
+      assert.equal(session.transcodeJobId, null);
+      assert.equal((await repo.transition("provider_hls", "alice", "ready")).state, "ready");
+      assert.equal((await repo.get("provider_hls", "alice")).plan.protocol, "hls-ts");
+      assert.equal((await repo.heartbeat("provider_hls", "alice", { sequence: 1, positionSeconds: 12, paused: false })).positionSeconds, 12);
+      assert.ok((await repo.listRecent()).some(row => row.id === "provider_hls"));
+      assert.ok(await repo.rotateToken("provider_hls", "alice"));
+      assert.equal((await repo.transition("provider_hls", "alice", "stopped")).state, "stopped");
+      await pg.query("delete from novi_playback_sessions where id=$1", ["provider_hls"]);
+    });
     await t.test("device registration and sessions never require local identities; account and server scope isolate identical IDs", async () => {
       await registerDevice(local, "alice", device(), "lan"); await registerDevice(local, "bob", device(), "public");
       assert.equal((await getDevice(local, "alice", "device")).userId, "alice");
