@@ -5,6 +5,7 @@ import { fallbackVariants, hyphenVariants, queryVariants } from "../discovery/se
 import { hasExactMatch, rankResults } from "../discovery/search-rank.ts";
 import { isUpcomingRelease } from "./release.ts";
 import { selectBackdrop, type TvdbArtwork, type TvdbArtworkType } from "./backdrop.ts";
+import { searchPage, type SearchSort } from "../discovery/search-page.ts";
 
 const API = "https://api4.thetvdb.com/v4";
 const ART = "https://artworks.thetvdb.com";
@@ -129,6 +130,18 @@ export class TvdbClient {
    * words, and small typos. Variants are asked for in parallel, merged, then ranked as one list.
    */
   async findTitles(query: string, limit = 24, mediaType: "all" | CatalogItem["mediaType"] = "all"): Promise<CatalogItem[]> {
+    return this.englishOnly((await this.searchCandidates(query, mediaType)).slice(0, limit), 2);
+  }
+
+  async findTitlesPage(query: string, mediaType: "all" | CatalogItem["mediaType"], sort: SearchSort, offset = 0) {
+    // Reuse one ranked pool across pages and sort changes, including translation decisions.
+    const items = await cachedTvdbValue(`search?catalogPool=v1&${new URLSearchParams({ query, type: mediaType })}`, async () =>
+      this.englishOnly(await this.searchCandidates(query, mediaType), 2));
+    return searchPage(items, sort, offset);
+  }
+
+  private async searchCandidates(query: string, mediaType: "all" | CatalogItem["mediaType"]): Promise<SearchCandidate[]> {
+    const limit = 420;
     const [primary, ...plainAlternates] = queryVariants(query);
     if (!primary) return [];
     const alternates = [...new Set([...plainAlternates, ...(query.trim().length >= 8 ? hyphenVariants(query).slice(0, 1) : [])])].filter(value => value !== primary).slice(0, 3);
@@ -148,7 +161,7 @@ export class TvdbClient {
     candidates = rankResults(query, candidates, { limit: 420, floor: 0.5 });
     await this.enrichSearch(query, candidates, collections);
     ranked = rankResults(query, candidates, { limit, floor: 0.5 });
-    return this.englishOnly(ranked, 2);
+    return ranked;
   }
 
   private async enrichSearch(query: string, candidates: SearchCandidate[], collections: Map<number, string>) {

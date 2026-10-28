@@ -438,6 +438,51 @@ test("search API ranks established Pokemon titles without unnecessary fallback r
   }
 });
 
+test("catalog search sorts the whole pool before paging and reuses it for subsequent pages", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  process.env.TVDB_API_KEY = "fixture-paged-search-secret";
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-paged-search-token" } });
+    if (url.pathname.endsWith("/search")) {
+      calls++;
+      const offset = Number(url.searchParams.get("offset") || 0);
+      const data = Array.from({ length: 80 }, (_, id) => ({ tvdb_id: String(92000 + id), type: id % 2 ? "series" : "movie", name: `Archive ${id}`, year: String(1900 + id) })).slice(offset, offset + 60);
+      return Response.json({ status: "success", data });
+    }
+    throw new Error(`Unexpected optional enrichment: ${url.pathname}`);
+  };
+  const get = async params => {
+    const response = await request(`/api/v1/metadata/tvdb/search?query=Archive&${params}`, "application/json");
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  try {
+    const first = await get("sort=release-desc");
+    const initialCalls = calls;
+    const second = await get(`sort=release-desc&offset=${first.nextOffset}`);
+    const last = await get(`sort=release-desc&offset=${second.nextOffset}`);
+    assert.deepEqual([first.nextOffset, second.nextOffset, last.nextOffset], [36, 72, null]);
+    assert.deepEqual([...first.data, ...second.data, ...last.data].map(i => i.tvdbId), Array.from({ length: 80 }, (_, id) => 92079 - id));
+    const oldest = await get("sort=release-asc");
+    assert.equal(oldest.data[0].tvdbId, 92000);
+    assert.equal(calls, initialCalls, "paging and sorting reuse the cached pool without provider fanout");
+    const movies = await get("type=movie&sort=release-asc");
+    const moreMovies = await get(`type=movie&sort=release-asc&offset=${movies.nextOffset}`);
+    assert.equal(movies.data.length + moreMovies.data.length, 40);
+    assert.ok([...movies.data, ...moreMovies.data].every(i => i.mediaType === "movie"));
+    assert.equal(moreMovies.nextOffset, null);
+    for (const params of ["sort=bad", "offset=-1", "offset=1.5", "offset=421", "offset=Infinity"]) {
+      assert.equal((await request(`/api/v1/metadata/tvdb/search?query=Archive&${params}`, "application/json")).status, 400);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("a saturated search retrieves the classic from page two before cutting results", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;

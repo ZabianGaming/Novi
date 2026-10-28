@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { CatalogItem } from "@/modules/tvdb/client";
+import { useEffect, useRef, useState } from "react";
+import type { SearchSort } from "@/modules/discovery/search-page";
+import { CatalogSearchClient, emptySearch, searchKey } from "./catalog-search-client";
 import { CardGrid } from "./catalog-card";
 import styles from "./content-browser.module.css";
 import mobile from "./mobile.module.css";
@@ -9,7 +10,6 @@ import { MobileIcon } from "./mobile-icon";
 import { SearchHistoryClient, type SearchHistoryState } from "./search-history-client";
 import { MobileBottomNav } from "./catalog-header";
 
-const DEBOUNCE_MS = 300;
 const MIN_QUERY = 2;
 const MAX_QUERY = 120;
 
@@ -20,7 +20,11 @@ const SCOPES: Array<{ value: SearchScope; label: string }> = [{ value: "all", la
 export function CatalogSearch({ scope: initialScope, onClose, suggestions = [] }: { scope: SearchScope; onClose: () => void; suggestions?: string[] }) {
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>(initialScope);
-  const [outcome, setOutcome] = useState<{ request: string; items: CatalogItem[]; message: string | null }>({ request: "", items: [], message: null });
+  const [sort, setSort] = useState<SearchSort>("relevance");
+  const [outcome, setOutcome] = useState(emptySearch);
+  const searchClient = useRef<CatalogSearchClient | null>(null);
+  const layer = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [history, setHistory] = useState<SearchHistoryState>({ queries: [], loading: true, pending: 0, message: null });
   const historyClient = useRef<SearchHistoryClient | null>(null);
@@ -28,11 +32,25 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [] }
   function remember(value: string) { void historyClient.current?.remember(value); }
   function removeRecent(value: string) { void historyClient.current?.forget(value); }
   const wanted = query.trim().slice(0, MAX_QUERY);
-  const requestKey = `${scope}:${wanted}`;
+  const requestKey = searchKey(wanted, scope, sort);
   const answered = outcome.request === requestKey;
-  const searching = wanted.length >= MIN_QUERY && !answered;
+  const searching = wanted.length >= MIN_QUERY && (!answered || outcome.loading);
 
-  useEffect(() => { input.current?.focus(); }, []);
+  useEffect(() => {
+    const previous = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    input.current?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+    };
+  }, []);
+  useEffect(() => {
+    const client = new CatalogSearchClient(setOutcome);
+    searchClient.current = client;
+    return () => { client.dispose(); searchClient.current = null; };
+  }, []);
   useEffect(() => {
     const client = new SearchHistoryClient(setHistory); historyClient.current = client;
     const reload = () => { void client.load(); };
@@ -43,38 +61,47 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [] }
   }, []);
 
   useEffect(() => {
-    const close = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const popup = (target: Element) => {
+      const container = target.closest('[role="menu"], dialog, [role="dialog"]');
+      return container && container !== layer.current;
+    };
+    const close = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof Element && popup(event.target))) onClose();
+    };
+    const outside = (event: MouseEvent) => {
+      if (event.button !== 0 || !(event.target instanceof Element) || event.target.closest("[data-search-content]") || popup(event.target)) return;
+      const element = layer.current;
+      // Dragging or clicking the results scrollbar must keep search open.
+      if (element && event.clientX >= element.getBoundingClientRect().left + element.clientWidth) return;
+      onClose();
+    };
     window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
+    // Capture runs before the Search button opens this overlay, so that opening
+    // click cannot also dismiss it when React flushes effects synchronously.
+    window.addEventListener("click", outside, true);
+    return () => { window.removeEventListener("keydown", close); window.removeEventListener("click", outside, true); };
   }, [onClose]);
 
   useEffect(() => {
-    if (wanted.length < MIN_QUERY || answered) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => {
-      fetch(`/api/v1/metadata/tvdb/search?query=${encodeURIComponent(wanted)}&type=${scope}`, { signal: controller.signal })
-        .then(async (response) => {
-          const payload = await response.json() as { data?: CatalogItem[]; detail?: string };
-          if (!response.ok) throw new Error(payload.detail || "Search is unavailable.");
-          setOutcome({ request: requestKey, items: payload.data ?? [], message: null });
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          setOutcome({ request: requestKey, items: [], message: error instanceof Error ? error.message : "Search is unavailable." });
-        });
-    }, DEBOUNCE_MS);
-    return () => { controller.abort(); clearTimeout(timer); };
-  }, [answered, requestKey, scope, wanted]);
+    searchClient.current?.search(wanted, scope, sort);
+    layer.current?.scrollTo({ top: 0 });
+  }, [scope, sort, wanted]);
+
+  useEffect(() => {
+    if (!answered || outcome.loading || outcome.message || outcome.nextOffset === null || !sentinel.current || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) searchClient.current?.loadMore();
+    }, { root: layer.current, rootMargin: "300px" });
+    observer.observe(sentinel.current);
+    return () => observer.disconnect();
+  }, [answered, outcome.loading, outcome.message, outcome.nextOffset]);
 
   const message = answered ? outcome.message : null;
-  const visible = useMemo(() => {
-    const results = answered ? outcome.items : [];
-    return scope === "all" ? results : results.filter((item) => item.mediaType === scope);
-  }, [answered, outcome.items, scope]);
+  const visible = answered ? outcome.items : [];
   const ready = wanted.length >= MIN_QUERY && !searching;
 
-  return <div className={`${styles.searchLayer} ${mobile.searchScreen}`} role="dialog" aria-modal="true" aria-label="Search catalog">
-    <div className={styles.searchTop}>
+  return <div ref={layer} className={`${styles.searchLayer} ${mobile.searchScreen}`} role="dialog" aria-modal="true" aria-label="Search catalog">
+    <div className={styles.searchTop} data-search-content>
       <div className={styles.searchForm}>
         <MobileIcon name="search" />
         <label className={styles.srOnly} htmlFor="catalog-search">Search catalog</label>
@@ -83,19 +110,23 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [] }
       </div>
       <button className={styles.closeSearch} type="button" onClick={onClose} aria-label="Close search"><MobileIcon name="close" /></button>
     </div>
-    <div className={`${styles.searchChips} ${mobile.searchFilters}`} role="group" aria-label="Filter results by type">
+    <div className={`${styles.searchChips} ${mobile.searchFilters}`} data-search-content role="group" aria-label="Search filters">
       {SCOPES.map((option) => <button key={option.value} type="button" className={scope === option.value ? styles.chipActive : styles.chip} aria-pressed={scope === option.value} onClick={() => setScope(option.value)}>{option.label}</button>)}
+      <label className={styles.searchSort}>Sort by <select aria-label="Sort by" value={sort} onChange={event => setSort(event.target.value as SearchSort)}><option value="relevance">Relevance</option><option value="release-desc">Release date: newest first</option><option value="release-asc">Release date: oldest first</option></select></label>
     </div>
-    <div className={mobile.historyStatus} aria-live="polite">
+    <div data-search-content className={mobile.historyStatus} aria-live="polite">
       {history.loading ? "Loading recent searches…" : history.pending ? "Saving recent searches…" : history.message}
       {history.message && !history.pending && !history.loading ? <button type="button" onClick={() => { void historyClient.current?.load(); }}>Reload recent searches</button> : null}
     </div>
-    {wanted.length < MIN_QUERY ? <div className={mobile.searchSuggestions}>{suggestions.length ? <><h2>Popular titles</h2><div className={mobile.filters}>{suggestions.map((name) => <button key={name} type="button" onClick={() => { setQuery(name); remember(name); }}>{name}</button>)}</div></> : null}{recent.length ? <><h2>Recently searched</h2><div className={mobile.list}>{recent.map((name) => <div className={mobile.item} key={name}><button className={mobile.recentQuery} type="button" onClick={() => setQuery(name)}><MobileIcon name="search" />{name}</button><button className={mobile.rowAction} type="button" aria-label={`Forget search ${name}`} onClick={() => removeRecent(name)}><MobileIcon name="close" /></button></div>)}</div></> : <p className={mobile.message}>Search movies and TV shows by title.</p>}</div> : null}
+    {wanted.length < MIN_QUERY ? <div data-search-content className={mobile.searchSuggestions}>{suggestions.length ? <><h2>Popular titles</h2><div className={mobile.filters}>{suggestions.map((name) => <button key={name} type="button" onClick={() => { setQuery(name); remember(name); }}>{name}</button>)}</div></> : null}{recent.length ? <><h2>Recently searched</h2><div className={mobile.list}>{recent.map((name) => <div className={mobile.item} key={name}><button className={mobile.recentQuery} type="button" onClick={() => setQuery(name)}><MobileIcon name="search" />{name}</button><button className={mobile.rowAction} type="button" aria-label={`Forget search ${name}`} onClick={() => removeRecent(name)}><MobileIcon name="close" /></button></div>)}</div></> : <p className={mobile.message}>Search movies and TV shows by title.</p>}</div> : null}
     <div className={styles.searchResults} aria-live="polite" aria-busy={searching} onClickCapture={(event) => { if (event.target instanceof Element && event.target.closest("a")) remember(wanted); }}>
-      {message ? <p className={styles.searchMessage}>{message}</p> : null}
+      {message ? <p data-search-content className={styles.searchMessage}>{message} <button type="button" onClick={() => searchClient.current?.retry()}>Retry</button></p> : null}
       {!message && ready && !visible.length ? <p className={styles.searchMessage}>Nothing matched “{wanted}”. Try fewer words.</p> : null}
-      {visible.length ? <CardGrid items={visible} /> : null}
+      {visible.length ? <div data-search-content><CardGrid items={visible} /></div> : null}
+      {answered && (outcome.nextOffset !== null || outcome.loading || visible.length > 0) ? <div ref={sentinel} className={styles.searchPagination} data-search-content>
+        {outcome.loading ? <span>Loading results…</span> : outcome.nextOffset !== null ? <button type="button" disabled={!!message} onClick={() => searchClient.current?.loadMore()}>Load more results</button> : <span>End of results · {visible.length} titles</span>}
+      </div> : null}
     </div>
-    <MobileBottomNav section="home" />
+    <div data-search-content><MobileBottomNav section="home" /></div>
   </div>;
 }

@@ -1,5 +1,31 @@
 # Changelog
 
+## 2026-10-28 — Promote search controls to preview
+
+- Merge `codex/search-filters-pagination` into `develop` at the owner's request
+  for the checked GitHub preview release workflow. Production remains unchanged.
+- Retain the feature's passing 1,102-test local validation and rerun focused
+  search/release checks before pushing. GitHub Actions results are inaccessible
+  through the current connector, so hosted deployment remains unverified.
+
+## 2026-10-28 — Sort and progressively load catalog search results
+
+- Add release-date sorting in both directions alongside the default relevance
+  order. Sort the complete retrieved pool before paging, fall back to release
+  year when needed, and keep unknown dates last.
+- Return 36-title pages with continuation offsets and reuse a cached query/type
+  pool across paging and sort changes. Retain existing provider budgets and the
+  420-candidate cap; no database migration or hosted deployment is required.
+- Load more results near the bottom, retain manual load/retry actions, preserve
+  existing results after failures, and cancel stale requests on filter changes.
+- Dismiss search by clicking the surrounding page, the X or Escape. Preserve
+  result controls and portaled menus, lock background scrolling, restore focus,
+  and wrap sort controls on small screens.
+- Validate with TypeScript, scoped ESLint, a production build, all 1,102
+  application tests, and desktop/mobile interaction checks using an isolated
+  local metadata fixture. The full test run requires local socket and temporary
+  file access outside the restricted sandbox.
+
 ## 2026-10-28 — Promote the Linux CI fixture fix
 
 - Merge the portable library event fixture through `develop` into `main` at the
