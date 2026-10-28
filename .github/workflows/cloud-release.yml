@@ -1,4 +1,4 @@
-name: Cloud release
+name: Cloud checks
 
 on:
   push:
@@ -26,7 +26,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - name: Check deployment scripts
-        run: npx eslint scripts/cloud-artifact.mjs scripts/cloud-secrets.mjs scripts/cloud-release.mjs scripts/check-cloud-deployment.mjs scripts/smoke-cloud-release.mjs scripts/test-cloud-runtime.mjs tests/cloud-build-profile.test.mjs tests/cloud-release.test.mjs
+        run: npx eslint scripts/cloud-artifact.mjs scripts/cloud-secrets.mjs scripts/cloud-release.mjs scripts/deploy-cloud.mjs scripts/check-cloud-deployment.mjs scripts/smoke-cloud-release.mjs scripts/test-cloud-runtime.mjs tests/cloud-build-profile.test.mjs tests/cloud-release.test.mjs
       - name: Install media test dependencies
         run: |
           sudo apt-get update
@@ -59,68 +59,3 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
-
-  deploy:
-    name: Deploy ${{ github.ref_name == 'main' && 'production' || 'preview' }}
-    needs: [checks, cloud]
-    if: >-
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment:
-      name: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
-      url: ${{ steps.prepare.outputs.public_url }}
-    concurrency:
-      group: cloud-deploy-${{ github.ref_name }}
-      cancel-in-progress: false
-    env:
-      CLOUD_TARGET: ${{ github.ref_name == 'main' && 'production' || 'preview' }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22.23.2
-          cache: npm
-      - run: npm ci
-      - uses: actions/download-artifact@v4
-        with:
-          name: cloud-${{ env.CLOUD_TARGET }}-${{ github.sha }}
-          path: dist-cloud/
-      - name: Verify release is still the branch head
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)
-          if [ "$current_sha" != "$GITHUB_SHA" ]; then
-            echo "Release is no longer the branch head; rerun checks for the latest commit."
-            exit 1
-          fi
-      - name: Prepare validated runtime secrets
-        id: prepare
-        env:
-          NOVI_CLOUD_SECRETS: ${{ secrets.NOVI_CLOUD_SECRETS }}
-        run: node scripts/cloud-release.mjs "$CLOUD_TARGET"
-      - name: Deploy the checked artifact
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          SECRETS_FILE: ${{ steps.prepare.outputs.secrets_file }}
-        run: npx wrangler deploy --config dist-cloud/server/wrangler.json --secrets-file "$SECRETS_FILE"
-      - name: Verify hosted release
-        env:
-          SECRETS_FILE: ${{ steps.prepare.outputs.secrets_file }}
-        run: node scripts/smoke-cloud-release.mjs "$CLOUD_TARGET" "$SECRETS_FILE"
-      - name: Record release
-        env:
-          RELEASE_URL: ${{ steps.prepare.outputs.public_url }}
-        run: |
-          printf 'Released `%s` to [%s](%s).\n' "$GITHUB_SHA" "$CLOUD_TARGET" "$RELEASE_URL" >> "$GITHUB_STEP_SUMMARY"
-      - name: Remove temporary runtime secrets
-        if: always()
-        shell: bash
-        run: rm -rf -- "$RUNNER_TEMP/novi-cloud-release"

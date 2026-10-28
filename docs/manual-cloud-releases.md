@@ -1,0 +1,93 @@
+# Local Cloudflare releases
+
+The owner authorized this routine on 2026-10-28. GitHub Actions runs application
+tests and both cloud build/runtime checks, with no deployment job or credentials.
+Deploy locally from this checkout using the existing Wrangler authentication.
+
+| Completed Git action | Local command | Worker |
+| --- | --- | --- |
+| Commit and push a feature branch | `npm run deploy:cloud -- preview` | `novi-cloud-preview` |
+| Owner-requested merge and push to `main` | `npm run deploy:cloud -- production` | `novi` |
+| Push to `develop` | No deployment | Integration only |
+
+Preview: <https://novi-cloud-preview.kellar-drew.workers.dev>  
+Production: <https://novi.kellar-drew.workers.dev>
+
+One shared preview Worker always shows the last feature revision deployed here.
+Test there, then merge the feature directly into `main` when the owner requests
+production. Keep `develop` if useful for integration; it no longer selects preview.
+There are no Git hooks or automatic local uploads: the agent/operator runs the
+release command after pushing. The owner's authorization persists for this routine.
+
+## Release steps
+
+1. Run appropriate application checks, update the changelog and commit the change.
+2. Push the intended branch and verify its remote SHA. Preserve unrelated work
+   in its own checkout; the release command rejects pending tracked/untracked
+   source changes (existing `.vite/` scratch output is exempt).
+3. Run the matching local command above. Production requires `main`; preview
+   requires a feature branch and rejects `main`, `develop`, detached HEAD and CI.
+4. Report the commit, Worker URL, upload outcome and hosted smoke outcome.
+
+The command rebuilds the selected target, verifies `dist-cloud/` and the private
+credentials against Worker/project/server/URL pins, executes the compiled local
+workerd checks, and rechecks the clean local and pushed revision before uploading.
+It passes the explicit generated config and existing private secret file to
+Wrangler, then checks hosted auth configuration, login/CSS, signed-out access and
+foreign-origin session rejection. It performs no database migration or media work.
+
+The local lock `.wrangler/manual-cloud-release.lock` prevents overlapping releases
+from this checkout and protects its shared build output. A killed process may
+leave it behind: confirm no release is running before removing that exact empty
+directory. Avoid parallel releases from other worktrees or computers.
+
+Ignored receipts `.wrangler/last-preview-release.json` and
+`.wrangler/last-production-release.json` record the SHA, branch, URL and smoke
+result. Wrangler records the deployed version and Git revision in the version
+message. Record the previous known-good version before a release when needed.
+If smoke fails after upload, the new code may already be live; inspect it and use
+Wrangler/Cloudflare's version rollback when necessary. There is no automatic
+rollback. Revert the source change before the next routine release.
+
+## Authentication and private files
+
+Use `npx wrangler whoami` to verify the existing login; authenticate with Wrangler
+only if needed. Do not use GitHub secrets or copy credentials into commands/logs.
+Defaults are ignored local files:
+
+- Preview: `.novi/cloud-shared-preview-secrets.json` (already prepared here).
+- Production: `.novi/cloud-production-secrets.json` (prepare from the existing
+  production identity and secrets before the first local production release).
+
+An explicit private file can be supplied as the last argument, for example
+`npm run deploy:cloud -- preview .novi/cloud-shared-preview-secrets.json`.
+The script reuses that file and never writes a temporary GitHub secrets copy.
+Never upload the blank example or print real secret values. Application secrets
+stay out of cloud builds and Git. Keep original encryption keys and existing
+provider consent settings when changing deployment methods.
+
+## Shared Supabase and operational settings
+
+Both environments use the existing shared Supabase project. Preserve production
+`NOVI_SERVER_ID` and the original encryption key; preview keeps its distinct server
+ID and playback signing key. Both retain production comparison pins:
+`NOVI_PRODUCTION_SERVER_ID` and `NOVI_PRODUCTION_SUPABASE_URL`.
+
+Preview requires `NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT="true"`; production
+requires `"false"` and must match the production server/project pins. Each private
+file must use the exact Worker HTTPS origin in `NOVI_PUBLIC_URL`.
+Maintenance, retention execution and resume expiry remain disabled, with no local
+DB/media bindings or scheduled triggers. Account preferences/history are shared;
+operational settings remain server-scoped. Preview can affect shared providers.
+
+Keep migrations manual and reviewed: preview schema changes affect production
+immediately. Preserve production Auth Site URL and both exact `/auth/callback`
+allowlist entries. Local uploads do not configure Supabase redirects or domains.
+See [shared preview setup](shared-project-preview.md) for the existing installation.
+
+GitHub environment secrets are no longer read by this workflow; removing them
+later is optional housekeeping. Any separately configured Cloudflare Git/Workers
+Builds deployment trigger must also stay disabled to prevent competing uploads.
+
+Cloudflare references: [deploy and secrets-file options](https://developers.cloudflare.com/workers/wrangler/commands/workers/),
+[Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).

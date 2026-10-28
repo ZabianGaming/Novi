@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-10-28 — Return Cloudflare deployments to the local release routine
+
+- Remove GitHub's deployment job and runtime-secret handling while retaining
+  application checks and both cloud artifact/runtime checks.
+- Add `npm run deploy:cloud -- preview|production`: release pushed feature
+  revisions to `novi-cloud-preview`, and release `main` to the live `novi` Worker.
+  `develop` no longer selects a hosted environment.
+- Preserve target-specific builds, artifact/secret scans, shared Supabase identity
+  checks, disabled maintenance/cleanup, compiled-runtime checks and hosted smoke.
+  Reject CI, dirty or unpushed checkouts, changed revisions and mismatched targets;
+  serialize local uploads and retain ignored release receipts.
+- Reuse the existing private local preview secrets and Wrangler login; keep
+  production credentials separate. No schema migration or provider data change.
+- Update the project delivery instructions and operator guide so feature pushes
+  are followed by local preview deployment and requested main merges by local
+  production deployment, under the owner's standing authorization.
+- Pass all 1,105 application tests, TypeScript, scoped ESLint, and the production
+  cloud artifact and compiled-runtime checks. The local release command performs
+  preview build/runtime and hosted smoke validation as part of the upload.
+
 ## 2026-10-28 — Promote search controls to preview
 
 - Merge `codex/search-filters-pagination` into `develop` at the owner's request
