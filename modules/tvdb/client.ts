@@ -1,7 +1,7 @@
 import { getTvdbConfiguration } from "./config";
 import { cachedTvdbValue } from "./cache";
 import { CATALOG_GENRES, findGenre, genreFilterPath, type CatalogGenre } from "./genres.ts";
-import { fallbackVariants, queryVariants } from "../discovery/search-query.ts";
+import { fallbackVariants, hyphenVariants, queryVariants } from "../discovery/search-query.ts";
 import { hasExactMatch, rankResults } from "../discovery/search-rank.ts";
 import { isUpcomingRelease } from "./release.ts";
 import { selectBackdrop, type TvdbArtwork, type TvdbArtworkType } from "./backdrop.ts";
@@ -21,7 +21,7 @@ interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?:
 interface TranslationRecord { name?: string; overview?: string; language?: string; }
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
 
-export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; }
+export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; searchSignals?: { status?: string | null; officialCollection?: boolean }; }
 export interface EpisodeDetail { runtimeMinutes?: number | null; tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; absoluteNumber: number | null; overview: string | null; imageUrl: string | null; aired: string | null; }
 export interface TitleDetail extends CatalogItem { tmdbId: number | null; imdbId: string | null; runtime: number | null; status: string | null; genres: string[]; seasons: Array<{ seasonNumber: number; episodes: EpisodeDetail[] }>; }
 /** `trendingPool` is the unranked candidate set; callers rank it with the discovery heat score. */
@@ -129,31 +129,77 @@ export class TvdbClient {
    * words, and small typos. Variants are asked for in parallel, merged, then ranked as one list.
    */
   async findTitles(query: string, limit = 24, mediaType: "all" | CatalogItem["mediaType"] = "all"): Promise<CatalogItem[]> {
-    const [primary, ...alternates] = queryVariants(query);
+    const [primary, ...plainAlternates] = queryVariants(query);
     if (!primary) return [];
-    const pools = await Promise.all([this.rawSearch(primary, SEARCH_FETCH_LIMIT, true), ...alternates.map((variant) => this.optionalSearch(variant))]);
+    const alternates = [...new Set([...plainAlternates, ...(query.trim().length >= 8 ? hyphenVariants(query).slice(0, 1) : [])])].filter(value => value !== primary).slice(0, 3);
+    const collections = new Map<number, string>();
+    const pools = await Promise.all([this.rawSearch(primary, SEARCH_FETCH_LIMIT, true, collections), ...alternates.map((variant) => this.optionalSearch(variant, collections))]);
     const eligible = (items: SearchCandidate[]) => mediaType === "all" ? items : items.filter((item) => item.mediaType === mediaType);
     let candidates = eligible(pools.flat());
     let ranked = rankResults(query, candidates, { limit });
     if (!hasExactMatch(query, ranked)) {
-      const fallbacks = fallbackVariants(query).slice(0, MAX_FALLBACK_QUERIES);
+      const tried = new Set([primary, ...alternates]);
+      const fallbacks = fallbackVariants(query).filter(value => !tried.has(value)).slice(0, MAX_FALLBACK_QUERIES);
       if (fallbacks.length) {
         candidates = [...candidates, ...eligible((await Promise.all(fallbacks.map((variant) => this.optionalSearch(variant)))).flat())];
         ranked = rankResults(query, candidates, { limit });
       }
     }
-    return this.englishOnly(ranked);
+    candidates = rankResults(query, candidates, { limit: 420, floor: 0.5 });
+    await this.enrichSearch(query, candidates, collections);
+    ranked = rankResults(query, candidates, { limit, floor: 0.5 });
+    return this.englishOnly(ranked, 2);
   }
 
-  private async rawSearch(query: string, limit: number, expand = false): Promise<SearchCandidate[]> {
+  private async enrichSearch(query: string, candidates: SearchCandidate[], collections: Map<number, string>) {
+    // A list is only a discovery hint until its detail record confirms isOfficial.
+    const seeds = [...collections].sort((a, b) => Number(/franchise|collection|film series/i.test(b[1])) - Number(/franchise|collection|film series/i.test(a[1])) || a[0] - b[0]).slice(0, 2);
+    const officialIds = new Set<string>();
+    await Promise.all(seeds.map(async ([id]) => {
+      const list = await this.optional<{ isOfficial?: boolean; entities?: Array<{ movieId?: number; seriesId?: number }> }>(`lists/${id}/extended`).catch(() => null);
+      if (list?.isOfficial !== true) return;
+      for (const entry of (list.entities ?? []).slice(0, 120)) {
+        if (Number.isSafeInteger(entry.movieId) && entry.movieId! > 0) officialIds.add(`movie:${entry.movieId}`);
+        if (Number.isSafeInteger(entry.seriesId) && entry.seriesId! > 0) officialIds.add(`series:${entry.seriesId}`);
+      }
+    }));
+    for (const item of candidates) if (officialIds.has(`${item.mediaType}:${item.tvdbId}`)) item.searchSignals = { officialCollection: true };
+    const ordered = rankResults(query, candidates, { limit: candidates.length, floor: 0.5 });
+    // Reserve room for exact/strong non-collection matches such as the original TV show.
+    const selected = [...new Set([...ordered.filter(item => !item.searchSignals?.officialCollection).slice(0, 8), ...ordered.filter(item => item.searchSignals?.officialCollection).slice(0, 8)])];
+    for (const item of ordered) { if (selected.length >= 16) break; if (!selected.includes(item)) selected.push(item); }
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(4, selected.length) }, async () => {
+      while (cursor < selected.length) {
+        const item = selected[cursor++];
+        const detail = await this.optional<ExtendedRecord>(`${item.mediaType === "movie" ? "movies" : "series"}/${item.tvdbId}`).catch(() => null);
+        if (!detail || detail.id !== item.tvdbId) continue;
+        item.searchSignals = { ...item.searchSignals, status: detail.status?.name ?? null };
+        if (Number.isFinite(detail.score)) item.score = detail.score!;
+        item.releaseDate = recordDate(detail, item.mediaType) || item.releaseDate;
+        item.year = detail.year || item.year;
+        item.imageUrl ||= firstArtwork(detail.image, detail.image_url);
+      }
+    }));
+  }
+
+  private async rawSearch(query: string, limit: number, expand = false, collections?: Map<number, string>): Promise<SearchCandidate[]> {
     const pageSize = Math.min(SEARCH_FETCH_LIMIT, Math.max(1, limit));
-    const path = `search?${new URLSearchParams({ query, language: "eng", limit: String(pageSize) })}`;
+    // English display names come from translations; language would restrict origin.
+    const path = `search?${new URLSearchParams({ query, limit: String(pageSize) })}`;
     const first = await this.get<BaseRecord[]>(path);
-    // The provider's first page may be full of niche titles, even for a classic's
-    // exact name. Expand only the primary spelling, once, before ranking/cutting.
-    const next = expand && first.length >= pageSize ? await this.records(`${path}&offset=${pageSize}`) : [];
-    const records = [...first, ...next];
+    // Four primary pages maximum; alternate spellings never paginate.
+    const records = [...first];
+    if (expand && first.length >= pageSize) {
+      const second = await this.records(`${path}&offset=${pageSize}`);
+      records.push(...second);
+      if (second.length >= pageSize) records.push(...(await Promise.all([2, 3].map(page => this.records(`${path}&offset=${page * pageSize}`)))).flat());
+    }
     return records.flatMap((record): SearchCandidate[] => {
+      if (record.type === "list") {
+        const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^list-/, ""));
+        if (Number.isSafeInteger(id) && id > 0 && record.name) collections?.set(id, record.translations?.eng || record.name);
+      }
       if (record.type !== "series" && record.type !== "movie") return [];
       const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^(series|movie)-/, ""));
       const translated = record.translations?.eng || record.name_translated;
@@ -165,9 +211,11 @@ export class TvdbClient {
   }
 
   /** Titles are only translated once ranking has decided which ones a viewer will actually see. */
-  private async englishOnly(candidates: SearchCandidate[]): Promise<CatalogItem[]> {
+  private async englishOnly(candidates: SearchCandidate[], translationLimit = candidates.length): Promise<CatalogItem[]> {
+    let translations = 0;
     const resolved = await Promise.all(candidates.map(async ({ needsEnglish, hasEnglishName, ...item }): Promise<CatalogItem | null> => {
       if (!needsEnglish) return item;
+      if (translations++ >= translationLimit) return hasEnglishName ? item : null;
       const english = await this.optional<TranslationRecord>(`${item.mediaType === "series" ? "series" : "movies"}/${item.tvdbId}/translations/eng`);
       const name = english?.name || (hasEnglishName ? item.name : null);
       return name ? { ...item, name, overview: english?.overview || item.overview || null } : null;
@@ -175,7 +223,7 @@ export class TvdbClient {
     return resolved.filter((item): item is CatalogItem => Boolean(item));
   }
 
-  private async optionalSearch(query: string): Promise<SearchCandidate[]> { try { return await this.rawSearch(query, SEARCH_FETCH_LIMIT); } catch { return []; } }
+  private async optionalSearch(query: string, collections?: Map<number, string>): Promise<SearchCandidate[]> { try { return await this.rawSearch(query, SEARCH_FETCH_LIMIT, false, collections); } catch { return []; } }
 
   private async records(path: string): Promise<BaseRecord[]> { try { return await this.get<BaseRecord[]>(path); } catch { return []; } }
 

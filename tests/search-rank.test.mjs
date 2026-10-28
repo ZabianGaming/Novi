@@ -5,6 +5,25 @@ import { hasExactMatch, rankResults, relevance, similarity } from "../modules/di
 const item = (name, extra = {}) => ({ tvdbId: extra.tvdbId ?? name.length, mediaType: extra.mediaType ?? "movie", name, slug: null, imageUrl: null, year: extra.year ?? null, overview: null, score: extra.score ?? 0 });
 const names = (items) => items.map((entry) => entry.name);
 
+test("released exact titles remain first while official collections outrank marginal matches", () => {
+  const results = rankResults("pokemon", [
+    { ...item("Pokémon", { tvdbId: 1, score: 1000 }), searchSignals: { status: "Continuing" } },
+    { ...item("Pokémon: Wild Card", { tvdbId: 2 }), searchSignals: { status: "Announced" } },
+    { ...item("Pokémon the Movie: Secrets of the Jungle", { tvdbId: 3, year: "2020" }), searchSignals: { officialCollection: true, status: "Released" } },
+    item("Pokémon Playthrough", { tvdbId: 4 }),
+    item("Pokémon Future", { tvdbId: 5, year: "2099", score: 100000 }),
+  ]);
+  assert.deepEqual(results.map(entry => entry.tvdbId), [1, 3, 4]);
+});
+
+test("mainstream weighting does not hide unknown metadata or international and indie exact matches", () => {
+  const results = rankResults("Italian Spiderman", [
+    item("Italian Spiderman", { tvdbId: 1, score: 0 }),
+    { ...item("Italian Spiderman Documentary", { tvdbId: 2, score: 100000 }), searchSignals: { officialCollection: true } },
+  ]);
+  assert.equal(results[0].tvdbId, 1);
+});
+
 test("similarity is 1 for identical strings and 0 for nothing in common", () => {
   assert.equal(similarity("dune", "dune"), 1);
   assert.equal(similarity("", ""), 1);

@@ -37,10 +37,9 @@ are reassessed. GitHub main remains at the migration merge baseline.
 - Fixed independent recent-history `Window.fetch` receiver failure for load/save/delete.
 - Inspect sanitized provider results for Pokemon/Pokémon, Batman, Spider-Man, Star Wars,
   The Office, Avatar and a few niche exact titles; record presence and top-10 relevance.
-- Current retrieval: 60 candidates per variant plus at most 60 primary overflow records,
-  up to 3 initial variants and 8 fallback variants when no exact title is found;
-  filter type locally, return 36 through the API. Cold primary overflow costs one
-  additional provider request, served from existing metadata caches on repeat searches.
+- Initial phase-2 retrieval used two primary pages; phase 3 below supersedes that
+  budget with four primary pages and bounded metadata enrichment. The API still
+  returns 36 results and filters the requested movie/series type before enrichment.
 - Confirm what TVDB search score represents and how often it is missing/zero. It is
   treated as provider prominence, not proof of quality, official status or viewership.
 - If core titles are absent, test bounded movie/series-specific retrieval or one extra
@@ -51,6 +50,40 @@ are reassessed. GitHub main remains at the migration merge baseline.
   avoidable gaps. Deduplicate before expensive comparisons/enrichment where useful.
 
 ## Phase 3 — Content intent, only with reliable metadata
+
+- Implementation plan (owner authorized development and hosted rollout):
+  1. Merge up to four primary pages and three alternate spellings, including one
+     hyphenated joined-word variant (minimum eight characters) even when an exact
+     match already exists. Translate display names without filtering origin language.
+  2. Deduplicate and require stronger relevance before enrichment (floor 0.5).
+  3. Check at most two returned list hints; only `isOfficial: true` membership
+     supplies a franchise boost. Never infer official status from studio/name.
+  4. Enrich up to 16 distinct candidates through lightweight movie/series base
+     records, four at a time. Reserve eight slots for non-collection/exact matches
+     and eight for collection members; fill unused slots from the remaining pool.
+  5. Hide future-dated/confirmed announced or in-production titles. Preserve exact
+     released-title intent, then blend relevance, bounded prominence and verified
+     collection membership. Missing scores/classifications stay neutral.
+  6. Limit English translation lookups to two final results; other items use the
+     English name already supplied by search. Keep existing cache/coalescing.
+  7. Verify classic series, the 24-film Pokémon collection, modern Spider-Man movies,
+     weaker fan matches, unknown metadata, request ceilings and provider outages.
+     Run builds/checks, then deploy to the existing Worker on this branch.
+- Maximum metadata network calls: seven initial search pages, eight untried fallback
+  queries, two list lookups, sixteen base records and two translations, plus token
+  logins (up to four initial concurrent spelling requests on a cold token cache).
+  Typical exact franchise queries skip fallback. Auth/configuration and cache
+  operations are separate; this does not certify Free CPU/subrequest headroom.
+- Known limit: collection membership boosts returned candidates; it cannot guarantee
+  recovery of every collection item if a franchise exceeds the bounded retrieval pool.
+- No new UI mode, database migration, TMDB key, title allowlist, unbounded per-result
+  detail scans, English-origin restriction or blanket ban on independent films.
+- Validation against actual metadata using the compiled local Worker: `pokemon`
+  returned series 76703 first and all 24 official collection movies among 36 hits,
+  with Wild Card absent; `spiderman` included Homecoming, Far From Home, No Way Home
+  and Across the Spider-Verse. Cold calls: 25 and 23 respectively. Repeating Pokémon
+  used zero metadata requests in process memory. Wall times ~1.5s / 0.9s / 12ms are
+  local audit observations, not hosted latency guarantees or Worker CPU readings.
 
 - Evaluate provider classifications for scripted TV/movies versus web/playthrough content.
 - Apply a soft demotion only when classification is trustworthy; exact intent wins.

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-10-27 — Prioritize released franchise titles in catalog search
+
+- Extend primary retrieval to four bounded pages and try one useful joined-word
+  punctuation variant even after an exact match. Do not restrict original language.
+- Verify up to two official collection hints and enrich up to 16 unique candidates
+  with cached base-record prominence/status (concurrency four). Preserve exact
+  released-title intent; boost verified collections and omit known unreleased titles.
+- Cap final translation lookups at two, deduplicate before enrichment, and avoid
+  unnecessary edit-distance work for strong prefix matches. Missing metadata remains
+  neutral; independent and international titles are not categorically excluded.
+- Actual TVDB audit: original Pokemon series first, all 24 official collection movies
+  present in 36 results, Wild Card absent, and four modern Spider-Man films recovered.
+  Repeated Pokemon search used zero outgoing metadata requests in the local cache check.
+- Pass 47 unit and 15 compiled API checks covering punctuation recall, unofficial-list
+  rejection, four-page collection recall, request/concurrency caps and outage fallback.
+- TypeScript, scoped lint, both local/cloud builds, deployment identity checks and
+  compiled workerd smoke pass before the owner-authorized hosted rollout.
+
 ## 2026-10-27 — Shorten catalog cards and recover alternate poster fields
 
 - Remove the redundant Details, request & watch footer and its styles from shared

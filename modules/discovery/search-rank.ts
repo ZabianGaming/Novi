@@ -1,5 +1,6 @@
 import type { CatalogItem } from "../tvdb/client.ts";
 import { normalizeQuery, squash } from "./search-query.ts";
+import { isUpcomingRelease } from "../tvdb/release.ts";
 
 const DEFAULT_LIMIT = 24;
 const DEFAULT_FLOOR = 0.34;
@@ -21,7 +22,11 @@ export function relevance(query: string, item: Pick<CatalogItem, "name">) {
   if (!wanted || !found) return 0;
   const share = wanted.length / found.length;
   const banded = found === wanted ? 1 : found.startsWith(wanted) ? 0.8 + 0.15 * share : found.includes(wanted) ? 0.6 + 0.15 * share : 0;
-  return Math.max(banded, termRelevance(query, item.name), similarity(wanted, found));
+  const direct = Math.max(banded, termRelevance(query, item.name));
+  // Edit distance cannot beat this length bound. Most franchise prefix matches
+  // already score higher, so avoid allocating a distance matrix for each one.
+  const distanceCeiling = Math.min(wanted.length, found.length) / Math.max(wanted.length, found.length);
+  return wanted.length <= MAX_COMPARE && found.length <= MAX_COMPARE && direct >= distanceCeiling ? direct : Math.max(direct, similarity(wanted, found));
 }
 
 /** Whether some title already matches the query exactly once punctuation and accents are ignored. */
@@ -43,11 +48,12 @@ export function rankResults<T extends CatalogItem>(rawQuery: string, items: T[],
   const wanted = squash(query);
   const best = new Map<string, { item: T; total: number; matched: number; exact: number; yearMatch: number }>();
   for (const item of items) {
+    if (isUpcomingRelease(item) || /^(announced|upcoming|in production|pre-production|post-production|planned|rumored)$/i.test(item.searchSignals?.status || "")) continue;
     const matched = relevance(query, item);
     if (matched < floor) continue;
     const exact = Number(squash(item.name) === wanted);
     const yearMatch = Number(Boolean(year && item.year === year));
-    const total = matched + popularity(item.score);
+    const total = matched + popularity(item.score) + (item.searchSignals?.officialCollection ? 0.35 : 0);
     const key = `${item.mediaType}:${item.tvdbId}`;
     const existing = best.get(key);
     if (!existing || exact > existing.exact || (exact === existing.exact && (yearMatch > existing.yearMatch || (yearMatch === existing.yearMatch && total > existing.total)))) best.set(key, { item, total, matched, exact, yearMatch });
@@ -56,7 +62,7 @@ export function rankResults<T extends CatalogItem>(rawQuery: string, items: T[],
 }
 
 /** Bounded provider prominence, not a quality rating; never overrides exact-title intent. */
-function popularity(score: number) { return Number.isFinite(score) ? Math.min(0.18, Math.log10(Math.max(0, score) + 1) / 30) : 0; }
+function popularity(score: number) { return Number.isFinite(score) ? Math.min(0.35, Math.log10(Math.max(0, score) + 1) / 20) : 0; }
 
 /** Rewards complete term coverage even when punctuation, joined compounds, or word order differ. */
 function termRelevance(query: string, title: string) {
