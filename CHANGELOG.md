@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-28 — Initialize the confirmed production Worker
+
+- Confirm `novi` as the owner's production target. Its initial dashboard-template
+  version had no bindings or secrets, so its first full application release needs
+  the established deployment settings rather than an ordinary code-only upload.
+- Verify the production project/server pins and original encryption key against
+  the local bootstrap and existing deployment records. Retain shared provider
+  configuration and use a separate new production playback signing key.
+- Keep credential setup to this initial release; routine uploads preserve the
+  settings stored in Cloudflare without a local deployment secrets file.
+
 ## 2026-10-28 — Preserve existing Cloudflare secrets on routine releases
 
 - Correct the local helper's unnecessary requirement for a deployment secrets
