@@ -21,7 +21,8 @@
     "test:matching": "node --test tests/matching-contracts.test.mjs tests/matching-matrix.test.mjs",
     "test:matching:live": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --test tests/live-matching.simulation.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
-    "db:generate": "drizzle-kit generate"
+    "db:generate": "drizzle-kit generate",
+    "deploy:cloud": "node scripts/deploy-cloud.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

@@ -11,6 +11,22 @@ are reassessed. GitHub main remains at the migration merge baseline.
 - No franchise-specific allowlists, popularity-only ordering, or artwork-based exclusions.
 - Keep Worker CPU, provider requests and latency bounded. No AI service required.
 
+## Search controls and paging (2026-10-28)
+
+The catalog overlay now offers relevance, ascending release date and descending
+release date. The API sorts the entire retrieved pool before returning 36-title
+pages with `nextOffset`; the client appends pages when approaching the bottom and
+also offers a Load more button. Query, type and sort changes cancel pending work
+and restart paging. Failed pages retain earlier results and require an explicit
+retry. Clicking the surrounding backdrop, the close button or Escape dismisses
+search; result controls and their portaled menus remain interactive.
+
+The existing retrieval and relevance budgets below remain in force. A cached
+query/type pool contains at most 420 eligible candidates, with at most two English
+translation lookups for that pool. Paging and sort changes reuse it. End of results
+means the end of this retrieved pool, not every match in TheTVDB. Release years
+stand in for missing full dates, and unknown dates sort last in either direction.
+
 ## Phase 1 — Ranking foundation (implemented)
 
 - Protect exact normalized titles as the first ranking tier.

@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { cloudWorkerConfig } from "../build/cloud-profile.ts";
-import { prepareCloudRelease, releaseTargets } from "../scripts/cloud-release.mjs";
+import { assertReleaseBranch, prepareCloudRelease, releaseTargets } from "../scripts/cloud-release.mjs";
+import { assertLocalRelease, deployCloud } from "../scripts/deploy-cloud.mjs";
 import { smokeCloudRelease } from "../scripts/smoke-cloud-release.mjs";
 
 async function fixture(target, run) {
@@ -22,25 +23,24 @@ async function fixture(target, run) {
       NOVI_SERVER_ID: target === "preview" ? "preview-fixture" : "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_PRODUCTION_SUPABASE_URL: "https://shared.supabase.co",
       NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: target === "preview" ? "true" : "false", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_PUBLIC_URL: releaseTargets[target].publicUrl,
       NOVI_CONFIG_ENCRYPTION_KEY: "x".repeat(32), NOVI_PLAYBACK_TOKEN_SECRET: "y".repeat(32) };
-    const options = { target, event: "push", ref: releaseTargets[target].ref, runnerTemp, artifactDirectory, secretsJson: JSON.stringify(secrets) };
+    const options = { target, event: "manual", ref: target === "production" ? "refs/heads/main" : "refs/heads/codex/feature", runnerTemp, artifactDirectory, secretsJson: JSON.stringify(secrets) };
     await run({ root, config, options, secrets, artifactDirectory, runnerTemp });
   } finally { await rm(root, { recursive: true, force: true }); }
 }
 
 for (const target of ["preview", "production"]) {
-  test(`${target} prepares only the matching artifact, branch, URL and shared database identity`, () => fixture(target, async ({ options, secrets }) => {
+  test(`${target} prepares only the matching artifact, branch, URL and shared database identity`, () => fixture(target, async ({ options }) => {
     const release = await prepareCloudRelease(options);
-    assert.deepEqual(JSON.parse(await readFile(release.secretsFile, "utf8")), secrets);
+    assert.equal(release.secretsFile, undefined, "local releases reuse existing secrets without writing a CI copy");
     assert.equal(release.publicUrl, target === "production" ? "https://novi.kellar-drew.workers.dev" : "https://novi-cloud-preview.kellar-drew.workers.dev");
-    if (process.platform !== "win32") assert.equal((await stat(release.secretsFile)).mode & 0o777, 0o600);
-    await assert.rejects(prepareCloudRelease(options), "must not overwrite a secrets file");
+    assert.deepEqual(await prepareCloudRelease(options), release);
   }));
 
   test(`${target} rejects unsafe release context and credentials before writing secrets`, () => fixture(target, async ({ options, secrets, runnerTemp, artifactDirectory }) => {
     const changedSecrets = changes => ({ secretsJson: JSON.stringify({ ...secrets, ...changes }) });
     const cases = [
-      { ref: "refs/heads/codex/a-feature" }, { ref: releaseTargets[target === "preview" ? "production" : "preview"].ref },
-      { ref: "refs/tags/main" }, { event: "pull_request" }, { target: "unknown" }, { runnerTemp: "" },
+      { ref: target === "production" ? "refs/heads/codex/feature" : "refs/heads/main" }, { ref: "refs/heads/develop" },
+      { ref: "refs/tags/main" }, { event: "pull_request" }, { event: "push" }, { target: "unknown" },
       { secretsJson: "invalid-secret-json-private-value" }, { secretsJson: "[]" },
       changedSecrets({ NOVI_PUBLIC_URL: "https://other.workers.dev" }),
       changedSecrets({ NOVI_PUBLIC_URL: `${secrets.NOVI_PUBLIC_URL}/auth/callback` }),
@@ -84,22 +84,70 @@ test("hosted smoke checks only configured auth, login/assets and rejected unauth
   originStatus = 200; await assert.rejects(smokeCloudRelease("production", path, fetcher));
 }));
 
-test("GitHub deployment requires successful checks and never releases feature branches or pull requests", async () => {
+test("GitHub runs checks only and cannot upload to Cloudflare", async () => {
   const workflow = parse(await readFile(new URL("../.github/workflows/cloud-release.yml", import.meta.url), "utf8"));
   assert.deepEqual(workflow.on.push.branches, ["**"]);
   assert.ok(!workflow.on.pull_request_target);
-  const deploy = workflow.jobs.deploy;
-  assert.deepEqual(deploy.needs, ["checks", "cloud"]);
-  // Evaluate the workflow's actual GitHub condition over the supported contexts.
-  const eligible = new Function("github", `return (${deploy.if});`);
-  for (const event of ["push", "workflow_dispatch", "pull_request", "pull_request_target"]) {
-    for (const ref of ["refs/heads/main", "refs/heads/develop", "refs/heads/codex/feature", "refs/pull/42/merge", "refs/tags/main"]) {
-      assert.equal(eligible({ event_name: event, ref }), ["push", "workflow_dispatch"].includes(event) && ["refs/heads/main", "refs/heads/develop"].includes(ref));
-    }
-  }
-  assert.equal(deploy.concurrency["cancel-in-progress"], false);
+  assert.deepEqual(Object.keys(workflow.jobs).sort(), ["checks", "cloud"]);
   assert.equal(workflow.permissions.contents, "read");
-  for (const job of [workflow.jobs.checks, workflow.jobs.cloud]) assert.ok(!JSON.stringify(job).includes("${{ secrets."), "build/test jobs must not receive release credentials");
-  assert.ok(deploy.steps.some(step => step.name === "Verify release is still the branch head"));
-  assert.equal(deploy.steps.at(-1).if, "always()");
+  const text = JSON.stringify(workflow);
+  for (const forbidden of ["${{ secrets.", "wrangler deploy", "deploy-cloud.mjs preview", "deploy-cloud.mjs production", "id-token", "environment"])
+    assert.ok(!text.includes(forbidden), `CI must not contain ${forbidden}`);
 });
+
+test("manual release context reserves production for main and excludes CI and develop", () => {
+  assert.doesNotThrow(() => assertReleaseBranch("preview", "refs/heads/codex/search"));
+  assert.doesNotThrow(() => assertReleaseBranch("production", "refs/heads/main"));
+  for (const [target, ref] of [["preview", "refs/heads/main"], ["preview", "refs/heads/develop"], ["production", "refs/heads/codex/search"], ["production", "refs/tags/main"], ["preview", "HEAD"]])
+    assert.throws(() => assertReleaseBranch(target, ref));
+  for (const environment of [{ CI: "true" }, { GITHUB_ACTIONS: "true" }, { GITHUB_EVENT_NAME: "push" }, { CLOUDFLARE_ENV: "production" }])
+    assert.throws(() => assertLocalRelease(environment));
+  assert.doesNotThrow(() => assertLocalRelease({}));
+});
+
+for (const target of ["preview", "production"]) {
+  test(`${target} manual release builds, verifies, uploads once, records and checks the pushed revision`, () => fixture(target, async ({ root, options, secrets, artifactDirectory }) => {
+    const privateFile = join(root, "private.json");
+    await writeFile(privateFile, JSON.stringify(secrets));
+    const sha = "a".repeat(40), branch = options.ref.slice(11), commands = [];
+    let changed = false, dirty = false, unpushed = false, failBuild = false, failSmoke = false, smokeCalls = 0;
+    const run = (command, args) => {
+      commands.push([command, ...args]);
+      if (command === "git") {
+        if (args[0] === "symbolic-ref") return branch;
+        if (args[0] === "rev-parse") return changed && commands.some(c => c.includes("scripts/test-cloud-runtime.mjs")) ? "b".repeat(40) : sha;
+        if (args[0] === "status") return dirty ? " M app/page.tsx" : "?? .vite/";
+        if (args[0] === "ls-remote") return `${unpushed ? "c".repeat(40) : sha}\t${options.ref}`;
+      }
+      if (args[0] === "scripts/build-cloud.mjs" && failBuild) throw new Error("Build failed");
+      return "";
+    };
+    const smoke = async (actualTarget, actualPath) => {
+      smokeCalls++; assert.equal(actualTarget, target); assert.equal(actualPath, privateFile);
+      if (failSmoke) throw new Error("Secret-valued smoke failure");
+    };
+    const config = { target, secretsFile: privateFile, environment: {}, run, smoke, artifactDirectory, stateDirectory: join(root, "state") };
+    const result = await deployCloud(config);
+    assert.equal(result.sha, sha);
+    assert.equal(smokeCalls, 1);
+    const uploads = commands.filter(c => c.includes("deploy"));
+    assert.equal(uploads.length, 1);
+    assert.ok(uploads[0].includes(join(artifactDirectory, "server/wrangler.json")));
+    assert.ok(uploads[0].includes(privateFile));
+    assert.ok(commands.findIndex(c => c.includes("scripts/test-cloud-runtime.mjs")) < commands.indexOf(uploads[0]));
+    const receipt = JSON.parse(await readFile(join(root, "state", `last-${target}-release.json`), "utf8"));
+    assert.equal(receipt.sha, sha); assert.equal(receipt.smokePassed, true);
+    await assert.rejects(access(join(root, "state", "manual-cloud-release.lock")));
+    for (const scenario of ["dirty", "unpushed", "changed", "build"]) {
+      commands.length = 0;
+      dirty = scenario === "dirty"; unpushed = scenario === "unpushed"; changed = scenario === "changed"; failBuild = scenario === "build";
+      await assert.rejects(deployCloud(config));
+      assert.ok(!commands.some(c => c.includes("deploy")), `${scenario} must fail before upload`);
+    }
+    dirty = unpushed = changed = failBuild = false;
+    failSmoke = true;
+    await assert.rejects(deployCloud(config), /Worker upload completed/);
+    const failed = JSON.parse(await readFile(join(root, "state", `last-${target}-release.json`), "utf8"));
+    assert.equal(failed.smokePassed, false);
+  }));
+}

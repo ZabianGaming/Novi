@@ -49,9 +49,10 @@ finds Spider-Man, `swat` finds S.W.A.T., `breking bad` finds Breaking Bad, and `
 
 ## Installation options
 
-Hosted releases use GitHub branches: `develop` updates the preview Worker and
-`main` updates the production Worker after checks pass. See
-[GitHub release setup and shared Supabase configuration](docs/github-releases.md).
+Hosted releases run locally: after pushing a feature branch, run
+`npm run deploy:cloud -- preview`; after merging and pushing `main`, run
+`npm run deploy:cloud -- production`. GitHub Actions runs checks only. See
+[local releases and shared Supabase configuration](docs/manual-cloud-releases.md).
 
 Novi runs natively on Windows, macOS, and Linux. Use the source install when
 developing or when Node and FFmpeg are already managed on the server. The

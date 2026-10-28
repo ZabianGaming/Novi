@@ -1,11 +1,12 @@
 # Cloud deployment — phase 5
 
-Update 2026-10-28: [GitHub releases](github-releases.md) defines the new `develop`
-preview / `main` production workflow and its one-time activation requirements.
-The owner elected to retain the shared Supabase project for both environments.
-Production now targets Worker `novi` with its `workers.dev` URL enabled. The
-manual commands below are retained for explicit operator recovery; automatic
-releases should use the checked GitHub workflow.
+Update 2026-10-28: [local cloud releases](manual-cloud-releases.md) replaces
+GitHub-managed deployments. Feature pushes are followed by a local preview
+release; owner-requested merges into `main` are followed by a local production
+release. GitHub runs checks only. Both environments retain the shared Supabase
+project; production targets Worker `novi` with its `workers.dev` URL enabled.
+Use the validated local release command for routine uploads. The lower-level
+commands below describe the existing setup and explicit operator recovery.
 
 Status: shared-project hosted preview deployed and baseline smoke passed;
 owner/device acceptance and production cutover pending.

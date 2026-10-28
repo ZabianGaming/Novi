@@ -1,5 +1,61 @@
 # Changelog
 
+## 2026-10-28 — Promote local releases and retire develop
+
+- Merge the manual Cloudflare release branch through `develop` into `main` at
+  the owner's request, carrying the search sorting, paging and dismissal changes
+  into the production source branch.
+- Retire local and remote `develop` after verifying its commits are included in
+  `main`. Update CI's PR target and delivery guidance for feature-to-main merges.
+- GitHub retains checks only; production uploads run locally after the merge,
+  using the existing production identity and private deployment credentials.
+
+## 2026-10-28 — Return Cloudflare deployments to the local release routine
+
+- Remove GitHub's deployment job and runtime-secret handling while retaining
+  application checks and both cloud artifact/runtime checks.
+- Add `npm run deploy:cloud -- preview|production`: release pushed feature
+  revisions to `novi-cloud-preview`, and release `main` to the live `novi` Worker.
+  `develop` no longer selects a hosted environment.
+- Preserve target-specific builds, artifact/secret scans, shared Supabase identity
+  checks, disabled maintenance/cleanup, compiled-runtime checks and hosted smoke.
+  Reject CI, dirty or unpushed checkouts, changed revisions and mismatched targets;
+  serialize local uploads and retain ignored release receipts.
+- Reuse the existing private local preview secrets and Wrangler login; keep
+  production credentials separate. No schema migration or provider data change.
+- Update the project delivery instructions and operator guide so feature pushes
+  are followed by local preview deployment and requested main merges by local
+  production deployment, under the owner's standing authorization.
+- Pass all 1,105 application tests, TypeScript, scoped ESLint, and the production
+  cloud artifact and compiled-runtime checks. The local release command performs
+  preview build/runtime and hosted smoke validation as part of the upload.
+
+## 2026-10-28 — Promote search controls to preview
+
+- Merge `codex/search-filters-pagination` into `develop` at the owner's request
+  for the checked GitHub preview release workflow. Production remains unchanged.
+- Retain the feature's passing 1,102-test local validation and rerun focused
+  search/release checks before pushing. GitHub Actions results are inaccessible
+  through the current connector, so hosted deployment remains unverified.
+
+## 2026-10-28 — Sort and progressively load catalog search results
+
+- Add release-date sorting in both directions alongside the default relevance
+  order. Sort the complete retrieved pool before paging, fall back to release
+  year when needed, and keep unknown dates last.
+- Return 36-title pages with continuation offsets and reuse a cached query/type
+  pool across paging and sort changes. Retain existing provider budgets and the
+  420-candidate cap; no database migration or hosted deployment is required.
+- Load more results near the bottom, retain manual load/retry actions, preserve
+  existing results after failures, and cancel stale requests on filter changes.
+- Dismiss search by clicking the surrounding page, the X or Escape. Preserve
+  result controls and portaled menus, lock background scrolling, restore focus,
+  and wrap sort controls on small screens.
+- Validate with TypeScript, scoped ESLint, a production build, all 1,102
+  application tests, and desktop/mobile interaction checks using an isolated
+  local metadata fixture. The full test run requires local socket and temporary
+  file access outside the restricted sandbox.
+
 ## 2026-10-28 — Promote the Linux CI fixture fix
 
 - Merge the portable library event fixture through `develop` into `main` at the
