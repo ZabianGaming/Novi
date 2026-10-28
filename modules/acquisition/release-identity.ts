@@ -23,7 +23,7 @@ export interface ReleaseMatchDecision {
 }
 
 const EPISODE_MARKER = /(?:^|[^a-z0-9])s\d{1,4}[ ._-]*e\d{1,4}(?:[^a-z0-9]|$)|(?:^|[^0-9])\d{1,3}x\d{1,4}(?:[^0-9]|$)/i;
-const SEASON_MARKER = /(?:^|[^a-z0-9])(?:season[ ._-]*\d{1,3}|s\d{1,3}(?![a-z0-9]))/i;
+const SEASON_MARKER = /(?:^|[^a-z0-9])(?:seasons?[ ._-]*\d{1,3}|s\d{1,3}(?![a-z0-9]))/i;
 const RELEASE_MARKER = /(?:^|[ ._\-[\]()])(?:2160p|1080p|720p|576p|540p|480p|4k|8k|uhd|hdr10?|dolby[ ._-]?vision|dv|remux|blu[ ._-]?ray|b[rd]rip|dvd(?:[ ._-]?rip)?|web[ ._-]?(?:dl|rip)|hdtv|pdtv|sdtv|cam|hdcam|telesync|telecine|xvid|x264|h[ ._-]?264|avc|x265|h[ ._-]?265|hevc|av1|aac|e[ ._-]?ac[ ._-]?3|ac[ ._-]?3|ddp?\d?(?:[ ._-]?\d)?|dts|true[ ._-]?hd|atmos|dual[ ._-]+audio|english[ ._-]+audio|japanese[ ._-]+audio|multi[ ._-]+audio)(?:[ ._\-[\]()]|$)/i;
 const YEAR = /(?:^|[^0-9])((?:18|19|20)\d{2})(?![0-9pi])/i;
 

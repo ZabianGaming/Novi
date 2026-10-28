@@ -1,7 +1,38 @@
 # Indexer and acquisition review — 2026-10-28
 
 Branch: `codex/indexer-search-review`, created from production `main` at
-`f9d2692`. Review completed; runtime changes are not implemented in this commit.
+`f9d2692`. The initial review below records baseline behavior. The first matching
+fix is implemented as described here; remaining findings are follow-up work.
+
+## Implemented: episode formats and season-pack ranges
+
+- Add shared numeric episode matching for padded/unpadded `S05E12`, `S5E12`,
+  and `5x12`, taking structured request season/episode ahead of the text query.
+  Wrong episodes, seasons and number prefixes such as E120 remain ineligible.
+- Admit explicit season ranges containing the requested season, including
+  `S01-S19`, `Seasons 1 to 19`, and en-dash variants. Reversed/outside ranges and
+  conflicting explicit episode labels are rejected. Recognize plural Seasons as
+  a series marker while retaining exact title/category/language/device gates.
+- A range is discovery evidence only. Ready-file selection must find the requested
+  episode or the existing metadata-supplied absolute number. An explicit wrong
+  episode in a basename cannot inherit identity from its directory or torrent.
+  A sole unnumbered video may still inherit an exact episode torrent name;
+  multiple unnumbered videos cannot. Device and source-exclusion checks remain.
+- Regression fixtures include the observed Pokémon H264 S01-S19 release,
+  positive/negative range boundaries, alternative episode formats, and selection
+  of only S05E12 from a pack containing other seasons/episodes. The fixture also
+  checks missing, excluded and device-incompatible target files.
+
+No provider settings, search fan-out, TorBox cache policy or absolute-order mapping
+changes are included. Numeric movie-title years, verified season-name aliases,
+metadata-aware queries, diagnostics and staged searches remain follow-ups. This
+fix makes matching candidates discoverable; it cannot certify their live cache
+availability or actual streams without playback validation.
+
+Validation for this phase: all 1,122 application tests and the production build
+pass, along with TypeScript and scoped ESLint. This includes seven new regression
+tests and the corrected pre-existing public-playlist-count assertion. No live
+TorBox submissions or downloads were used for verification.
 
 ## Findings and proposed order
 

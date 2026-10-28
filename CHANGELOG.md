@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-28 — Fix episode formats and multi-season release matching
+
+- Match episode numbers rather than literal padded query text. Accept equivalent
+  S05E12/S5E12/5x12 releases while rejecting different episodes and numeric prefixes.
+- Allow explicit season ranges containing the requested season, including the
+  Pokémon S01-S19 H264 pack observed during the owner's S05E12 investigation.
+  Keep title, category, language, payload and device checks in place.
+- Verify the requested episode file inside each pack. Conflicting file labels
+  cannot inherit the torrent/directory episode, and missing/excluded/incompatible
+  target files cannot fall back to another episode or an arbitrary largest video.
+  Preserve single-video releases with an exact torrent episode and unnumbered file.
+- Validate all 1,122 application tests and the production build, TypeScript and
+  scoped ESLint. Correct a stale hosted API test count after the earlier public
+  playlist expansion (41 curated collections plus its one community fixture).
+
 ## 2026-10-28 — Review indexer coverage and acquisition search
 
 - Trace the owner's Pokémon S05E12 example: confirm TVDB identity/absolute numbering,

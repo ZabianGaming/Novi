@@ -33,6 +33,7 @@ import { acceptsPlaybackLanguage } from "./release-language";
 import { rankEligibleReleases } from "./release-selection";
 import { findCachedRelease, type TorrentSource } from "./cache-priority";
 import { searchWatchReleases } from "./prepared-search";
+import { hasEpisodeLabel, matchesEpisodeFile } from "./episode-scope.ts";
 import { readVersions, saveVersions, versionAccountScope, versionItemKey, type VersionCandidate } from "./version-store";
 import { PreparationCache } from "./preparation-cache";
 import { sourceRecord } from "../media-sources/cloud-store";
@@ -602,8 +603,11 @@ function mainVideoFiles(download: TorBoxDownload) {
 function selectMediaFile(download: TorBoxDownload, season?: number | null, episode?: number | null, absoluteEpisode?: number | null, selection?: AcquisitionInput) {
   const media = mainVideoFiles(download).filter(file => !selection || allowedWatchFile(download, file, selection));
   const scope = scopePatterns(season, episode, absoluteEpisode);
-  const scoped = scope.length ? media.filter((file) => scope.some((pattern) => pattern.test(file.name))) : [];
-  if (episode != null && !scoped.length && scope.length && !scope.some(pattern => pattern.test(download.name))) return undefined;
+  const exactEpisode = season != null && episode != null;
+  const scoped = exactEpisode ? media.filter(file => matchesEpisodeFile(file.name, season, episode, absoluteEpisode)) : scope.length ? media.filter((file) => scope.some((pattern) => pattern.test(file.name))) : [];
+  // A pack's season range never certifies its files. Only one unnumbered video
+  // may inherit an exact episode identity from the torrent name.
+  if (exactEpisode && !scoped.length && !(media.length === 1 && mainVideoFiles(download).length === 1 && !hasEpisodeLabel(media[0].name) && matchesEpisodeFile(download.name, season, episode, absoluteEpisode))) return undefined;
   return (scoped.length ? scoped : media).sort((left, right) => (selection ? streamingFit(`${download.name} ${right.name}`, right.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, right.name) }) - streamingFit(`${download.name} ${left.name}`, left.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, left.name) }) : 0) || (right.size ?? 0) - (left.size ?? 0))[0];
 }
 function scopePatterns(season?: number | null, episode?: number | null, absoluteEpisode?: number | null) {

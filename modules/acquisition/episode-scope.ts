@@ -1,0 +1,42 @@
+import { matchesAbsoluteEpisode } from "./anime.ts";
+
+/** Compare episode numbers, never substring prefixes such as E12 inside E120. */
+function episodeMarkers(value: string) {
+  return [...value.matchAll(/(?:^|[^a-z0-9])(?:s(\d{1,3})[ ._-]*e(\d{1,4})|(\d{1,3})x(\d{1,4}))(?=$|[^a-z0-9])/gi)]
+    .map(match => ({ season: Number(match[1] ?? match[3]), episode: Number(match[2] ?? match[4]) }));
+}
+
+export function hasEpisodeLabel(value: string) {
+  return episodeMarkers(value).length > 0 || /(?:^|[^a-z0-9])(?:ep?|episode)[ ._-]*\d+|(?:^|\s|\])-[ ._-]*\d+|(?:^|[^a-z0-9])\d{4,7}(?=$|[^a-z0-9])/i.test(value);
+}
+
+/** Ranges describe candidate packs only; the requested file is checked separately. */
+export function matchesSeasonPack(value: string, season: number) {
+  if (episodeMarkers(value).length) return false;
+  let matched = false;
+  const remainder = value.replace(/[–—]/g, "-").replace(
+    /(?:^|[^a-z0-9])(?:s|seasons?)[ ._-]*(\d{1,3})[ ._]*(?:-|to|through)[ ._]*(?:(?:s|seasons?)[ ._-]*)?(\d{1,3})(?=$|[^a-z0-9])/gi,
+    (_match, start: string, end: string) => {
+      if (Number(start) <= season && season <= Number(end)) matched = true;
+      return " ";
+    },
+  );
+  return matched || new RegExp(`(?:^|[^a-z0-9])(?:s|seasons?)[ ._-]*0*${season}(?=$|[^a-z0-9])`, "i").test(remainder);
+}
+
+/** An explicit conflicting episode must not fall back to an absolute-number hint. */
+export function matchesEpisodeFile(value: string, season: number, episode: number, absoluteEpisode?: number | null) {
+  const basename = value.split(/[\\/]/).at(-1)!;
+  const localMarkers = episodeMarkers(basename);
+  const markers = localMarkers.length ? localMarkers : hasEpisodeLabel(basename) ? [] : episodeMarkers(value);
+  if (markers.length) return markers.some(marker => marker.season === season && marker.episode === episode);
+  const compact = `${String(season).padStart(2, "0")}${String(episode).padStart(2, "0")}`;
+  return new RegExp(`(?:^|[^a-z0-9])${compact}(?=$|[^a-z0-9])`, "i").test(basename)
+    || matchesAbsoluteEpisode(basename, absoluteEpisode);
+}
+
+export function matchesEpisodeRelease(value: string, season: number, episode?: number | null, absoluteEpisode?: number | null) {
+  const markers = episodeMarkers(value);
+  if (markers.length) return markers.some(marker => marker.season === season && (episode == null || marker.episode === episode));
+  return matchesSeasonPack(value, season) || (episode != null && matchesEpisodeFile(value, season, episode, absoluteEpisode));
+}
