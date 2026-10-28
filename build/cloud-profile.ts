@@ -21,8 +21,8 @@ export function isolateCloudBuildEnvironment(environment = process.env) {
 
 export function cloudWorkerConfig(target: "preview" | "production") {
   return {
-    name: `novi-cloud-${target}`,
-    workers_dev: target === "preview",
+    name: target === "production" ? "novi" : "novi-cloud-preview",
+    workers_dev: true,
     vars: {
       NOVI_DEPLOYMENT_MODE: "cloud",
       NOVI_DEPLOYMENT_ENVIRONMENT: target,

@@ -1,5 +1,12 @@
 # Cloud deployment — phase 5
 
+Update 2026-10-28: [GitHub releases](github-releases.md) defines the new `develop`
+preview / `main` production workflow and its one-time activation requirements.
+The owner elected to retain the shared Supabase project for both environments.
+Production now targets Worker `novi` with its `workers.dev` URL enabled. The
+manual commands below are retained for explicit operator recovery; automatic
+releases should use the checked GitHub workflow.
+
 Status: shared-project hosted preview deployed and baseline smoke passed;
 owner/device acceptance and production cutover pending.
 Use Cloudflare Workers + static assets with this Vinext build, not Pages upload.
@@ -148,9 +155,9 @@ Deploying preview with incomplete pins returns 503 before accessing Supabase.
   Cloud preparation here is not a fresh production backup or recovery drill.
 - Production: apply reviewed missing migrations, prepare matching production
   pins/secrets, add the production callback URL, then `npm run build:cloud -- production`
-  and validate with `check-cloud-deployment.mjs production ...`. Production has
-  `workers_dev=false` and no domain routes; domain cutover remains separately
-  approved after preview acceptance. Keep maintenance disabled until its own
+  and validate with `check-cloud-deployment.mjs production ...`. Production targets
+  `novi` with `workers_dev=true`; its origin is `https://novi.kellar-drew.workers.dev`.
+  Custom-domain cutover remains a later change. Keep maintenance disabled until its own
   namespace/trigger checks pass; enabling it requires an explicit profile change.
 - Rollback: route clients back to the retained local release using the same
   production Supabase identity/encryption key, disable new cloud traffic/jobs,

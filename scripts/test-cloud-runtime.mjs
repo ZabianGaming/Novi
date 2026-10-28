@@ -8,7 +8,9 @@ import { verifyCloudArtifact } from "./cloud-artifact.mjs";
 
 // Built application in workerd, with fixture-only bindings and intercepted egress.
 // No local server, D1, R2, hosted writes, provider searches or media requests.
-const config = await verifyCloudArtifact("dist-cloud", "preview");
+const target = process.argv[2] ?? "preview";
+if (!["preview", "production"].includes(target) || process.argv.length > 3) throw new Error("Usage: node scripts/test-cloud-runtime.mjs [preview|production]");
+const config = await verifyCloudArtifact("dist-cloud", target);
 const options = unstable_getMiniflareWorkerOptions("dist-cloud/server/wrangler.json");
 const modules = [{ type: "ESModule", path: options.main }];
 async function collect(directory) {
@@ -25,6 +27,10 @@ const fixture = {
   NOVI_PUBLIC_URL: "https://novi.test", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-encryption-key-32-characters", NOVI_PLAYBACK_TOKEN_SECRET: "fixture-playback-key-32-characters",
   NOVI_AUTH_DISABLED_FOR_TESTS: "1", // Cloud must ignore this, even in workerd.
 };
+if (target === "production") {
+  fixture.NOVI_SERVER_ID = fixture.NOVI_PRODUCTION_SERVER_ID;
+  fixture.NOVI_PRODUCTION_SUPABASE_URL = fixture.SUPABASE_URL;
+}
 const user = { id: "11111111-1111-4111-8111-111111111111", email: "owner@example.com", app_metadata: { novi_access: true, novi_server_id: fixture.NOVI_SERVER_ID }, user_metadata: {}, aud: "authenticated", created_at: "2026-10-24", email_confirmed_at: "2026-10-24" };
 const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
 const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, email: user.email, app_metadata: user.app_metadata, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.alloc(32).toString("base64url")}`;
@@ -85,24 +91,29 @@ for (const cold of [true, false]) {
   } finally { await worker.dispose(); }
 }
 const before = outbound;
-for (const overrides of [{ NOVI_SERVER_ID: fixture.NOVI_PRODUCTION_SERVER_ID }, { SUPABASE_URL: fixture.NOVI_PRODUCTION_SUPABASE_URL }, { NOVI_PLAYBACK_TOKEN_SECRET: "" }]) {
+const invalidIdentities = target === "preview"
+  ? [{ NOVI_SERVER_ID: fixture.NOVI_PRODUCTION_SERVER_ID }, { SUPABASE_URL: fixture.NOVI_PRODUCTION_SUPABASE_URL }]
+  : [{ NOVI_SERVER_ID: "wrong-production" }, { SUPABASE_URL: "https://wrong.supabase.co" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" }];
+for (const overrides of [...invalidIdentities, { NOVI_PLAYBACK_TOKEN_SECRET: "" }]) {
   const worker = await start(overrides);
   try { const response = await dispatch(worker, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503); assert.match(response.headers.get("cache-control"), /no-store/); }
   finally { await worker.dispose(); }
 }
 assert.equal(outbound, before, "bad deployment pins must fail before any storage read");
-const shared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" });
-try { const response = await dispatch(shared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 200); await response.arrayBuffer(); }
-finally { await shared.dispose(); }
-const beforeUnsafeShared = outbound;
-const unsafeShared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true", NOVI_CLOUD_MAINTENANCE_ENABLED: "true" });
-try { const response = await dispatch(unsafeShared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503); }
-finally { await unsafeShared.dispose(); }
-assert.equal(outbound, beforeUnsafeShared, "unsafe shared-project preview must fail before storage reads");
+if (target === "preview") {
+  const shared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" });
+  try { const response = await dispatch(shared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 200); await response.arrayBuffer(); }
+  finally { await shared.dispose(); }
+  const beforeUnsafeShared = outbound;
+  const unsafeShared = await start({ NOVI_PRODUCTION_SUPABASE_URL: fixture.SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true", NOVI_CLOUD_MAINTENANCE_ENABLED: "true" });
+  try { const response = await dispatch(unsafeShared, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503); }
+  finally { await unsafeShared.dispose(); }
+  assert.equal(outbound, beforeUnsafeShared, "unsafe shared-project preview must fail before storage reads");
+}
 outage = true;
 const worker = await start();
 try {
   const response = await dispatch(worker, "https://novi.test/api/v1/auth/config"); assert.equal(response.status, 503);
   assert.ok(!(await response.text()).includes(fixture.SUPABASE_SECRET_KEY));
 } finally { await worker.dispose(); }
-console.log(JSON.stringify({ runtime: "local-workerd", passed: true, measurements, hostedEgressTested: false, workerCpuMeasured: false }, null, 2));
+console.log(JSON.stringify({ runtime: "local-workerd", target, passed: true, measurements, hostedEgressTested: false, workerCpuMeasured: false }, null, 2));

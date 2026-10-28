@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-10-28 — Establish persistent release branches and prune merged branches
+
+- Merge the deployment implementation into `main` at the owner's request, then
+  establish `develop` from the same release baseline.
+- Remove merged feature branches and stale local copies after verifying commit
+  ancestry; preserve `main`, `develop`, unrelated files and unmerged work.
+- Document the default feature-to-develop-to-main release flow and when feature
+  branches can be deleted. Git merge success does not establish hosted deployment
+  success; environment secrets and hosted acceptance remain separate requirements.
+
+## 2026-10-28 — Separate GitHub preview and production releases
+
+- Add checked GitHub releases: `develop` deploys `novi-cloud-preview`, while `main`
+  deploys `novi`. Feature branches and PRs run checks without deploying.
+- Correct the production artifact's Worker name and enable its workers.dev URL;
+  exercise both preview and production compiled applications in local workerd.
+- Validate release branch, artifact, exact public origin and shared Supabase pins
+  before provisioning temporary runtime secrets. Serialize releases, reject stale
+  branch heads and run hosted auth/login/CSS/access smoke checks after upload.
+- Preserve the owner-authorized shared database with distinct operational server
+  IDs, disabled cleanup/maintenance and manual reviewed schema migrations.
+- Document external GitHub secrets/environment setup, production identity/auth
+  cutover and rollback. No live deployment or database changes are part of this
+  implementation branch.
+- Validate all 1,095 application tests, TypeScript, scoped ESLint, both cloud builds
+  and both compiled workerd runtime checks. Windows fixture tests pass outside
+  the restricted sandbox.
+
 ## 2026-10-27 — Merge catalog search improvements into main
 
 - Merge codex/search-relevance after the owner's hosted acceptance, including
