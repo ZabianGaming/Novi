@@ -1,5 +1,78 @@
 # Changelog
 
+## 2026-10-27 — Merge catalog search improvements into main
+
+- Merge codex/search-relevance after the owner's hosted acceptance, including
+  franchise retrieval/ranking, recent-search fetch repair, shorter cards and
+  alternate poster fields. Preserve the already deployed Cloudflare version.
+- Confirm both branches match GitHub and the merge diff has no whitespace errors;
+  the source revision already passed 62 focused checks, both builds and Worker smoke.
+
+## 2026-10-27 — Prioritize released franchise titles in catalog search
+
+- Extend primary retrieval to four bounded pages and try one useful joined-word
+  punctuation variant even after an exact match. Do not restrict original language.
+- Verify up to two official collection hints and enrich up to 16 unique candidates
+  with cached base-record prominence/status (concurrency four). Preserve exact
+  released-title intent; boost verified collections and omit known unreleased titles.
+- Cap final translation lookups at two, deduplicate before enrichment, and avoid
+  unnecessary edit-distance work for strong prefix matches. Missing metadata remains
+  neutral; independent and international titles are not categorically excluded.
+- Actual TVDB audit: original Pokemon series first, all 24 official collection movies
+  present in 36 results, Wild Card absent, and four modern Spider-Man films recovered.
+  Repeated Pokemon search used zero outgoing metadata requests in the local cache check.
+- Pass 47 unit and 15 compiled API checks covering punctuation recall, unofficial-list
+  rejection, four-page collection recall, request/concurrency caps and outage fallback.
+- TypeScript, scoped lint, both local/cloud builds, deployment identity checks and
+  compiled workerd smoke pass before the owner-authorized hosted rollout.
+
+## 2026-10-27 — Shorten catalog cards and recover alternate poster fields
+
+- Remove the redundant Details, request & watch footer and its styles from shared
+  catalog cards; keep the full card link and accessible title label.
+- Support TVDB image_url in search and detail normalization, checking alternative
+  image fields when earlier values are provider missing-image placeholders.
+- Verify TVDB has no poster or artwork entries for Pokemon Talk (424499) and
+  Pokemon Violet (448222); retain the honest fallback for these metadata gaps.
+- Add compiled API coverage for alternate image fields, placeholder rejection and
+  detail posters. No per-result requests or unrelated franchise images are added.
+- Pass 13 focused compiled API/render checks and TypeScript; scoped lint reports
+  no errors (the existing img-element optimization advisory remains).
+
+## 2026-10-27 — Recover classics beyond the first search page
+
+- Fix recent-search Window.fetch illegal invocation by preserving the native receiver
+  for reads and writes; catalog search requests are independent of history failures.
+- Retrieve at most one cached overflow page for a saturated primary query before
+  ranking; keep alternates/fallbacks bounded and preserve first-page outage fallback.
+- Reproduce the 1997 Pokémon omission in actual TVDB results; it is absent from
+  the first 60 and ranks first after merging the next 60. No franchise hardcoding.
+- Pass 45 history/query/ranking tests, ten compiled API/search checks, TypeScript
+  and scoped lint, both builds and compiled workerd smoke. Record retrieval budget
+  and missing provider score limitations.
+
+## 2026-10-27 — Deploy search ranking update to current hosted site
+
+- Deploy fe1331c to novi-cloud-preview on owner request, Worker version
+  372c537a-16f2-46d0-8a88-255f7ebb3f2b. Keep main unchanged.
+- Pass deployment identity/credential checks and compiled workerd smoke fixtures;
+  hosted login, auth configuration and CSS return 200, and signed-out streaming
+  settings return 401. Authenticated search relevance remains owner acceptance.
+
+## 2026-10-27 — Begin catalog search optimization
+
+- Add docs/search-optimization.md with phased ranking, candidate retrieval,
+  metadata signal and performance goals; keep live deployment deferred.
+- Protect exact titles and explicit editions; remove search recency bonuses and
+  increase bounded provider prominence among partial matches. Preserve numeric
+  title names and niche results, and treat invalid scores as neutral.
+- Pass 39 query/ranking regressions and eight compiled API/search checks, including
+  Pokemon franchise ordering, type filtering, translations and phrase fallback;
+  TypeScript, scoped lint and both local/cloud builds pass. Provider request
+  budgets remain unchanged; no deployment performed.
+- Live provider recall and score quality remain a separate audit before retrieval
+  expansion; fixtures do not certify that missing movies are in the provider pool.
+
 ## 2026-10-27 — Merge cloud migration baseline
 
 - Merge conservative-direct-playback into main after the owner's hosted acceptance

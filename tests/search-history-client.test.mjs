@@ -7,6 +7,26 @@ const reply = (userId, queries) => Response.json({ userId, queries });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 function fixture(request) { const states = []; const client = new SearchHistoryClient(state => states.push(state), request); return { client, states, state: () => states.at(-1) }; }
 
+test("default browser fetch preserves its receiver for recent-search reads and writes", async () => {
+  const original = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async function (url, init) {
+    assert.equal(this, globalThis, "native Window.fetch rejects a SearchHistoryClient receiver");
+    calls.push({ url, method: init.method ?? "GET" });
+    return reply("alice", init.method === "PUT" ? ["Pokemon"] : []);
+  };
+  try {
+    const states = [];
+    const client = new SearchHistoryClient(state => states.push(state));
+    await client.load();
+    await client.remember("Pokemon");
+    assert.deepEqual(states.at(-1).queries, ["Pokemon"]);
+    await client.forget("Pokemon");
+    assert.equal(states.at(-1).message, null);
+    assert.deepEqual(calls.map(call => call.method), ["GET", "PUT", "DELETE"]);
+  } finally { globalThis.fetch = original; }
+});
+
 test("recent-search writes pin server identity and serialize without replacing remote lists", async () => {
   const calls = []; const save = deferred();
   const f = fixture(async (_url, init) => {

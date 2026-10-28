@@ -14,7 +14,7 @@ export class SearchHistoryClient {
   private state: SearchHistoryState = { queries: [], loading: true, pending: 0, message: null };
   private readonly publish: (state: SearchHistoryState) => void;
   private readonly request: typeof fetch;
-  constructor(publish: (state: SearchHistoryState) => void, request: typeof fetch = fetch) { this.publish = publish; this.request = request; }
+  constructor(publish: (state: SearchHistoryState) => void, request: typeof fetch = (...args) => globalThis.fetch(...args)) { this.publish = publish; this.request = request; }
 
   load(): Promise<void> {
     this.clear(); const epoch = this.epoch; const controller = new AbortController(); this.controller = controller;

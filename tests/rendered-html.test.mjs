@@ -350,6 +350,38 @@ test("renders series and episode metadata from English TVDB translations", async
   }
 });
 
+test("search and detail posters use image_url and skip provider missing-image placeholders", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-artwork-field-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ data: { token: "fixture-artwork-field-token" } });
+    if (url.pathname.endsWith("/search")) return Response.json({ data: [
+      { tvdb_id: "98001", type: "movie", name: "Poster Fixture", image_url: "/posters/real.jpg" },
+      { tvdb_id: "98002", type: "movie", name: "Poster Fixture Alternate", thumbnail: "https://artworks.thetvdb.com/banners/images/missing/movie.jpg", image_url: "/posters/alternate.jpg" },
+      { tvdb_id: "98003", type: "movie", name: "Poster Fixture Missing", image_url: "https://artworks.thetvdb.com/banners/images/missing/movie.jpg" },
+    ] });
+    if (url.pathname.endsWith("/movies/98001/extended")) return Response.json({ data: { id: 98001, name: "Poster Fixture", image: "https://artworks.thetvdb.com/banners/images/missing/movie.jpg", image_url: "/posters/detail.jpg" } });
+    if (url.pathname.endsWith("/movies/98001/translations/eng")) return Response.json({ data: { name: "Poster Fixture" } });
+    throw new Error(`Unexpected poster lookup: ${url.pathname}`);
+  };
+  try {
+    const search = await request("/api/v1/metadata/tvdb/search?query=poster%20fixture", "application/json");
+    assert.equal(search.status, 200);
+    const items = (await search.json()).data;
+    assert.equal(items.find(item => item.tvdbId === 98001).imageUrl, "https://artworks.thetvdb.com/posters/real.jpg");
+    assert.equal(items.find(item => item.tvdbId === 98002).imageUrl, "https://artworks.thetvdb.com/posters/alternate.jpg");
+    assert.equal(items.find(item => item.tvdbId === 98003).imageUrl, null);
+    const detail = await request("/api/v1/metadata/tvdb/title?mediaType=movie&tvdbId=98001", "application/json");
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).data.imageUrl, "https://artworks.thetvdb.com/posters/detail.jpg");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("returns English TVDB translations in search result cards", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;
@@ -368,6 +400,180 @@ test("returns English TVDB translations in search result cards", async () => {
     assert.equal(body.data[0].name, "Tomb Raider King");
     assert.equal(body.data[0].overview, "English overview");
     assert.doesNotMatch(JSON.stringify(body), /도굴왕|한국어/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("search API ranks established Pokemon titles without unnecessary fallback requests", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const searched = [];
+  process.env.TVDB_API_KEY = "fixture-franchise-ranking-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-franchise-token" } });
+    if (url.pathname.endsWith("/search")) {
+      searched.push(url.searchParams.get("query"));
+      return Response.json({ status: "success", data: [
+        { tvdb_id: "91001", type: "series", name: "Pokémon Violet", year: "2022", score: 0 },
+        { tvdb_id: "91002", type: "movie", name: "Pokémon: The First Movie", year: "1998", score: 3000 },
+        { tvdb_id: "91003", type: "series", name: "Pokémon", year: "1997", score: 10000 },
+      ] });
+    }
+    throw new Error(`Unexpected search enrichment: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=Pokemon", "application/json");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.data.map((entry) => entry.tvdbId), [91003, 91002, 91001]);
+    assert.deepEqual(searched.sort(), ["Pokemon", "pokemon"]);
+    const movies = await request("/api/v1/metadata/tvdb/search?query=Pokemon&type=movie", "application/json");
+    assert.deepEqual((await movies.json()).data.map((entry) => entry.tvdbId), [91002]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("a saturated search retrieves the classic from page two before cutting results", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const searches = [];
+  process.env.TVDB_API_KEY = "fixture-page-two-pokemon-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-page-two-token" } });
+    if (url.pathname.endsWith("/search")) {
+      searches.push(url.searchParams.toString());
+      const data = url.searchParams.has("offset") ? [
+        { tvdb_id: "76703", type: "series", name: "ポケットモンスター", translations: { eng: "Pokémon" }, primary_language: "jpn", year: "1997" },
+        { tvdb_id: "92000", type: "movie", name: "Pokémon: The First Movie", year: "1998" },
+      ] : Array.from({ length: 60 }, (_, i) => ({ tvdb_id: String(92000 + i), type: "movie", name: i ? `Pokémon Playthrough ${i}` : "Pokémon: The First Movie" }));
+      return Response.json({ status: "success", data });
+    }
+    if (url.pathname.endsWith("/series/76703/translations/eng")) return Response.json({ status: "success", data: { name: "Pokémon", overview: "The original series." } });
+    throw new Error(`Unexpected fetch: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=pokemon", "application/json");
+    assert.equal(response.status, 200);
+    const items = (await response.json()).data;
+    assert.equal(items[0].tvdbId, 76703);
+    assert.equal(items[0].name, "Pokémon");
+    assert.equal(items.length, 36);
+    assert.equal(new Set(items.map(item => `${item.mediaType}:${item.tvdbId}`)).size, items.length);
+    assert.equal(searches.length, 2, "one primary overflow page, no fallback fanout");
+    assert.match(searches[1], /offset=60/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("optional search overflow failure keeps the primary page usable", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let pages = 0;
+  process.env.TVDB_API_KEY = "fixture-search-overflow-outage-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-overflow-outage-token" } });
+    if (url.pathname.endsWith("/search")) {
+      pages++;
+      if (url.searchParams.has("offset")) return new Response(null, { status: 503 });
+      return Response.json({ status: "success", data: Array.from({ length: 60 }, (_, i) => ({ tvdb_id: String(93000 + i), type: "series", name: i ? `Batman Extras ${i}` : "Batman", year: "1966" })) });
+    }
+    throw new Error(`Unexpected fetch: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=batman", "application/json");
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).data[0].name, "Batman");
+    assert.equal(pages, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("search expands punctuation despite an exact hit and ranks verified releases above fan matches", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const queries = [], baseCalls = [];
+  process.env.TVDB_API_KEY = "fixture-mainstream-spelling-secret";
+  const record = (id, name, extra = {}) => ({ tvdb_id: String(id), type: "movie", name, year: "2020", ...extra });
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ data: { token: "fixture-mainstream-token" } });
+    if (url.pathname.endsWith("/search")) {
+      const query = url.searchParams.get("query"); queries.push(query);
+      return Response.json({ data: query === "spider-man" ? [
+        record(94101, "Spider-Man: No Way Home"), record(94102, "Spider-Man: Homecoming"),
+        record(94103, "Spider-Man Franchise", { type: "list" }), record(94104, "Spider-Man Fan List", { type: "list" }),
+      ] : [record(94100, "Spider-Man"), record(94105, "Italian Spiderman"), record(94106, "Spider-Man: Wild Card")] });
+    }
+    if (url.pathname.endsWith("/lists/94103/extended")) return Response.json({ data: { isOfficial: true, entities: [{ movieId: 94101 }, { movieId: 94102 }] } });
+    if (url.pathname.endsWith("/lists/94104/extended")) return Response.json({ data: { isOfficial: false, entities: [{ movieId: 94105 }] } });
+    const match = /\/movies\/(\d+)$/.exec(url.pathname);
+    if (match) { const id = Number(match[1]); baseCalls.push(id); return Response.json({ data: { id, score: id === 94105 ? 0 : 50000, status: { name: id === 94106 ? "Announced" : "Released" } } }); }
+    throw new Error(`Unexpected fetch: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=spiderman", "application/json");
+    assert.equal(response.status, 200);
+    const items = (await response.json()).data;
+    assert.equal(items[0].tvdbId, 94100);
+    assert.ok(queries.includes("spider-man"));
+    assert.deepEqual(new Set(items.slice(1, 3).map(item => item.tvdbId)), new Set([94101, 94102]));
+    assert.ok(!items.some(item => item.tvdbId === 94106));
+    assert.ok(!items.find(item => item.tvdbId === 94105).searchSignals?.officialCollection);
+    assert.equal(new Set(baseCalls).size, baseCalls.length);
+    assert.ok(baseCalls.length <= 16);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("search four-page retrieval preserves 24 official franchise movies with bounded enrichment", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-full-franchise-secret";
+  const offsets = [], baseCalls = [];
+  let active = 0, maximum = 0;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ data: { token: "fixture-full-franchise-token" } });
+    if (url.pathname.endsWith("/search")) {
+      const offset = Number(url.searchParams.get("offset") || 0); offsets.push(offset);
+      const data = Array.from({ length: 60 }, (_, i) => ({ tvdb_id: String(95000 + offset + i), type: "series", name: `Pokémon Playthrough ${offset + i}` }));
+      if (offset === 0) data[0] = { tvdb_id: "94998", type: "list", name: "Pokémon Franchise" };
+      if (offset === 60) data[0] = { tvdb_id: "94999", type: "series", name: "Pokémon", year: "1997" };
+      if (offset >= 120) for (let i = 0; i < 12; i++) data[i] = { tvdb_id: String(96000 + offset - 120 + i), type: "movie", name: `Pokémon the Movie: Adventure ${offset + i}`, year: "2000" };
+      return Response.json({ data });
+    }
+    if (url.pathname.endsWith("/lists/94998/extended")) return Response.json({ data: { isOfficial: true, entities: [0, 60].flatMap(offset => Array.from({ length: 12 }, (_, i) => ({ movieId: 96000 + offset + i }))) } });
+    const match = /\/(?:movies|series)\/(\d+)$/.exec(url.pathname);
+    if (match) {
+      const id = Number(match[1]); baseCalls.push(id); active++; maximum = Math.max(maximum, active);
+      await new Promise(resolve => setImmediate(resolve)); active--;
+      return Response.json({ data: { id, score: 0, status: { name: "Released" } } });
+    }
+    throw new Error(`Unexpected fetch: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=pokemon", "application/json");
+    assert.equal(response.status, 200);
+    const items = (await response.json()).data;
+    assert.equal(items[0].tvdbId, 94999);
+    assert.equal(items.filter(item => item.mediaType === "movie" && item.searchSignals?.officialCollection).length, 24);
+    assert.deepEqual(offsets.sort((a,b) => a-b), [0, 60, 120, 180]);
+    assert.ok(baseCalls.length <= 16);
+    assert.equal(new Set(baseCalls).size, baseCalls.length);
+    assert.ok(maximum <= 4);
   } finally {
     globalThis.fetch = originalFetch;
     if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;

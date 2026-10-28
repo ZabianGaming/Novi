@@ -17,6 +17,18 @@ previous-year lists; the caller ranks it with the [discovery](../discovery/READM
 `findTitles` asks for several spellings of a query in parallel and ranks the merged results, so
 accents, punctuation, acronyms, run-together words, and small typos all still find their title.
 Titles are only translated into English once ranking has decided which ones a viewer will see.
+Search merges up to four 60-record primary pages and tries one joined-word hyphenated
+spelling (minimum eight characters) even when it already has an exact title. Alternate
+and fallback spellings never paginate; overflow failures preserve earlier results.
+Up to two list details verify official franchise membership, and up to 16 lightweight
+base records (concurrency four) supply cached prominence/status. Exact released titles
+stay first; collection membership and prominence elevate mainstream partial matches.
+Known unreleased/future titles are omitted, while unknown metadata remains eligible.
+English display names use translations, without restricting original language. Final
+translation lookups are capped at two per query. See the search plan for call budgets.
+Search and detail posters accept TVDB's `image_url` as well as existing image fields;
+provider `/images/missing/` placeholders do not mask a valid alternative. Entries
+with no real provider artwork keep the UI fallback; no extra per-card lookups run.
 Episode details retain TheTVDB's seasonal and absolute numbers. Anime pages display both when
 available so acquisition can match either `S01E03` or release-group forms such as `- 15`.
 

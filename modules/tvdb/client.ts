@@ -1,7 +1,7 @@
 import { getTvdbConfiguration } from "./config";
 import { cachedTvdbValue } from "./cache";
 import { CATALOG_GENRES, findGenre, genreFilterPath, type CatalogGenre } from "./genres.ts";
-import { fallbackVariants, queryVariants } from "../discovery/search-query.ts";
+import { fallbackVariants, hyphenVariants, queryVariants } from "../discovery/search-query.ts";
 import { hasExactMatch, rankResults } from "../discovery/search-rank.ts";
 import { isUpcomingRelease } from "./release.ts";
 import { selectBackdrop, type TvdbArtwork, type TvdbArtworkType } from "./backdrop.ts";
@@ -16,12 +16,12 @@ const MAX_BROWSE_GENRES = 4;
 const MAX_FALLBACK_QUERIES = 8;
 interface ApiResponse<T> { status?: string; data?: T; }
 export interface MovieCollectionReference { id: number; name: string; isOfficial: boolean; }
-interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; first_air_time?: string; first_release?: string; firstRelease?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; lists?: MovieCollectionReference[]; }
+interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; image_url?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; first_air_time?: string; first_release?: string; firstRelease?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; lists?: MovieCollectionReference[]; }
 interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?: number; status?: { name?: string }; genres?: Array<{ name?: string }>; releases?: Array<{ date?: string; country?: string }>; remoteIds?: Array<{ id?: string; sourceName?: string; type?: number }>; episodes?: Array<{ id?: number; name?: string; overview?: string; number?: number; absoluteNumber?: number | null; seasonNumber?: number; image?: string; aired?: string; runtime?: number }>; }
 interface TranslationRecord { name?: string; overview?: string; language?: string; }
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
 
-export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; }
+export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; searchSignals?: { status?: string | null; officialCollection?: boolean }; }
 export interface EpisodeDetail { runtimeMinutes?: number | null; tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; absoluteNumber: number | null; overview: string | null; imageUrl: string | null; aired: string | null; }
 export interface TitleDetail extends CatalogItem { tmdbId: number | null; imdbId: string | null; runtime: number | null; status: string | null; genres: string[]; seasons: Array<{ seasonNumber: number; episodes: EpisodeDetail[] }>; }
 /** `trendingPool` is the unranked candidate set; callers rank it with the discovery heat score. */
@@ -129,39 +129,93 @@ export class TvdbClient {
    * words, and small typos. Variants are asked for in parallel, merged, then ranked as one list.
    */
   async findTitles(query: string, limit = 24, mediaType: "all" | CatalogItem["mediaType"] = "all"): Promise<CatalogItem[]> {
-    const [primary, ...alternates] = queryVariants(query);
+    const [primary, ...plainAlternates] = queryVariants(query);
     if (!primary) return [];
-    const pools = await Promise.all([this.rawSearch(primary, SEARCH_FETCH_LIMIT), ...alternates.map((variant) => this.optionalSearch(variant))]);
+    const alternates = [...new Set([...plainAlternates, ...(query.trim().length >= 8 ? hyphenVariants(query).slice(0, 1) : [])])].filter(value => value !== primary).slice(0, 3);
+    const collections = new Map<number, string>();
+    const pools = await Promise.all([this.rawSearch(primary, SEARCH_FETCH_LIMIT, true, collections), ...alternates.map((variant) => this.optionalSearch(variant, collections))]);
     const eligible = (items: SearchCandidate[]) => mediaType === "all" ? items : items.filter((item) => item.mediaType === mediaType);
     let candidates = eligible(pools.flat());
     let ranked = rankResults(query, candidates, { limit });
     if (!hasExactMatch(query, ranked)) {
-      const fallbacks = fallbackVariants(query).slice(0, MAX_FALLBACK_QUERIES);
+      const tried = new Set([primary, ...alternates]);
+      const fallbacks = fallbackVariants(query).filter(value => !tried.has(value)).slice(0, MAX_FALLBACK_QUERIES);
       if (fallbacks.length) {
         candidates = [...candidates, ...eligible((await Promise.all(fallbacks.map((variant) => this.optionalSearch(variant)))).flat())];
         ranked = rankResults(query, candidates, { limit });
       }
     }
-    return this.englishOnly(ranked);
+    candidates = rankResults(query, candidates, { limit: 420, floor: 0.5 });
+    await this.enrichSearch(query, candidates, collections);
+    ranked = rankResults(query, candidates, { limit, floor: 0.5 });
+    return this.englishOnly(ranked, 2);
   }
 
-  private async rawSearch(query: string, limit: number): Promise<SearchCandidate[]> {
-    const records = await this.get<BaseRecord[]>(`search?${new URLSearchParams({ query, language: "eng", limit: String(Math.min(SEARCH_FETCH_LIMIT, Math.max(1, limit))) })}`);
+  private async enrichSearch(query: string, candidates: SearchCandidate[], collections: Map<number, string>) {
+    // A list is only a discovery hint until its detail record confirms isOfficial.
+    const seeds = [...collections].sort((a, b) => Number(/franchise|collection|film series/i.test(b[1])) - Number(/franchise|collection|film series/i.test(a[1])) || a[0] - b[0]).slice(0, 2);
+    const officialIds = new Set<string>();
+    await Promise.all(seeds.map(async ([id]) => {
+      const list = await this.optional<{ isOfficial?: boolean; entities?: Array<{ movieId?: number; seriesId?: number }> }>(`lists/${id}/extended`).catch(() => null);
+      if (list?.isOfficial !== true) return;
+      for (const entry of (list.entities ?? []).slice(0, 120)) {
+        if (Number.isSafeInteger(entry.movieId) && entry.movieId! > 0) officialIds.add(`movie:${entry.movieId}`);
+        if (Number.isSafeInteger(entry.seriesId) && entry.seriesId! > 0) officialIds.add(`series:${entry.seriesId}`);
+      }
+    }));
+    for (const item of candidates) if (officialIds.has(`${item.mediaType}:${item.tvdbId}`)) item.searchSignals = { officialCollection: true };
+    const ordered = rankResults(query, candidates, { limit: candidates.length, floor: 0.5 });
+    // Reserve room for exact/strong non-collection matches such as the original TV show.
+    const selected = [...new Set([...ordered.filter(item => !item.searchSignals?.officialCollection).slice(0, 8), ...ordered.filter(item => item.searchSignals?.officialCollection).slice(0, 8)])];
+    for (const item of ordered) { if (selected.length >= 16) break; if (!selected.includes(item)) selected.push(item); }
+    let cursor = 0;
+    await Promise.all(Array.from({ length: Math.min(4, selected.length) }, async () => {
+      while (cursor < selected.length) {
+        const item = selected[cursor++];
+        const detail = await this.optional<ExtendedRecord>(`${item.mediaType === "movie" ? "movies" : "series"}/${item.tvdbId}`).catch(() => null);
+        if (!detail || detail.id !== item.tvdbId) continue;
+        item.searchSignals = { ...item.searchSignals, status: detail.status?.name ?? null };
+        if (Number.isFinite(detail.score)) item.score = detail.score!;
+        item.releaseDate = recordDate(detail, item.mediaType) || item.releaseDate;
+        item.year = detail.year || item.year;
+        item.imageUrl ||= firstArtwork(detail.image, detail.image_url);
+      }
+    }));
+  }
+
+  private async rawSearch(query: string, limit: number, expand = false, collections?: Map<number, string>): Promise<SearchCandidate[]> {
+    const pageSize = Math.min(SEARCH_FETCH_LIMIT, Math.max(1, limit));
+    // English display names come from translations; language would restrict origin.
+    const path = `search?${new URLSearchParams({ query, limit: String(pageSize) })}`;
+    const first = await this.get<BaseRecord[]>(path);
+    // Four primary pages maximum; alternate spellings never paginate.
+    const records = [...first];
+    if (expand && first.length >= pageSize) {
+      const second = await this.records(`${path}&offset=${pageSize}`);
+      records.push(...second);
+      if (second.length >= pageSize) records.push(...(await Promise.all([2, 3].map(page => this.records(`${path}&offset=${page * pageSize}`)))).flat());
+    }
     return records.flatMap((record): SearchCandidate[] => {
+      if (record.type === "list") {
+        const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^list-/, ""));
+        if (Number.isSafeInteger(id) && id > 0 && record.name) collections?.set(id, record.translations?.eng || record.name);
+      }
       if (record.type !== "series" && record.type !== "movie") return [];
       const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^(series|movie)-/, ""));
       const translated = record.translations?.eng || record.name_translated;
       const name = translated || record.name;
       if (!Number.isSafeInteger(id) || !name) return [];
       const nativeOverview = record.primary_language === "eng" || !record.primary_language ? record.overview || record.overview_translated?.[0] : null;
-      return [{ tvdbId: id, mediaType: record.type, name, slug: record.slug || null, imageUrl: artwork(record.thumbnail || record.primary_image || record.image), year: record.year || null, releaseDate: recordDate(record, record.type), overview: nativeOverview || null, score: record.score || 0, needsEnglish: Boolean(record.primary_language && record.primary_language !== "eng"), hasEnglishName: Boolean(translated || !record.primary_language || record.primary_language === "eng") }];
+      return [{ tvdbId: id, mediaType: record.type, name, slug: record.slug || null, imageUrl: firstArtwork(record.thumbnail, record.primary_image, record.image, record.image_url), year: record.year || null, releaseDate: recordDate(record, record.type), overview: nativeOverview || null, score: record.score || 0, needsEnglish: Boolean(record.primary_language && record.primary_language !== "eng"), hasEnglishName: Boolean(translated || !record.primary_language || record.primary_language === "eng") }];
     });
   }
 
   /** Titles are only translated once ranking has decided which ones a viewer will actually see. */
-  private async englishOnly(candidates: SearchCandidate[]): Promise<CatalogItem[]> {
+  private async englishOnly(candidates: SearchCandidate[], translationLimit = candidates.length): Promise<CatalogItem[]> {
+    let translations = 0;
     const resolved = await Promise.all(candidates.map(async ({ needsEnglish, hasEnglishName, ...item }): Promise<CatalogItem | null> => {
       if (!needsEnglish) return item;
+      if (translations++ >= translationLimit) return hasEnglishName ? item : null;
       const english = await this.optional<TranslationRecord>(`${item.mediaType === "series" ? "series" : "movies"}/${item.tvdbId}/translations/eng`);
       const name = english?.name || (hasEnglishName ? item.name : null);
       return name ? { ...item, name, overview: english?.overview || item.overview || null } : null;
@@ -169,7 +223,7 @@ export class TvdbClient {
     return resolved.filter((item): item is CatalogItem => Boolean(item));
   }
 
-  private async optionalSearch(query: string): Promise<SearchCandidate[]> { try { return await this.rawSearch(query, SEARCH_FETCH_LIMIT); } catch { return []; } }
+  private async optionalSearch(query: string, collections?: Map<number, string>): Promise<SearchCandidate[]> { try { return await this.rawSearch(query, SEARCH_FETCH_LIMIT, false, collections); } catch { return []; } }
 
   private async records(path: string): Promise<BaseRecord[]> { try { return await this.get<BaseRecord[]>(path); } catch { return []; } }
 
@@ -232,8 +286,9 @@ export class TvdbClient {
 }
 
 function normalizeMany(records: BaseRecord[], mediaType: CatalogItem["mediaType"]) { return records.flatMap((record): CatalogItem[] => record.id && record.name ? [normalize(record, mediaType)] : []); }
-function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: artwork(record.image), year: record.year || record.firstAired?.slice(0, 4) || null, releaseDate: recordDate(record, mediaType), overview: record.overview || null, score: record.score || 0 }; }
+function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: firstArtwork(record.image, record.image_url, record.primary_image, record.thumbnail), year: record.year || record.firstAired?.slice(0, 4) || null, releaseDate: recordDate(record, mediaType), overview: record.overview || null, score: record.score || 0 }; }
 function recordDate(record: BaseRecord & { releases?: Array<{ date?: string }> }, mediaType: CatalogItem["mediaType"]) { const values = mediaType === "series" ? [record.firstAired, record.first_air_time] : [record.first_release, record.firstRelease, ...(record.releases ?? []).map((release) => release.date)]; return values.filter((value): value is string => Boolean(value && /^\d{4}-\d{2}-\d{2}/.test(value))).map((value) => value.slice(0, 10)).sort()[0] ?? null; }
 function upcomingItem(item: CatalogItem) { return isUpcomingRelease(item); }
-function artwork(value?: string) { if (!value) return null; if (value.startsWith("https://")) return value; if (value.includes(":")) return null; return `${ART}/${value.replace(/^\/+/, "")}`; }
+function firstArtwork(...values: Array<string | undefined>) { for (const value of values) { const image = artwork(value); if (image) return image; } return null; }
+function artwork(value?: string) { if (!value || /\/images\/missing\//i.test(value)) return null; if (value.startsWith("https://")) return value; if (value.includes(":")) return null; return `${ART}/${value.replace(/^\/+/, "")}`; }
 function interleave<T>(left: T[], right: T[]) { const result: T[] = []; const length = Math.max(left.length, right.length); for (let index = 0; index < length; index += 1) { if (left[index]) result.push(left[index]); if (right[index]) result.push(right[index]); } return result; }
