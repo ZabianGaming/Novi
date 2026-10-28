@@ -119,6 +119,7 @@ test("preparation API returns no acquisition references and never starts playbac
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({}), StreamingProfileError: class extends Error {} },
     "@/modules/acquisition/transient-errors": { acquisitionTransientFailure: () => null },
     "@/modules/acquisition/watch-progress": {},
+    "@/modules/acquisition/watch-trace": {},
     "@/modules/acquisition/prepared-search": { prepareWatchSearch: async input => { assert.equal(input.userId, "alice"); searches++; return { sourceUrl: "must-never-leak" }; } },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/watch/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,

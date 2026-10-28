@@ -51,6 +51,7 @@ test("direct selection uses cloud device/settings without SQLite and retains ins
     "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async db => { assert.equal(db, undefined); return { directStreamingEnabled: enabled }; } },
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 500 }) },
     "@/modules/acquisition/service": { AcquisitionError: Failure, inspectTorBoxWatch: select },
+    "@/modules/acquisition/watch-trace": {},
     "@/modules/acquisition/hdr-verification": { verifyWatchDynamicRange: async (state, input) => { inspections++; assert.equal(input.hdrCapabilities.maxBitRate, 500); return state; } },
   });
   // Error handling must not hide an unexpected dependency or authorization failure.

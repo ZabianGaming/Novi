@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-28 — Retain playback selection traces
+
+- Persist one compact playback-selection summary to Novi's existing activity
+  store instead of relying on console output while Cloudflare log retention is off.
+- Record ordered stages and timings, foreground indexer discovery, cache checks,
+  reuse of an account copy and safe selected torrent/file IDs. Record successful
+  saved-source resumes too, since they bypass normal acquisition.
+- Support both progress-stream and JSON clients, preserve request IDs for lookup,
+  and keep logging failure or a slow activity store from failing playback.
+- Reuse existing activity permissions and server isolation without schema changes.
+  Omit raw requests, provider messages, credentials, magnets and playback URLs.
+- Validate all 1,166 application tests and the production build, TypeScript and
+  scoped ESLint. Verify a temporary record in the real preview activity store by
+  writing, reading back and removing that exact verification record.
+
 ## 2026-10-28 — Avoid repeated foreground playback searches
 
 - Start a suitable existing account copy immediately. Soft size/quality targets

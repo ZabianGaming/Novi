@@ -1,0 +1,54 @@
+import { D1ActivityRepository } from "../observability/activity-repository.ts";
+import type { ActivityRecord } from "../observability/types.ts";
+import type { AcquisitionInput, WatchState } from "./service.ts";
+import { WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
+
+type TraceInput = Pick<AcquisitionInput, "tvdbId" | "mediaType" | "season" | "episode" | "userId" | "deviceId">;
+type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number };
+
+/** One durable, allowlisted summary per selection; never store raw requests or provider responses. */
+export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) {
+  const id = crypto.randomUUID(), started = Date.now(), stages: Array<{ stage: WatchStage; elapsedMs: number }> = [];
+  const mode = options.mode ?? "acquire";
+  let discoveryQueries = 0, cacheChecks = 0, preparingRelease = false, sawAccount = false, finished = false;
+  const elapsed = () => Math.max(0, Date.now() - started);
+  const report = (stage: WatchStage) => {
+    if (finished || !Object.hasOwn(WATCH_STAGE_MESSAGES, stage)) return;
+    if (stage === "indexers") discoveryQueries++;
+    if (stage === "cache") cacheChecks++;
+    if (stage === "prepare") preparingRelease = true;
+    if (stage === "account") sawAccount = true;
+    if (stages.at(-1)?.stage !== stage && stages.length < 32) stages.push({ stage, elapsedMs: elapsed() });
+  };
+  const finish = async (result?: WatchState, outcome: "finished" | "failed" | "cancelled" = "finished") => {
+    if (finished) return false;
+    finished = true;
+    const torbox = result?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
+    const local = result?.streamHref?.match(/^\/watch\/local\/([a-zA-Z0-9_-]+)(?:\?|$)/);
+    const numeric = (value: string | undefined) => value !== undefined && /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null;
+    const reusedAccountCopy = mode === "acquire" && result?.state === "ready" && Boolean(torbox) && sawAccount && !preparingRelease;
+    const record: ActivityRecord = {
+      id, severity: outcome === "failed" ? "warning" : "info", category: "playback-acquisition", eventType: `playback.acquisition.${outcome}`,
+      userId: input.userId ?? null, deviceId: input.deviceId ?? null,
+      itemId: input.mediaType === "movie" ? `item_movie_tvdb_${input.tvdbId}` : input.season != null && input.episode != null ? `item_series_tvdb_${input.tvdbId}_s${input.season}_e${input.episode}` : null,
+      sessionId: null, taskRunId: null, createdAt: new Date(started).toISOString(),
+      message: outcome !== "finished" ? `Playback selection ${outcome}.` : mode === "resume" ? "Reused a previously watched playback source." : reusedAccountCopy ? "Reused a playable TorBox account copy." : discoveryQueries ? "Playback selection completed after indexer discovery." : "Playback selection completed without indexer discovery.",
+      detail: {
+        attemptId: id, mode, elapsedMs: elapsed(), tvdbId: input.tvdbId, mediaType: input.mediaType, season: input.season ?? null, episode: input.episode ?? null,
+        outcome, state: result?.state ?? null, indexersContacted: discoveryQueries > 0, discoveryQueries, cacheChecks, reusedAccountCopy, preparingRelease,
+        selectedProvider: torbox ? "torbox" : local ? "local" : null,
+        torrentId: numeric(torbox?.[1]), fileId: numeric(torbox?.[2]), assetId: local?.[1] ?? null,
+        jobId: numeric(result?.jobId ?? undefined), stages,
+      },
+    };
+    // Diagnostic outages must not turn a playable result into a playback error.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const write = options.write ?? (record => new D1ActivityRepository(options.database).append(record, true));
+      await Promise.race([Promise.resolve().then(() => write(record)), new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Trace write deadline.")), options.timeoutMs ?? 1500); })]);
+      return true;
+    } catch { return false; }
+    finally { if (timer !== undefined) clearTimeout(timer); }
+  };
+  return { id, report, finish };
+}

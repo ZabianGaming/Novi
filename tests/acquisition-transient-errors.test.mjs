@@ -26,6 +26,7 @@ function fixture(path, error, stage = "operation") {
   const dependencies = {
     "@/modules/acquisition/transient-errors": { acquisitionTransientFailure },
     "@/modules/acquisition/watch-progress": { WATCH_PROGRESS_TYPE: "application/x-ndjson" },
+    "@/modules/acquisition/watch-trace": { createWatchTrace: () => ({ id: "attempt", report() {}, finish: async () => true }) },
     "@/modules/acquisition/prepared-search": { prepareWatchSearch: fail },
     "@/modules/tasks/readiness": { acquisitionTickReadiness: stage === "readiness" ? fail : async () => ({ needed: stage !== "idle", reconcileDue: true }), markAcquisitionReconciled() {}, needsTaskMonitoring: async () => false },
     "@/modules/acquisition/service": { AcquisitionError: DomainError, inspectLocalWatch: fail, inspectTorBoxWatch: fail, inspectWatch: fail, startWatch: fail, progressLibraryRequest: fail, runAcquisitionTick: fail },

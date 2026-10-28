@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as progress from "../modules/acquisition/watch-progress.ts";
+import { createWatchTrace } from "../modules/acquisition/watch-trace.ts";
 
 function fixture() {
   let actor = { id: "viewer" }, denied = false;
@@ -35,6 +36,7 @@ function fixture() {
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({}), StreamingProfileError: ProviderError },
     "@/modules/acquisition/transient-errors": { acquisitionTransientFailure: () => null },
     "@/modules/acquisition/watch-progress": progress,
+    "@/modules/acquisition/watch-trace": { createWatchTrace: (input, options) => createWatchTrace(input, { ...options, write: async record => { traces.push(record); } }) },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/watch/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
     exports, Response, crypto, Date, console: { info: message => traces.push(JSON.parse(message)) }, require: name => { assert.ok(dependencies[name], name); return dependencies[name]; },
@@ -49,9 +51,11 @@ test("streamed acquisition preserves device/account checks, verifies the result 
   assert.equal((await result.json()).streamHref, "/watch/1/0");
   assert.deepEqual(f.calls, ["acquire", "verify"]);
   assert.deepEqual(messages, [progress.WATCH_STAGE_MESSAGES.account]);
-  assert.deepEqual(f.traces.map(row => row.stage), ["account", "finished"]);
-  assert.ok(f.traces.every(row => row.attemptId === response.headers.get("x-novi-request-id") && row.elapsedMs >= 0));
-  assert.ok(f.traces.every(row => Object.keys(row).every(key => !/user|url|token|hash|title/i.test(key))));
+  assert.equal(f.traces.length, 1);
+  assert.equal(f.traces[0].detail.attemptId, response.headers.get("x-novi-request-id"));
+  assert.deepEqual(f.traces[0].detail.stages.map(row => row.stage), ["account"]);
+  assert.equal(f.traces[0].userId, "viewer");
+  assert.equal(f.traces[0].detail.reusedAccountCopy, true);
   const denied = fixture(); denied.deny();
   assert.equal((await denied.request()).status, 403);
   assert.deepEqual(denied.calls, []);
@@ -65,5 +69,6 @@ test("clients requesting JSON retain the original response contract", async () =
   assert.equal(response.status, 200);
   assert.equal((await response.json()).state, "ready");
   assert.deepEqual(f.calls, ["acquire", "verify"]);
-  assert.deepEqual(f.traces, []);
+  assert.equal(f.traces.length, 1);
+  assert.equal(f.traces[0].detail.indexersContacted, false);
 });

@@ -27,9 +27,24 @@ the same bounded retry policy; missing/deleted/incompatible sources retain their
 polling and replacement limits. Cancelling the stream prevents later submission
 stages, although an already submitted provider operation cannot be recalled.
 
-Streamed requests log `watch_acquisition` stage events with a shared attempt ID,
-elapsed time and title/episode IDs. The response exposes the attempt ID through
-`x-novi-request-id`; logs contain no account credentials, source URLs or magnets.
+Playback selection now stores one durable `playback-acquisition` activity record
+per acquisition request, for both progress-stream and JSON clients. Successful
+saved-source resumes produce a record with mode `resume`, explaining why normal
+acquisition was skipped. The response exposes the attempt ID through
+`x-novi-request-id`; the activity record has the same ID.
+
+Records retain bounded ordered stage/timing history, outcome, foreground indexer
+discovery-query counts, cache checks, reuse of an account copy and safe numeric
+torrent/file IDs. `indexersContacted` describes discovery started by that request;
+it does not count separate speculative preparation or reused discovery results.
+The record never contains the raw request, provider response, playback query
+string, credentials, magnet or stream URL. Normal admin activity permissions and
+server isolation apply. The activity write is best effort with a 1.5-second wait
+budget: a diagnostic outage must not turn a playable selection into an error.
+
+The initial console-only tracing did not survive request completion because
+hosted Cloudflare logs are disabled. Durable activity records fix that gap without
+enabling broad request-log retention or changing the shared database schema.
 Existing speculative backup preparation remains a separate, bounded operation.
 No schema migrations or production changes are part of this feature branch.
 
