@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-27 — Measure hosted usage against Workers Free
+
+- Read account/preview analytics without changing deployment or billing. Record
+  1,483 account requests, 11.254 ms median / 192.724 ms P99 preview CPU and zero
+  invocation errors; confirm CPU units through analytics schema descriptions.
+- Document request headroom, CPU risk, multi-deployment measurement limits and
+  pending current-build profiling in docs/cloud-usage-2026-10-27.md.
+
 ## 2026-10-27 — Always offer Mark as watched
 
 - Keep Mark as watched visible for unstarted, partial and completed targets,
