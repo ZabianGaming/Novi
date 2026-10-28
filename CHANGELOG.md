@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-28 — Promote the Linux CI fixture fix
+
+- Merge the portable library event fixture through `develop` into `main` at the
+  owner's request and retire the fully merged fix branch.
+- Recheck all 24 focused worker/path/deployment tests before merging. GitHub
+  checks remain required by each release workflow; private hosted results are
+  not accessible through the current connector, so deployment is unverified.
+
 ## 2026-10-28 — Make library event coverage portable to Linux CI
 
 - Fix the single failing application test reported in GitHub Actions run
