@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-28 — Release mobile search and public playlist improvements
+
+- Promote the preview-accepted mobile search layout, direct sort picker,
+  name-matched public playlists, 41 curated collections and member-movie banners
+  to `main` for the owner's requested production release.
+- Preserve the existing production Worker configuration and shared database;
+  this release requires no schema migration.
+
 ## 2026-10-28 — Add member-movie wallpapers to public playlists
 
 - Give all 41 curated public playlists verified TVDB landscape banners from
