@@ -6,6 +6,7 @@ import ts from "typescript";
 // Exercise the real browser acquisition flow with device/account lookup and time stubbed.
 const source = (await readFile(new URL("../app/acquisition-client.ts", import.meta.url), "utf8"))
   .replace('import { previousPlaybackSource } from "./resume-source";', 'const previousPlaybackSource = async () => null; // This fixture has no saved playback history.')
+  .replace('"../modules/acquisition/watch-progress.ts"', JSON.stringify(new URL("../modules/acquisition/watch-progress.ts", import.meta.url).href))
   .replace('"./torbox-retry"', JSON.stringify(new URL("../app/torbox-retry.ts", import.meta.url).href))
   .replace('import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";', 'const clientDeviceId = () => "device_fixture"; const measuredWebDeviceForPlayback = () => ({ id: clientDeviceId() });')
   .replace('import { getActiveAccount } from "@/modules/accounts/client";', 'const getActiveAccount = () => ({ id: "fixture-user" });');
@@ -30,7 +31,7 @@ test("direct-download acquisition skips local media and carries download/device 
       return Response.json({ state: "preparing", jobId: "5" });
     };
     assert.equal(await acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}, undefined, { download: true, directOnly: true, preferCompatible: true, preferSdr: true, resume: false }), "/watch/5/0");
-    assert.deepEqual(phases, ["torbox"]);
+    assert.deepEqual(phases, ["acquire"]);
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
 });
 
@@ -45,11 +46,11 @@ test("a deleted preparing torrent is reacquired and repeated disappearance is bo
       if (url === "/api/v1/devices/register") return Response.json({});
       if (!options?.body) return Response.json({ state: "missing" });
       const body = JSON.parse(options.body); requests.push(body);
-      return Response.json(body.phase === "local" ? { state: "missing" } : body.phase === "torbox" ? { state: "preparing", jobId: "deleted" } : { state: "ready", streamHref: "/watch/99/1" });
+      return Response.json(requests.length === 1 ? { state: "preparing", jobId: "deleted" } : { state: "ready", streamHref: "/watch/99/1" });
     };
     assert.equal(await acquireWatch(title, target, () => {}), "/watch/99/1");
-    assert.deepEqual(requests.map(item => item.phase), ["local", "torbox", "acquire"]);
-    assert.equal(requests[2].episode, 2); assert.equal(requests[2].runtimeMinutes, 60);
+    assert.deepEqual(requests.map(item => item.phase), ["acquire", "acquire"]);
+    assert.equal(requests[1].episode, 2); assert.equal(requests[1].runtimeMinutes, 60);
     let acquisitions = 0;
     globalThis.fetch = async (url, options) => {
       if (url === "/api/v1/devices/register") return Response.json({});
@@ -59,7 +60,7 @@ test("a deleted preparing torrent is reacquired and repeated disappearance is bo
       return Response.json(phase === "local" ? { state: "missing" } : { state: "preparing", jobId: "deleted" });
     };
     await assert.rejects(acquireWatch(title, target, () => {}), /not made the selected release available/);
-    assert.equal(acquisitions, 2);
+    assert.equal(acquisitions, 3);
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
 });
 
@@ -142,7 +143,7 @@ test("repeated incompatible copies stop with a compatibility error, not a missin
       return Response.json({ state: "incompatible", jobId: String(acquisitions + 1), rejectedSource: `/watch/${acquisitions + 1}/1` });
     };
     await assert.rejects(acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}), /could not find a compatible playable release/);
-    assert.equal(acquisitions, 4); assert.equal(polls, 0);
+    assert.equal(acquisitions, 5); assert.equal(polls, 0);
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
 });
 
@@ -160,7 +161,7 @@ test("cancelling during missing metadata checks stops without reacquiring", asyn
       return Response.json(body.phase === "local" ? { state: "missing" } : { state: "preparing", jobId: "44" });
     };
     await assert.rejects(acquireWatch({ tvdbId: 1, mediaType: "movie", name: "Example", year: "2020" }, { kind: "title" }, () => {}, controller.signal), { name: "AbortError" });
-    assert.equal(acquisitions, 0);
+    assert.equal(acquisitions, 1);
   } finally { globalThis.fetch = originalFetch; globalThis.setTimeout = originalTimeout; }
 });
 

@@ -21,14 +21,14 @@ test("watch resolution registers and validates cloud sources without SQLite and 
     "../torbox/playback-settings": { loadTorBoxPlaybackSettings: async db => { assert.equal(db, undefined); return { directStreamingEnabled: enabled }; } },
     "@/app/watch/playback-target": target,
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
-    "@/modules/torbox/client": { TorBoxClient: class { async listDownloads() { calls.push("downloads"); return [{ id: 25, files: [{ id: 2, name: "Movie.mp4" }] }]; } } },
+    "@/modules/torbox/client": { TorBoxClient: class { async getDownload(id) { assert.equal(id,25); calls.push("download"); return { id: 25, files: [{ id: 2, name: "Movie.mp4" }] }; } } },
     "@/modules/media-sources/transient-registration": { registerTorboxPlaybackSource: async (db, input) => { assert.equal(db, undefined); assert.equal(input.fileName, "Movie.mp4"); calls.push("register"); if (outage) throw new Error("unavailable"); return "item_movie_tvdb_10"; } },
     "@/modules/library/playback-compatibility": {},
     "../media-sources/cloud-store.ts": { cloudSourcesEnabled: () => true, sourceByProviderKey: async (db, provider, key) => { assert.equal(db, undefined); assert.equal(provider, "torbox"); assert.equal(key, "25:2"); return { id: "source_torbox_25_2", item_id: owner }; } },
   });
   const href = "/watch/25/2?tvdbId=10&mediaType=movie&name=Movie";
   const resolved = await route.resolveWatchPlayback(href);
-  assert.equal(resolved.canonicalItemId, owner); assert.equal(resolved.sourceId, "source_torbox_25_2"); assert.deepEqual(calls, ["downloads", "register"]);
+  assert.equal(resolved.canonicalItemId, owner); assert.equal(resolved.sourceId, "source_torbox_25_2"); assert.deepEqual(calls, ["download", "register"]);
   enabled = false;
   assert.equal((await route.resolveWatchPlayback(href + "&resumeSource=1")).torboxDirectStreamingEnabled, false);
   owner = "item_movie_tvdb_99";

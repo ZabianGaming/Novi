@@ -74,7 +74,7 @@ test("Supabase schema is repeatable, service-only and keeps rejection tombstones
 test("acquisition saves three, provisions cached backups and switches without another indexer search", async () => {
   const root = await mkdtemp(join(tmpdir(), "novi-versions-flow-")), db = createLocalD1(join(root, "state.sqlite"));
   const previous = process.env.NOVI_SOURCE_STORE; process.env.NOVI_SOURCE_STORE = "local";
-  let searches = 0, enabled = false, nearTarget = true;
+  let searches = 0, cacheChecks = 0, enabled = false, nearTarget = true;
   const downloads = new Map(), submissions = [];
   const dependencies = {
     "./version-success.ts": { playbackDeviceKey, successfulVersions },
@@ -98,7 +98,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
       async supportsWebStreaming() { return false; }
       async listDownloads() { return [...downloads.values()]; }
-      async cachedHashes(hashes) { return new Set(hashes); }
+      async cachedHashes(hashes) { cacheChecks++; return new Set(hashes); }
       async getDownload(id) { return downloads.get(id); }
       async createTorrent(magnet, cachedOnly) {
         assert.equal(cachedOnly, true, "preparation must never start an uncached download");
@@ -122,7 +122,9 @@ test("acquisition saves three, provisions cached backups and switches without an
     assert.ok((await readVersions(db, scope, item)).every(row => row.candidate.fileName?.endsWith(".mp4")));
     const deviceInput={...input,deviceId:"device-one"};
     await saveVersionSuccess(db,scope,item,await playbackDeviceKey(deviceInput.deviceId,input.deviceProfile),hash(3));
+    const beforeCachedSelection = cacheChecks;
     assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"3","successful source becomes first saved candidate for this device");
+    assert.equal(cacheChecks - beforeCachedSelection, 1, "saved availability checks are reused when ranking the same hashes");
     assert.equal((await exports.submitBestTorrent({...deviceInput,deviceId:"another-device"},false)).jobId,"1","success does not transfer between devices");
     nearTarget=false;
     assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"1","current size/quality preference wins over prior success");

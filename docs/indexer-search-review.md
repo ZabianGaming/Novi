@@ -4,6 +4,35 @@ Branch: `codex/indexer-search-review`, created from production `main` at
 `f9d2692`. The initial review below records baseline behavior. The first matching
 fix is implemented as described here; remaining findings are follow-up work.
 
+## Implemented: foreground playback search efficiency
+
+On `codex/playback-search-efficiency`, a ready file that passes matching,
+device/HDR and exclusion checks now wins immediately. Its distance from a soft
+streaming size/quality target no longer hides it behind another discovery pass.
+Preferences still rank existing copies and new releases. Protected copies,
+episode identity, wrong-format rejection and explicit source replacement remain.
+
+The browser now makes one foreground acquisition request. The server checks
+local storage when applicable, reads the TorBox account once and passes that
+snapshot into discovery only if no suitable ready file exists. It also reuses
+selection settings and positive/negative hash-cache checks within selection;
+the watch page fetches the selected torrent rather than listing the full account.
+
+Progress arrives as bounded newline-delimited JSON with server-reported stages.
+An indexer message is emitted when an actual discovery loader runs, rather than
+when a prepared search is reused or before the server has checked existing media.
+Separate wording identifies account downloads and the provider-wide hash cache.
+Older JSON clients remain supported. Structured temporary-link failures retain
+the same bounded retry policy; missing/deleted/incompatible sources retain their
+polling and replacement limits. Cancelling the stream prevents later submission
+stages, although an already submitted provider operation cannot be recalled.
+
+Streamed requests log `watch_acquisition` stage events with a shared attempt ID,
+elapsed time and title/episode IDs. The response exposes the attempt ID through
+`x-novi-request-id`; logs contain no account credentials, source URLs or magnets.
+Existing speculative backup preparation remains a separate, bounded operation.
+No schema migrations or production changes are part of this feature branch.
+
 ## Implemented: cached MKV delivery and conflicting absolute orders
 
 The owner's exact seasons 1–5 pack is cached and has the desired episode. Its

@@ -29,7 +29,7 @@ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackP
   }
   if ((database || cloudSourcesEnabled()) && context) {
     try {
-      const download = (await new TorBoxClient().listDownloads()).find((item) => String(item.id) === torrentId);
+      const download = await new TorBoxClient().getDownload(Number(torrentId));
       const file = download?.files.find((item) => String(item.id) === fileId);
       canonicalItemId = await registerTorboxPlaybackSource(database, { tvdbId: context.tvdbId, mediaType: context.mediaType, title: context.name, seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, torrentId: Number(torrentId), fileId: Number(fileId), fileName: file?.name });
     } catch (error) { if (cloudSourcesEnabled()) throw error; /* Existing compatibility route remains available. */ }

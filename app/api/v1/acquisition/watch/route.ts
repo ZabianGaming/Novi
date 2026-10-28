@@ -13,6 +13,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/profiles/account-streaming-profile";
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
+import { WATCH_PROGRESS_TYPE, watchProgressResponse } from "@/modules/acquisition/watch-progress";
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -70,6 +71,13 @@ export async function POST(request: Request) {
       if (input.mediaType === "series" && (input.season == null || input.episode == null)) return problem(400, "episode_required", "Select an episode to prepare playback.");
       await prepareWatchBackups(input);
       return Response.json({ state: "prepared" }, { headers: { "cache-control": "no-store" } });
+    }
+    if (input.phase === "acquire" && request.headers.get("accept") === WATCH_PROGRESS_TYPE) {
+      const attemptId = crypto.randomUUID(), started = Date.now();
+      const response = watchProgressResponse(async report => verifyWatchDynamicRange(await startWatch(input, report), input), handled,
+        stage => console.info(JSON.stringify({ event: "watch_acquisition", attemptId, stage, elapsedMs: Date.now() - started, tvdbId: input.tvdbId, season: input.season ?? null, episode: input.episode ?? null })));
+      response.headers.set("x-novi-request-id", attemptId);
+      return response;
     }
     const selected = input.phase === "local" ? await inspectLocalWatch(input) : input.phase === "torbox" ? await inspectTorBoxWatch(input) : await startWatch(input);
     const result = await verifyWatchDynamicRange(selected, input);

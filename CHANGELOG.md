@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-28 — Avoid repeated foreground playback searches
+
+- Start a suitable existing account copy immediately. Soft size/quality targets
+  rank available files without forcing another indexer search before playback.
+  Retain title, episode, device, dynamic-range and rejected-source checks.
+- Use one foreground acquisition request and one account listing per attempt.
+  Reuse resolved selection settings and cache-hash answers while choosing a new
+  release. Read only the selected torrent when registering the watch page source.
+- Stream progress from actual server stages, distinguishing account downloads
+  from TorBox's broader cache. Preserve JSON clients, structured provider retries,
+  bounded polling and source replacement; cancel before later submission stages.
+- Log safe stage names, elapsed times and an attempt ID for streamed acquisition
+  requests without recording credentials, magnets or playback URLs.
+- Validate all 1,158 application tests and the production build, TypeScript and
+  scoped ESLint, including real client/route progress streams and request counts.
+
 ## 2026-10-28 — Keep provider HLS sessions independent of local storage
 
 - Fix TorBox HLS sessions incorrectly requesting local worker resources because
