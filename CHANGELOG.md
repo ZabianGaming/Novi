@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-10-28 — Handle large TorBox series-pack metadata
+
+- Fix the generic 1 MB response guard that could block file inspection and
+  playback after finding a large series pack. Allow up to 8 MiB for torrent
+  file-list metadata while retaining the smaller limit for control responses.
+- Enforce limits while streaming UTF-8 bytes, cancel oversized bodies early and
+  preserve exact torrent/file, readiness, infection and stream-destination checks.
+- Retry oversized account pages at the same offset with a smaller page size;
+  retain explicit completeness checks, a 20,000-record window, 200-request limit
+  and 32 MiB cumulative metadata budget rather than silently truncating results.
+- Add regressions for large episode/subtitle metadata, safe link creation,
+  adaptive pagination, chunked/misreported sizes, UTF-8 boundaries and hard limits.
+- Validate all 1,133 application tests and the production build, TypeScript,
+  scoped ESLint and the focused TorBox regression suite.
+
 ## 2026-10-28 — Fix episode formats and multi-season release matching
 
 - Match episode numbers rather than literal padded query text. Accept equivalent

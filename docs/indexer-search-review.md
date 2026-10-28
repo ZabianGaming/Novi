@@ -34,6 +34,28 @@ pass, along with TypeScript and scoped ESLint. This includes seven new regressio
 tests and the corrected pre-existing public-playlist-count assertion. No live
 TorBox submissions or downloads were used for verification.
 
+## Follow-up: TorBox large-pack responses
+
+The owner's subsequent “TorBox returned too much data” message originates in
+Novi's JSON response-size guard, previously 1,000,000 characters for every API
+response. Enabling multi-season candidates exposed large file-list metadata that
+could exceed that guard before file selection or link generation.
+
+Torrent `mylist` reads, including single-ID lookups and subtitle metadata, now
+accept up to 8 MiB while reading/cancelling the stream at a byte limit. Other
+control/link responses retain the smaller 1 MB cap. Account pages shrink on this
+specific size failure and retry the same offset; authentication/rate-limit errors
+do not cause pagination retries. Total account reads retain explicit record,
+request and cumulative metadata bounds. No partial list is reported as complete.
+
+The [official TorBox SDK documentation](https://github.com/TorBox-App/torbox-sdk-js/blob/main/documentation/services/TorrentsService.md#gettorrentlist)
+documents torrent-level `id`, `limit` and `offset`; file-level pagination is not
+assumed. File IDs/names are retained for target-episode, readiness and infection
+checks before requesting a playback link. Regression fixtures cover metadata
+larger than 1 MB through episode/subtitle link creation, oversized/chunked body
+cancellation, page continuity and preserved small-response/error limits. Live
+playback of the owner's selected torrent remains the acceptance check on preview.
+
 ## Findings and proposed order
 
 1. **High: matching rejects valid title/episode formats.**
