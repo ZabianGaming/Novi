@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-28 — Restore mobile artwork and identify search results
+
+- Restore full-height Continue Watching posters on phones by updating mobile
+  selectors for the card's details link. Fit the entire artwork inside the poster
+  and restore compact text without overlapping media badges.
+- Show Movie or TV Show beside the year in mobile search result grids and popular
+  suggestions, retaining the existing labels in top results.
+- Check phone layouts at 320px and 390px, contextual continuation navigation,
+  mobile/search tests, TypeScript, scoped lint and the cloud build/runtime checks.
+
 ## 2026-10-28 — Retain playback selection traces
 
 - Persist one compact playback-selection summary to Novi's existing activity

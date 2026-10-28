@@ -59,7 +59,7 @@ export function ContentCard({ item }: { item: CardItem }) {
       </div>
       <div className={styles.cardBody}>
         <h3>{item.name}</h3>
-        <div data-card-meta className={styles.cardMeta}><span data-card-date>{releaseLabel(item.releaseDate) || item.year || "—"}</span><span data-card-year>{item.year || "Year unknown"}</span><span data-card-provider>TVDB</span></div>
+        <div data-card-meta className={styles.cardMeta}><span data-card-date>{releaseLabel(item.releaseDate) || item.year || "—"}</span><span data-card-year>{item.year || "Year unknown"}</span><span data-card-media-type className={styles.cardMediaType}>{item.mediaType === "series" ? "TV Show" : "Movie"}</span><span data-card-provider>TVDB</span></div>
         {item.reason ? <p className={styles.cardReason}>{item.reason}</p> : item.overview ? <p>{item.overview}</p> : <p>Open for full title details and availability.</p>}
       </div>
     </a>
