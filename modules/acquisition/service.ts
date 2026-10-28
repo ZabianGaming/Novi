@@ -42,7 +42,7 @@ import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 import { listKeptRetentionPolicies } from "../library/retention.ts";
 
-export interface AcquisitionInput extends HdrContext { successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
+export interface AcquisitionInput extends HdrContext { successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; is_anime: number; episode_map: string; minimum_audio_tier: number; created_at: string; updated_at: string; }
 
@@ -159,7 +159,7 @@ function inspectDownloads(downloads: TorBoxDownload[], title: string, jobId?: st
   if (selection) downloads = downloads.map(download => ({ ...download, files: download.files.filter(file => allowedWatchFile(download, file, selection)) }));
   const matchingYear = mediaType === "movie" ? year ?? null : null;
   const exact = jobId ? downloads.find((item) => String(item.id) === jobId && !(selection?.excludedSources?.some(source => source.startsWith(`/watch/${item.id}/`)) && !selectMediaFile(item, season, episode, absoluteEpisode, selection))) : null;
-  if (exact?.ready && !selectMediaFile(exact, season, episode, absoluteEpisode)) return { state: "incompatible", jobId: String(exact.id), progress: 1, detail: "The selected release contains no playable media files. Novi is searching for a different release." };
+  if (exact?.ready && !selectMediaFile(exact, season, episode, absoluteEpisode, selection)) return { state: "incompatible", jobId: String(exact.id), progress: 1, detail: "The selected release contains no playable media files. Novi is searching for a different release." };
   const exactMatch = exact ? evaluateReleaseIdentity(mediaType === "movie" ? selectMediaFile(exact, season, episode, absoluteEpisode, selection)?.name ?? exact.name : `${exact.name} ${mainVideoFiles(exact).map((file)=>file.name).join(" ")}`, { title, year: matchingYear, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [], true) : null;
   if (exact && exactMatch && !exactMatch.accepted) return { state: "incompatible", jobId: String(exact.id), progress: exact.progress, detail: "The selected release resolves to the wrong title, year, or media type. Novi is searching for a different release." };
   if (exact && !acceptsPlaybackLanguage(`${exact.name} ${mainVideoFiles(exact).map((file) => file.name).join(" ")}`, isAnime)) return { state: "incompatible", jobId: String(exact.id), progress: exact.progress, detail: "The selected release explicitly uses non-English audio. Novi is searching for an English release." };
@@ -563,13 +563,13 @@ async function resolveConfiguredSource(providerId: string, sourceUrl: string) {
 }
 
 export function findDownload(downloads: TorBoxDownload[], title: string, season?: number | null, episode?: number | null, year?: string | null, absoluteEpisode?: number | null, minimumAudioTier = 0, preferAnimeAudio = false, mediaType: "movie" | "series" | null = null, selection?: AcquisitionInput) {
-  return downloads.filter(download => !selection || !download.ready && !mainVideoFiles(download).length || Boolean(selectMediaFile(download, season, episode, absoluteEpisode, selection))).filter((download) => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier).map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year, absoluteEpisode, mediaType, preferAnimeAudio) }))
+  return downloads.filter(download => !selection || !download.ready && !mainVideoFiles(download).length || Boolean(selectMediaFile(download, season, episode, absoluteEpisode, selection))).filter((download) => !minimumAudioTier || animeAudioTier(download.name) >= minimumAudioTier).map((download) => ({ download, score: downloadMatchScore(download, title, season, episode, year, absoluteEpisode, mediaType, preferAnimeAudio, selection?.episodeName) }))
     .filter((match) => match.score >= 0)
     .sort((left, right) => Number(Boolean(right.download.airlocked)) - Number(Boolean(left.download.airlocked)) || (selection?.preferConservativeFormats || selection?.preferCompatible ? directCandidateHint(`${right.download.name} ${right.download.files.map(file => file.name).join(" ")}`) - directCandidateHint(`${left.download.name} ${left.download.files.map(file => file.name).join(" ")}`) : 0) || (preferAnimeAudio ? animeAudioTier(right.download.name) - animeAudioTier(left.download.name) : 0) || (selection ? successPriority(right.download.hash, existingRelease(right.download, selectMediaFile(right.download, season, episode, absoluteEpisode, selection)!), selection) - successPriority(left.download.hash, existingRelease(left.download, selectMediaFile(left.download, season, episode, absoluteEpisode, selection)!), selection) : 0) || (selection ? existingFit(right.download, selection) - existingFit(left.download, selection) : 0) || right.score - left.score)[0]?.download;
 }
 /** Match saved torrents with the same title/episode rules as playback. */
 export function matchingAirlockDownloads(downloads: TorBoxDownload[], input: AcquisitionInput) {
-  return downloads.filter(download => download.ready && findDownload([download], input.title, input.season, input.episode, input.mediaType === "movie" ? input.year : null, input.absoluteEpisode, 0, input.isAnime, input.mediaType));
+  return downloads.filter(download => download.ready && findDownload([download], input.title, input.season, input.episode, input.mediaType === "movie" ? input.year : null, input.absoluteEpisode, 0, input.isAnime, input.mediaType, input));
 }
 
 function existingRelease(download: TorBoxDownload, file: TorBoxDownload["files"][number]): NormalizedIndexerResult {
@@ -583,7 +583,7 @@ function existingFit(download: TorBoxDownload, input: AcquisitionInput) {
   const file = selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input);
   return file ? streamingFit(`${download.name} ${file.name}`, file.size, normalizeStreamingProfile(input.streamingProfile), { ...input, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, file.name) }) : 0;
 }
-function downloadMatchScore(download: TorBoxDownload, title: string, season?: number | null, episode?: number | null, year?: string | null, absoluteEpisode?: number | null, mediaType: "movie" | "series" | null = null, isAnime = false) {
+function downloadMatchScore(download: TorBoxDownload, title: string, season?: number | null, episode?: number | null, year?: string | null, absoluteEpisode?: number | null, mediaType: "movie" | "series" | null = null, isAnime = false, episodeName?: string | null) {
   const mediaFiles = mainVideoFiles(download);
   if (!mediaFiles.length && download.ready) return -1;
   const haystack = `${download.name} ${mediaFiles.map((file) => file.name).join(" ")}`;
@@ -592,7 +592,7 @@ function downloadMatchScore(download: TorBoxDownload, title: string, season?: nu
   const identity = [download.name, ...mediaFiles.map((file) => mediaType === "movie" ? movieBasename(file.name) : file.name)].map((value) => evaluateReleaseIdentity(value, { title, year, mediaType: mediaType ?? "series", season, episode, absoluteEpisode, isAnime }, [])).find((decision) => decision.accepted);
   if (!identity) return -1;
   const scope = scopePatterns(season, episode, absoluteEpisode);
-  if (scope.length && !scope.some((pattern) => pattern.test(haystack))) return -1;
+  if (scope.length && !(season != null && episode != null && mediaFiles.some(file => matchesEpisodeFile(file.name, season, episode, absoluteEpisode, episodeName))) && !scope.some((pattern) => pattern.test(haystack))) return -1;
   return 1_000 + (scope.length ? 500 : 0) + (year && identity.identity.year === year ? 100 : 0) + (download.ready ? 75 : 0) + (download.cached ? 25 : 0);
 }
 function mainVideoFiles(download: TorBoxDownload) {
@@ -604,10 +604,10 @@ function selectMediaFile(download: TorBoxDownload, season?: number | null, episo
   const media = mainVideoFiles(download).filter(file => !selection || allowedWatchFile(download, file, selection));
   const scope = scopePatterns(season, episode, absoluteEpisode);
   const exactEpisode = season != null && episode != null;
-  const scoped = exactEpisode ? media.filter(file => matchesEpisodeFile(file.name, season, episode, absoluteEpisode)) : scope.length ? media.filter((file) => scope.some((pattern) => pattern.test(file.name))) : [];
+  const scoped = exactEpisode ? media.filter(file => matchesEpisodeFile(file.name, season, episode, absoluteEpisode, selection?.episodeName)) : scope.length ? media.filter((file) => scope.some((pattern) => pattern.test(file.name))) : [];
   // A pack's season range never certifies its files. Only one unnumbered video
   // may inherit an exact episode identity from the torrent name.
-  if (exactEpisode && !scoped.length && !(media.length === 1 && mainVideoFiles(download).length === 1 && !hasEpisodeLabel(media[0].name) && matchesEpisodeFile(download.name, season, episode, absoluteEpisode))) return undefined;
+  if (exactEpisode && !scoped.length && !(media.length === 1 && mainVideoFiles(download).length === 1 && !hasEpisodeLabel(media[0].name) && matchesEpisodeFile(download.name, season, episode, absoluteEpisode, selection?.episodeName))) return undefined;
   return (scoped.length ? scoped : media).sort((left, right) => (selection ? streamingFit(`${download.name} ${right.name}`, right.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, right.name) }) - streamingFit(`${download.name} ${left.name}`, left.size, normalizeStreamingProfile(selection.streamingProfile), { ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, left.name) }) : 0) || (right.size ?? 0) - (left.size ?? 0))[0];
 }
 function scopePatterns(season?: number | null, episode?: number | null, absoluteEpisode?: number | null) {
@@ -670,7 +670,8 @@ async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInpu
   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
   const rejectedVersionHashes = item && scope ? (await readVersions(databaseBinding(), scope, item)).filter(row => row.rejected).map(row => row.hash) : [];
   const successfulVersionHashes = item && scope && input.deviceId && input.deviceProfile && !input.download ? await successfulVersions(databaseBinding(), scope, item, await playbackDeviceKey(input.deviceId, input.deviceProfile)) : [];
-  return {...input, successfulVersionHashes, rejectedVersionHashes, preferConservativeFormats, streamingProfile,qualityWeights};
+  const providerStreaming = Boolean(input.directOnly && !input.download && await new TorBoxClient().supportsWebStreaming().catch(() => false));
+  return {...input, providerStreaming, successfulVersionHashes, rejectedVersionHashes, preferConservativeFormats, streamingProfile,qualityWeights};
 }
 
 /** Rank conservative format hints without promising actual codec compatibility. */

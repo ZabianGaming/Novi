@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-10-28 — Play cached MKV episodes through TorBox Pro
+
+- Use TorBox's provider HLS service for cached files whose containers cannot
+  play directly in the browser, after verifying current Pro eligibility. Keep
+  browser codec checks, session ownership, file readiness and infection checks.
+- Renew provider HLS links through the same delivery path. Keep all media on
+  TorBox's CDN and retain the existing explicit credential-exposure setting and
+  CDN validation; do not return other fields from the provider stream response.
+- Carry episode titles through acquisition, polling, resume and source retries.
+  Match meaningful titles when anime packs use different absolute orders, while
+  retaining explicit season/episode conflicts, source exclusions and title checks.
+- Add regressions for the reported Pokémon seasons 1–5 pack, alternate absolute
+  numbers, wrong-episode rejection, Pro eligibility, safe HLS creation and renewal.
+- Validate all 1,143 application tests and the production build, TypeScript and
+  scoped ESLint; verify the exact cached episode's HLS metadata and playlist.
+
 ## 2026-10-28 — Handle large TorBox series-pack metadata
 
 - Fix the generic 1 MB response guard that could block file inspection and

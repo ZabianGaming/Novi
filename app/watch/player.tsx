@@ -422,7 +422,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     if (!context || !sessionDelivery?.id || sessionDelivery.delivery !== "torbox-direct") return;
     const controller = new AbortController();
     const timer = setTimeout(() => void prepareWatch(context, context.mediaType === "series" && context.seasonNumber != null && context.episodeNumber != null
-      ? { kind: "episode", seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, absoluteNumber: context.absoluteEpisode }
+      ? { kind: "episode", seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, absoluteNumber: context.absoluteEpisode, episodeName: context.episodeName ?? undefined }
       : { kind: "title" }, controller.signal), 3_000);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [context, sessionDelivery?.id, sessionDelivery?.delivery]);

@@ -96,6 +96,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     "./cloud-queue.ts": { assertQueueLease: async () => {} },
     "../media-sources/cloud-store": { sourceRecord: async (_db, id) => ({ item_id: id === "wrong" ? "item_movie_tvdb_2" : item, provider: "torbox", provider_key: `${Number(id.split("_")[2])}:0` }) },
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
+      async supportsWebStreaming() { return false; }
       async listDownloads() { return [...downloads.values()]; }
       async cachedHashes(hashes) { return new Set(hashes); }
       async getDownload(id) { return downloads.get(id); }

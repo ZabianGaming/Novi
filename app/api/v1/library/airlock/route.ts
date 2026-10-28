@@ -21,7 +21,7 @@ export async function POST(request: Request) {
     title.mediaType === "series" && (target.kind !== "episode" || !integer(target.seasonNumber, 0) || !integer(target.episodeNumber, 1)) ||
     target.absoluteNumber != null && !integer(target.absoluteNumber, 1) ||
     input.action !== "status" && !integer(input.torrentId, 1)) return problem(400, "Choose a valid title and episode when applicable.");
-  const selection: AcquisitionInput = { tvdbId: Number(title.tvdbId), mediaType: title.mediaType as "movie" | "series", title: title.name.trim(), year: typeof title.year === "string" ? title.year : null, season: title.mediaType === "series" ? Number(target.seasonNumber) : null, episode: title.mediaType === "series" ? Number(target.episodeNumber) : null, absoluteEpisode: typeof target.absoluteNumber === "number" ? target.absoluteNumber : null, isAnime: title.isAnime === true, scope: "title", query: title.name };
+  const selection: AcquisitionInput = { tvdbId: Number(title.tvdbId), mediaType: title.mediaType as "movie" | "series", title: title.name.trim(), year: typeof title.year === "string" ? title.year : null, season: title.mediaType === "series" ? Number(target.seasonNumber) : null, episode: title.mediaType === "series" ? Number(target.episodeNumber) : null, absoluteEpisode: typeof target.absoluteNumber === "number" ? target.absoluteNumber : null, episodeName: typeof target.episodeName === "string" ? target.episodeName.slice(0,240) : null, isAnime: title.isAnime === true, scope: "title", query: title.name };
   try {
     const client = new TorBoxClient();
     if (input.action !== "status") {

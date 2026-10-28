@@ -112,3 +112,15 @@ test("AirLock outranks ordinary and successful copies but never bypasses compati
  assert.equal(find({deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}}).id,2);
  assert.equal(exports.findDownload([{...saved,name:"Man of Steel 2013",files:[file(0,"Man.of.Steel.2013.mp4")]},broad],input.title,null,null,input.year,null,0,false,"movie",input).id,2);
 });
+
+test("the reported Pokemon seasons 1-5 source selects A Parent Trapped with Pro delivery", () => {
+  const options = { ...input, title: "Pokemon", year: "1997", mediaType: "series", isAnime: true, episodeName: "A Parent Trapped!", providerStreaming: true };
+  const pack = { ...collection, name: "Pokemon Seasons 1-5 + Banned Eps (High Quality) MKV DVDRip (Re-U", files: [file(184, "Pokemon - 221 - A Parent Trapped! [DarkDream].mkv"), file(154, "Pokemon - 226 - Espeon, Not Included [DarkDream].mkv", 900)] };
+  assert.equal(exports.selectMediaFile(pack, 5, 12, 226, options)?.id, 184);
+  assert.equal(exports.inspectDownloads([pack], options.title, null, 5, 12, "1997", "series", 226, true, options).streamHref, `/watch/${pack.id}/184`);
+  assert.equal(exports.selectMediaFile(pack, 5, 12, 226, { ...options, providerStreaming: false }), undefined);
+  assert.equal(exports.selectMediaFile(pack, 5, 12, 226, { ...options, excludedSources: [`/watch/${pack.id}/184`] }), undefined);
+  const mp4 = { ...pack, name: "pokemon season 5 Master Quest 212-276 Episods", files: [file(12,"Pokemon_Master_Quest_-_223_-_A_Parent_Trapped.mp4"),file(13,"Pokemon_Master_Quest_-_226_-_Nerves_of_Steelix.mp4",900)] };
+  assert.equal(exports.selectMediaFile(mp4, 5, 12, 226, options)?.id, 12);
+  assert.equal(exports.directFormatAllowed("Pokemon.S05E12.HEVC.mkv", { ...options, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } }), false, "provider container conversion does not certify unsupported codecs");
+});

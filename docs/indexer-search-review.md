@@ -4,6 +4,33 @@ Branch: `codex/indexer-search-review`, created from production `main` at
 `f9d2692`. The initial review below records baseline behavior. The first matching
 fix is implemented as described here; remaining findings are follow-up work.
 
+## Implemented: cached MKV delivery and conflicting absolute orders
+
+The owner's exact seasons 1–5 pack is cached and has the desired episode. Its
+file is named `Pokemon - 221 - A Parent Trapped! [DarkDream].mkv`, while another
+cached season pack uses 223 for the same title. Both differ from the TVDB
+absolute-number hint (226); their files numbered 226 name different episodes.
+
+- Carry the episode title through acquisition, polling, resume, retries and
+  AirLock checks. For files without an explicit season/episode marker, use a
+  meaningful matching episode title instead of assuming one absolute order.
+  Explicit conflicting season/episode labels remain rejected.
+- Check current TorBox Pro eligibility server-side and permit container fallback
+  through its `stream/createstream` API. Preserve known browser codec exclusions.
+  Playback sessions select provider HLS when raw-file container checks fail;
+  link renewal recreates HLS rather than switching back to the raw file.
+- Keep video on the provider CDN. Validate file ownership/readiness/infection,
+  HTTPS and CDN hosts, and retain the existing explicit credential-exposure
+  policy. Return only the playback URL and file metadata, not stream API tokens.
+- Verified the exact cached file with the provider: stream creation succeeded,
+  metadata reported H264/AAC, and its playlist returned HTTP 200, HLS MIME type
+  and cross-origin support. Only metadata and playlist text were inspected;
+  video segments were not downloaded and browser playback remains a user check.
+
+Official contracts: [TorBox API](https://api.torbox.app/docs) and the
+[published API collection](https://api-docs.torbox.app/). No provider settings,
+database schema, search fan-out or production deployment changes are included.
+
 ## Implemented: episode formats and season-pack ranges
 
 - Add shared numeric episode matching for padded/unpadded `S05E12`, `S5E12`,

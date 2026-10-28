@@ -5,6 +5,7 @@ const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 const MAX_JSON_BYTES = 1_000_000;
 const MAX_TORRENT_METADATA_BYTES = 8 * 1024 * 1024;
 const MAX_ACCOUNT_METADATA_BYTES = 32 * 1024 * 1024;
+const streamingPlans = new Map<string, { available: boolean; expiresAt: number }>();
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
 interface TorBoxFileRecord { id?: number | string; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
@@ -31,6 +32,41 @@ export class TorBoxClient {
   async health(): Promise<{ state: "connected" }> {
     await this.call("user/me?settings=false", { method: "GET" });
     return { state: "connected" };
+  }
+
+  /** Pro is plan 2 in TorBox's account API. Cache only a short-lived capability. */
+  async supportsWebStreaming(): Promise<boolean> {
+    const key = this.configuration.apiKey;
+    if (!key) return false;
+    const cached = streamingPlans.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.available;
+    const payload = await this.call("user/me?settings=false", { method: "GET" });
+    const data = payload.data as { plan?: number; premium_expires_at?: string } | undefined;
+    const available = data?.plan === 2 && Boolean(data.premium_expires_at && Date.parse(data.premium_expires_at) > Date.now());
+    if (streamingPlans.size >= 16) streamingPlans.delete(streamingPlans.keys().next().value!);
+    streamingPlans.set(key, { available, expiresAt: Date.now() + 60_000 });
+    return available;
+  }
+
+  /** Media stays on TorBox's CDN; never return the rest of its credential-bearing response. */
+  async getProviderStreamSource(torrentId: number, fileId: number) {
+    const download = await this.getDownload(torrentId);
+    const file = download?.files.find(file => file.id === fileId);
+    if (!download || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
+    if (!download.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
+    if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+    const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: "torrent", scrobbling_enabled: "false" });
+    const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
+    const data = payload.data as { id?: unknown; file_id?: unknown; hls_url?: unknown } | undefined;
+    if (data?.id !== torrentId || data.file_id !== fileId) throw new TorBoxClientError("TorBox returned a playlist for an unexpected file.", 502, "torbox_stream_file_mismatch");
+    let url: URL;
+    try { url = new URL(typeof data?.hls_url === "string" ? data.hls_url : ""); }
+    catch { throw new TorBoxClientError("TorBox did not return a compatible playback playlist.", 502, "torbox_invalid_stream_link"); }
+    const providerHost = ["torbox.app", "tb-cdn.io", "tb-cdn.earth", "tb-cdn.cx"].some(domain => url.hostname.endsWith(`.${domain}`)) && url.hostname !== "api.torbox.app";
+    if (!providerHost || url.protocol !== "https:" || url.username || url.password || url.port || isPrivateDestinationHost(url.hostname) || !/\.m3u8$/i.test(url.pathname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
+    assertBrowserSafeTorBoxUrl(url);
+    return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name };
   }
 
   async createTorrent(magnet: string, cachedOnly: boolean): Promise<TorBoxJob> {

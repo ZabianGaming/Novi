@@ -25,14 +25,21 @@ export function matchesSeasonPack(value: string, season: number) {
 }
 
 /** An explicit conflicting episode must not fall back to an absolute-number hint. */
-export function matchesEpisodeFile(value: string, season: number, episode: number, absoluteEpisode?: number | null) {
+export function matchesEpisodeFile(value: string, season: number, episode: number, absoluteEpisode?: number | null, episodeName?: string | null) {
   const basename = value.split(/[\\/]/).at(-1)!;
   const localMarkers = episodeMarkers(basename);
   const markers = localMarkers.length ? localMarkers : hasEpisodeLabel(basename) ? [] : episodeMarkers(value);
   if (markers.length) return markers.some(marker => marker.season === season && marker.episode === episode);
   const compact = `${String(season).padStart(2, "0")}${String(episode).padStart(2, "0")}`;
-  return new RegExp(`(?:^|[^a-z0-9])${compact}(?=$|[^a-z0-9])`, "i").test(basename)
-    || matchesAbsoluteEpisode(basename, absoluteEpisode);
+  if (new RegExp(`(?:^|[^a-z0-9])${compact}(?=$|[^a-z0-9])`, "i").test(basename)) return true;
+  // Anime releases use several incompatible absolute orders. When metadata has
+  // a meaningful episode title, require that title rather than guessing offsets.
+  const normalize = (text: string) => text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const expected = normalize(episodeName ?? "");
+  if (expected.length >= 8 && expected.split(" ").length >= 2 && !/^(?:episode|chapter|part) \d+$/.test(expected)) {
+    return (` ${normalize(basename)} `).includes(` ${expected} `);
+  }
+  return matchesAbsoluteEpisode(basename, absoluteEpisode);
 }
 
 export function matchesEpisodeRelease(value: string, season: number, episode?: number | null, absoluteEpisode?: number | null) {

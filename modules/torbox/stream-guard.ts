@@ -66,10 +66,10 @@ export async function openGuardedTorBoxStream(torrentId: number, fileId: number,
   }
 }
 
-export async function getGuardedTorBoxSource(torrentId: number, fileId: number, options: { refresh?: boolean; consumer?: string } = {}) {
+export async function getGuardedTorBoxSource(torrentId: number, fileId: number, options: { refresh?: boolean; consumer?: string; providerStreaming?: boolean } = {}) {
   const client = new TorBoxClient();
   const account = await accountKey();
-  const key = `${account}:${options.consumer ?? "server"}:${torrentId}:${fileId}`;
+  const key = `${account}:${options.consumer ?? "server"}:${torrentId}:${fileId}${options.providerStreaming ? ":hls" : ""}`;
   const providerCooldownUntil = providerCooldowns.get(account) ?? 0;
   if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
   const blockedUntil = cooldowns.get(key) ?? 0;
@@ -77,10 +77,10 @@ export async function getGuardedTorBoxSource(torrentId: number, fileId: number, 
   // Share in-flight issuance, including concurrent renewals, but never reuse a
   // completed cached URL when the player explicitly asks for renewal.
   if (options.refresh) sources.delete(key);
-  return getSource(key, torrentId, fileId, client);
+  return getSource(key, torrentId, fileId, client, options.providerStreaming);
 }
 
-async function getSource(key: string, torrentId: number, fileId: number, client: TorBoxClient) {
+async function getSource(key: string, torrentId: number, fileId: number, client: TorBoxClient, providerStreaming = false) {
   const now = Date.now();
   for (const [id, source] of sources) if (source.expiresAt <= now) sources.delete(id);
   for (const map of [cooldowns, providerCooldowns]) for (const [id, until] of map) if (until <= now) map.delete(id);
@@ -89,8 +89,8 @@ async function getSource(key: string, torrentId: number, fileId: number, client:
   const pending = sourceRequests.get(key);
   if (pending) return pending;
   if (sourceRequests.size >= 64) throw new TorBoxStreamGuardError("Playback link preparation is busy. Try again shortly.", 503, "torbox_link_busy", 5);
-  const request = client.getStreamSource(torrentId, fileId).then((source) => {
-    const record = { ...source, expiresAt: Date.now() + TORBOX_SOURCE_TTL_MS };
+  const request = (providerStreaming ? client.getProviderStreamSource(torrentId, fileId) : client.getStreamSource(torrentId, fileId)).then((source) => {
+    const record = { ...source, expiresAt: Date.now() + (providerStreaming ? 15 * 60_000 : TORBOX_SOURCE_TTL_MS) };
     if (sources.size >= 256 && !sources.has(key)) sources.delete(sources.keys().next().value!);
     sources.set(key, record);
     return record;

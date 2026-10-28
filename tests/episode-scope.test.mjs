@@ -49,3 +49,13 @@ test("pack matching preserves unsafe-content and category gates and does not inv
   assert.equal(relevant("Pokemon - 226 [Dual Audio]"), true);
   assert.equal(relevant("Pokemon.S05E13 - 226 [Dual Audio]"), false);
 });
+
+test("episode titles disambiguate observed Pokemon absolute orders without overriding explicit season/episode", () => {
+  const match = name => matchesEpisodeFile(name, 5, 12, 226, "A Parent Trapped!");
+  assert.equal(match("Pokemon - 221 - A Parent Trapped! [DarkDream].mkv"), true);
+  assert.equal(match("Pokemon_Master_Quest_-_223_-_A_Parent_Trapped.mp4"), true);
+  assert.equal(match("Pokemon - 226 - Espeon, Not Included.mkv"), false);
+  assert.equal(match("Pokemon_Master_Quest_-_226_-_Nerves_of_Steelix.mp4"), false);
+  assert.equal(match("Pokemon.S05E13.A.Parent.Trapped.mkv"), false);
+  assert.equal(match("Pokemon - 221 - A Parent.mkv"), false);
+});

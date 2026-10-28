@@ -32,7 +32,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (renewal.state === "unavailable") return problem(409, "session_ended", "That playback session is unavailable.");
     if (renewal.state === "limited") return problem(429, "renewal_rate_limited", "Wait a few seconds before renewing playback again.", renewal.retryAfterSeconds);
     try {
-      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { refresh: true, consumer: id });
+      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { refresh: true, consumer: id, providerStreaming: ["hls-ts", "hls-fmp4"].includes(session.plan.protocol) });
       assertBrowserSafeTorBoxUrl(direct.url);
       return Response.json({ streamUrl: direct.url.toString(), refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt) }, { headers: { "cache-control": "private, no-store" } });
     } catch (error) {
