@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-27 — Deploy search ranking update to current hosted site
+
+- Deploy fe1331c to novi-cloud-preview on owner request, Worker version
+  372c537a-16f2-46d0-8a88-255f7ebb3f2b. Keep main unchanged.
+- Pass deployment identity/credential checks and compiled workerd smoke fixtures;
+  hosted login, auth configuration and CSS return 200, and signed-out streaming
+  settings return 401. Authenticated search relevance remains owner acceptance.
+
 ## 2026-10-27 — Begin catalog search optimization
 
 - Add docs/search-optimization.md with phased ranking, candidate retrieval,

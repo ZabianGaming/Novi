@@ -1,6 +1,8 @@
 # Catalog search optimization
 
-Branch: `codex/search-relevance`. No live deployment; promote through main later.
+Branch: `codex/search-relevance`. Phase 1 deployed to the existing cloud preview
+by owner request; future changes can promote through main after testing environments
+are reassessed. GitHub main remains at the migration merge baseline.
 
 ## Goals
 
@@ -53,4 +55,4 @@ Branch: `codex/search-relevance`. No live deployment; promote through main later
   latency and outgoing calls before changing retrieval/enrichment budgets.
 - Test mobile/type filters and provider outage behavior before merging to main.
 - Phase 1 fixture success does not establish live Pokemon recall or provider score quality.
-- Deployment remains deferred until owner approval; unresolved LG compatibility is separate.
+- Phase 1 deployment authorized 2026-10-27; unresolved LG compatibility is separate.
