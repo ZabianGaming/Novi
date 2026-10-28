@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-27 — Merge cloud migration baseline
+
+- Merge conservative-direct-playback into main after the owner's hosted acceptance
+  testing; verify TypeScript and 22 focused card, codec and cloud boundary checks.
+- Start codex/search-relevance from the merged baseline for catalog retrieval and
+  ranking improvements. Search behavior remains unchanged at this handoff.
+
 ## 2026-10-27 — Measure hosted usage against Workers Free
 
 - Read account/preview analytics without changing deployment or billing. Record
