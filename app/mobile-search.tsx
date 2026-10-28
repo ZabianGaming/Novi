@@ -13,11 +13,11 @@ import ui from "./catalog-search.module.css";
 interface Props {
   query: string; items: CatalogItem[]; popularTitles: CatalogItem[]; history: SearchHistoryState;
   searching: boolean; hasMore: boolean; fullResults: boolean; scope: SearchScope; sort: SearchSort;
-  onSubmit: (query: string) => void; onShowAll: () => void; onScope: (scope: SearchScope) => void; onSort: (sort: SearchSort) => void;
+  onSubmit: (query: string) => void; onShowAll: () => void; onSort: (sort: SearchSort) => void;
   onForget: (query: string) => void; onClearAll: () => void; onReload: () => void; onRemember: (query: string) => void;
 }
 
-export function MobileSearch({ query, items, popularTitles, history, searching, hasMore, fullResults, scope, sort, onSubmit, onShowAll, onScope, onSort, onForget, onClearAll, onReload, onRemember }: Props) {
+export function MobileSearch({ query, items, popularTitles, history, searching, hasMore, fullResults, scope, sort, onSubmit, onShowAll, onSort, onForget, onClearAll, onReload, onRemember }: Props) {
   const [expandedPopular, setExpandedPopular] = useState(false);
   const popular = searchPage([...new Map(popularTitles.filter(item => scope === "all" || item.mediaType === scope).map(item => [cardKey(item), item])).values()], sort, 0, 12).data;
   const completions = catalogCompletions(query, [...history.queries, ...popularTitles.map(item => item.name), ...items.map(item => item.name)]);
@@ -35,7 +35,7 @@ export function MobileSearch({ query, items, popularTitles, history, searching, 
       <div className={ui.sectionHeading}><h2>Top results</h2>{items.length ? <button type="button" onClick={onShowAll}>See all<MobileIcon name="chevron" /></button> : null}</div>
       {searching && !items.length ? <SearchSkeleton rows /> : <div className={ui.topResults}>{items.slice(0, 4).map(item => <a href={titleHref(item)} key={cardKey(item)} onClick={() => onRemember(query)}><SearchPoster item={item} /><span><strong>{item.name}</strong><small>{item.year || "Year unknown"} · {item.mediaType === "movie" ? "Movie" : "TV Show"}</small></span><MobileIcon name="chevron" /></a>)}</div>}
     </> : <>
-      <div className={ui.sectionHeading}><h2>Results <span aria-label={`${items.length} results loaded`}>({items.length}{hasMore ? "+" : ""})</span></h2><details className={ui.refine}><summary><MobileIcon name="filter" />Filter</summary><div className={ui.refinePanel}><label>Media type<select aria-label="Result media type" value={scope} onChange={event => onScope(event.target.value as SearchScope)}><option value="all">All</option><option value="movie">Movies</option><option value="series">TV Shows</option></select></label><label>Sort order<select aria-label="Result sort order" value={sort} onChange={event => onSort(event.target.value as SearchSort)}><option value="relevance">Relevance</option><option value="release-desc">Newest first</option><option value="release-asc">Oldest first</option></select></label></div></details></div>
+      <div className={ui.sectionHeading}><h2>Results <span aria-label={`${items.length} results loaded`}>({items.length}{hasMore ? "+" : ""})</span></h2><details className={ui.sortMenu}><summary><MobileIcon name="sort" />Sort By</summary><div className={ui.sortPanel}><label>Sort order<select aria-label="Result sort order" value={sort} onChange={event => onSort(event.target.value as SearchSort)}><option value="relevance">Relevance</option><option value="release-desc">Newest first</option><option value="release-asc">Oldest first</option></select></label></div></details></div>
       {searching && !items.length ? <SearchSkeleton /> : null}
     </>}
   </div>;

@@ -1,7 +1,8 @@
 import { SettingsIcon } from "./settings-icon";
 
-export type MobileIconName = "home" | "heart" | "list" | "user" | "search" | "more" | "back" | "clock" | "download" | "settings" | "users" | "chevron" | "play" | "plus" | "book" | "close" | "logout" | "filter";
+export type MobileIconName = "home" | "heart" | "list" | "user" | "search" | "more" | "back" | "clock" | "download" | "settings" | "users" | "chevron" | "play" | "plus" | "book" | "close" | "logout" | "filter" | "sort";
 const paths: Record<Exclude<MobileIconName, "settings">, string> = {
+  sort: "M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4",
   filter: "M3 4h18l-7 8v7l-4 2v-9Z",
   logout: "M9 4H4v16h5M9 12h12m-5-5 5 5-5 5",
   home: "m3 10 9-7 9 7M5 9v12h5v-7h4v7h5V9", heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z",

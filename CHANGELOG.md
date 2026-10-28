@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-28 — Simplify mobile search sorting
+
+- Replace the mobile Filter menu with Sort By and a sort icon. Keep only
+  relevance, newest-first and oldest-first options in the menu.
+- Remove the redundant mobile header sort dropdown and duplicate media-type
+  selector; All, Movies and TV Shows remain available below the search box.
+
 ## 2026-10-28 — Refine mobile catalog search
 
 - Add a mobile popular-title poster rail, expandable popular grid and readable
