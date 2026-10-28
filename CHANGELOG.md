@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-28 — Make library event coverage portable to Linux CI
+
+- Fix the single failing application test reported in GitHub Actions run
+  `40631156045`: its hard-coded Windows paths were interpreted as ordinary
+  filenames by the Ubuntu runner, failing the first containment assertion.
+- Build the fixture root and child paths with the host's path API. Retain the
+  parent-collapse assertion and explicitly verify sibling-root rejection and
+  ignored playback events. No fixture directories or media files are created.
+- Keep runtime library/path handling, playback, database data and deployment
+  checks unchanged; this corrects the test fixture rather than bypassing a check.
+- Pass all 24 focused worker/path/deployment checks, scoped ESLint and whitespace
+  validation. The actual failing regression also passes with `node:path` mocked
+  to POSIX semantics, reproducing Linux path handling on the Windows workstation.
+
 ## 2026-10-28 — Establish persistent release branches and prune merged branches
 
 - Merge the deployment implementation into `main` at the owner's request, then

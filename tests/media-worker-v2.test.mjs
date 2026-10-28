@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { EventEmitter } from "node:events";
+import { join, resolve } from "node:path";
 import { createExecutionPlan } from "../services/ffmpeg-planner.mjs";
 import { masterPlaylist, renditionLadder } from "../services/hls-master.mjs";
 import { LibraryEventCoalescer } from "../services/library-monitor.mjs";
@@ -83,9 +84,11 @@ test("trickplay maps timestamps to deterministic sprite coordinates", () => {
 
 test("library events remain root-relative and collapse under their parent", () => {
   const events = new LibraryEventCoalescer({ debounceMs: 0, ignored: [/\.novi-playback/] });
-  assert.equal(events.add("movies", "C:\\Media", "C:\\Media\\Movie\\file.mkv", "changed"), true);
-  assert.equal(events.add("movies", "C:\\Media", "C:\\Media\\Movie", "changed"), true);
-  assert.equal(events.add("movies", "C:\\Media", "C:\\Windows\\secret", "changed"), false);
+  const root = resolve("library-event-fixture");
+  assert.equal(events.add("movies", root, join(root, "Movie", "file.mkv"), "changed"), true);
+  assert.equal(events.add("movies", root, join(root, "Movie"), "changed"), true);
+  assert.equal(events.add("movies", root, join(root, "..", "library-event-fixture-other", "secret"), "changed"), false);
+  assert.equal(events.add("movies", root, join(root, ".novi-playback", "segment.ts"), "changed"), false);
   assert.deepEqual(events.drain().map((event) => event.relativePath), ["Movie"]);
 });
 
