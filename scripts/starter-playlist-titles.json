@@ -522,7 +522,7 @@
   },
   {
     "id": "collection_middle-earth",
-    "name": "Middle-earth",
+    "name": "The Lord of the Rings & The Hobbit",
     "description": "The Lord of the Rings trilogy, The Hobbit trilogy and The War of the Rohirrim, in release order.",
     "titles": [
       [
@@ -685,7 +685,7 @@
   },
   {
     "id": "collection_dark-knight",
-    "name": "The Dark Knight Trilogy",
+    "name": "Batman: The Dark Knight Trilogy",
     "description": "Christopher Nolan's Batman trilogy in release order.",
     "titles": [
       [
@@ -1274,7 +1274,7 @@
   },
   {
     "id": "collection_james-bond",
-    "name": "James Bond",
+    "name": "James Bond / 007",
     "description": "The 25 Eon-produced James Bond films, from Dr. No to No Time to Die, in release order. Unofficial adaptations are excluded.",
     "titles": [
       [
@@ -1777,6 +1777,842 @@
       [
         "Spider-Man: Brand New Day",
         2026
+      ]
+    ]
+  },
+  {
+    "id": "collection_pokemon",
+    "name": "Pokémon Movies",
+    "description": "The animated Pokémon feature films and live-action Detective Pikachu, in original release order. Includes both Black/White versions and the Mewtwo CGI remake; excludes shorts and television specials.",
+    "titles": [
+      [
+        "Pokémon: The First Movie",
+        1998
+      ],
+      [
+        "Pokémon the Movie 2000",
+        1999,
+        "Pokémon the Movie 2000: The Power of One"
+      ],
+      [
+        "Pokémon 3: The Movie",
+        2000,
+        "Pokémon 3: The Movie - Spell of the Unown"
+      ],
+      [
+        "Pokémon 4Ever",
+        2001
+      ],
+      [
+        "Pokémon Heroes",
+        2002
+      ],
+      [
+        "Pokémon: Jirachi - Wish Maker",
+        2003
+      ],
+      [
+        "Pokémon: Destiny Deoxys",
+        2004
+      ],
+      [
+        "Pokémon: Lucario and the Mystery of Mew",
+        2005
+      ],
+      [
+        "Pokémon Ranger and the Temple of the Sea",
+        2006
+      ],
+      [
+        "Pokémon: The Rise of Darkrai",
+        2007
+      ],
+      [
+        "Pokémon: Giratina and the Sky Warrior",
+        2008
+      ],
+      [
+        "Pokémon: Arceus and the Jewel of Life",
+        2009
+      ],
+      [
+        "Pokémon: Zoroark - Master of Illusions",
+        2010
+      ],
+      [
+        "Pokémon the Movie: Black - Victini and Reshiram",
+        2011
+      ],
+      [
+        "Pokémon the Movie: White - Victini and Zekrom",
+        2011
+      ],
+      [
+        "Pokémon the Movie: Kyurem vs. the Sword of Justice",
+        2012
+      ],
+      [
+        "Pokémon the Movie: Genesect and the Legend Awakened",
+        2013
+      ],
+      [
+        "Pokémon the Movie: Diancie and the Cocoon of Destruction",
+        2014
+      ],
+      [
+        "Pokémon the Movie: Hoopa and the Clash of Ages",
+        2015
+      ],
+      [
+        "Pokémon the Movie: Volcanion and the Mechanical Marvel",
+        2016
+      ],
+      [
+        "Pokémon the Movie: I Choose You!",
+        2017
+      ],
+      [
+        "Pokémon the Movie: The Power of Us",
+        2018
+      ],
+      [
+        "Pokémon Detective Pikachu",
+        2019
+      ],
+      [
+        "Pokémon: Mewtwo Strikes Back - Evolution",
+        2019
+      ],
+      [
+        "Pokémon the Movie: Secrets of the Jungle",
+        2020
+      ]
+    ]
+  },
+  {
+    "id": "collection_dragon-ball",
+    "name": "Dragon Ball Movies",
+    "description": "The 21 official animated theatrical films across Dragon Ball, Dragon Ball Z and Dragon Ball Super, in release order. Excludes television specials, OVAs and live-action adaptations.",
+    "titles": [
+      [
+        "Dragon Ball: Curse of the Blood Rubies",
+        1986
+      ],
+      [
+        "Dragon Ball: Sleeping Princess in Devil's Castle",
+        1987
+      ],
+      [
+        "Dragon Ball: Mystical Adventure",
+        1988
+      ],
+      [
+        "Dragon Ball Z: Dead Zone",
+        1989
+      ],
+      [
+        "Dragon Ball Z: The World's Strongest",
+        1990
+      ],
+      [
+        "Dragon Ball Z: The Tree of Might",
+        1990
+      ],
+      [
+        "Dragon Ball Z: Lord Slug",
+        1991
+      ],
+      [
+        "Dragon Ball Z: Cooler's Revenge",
+        1991
+      ],
+      [
+        "Dragon Ball Z: The Return of Cooler",
+        1992
+      ],
+      [
+        "Dragon Ball Z: Super Android 13!",
+        1992
+      ],
+      [
+        "Dragon Ball Z: Broly - The Legendary Super Saiyan",
+        1993
+      ],
+      [
+        "Dragon Ball Z: Bojack Unbound",
+        1993
+      ],
+      [
+        "Dragon Ball Z: Broly - Second Coming",
+        1994
+      ],
+      [
+        "Dragon Ball Z: Bio-Broly",
+        1994
+      ],
+      [
+        "Dragon Ball Z: Fusion Reborn",
+        1995
+      ],
+      [
+        "Dragon Ball Z: Wrath of the Dragon",
+        1995
+      ],
+      [
+        "Dragon Ball: The Path to Power",
+        1996
+      ],
+      [
+        "Dragon Ball Z: Battle of Gods",
+        2013
+      ],
+      [
+        "Dragon Ball Z: Resurrection 'F'",
+        2015
+      ],
+      [
+        "Dragon Ball Super: Broly",
+        2018
+      ],
+      [
+        "Dragon Ball Super: Super Hero",
+        2022
+      ]
+    ]
+  },
+  {
+    "id": "collection_godzilla",
+    "name": "Godzilla Movies",
+    "description": "The Japanese Godzilla films, including the anime trilogy, and American Godzilla films through Godzilla x Kong: The New Empire, in release order. Excludes recut editions, shorts and Kong-only films.",
+    "titles": [
+      [
+        "Godzilla",
+        1954,
+        "Gojira"
+      ],
+      [
+        "Godzilla Raids Again",
+        1955
+      ],
+      [
+        "King Kong vs. Godzilla",
+        1962
+      ],
+      [
+        "Mothra vs. Godzilla",
+        1964
+      ],
+      [
+        "Ghidorah, the Three-Headed Monster",
+        1964
+      ],
+      [
+        "Invasion of Astro-Monster",
+        1965
+      ],
+      [
+        "Ebirah, Horror of the Deep",
+        1966
+      ],
+      [
+        "Son of Godzilla",
+        1967
+      ],
+      [
+        "Destroy All Monsters",
+        1968
+      ],
+      [
+        "All Monsters Attack",
+        1969
+      ],
+      [
+        "Godzilla vs. Hedorah",
+        1971
+      ],
+      [
+        "Godzilla vs. Gigan",
+        1972
+      ],
+      [
+        "Godzilla vs. Megalon",
+        1973
+      ],
+      [
+        "Godzilla vs. Mechagodzilla",
+        1974
+      ],
+      [
+        "Terror of Mechagodzilla",
+        1975
+      ],
+      [
+        "The Return of Godzilla",
+        1984
+      ],
+      [
+        "Godzilla vs. Biollante",
+        1989
+      ],
+      [
+        "Godzilla vs. King Ghidorah",
+        1991
+      ],
+      [
+        "Godzilla vs. Mothra",
+        1992
+      ],
+      [
+        "Godzilla vs. Mechagodzilla II",
+        1993
+      ],
+      [
+        "Godzilla vs. SpaceGodzilla",
+        1994
+      ],
+      [
+        "Godzilla vs. Destoroyah",
+        1995
+      ],
+      [
+        "Godzilla",
+        1998
+      ],
+      [
+        "Godzilla 2000: Millennium",
+        1999
+      ],
+      [
+        "Godzilla vs. Megaguirus",
+        2000
+      ],
+      [
+        "Godzilla, Mothra and King Ghidorah: Giant Monsters All-Out Attack",
+        2001
+      ],
+      [
+        "Godzilla Against Mechagodzilla",
+        2002
+      ],
+      [
+        "Godzilla: Tokyo S.O.S.",
+        2003
+      ],
+      [
+        "Godzilla: Final Wars",
+        2004
+      ],
+      [
+        "Godzilla",
+        2014
+      ],
+      [
+        "Shin Godzilla",
+        2016
+      ],
+      [
+        "Godzilla: Planet of the Monsters",
+        2017
+      ],
+      [
+        "Godzilla: City on the Edge of Battle",
+        2018
+      ],
+      [
+        "Godzilla: The Planet Eater",
+        2018
+      ],
+      [
+        "Godzilla: King of the Monsters",
+        2019
+      ],
+      [
+        "Godzilla vs. Kong",
+        2021
+      ],
+      [
+        "Godzilla Minus One",
+        2023
+      ],
+      [
+        "Godzilla x Kong: The New Empire",
+        2024
+      ]
+    ]
+  },
+  {
+    "id": "collection_x-men",
+    "name": "X-Men Movies",
+    "description": "The X-Men, Wolverine, Deadpool and New Mutants feature films through Deadpool & Wolverine, in release order. Includes related spin-offs; excludes unrelated MCU ensemble appearances.",
+    "titles": [
+      [
+        "X-Men",
+        2000
+      ],
+      [
+        "X2",
+        2003
+      ],
+      [
+        "X-Men: The Last Stand",
+        2006
+      ],
+      [
+        "X-Men Origins: Wolverine",
+        2009
+      ],
+      [
+        "X-Men: First Class",
+        2011
+      ],
+      [
+        "The Wolverine",
+        2013
+      ],
+      [
+        "X-Men: Days of Future Past",
+        2014
+      ],
+      [
+        "Deadpool",
+        2016
+      ],
+      [
+        "X-Men: Apocalypse",
+        2016
+      ],
+      [
+        "Logan",
+        2017
+      ],
+      [
+        "Deadpool 2",
+        2018
+      ],
+      [
+        "Dark Phoenix",
+        2019
+      ],
+      [
+        "The New Mutants",
+        2020
+      ],
+      [
+        "Deadpool & Wolverine",
+        2024
+      ]
+    ]
+  },
+  {
+    "id": "collection_transformers",
+    "name": "Transformers Movies",
+    "description": "The seven live-action Transformers films, including Bumblebee, plus the 1986 animated movie and Transformers One, in release order. Excludes television episodes and specials.",
+    "titles": [
+      [
+        "The Transformers: The Movie",
+        1986
+      ],
+      [
+        "Transformers",
+        2007
+      ],
+      [
+        "Transformers: Revenge of the Fallen",
+        2009
+      ],
+      [
+        "Transformers: Dark of the Moon",
+        2011
+      ],
+      [
+        "Transformers: Age of Extinction",
+        2014
+      ],
+      [
+        "Transformers: The Last Knight",
+        2017
+      ],
+      [
+        "Bumblebee",
+        2018
+      ],
+      [
+        "Transformers: Rise of the Beasts",
+        2023
+      ],
+      [
+        "Transformers One",
+        2024
+      ]
+    ]
+  },
+  {
+    "id": "collection_star-trek",
+    "name": "Star Trek Movies",
+    "description": "The 13 theatrical Star Trek films and the streaming feature Section 31, in release order. Covers the original crew, Next Generation and Kelvin timelines; excludes television episodes.",
+    "titles": [
+      [
+        "Star Trek: The Motion Picture",
+        1979
+      ],
+      [
+        "Star Trek II: The Wrath of Khan",
+        1982
+      ],
+      [
+        "Star Trek III: The Search for Spock",
+        1984
+      ],
+      [
+        "Star Trek IV: The Voyage Home",
+        1986
+      ],
+      [
+        "Star Trek V: The Final Frontier",
+        1989
+      ],
+      [
+        "Star Trek VI: The Undiscovered Country",
+        1991
+      ],
+      [
+        "Star Trek Generations",
+        1994
+      ],
+      [
+        "Star Trek: First Contact",
+        1996
+      ],
+      [
+        "Star Trek: Insurrection",
+        1998
+      ],
+      [
+        "Star Trek: Nemesis",
+        2002
+      ],
+      [
+        "Star Trek",
+        2009
+      ],
+      [
+        "Star Trek Into Darkness",
+        2013
+      ],
+      [
+        "Star Trek Beyond",
+        2016
+      ],
+      [
+        "Star Trek: Section 31",
+        2025
+      ]
+    ]
+  },
+  {
+    "id": "collection_halloween",
+    "name": "Halloween Movies",
+    "description": "All 13 Halloween feature films through Halloween Ends, in release order. Includes Season of the Witch, remakes and alternate timelines.",
+    "titles": [
+      [
+        "Halloween",
+        1978
+      ],
+      [
+        "Halloween II",
+        1981
+      ],
+      [
+        "Halloween III: Season of the Witch",
+        1982
+      ],
+      [
+        "Halloween 4: The Return of Michael Myers",
+        1988
+      ],
+      [
+        "Halloween 5: The Revenge of Michael Myers",
+        1989
+      ],
+      [
+        "Halloween: The Curse of Michael Myers",
+        1995
+      ],
+      [
+        "Halloween H20: 20 Years Later",
+        1998
+      ],
+      [
+        "Halloween: Resurrection",
+        2002
+      ],
+      [
+        "Halloween",
+        2007
+      ],
+      [
+        "Halloween II",
+        2009
+      ],
+      [
+        "Halloween",
+        2018
+      ],
+      [
+        "Halloween Kills",
+        2021
+      ],
+      [
+        "Halloween Ends",
+        2022
+      ]
+    ]
+  },
+  {
+    "id": "collection_friday-the-13th",
+    "name": "Friday the 13th Movies",
+    "description": "The 12 Friday the 13th and Jason feature films, including Freddy vs. Jason and the 2009 remake, in release order. Excludes television series.",
+    "titles": [
+      [
+        "Friday the 13th",
+        1980
+      ],
+      [
+        "Friday the 13th Part 2",
+        1981
+      ],
+      [
+        "Friday the 13th Part III",
+        1982
+      ],
+      [
+        "Friday the 13th: The Final Chapter",
+        1984
+      ],
+      [
+        "Friday the 13th: A New Beginning",
+        1985
+      ],
+      [
+        "Friday the 13th Part VI: Jason Lives",
+        1986
+      ],
+      [
+        "Friday the 13th Part VII: The New Blood",
+        1988
+      ],
+      [
+        "Friday the 13th Part VIII: Jason Takes Manhattan",
+        1989
+      ],
+      [
+        "Jason Goes to Hell: The Final Friday",
+        1993
+      ],
+      [
+        "Jason X",
+        2001
+      ],
+      [
+        "Freddy vs. Jason",
+        2003
+      ],
+      [
+        "Friday the 13th",
+        2009
+      ]
+    ]
+  },
+  {
+    "id": "collection_nightmare-on-elm-street",
+    "name": "A Nightmare on Elm Street Movies",
+    "description": "The nine Freddy Krueger feature films, including New Nightmare, Freddy vs. Jason and the 2010 remake, in release order. Excludes television series.",
+    "titles": [
+      [
+        "A Nightmare on Elm Street",
+        1984
+      ],
+      [
+        "A Nightmare on Elm Street 2: Freddy's Revenge",
+        1985
+      ],
+      [
+        "A Nightmare on Elm Street 3: Dream Warriors",
+        1987
+      ],
+      [
+        "A Nightmare on Elm Street 4: The Dream Master",
+        1988
+      ],
+      [
+        "A Nightmare on Elm Street 5: The Dream Child",
+        1989
+      ],
+      [
+        "Freddy's Dead: The Final Nightmare",
+        1991
+      ],
+      [
+        "Wes Craven's New Nightmare",
+        1994
+      ],
+      [
+        "Freddy vs. Jason",
+        2003
+      ],
+      [
+        "A Nightmare on Elm Street",
+        2010
+      ]
+    ]
+  },
+  {
+    "id": "collection_batman",
+    "name": "Batman Movies",
+    "description": "The nine live-action Batman-led solo theatrical films from the 1966 movie through The Batman, in release order. Includes the Dark Knight trilogy; excludes ensemble films, serials and animation.",
+    "titles": [
+      [
+        "Batman",
+        1966
+      ],
+      [
+        "Batman",
+        1989
+      ],
+      [
+        "Batman Returns",
+        1992
+      ],
+      [
+        "Batman Forever",
+        1995
+      ],
+      [
+        "Batman & Robin",
+        1997
+      ],
+      [
+        "Batman Begins",
+        2005
+      ],
+      [
+        "The Dark Knight",
+        2008
+      ],
+      [
+        "The Dark Knight Rises",
+        2012
+      ],
+      [
+        "The Batman",
+        2022
+      ]
+    ]
+  },
+  {
+    "id": "collection_iron-man",
+    "name": "Iron Man Movies",
+    "description": "The three Iron Man solo films in release order. Avengers and other ensemble appearances are separate.",
+    "titles": [
+      [
+        "Iron Man",
+        2008
+      ],
+      [
+        "Iron Man 2",
+        2010
+      ],
+      [
+        "Iron Man 3",
+        2013
+      ]
+    ]
+  },
+  {
+    "id": "collection_thor",
+    "name": "Thor Movies",
+    "description": "The four Thor solo films in release order. Avengers and other ensemble appearances are separate.",
+    "titles": [
+      [
+        "Thor",
+        2011
+      ],
+      [
+        "Thor: The Dark World",
+        2013
+      ],
+      [
+        "Thor: Ragnarok",
+        2017
+      ],
+      [
+        "Thor: Love and Thunder",
+        2022
+      ]
+    ]
+  },
+  {
+    "id": "collection_captain-america",
+    "name": "Captain America Movies",
+    "description": "The four MCU Captain America films through Brave New World, in release order. Includes Steve Rogers and Sam Wilson; Avengers films are separate.",
+    "titles": [
+      [
+        "Captain America: The First Avenger",
+        2011
+      ],
+      [
+        "Captain America: The Winter Soldier",
+        2014
+      ],
+      [
+        "Captain America: Civil War",
+        2016
+      ],
+      [
+        "Captain America: Brave New World",
+        2025
+      ]
+    ]
+  },
+  {
+    "id": "collection_avengers",
+    "name": "Avengers Movies",
+    "description": "The four released Avengers team films through Endgame, in release order. Excludes solo films and unreleased sequels.",
+    "titles": [
+      [
+        "The Avengers",
+        2012
+      ],
+      [
+        "Avengers: Age of Ultron",
+        2015
+      ],
+      [
+        "Avengers: Infinity War",
+        2018
+      ],
+      [
+        "Avengers: Endgame",
+        2019
+      ]
+    ]
+  },
+  {
+    "id": "collection_deadpool",
+    "name": "Deadpool Movies",
+    "description": "The three Deadpool-led feature films through Deadpool & Wolverine, in release order. Excludes alternate cuts and supporting appearances.",
+    "titles": [
+      [
+        "Deadpool",
+        2016
+      ],
+      [
+        "Deadpool 2",
+        2018
+      ],
+      [
+        "Deadpool & Wolverine",
+        2024
       ]
     ]
   }

@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os';import {join} from 'node:path';
 import {createLocalD1} from '../services/local-d1.mjs';
 import {createPlaylist,addPlaylistItem,setPlaylistPublic,getPlaylist,listPlaylists} from '../modules/playlists/store.ts';
 import {browsePublicPlaylists,readPublicPlaylist,transferPlaylist} from '../modules/playlists/public.ts';
+import {matchingPlaylists} from '../app/catalog-search-view.ts';
 test('public transfers use a readable source, own destination and independent title snapshots',async()=>{
  const root=await mkdtemp(join(tmpdir(),'novi-public-'));const db=createLocalD1(join(root,'test.sqlite3'));const prev=globalThis.__NOVI_RUNTIME_BINDINGS__;
  globalThis.__NOVI_RUNTIME_BINDINGS__={DB:db};
@@ -30,9 +31,14 @@ test('public transfers use a readable source, own destination and independent ti
 });
 test('starter collections contain verified unique TVDB references and complete intended sets',async()=>{
  const groups=JSON.parse(await readFile(new URL('../modules/playlists/starter-collections.json',import.meta.url),'utf8'));
- assert.equal(groups.length,26);assert.equal(groups.find(row=>row.id==='collection_disney').items.length,64);assert.equal(groups.find(row=>row.id==='collection_harry-potter').items.length,8);
+ assert.equal(groups.length,41);assert.equal(groups.find(row=>row.id==='collection_disney').items.length,64);assert.equal(groups.find(row=>row.id==='collection_harry-potter').items.length,8);
  const inputs=JSON.parse(await readFile(new URL('../scripts/starter-playlist-titles.json',import.meta.url),'utf8'));
  for(const expected of inputs){const actual=groups.find(group=>group.id===expected.id);assert.ok(actual,expected.name);assert.deepEqual(actual.items.map(item=>[item.title,Number(item.year)]),expected.titles.map(([title,year])=>[title,year]));}
  assert.equal(groups.find(row=>row.id==='collection_pixar').items.length,31);assert.equal(groups.find(row=>row.id==='collection_james-bond').items.length,25);
+ const counts={pokemon:25,'dragon-ball':21,godzilla:38,'x-men':14,transformers:9,'star-trek':14,halloween:13,'friday-the-13th':12,'nightmare-on-elm-street':9,batman:9,'iron-man':3,thor:4,'captain-america':4,avengers:4,deadpool:3};
+ for(const [id,count] of Object.entries(counts)) assert.equal(groups.find(row=>row.id===`collection_${id}`).items.length,count,id);
+ const summaries=groups.map(row=>({...row,isPublic:true}));
+ for(const [query,id] of Object.entries({Pokemon:'pokemon','Iron Man':'iron-man',Marvel:'marvel','Lord of the Rings':'middle-earth',Hobbit:'middle-earth',Batman:'batman','007':'james-bond',Deadpool:'deadpool'})) assert.ok(matchingPlaylists(query,summaries).some(row=>row.id===`collection_${id}`),query);
+ assert.ok(!matchingPlaylists('Iron Man',summaries).some(row=>row.id==='collection_marvel'));
  for(const group of groups){assert.equal(new Set(group.items.map(item=>item.mediaId)).size,group.items.length);for(const item of group.items){assert.match(item.mediaId,/^[1-9]\d*$/);assert.equal(item.mediaType,'movie');assert.match(item.imageUrl,/^https:\/\//);}}
 });

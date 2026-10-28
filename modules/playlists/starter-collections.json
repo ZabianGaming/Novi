@@ -890,7 +890,7 @@
   },
   {
     "id": "collection_middle-earth",
-    "name": "Middle-earth",
+    "name": "The Lord of the Rings & The Hobbit",
     "description": "The Lord of the Rings trilogy, The Hobbit trilogy and The War of the Rohirrim, in release order.",
     "items": [
       {
@@ -1149,7 +1149,7 @@
   },
   {
     "id": "collection_dark-knight",
-    "name": "The Dark Knight Trilogy",
+    "name": "Batman: The Dark Knight Trilogy",
     "description": "Christopher Nolan's Batman trilogy in release order.",
     "items": [
       {
@@ -2150,7 +2150,7 @@
   },
   {
     "id": "collection_james-bond",
-    "name": "James Bond",
+    "name": "James Bond / 007",
     "description": "The 25 Eon-produced James Bond films, from Dr. No to No Time to Die, in release order. Unofficial adaptations are excluded.",
     "items": [
       {
@@ -2971,6 +2971,1385 @@
         "title": "Spider-Man: Brand New Day",
         "year": "2026",
         "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/135896/posters/6a06210727b9d.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_pokemon",
+    "name": "Pokémon Movies",
+    "description": "The animated Pokémon feature films and live-action Detective Pikachu, in original release order. Includes both Black/White versions and the Mewtwo CGI remake; excludes shorts and television specials.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "959",
+        "title": "Pokémon: The First Movie",
+        "year": "1998",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/959/posters/959.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2019",
+        "title": "Pokémon the Movie 2000",
+        "year": "1999",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2019/posters/2019.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2112",
+        "title": "Pokémon 3: The Movie",
+        "year": "2000",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2112/posters/2112.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4892",
+        "title": "Pokémon 4Ever",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4892/posters/4892.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "5257",
+        "title": "Pokémon Heroes",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/5257/posters/5257.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4637",
+        "title": "Pokémon: Jirachi - Wish Maker",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4637/posters/4637.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4698",
+        "title": "Pokémon: Destiny Deoxys",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4698/posters/4698.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "7189",
+        "title": "Pokémon: Lucario and the Mystery of Mew",
+        "year": "2005",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/7189/posters/7189.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "9881",
+        "title": "Pokémon Ranger and the Temple of the Sea",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/9881/posters/9881.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4270",
+        "title": "Pokémon: The Rise of Darkrai",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4270/posters/4270.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "9326",
+        "title": "Pokémon: Giratina and the Sky Warrior",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/9326/posters/9326.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3400",
+        "title": "Pokémon: Arceus and the Jewel of Life",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/3400/posters/3400.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8738",
+        "title": "Pokémon: Zoroark - Master of Illusions",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/8738/posters/8738.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "7853",
+        "title": "Pokémon the Movie: Black - Victini and Reshiram",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/7853/posters/7853.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "9333",
+        "title": "Pokémon the Movie: White - Victini and Zekrom",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/9333/posters/9333.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8524",
+        "title": "Pokémon the Movie: Kyurem vs. the Sword of Justice",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/8524/posters/8524.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8523",
+        "title": "Pokémon the Movie: Genesect and the Legend Awakened",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/8523/posters/8523.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "9634",
+        "title": "Pokémon the Movie: Diancie and the Cocoon of Destruction",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/9634/posters/9634.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2465",
+        "title": "Pokémon the Movie: Hoopa and the Clash of Ages",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2465/posters/6533d4e9adef5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8507",
+        "title": "Pokémon the Movie: Volcanion and the Mechanical Marvel",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/8507/posters/8507.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2780",
+        "title": "Pokémon the Movie: I Choose You!",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2780/posters/2780.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2038",
+        "title": "Pokémon the Movie: The Power of Us",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2038/posters/2038.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3130",
+        "title": "Pokémon Detective Pikachu",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/3130/posters/25869224.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131339",
+        "title": "Pokémon: Mewtwo Strikes Back - Evolution",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/131339/posters/25869949.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "132595",
+        "title": "Pokémon the Movie: Secrets of the Jungle",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/132595/posters/5f0450df7fd3e.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_dragon-ball",
+    "name": "Dragon Ball Movies",
+    "description": "The 21 official animated theatrical films across Dragon Ball, Dragon Ball Z and Dragon Ball Super, in release order. Excludes television specials, OVAs and live-action adaptations.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "5301",
+        "title": "Dragon Ball: Curse of the Blood Rubies",
+        "year": "1986",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/5301/posters/65f02827873f6.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4871",
+        "title": "Dragon Ball: Sleeping Princess in Devil's Castle",
+        "year": "1987",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4871/posters/5ed8c3d71c905.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "10111",
+        "title": "Dragon Ball: Mystical Adventure",
+        "year": "1988",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/10111/posters/642fc5da2b98f.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "447",
+        "title": "Dragon Ball Z: Dead Zone",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/447/posters/447.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1342",
+        "title": "Dragon Ball Z: The World's Strongest",
+        "year": "1990",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1342/posters/65f0721772666.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2343",
+        "title": "Dragon Ball Z: The Tree of Might",
+        "year": "1990",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2343/posters/65f072df5cd95.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2494",
+        "title": "Dragon Ball Z: Lord Slug",
+        "year": "1991",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2494/posters/65f07ab71fcbc.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1225",
+        "title": "Dragon Ball Z: Cooler's Revenge",
+        "year": "1991",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1225/posters/65f0842f3ae53.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1904",
+        "title": "Dragon Ball Z: The Return of Cooler",
+        "year": "1992",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1904/posters/1904.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2199",
+        "title": "Dragon Ball Z: Super Android 13!",
+        "year": "1992",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2199/posters/69df97dab40ba.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "488",
+        "title": "Dragon Ball Z: Broly - The Legendary Super Saiyan",
+        "year": "1993",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/488/posters/488.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1530",
+        "title": "Dragon Ball Z: Bojack Unbound",
+        "year": "1993",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1530/posters/69df9770c2209.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "844",
+        "title": "Dragon Ball Z: Broly - Second Coming",
+        "year": "1994",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/844/posters/65f0aef9a8dc1.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2417",
+        "title": "Dragon Ball Z: Bio-Broly",
+        "year": "1994",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2417/posters/65f0ca0524227.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "897",
+        "title": "Dragon Ball Z: Fusion Reborn",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/897/posters/65f0cc721808b.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "799",
+        "title": "Dragon Ball Z: Wrath of the Dragon",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/799/posters/61685137c4134.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "7033",
+        "title": "Dragon Ball: The Path to Power",
+        "year": "1996",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/7033/posters/6436666233a6c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "430",
+        "title": "Dragon Ball Z: Battle of Gods",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/430/posters/430.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "568",
+        "title": "Dragon Ball Z: Resurrection 'F'",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/568/posters/568.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "87",
+        "title": "Dragon Ball Super: Broly",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/87/posters/648ec8164a5a3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "199171",
+        "title": "Dragon Ball Super: Super Hero",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/199171/posters/61bb48f1d05d7.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_godzilla",
+    "name": "Godzilla Movies",
+    "description": "The Japanese Godzilla films, including the anime trilogy, and American Godzilla films through Godzilla x Kong: The New Empire, in release order. Excludes recut editions, shorts and Kong-only films.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "5015",
+        "title": "Godzilla",
+        "year": "1954",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/5015/posters/61f7ffa24c7b4.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "18725",
+        "title": "Godzilla Raids Again",
+        "year": "1955",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/18725/posters/18725.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8188",
+        "title": "King Kong vs. Godzilla",
+        "year": "1962",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/8188/posters/8188.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "11843",
+        "title": "Mothra vs. Godzilla",
+        "year": "1964",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/11843/posters/66394cdacdfe2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "14227",
+        "title": "Ghidorah, the Three-Headed Monster",
+        "year": "1964",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/14227/posters/14227.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "12527",
+        "title": "Invasion of Astro-Monster",
+        "year": "1965",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/12527/posters/12527.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "28029",
+        "title": "Ebirah, Horror of the Deep",
+        "year": "1966",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/28029/posters/28029.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "23124",
+        "title": "Son of Godzilla",
+        "year": "1967",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/23124/posters/23124.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "11923",
+        "title": "Destroy All Monsters",
+        "year": "1968",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/11923/posters/11923.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "24146",
+        "title": "All Monsters Attack",
+        "year": "1969",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/24146/posters/24146.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "17739",
+        "title": "Godzilla vs. Hedorah",
+        "year": "1971",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/17739/posters/17739.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "18609",
+        "title": "Godzilla vs. Gigan",
+        "year": "1972",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/18609/posters/18609.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "21645",
+        "title": "Godzilla vs. Megalon",
+        "year": "1973",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/21645/posters/21645.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "14284",
+        "title": "Godzilla vs. Mechagodzilla",
+        "year": "1974",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/14284/posters/14284.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "28000",
+        "title": "Terror of Mechagodzilla",
+        "year": "1975",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/28000/posters/28000.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "65842",
+        "title": "The Return of Godzilla",
+        "year": "1984",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/65842/posters/688f3d69288fa.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "9698",
+        "title": "Godzilla vs. Biollante",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/9698/posters/688f3da9e79cd.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "12864",
+        "title": "Godzilla vs. King Ghidorah",
+        "year": "1991",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/12864/posters/688f3e479e7fd.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "20111",
+        "title": "Godzilla vs. Mothra",
+        "year": "1992",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/20111/posters/688f3ec6335f8.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "15403",
+        "title": "Godzilla vs. Mechagodzilla II",
+        "year": "1993",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/15403/posters/688f3fb115b26.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "16246",
+        "title": "Godzilla vs. SpaceGodzilla",
+        "year": "1994",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/16246/posters/16246.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "15623",
+        "title": "Godzilla vs. Destoroyah",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/15623/posters/688f40587fcd5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2517",
+        "title": "Godzilla",
+        "year": "1998",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2517/posters/60d1dfa36efaa.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "18248",
+        "title": "Godzilla 2000: Millennium",
+        "year": "1999",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/18248/posters/6a8d88095ce9d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "19557",
+        "title": "Godzilla vs. Megaguirus",
+        "year": "2000",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/19557/posters/19557.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "16384",
+        "title": "Godzilla, Mothra and King Ghidorah: Giant Monsters All-Out Attack",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/16384/posters/16384.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "15811",
+        "title": "Godzilla Against Mechagodzilla",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/15811/posters/15811.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "15753",
+        "title": "Godzilla: Tokyo S.O.S.",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/15753/posters/15753.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "12209",
+        "title": "Godzilla: Final Wars",
+        "year": "2004",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/12209/posters/12209.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1079",
+        "title": "Godzilla",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1079/posters/60bab543cdcb5.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "7637",
+        "title": "Shin Godzilla",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/7637/posters/69cf20206f62d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4805",
+        "title": "Godzilla: Planet of the Monsters",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4805/posters/4805.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3508",
+        "title": "Godzilla: City on the Edge of Battle",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/3508/posters/60c9f227e4249.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "9434",
+        "title": "Godzilla: The Planet Eater",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/9434/posters/9434.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "5812",
+        "title": "Godzilla: King of the Monsters",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/5812/posters/64c447c632958.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "40752",
+        "title": "Godzilla vs. Kong",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/40752/posters/604dc88e8f602.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "348155",
+        "title": "Godzilla Minus One",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/348155/posters/65b4b26a520a4.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "341781",
+        "title": "Godzilla x Kong: The New Empire",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/341781/posters/66079a1648409.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_x-men",
+    "name": "X-Men Movies",
+    "description": "The X-Men, Wolverine, Deadpool and New Mutants feature films through Deadpool & Wolverine, in release order. Includes related spin-offs; excludes unrelated MCU ensemble appearances.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "60871",
+        "title": "X-Men",
+        "year": "2000",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/60871/posters/61ca175d12ea7.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "72106",
+        "title": "X2",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/72106/posters/72106.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "75608",
+        "title": "X-Men: The Last Stand",
+        "year": "2006",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/75608/posters/619504a0249e8.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "42403",
+        "title": "X-Men Origins: Wolverine",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/42403/posters/64120bd17d3dc.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "69081",
+        "title": "X-Men: First Class",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/69081/posters/25869768.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "20145",
+        "title": "The Wolverine",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/20145/posters/20145.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "79",
+        "title": "X-Men: Days of Future Past",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/79/posters/79.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "115",
+        "title": "Deadpool",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/115/posters/633e92ab1e8c9.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "112",
+        "title": "X-Men: Apocalypse",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/112/posters/63c4e0518e847.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "143",
+        "title": "Logan",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/143/posters/60ed468198f2d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "91",
+        "title": "Deadpool 2",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/91/posters/22394915.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "185",
+        "title": "Dark Phoenix",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/185/posters/1846647.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2599",
+        "title": "The New Mutants",
+        "year": "2020",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2599/posters/5ed8f960ad9fa.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "49196",
+        "title": "Deadpool & Wolverine",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/49196/posters/6626684077855.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_transformers",
+    "name": "Transformers Movies",
+    "description": "The seven live-action Transformers films, including Bumblebee, plus the 1986 animated movie and Transformers One, in release order. Excludes television episodes and specials.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "2821",
+        "title": "The Transformers: The Movie",
+        "year": "1986",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2821/posters/65b38f250433c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "14648",
+        "title": "Transformers",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/14648/posters/14648.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "10466",
+        "title": "Transformers: Revenge of the Fallen",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/10466/posters/10466.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "12217",
+        "title": "Transformers: Dark of the Moon",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/12217/posters/64b13ffed2185.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "631",
+        "title": "Transformers: Age of Extinction",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/631/posters/631.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "408",
+        "title": "Transformers: The Last Knight",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/408/posters/408.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "52",
+        "title": "Bumblebee",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/52/posters/647f05b041d1c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "158131",
+        "title": "Transformers: Rise of the Beasts",
+        "year": "2023",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/158131/posters/6475750b537bd.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "158132",
+        "title": "Transformers One",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/158132/posters/66a34e0aa5e3a.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_star-trek",
+    "name": "Star Trek Movies",
+    "description": "The 13 theatrical Star Trek films and the streaming feature Section 31, in release order. Covers the original crew, Next Generation and Kelvin timelines; excludes television episodes.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "1928",
+        "title": "Star Trek: The Motion Picture",
+        "year": "1979",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1928/posters/1928.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3201",
+        "title": "Star Trek II: The Wrath of Khan",
+        "year": "1982",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/3201/posters/3201.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4606",
+        "title": "Star Trek III: The Search for Spock",
+        "year": "1984",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4606/posters/4606.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2464",
+        "title": "Star Trek IV: The Voyage Home",
+        "year": "1986",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2464/posters/2464.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2722",
+        "title": "Star Trek V: The Final Frontier",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2722/posters/2722.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "5792",
+        "title": "Star Trek VI: The Undiscovered Country",
+        "year": "1991",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/5792/posters/5792.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "6115",
+        "title": "Star Trek Generations",
+        "year": "1994",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/6115/posters/674cbbf137ae3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3616",
+        "title": "Star Trek: First Contact",
+        "year": "1996",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/3616/posters/63e697f5ea285.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3087",
+        "title": "Star Trek: Insurrection",
+        "year": "1998",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/3087/posters/674cbda364e2d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2486",
+        "title": "Star Trek: Nemesis",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2486/posters/2486.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "583",
+        "title": "Star Trek",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/583/posters/583.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "613",
+        "title": "Star Trek Into Darkness",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/613/posters/5f5f9ee2c3485.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "618",
+        "title": "Star Trek Beyond",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/618/posters/5f5f9fa933743.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "345859",
+        "title": "Star Trek: Section 31",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/345859/posters/6714138d87d1a.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_halloween",
+    "name": "Halloween Movies",
+    "description": "All 13 Halloween feature films through Halloween Ends, in release order. Includes Season of the Witch, remakes and alternate timelines.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "623",
+        "title": "Halloween",
+        "year": "1978",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/623/posters/623.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1339",
+        "title": "Halloween II",
+        "year": "1981",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1339/posters/1339.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2558",
+        "title": "Halloween III: Season of the Witch",
+        "year": "1982",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2558/posters/690af8f71338a.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1447",
+        "title": "Halloween 4: The Return of Michael Myers",
+        "year": "1988",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1447/posters/1447.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2587",
+        "title": "Halloween 5: The Revenge of Michael Myers",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2587/posters/2587.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "667",
+        "title": "Halloween: The Curse of Michael Myers",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/667/posters/667.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2609",
+        "title": "Halloween H20: 20 Years Later",
+        "year": "1998",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2609/posters/2609.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1527",
+        "title": "Halloween: Resurrection",
+        "year": "2002",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1527/posters/1527.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3779",
+        "title": "Halloween",
+        "year": "2007",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/3779/posters/6703e40984b82.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2802",
+        "title": "Halloween II",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2802/posters/69ed09cb9183d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "55",
+        "title": "Halloween",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/55/posters/62de8e791a805.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "132891",
+        "title": "Halloween Kills",
+        "year": "2021",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/132891/posters/615e071eeec89.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "136695",
+        "title": "Halloween Ends",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/136695/posters/63177f5d2d55c.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_friday-the-13th",
+    "name": "Friday the 13th Movies",
+    "description": "The 12 Friday the 13th and Jason feature films, including Freddy vs. Jason and the 2009 remake, in release order. Excludes television series.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "1703",
+        "title": "Friday the 13th",
+        "year": "1980",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1703/posters/653792b87e8bd.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "4100",
+        "title": "Friday the 13th Part 2",
+        "year": "1981",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/4100/posters/4100.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3014",
+        "title": "Friday the 13th Part III",
+        "year": "1982",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/3014/posters/6606022494902.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "6647",
+        "title": "Friday the 13th: The Final Chapter",
+        "year": "1984",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/6647/posters/6750ba180cea0.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "6031",
+        "title": "Friday the 13th: A New Beginning",
+        "year": "1985",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/6031/posters/660604d47e72d.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2231",
+        "title": "Friday the 13th Part VI: Jason Lives",
+        "year": "1986",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2231/posters/2231.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1736",
+        "title": "Friday the 13th Part VII: The New Blood",
+        "year": "1988",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1736/posters/66060777c5c12.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2393",
+        "title": "Friday the 13th Part VIII: Jason Takes Manhattan",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/2393/posters/6606087454729.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "773",
+        "title": "Jason Goes to Hell: The Final Friday",
+        "year": "1993",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/773/posters/675ad2ccf368f.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "3209",
+        "title": "Jason X",
+        "year": "2001",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/3209/posters/3209.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1658",
+        "title": "Freddy vs. Jason",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1658/posters/6606107dd71a3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1499",
+        "title": "Friday the 13th",
+        "year": "2009",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1499/posters/1499.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_nightmare-on-elm-street",
+    "name": "A Nightmare on Elm Street Movies",
+    "description": "The nine Freddy Krueger feature films, including New Nightmare, Freddy vs. Jason and the 2010 remake, in release order. Excludes television series.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "710",
+        "title": "A Nightmare on Elm Street",
+        "year": "1984",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/710/posters/710.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "912",
+        "title": "A Nightmare on Elm Street 2: Freddy's Revenge",
+        "year": "1985",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/912/posters/912.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1065",
+        "title": "A Nightmare on Elm Street 3: Dream Warriors",
+        "year": "1987",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1065/posters/1065.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "2437",
+        "title": "A Nightmare on Elm Street 4: The Dream Master",
+        "year": "1988",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/2437/posters/2437.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1739",
+        "title": "A Nightmare on Elm Street 5: The Dream Child",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1739/posters/1739.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1104",
+        "title": "Freddy's Dead: The Final Nightmare",
+        "year": "1991",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1104/posters/6605f4661dc80.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1546",
+        "title": "Wes Craven's New Nightmare",
+        "year": "1994",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1546/posters/65d027de11304.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1658",
+        "title": "Freddy vs. Jason",
+        "year": "2003",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1658/posters/6606107dd71a3.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1337",
+        "title": "A Nightmare on Elm Street",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/1337/posters/1337.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_batman",
+    "name": "Batman Movies",
+    "description": "The nine live-action Batman-led solo theatrical films from the 1966 movie through The Batman, in release order. Includes the Dark Knight trilogy; excludes ensemble films, serials and animation.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "6831",
+        "title": "Batman",
+        "year": "1966",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/6831/posters/695b11efa7e31.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1204",
+        "title": "Batman",
+        "year": "1989",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1204/posters/621e1de137962.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "865",
+        "title": "Batman Returns",
+        "year": "1992",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/865/posters/621e1e906cf52.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1180",
+        "title": "Batman Forever",
+        "year": "1995",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1180/posters/621e1ed514a93.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "1704",
+        "title": "Batman & Robin",
+        "year": "1997",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1704/posters/621e1f1b8ecc4.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "293",
+        "title": "Batman Begins",
+        "year": "2005",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/293/posters/60d4c7014e5e2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "116",
+        "title": "The Dark Knight",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/116/posters/60d4cbc556e3c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "222",
+        "title": "The Dark Knight Rises",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/222/posters/5ef3539e47d11.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "15778",
+        "title": "The Batman",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/15778/posters/6214e960f1997.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_iron-man",
+    "name": "Iron Man Movies",
+    "description": "The three Iron Man solo films in release order. Avengers and other ensemble appearances are separate.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "108",
+        "title": "Iron Man",
+        "year": "2008",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/108/posters/108.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "187",
+        "title": "Iron Man 2",
+        "year": "2010",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/187/posters/60bc249e50b7c.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "188",
+        "title": "Iron Man 3",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/188/posters/5f22e10faba24.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_thor",
+    "name": "Thor Movies",
+    "description": "The four Thor solo films in release order. Avengers and other ensemble appearances are separate.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "123",
+        "title": "Thor",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/123/posters/25871890.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "178",
+        "title": "Thor: The Dark World",
+        "year": "2013",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/178/posters/60bc253ec2fc2.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "62",
+        "title": "Thor: Ragnarok",
+        "year": "2017",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/62/posters/61b784bdb29de.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "131141",
+        "title": "Thor: Love and Thunder",
+        "year": "2022",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/131141/posters/628f2de530878.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_captain-america",
+    "name": "Captain America Movies",
+    "description": "The four MCU Captain America films through Brave New World, in release order. Includes Steve Rogers and Sam Wilson; Avengers films are separate.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "180",
+        "title": "Captain America: The First Avenger",
+        "year": "2011",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/180/posters/61b6137f53372.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "965",
+        "title": "Captain America: The Winter Soldier",
+        "year": "2014",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/965/posters/965.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "118",
+        "title": "Captain America: Civil War",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/118/posters/5f19ac64da74f.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "160768",
+        "title": "Captain America: Brave New World",
+        "year": "2025",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/160768/posters/672fe9b2e6ac2.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_avengers",
+    "name": "Avengers Movies",
+    "description": "The four released Avengers team films through Endgame, in release order. Excludes solo films and unreleased sequels.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "31",
+        "title": "The Avengers",
+        "year": "2012",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/31/posters/31.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "59",
+        "title": "Avengers: Age of Ultron",
+        "year": "2015",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/59/posters/25871882.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "8",
+        "title": "Avengers: Infinity War",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/8/posters/8.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "148",
+        "title": "Avengers: Endgame",
+        "year": "2019",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/148/posters/5f21e4031fea4.jpg"
+      }
+    ]
+  },
+  {
+    "id": "collection_deadpool",
+    "name": "Deadpool Movies",
+    "description": "The three Deadpool-led feature films through Deadpool & Wolverine, in release order. Excludes alternate cuts and supporting appearances.",
+    "items": [
+      {
+        "mediaType": "movie",
+        "mediaId": "115",
+        "title": "Deadpool",
+        "year": "2016",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/115/posters/633e92ab1e8c9.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "91",
+        "title": "Deadpool 2",
+        "year": "2018",
+        "imageUrl": "https://artworks.thetvdb.com/banners/movies/91/posters/22394915.jpg"
+      },
+      {
+        "mediaType": "movie",
+        "mediaId": "49196",
+        "title": "Deadpool & Wolverine",
+        "year": "2024",
+        "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/49196/posters/6626684077855.jpg"
       }
     ]
   }

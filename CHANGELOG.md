@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-28 — Expand searchable public franchise collections
+
+- Add 15 curated movie collections: Pokémon, Dragon Ball, Godzilla, X-Men,
+  Transformers, Star Trek, Halloween, Friday the 13th, A Nightmare on Elm Street,
+  Batman, Iron Man, Thor, Captain America, Avengers and Deadpool. The starter
+  catalog now has 41 collections and 581 movie references across them.
+- Rename existing collections to The Lord of the Rings & The Hobbit,
+  Batman: The Dark Knight Trilogy and James Bond / 007; preserve their IDs and
+  contents. These names work with the existing name-only search matching.
+- Resolve new references against TVDB, review unmatched title aliases, and test
+  collection coverage, duplicate IDs, artwork, search phrases and public access.
+  No schema migration or changes to users' saved copies are needed.
+
 ## 2026-10-28 — Reinforce catalog search with named public playlists
 
 - Show up to two public playlists before media results on mobile and desktop
