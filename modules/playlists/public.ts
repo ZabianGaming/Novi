@@ -1,9 +1,10 @@
 import collections from "./starter-collections.json" with {type:"json"};
+import banners from "./starter-banners.json" with {type:"json"};
 import { getCommunityPlaylist, getPlaylist, importPlaylistItems, listCommunityPlaylists, PlaylistError, validateIdentity, type PlaylistItem, type PlaylistSummary } from "./store.ts";
 
 const stamp="2026-10-16T00:00:00.000Z";
 function starterSummary(row:(typeof collections)[number]):PlaylistSummary {
-  return {id:row.id,name:row.name,description:row.description,itemCount:row.items.length,containsItem:false,isPublic:true,curated:true,createdAt:stamp,updatedAt:stamp};
+  return {id:row.id,name:row.name,description:row.description,bannerUrl:(banners as Record<string,{imageUrl:string}>)[row.id]?.imageUrl,itemCount:row.items.length,containsItem:false,isPublic:true,curated:true,createdAt:stamp,updatedAt:stamp};
 }
 export async function browsePublicPlaylists(userId:string) {
   return [...collections.map(starterSummary),...await listCommunityPlaylists(userId)];

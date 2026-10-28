@@ -17,3 +17,14 @@
 @media(max-width:720px){.browseBar{gap:10px;margin-bottom:16px}.browseBar p{font-size:.83rem}.bulkActions{gap:10px}.bulkActions button{font-size:.82rem;min-height:44px}.visibility small{font-size:.8rem}.collectionTools{gap:14px}.itemActions{display:grid;gap:0}.itemActions button{text-align:left;justify-content:flex-start}.titleCard .textButton{line-height:1.4}}
 
 @media(max-width:720px){.library[data-selected="true"] .collectionList{display:none}}
+
+.publicLibrary{grid-template-columns:minmax(270px,340px) minmax(0,1fr)}
+.publicLibrary .collectionList{gap:8px;overflow:visible}
+.collectionList .publicRow{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:24px minmax(0,1fr) 18px;gap:12px;width:100%;max-width:none;min-height:82px;padding:14px 12px;border:1px solid rgba(180,195,220,.15);border-radius:8px;background:#0b1420;color:#f6f7fb}
+.publicRow>span:not([aria-hidden]){position:relative;z-index:1}
+.publicRow .playlistCopy{padding-right:12%;line-height:1.4}
+.publicRow .playlistCopy small{color:#b9c3d4}
+.publicRow .listIcon{display:grid;place-items:center;color:#c6c9eb}
+.collectionList .publicRow[aria-current=page]{background:#0b1420;border-color:var(--brand);box-shadow:inset 3px 0 var(--brand)}
+.collectionList .publicRow:hover{border-color:var(--brand-soft)}
+@media(max-width:720px){.publicLibrary{display:block}.collectionList .publicRow{min-height:80px;padding:13px 10px}.publicRow .playlistCopy>span{font-size:.9rem}.publicRow .playlistCopy small{font-size:.76rem}}

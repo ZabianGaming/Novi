@@ -136,6 +136,22 @@ additional built-in collections.
 
 ### Search companion collections — 2026-10-28
 
+Public playlist rows and catalog-search matches show member-title wallpaper
+banners, with lazy images and a dark fade for readable text. The 41 curated
+backdrops live in `modules/playlists/starter-banners.json`, including the source
+movie ID and dimensions. Refresh with the configured server environment and
+`scripts/refresh-playlist-banners.mjs`; it reuses the title-page landscape artwork
+selector and refuses to replace the manifest if a collection has no backdrop.
+These are provider-hosted movie images, not generated franchise illustrations or
+stretched posters. The browser does not need provider requests for curated banners.
+
+Community rows resolve artwork only as they approach the viewport through
+`/api/v1/playlists/public/<id>/banner`. The endpoint rechecks signed-in public
+access, tries up to three current members using cached TVDB metadata, and returns
+no artwork on a provider failure or missing landscape images. It stores no
+membership-derived banner in a shared cache; ordinary list navigation remains
+usable while artwork is missing. No schema migration is needed.
+
 The starter library now contains 41 collections with 581 title references (movies
 can appear in more than one collection). Added in release order:
 

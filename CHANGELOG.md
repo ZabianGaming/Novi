@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-28 — Add member-movie wallpapers to public playlists
+
+- Give all 41 curated public playlists verified TVDB landscape banners from
+  movies in each collection, using the same artwork selection as title pages.
+  Store only provider references and source identities; no artwork files or
+  database migration are required.
+- Show readable banners in the mobile/desktop public browser and playlist search
+  results. Lazy-load images with a dark text fade and preserve selection/navigation.
+- Resolve community banners lazily through an authenticated public-only endpoint,
+  checking current visibility and up to three current members. Missing artwork or
+  provider failures leave the playlist usable without stretching poster artwork.
+- Validate TypeScript, scoped ESLint, the build and eight focused tests, plus
+  mobile/desktop artwork loading, readable rows and collection navigation.
+
 ## 2026-10-28 — Expand searchable public franchise collections
 
 - Add 15 curated movie collections: Pokémon, Dragon Ball, Godzilla, X-Men,

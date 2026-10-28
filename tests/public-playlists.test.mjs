@@ -6,6 +6,7 @@ import {createLocalD1} from '../services/local-d1.mjs';
 import {createPlaylist,addPlaylistItem,setPlaylistPublic,getPlaylist,listPlaylists} from '../modules/playlists/store.ts';
 import {browsePublicPlaylists,readPublicPlaylist,transferPlaylist} from '../modules/playlists/public.ts';
 import {matchingPlaylists} from '../app/catalog-search-view.ts';
+import {playlistBanner} from '../modules/playlists/banner.ts';
 test('public transfers use a readable source, own destination and independent title snapshots',async()=>{
  const root=await mkdtemp(join(tmpdir(),'novi-public-'));const db=createLocalD1(join(root,'test.sqlite3'));const prev=globalThis.__NOVI_RUNTIME_BINDINGS__;
  globalThis.__NOVI_RUNTIME_BINDINGS__={DB:db};
@@ -28,6 +29,23 @@ test('public transfers use a readable source, own destination and independent ti
   await setPlaylistPublic('alice',source.id,false);await assert.rejects(transferPlaylist('bob',source.id,{source:'public'}),error=>error.status===404);
   assert.equal((await listPlaylists('bob')).length,2);
  } finally {globalThis.__NOVI_RUNTIME_BINDINGS__=prev;db.close();await rm(root,{recursive:true,force:true});}
+});
+
+test('curated banners are landscape artwork from a movie actually in each playlist',async()=>{
+ const groups=JSON.parse(await readFile(new URL('../modules/playlists/starter-collections.json',import.meta.url),'utf8'));
+ const banners=JSON.parse(await readFile(new URL('../modules/playlists/starter-banners.json',import.meta.url),'utf8'));
+ assert.deepEqual(Object.keys(banners).sort(),groups.map(group=>group.id).sort());
+ for(const group of groups){const banner=banners[group.id];assert.ok(group.items.some(item=>item.mediaId===banner.mediaId&&item.mediaType===banner.mediaType),group.name);assert.match(banner.imageUrl,/^https:\/\/artworks\.thetvdb\.com\//);assert.ok(banner.width>=1280&&banner.height>=720&&banner.width/banner.height>=1.5&&banner.width/banner.height<=2.1);}
+});
+
+test('community banner lookup uses current members, bounded fallback and no poster substitution',async()=>{
+ const items=Array.from({length:4},(_,index)=>({mediaId:String(index+1),mediaType:'movie',imageUrl:'https://example.com/poster.jpg'}));
+ const calls=[];
+ assert.equal(await playlistBanner(items,async(type,id)=>{calls.push([type,id]);return id===2?{imageUrl:'https://example.com/wallpaper.jpg'}:null;}),'https://example.com/wallpaper.jpg');
+ assert.deepEqual(calls,[['movie',1],['movie',2]]);
+ let attempts=0;assert.equal(await playlistBanner(items,async()=>{attempts++;return null;}),null);assert.equal(attempts,3);
+ assert.equal(await playlistBanner(items,async()=>{throw new Error('Provider offline');}),null);
+ assert.equal(await playlistBanner([],async()=>{throw new Error('Must not be called');}),null);
 });
 test('starter collections contain verified unique TVDB references and complete intended sets',async()=>{
  const groups=JSON.parse(await readFile(new URL('../modules/playlists/starter-collections.json',import.meta.url),'utf8'));
