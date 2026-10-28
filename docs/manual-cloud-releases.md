@@ -29,12 +29,16 @@ release command after pushing. The owner's authorization persists for this routi
    requires a feature branch and rejects `main`, `develop`, detached HEAD and CI.
 4. Report the commit, Worker URL, upload outcome and hosted smoke outcome.
 
-The command rebuilds the selected target, verifies `dist-cloud/` and the private
-credentials against Worker/project/server/URL pins, executes the compiled local
+The command checks the existing Worker's hosted auth/login/access behavior,
+rebuilds the selected target, verifies `dist-cloud/`, executes the compiled local
 workerd checks, and rechecks the clean local and pushed revision before uploading.
-It passes the explicit generated config and existing private secret file to
-Wrangler, then checks hosted auth configuration, login/CSS, signed-out access and
-foreign-origin session rejection. It performs no database migration or media work.
+It passes the explicit generated config and `--keep-vars` to Wrangler, preserving
+stored secrets and dashboard variables, then checks hosted auth configuration,
+login/CSS, signed-out access and
+foreign-origin session rejection. The public auth configuration must match its
+pre-upload baseline. It performs no database migration or media work. Initial
+configuration or explicit credential changes additionally validate supplied
+credentials against the Worker/project/server/URL pins.
 
 The local lock `.wrangler/manual-cloud-release.lock` prevents overlapping releases
 from this checkout and protects its shared build output. A killed process may
@@ -52,16 +56,16 @@ rollback. Revert the source change before the next routine release.
 ## Authentication and private files
 
 Use `npx wrangler whoami` to verify the existing login; authenticate with Wrangler
-only if needed. Do not use GitHub secrets or copy credentials into commands/logs.
-Defaults are ignored local files:
+only if needed. Routine code deployments reuse secrets already stored in
+Cloudflare and require no local secrets JSON. A missing local file is not a
+reason to recreate, rotate or copy credentials. An unconfigured Worker fails
+preflight and needs deliberate initial configuration before a code-only release.
 
-- Preview: `.novi/cloud-shared-preview-secrets.json` (already prepared here).
-- Production: `.novi/cloud-production-secrets.json` (prepare from the existing
-  production identity and secrets before the first local production release).
-
-An explicit private file can be supplied as the last argument, for example
+For initial configuration or a deliberate credential update, an explicit private
+file can be supplied as the last argument, for example
 `npm run deploy:cloud -- preview .novi/cloud-shared-preview-secrets.json`.
-The script reuses that file and never writes a temporary GitHub secrets copy.
+The existing ignored preview setup file is available for that purpose only.
+The script reuses an explicitly supplied file and never writes a temporary copy.
 Never upload the blank example or print real secret values. Application secrets
 stay out of cloud builds and Git. Keep original encryption keys and existing
 provider consent settings when changing deployment methods.

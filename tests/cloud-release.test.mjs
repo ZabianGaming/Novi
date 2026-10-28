@@ -77,6 +77,9 @@ test("hosted smoke checks only configured auth, login/assets and rejected unauth
   };
   await smokeCloudRelease("production", path, fetcher);
   assert.deepEqual(calls.map(call => call.path), ["/api/v1/auth/config", "/login", "/assets/login.css", "/api/v1/profiles/streaming", "/api/v1/auth/session"]);
+  const baseline = await smokeCloudRelease("production", undefined, fetcher);
+  assert.deepEqual(baseline, { url: secrets.SUPABASE_URL, publishableKey: secrets.SUPABASE_PUBLISHABLE_KEY });
+  wrongKey = true; await assert.rejects(smokeCloudRelease("production", undefined, fetcher, baseline)); wrongKey = false;
   wrongKey = true; await assert.rejects(smokeCloudRelease("production", path, fetcher)); wrongKey = false;
   css = "https://foreign.invalid/leak.css"; await assert.rejects(smokeCloudRelease("production", path, fetcher)); css = "/assets/login.css";
   expose = true; await assert.rejects(smokeCloudRelease("production", path, fetcher)); expose = false;
@@ -106,6 +109,36 @@ test("manual release context reserves production for main and excludes CI and de
 });
 
 for (const target of ["preview", "production"]) {
+  test(`${target} code-only release preserves stored secrets without requiring a private file`, () => fixture(target, async ({ root, options, artifactDirectory }) => {
+    const branch = options.ref.slice(11), sha = "d".repeat(40), commands = [];
+    const baseline = { url: "https://shared.supabase.co", publishableKey: "fixture-public" };
+    let smokeCalls = 0, failPreflight = false;
+    const run = (command, args) => {
+      commands.push([command, ...args]);
+      if (command === "git") {
+        if (args[0] === "symbolic-ref") return branch;
+        if (args[0] === "rev-parse") return sha;
+        if (args[0] === "ls-remote") return `${sha}\t${options.ref}`;
+      }
+      return "";
+    };
+    const smoke = async (actualTarget, path, _fetcher, expected) => {
+      assert.equal(actualTarget, target); assert.equal(path, undefined);
+      if (failPreflight) throw new Error("Unconfigured Worker");
+      if (smokeCalls++) assert.deepEqual(expected, baseline);
+      return baseline;
+    };
+    const config = { target, environment: {}, run, smoke, artifactDirectory, stateDirectory: join(root, "state") };
+    await deployCloud(config);
+    assert.equal(smokeCalls, 2, "check existing configuration before upload, then verify it is preserved");
+    const upload = commands.find(c => c.includes("deploy"));
+    assert.ok(upload.includes("--keep-vars"));
+    assert.ok(!upload.includes("--secrets-file"));
+    failPreflight = true; commands.length = 0;
+    await assert.rejects(deployCloud(config), /existing Worker is not configured/);
+    assert.ok(commands.every(c => c[0] === "git"), "an unconfigured Worker must fail before build or upload");
+  }));
+
   test(`${target} manual release builds, verifies, uploads once, records and checks the pushed revision`, () => fixture(target, async ({ root, options, secrets, artifactDirectory }) => {
     const privateFile = join(root, "private.json");
     await writeFile(privateFile, JSON.stringify(secrets));

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-28 — Preserve existing Cloudflare secrets on routine releases
+
+- Correct the local helper's unnecessary requirement for a deployment secrets
+  JSON. Ordinary code uploads retain stored Worker secrets and dashboard variables
+  with `--keep-vars`; private files are optional explicit configuration updates.
+- Verify hosted auth/login/access before upload and compare the public auth
+  configuration afterward. Fail before upload when the existing Worker is not
+  configured. Keep branch, artifact and compiled-runtime checks in place.
+- Confirm that preview is configured; the production Worker `novi` currently has
+  no bindings or secrets and reports authentication as unconfigured. This is a
+  separate initial-configuration issue, not a missing local JSON requirement.
+
 ## 2026-10-28 — Promote local releases and retire develop
 
 - Merge the manual Cloudflare release branch through `develop` into `main` at
