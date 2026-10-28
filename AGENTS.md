@@ -1,4 +1,4 @@
-# Git delivery for this family's development branch
+# Git delivery and hosted releases
 
 ## Model selection
 
@@ -9,19 +9,23 @@
   Database work alone is not a reason to select Astra.
 - Keep delegated objectives and context focused to reduce token overhead.
 
-The owner requests tracked, reversible delivery of completed changes on
-`torbox-direct-connect`.
-The owner moved the previous baseline to `main` and authorized this branch for
-direct TorBox streaming development.
+The owner requests tracked, reversible delivery on feature branches created from
+`main`. The hosted release workflow uses `develop` for the shared preview Worker
+and `main` for the production Worker. Changes to other branches run checks only.
+Both hosted environments deliberately share one Supabase project; preview retains
+its own server ID and maintenance/cleanup stays disabled.
 
 - After each completed request, run appropriate checks, commit the relevant
-  changes with a clear message, update `CHANGELOG.md`, and push this branch to
-  `origin`. The owner's authorization to do this persists across requests.
+  changes with a clear message, update `CHANGELOG.md`, and push the active feature
+  branch to `origin`. The owner's authorization persists across requests.
 - Preserve unrelated or unfinished edits. Group independent changes into focused
   commits when practical, and report the resulting commit(s) to the owner.
-- Never force-push, merge into, or push to the original/default branch unless the
-  owner explicitly requests it. If working on another branch, clarify the intended
-  destination before applying this automatic push preference.
+- Never force-push, merge into, or push to `main` or `develop` unless the owner
+  explicitly requests the release. Pushing either branch can deploy live code.
+- Use the checked GitHub cloud-release workflow for hosted releases. Do not bypass
+  it with an ad hoc Wrangler deployment unless the owner explicitly requests one.
+- Keep schema migrations manual and reviewed while preview and production share
+  a database. A preview migration changes the production schema immediately.
 - Keep credentials, local environment files, runtime databases, media, logs and
   generated verification images out of Git. Respect `.gitignore`.
 - If validation or pushing fails, resolve it when safe; otherwise explain the
