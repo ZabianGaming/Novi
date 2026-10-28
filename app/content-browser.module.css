@@ -62,8 +62,6 @@
 .cardMeta{display:flex;gap:8px;font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:#a8a9ae}
 .cardMeta span:first-child{color:#7cdb91}
 .cardBody p{color:#a6a7ac;font-size:.72rem;line-height:1.45;margin:10px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:2.1em}
-.cardLink{font-size:.7rem;font-weight:700;color:#f0f0f0}
-.cardLink b{font-size:1rem;color:#ff6448}
 
 .recommendationEmpty{margin:12px clamp(24px,4vw,72px);min-height:150px;border:1px solid rgba(255,255,255,.09);border-radius:10px;background:linear-gradient(120deg,#15161a,#0d0e11);display:flex;align-items:center;gap:22px;padding:28px}
 .recommendationEmpty>span{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:rgba(var(--brand-tint),.14);color:#ff6a50;font-size:1.4rem}
@@ -202,8 +200,6 @@
 
 .cardBody p{font-size:.8rem;color:var(--text-secondary);line-height:1.5}
 
-.cardLink{font-size:.78rem}
-.cardLink b{color:var(--brand-bright)}
 
 .recommendationEmpty{background:linear-gradient(120deg,var(--surface-1),var(--surface-0));border-color:rgba(var(--brand-tint),.14)}
 

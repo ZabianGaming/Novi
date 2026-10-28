@@ -16,7 +16,7 @@ const MAX_BROWSE_GENRES = 4;
 const MAX_FALLBACK_QUERIES = 8;
 interface ApiResponse<T> { status?: string; data?: T; }
 export interface MovieCollectionReference { id: number; name: string; isOfficial: boolean; }
-interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; first_air_time?: string; first_release?: string; firstRelease?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; lists?: MovieCollectionReference[]; }
+interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; image_url?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; first_air_time?: string; first_release?: string; firstRelease?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; lists?: MovieCollectionReference[]; }
 interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?: number; status?: { name?: string }; genres?: Array<{ name?: string }>; releases?: Array<{ date?: string; country?: string }>; remoteIds?: Array<{ id?: string; sourceName?: string; type?: number }>; episodes?: Array<{ id?: number; name?: string; overview?: string; number?: number; absoluteNumber?: number | null; seasonNumber?: number; image?: string; aired?: string; runtime?: number }>; }
 interface TranslationRecord { name?: string; overview?: string; language?: string; }
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
@@ -160,7 +160,7 @@ export class TvdbClient {
       const name = translated || record.name;
       if (!Number.isSafeInteger(id) || !name) return [];
       const nativeOverview = record.primary_language === "eng" || !record.primary_language ? record.overview || record.overview_translated?.[0] : null;
-      return [{ tvdbId: id, mediaType: record.type, name, slug: record.slug || null, imageUrl: artwork(record.thumbnail || record.primary_image || record.image), year: record.year || null, releaseDate: recordDate(record, record.type), overview: nativeOverview || null, score: record.score || 0, needsEnglish: Boolean(record.primary_language && record.primary_language !== "eng"), hasEnglishName: Boolean(translated || !record.primary_language || record.primary_language === "eng") }];
+      return [{ tvdbId: id, mediaType: record.type, name, slug: record.slug || null, imageUrl: firstArtwork(record.thumbnail, record.primary_image, record.image, record.image_url), year: record.year || null, releaseDate: recordDate(record, record.type), overview: nativeOverview || null, score: record.score || 0, needsEnglish: Boolean(record.primary_language && record.primary_language !== "eng"), hasEnglishName: Boolean(translated || !record.primary_language || record.primary_language === "eng") }];
     });
   }
 
@@ -238,8 +238,9 @@ export class TvdbClient {
 }
 
 function normalizeMany(records: BaseRecord[], mediaType: CatalogItem["mediaType"]) { return records.flatMap((record): CatalogItem[] => record.id && record.name ? [normalize(record, mediaType)] : []); }
-function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: artwork(record.image), year: record.year || record.firstAired?.slice(0, 4) || null, releaseDate: recordDate(record, mediaType), overview: record.overview || null, score: record.score || 0 }; }
+function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: firstArtwork(record.image, record.image_url, record.primary_image, record.thumbnail), year: record.year || record.firstAired?.slice(0, 4) || null, releaseDate: recordDate(record, mediaType), overview: record.overview || null, score: record.score || 0 }; }
 function recordDate(record: BaseRecord & { releases?: Array<{ date?: string }> }, mediaType: CatalogItem["mediaType"]) { const values = mediaType === "series" ? [record.firstAired, record.first_air_time] : [record.first_release, record.firstRelease, ...(record.releases ?? []).map((release) => release.date)]; return values.filter((value): value is string => Boolean(value && /^\d{4}-\d{2}-\d{2}/.test(value))).map((value) => value.slice(0, 10)).sort()[0] ?? null; }
 function upcomingItem(item: CatalogItem) { return isUpcomingRelease(item); }
-function artwork(value?: string) { if (!value) return null; if (value.startsWith("https://")) return value; if (value.includes(":")) return null; return `${ART}/${value.replace(/^\/+/, "")}`; }
+function firstArtwork(...values: Array<string | undefined>) { for (const value of values) { const image = artwork(value); if (image) return image; } return null; }
+function artwork(value?: string) { if (!value || /\/images\/missing\//i.test(value)) return null; if (value.startsWith("https://")) return value; if (value.includes(":")) return null; return `${ART}/${value.replace(/^\/+/, "")}`; }
 function interleave<T>(left: T[], right: T[]) { const result: T[] = []; const length = Math.max(left.length, right.length); for (let index = 0; index < length; index += 1) { if (left[index]) result.push(left[index]); if (right[index]) result.push(right[index]); } return result; }

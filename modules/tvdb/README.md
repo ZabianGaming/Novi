@@ -21,6 +21,9 @@ When the primary spelling fills its 60-record page, search merges one additional
 page before ranking. Alternate/fallback spellings never paginate, and an overflow-page
 failure preserves the first page. This prevents provider ordering from hiding an exact
 classic behind the first-page cutoff without unbounded pagination.
+Search and detail posters accept TVDB's `image_url` as well as existing image fields;
+provider `/images/missing/` placeholders do not mask a valid alternative. Entries
+with no real provider artwork keep the UI fallback; no extra per-card lookups run.
 Episode details retain TheTVDB's seasonal and absolute numbers. Anime pages display both when
 available so acquisition can match either `S01E03` or release-group forms such as `- 15`.
 

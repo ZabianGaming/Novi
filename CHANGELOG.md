@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-10-27 — Shorten catalog cards and recover alternate poster fields
+
+- Remove the redundant Details, request & watch footer and its styles from shared
+  catalog cards; keep the full card link and accessible title label.
+- Support TVDB image_url in search and detail normalization, checking alternative
+  image fields when earlier values are provider missing-image placeholders.
+- Verify TVDB has no poster or artwork entries for Pokemon Talk (424499) and
+  Pokemon Violet (448222); retain the honest fallback for these metadata gaps.
+- Add compiled API coverage for alternate image fields, placeholder rejection and
+  detail posters. No per-result requests or unrelated franchise images are added.
+- Pass 13 focused compiled API/render checks and TypeScript; scoped lint reports
+  no errors (the existing img-element optimization advisory remains).
+
 ## 2026-10-27 — Recover classics beyond the first search page
 
 - Fix recent-search Window.fetch illegal invocation by preserving the native receiver

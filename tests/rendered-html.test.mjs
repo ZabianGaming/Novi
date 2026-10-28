@@ -350,6 +350,38 @@ test("renders series and episode metadata from English TVDB translations", async
   }
 });
 
+test("search and detail posters use image_url and skip provider missing-image placeholders", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-artwork-field-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ data: { token: "fixture-artwork-field-token" } });
+    if (url.pathname.endsWith("/search")) return Response.json({ data: [
+      { tvdb_id: "98001", type: "movie", name: "Poster Fixture", image_url: "/posters/real.jpg" },
+      { tvdb_id: "98002", type: "movie", name: "Poster Fixture Alternate", thumbnail: "https://artworks.thetvdb.com/banners/images/missing/movie.jpg", image_url: "/posters/alternate.jpg" },
+      { tvdb_id: "98003", type: "movie", name: "Poster Fixture Missing", image_url: "https://artworks.thetvdb.com/banners/images/missing/movie.jpg" },
+    ] });
+    if (url.pathname.endsWith("/movies/98001/extended")) return Response.json({ data: { id: 98001, name: "Poster Fixture", image: "https://artworks.thetvdb.com/banners/images/missing/movie.jpg", image_url: "/posters/detail.jpg" } });
+    if (url.pathname.endsWith("/movies/98001/translations/eng")) return Response.json({ data: { name: "Poster Fixture" } });
+    throw new Error(`Unexpected poster lookup: ${url.pathname}`);
+  };
+  try {
+    const search = await request("/api/v1/metadata/tvdb/search?query=poster%20fixture", "application/json");
+    assert.equal(search.status, 200);
+    const items = (await search.json()).data;
+    assert.equal(items.find(item => item.tvdbId === 98001).imageUrl, "https://artworks.thetvdb.com/posters/real.jpg");
+    assert.equal(items.find(item => item.tvdbId === 98002).imageUrl, "https://artworks.thetvdb.com/posters/alternate.jpg");
+    assert.equal(items.find(item => item.tvdbId === 98003).imageUrl, null);
+    const detail = await request("/api/v1/metadata/tvdb/title?mediaType=movie&tvdbId=98001", "application/json");
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).data.imageUrl, "https://artworks.thetvdb.com/posters/detail.jpg");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("returns English TVDB translations in search result cards", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;
