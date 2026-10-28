@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-28 — Review indexer coverage and acquisition search
+
+- Start `codex/indexer-search-review` from production main and document confirmed
+  title/year and episode-format false negatives, provider context/routing gaps,
+  all-provider fan-out, result limits and missing playback diagnostics.
+- Reproduce matching gaps offline and run 119 existing matching/cache/preparation
+  tests. Record a prioritized implementation plan in `docs/indexer-search-review.md`.
+  This review changes no runtime search behavior, providers or account settings.
+
 ## 2026-10-28 — Release mobile search and public playlist improvements
 
 - Promote the preview-accepted mobile search layout, direct sort picker,
