@@ -136,3 +136,48 @@ per-stage diagnostics; metadata-aware provider queries; progressive first-playba
 selection with hash deduplication; bounded fallback and backup budgets; then a
 Worker-origin health/coverage comparison using the owner's failed-title examples.
 Select additional providers from measured unique usable results and reliability.
+
+## Owner example: Pokémon season 5, episode 12
+
+Checked read-only on 2026-10-28 after the owner supplied this failed playback case.
+TVDB series 76703 / IMDb tt0168366 identifies episode 208540 as **A Parent
+Trapped!**, S05E12, aired 2001-10-25, with absolute number **226**. The series
+debut year is 1997 and its genres include Anime, so Novi builds
+`Pokémon S05E12` and the anime fallback `Pokémon 226`.
+The [official Pokémon TV episode](https://www.youtube.com/watch?v=nESCOwke9s4)
+also identifies A Parent Trapped as season 5, episode 12. Do not silently convert
+between absolute-number conventions without an explicit episode-order mapping.
+
+Three existing public native adapters were queried from the local maintainer
+machine using the current adapter code and an eight-second deadline. No TorBox
+calls or submissions were made; these are not Worker-origin health measurements
+or a reproduction of the owner's original request at the original time.
+
+| Adapter / query | Observation |
+| --- | --- |
+| Torrentio / IMDb tt0168366:5:12 | 21 normalized candidates; 4 accepted by `isRelevantRelease` |
+| ThePirateBay / Pokémon S05E12 | Successful response with zero candidates |
+| AnimeTosho / Pokémon 226 | Request failed from this machine |
+
+The four accepted Torrentio results were season-5 packs. Two explicitly advertise
+480p HEVC/x265; two do not identify their codec. Their TorBox cache membership,
+contained filenames, actual audio/video streams and compatibility with the owner's
+registered device were not inspected, so acceptance here does not certify playback.
+
+A concrete recall gap appeared in the returned set: the H.264 pack
+`Pokemon.S01-S19.DUBBED.WEBRip.AAC.2.0.x264-SRS` passed correlated identity
+matching but failed the later episode/season-pack gate. The returned complete-series
+packs also failed eligibility. A season-range-aware check could preserve such
+candidates for target-file validation, but a pack name alone must not certify that
+the exact episode exists or prevent later file/codec validation.
+
+Additional offline probes using this actual request accepted
+`Pokemon.S05E12.1080p.WEB-DL.x264` and `Pokemon - 226 [Dual Audio]`, but rejected
+`Pokemon.5x12.1080p.WEB-DL.x264` and
+`Pokemon.Master.Quest.S05E12.1080p.WEB-DL.x264` under an uncorrelated fixture
+provider. The latter needs a verified series/season alias, not broad token matching.
+
+Prioritize episode-format/season-range matching and explicit order/alias metadata
+for this case, then inspect sanitized cached-source and device-rejection outcomes
+before concluding more providers are necessary. Existing returned candidates make
+"no indexer returned anything" an insufficient explanation for this snapshot.

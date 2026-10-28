@@ -2,6 +2,9 @@
 
 ## 2026-10-28 — Review indexer coverage and acquisition search
 
+- Trace the owner's Pokémon S05E12 example: confirm TVDB identity/absolute numbering,
+  inspect three public adapters without TorBox calls, and record rejected
+  multi-season packs plus unverified cache/device gates in the review.
 - Start `codex/indexer-search-review` from production main and document confirmed
   title/year and episode-format false negatives, provider context/routing gaps,
   all-provider fan-out, result limits and missing playback diagnostics.
