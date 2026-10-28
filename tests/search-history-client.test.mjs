@@ -5,6 +5,48 @@ import { SearchHistoryClient } from "../app/search-history-client.ts";
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const reply = (userId, queries) => Response.json({ userId, queries });
 const tick = () => new Promise(resolve => setImmediate(resolve));
+
+test("clear all removes only its displayed snapshot and keeps other-device additions", async () => {
+  let queries = ["Dune", "Alien"], deletes = [];
+  const { client, state } = fixture(async (_url, init) => {
+    if (init.method === "DELETE") {
+      const body = JSON.parse(init.body);
+      assert.equal(body.expectedUserId, "alice");
+      deletes.push(body.query);
+      queries = queries.filter(query => query !== body.query);
+      if (deletes.length === 1) queries.unshift("New on another device");
+    }
+    return reply("alice", queries);
+  });
+  await client.load(); await client.forgetAll();
+  assert.deepEqual(deletes, ["Dune", "Alien"]);
+  assert.deepEqual(state().queries, ["New on another device"]);
+  assert.equal(state().pending, 0);
+});
+
+test("clear all stops on failures and leaves remaining history available to retry", async () => {
+  let deletes = 0;
+  const { client, state } = fixture(async (_url, init) => {
+    if (init.method === "DELETE") { deletes++; return new Response(null, { status: 503 }); }
+    return reply("alice", ["Dune", "Alien"]);
+  });
+  await client.load(); await client.forgetAll();
+  assert.equal(deletes, 1);
+  assert.deepEqual(state().queries, ["Dune", "Alien"]);
+  assert.match(state().message, /remove/);
+});
+
+test("clear all stops when the account changes between removals", async () => {
+  let deletes = 0;
+  const { client, state } = fixture(async (_url, init) => {
+    if (init.method === "DELETE") { deletes++; return new Response(null, { status: 409 }); }
+    return reply("alice", ["Dune", "Alien"]);
+  });
+  await client.load(); await client.forgetAll();
+  assert.equal(deletes, 1);
+  assert.deepEqual(state().queries, []);
+  assert.match(state().message, /account changed/);
+});
 function fixture(request) { const states = []; const client = new SearchHistoryClient(state => states.push(state), request); return { client, states, state: () => states.at(-1) }; }
 
 test("default browser fetch preserves its receiver for recent-search reads and writes", async () => {

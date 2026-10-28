@@ -14,6 +14,7 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     const { default: worker } = await import(`../dist/server/index.js?playlist-api=${Date.now()}`);
     const request = (path, method = "GET", value) => worker.fetch(new Request(`http://localhost${path}`, { method, ...(value !== undefined ? { headers: { "content-type": "application/json" }, body: typeof value === "string" ? value : JSON.stringify(value) } : {}) }), { DB: database, ASSETS: { fetch: async () => new Response("missing", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     const foreign = await createPlaylist("another-user", "Private playlist");
+    assert.equal((await request(`/api/v1/playlists/public/${foreign.id}/banner`)).status,404);
     for (const method of ["GET", "PATCH", "DELETE"]) assert.equal((await request(`/api/v1/playlists/${foreign.id}`, method, method === "PATCH" ? { name: "Stolen" } : undefined)).status, 404);
     for (const method of ["PUT", "DELETE"]) assert.equal((await request(`/api/v1/playlists/${foreign.id}/items`, method, { mediaType: "movie", mediaId: "101", title: "Movie" })).status, 404);
     assert.equal((await request("/api/v1/playlists", "POST", "{bad json")).status, 400);
@@ -29,7 +30,9 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     assert.equal((await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id})).status,404);
     await addPlaylistItem("another-user",foreign.id,{...item,mediaId:"202",title:"Public movie"});
     await setPlaylistPublic("another-user",foreign.id,true);
-    const publicRows=await (await request("/api/v1/playlists/public")).json(); assert.equal(publicRows.playlists.length,27);
+    const publicRows=await (await request("/api/v1/playlists/public")).json(); assert.equal(publicRows.playlists.length,42);
+    const starter=publicRows.playlists.find(row=>row.id==='collection_pokemon');assert.match(starter.bannerUrl,/^https:\/\/artworks\.thetvdb\.com\//);
+    const banner=await (await request('/api/v1/playlists/public/collection_pokemon/banner')).json();assert.equal(banner.bannerUrl,starter.bannerUrl);
     assert.equal((await request(`/api/v1/playlists/${foreign.id}`,"PATCH",{isPublic:false})).status,404);
     const publicDetail=await (await request(`/api/v1/playlists/public/${foreign.id}`)).json();assert.equal(publicDetail.items[0].title,"Public movie");assert.equal(publicDetail.playlist.user_id,undefined);
     const merged=await (await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id,userId:"another-user"})).json();assert.equal(merged.addedCount,1);
@@ -38,6 +41,8 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:true})).status,200);
     assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:"yes"})).status,400);
     assert.equal((await request("/playlists/public")).status,200);
+    const linkedPage = await request(`/playlists/public?playlist=${foreign.id}`);
+    assert.equal(linkedPage.status,200); assert.ok((await linkedPage.text()).includes(foreign.id));
     const page = await request("/playlists"); assert.equal(page.status, 200); assert.match(await page.text(), /Playlists/);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}/items`, "DELETE", item)).status, 200);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}`, "DELETE")).status, 200);

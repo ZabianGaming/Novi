@@ -1,5 +1,81 @@
 # Changelog
 
+## 2026-10-28 — Release mobile search and public playlist improvements
+
+- Promote the preview-accepted mobile search layout, direct sort picker,
+  name-matched public playlists, 41 curated collections and member-movie banners
+  to `main` for the owner's requested production release.
+- Preserve the existing production Worker configuration and shared database;
+  this release requires no schema migration.
+
+## 2026-10-28 — Add member-movie wallpapers to public playlists
+
+- Give all 41 curated public playlists verified TVDB landscape banners from
+  movies in each collection, using the same artwork selection as title pages.
+  Store only provider references and source identities; no artwork files or
+  database migration are required.
+- Show readable banners in the mobile/desktop public browser and playlist search
+  results. Lazy-load images with a dark text fade and preserve selection/navigation.
+- Resolve community banners lazily through an authenticated public-only endpoint,
+  checking current visibility and up to three current members. Missing artwork or
+  provider failures leave the playlist usable without stretching poster artwork.
+- Validate TypeScript, scoped ESLint, the build and eight focused tests, plus
+  mobile/desktop artwork loading, readable rows and collection navigation.
+
+## 2026-10-28 — Expand searchable public franchise collections
+
+- Add 15 curated movie collections: Pokémon, Dragon Ball, Godzilla, X-Men,
+  Transformers, Star Trek, Halloween, Friday the 13th, A Nightmare on Elm Street,
+  Batman, Iron Man, Thor, Captain America, Avengers and Deadpool. The starter
+  catalog now has 41 collections and 581 movie references across them.
+- Rename existing collections to The Lord of the Rings & The Hobbit,
+  Batman: The Dark Knight Trilogy and James Bond / 007; preserve their IDs and
+  contents. These names work with the existing name-only search matching.
+- Resolve new references against TVDB, review unmatched title aliases, and test
+  collection coverage, duplicate IDs, artwork, search phrases and public access.
+  No schema migration or changes to users' saved copies are needed.
+
+## 2026-10-28 — Reinforce catalog search with named public playlists
+
+- Show up to two public playlists before media results on mobile and desktop
+  when the search phrase occurs in the playlist name. Ignore case and accents;
+  never match descriptions or contained movie/TV titles. Prefer exact full names.
+- Label matches as public playlists with title counts and open the selected
+  collection directly. Reuse authenticated public reads without a migration;
+  playlist availability does not block normal media search or pagination.
+- Validate 12 focused search/playlist tests, TypeScript, scoped ESLint and the
+  production build, plus mobile/desktop matches and direct collection navigation
+  using an isolated fixture.
+
+## 2026-10-28 — Open search sort choices directly
+
+- Make the mobile Sort By control open the native relevance/newest/oldest picker
+  in one tap. Remove the intermediate panel and nested Sort order field while
+  preserving the selected order and keyboard access.
+
+## 2026-10-28 — Simplify mobile search sorting
+
+- Replace the mobile Filter menu with Sort By and a sort icon. Keep only
+  relevance, newest-first and oldest-first options in the menu.
+- Remove the redundant mobile header sort dropdown and duplicate media-type
+  selector; All, Movies and TV Shows remain available below the search box.
+
+## 2026-10-28 — Refine mobile catalog search
+
+- Add a mobile popular-title poster rail, expandable popular grid and readable
+  recent-search rows with individual removal and Clear all. Reuse the existing
+  account-scoped API; stop clearing on failures or account changes and preserve
+  new searches from other devices. No database migration is needed.
+- Show real query completions and four compact top results while typing. Enter,
+  suggestion selection or See all opens the full three-column poster grid with
+  loaded-result counts, type/date-order filters and existing progressive loading.
+- Add mobile loading skeletons, sticky compact search controls, readable title/year
+  metadata, usable action targets and TVDB attribution. Preserve the desktop grid,
+  result actions, sorting, retries and overlay dismissal behavior.
+- Validate all 1,111 application tests, TypeScript, scoped ESLint and production
+  build, plus 320px/390px mobile and desktop checks using an isolated catalog/history
+  fixture. Verify history clearing, type/sort controls and loading all filtered pages.
+
 ## 2026-10-28 — Initialize the confirmed production Worker
 
 - Confirm `novi` as the owner's production target. Its initial dashboard-template

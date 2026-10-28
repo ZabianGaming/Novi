@@ -9,10 +9,11 @@ import styles from "./playlists.module.css";
 import { MobileIcon } from "../mobile-icon";
 import { PlaylistTransferButton } from "./transfer-button";
 import { PlaylistButton } from "./playlist-button";
+import { PublicPlaylistBanner } from "./public-playlist-banner";
 
 type Edit = { kind: "create" } | { kind: "rename" | "delete"; playlist: PlaylistSummary };
 
-export function PlaylistLibrary({ account, publicBrowse=false }: { account: UserAccount; publicBrowse?:boolean }) {
+export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId=null }: { account: UserAccount; publicBrowse?:boolean; initialSelectedId?:string|null }) {
   const endpoint=publicBrowse ? "/api/v1/playlists/public" : "/api/v1/playlists";
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]); const [selectedId, setSelectedId] = useState<string | null>(null);
   const [items, setItems] = useState<PlaylistItem[]>([]); const [loading, setLoading] = useState(true); const [loadingItems, setLoadingItems] = useState(true);
@@ -23,11 +24,12 @@ export function PlaylistLibrary({ account, publicBrowse=false }: { account: User
   useEffect(() => {
     const controller = new AbortController();
     void playlistRequest<{ playlists: PlaylistSummary[] }>(endpoint, { signal: controller.signal }).then((value) => {
-      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : window.matchMedia("(max-width:720px)").matches ? null : value.playlists[0]?.id ?? null);
+      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : initialSelectedId ? value.playlists.find(playlist => playlist.id === initialSelectedId)?.id ?? null : window.matchMedia("(max-width:720px)").matches ? null : value.playlists[0]?.id ?? null);
+      if (initialSelectedId && !value.playlists.some(playlist => playlist.id === initialSelectedId)) setError("This public playlist is no longer available.");
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Playlists could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [retry,endpoint]);
+  }, [retry,endpoint,initialSelectedId]);
 
   useEffect(() => {
     if (!selectedId) return; const controller = new AbortController();
@@ -82,8 +84,8 @@ export function PlaylistLibrary({ account, publicBrowse=false }: { account: User
     <CatalogHeader section="playlists" account={account} mobileTitle={publicBrowse?"Public Playlists":"Playlists"} />
     <div className={styles.pageHeading}><div><h1>{publicBrowse?"Public Playlists":"Playlists"}</h1><p>{publicBrowse?"Explore collections and save an independent copy to your profile.":"Keep movies and series together in your own collections."}</p></div>{!publicBrowse?<button className={styles.primaryButton} type="button" aria-label="New playlist" disabled={loading || busy} onClick={() => openEditor({ kind: "create" })}><MobileIcon name="plus" /><span>New playlist</span></button>:null}</div>
     <div className={styles.browseBar}><a className={styles.secondaryButton} href={publicBrowse?"/playlists":"/playlists/public"}>{publicBrowse?"My playlists":"Browse Public Playlists"}</a>{publicBrowse?<p>Copies do not sync with their source. Adding titles does not download media.</p>:null}</div>
-    {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={retryLoad}>Retry</button></div> : loading ? <p className={styles.muted} role="status">Loading playlists…</p> : !playlists.length ? <div className={styles.empty}><h2>{publicBrowse?"No public playlists yet":"No playlists yet"}</h2><p>{publicBrowse?"Users can share their playlists here by making them public.":"Create a playlist here, browse public collections, or use Add to playlist on a title."}</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.library} data-selected={Boolean(selectedId)}>
-      <nav className={styles.collectionList} aria-label={publicBrowse?"Public playlists":"Your playlists"}>{playlists.map((playlist) => <button key={playlist.id} type="button" aria-current={selectedId === playlist.id ? "page" : undefined} onClick={() => selectPlaylist(playlist.id)} disabled={busy}><span className={styles.listIcon}><MobileIcon name="list" /></span><span className={styles.playlistCopy}><span>{playlist.name}</span><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}{publicBrowse?playlist.curated?" · Novi collection":" · Community":playlist.isPublic?" · Public":""}</small></span><span className={styles.listIcon}><MobileIcon name="chevron" /></span></button>)}</nav>
+    {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={retryLoad}>Retry</button></div> : loading ? <p className={styles.muted} role="status">Loading playlists…</p> : !playlists.length ? <div className={styles.empty}><h2>{publicBrowse?"No public playlists yet":"No playlists yet"}</h2><p>{publicBrowse?"Users can share their playlists here by making them public.":"Create a playlist here, browse public collections, or use Add to playlist on a title."}</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={`${styles.library} ${publicBrowse ? styles.publicLibrary : ""}`} data-selected={Boolean(selectedId)}>
+      <nav className={styles.collectionList} aria-label={publicBrowse?"Public playlists":"Your playlists"}>{playlists.map((playlist) => <button key={playlist.id} className={publicBrowse ? styles.publicRow : undefined} type="button" aria-current={selectedId === playlist.id ? "page" : undefined} onClick={() => selectPlaylist(playlist.id)} disabled={busy}>{publicBrowse ? <PublicPlaylistBanner playlist={playlist} /> : null}<span className={styles.listIcon}><MobileIcon name="list" /></span><span className={styles.playlistCopy}><span>{playlist.name}</span><small>{playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}{publicBrowse?playlist.curated?" · Novi collection":" · Community":playlist.isPublic?" · Public":""}</small></span><span className={styles.listIcon}><MobileIcon name="chevron" /></span></button>)}</nav>
       {selectedId ? <section className={styles.collection} aria-busy={loadingItems} aria-labelledby="playlist-heading">
         <button className={styles.mobileBack} type="button" onClick={() => setSelectedId(null)}><MobileIcon name="back" />All playlists</button>
         <div className={styles.collectionHeading}><div><h2 id="playlist-heading">{selected?.name}</h2><span>{selected?.itemCount ?? 0} {selected?.itemCount === 1 ? "title" : "titles"}</span></div><div className={styles.collectionActions}>{!publicBrowse?<><button className={styles.secondaryButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "rename", playlist: selected })}>Rename</button><button className={styles.textButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "delete", playlist: selected })}>Delete playlist</button></>:null}</div></div>

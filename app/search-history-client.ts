@@ -35,6 +35,16 @@ export class SearchHistoryClient {
 
   remember(query: string) { return this.mutate(query, false); }
   forget(query: string) { return this.mutate(query, true); }
+  async forgetAll() {
+    // Remove the displayed snapshot through the existing account-checked RPC.
+    // Preserve new searches from other devices and stop on failures/account changes.
+    const epoch = this.epoch;
+    for (const query of [...this.state.queries]) {
+      if (this.stale(epoch)) break;
+      await this.forget(query);
+      if (this.state.message) break;
+    }
+  }
   clear() { this.epoch++; this.controller?.abort(); this.owner = null; this.emit({ queries: [], pending: 0, loading: false, message: null }); }
   dispose() { this.disposed = true; this.epoch++; this.controller?.abort(); }
 

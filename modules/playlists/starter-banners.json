@@ -1,0 +1,289 @@
+{
+  "collection_disney": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/269/backgrounds/65da5ab33fd2b.jpg",
+    "mediaType": "movie",
+    "mediaId": "269",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_marvel": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/108/backgrounds/5f3595167baba.jpg",
+    "mediaType": "movie",
+    "mediaId": "108",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_star-wars": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/71/backgrounds/71.jpg",
+    "mediaType": "movie",
+    "mediaId": "71",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_harry-potter": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/66/backgrounds/63ff9b35f04aa.jpg",
+    "mediaType": "movie",
+    "mediaId": "66",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_middle-earth": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/107/backgrounds/69c9abf0de5ee.jpg",
+    "mediaType": "movie",
+    "mediaId": "107",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_jurassic": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/867/backgrounds/600f2a4e60825.jpg",
+    "mediaType": "movie",
+    "mediaId": "867",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_pirates": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/64/backgrounds/64.jpg",
+    "mediaType": "movie",
+    "mediaId": "64",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_indiana-jones": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/323/backgrounds/647487bbbc2fa.jpg",
+    "mediaType": "movie",
+    "mediaId": "323",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_mission-impossible": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/284/backgrounds/64a69116ad527.jpg",
+    "mediaType": "movie",
+    "mediaId": "284",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_dark-knight": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/293/backgrounds/5f552d159fbe5.jpg",
+    "mediaType": "movie",
+    "mediaId": "293",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_pixar": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/318/backgrounds/68d2fc135e7e9.jpg",
+    "mediaType": "movie",
+    "mediaId": "318",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_dreamworks": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1112/backgrounds/668886b5cf8da.jpg",
+    "mediaType": "movie",
+    "mediaId": "1112",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_ghibli": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/1206/backgrounds/1206.jpg",
+    "mediaType": "movie",
+    "mediaId": "1206",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_disney-live-action": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/4797/backgrounds/4797.jpg",
+    "mediaType": "movie",
+    "mediaId": "4797",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_james-bond": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/450/backgrounds/450.jpg",
+    "mediaType": "movie",
+    "mediaId": "450",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_back-to-the-future": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/299/backgrounds/299.jpg",
+    "mediaType": "movie",
+    "mediaId": "299",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_matrix": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/169/backgrounds/6403248318d8f.jpg",
+    "mediaType": "movie",
+    "mediaId": "169",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_john-wick": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/155/backgrounds/6403213f04f04.jpg",
+    "mediaType": "movie",
+    "mediaId": "155",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_alien": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/264/backgrounds/60cde6d347afd.jpg",
+    "mediaType": "movie",
+    "mediaId": "264",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_predator": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/479/backgrounds/479.jpg",
+    "mediaType": "movie",
+    "mediaId": "479",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_rocky-creed": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/531/backgrounds/531.jpg",
+    "mediaType": "movie",
+    "mediaId": "531",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_fast-furious": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/41146/backgrounds/68f5ae517aa91.jpg",
+    "mediaType": "movie",
+    "mediaId": "41146",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_ghostbusters": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/816/backgrounds/60f2d68991407.jpg",
+    "mediaType": "movie",
+    "mediaId": "816",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_hunger-games": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1211/backgrounds/6a160a3a8c2b8.jpg",
+    "mediaType": "movie",
+    "mediaId": "1211",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_planet-apes": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1440/backgrounds/6578df95d0266.jpg",
+    "mediaType": "movie",
+    "mediaId": "1440",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_spider-man": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/301/backgrounds/64717b02408fd.jpg",
+    "mediaType": "movie",
+    "mediaId": "301",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_pokemon": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/959/backgrounds/6992810c01b2a.jpg",
+    "mediaType": "movie",
+    "mediaId": "959",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_dragon-ball": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/5301/backgrounds/5301.jpg",
+    "mediaType": "movie",
+    "mediaId": "5301",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_godzilla": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/5015/backgrounds/66394bdb5748a.jpg",
+    "mediaType": "movie",
+    "mediaId": "5015",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_x-men": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/60871/backgrounds/64f9683a907fe.jpg",
+    "mediaType": "movie",
+    "mediaId": "60871",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_transformers": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/2821/backgrounds/2821.jpg",
+    "mediaType": "movie",
+    "mediaId": "2821",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_star-trek": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/1928/backgrounds/1928.jpg",
+    "mediaType": "movie",
+    "mediaId": "1928",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_halloween": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/623/backgrounds/660522bdca04c.jpg",
+    "mediaType": "movie",
+    "mediaId": "623",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_friday-the-13th": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/1703/backgrounds/6605fe99eed2d.jpg",
+    "mediaType": "movie",
+    "mediaId": "1703",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_nightmare-on-elm-street": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/710/backgrounds/6833bf130fda7.jpg",
+    "mediaType": "movie",
+    "mediaId": "710",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_batman": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/6831/backgrounds/6831.jpg",
+    "mediaType": "movie",
+    "mediaId": "6831",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_iron-man": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/108/backgrounds/5f3595167baba.jpg",
+    "mediaType": "movie",
+    "mediaId": "108",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_thor": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/123/backgrounds/123.jpg",
+    "mediaType": "movie",
+    "mediaId": "123",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_captain-america": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/180/backgrounds/180.jpg",
+    "mediaType": "movie",
+    "mediaId": "180",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_avengers": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/v4/movie/31/backgrounds/6401ad842ce65.jpg",
+    "mediaType": "movie",
+    "mediaId": "31",
+    "width": 1920,
+    "height": 1080
+  },
+  "collection_deadpool": {
+    "imageUrl": "https://artworks.thetvdb.com/banners/movies/115/backgrounds/115.jpg",
+    "mediaType": "movie",
+    "mediaId": "115",
+    "width": 1920,
+    "height": 1080
+  }
+}

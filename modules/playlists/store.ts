@@ -2,7 +2,7 @@ import { ensureNoviSchema } from "../persistence.ts";
 import { getRuntimeBindings } from "../runtime.ts";
 import { getSupabaseAuthConfiguration } from "../accounts/supabase-config.ts";
 
-export interface PlaylistSummary { id: string; name: string; itemCount: number; containsItem: boolean; createdAt: string; updatedAt: string; isPublic?: boolean; isOwn?: boolean; description?: string; curated?: boolean }
+export interface PlaylistSummary { id: string; name: string; itemCount: number; containsItem: boolean; createdAt: string; updatedAt: string; isPublic?: boolean; isOwn?: boolean; description?: string; curated?: boolean; bannerUrl?: string }
 export interface PlaylistItem { mediaType: "movie" | "series"; mediaId: string; title: string; imageUrl: string | null; year: string | null; overview: string | null; addedAt: string }
 export type PlaylistInput = Omit<PlaylistItem, "addedAt">;
 export class PlaylistError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }

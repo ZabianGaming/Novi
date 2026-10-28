@@ -65,6 +65,17 @@ Backups do not back up the hosted Supabase playlist data.
 
 ### Public playlists — 2026-10-16
 
+Catalog search also places up to two matching public playlists ahead of media
+results on mobile and desktop. Matching uses a contiguous whole phrase in the
+playlist name, ignoring case, accents and punctuation: `Pokemon` finds `Pokémon
+Movies`, but `Iron Man` does not find `Marvel Movies` from its contents or
+description. Exact full-name matches rank first. The rows show playlist/title
+counts and open `/playlists/public?playlist=<id>` with that collection selected.
+Media-type buttons and release sorting continue to apply to individual titles.
+This reuses authenticated public summaries; no migration or provider lookup is
+needed for playlist matching, and a playlist-service failure does not stop media
+search. The existing public browser's 200-community-playlist limit still applies.
+
 - **Browse Public Playlists** on `/playlists` opens `/playlists/public`, with
   curated starters and user collections explicitly marked **Public playlist**.
   Public means available to signed-in Novi users, not anonymous visitors.
@@ -94,7 +105,7 @@ Backups do not back up the hosted Supabase playlist data.
 
 ### Expanded studio and franchise collections — 2026-10-16
 
-The starter library now contains 26 collections with 399 title references. Added:
+On 2026-10-16 the starter library expanded to 26 collections with 399 title references. Added:
 
 - Pixar Movies (31), DreamWorks Animation (53), Studio Ghibli (25), and Disney
   Live-Action Remakes (26).
@@ -122,6 +133,53 @@ verified references and reuse the ignored local resolution cache. Omit it for a
 full refresh. Unresolved matches still prevent replacement of the shipped file.
 No SQL migration or changes to existing user playlists are needed for these
 additional built-in collections.
+
+### Search companion collections — 2026-10-28
+
+Public playlist rows and catalog-search matches show member-title wallpaper
+banners, with lazy images and a dark fade for readable text. The 41 curated
+backdrops live in `modules/playlists/starter-banners.json`, including the source
+movie ID and dimensions. Refresh with the configured server environment and
+`scripts/refresh-playlist-banners.mjs`; it reuses the title-page landscape artwork
+selector and refuses to replace the manifest if a collection has no backdrop.
+These are provider-hosted movie images, not generated franchise illustrations or
+stretched posters. The browser does not need provider requests for curated banners.
+
+Community rows resolve artwork only as they approach the viewport through
+`/api/v1/playlists/public/<id>/banner`. The endpoint rechecks signed-in public
+access, tries up to three current members using cached TVDB metadata, and returns
+no artwork on a provider failure or missing landscape images. It stores no
+membership-derived banner in a shared cache; ordinary list navigation remains
+usable while artwork is missing. No schema migration is needed.
+
+The starter library now contains 41 collections with 581 title references (movies
+can appear in more than one collection). Added in release order:
+
+- Pokémon (25 entries: 24 animated releases counting both Black/White versions,
+  plus Detective Pikachu), Dragon Ball (21 animated theatrical films), Godzilla
+  (38 Japanese/anime/American films), X-Men (14 including Wolverine, Deadpool
+  and New Mutants), Transformers (9 including the 1986 and 2024 animated films),
+  and Star Trek (13 theatrical films plus the streaming feature Section 31).
+- Halloween (13), Friday the 13th (12 including Freddy vs. Jason), A Nightmare
+  on Elm Street (9 including the same crossover), and Batman (9 live-action solo
+  theatrical films, excluding ensemble films and animation).
+- Iron Man (3), Thor (4), Captain America (4), Avengers (4 through Endgame), and
+  Deadpool (3). These are named series collections, not every supporting appearance.
+
+Rename the existing collections to **The Lord of the Rings & The Hobbit**,
+**Batman: The Dark Knight Trilogy**, and **James Bond / 007** so those search
+phrases match. Keep their IDs, contents and saved independent copies intact.
+Collection descriptions define inclusion boundaries; unreleased films, shorts,
+TV episodes and alternate cuts are excluded. TVDB references are resolved using
+the maintainer script, with explicit verified aliases for Pokémon 2000, Pokémon 3
+and the original Godzilla. No database migration is required.
+
+Scope references: [Pokémon movies](https://www.pokemon.com/us/animation/movies),
+[Dragon Ball chronology](https://en.dragon-ball-official.com/about/dragon_ball_history.html),
+[Godzilla film catalog](https://godzilla.com/blogs/movies),
+[Star Trek: Section 31](https://www.startrek.com/movies/star-trek-section-31),
+[Halloween films](https://halloweenmovies.com/), and
+[Marvel films](https://www.marvel.com/movies).
 
 ## Validation — 2026-10-06
 

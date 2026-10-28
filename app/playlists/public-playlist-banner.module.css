@@ -1,0 +1,4 @@
+.artwork{position:absolute;inset:0;pointer-events:none;z-index:0}
+.image{position:absolute;right:0;top:0;width:78%;height:100%;object-fit:cover;object-position:center}
+.image[hidden]{display:none}
+.shade{position:absolute;inset:0;background:linear-gradient(90deg,#0b1420 18%,rgba(11,20,32,.94) 38%,rgba(11,20,32,.55) 68%,rgba(11,20,32,.22))}
