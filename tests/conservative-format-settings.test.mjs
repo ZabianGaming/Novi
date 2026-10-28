@@ -44,6 +44,7 @@ test("format preference API is admin-only, validates partial writes and preserve
 test("server-side selection reads the saved preference instead of accepting a client override", async () => {
   let enabled = true;
   const dependencies = {
+    "../torbox/client": { TorBoxClient: class { async supportsWebStreaming() { return false; } } },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, STREAMING_PRESETS: [] },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ quality: 70, efficientSize: 60 }) },
@@ -59,4 +60,5 @@ test("server-side selection reads the saved preference instead of accepting a cl
   const result = await context.exports.playbackSelection({ ...input, preferConservativeFormats: true });
   assert.equal(result.preferConservativeFormats, false); assert.ok(!result.preferCompatible);
   assert.equal((await context.exports.playbackSelection({ ...input, preferCompatible: true })).preferCompatible, true, "explicit compatible download/recovery choices remain available");
+  assert.equal((await context.exports.playbackSelection({ ...input, providerStreaming: true })).providerStreaming, false, "a client cannot grant itself provider streaming eligibility");
 });

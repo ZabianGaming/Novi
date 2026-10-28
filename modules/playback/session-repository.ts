@@ -112,7 +112,8 @@ export class D1PlaybackSessionRepository {
   async expireStale(staleBefore: string) { return (await this.expireStaleSessions(staleBefore)).length; }
   private async refreshActiveMetric() { setMetric("playback_sessions_active", await this.activeCount()); }
   private async withResources(session: PlaybackSession): Promise<PlaybackSession> {
-    if (session.plan.method === "direct-play") return session;
+    // Provider HLS may remux on TorBox, but never owns a local worker handle.
+    if (session.plan.method === "direct-play" || session.plan.signature.startsWith("torbox-direct:")) return session;
     const resources = await getLocalSessionResources(this.database, session.id, session.userId);
     return resources ? { ...session, ...resources, transcodeJobId: resources.transcodeJobId ? transcodeJobId(resources.transcodeJobId) : null } : session;
   }

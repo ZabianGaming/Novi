@@ -2,7 +2,8 @@ import { acceptsHdrRelease, type HdrContext } from "../profiles/dynamic-range.ts
 import type { NormalizedIndexerResult } from "../indexers/types";
 import type { SearchProfile } from "../profiles/search-profiles";
 import type { TorBoxDownload } from "../torbox/client";
-import { animeAudioTier, matchesAbsoluteEpisode } from "./anime.ts";
+import { animeAudioTier } from "./anime.ts";
+import { matchesEpisodeRelease } from "./episode-scope.ts";
 import { rankBrowserCandidates } from "./playback-profile.ts";
 import { evaluateIndexerRelease } from "./release-identity.ts";
 import { acceptsPlaybackLanguage } from "./release-language.ts";
@@ -45,18 +46,11 @@ export function isRelevantRelease(candidate: NormalizedIndexerResult, input: Rel
   if (!hasPlausibleMediaIntent(candidate.title, input.title, input.mediaType, input.year, candidate.providerId)) return false;
   if (!acceptsPlaybackLanguage(candidate.title, input.isAnime)) return false;
   if (!evaluateIndexerRelease(candidate.title, input, candidate.categories, candidate.providerId).accepted) return false;
-  const scope = input.query.match(/\bS\d{1,2}(?:E\d{1,3})?\b/i)?.[0].toLowerCase();
-  if (!scope) return true;
-  const normalized = candidate.title.toLowerCase().replace(/[^a-z0-9]+/g, "");
-  const seasonal = normalized.includes(scope);
-  const seasonPack = Number.isInteger(input.season) && episodeScope(input.query) && matchesSeasonPack(candidate.title, input.season!);
-  return seasonal || seasonPack || Boolean(input.isAnime && matchesAbsoluteEpisode(candidate.title, input.absoluteEpisode));
-}
-
-function episodeScope(value: string) { return /\bS\d{1,2}E\d{1,3}\b/i.test(value); }
-function matchesSeasonPack(value: string, season: number) {
-  if (/\bS\d{1,2}[ ._-]*E\d{1,3}\b/i.test(value)) return false;
-  return new RegExp(`(?:^|[^a-z0-9])(?:s0?${season}|season[ ._-]*0?${season})(?:[^a-z0-9]|$)`, "i").test(value);
+  if (input.mediaType !== "series") return true;
+  const scope = input.query.match(/\bS(\d{1,3})(?:E(\d{1,4}))?\b/i);
+  const season = input.season ?? (scope ? Number(scope[1]) : null);
+  const episode = input.episode ?? (scope?.[2] ? Number(scope[2]) : null);
+  return season == null || matchesEpisodeRelease(candidate.title, season, episode, input.isAnime ? input.absoluteEpisode : null);
 }
 
 function matchesRejectedDownload(candidate: NormalizedIndexerResult, rejected: TorBoxDownload[]) {

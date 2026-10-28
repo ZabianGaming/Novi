@@ -1,13 +1,13 @@
 import type { DeviceProfile } from "../devices/types.ts";
 
 /** Filename hints only: unknown codecs remain eligible for browser validation. */
-export function directFormatAllowed(name: string, input: { directOnly?: boolean; download?: boolean; deviceProfile?: Pick<DeviceProfile, "directPlayProfiles"> }, releaseName = "") {
+export function directFormatAllowed(name: string, input: { directOnly?: boolean; download?: boolean; providerStreaming?: boolean; deviceProfile?: Pick<DeviceProfile, "directPlayProfiles"> }, releaseName = "") {
   if (!input.directOnly || !input.deviceProfile) return true;
   const extension = name?.match(/\.(mkv|mp4|m4v|webm|avi|mov)$/i)?.[1]?.toLowerCase();
   const container = extension === "m4v" ? "mp4" : extension;
   const codec = input.download ? null : videoCodecHint(name) ?? videoCodecHint(releaseName);
   if (!container && !codec) return true;
-  return input.deviceProfile.directPlayProfiles.some(profile => (!container || profile.container.includes(container)) && (!codec || profile.videoCodecs.includes(codec)));
+  return input.deviceProfile.directPlayProfiles.some(profile => (!container || input.providerStreaming && !input.download || profile.container.includes(container)) && (!codec || profile.videoCodecs.includes(codec)));
 }
 
 export function videoCodecHint(name: string) {

@@ -2,6 +2,10 @@ import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
+const MAX_JSON_BYTES = 1_000_000;
+const MAX_TORRENT_METADATA_BYTES = 8 * 1024 * 1024;
+const MAX_ACCOUNT_METADATA_BYTES = 32 * 1024 * 1024;
+const streamingPlans = new Map<string, { available: boolean; expiresAt: number }>();
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
 interface TorBoxFileRecord { id?: number | string; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
@@ -28,6 +32,41 @@ export class TorBoxClient {
   async health(): Promise<{ state: "connected" }> {
     await this.call("user/me?settings=false", { method: "GET" });
     return { state: "connected" };
+  }
+
+  /** Pro is plan 2 in TorBox's account API. Cache only a short-lived capability. */
+  async supportsWebStreaming(): Promise<boolean> {
+    const key = this.configuration.apiKey;
+    if (!key) return false;
+    const cached = streamingPlans.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.available;
+    const payload = await this.call("user/me?settings=false", { method: "GET" });
+    const data = payload.data as { plan?: number; premium_expires_at?: string } | undefined;
+    const available = data?.plan === 2 && Boolean(data.premium_expires_at && Date.parse(data.premium_expires_at) > Date.now());
+    if (streamingPlans.size >= 16) streamingPlans.delete(streamingPlans.keys().next().value!);
+    streamingPlans.set(key, { available, expiresAt: Date.now() + 60_000 });
+    return available;
+  }
+
+  /** Media stays on TorBox's CDN; never return the rest of its credential-bearing response. */
+  async getProviderStreamSource(torrentId: number, fileId: number) {
+    const download = await this.getDownload(torrentId);
+    const file = download?.files.find(file => file.id === fileId);
+    if (!download || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
+    if (!download.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
+    if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+    const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: "torrent", scrobbling_enabled: "false" });
+    const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
+    const data = payload.data as { id?: unknown; file_id?: unknown; hls_url?: unknown } | undefined;
+    if (data?.id !== torrentId || data.file_id !== fileId) throw new TorBoxClientError("TorBox returned a playlist for an unexpected file.", 502, "torbox_stream_file_mismatch");
+    let url: URL;
+    try { url = new URL(typeof data?.hls_url === "string" ? data.hls_url : ""); }
+    catch { throw new TorBoxClientError("TorBox did not return a compatible playback playlist.", 502, "torbox_invalid_stream_link"); }
+    const providerHost = ["torbox.app", "tb-cdn.io", "tb-cdn.earth", "tb-cdn.cx"].some(domain => url.hostname.endsWith(`.${domain}`)) && url.hostname !== "api.torbox.app";
+    if (!providerHost || url.protocol !== "https:" || url.username || url.password || url.port || isPrivateDestinationHost(url.hostname) || !/\.m3u8$/i.test(url.pathname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
+    assertBrowserSafeTorBoxUrl(url);
+    return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name };
   }
 
   async createTorrent(magnet: string, cachedOnly: boolean): Promise<TorBoxJob> {
@@ -61,11 +100,23 @@ export class TorBoxClient {
 
   async listDownloads(): Promise<TorBoxDownload[]> {
     const downloads: TorBoxDownload[] = [];
-    for (let offset = 0; offset < 20_000; offset += 1000) {
-      const payload = await this.call(`torrents/mylist?limit=1000&offset=${offset}&bypass_cache=true&_novi=${Date.now()}`, { method: "GET" });
+    let offset = 0, pageSize = 1000, receivedBytes = 0;
+    for (let requests = 0; offset < 20_000 && requests < 200; requests++) {
+      let payload: TorBoxResponse & { responseBytes: number };
+      try {
+        payload = await this.call(`torrents/mylist?limit=${pageSize}&offset=${offset}&bypass_cache=true&_novi=${Date.now()}`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
+      } catch (error) {
+        if (!(error instanceof TorBoxClientError) || error.code !== "torbox_response_too_large" || pageSize === 1) throw error;
+        pageSize = Math.max(1, Math.floor(pageSize / 2));
+        continue; // Retry the same offset; never skip an oversized page.
+      }
+      receivedBytes += payload.responseBytes;
+      if (receivedBytes > MAX_ACCOUNT_METADATA_BYTES) break;
       const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
+      if (records.length > pageSize) throw new TorBoxClientError("TorBox did not honor the requested account page size.", 502, "torbox_listing_incomplete");
       downloads.push(...records.flatMap(normalizeDownload));
-      if (records.length < 1000) return downloads;
+      if (records.length < pageSize) return downloads;
+      offset += records.length;
     }
     throw new TorBoxClientError("The TorBox account listing is too large to verify completely.", 502, "torbox_listing_incomplete");
   }
@@ -115,7 +166,7 @@ export class TorBoxClient {
   async getDownload(torrentId: number): Promise<TorBoxDownload | null> {
     if (!Number.isSafeInteger(torrentId) || torrentId < 1) return null;
     try {
-      const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
+      const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
       const records = (Array.isArray(payload.data) ? payload.data : payload.data ? [payload.data] : []) as TorBoxTorrentRecord[];
       return records.flatMap(normalizeDownload).find((download) => download.id === torrentId) ?? null;
     }
@@ -143,7 +194,7 @@ export class TorBoxClient {
   }
 
   async getEnglishSubtitleSource(torrentId: number, mediaFileId: number): Promise<{ url: URL; format: "srt" | "vtt"; name: string } | null> {
-    const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" });
+    const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
     const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
     const normalized = record ? normalizeDownload(record)[0] : undefined;
     const media = normalized?.files.find((file) => file.id === mediaFileId);
@@ -161,7 +212,7 @@ export class TorBoxClient {
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_stream_redirect_blocked");
     const temporarilyUnavailable = () => new TorBoxClientError("TorBox is temporarily unable to create a playback link for this file. Please try again shortly.", 503, "torbox_stream_temporarily_unavailable", linkRetryAfter(response.headers.get("retry-after")));
     if (response.status >= 500 || response.status === 429) { await response.body?.cancel(); throw temporarilyUnavailable(); }
-    const text = await response.text();
+    const { text } = await boundedResponseText(response, MAX_JSON_BYTES);
     let download: TorBoxResponse;
     try { download = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid stream response.", 502, "torbox_invalid_stream_response"); }
     if (download.success === false && download.error === "DATABASE_ERROR") throw temporarilyUnavailable();
@@ -176,7 +227,7 @@ export class TorBoxClient {
     return url;
   }
 
-  private async call(path: string, init: RequestInit): Promise<TorBoxResponse> {
+  private async call(path: string, init: RequestInit, maxBytes = MAX_JSON_BYTES): Promise<TorBoxResponse & { responseBytes: number }> {
     const apiKey = this.configuration.apiKey;
     if (!apiKey) throw new TorBoxClientError("TorBox is not configured.", 503, "torbox_not_configured");
     let response: Response;
@@ -191,22 +242,55 @@ export class TorBoxClient {
       throw new TorBoxClientError("TorBox could not be reached.", 502, "torbox_unavailable");
     }
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_redirect_blocked");
-    const text = await response.text();
-    if (text.length > 1_000_000) throw new TorBoxClientError("TorBox returned too much data.", 502, "torbox_response_too_large");
+    const { text, bytes } = await boundedResponseText(response, maxBytes);
     let payload: TorBoxResponse;
     try { payload = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid response.", 502, "torbox_invalid_response"); }
     // An empty account is a cache miss, not an acquisition failure. Scope this
     // exception to the observed mylist response; auth and provider outages still fail.
     if (path.startsWith("torrents/mylist?") && (response.ok || response.status === 404)
       && payload.success === false && payload.detail?.trim() === "No torrents found for this user.") {
-      return { success: true, data: [] };
+      return { success: true, data: [], responseBytes: bytes };
     }
     if (!response.ok || payload.success === false) {
       const authenticationFailed = response.status === 401 || response.status === 403;
       throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : "TorBox rejected the request.", authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
     }
-    return payload;
+    return { ...payload, responseBytes: bytes };
   }
+}
+
+/** Limit bytes while reading, including chunked bodies and inaccurate headers. */
+async function boundedResponseText(response: Response, maxBytes: number) {
+  const tooLarge = () => new TorBoxClientError(maxBytes === MAX_JSON_BYTES
+    ? "TorBox returned an API response that is too large for Novi to inspect safely."
+    : "TorBox returned a torrent file list that is too large for Novi to inspect safely.", 502, "torbox_response_too_large");
+  const declared = response.headers.get("content-length");
+  if (declared && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
+    await response.body?.cancel().catch(() => undefined);
+    throw tooLarge();
+  }
+  if (!response.body) return { text: "", bytes: 0 };
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const parts: string[] = [];
+  let bytes = 0;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        throw tooLarge();
+      }
+      parts.push(decoder.decode(value, { stream: true }));
+    }
+    parts.push(decoder.decode());
+    return { text: parts.join(""), bytes };
+  } catch (error) {
+    if (error instanceof TorBoxClientError) throw error;
+    throw new TorBoxClientError("TorBox's response was interrupted. Please try again.", 502, "torbox_unavailable");
+  } finally { reader.releaseLock(); }
 }
 
 function linkRetryAfter(value: string | null) {

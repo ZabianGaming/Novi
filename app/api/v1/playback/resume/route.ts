@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     const protectedCopy = await preferredAirlockWatch({
       tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
       season: saved.seasonNumber, episode: saved.episodeNumber,
-      absoluteEpisode: context.absoluteEpisode, isAnime: context.isAnime,
+      absoluteEpisode: context.absoluteEpisode, episodeName: context.episodeName, isAnime: context.isAnime,
       scope: "resume", query: saved.name, userId: user.id, deviceId: device.id, deviceProfile: device.profile,
       directOnly: (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,
       streamingProfile: await readAccountStreamingProfile(user.id),

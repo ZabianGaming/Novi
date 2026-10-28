@@ -72,8 +72,12 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       row = await sourceOwnership(database, source.id);
       const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");
-      const direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId });
-      if (!directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)) return problem(409, "direct_source_incompatible", "This version's video format is not eligible for smooth direct playback on this device. Novi needs another version.");
+      let direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId });
+      const providerStreaming = !directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName);
+      if (providerStreaming) {
+        if (!directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
+        direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId, providerStreaming: true });
+      }
       assertBrowserSafeTorBoxUrl(direct.url);
       // Browser delivery deliberately does not probe or convert the media.
       // The browser handles compatibility, including resumed sources.
@@ -82,9 +86,9 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       plan = {
         sourcePreparation: await versionAccountScope().then(async accountScope => accountScope ? { accountScope, deviceKey: await playbackDeviceKey(device.id, device.profile) } : undefined),
         id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
-        method: "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
+        method: providerStreaming ? "remux" : "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
         selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,
-        outputContainer: source.container ?? "unknown", protocol: "file",
+        outputContainer: providerStreaming ? "mpegts" : source.container ?? "unknown", protocol: providerStreaming ? "hls-ts" : "file",
         video: { action: "copy", codec: video?.codec ?? null }, audio: { action: "copy", codec: audio?.codec ?? null },
         subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: [], hardwarePreference: "auto", renditions: [],
       };
@@ -96,7 +100,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       return Response.json({
         durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
         delivery: "torbox-direct", refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
-        selectedSourceId: source.id, videoCodecHint: videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: "direct-play", streamUrl: direct.url.toString(), masterPlaylistUrl: null,
+        selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
         reasons: [], qualityOptions: ["auto", "original"],
       }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });

@@ -1,5 +1,72 @@
 # Changelog
 
+## 2026-10-28 — Keep provider HLS sessions independent of local storage
+
+- Fix TorBox HLS sessions incorrectly requesting local worker resources because
+  their playback method is remux. Provider sessions now retain Supabase session
+  records without requiring a local media-worker database.
+- Reproduce the failure against the real session repository and PostgreSQL
+  migrations, then verify creation, reads, transitions, progress, listing, renewal
+  and stopping with no local database binding.
+
+## 2026-10-28 — Play cached MKV episodes through TorBox Pro
+
+- Use TorBox's provider HLS service for cached files whose containers cannot
+  play directly in the browser, after verifying current Pro eligibility. Keep
+  browser codec checks, session ownership, file readiness and infection checks.
+- Renew provider HLS links through the same delivery path. Keep all media on
+  TorBox's CDN and retain the existing explicit credential-exposure setting and
+  CDN validation; do not return other fields from the provider stream response.
+- Carry episode titles through acquisition, polling, resume and source retries.
+  Match meaningful titles when anime packs use different absolute orders, while
+  retaining explicit season/episode conflicts, source exclusions and title checks.
+- Add regressions for the reported Pokémon seasons 1–5 pack, alternate absolute
+  numbers, wrong-episode rejection, Pro eligibility, safe HLS creation and renewal.
+- Validate all 1,143 application tests and the production build, TypeScript and
+  scoped ESLint; verify the exact cached episode's HLS metadata and playlist.
+
+## 2026-10-28 — Handle large TorBox series-pack metadata
+
+- Fix the generic 1 MB response guard that could block file inspection and
+  playback after finding a large series pack. Allow up to 8 MiB for torrent
+  file-list metadata while retaining the smaller limit for control responses.
+- Enforce limits while streaming UTF-8 bytes, cancel oversized bodies early and
+  preserve exact torrent/file, readiness, infection and stream-destination checks.
+- Retry oversized account pages at the same offset with a smaller page size;
+  retain explicit completeness checks, a 20,000-record window, 200-request limit
+  and 32 MiB cumulative metadata budget rather than silently truncating results.
+- Add regressions for large episode/subtitle metadata, safe link creation,
+  adaptive pagination, chunked/misreported sizes, UTF-8 boundaries and hard limits.
+- Validate all 1,133 application tests and the production build, TypeScript,
+  scoped ESLint and the focused TorBox regression suite.
+
+## 2026-10-28 — Fix episode formats and multi-season release matching
+
+- Match episode numbers rather than literal padded query text. Accept equivalent
+  S05E12/S5E12/5x12 releases while rejecting different episodes and numeric prefixes.
+- Allow explicit season ranges containing the requested season, including the
+  Pokémon S01-S19 H264 pack observed during the owner's S05E12 investigation.
+  Keep title, category, language, payload and device checks in place.
+- Verify the requested episode file inside each pack. Conflicting file labels
+  cannot inherit the torrent/directory episode, and missing/excluded/incompatible
+  target files cannot fall back to another episode or an arbitrary largest video.
+  Preserve single-video releases with an exact torrent episode and unnumbered file.
+- Validate all 1,122 application tests and the production build, TypeScript and
+  scoped ESLint. Correct a stale hosted API test count after the earlier public
+  playlist expansion (41 curated collections plus its one community fixture).
+
+## 2026-10-28 — Review indexer coverage and acquisition search
+
+- Trace the owner's Pokémon S05E12 example: confirm TVDB identity/absolute numbering,
+  inspect three public adapters without TorBox calls, and record rejected
+  multi-season packs plus unverified cache/device gates in the review.
+- Start `codex/indexer-search-review` from production main and document confirmed
+  title/year and episode-format false negatives, provider context/routing gaps,
+  all-provider fan-out, result limits and missing playback diagnostics.
+- Reproduce matching gaps offline and run 119 existing matching/cache/preparation
+  tests. Record a prioritized implementation plan in `docs/indexer-search-review.md`.
+  This review changes no runtime search behavior, providers or account settings.
+
 ## 2026-10-28 — Release mobile search and public playlist improvements
 
 - Promote the preview-accepted mobile search layout, direct sort picker,

@@ -43,7 +43,7 @@ function fixture(path, overrides = {}) {
     "@/modules/playback/tokens": { issuePlaybackToken: (_id, _user, _ttl, claims) => operation("issue", JSON.stringify(claims)) },
     "@/modules/domain/ids": { sessionId: value => value },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: () => operation("provider", { url: new URL("https://example.test/file") }) },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, options) => operation(options?.providerStreaming ? "provider-hls" : "provider", { url: new URL("https://example.test/file") }) },
     "@/modules/playback/delivery": { authorizedDelivery: () => operation("authorize", state.authorized === false ? null : delivery), directResponse: () => operation("media", new Response("media")), hlsArtifact: () => operation("media", new Response("media")), transcodeArtifact: () => operation("media", new Response("media")) },
     "@/modules/playback/hls-codecs": { hevcCodecFromInit: () => null },
     "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
@@ -196,8 +196,8 @@ function playbackInfoFixture(failAt, options = {}) {
       probeSource() { return operation("probe", { format: "mp4", duration: 100, streams: [] }); }
       releaseSource() { return operation("release", null); }
     }, LocalLibraryError: ProviderError },
-    "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: () => operation("provider", { fileName: options.fileName, url: new URL("https://example.test/file"), expiresAt: Date.now() + 100000 }) },
+    "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => operation(delivery?.providerStreaming ? "provider-hls" : "provider", { fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }) },
     "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
@@ -343,4 +343,25 @@ test("renewal admission failures never fetch provider links and preserve retry i
   }
   const f = fixture("direct-url/route.ts", { failAt: "renewal", error: new PlaybackStorageError() });
   await unavailable(await invoke(f)); assert.ok(!f.calls.includes("provider"));
+});
+
+test("Pro MKV playback uses provider HLS without opening the local worker or losing session ownership", async () => {
+  const f = playbackInfoFixture(null, { deployment: "cloud", pro: true, fileName: "Pokemon.S05E12.mkv", profile: { id: "profile_one", directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } });
+  const response = await f.invoke({ delivery: "torbox-direct" });
+  assert.equal(response.status, 201);
+  const body = await response.json();
+  assert.equal(body.delivery, "torbox-direct");
+  assert.match(body.streamUrl, /playlist\.m3u8/);
+  assert.equal(body.videoCodecHint, null);
+  for (const stage of ["provider-hls", "create", "transition"]) assert.ok(f.calls.includes(stage));
+  for (const stage of ["open", "probe"]) assert.ok(!f.calls.includes(stage));
+});
+
+test("direct URL renewal preserves provider HLS rather than reverting to raw MKV", async () => {
+  const f = fixture("direct-url/route.ts");
+  f.state.session.plan.protocol = "hls-ts";
+  const response = await invoke(f);
+  assert.equal(response.status, 200);
+  assert.ok(f.calls.includes("provider-hls"));
+  assert.ok(!f.calls.includes("provider"));
 });
