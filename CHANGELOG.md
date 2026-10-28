@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-28 — Establish persistent release branches and prune merged branches
+
+- Merge the deployment implementation into `main` at the owner's request, then
+  establish `develop` from the same release baseline.
+- Remove merged feature branches and stale local copies after verifying commit
+  ancestry; preserve `main`, `develop`, unrelated files and unmerged work.
+- Document the default feature-to-develop-to-main release flow and when feature
+  branches can be deleted. Git merge success does not establish hosted deployment
+  success; environment secrets and hosted acceptance remain separate requirements.
+
 ## 2026-10-28 — Separate GitHub preview and production releases
 
 - Add checked GitHub releases: `develop` deploys `novi-cloud-preview`, while `main`

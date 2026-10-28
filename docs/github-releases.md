@@ -1,9 +1,10 @@
 # GitHub preview and production releases
 
-Status: repository implementation prepared on `codex/deployment-environments`.
-GitHub environment setup, initial production configuration, first hosted release
-and device acceptance remain to be completed. This change does not deploy either
-Worker, modify Supabase or merge into a release branch by itself.
+Status: the owner authorized merging the deployment implementation into `main`
+and creating `develop` from the updated `main` on 2026-10-28. Pushing these release
+branches triggers the workflow; successful deployment still requires GitHub
+environment secrets and production/auth configuration. Hosted release and device
+acceptance are not established by the Git merge alone.
 
 Local validation: all 1,095 application tests, TypeScript and scoped ESLint pass;
 both cloud targets build and pass their compiled local workerd checks. Windows
@@ -26,9 +27,13 @@ smoke/device acceptance and GitHub-hosted execution remain unverified here.
 
 The preview URL follows one integration branch. To test a feature there, merge
 the feature into `develop`; feature pushes and PRs do not overwrite this shared
-preview. After acceptance, merge the feature PR into `main` (or merge `develop`
-when all its changes are ready). Changes not merged into `main` stay out of
-production. Bring production fixes back into `develop` to avoid drift.
+preview. After acceptance, merge `develop` into `main` when its tested changes are
+ready for production. A feature branch can be deleted after its merge into
+`develop`; its commits remain available for the later production release.
+Keep `main` and `develop` as persistent branches. Bring production fixes back into
+`develop` to avoid drift. If selectively releasing a feature through a separate
+PR to `main`, keep that feature branch until the production PR is also merged.
+Changes not merged into `main` stay out of production.
 
 The workflow builds both target-specific artifacts without application secrets,
 executes the compiled application in workerd with intercepted synthetic egress,

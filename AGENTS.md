@@ -24,6 +24,10 @@ its own server ID and maintenance/cleanup stays disabled.
   explicitly requests the release. Pushing either branch can deploy live code.
 - Use the checked GitHub cloud-release workflow for hosted releases. Do not bypass
   it with an ad hoc Wrangler deployment unless the owner explicitly requests one.
+- Keep `main` and `develop` as persistent release branches. Feature branches may
+  be deleted after their commits are merged into `develop` when production will
+  be released by merging `develop` into `main`. Preserve branches still needed for
+  a separate production PR, unmerged work, or another active worktree.
 - Keep schema migrations manual and reviewed while preview and production share
   a database. A preview migration changes the production schema immediately.
 - Keep credentials, local environment files, runtime databases, media, logs and
