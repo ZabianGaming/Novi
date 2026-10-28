@@ -25,10 +25,22 @@ are reassessed. GitHub main remains at the migration merge baseline.
 
 ## Phase 2 — Retrieval and signal audit
 
+- Implemented bounded overflow retrieval after reproducing the missing classic:
+  live `pokemon` first 60 contained no series 76703; offset 60 contained the 1997
+  series with English translation Pokémon. `pokemon indigo` returned that series.
+  Typed series-only and accented first pages also missed it, so neither is a fix alone.
+- Expand only the primary spelling by one cached 60-record page when its first page
+  is full; merge/deduplicate/rank before the 36-result API cutoff. Overflow outages
+  preserve first-page results. No recursive pagination or arbitrary next-link fetch.
+- Search responses inspected had no score values: phase 1 prominence weighting cannot
+  distinguish those entries. Exact title protection still prioritizes the classic.
+- Fixed independent recent-history `Window.fetch` receiver failure for load/save/delete.
 - Inspect sanitized provider results for Pokemon/Pokémon, Batman, Spider-Man, Star Wars,
   The Office, Avatar and a few niche exact titles; record presence and top-10 relevance.
-- Current retrieval: 60 candidates per variant, up to 3 initial variants and 8 fallback
-  variants when no exact title is found; filter type locally, return 36 through the API.
+- Current retrieval: 60 candidates per variant plus at most 60 primary overflow records,
+  up to 3 initial variants and 8 fallback variants when no exact title is found;
+  filter type locally, return 36 through the API. Cold primary overflow costs one
+  additional provider request, served from existing metadata caches on repeat searches.
 - Confirm what TVDB search score represents and how often it is missing/zero. It is
   treated as provider prominence, not proof of quality, official status or viewership.
 - If core titles are absent, test bounded movie/series-specific retrieval or one extra

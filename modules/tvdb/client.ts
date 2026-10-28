@@ -131,7 +131,7 @@ export class TvdbClient {
   async findTitles(query: string, limit = 24, mediaType: "all" | CatalogItem["mediaType"] = "all"): Promise<CatalogItem[]> {
     const [primary, ...alternates] = queryVariants(query);
     if (!primary) return [];
-    const pools = await Promise.all([this.rawSearch(primary, SEARCH_FETCH_LIMIT), ...alternates.map((variant) => this.optionalSearch(variant))]);
+    const pools = await Promise.all([this.rawSearch(primary, SEARCH_FETCH_LIMIT, true), ...alternates.map((variant) => this.optionalSearch(variant))]);
     const eligible = (items: SearchCandidate[]) => mediaType === "all" ? items : items.filter((item) => item.mediaType === mediaType);
     let candidates = eligible(pools.flat());
     let ranked = rankResults(query, candidates, { limit });
@@ -145,8 +145,14 @@ export class TvdbClient {
     return this.englishOnly(ranked);
   }
 
-  private async rawSearch(query: string, limit: number): Promise<SearchCandidate[]> {
-    const records = await this.get<BaseRecord[]>(`search?${new URLSearchParams({ query, language: "eng", limit: String(Math.min(SEARCH_FETCH_LIMIT, Math.max(1, limit))) })}`);
+  private async rawSearch(query: string, limit: number, expand = false): Promise<SearchCandidate[]> {
+    const pageSize = Math.min(SEARCH_FETCH_LIMIT, Math.max(1, limit));
+    const path = `search?${new URLSearchParams({ query, language: "eng", limit: String(pageSize) })}`;
+    const first = await this.get<BaseRecord[]>(path);
+    // The provider's first page may be full of niche titles, even for a classic's
+    // exact name. Expand only the primary spelling, once, before ranking/cutting.
+    const next = expand && first.length >= pageSize ? await this.records(`${path}&offset=${pageSize}`) : [];
+    const records = [...first, ...next];
     return records.flatMap((record): SearchCandidate[] => {
       if (record.type !== "series" && record.type !== "movie") return [];
       const id = Number(record.tvdb_id ?? String(record.id ?? "").replace(/^(series|movie)-/, ""));

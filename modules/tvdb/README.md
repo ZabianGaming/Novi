@@ -17,6 +17,10 @@ previous-year lists; the caller ranks it with the [discovery](../discovery/READM
 `findTitles` asks for several spellings of a query in parallel and ranks the merged results, so
 accents, punctuation, acronyms, run-together words, and small typos all still find their title.
 Titles are only translated into English once ranking has decided which ones a viewer will see.
+When the primary spelling fills its 60-record page, search merges one additional cached
+page before ranking. Alternate/fallback spellings never paginate, and an overflow-page
+failure preserves the first page. This prevents provider ordering from hiding an exact
+classic behind the first-page cutoff without unbounded pagination.
 Episode details retain TheTVDB's seasonal and absolute numbers. Anime pages display both when
 available so acquisition can match either `S01E03` or release-group forms such as `- 15`.
 

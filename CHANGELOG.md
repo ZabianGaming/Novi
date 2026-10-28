@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-27 — Recover classics beyond the first search page
+
+- Fix recent-search Window.fetch illegal invocation by preserving the native receiver
+  for reads and writes; catalog search requests are independent of history failures.
+- Retrieve at most one cached overflow page for a saturated primary query before
+  ranking; keep alternates/fallbacks bounded and preserve first-page outage fallback.
+- Reproduce the 1997 Pokémon omission in actual TVDB results; it is absent from
+  the first 60 and ranks first after merging the next 60. No franchise hardcoding.
+- Pass 45 history/query/ranking tests, ten compiled API/search checks, TypeScript
+  and scoped lint, both builds and compiled workerd smoke. Record retrieval budget
+  and missing provider score limitations.
+
 ## 2026-10-27 — Deploy search ranking update to current hosted site
 
 - Deploy fe1331c to novi-cloud-preview on owner request, Worker version

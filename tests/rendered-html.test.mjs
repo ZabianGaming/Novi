@@ -406,6 +406,67 @@ test("search API ranks established Pokemon titles without extra detail or fallba
   }
 });
 
+test("a saturated search retrieves the classic from page two before cutting results", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  const searches = [];
+  process.env.TVDB_API_KEY = "fixture-page-two-pokemon-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-page-two-token" } });
+    if (url.pathname.endsWith("/search")) {
+      searches.push(url.searchParams.toString());
+      const data = url.searchParams.has("offset") ? [
+        { tvdb_id: "76703", type: "series", name: "ポケットモンスター", translations: { eng: "Pokémon" }, primary_language: "jpn", year: "1997" },
+        { tvdb_id: "92000", type: "movie", name: "Pokémon: The First Movie", year: "1998" },
+      ] : Array.from({ length: 60 }, (_, i) => ({ tvdb_id: String(92000 + i), type: "movie", name: i ? `Pokémon Playthrough ${i}` : "Pokémon: The First Movie" }));
+      return Response.json({ status: "success", data });
+    }
+    if (url.pathname.endsWith("/series/76703/translations/eng")) return Response.json({ status: "success", data: { name: "Pokémon", overview: "The original series." } });
+    throw new Error(`Unexpected fetch: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=pokemon", "application/json");
+    assert.equal(response.status, 200);
+    const items = (await response.json()).data;
+    assert.equal(items[0].tvdbId, 76703);
+    assert.equal(items[0].name, "Pokémon");
+    assert.equal(items.length, 36);
+    assert.equal(new Set(items.map(item => `${item.mediaType}:${item.tvdbId}`)).size, items.length);
+    assert.equal(searches.length, 2, "one primary overflow page, no fallback fanout");
+    assert.match(searches[1], /offset=60/);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
+test("optional search overflow failure keeps the primary page usable", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  let pages = 0;
+  process.env.TVDB_API_KEY = "fixture-search-overflow-outage-secret";
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith("/login")) return Response.json({ status: "success", data: { token: "fixture-overflow-outage-token" } });
+    if (url.pathname.endsWith("/search")) {
+      pages++;
+      if (url.searchParams.has("offset")) return new Response(null, { status: 503 });
+      return Response.json({ status: "success", data: Array.from({ length: 60 }, (_, i) => ({ tvdb_id: String(93000 + i), type: "series", name: i ? `Batman Extras ${i}` : "Batman", year: "1966" })) });
+    }
+    throw new Error(`Unexpected fetch: ${url.pathname}`);
+  };
+  try {
+    const response = await request("/api/v1/metadata/tvdb/search?query=batman", "application/json");
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).data[0].name, "Batman");
+    assert.equal(pages, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("search recovers a complete title from a distinctive phrase when TVDB rejects the full query", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;
