@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-28 — Repair Safari service-worker navigation
+
+- Rebuild redirected public offline-shell responses before returning them from
+  cache. Cloudflare's `/offline.html` canonical redirect otherwise leaves cached
+  redirect metadata that Safari rejects during navigation and offline recovery.
+- Explicitly leave live navigation redirects to the browser, retain bounded
+  network retries and refresh the offline-shell cache version.
+- Cover cached redirected fallback/player navigation, native login redirects and
+  existing offline recovery, account isolation and progress behavior.
+
 ## 2026-10-28 — Simplify mobile card and search controls
 
 - Hide media-card quick-action menus on phones, including search, browsing,
