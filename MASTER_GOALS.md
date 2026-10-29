@@ -105,6 +105,32 @@ Acceptance: installed client pairs safely, navigates with only the remote, plays
 - [ ] Validate optional TMDB live recommendations and required attribution before enabling it broadly. Collections remain TheTVDB-backed without that account.
 - [ ] Broaden acquisition providers through the existing provider boundaries after TorBox and local storage are dependable.
 
+### 7. Provider costs, hosted usage and cache durability
+
+Added 2026-10-28; research and validation pending. Track the actionable work in
+[TODO.md](TODO.md). These additions do not mark the earlier roadmap's deployment
+or device assumptions as revalidated.
+
+- [ ] Determine whether the proposed $3/month TorBox plan supports all required
+  Novi behavior or the top plan remains necessary. Verify provider HLS/browser
+  conversion, cached season packs and concurrent playback before recommending
+  a subscription change.
+- [ ] Verify that realistic usage by several people over 30 days fits current
+  Supabase and Cloudflare free allowances. Include preview and production usage,
+  shared database consumption, daily/CPU limits, measured peaks and a documented
+  safety margin; distinguish projections from an observed month's evidence.
+- [ ] Establish whether supported download-refresh actions can retain known-good
+  TorBox sources for repeat viewing without indexer discovery. Test cache expiry
+  separately from signed-link expiry and account-download retention. Document
+  provider guarantees, plan dependencies, repeat-playback evidence and fallback;
+  do not assume a refresh can make a provider cache permanent.
+
+Acceptance: a documented TorBox plan recommendation backed by feature/playback
+tests; a measured monthly household usage report against current allowances; and
+a time-based cache-retention experiment with an evidence-based recommendation
+for retaining and reusing known-good media sources. No billing change or recurring
+refresh implementation is included in this research backlog.
+
 ## Recommended next work
 
 Manual host migration is documented in [the server handoff guide](docs/server-handoff.md).

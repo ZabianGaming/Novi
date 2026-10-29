@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-28 — Track provider costs and cache-retention research
+
+- Add a TODO backlog and matching master goals for TorBox plan suitability,
+  month-long multi-user Supabase/Cloudflare usage, and known-good source retention.
+- Define evidence and playback checks, including Pro conversion dependencies,
+  shared preview/production consumption and cache-versus-link expiration.
+
 ## 2026-10-28 — Run GitHub checks at the main integration boundary
 
 - Stop automatic checks on ordinary feature-branch pushes. Retain full checks
