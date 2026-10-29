@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-28 — Run GitHub checks at the main integration boundary
+
+- Stop automatic checks on ordinary feature-branch pushes. Retain full checks
+  for pull requests into main, pushes to main and manual runs.
+- Cancel superseded checks for the same event/ref. Keep Cloudflare deployment
+  local and retain the separate manual/tag-triggered Windows installer workflow.
+
 ## 2026-10-28 — Remove bootstrap notice from connection settings
 
 - Remove the bootstrap info box and its unused styles from Connections & API
