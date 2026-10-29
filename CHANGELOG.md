@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-28 — Remove bootstrap notice from connection settings
+
+- Remove the bootstrap info box and its unused styles from Connections & API
+  Keys. Deployment documentation retains the server configuration guidance.
+
 ## 2026-10-28 — Repair Safari service-worker navigation
 
 - Rebuild redirected public offline-shell responses before returning them from
