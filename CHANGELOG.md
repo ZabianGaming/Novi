@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-28 — Simplify mobile card and search controls
+
+- Hide media-card quick-action menus on phones, including search, browsing,
+  featured and Continue Watching cards, leaving artwork unobstructed.
+- Keep mobile search open on blank-space taps and Escape; use the top X to close.
+  Preserve desktop blank-space and Escape dismissal and scrollbar protection.
+
 ## 2026-10-28 — Restore mobile artwork and identify search results
 
 - Restore full-height Continue Watching posters on phones by updating mobile

@@ -17,5 +17,5 @@
 .message{margin:5px 8px;padding-top:7px;border-top:1px solid rgba(var(--brand-tint),.16);font-size:.74rem;line-height:1.45;color:var(--text-secondary,#afb4c8)}
 .mobileCard{position:relative;min-width:0}
 .rowLink{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
-@media(max-width:720px){.actions{gap:4px;top:5px;right:5px}.button{width:36px;height:40px;padding:7px}.button svg{width:21px;height:21px}}
+@media(max-width:720px){.actions{display:none}}
 @media(prefers-reduced-motion:reduce){.button{transition:none}.button:hover:not(:disabled){transform:none}}

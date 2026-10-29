@@ -86,9 +86,11 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [], 
       return container && container !== layer.current;
     };
     const close = (event: KeyboardEvent) => {
+      if (window.matchMedia("(max-width:720px)").matches) return;
       if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof Element && popup(event.target))) onClose();
     };
     const outside = (event: MouseEvent) => {
+      if (window.matchMedia("(max-width:720px)").matches) return;
       if (event.button !== 0 || !(event.target instanceof Element) || event.target.closest("[data-search-content]") || popup(event.target)) return;
       const element = layer.current;
       // Dragging or clicking the results scrollbar must keep search open.
