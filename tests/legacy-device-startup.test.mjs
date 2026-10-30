@@ -4,7 +4,8 @@ import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { execFileSync } from "node:child_process";
-import { browserCompatibility, legacyClientGlobals } from "../build/browser-compat.ts";
+import { transform } from "lightningcss";
+import { browserCompatibility, legacyClientGlobals, legacyCssTargets } from "../build/browser-compat.ts";
 
 test("root compatibility imports supply the built-ins missing from webOS 5", () => {
   execFileSync(process.execPath, ["--input-type=module", "-e", `
@@ -88,4 +89,18 @@ test("device measurement failure cannot crash root initialization or online reco
   DeviceRegistration(); const dispose = effect();
   await events.get("online")(); assert.equal(fetches, 0);
   dispose(); assert.equal(events.size, 0);
+});
+
+
+test("CSS optimization retains legacy player positioning and viewport fallbacks", async () => {
+  const source = await readFile(new URL("../app/watch/watch.module.css", import.meta.url));
+  const { code } = transform({ filename: "watch.module.css", code: source, targets: legacyCssTargets, minify: true });
+  const css = code.toString();
+  for (const name of ["playbackDialog", "chrome", "centerControl", "surfaceButton"]) {
+    const rule = css.match(new RegExp("\\." + name + "\\{([^}]+)\\}"))?.[1];
+    assert.ok(rule, name);
+    for (const edge of ["top", "right", "bottom", "left"]) assert.match(rule, new RegExp("(?:^|;)" + edge + ":0(?:;|$)"), name + " " + edge);
+  }
+  const dialog = css.match(/\.playbackDialog\{([^}]+)\}/)[1];
+  assert.match(dialog, /height:100vh[;}]/);
 });

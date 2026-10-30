@@ -90,7 +90,9 @@ probe or client diagnostic events, so a video decoder failure is not established
 The player overlays depended on `inset`, and the launch dialog used only
 `100dvh` for height. Add explicit top/right/bottom/left edges and a `100vh`
 fallback. Keep modern dynamic-viewport declarations after their fallbacks, and
-supply basic spacing/menu sizing when CSS math functions are unavailable.
+supply basic spacing/menu sizing when CSS math functions are unavailable. Set the
+CSS module transform and CSS minification targets to Chromium 68; otherwise the
+optimizer recombines edge fallbacks into unsupported inset declarations.
 
 A local browser fixture using the actual player stylesheet with unsupported
 inset/dvh/math declarations and flex gaps removed measured the video and overlays

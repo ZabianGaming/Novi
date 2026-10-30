@@ -4,6 +4,7 @@
 
 - Give the playback dialog a viewport-height fallback and explicit edge positioning
   so older TV browsers can size the video and controls across the screen.
+- Target CSS optimization at Chromium 68 so it preserves legacy positioning.
 - Add supported spacing and menu-size fallbacks while retaining modern mobile
   viewport and safe-area rules.
 - Log rendered video size, viewport size and fullscreen state alongside frame
