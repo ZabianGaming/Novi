@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-30 - Enter fullscreen automatically for TV playback
+
+- Request fullscreen during the TV Play/Resume gesture, before source preparation
+  awaits, and retain the normal delayed player opening.
+- Exit fullscreen owned by that playback when cancelled, closed, failed or
+  unmounted, including requests that finish after cancellation.
+- Preserve desktop/mobile and preexisting fullscreen behavior; rejected or missing
+  fullscreen APIs never stop playback. Support legacy WebKit fullscreen methods.
+
 ## 2026-10-29 - Reduce TV toolbar clearance
 
 - Halve the fixed TV browser-toolbar buffer from 96px to 48px based on physical

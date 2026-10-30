@@ -6,6 +6,7 @@ import styles from "./watch.module.css";
 import { NoviPlayer, type NoviPlayerHandle } from "./player";
 import type { WatchPlaybackProps } from "./playback-target";
 import type { PlaybackContext } from "../playback-history";
+import { requestTvPlaybackFullscreen } from "./tv-fullscreen";
 import { createPlaybackPreparation, prepareLaunchedPlayback } from "./playback-start";
 
 type Launch = (context: PlaybackContext, acquire: (update: (message: string) => void, signal: AbortSignal) => Promise<string>, report: (message: string | null) => void) => Promise<void>;
@@ -18,6 +19,7 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
   const dialog = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const releaseFullscreen = useRef<(() => void) | null>(null);
   const preparation = useRef<{ finish: () => void; report: (message: string | null) => void; signal: AbortSignal } | null>(null);
   const preparationState = useCallback((message: string, ready: boolean) => {
     const current = preparation.current;
@@ -29,6 +31,7 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
     controller.current?.abort(); controller.current = null;
     preparation.current = null;
     dialog.current?.close(); setActive(null);
+    releaseFullscreen.current?.(); releaseFullscreen.current = null;
     const target = returnFocus.current;
     requestAnimationFrame(() => target?.focus({ preventScroll: true }));
   }, []);
@@ -41,7 +44,10 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
     report("Checking playback availability…");
     try {
       const prepared = await prepareLaunchedPlayback(
-        () => player.current?.prime(),
+        () => {
+          player.current?.prime();
+          releaseFullscreen.current = requestTvPlaybackFullscreen();
+        },
         () => acquire((message) => { if (!current.signal.aborted) report(message); }, current.signal),
         async (href) => {
           report("File ready. Preparing playback…");
@@ -71,7 +77,7 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
       close(); throw error;
     }
   }, [close]);
-  useEffect(() => () => { controller.current?.abort(); }, []);
+  useEffect(() => () => { controller.current?.abort(); releaseFullscreen.current?.(); }, []);
   const opened = Boolean(active?.opened);
   useEffect(() => {
     if (!opened) return;

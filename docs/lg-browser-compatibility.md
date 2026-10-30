@@ -195,3 +195,31 @@ with the URL bar hidden. Reduce `--tv-browser-inset` from 96px to 48px. All head
 featured-height and focus offsets derive from that variable, so the page reclaims
 48px without changing navigation targets or input behavior. The buffer remains
 fixed; final URL-bar clearance still needs physical-TV confirmation.
+
+
+## Automatic TV playback fullscreen - 2026-10-30
+
+TV-mode Play/Resume now requests fullscreen synchronously in the launcher's
+original button gesture, immediately after priming media and before acquisition
+awaits. The visible document root is the fullscreen target: the retained player
+is initially in a closed dialog, and requesting fullscreen on that hidden surface
+would fail. The prepared modal opens later within the fullscreen document.
+
+A small ownership lease exits only fullscreen requested for this playback on
+close, acquisition failure, cancellation or unmount. If cancellation precedes a
+successful asynchronous request, its completion exits fullscreen too. Preexisting
+fullscreen and another element's fullscreen are preserved. Standard APIs are
+preferred with legacy WebKit methods as a fallback. Missing or denied fullscreen
+is contained and playback continues with its existing manual fullscreen control.
+Desktop/mobile requests remain unchanged unless the user selects TV mode.
+
+Validation: startup/legacy playback and fullscreen regressions cover synchronous
+request order, non-TV/preexisting behavior, rejection, missing methods, delayed
+completion, idempotent close, ownership, exit errors and void-returning WebKit APIs.
+A real browser-click fixture entered fullscreen, opened a prepared modal after a
+short delay, and exited fullscreen when Close was selected. TypeScript and scoped
+lint pass. LG remote Play/Resume still needs physical-TV acceptance.
+
+Reference: https://fullscreen.spec.whatwg.org/ (transient activation and top-layer
+requirements). Fullscreen starts during preparation so the original gesture can
+be used; no extra user click is needed when the browser accepts the request.
