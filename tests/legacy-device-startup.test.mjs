@@ -4,7 +4,8 @@ import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { execFileSync } from "node:child_process";
-import { browserCompatibility, legacyClientGlobals } from "../build/browser-compat.ts";
+import { transform } from "lightningcss";
+import { browserCompatibility, legacyClientGlobals, legacyCssTargets } from "../build/browser-compat.ts";
 
 test("root compatibility imports supply the built-ins missing from webOS 5", () => {
   execFileSync(process.execPath, ["--input-type=module", "-e", `
@@ -16,6 +17,7 @@ test("root compatibility imports supply the built-ins missing from webOS 5", () 
     delete Object.hasOwn;
     delete Promise.allSettled;
     delete String.prototype.replaceAll;
+    delete globalThis.queueMicrotask;
     await import(${JSON.stringify(new URL("../app/browser-compat.ts", import.meta.url).href)});
     assert.deepEqual([1,2].flatMap(n => [n,n]), [1,1,2,2]);
     assert.deepEqual([[1],[2]].flat(), [1,2]);
@@ -26,6 +28,11 @@ test("root compatibility imports supply the built-ins missing from webOS 5", () 
     const results = await Promise.allSettled([Promise.resolve(1), Promise.reject('failed')]);
     assert.equal(results[0].status, 'fulfilled');
     assert.equal(results[1].status, 'rejected');
+    let sessionStarted = false;
+    queueMicrotask(() => { sessionStarted = true; });
+    assert.equal(sessionStarted, false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sessionStarted, true);
   `], { stdio: "pipe" });
 });
 
@@ -82,4 +89,18 @@ test("device measurement failure cannot crash root initialization or online reco
   DeviceRegistration(); const dispose = effect();
   await events.get("online")(); assert.equal(fetches, 0);
   dispose(); assert.equal(events.size, 0);
+});
+
+
+test("CSS optimization retains legacy player positioning and viewport fallbacks", async () => {
+  const source = await readFile(new URL("../app/watch/watch.module.css", import.meta.url));
+  const { code } = transform({ filename: "watch.module.css", code: source, targets: legacyCssTargets, minify: true });
+  const css = code.toString();
+  for (const name of ["playbackDialog", "chrome", "centerControl", "surfaceButton"]) {
+    const rule = css.match(new RegExp("\\." + name + "\\{([^}]+)\\}"))?.[1];
+    assert.ok(rule, name);
+    for (const edge of ["top", "right", "bottom", "left"]) assert.match(rule, new RegExp("(?:^|;)" + edge + ":0(?:;|$)"), name + " " + edge);
+  }
+  const dialog = css.match(/\.playbackDialog\{([^}]+)\}/)[1];
+  assert.match(dialog, /height:100vh[;}]/);
 });

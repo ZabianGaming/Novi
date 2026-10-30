@@ -1,7 +1,7 @@
 import vinext from "vinext";
 import { defineConfig, loadEnv } from "vite";
 import { sites } from "./build/sites-vite-plugin";
-import { browserCompatibility } from "./build/browser-compat";
+import { browserCompatibility, legacyCssTargets } from "./build/browser-compat";
 import { cloudBuildEnvDirectory, cloudBuildTarget, cloudWorkerConfig, isolateCloudBuildEnvironment } from "./build/cloud-profile";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
@@ -66,7 +66,11 @@ export default defineConfig(async ({ mode }) => {
     ...(cloud ? { envDir: cloudBuildEnvDirectory } : {}),
     // webOS 5.x TVs use Chromium 68. Downlevel browser syntax only; Workers
     // and server rendering retain their own runtime targets.
-    environments: { client: { build: { target: "chrome68" } } },
+    environments: { client: { build: { target: "chrome68", cssTarget: "chrome68" } } },
+    // CSS modules are transformed before client chunk minification; both stages
+    // must preserve legacy fallbacks instead of recombining edges into inset.
+    css: { lightningcss: { targets: legacyCssTargets } },
+    build: { cssTarget: "chrome68" },
     // `next/link` resolves to a client-marked vinext shim. Pre-bundling it can
     // make Vite publish mixed React optimizer generations during a cold start.
     optimizeDeps: {

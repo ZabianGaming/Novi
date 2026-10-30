@@ -438,12 +438,12 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const revealControls = useCallback(() => {
     setControlsVisible(true);
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
-    if (playing && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => setControlsVisible(false), 2_800);
+    if (playing && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
   }, [playing, settingsOpen, subtitlesOpen]);
 
   useEffect(() => {
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
-    if (playing && controlsVisible && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => setControlsVisible(false), 2_800);
+    if (playing && controlsVisible && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
     return () => { if (controlsTimer.current) clearTimeout(controlsTimer.current); };
   }, [controlsVisible, playing, settingsOpen, subtitlesOpen]);
 
@@ -452,12 +452,20 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     const onKeyDown = (event: KeyboardEvent) => {
       const dialog = player.current?.closest("dialog");
       if (dialog && !dialog.open) return;
-      if (event.key === "Escape") { event.preventDefault(); closePlayer(); return; }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (document.documentElement.dataset.noviTv === "true" && (settingsOpen || subtitlesOpen)) {
+          const label = settingsOpen ? "Playback settings" : "Choose subtitles";
+          setSettingsOpen(false); setSubtitlesOpen(false);
+          player.current?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.focus();
+        } else closePlayer();
+        return;
+      }
       if (event.key === " " && event.target === document.body) { event.preventDefault(); togglePlayback(); }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closePlayer, togglePlayback, pending]);
+  }, [closePlayer, togglePlayback, pending, settingsOpen, subtitlesOpen]);
 
   useEffect(() => {
     const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -604,13 +612,13 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     ? <button className={styles.versionButton} type="button" disabled={switchingVersion} onClick={tryAnotherVersion} title="Reject this copy and resume another at your current position">{switchingVersion ? "Switching version…" : "Try another version"}</button> : null;
 
   return <main className={styles.page}>
-    <section ref={player} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
+    <section ref={player} onFocusCapture={revealControls} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => persist()} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
-      {!nativeControls ? <button className={styles.surfaceButton} type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
+      {!nativeControls ? <button className={styles.surfaceButton} data-tv-surface type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
       {pending || waiting ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
       {nativeControls && versionButton ? <div className={styles.mobileVersion}>{versionButton}</div> : null}

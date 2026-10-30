@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { installTvTitleFocus } from '../app/tv/title-focus.ts';
+
+function fixture() {
+  const previous = globalThis.MutationObserver;
+  let callback, disconnected=false, pending, ready=false, overlay=false, pageKey='movie:1';
+  globalThis.MutationObserver = class { constructor(update) { callback=update; } observe() {} disconnect() { disconnected=true; } };
+  const button = { disabled:false, getClientRects:()=>[{}] };
+  const page = { getAttribute:()=>pageKey, querySelector:()=>ready ? button : null };
+  const doc = new EventTarget();
+  doc.body={}; doc.defaultView={ requestAnimationFrame:fn=>{ pending=fn;return 1; }, cancelAnimationFrame:()=>{ pending=undefined; } };
+  doc.querySelector=selector=>selector==='[data-tv-title]' ? page : overlay ? {} : null;
+  const focused=[];
+  const dispose=installTvTitleFocus(doc, element=>focused.push(element));
+  const flush=()=>{const current=pending;pending=undefined;current?.();};
+  return { doc,button,focused,flush,ready:()=>{ready=true;callback();},changeTitle:()=>{pageKey='series:2';callback();},overlay:()=>{overlay=true;},mutate:()=>callback(),dispose,
+    cleanup:()=>{dispose();globalThis.MutationObserver=previous;},disconnected:()=>disconnected };
+}
+test('TV title focus waits for history-ready Play and focuses only once per title',()=>{
+  const f=fixture();try {f.flush();assert.equal(f.focused.length,0);f.ready();f.flush();assert.deepEqual(f.focused,[f.button]);f.mutate();f.flush();assert.equal(f.focused.length,1);f.changeTitle();f.flush();assert.equal(f.focused.length,2);}finally{f.cleanup();}
+});
+test('TV title focus never takes over after the viewer starts navigating',()=>{
+  for(const event of ['keydown','pointerdown','wheel']) {const f=fixture();try {f.flush();f.doc.dispatchEvent(new Event(event));f.ready();f.flush();assert.equal(f.focused.length,0,event);}finally{f.cleanup();}}
+});
+test('TV title focus respects disabled actions and open dialogs',()=>{
+  const f=fixture();try {f.ready();f.button.disabled=true;f.flush();assert.equal(f.focused.length,0);f.button.disabled=false;f.overlay();f.mutate();f.flush();assert.equal(f.focused.length,0);}finally{f.cleanup();}
+});
+test('turning TV mode off cancels pending title focus and observer updates',()=>{
+  const f=fixture();try {f.ready();f.dispose();f.flush();assert.equal(f.focused.length,0);assert.equal(f.disconnected(),true);f.doc.dispatchEvent(new Event('keydown'));}finally{f.cleanup();}
+});

@@ -99,7 +99,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
       {onSearch ? <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></button> : <a className={styles.searchButton} href={section === "books" ? "/books#book-search" : "/?search=1"} aria-disabled={searchDisabled || undefined} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></a>}
       <div className={accountMenu.container} ref={accountContainer}>
         <button ref={accountTrigger} className={`${styles.profile} ${accountMenu.trigger}`} type="button" aria-label={`${viewer.displayName} account options`} aria-expanded={accountOpen} aria-controls={accountMenuId} onClick={() => setAccountOpen(!accountOpen)}><span>{(Array.from(viewer.displayName)[0] || "").toUpperCase()}</span><b title={viewer.displayName}>{viewer.displayName}</b><MobileIcon name="chevron" /></button>
-        {accountOpen ? <nav id={accountMenuId} className={accountMenu.dropdown} aria-label="Account options">
+        {accountOpen ? <nav data-tv-focus-scope id={accountMenuId} className={accountMenu.dropdown} aria-label="Account options">
           <a href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</a>
           <a href="/account/settings" aria-current={section === "user-settings" ? "page" : undefined}><MobileIcon name="settings" />User Settings</a>
           <a href="/downloads"><MobileIcon name="download" />My Downloads</a>

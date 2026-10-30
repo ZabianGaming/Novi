@@ -1,5 +1,75 @@
 # Changelog
 
+## 2026-10-30 - Release TV browser compatibility and remote controls
+
+- Merge the preview-accepted TV branch into main for the live Novi release:
+  legacy browser startup/playback compatibility, corrected player sizing, TV
+  layout and remote navigation, simplified focus and automatic playback fullscreen.
+- Preserve standard desktop/mobile layouts and browser-local display overrides.
+
+## 2026-10-30 - Enter fullscreen automatically for TV playback
+
+- Request fullscreen during the TV Play/Resume gesture, before source preparation
+  awaits, and retain the normal delayed player opening.
+- Exit fullscreen owned by that playback when cancelled, closed, failed or
+  unmounted, including requests that finish after cancellation.
+- Preserve desktop/mobile and preexisting fullscreen behavior; rejected or missing
+  fullscreen APIs never stop playback. Support legacy WebKit fullscreen methods.
+
+## 2026-10-29 - Reduce TV toolbar clearance
+
+- Halve the fixed TV browser-toolbar buffer from 96px to 48px based on physical
+  TV screenshots. Header, featured area and focus offsets shrink together.
+
+## 2026-10-29 - Simplify TV focus and protect navigation
+
+- Skip slideshow controls during TV arrow navigation and hide media-card quick
+  action menus in TV mode, keeping desktop/mobile behavior intact.
+- Reserve 96 CSS pixels above TV navigation for browser toolbar overlap and extend
+  the featured area to preserve its usable space.
+- Focus the title's Play/Resume action once history is ready. Respect intervening
+  pointer, key and wheel input, open dialogs and disabled actions; never autoplay.
+- Cover delayed initial focus, title changes, interaction cancellation and cleanup.
+
+## 2026-10-29 - TV browsing and remote controls
+
+- Detect TV browsers and add a browser-local Automatic/TV/Standard display setting
+  under User Settings, without changing desktop or mobile input handling.
+- Space and enlarge TV navigation, use compact fixed-size media artwork, and add
+  legacy-compatible sizing for featured titles and title details.
+- Add directional focus, visible card focus, scrolling to offscreen rail items,
+  modal/menu containment and legacy remote OK/Back handling. Preserve native
+  editing/range/select keys; the search box explicitly allows Up/Down to leave it.
+- Recover short pointer gestures with up to 18 pixels of drift without doubling
+  native clicks. Ignore long drags, cancellation, scrolling and other controls.
+- Reveal player controls during remote focus and close TV playback settings before
+  closing playback on Back. Record physical-TV playback acceptance after sizing fixes.
+
+## 2026-10-29 — Restore legacy TV player sizing
+
+- Give the playback dialog a viewport-height fallback and explicit edge positioning
+  so older TV browsers can size the video and controls across the screen.
+- Target CSS optimization at Chromium 68 so it preserves legacy positioning.
+- Add supported spacing and menu-size fallbacks while retaining modern mobile
+  viewport and safe-area rules.
+- Log rendered video size, viewport size and fullscreen state alongside frame
+  counts to distinguish layout failures from decoding failures during TV testing.
+
+## 2026-10-29 — Bridge missing TV playback Web APIs
+
+- Add browser-only abort compatibility for reason, throwIfAborted, timeout and any,
+  preserving native fetch signals, cancellation reasons and bounded retry behavior.
+- Supply missing Response.json, secure UUID generation and queueMicrotask so legacy
+  TV browsers can parse acquisition progress and start playback sessions.
+- Cover legacy Watch Now/resume/retry paths, cancellation cleanup and unchanged
+  modern APIs. Keep TV media-decoder acceptance and UI redesign as later checkpoints.
+
+## 2026-10-29 — Start TV browser compatibility follow-up
+
+- Open a new feature branch from the merged main for TV JavaScript compatibility
+  and remote-friendly UI work. Record the reported playback cancellation error
+  and a bounded playback acceptance check before further TV layout changes.
+
 ## 2026-10-29 — Target LG webOS 5 browser startup
 
 - Downlevel only browser bundles for Chromium 68 and load standard built-in

@@ -23,3 +23,18 @@
 @media(max-width:1000px){.content{max-width:65%}.content h1{font-size:2.8rem}}
 @media(max-width:720px){.hero{display:none}}
 @media(prefers-reduced-motion:reduce){.artwork{animation:none}}
+:global(html[data-novi-tv="true"]) .hero{height:calc(480px + var(--tv-browser-inset));padding:calc(var(--novi-header-height) + 24px) 48px 78px}
+:global(html[data-novi-tv="true"]) .content{width:760px;max-width:58%}
+:global(html[data-novi-tv="true"]) .content h1{font-size:42px;height:auto;max-height:2.1em;-webkit-line-clamp:2}
+:global(html[data-novi-tv="true"]) .overview{font-size:20px;max-width:700px;height:3.2em;-webkit-line-clamp:2}
+:global(html[data-novi-tv="true"]) .metadata{font-size:18px}
+:global(html[data-novi-tv="true"]) .metadata>*+*{margin-left:10px}
+:global(html[data-novi-tv="true"]) .actions{gap:0;margin-top:16px}
+:global(html[data-novi-tv="true"]) .actions a{min-height:52px;font-size:20px}
+:global(html[data-novi-tv="true"]) .actions a+a{margin-left:14px}
+:global(html[data-novi-tv="true"]) .actions svg{margin-right:10px}
+:global(html[data-novi-tv="true"]) .controls{bottom:12px;gap:0}
+:global(html[data-novi-tv="true"]) .controls>button{min-height:48px;font-size:17px;margin-right:8px}
+:global(html[data-novi-tv="true"]) .artwork{top:var(--novi-header-height);right:48px;bottom:0;left:28%}
+:global(html[data-novi-tv="true"]) .poster{left:65%;bottom:16px}
+:global(html[data-novi-tv="true"]) .landscape img{object-fit:cover}

@@ -67,10 +67,10 @@ function TitleActionsContent({ title, episodes, canManageRetention }: { title: A
     catch (error) { setMessage(error instanceof Error ? error.message : "Playback failed. Try again shortly."); }
     finally { setWatching(false); }
   }
-  return <div className={styles.actionArea}>
+  return <div data-tv-title={`${title.mediaType}:${title.tvdbId}`} className={styles.actionArea}>
     <div className={styles.actions} data-novi-media-actions="">
       <div className={styles.primaryActions}>
-      {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <button data-novi-action="play" className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching} aria-busy={watching}><WatchIcon /><span className={styles.watchButtonText}><span aria-hidden={watching}>{watchLabel}</span>{watching ? <span>Preparing…</span> : null}</span></button> : null}
+      {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <button data-novi-action="play" data-tv-primary-ready={canPrepare} className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching} aria-busy={watching}><WatchIcon /><span className={styles.watchButtonText}><span aria-hidden={watching}>{watchLabel}</span>{watching ? <span>Preparing…</span> : null}</span></button> : null}
       {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button data-novi-action="auxiliary" data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
       {watching && launchPlayback ? <button data-novi-action="auxiliary" data-episode-cancel className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
       </div>

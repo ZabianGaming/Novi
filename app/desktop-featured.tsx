@@ -108,7 +108,7 @@ export function DesktopFeatured({ trending, releases, fallback }: {
       </div>
       {upcoming ? <p className={styles.metadata}>Coming {releaseLabel(item.releaseDate) || item.year || "soon"}</p> : null}
     </div>
-    {picks.length > 1 ? <div className={styles.controls}>
+    {picks.length > 1 ? <div data-tv-arrow-skip className={styles.controls}>
       <button type="button" className={styles.arrow} aria-label="Previous featured title" onClick={() => setIndex((currentIndex - 1 + picks.length) % picks.length)}><MobileIcon name="back" /></button>
       <div className={styles.dots}>{picks.map((pick, position) => <button key={`${pick.mediaType}:${pick.tvdbId}`} type="button"
         aria-label={`Feature ${pick.name}`} aria-pressed={currentIndex === position} onClick={() => setIndex(position)}><span /></button>)}</div>

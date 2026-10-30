@@ -91,3 +91,15 @@
 .airlockEpisode{display:grid;gap:5px;color:var(--text-secondary);font-size:.75rem}.airlockEpisode select{width:100%;min-width:0;max-width:100%;padding:7px;background:var(--surface);color:var(--text-primary);border:1px solid var(--border);border-radius:6px}.retention .settingMessage{overflow-wrap:anywhere}
 
 .airlockInfo{color:var(--text-secondary);font-size:.74rem;line-height:1.4;overflow-wrap:anywhere}
+:global(html[data-novi-tv="true"]) .detailPage{--page-gutter:48px}
+:global(html[data-novi-tv="true"]) .detailHero{padding:calc(var(--novi-header-height) + 28px) 48px 32px}
+:global(html[data-novi-tv="true"]) .detailContent{width:100%;max-width:1500px;grid-template-columns:200px minmax(0,1fr);gap:32px}
+:global(html[data-novi-tv="true"]) .detailPoster{height:300px;aspect-ratio:auto}
+:global(html[data-novi-tv="true"]) .detailCopy h1{font-size:42px;margin-bottom:14px}
+:global(html[data-novi-tv="true"]) .overview{font-size:20px;line-height:1.5;max-width:960px}
+:global(html[data-novi-tv="true"]) .metadata{font-size:18px}
+:global(html[data-novi-tv="true"]) .metadata span+span{margin-left:10px}
+:global(html[data-novi-tv="true"]) .genres{font-size:17px;gap:0}
+:global(html[data-novi-tv="true"]) .genres span{font-size:17px;margin:0 8px 8px 0}
+:global(html[data-novi-tv="true"]) .actions{gap:0}
+:global(html[data-novi-tv="true"]) .actions>*{min-height:52px;font-size:19px;margin:0 12px 12px 0}

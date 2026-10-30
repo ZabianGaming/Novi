@@ -136,7 +136,7 @@ export function CatalogSearch({ scope: initialScope, onClose, suggestions = [], 
       <div className={styles.searchForm}>
         <MobileIcon name="search" />
         <label className={styles.srOnly} htmlFor="catalog-search">Search catalog</label>
-        <input id="catalog-search" ref={input} name="query" type="search" autoComplete="off" maxLength={MAX_QUERY} placeholder="Search for a title…" value={query} enterKeyHint="search" onChange={(event) => { setQuery(event.target.value); setFullResults(false); }} onKeyDown={(event) => { if (event.key === "Enter" && wanted.length >= MIN_QUERY) { event.preventDefault(); submit(wanted); } }} />
+        <input id="catalog-search" data-tv-arrow-exit ref={input} name="query" type="search" autoComplete="off" maxLength={MAX_QUERY} placeholder="Search for a title…" value={query} enterKeyHint="search" onChange={(event) => { setQuery(event.target.value); setFullResults(false); }} onKeyDown={(event) => { if (event.key === "Enter" && wanted.length >= MIN_QUERY) { event.preventDefault(); submit(wanted); } }} />
         {searching ? <em className={`${styles.searchBusy} ${ui.desktopOnly}`}>Searching…</em> : null}
       </div>
       <button className={styles.closeSearch} type="button" onClick={onClose} aria-label="Close search"><MobileIcon name="close" /></button>

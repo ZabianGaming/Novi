@@ -3,6 +3,7 @@ import { deploymentCapabilities } from "../modules/deployment/capabilities";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "./tv-browser.css";
 import { ConnectionStatus } from "./connection-status";
 import { DeviceRegistration } from "./device-registration";
 import { OfflineBridge } from "./offline-bridge";

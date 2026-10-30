@@ -56,3 +56,26 @@ test("server validation drops unknown sensitive fields and rejects invalid batch
   assert.deepEqual(events, [{ event: "waiting", detail: { position: 3, readyState: 1, buffered: [[0, 6]] } }]);
   for (const input of [null, { events: [] }, { events: Array.from({ length: 9 }, () => ({ event: "waiting" })) }, { events: [{ event: "arbitrary" }] }]) assert.throws(() => validatePlaybackDiagnostics(input));
 });
+
+
+test("TV diagnostics distinguish decoded frame size from the rendered surface and viewport", () => {
+  const media = new Media();
+  media.getBoundingClientRect = () => ({ width: 640, height: 360, x: -10, y: 0 });
+  media.ownerDocument = { defaultView: { innerWidth: 1920, innerHeight: 1080 }, fullscreenElement: media };
+  const snapshot = mediaDiagnosticSnapshot(media);
+  const detail = validatePlaybackDiagnostics({ events: [{ ...snapshot, event: "frame-sample" }] })[0].detail;
+  assert.equal(detail.videoWidth, 1920);
+  assert.equal(detail.renderedWidth, 640); assert.equal(detail.renderedHeight, 360);
+  assert.equal(detail.viewportWidth, 1920); assert.equal(detail.viewportHeight, 1080);
+  assert.equal(detail.fullscreen, true);
+  assert.equal(detail.x, undefined);
+  media.getBoundingClientRect = () => ({ width: 0, height: 0 });
+  assert.equal(mediaDiagnosticSnapshot(media).renderedHeight, 0);
+  media.getBoundingClientRect = () => { throw new Error("unavailable"); };
+  assert.equal(mediaDiagnosticSnapshot(media).renderedHeight, undefined);
+});
+
+test("geometry telemetry rejects non-finite or out-of-range values", () => {
+  const [result] = validatePlaybackDiagnostics({ events: [{ event: "attached", renderedWidth: -1, renderedHeight: Infinity, viewportWidth: 1e13, viewportHeight: 1080, fullscreen: "true" }] });
+  assert.deepEqual(result.detail, { viewportHeight: 1080 });
+});
