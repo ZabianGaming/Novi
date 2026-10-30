@@ -4,6 +4,7 @@ import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
 import { execFileSync } from "node:child_process";
+import { browserCompatibility, legacyClientGlobals } from "../build/browser-compat.ts";
 
 test("root compatibility imports supply the built-ins missing from webOS 5", () => {
   execFileSync(process.execPath, ["--input-type=module", "-e", `
@@ -35,14 +36,18 @@ async function load(file, context) {
   return exports;
 }
 
-test("early document bootstrap defines globalThis before framework modules execute", async () => {
-  const layout = await readFile(new URL("../app/layout.tsx", import.meta.url), "utf8");
-  const script = /__html: "([^"]+)"/.exec(layout)?.[1];
-  assert.ok(script);
+test("each browser chunk defines globalThis before framework code without touching server targets", () => {
+  const plugin = browserCompatibility();
+  assert.equal(plugin.applyToEnvironment({ name: "client" }), true);
+  assert.equal(plugin.applyToEnvironment({ name: "ssr" }), false);
+  assert.equal(plugin.applyToEnvironment({ name: "rsc" }), false);
   const context = vm.createContext({});
   vm.runInContext("this.window = this; this.globalThis = undefined;", context);
-  vm.runInContext(script, context);
+  const output = plugin.renderChunk("globalThis.frameworkStarted = true;");
+  assert.ok(output.code.startsWith(legacyClientGlobals));
+  vm.runInContext(output.code, context);
   assert.equal(vm.runInContext("globalThis === window", context), true);
+  assert.equal(vm.runInContext("globalThis.frameworkStarted", context), true);
 });
 
 test("device identity works without randomUUID and preserves existing installation IDs", async () => {

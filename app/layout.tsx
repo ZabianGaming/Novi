@@ -40,9 +40,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       {/* Dark Reader leaves stylus-marked sheets unchanged and preserves them
           when toggled off. Only the media action palette uses this sheet. */}
       <head>
-        {/* Chromium 68 lacks globalThis, which the framework itself reads before
-            application compatibility modules can initialize. Run before modules. */}
-        <script dangerouslySetInnerHTML={{ __html: "if(typeof globalThis==='undefined'){window.globalThis=window;}" }} />
         {/* A separate, untransformed sheet is required for the extension exclusion. */}
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" className="stylus" href="/media-action-colors.css" />

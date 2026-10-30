@@ -13,7 +13,8 @@ Identified compatibility failures and changes:
 
 - Target only the Vite client environment at Chromium 68. Server and Cloudflare
   runtime targets remain separate. Vite's default browser target was Chrome 111.
-- Define `globalThis` in the initial document before framework modules use it.
+- Initialize `globalThis` at the start of every browser chunk before framework
+  code uses it. Do not depend on page-head ordering relative to async modules.
 - Load selected standard core-js built-ins from the root client provider before
   rendering its subtree. In particular, home-page state initialization uses
   `Array.flatMap`, unavailable in Chromium 68. Include flat/at, fromEntries,

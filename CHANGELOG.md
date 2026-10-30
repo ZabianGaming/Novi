@@ -3,8 +3,8 @@
 ## 2026-10-29 — Target LG webOS 5 browser startup
 
 - Downlevel only browser bundles for Chromium 68 and load standard built-in
-  compatibility shims before the root client subtree renders. Supply globalThis
-  before framework modules initialize.
+  compatibility shims before the root client subtree renders. Initialize globalThis
+  in every browser chunk before framework code runs, independently of script order.
 - Remove the startup dependency on crypto.randomUUID, preserve saved device IDs,
   tolerate blocked browser storage and contain optional device-registration errors.
 - Add missing-feature regressions and record the reported LG model and pending
