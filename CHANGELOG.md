@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-10-29 - Reduce TV toolbar clearance
+
+- Halve the fixed TV browser-toolbar buffer from 96px to 48px based on physical
+  TV screenshots. Header, featured area and focus offsets shrink together.
+
 ## 2026-10-29 - Simplify TV focus and protect navigation
 
 - Skip slideshow controls during TV arrow navigation and hide media-card quick

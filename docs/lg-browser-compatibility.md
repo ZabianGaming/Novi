@@ -186,3 +186,12 @@ and scoped lint; browser fixture using the actual TV input modules and styleshee
 confirmed initial Play focus, Down skipping slideshow controls into the media row,
 hidden card menus and the 240px two-row header at 1280x720. This confirms page
 layout and input behavior, not browser-toolbar behavior on the physical TV.
+
+
+## Toolbar clearance adjustment - 2026-10-29
+
+Physical-TV screenshots showed excessive space above navigation, particularly
+with the URL bar hidden. Reduce `--tv-browser-inset` from 96px to 48px. All header,
+featured-height and focus offsets derive from that variable, so the page reclaims
+48px without changing navigation targets or input behavior. The buffer remains
+fixed; final URL-bar clearance still needs physical-TV confirmation.
