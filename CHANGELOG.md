@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-29 — Target LG webOS 5 browser startup
+
+- Downlevel only browser bundles for Chromium 68 and load standard built-in
+  compatibility shims before the root client subtree renders. Supply globalThis
+  before framework modules initialize.
+- Remove the startup dependency on crypto.randomUUID, preserve saved device IDs,
+  tolerate blocked browser storage and contain optional device-registration errors.
+- Add missing-feature regressions and record the reported LG model and pending
+  real-TV login/browse/playback acceptance in the compatibility notes.
+
 ## 2026-10-28 — Track provider costs and cache-retention research
 
 - Add a TODO backlog and matching master goals for TorBox plan suitability,

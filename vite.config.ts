@@ -63,6 +63,9 @@ export default defineConfig(async ({ mode }) => {
 
   return {
     ...(cloud ? { envDir: cloudBuildEnvDirectory } : {}),
+    // webOS 5.x TVs use Chromium 68. Downlevel browser syntax only; Workers
+    // and server rendering retain their own runtime targets.
+    environments: { client: { build: { target: "chrome68" } } },
     // `next/link` resolves to a client-marked vinext shim. Pre-bundling it can
     // make Vite publish mixed React optimizer generations during a cold start.
     optimizeDeps: {

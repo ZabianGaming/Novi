@@ -1,12 +1,7 @@
 import { browserPlaybackCodecs, smoothPlaybackCodecs } from "./watch/codec-capabilities";
 import { experiencedPlaybackCodecs } from "./watch/codec-experience";
-const STORAGE_KEY = "novi-device-installation-id";
-
-export function clientDeviceId() {
-  let value = localStorage.getItem(STORAGE_KEY);
-  if (!value || !/^device_[a-f0-9]{32}$/.test(value)) { value = `device_${crypto.randomUUID().replaceAll("-", "")}`; localStorage.setItem(STORAGE_KEY, value); }
-  return value;
-}
+import { clientDeviceId } from "./client-device-id";
+export { clientDeviceId } from "./client-device-id";
 
 export function measuredWebDevice() {
   const userAgent = navigator.userAgent; const family = clientFamily(userAgent); const media = document.createElement("video"); const connection = (navigator as Navigator & { connection?: { effectiveType?: string } }).connection;
