@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-30 - Plan conversion before source replacement
+
+- Start `codex/torbox-transcoding-fallback` from main and document the provider
+  capability gate, route selection, exact-file conversion, bounded player recovery,
+  truthful diagnostics and device acceptance plan. Playback behavior is unchanged.
+
 ## 2026-10-30 - Release TV browser compatibility and remote controls
 
 - Merge the preview-accepted TV branch into main for the live Novi release:
