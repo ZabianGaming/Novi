@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-29 — Start TV browser compatibility follow-up
+
+- Open a new feature branch from the merged main for TV JavaScript compatibility
+  and remote-friendly UI work. Record the reported playback cancellation error
+  and a bounded playback acceptance check before further TV layout changes.
+
 ## 2026-10-29 — Target LG webOS 5 browser startup
 
 - Downlevel only browser bundles for Chromium 68 and load standard built-in

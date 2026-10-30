@@ -34,3 +34,26 @@ open title details, start a compatible H.264/AAC source, seek and resume. A load
 fix is not evidence that every codec, subtitle or remote-control interaction is
 supported. Newer Web APIs (for example AbortSignal static helpers in recent-search
 requests) still need verification/fallback work if those paths fail on the TV.
+
+## Follow-up branch and acceptance checkpoint
+
+`codex/tv-browser-ui-compatibility` starts from the main merge on 2026-10-29.
+The owner confirmed preview login now works on the reported LG TV. Starting a
+movie then displayed `throwIfAborted is not a function`; cancellation helpers are
+used in acquisition/resume before the media decoder is reached. Actual playback
+support is still unproven.
+
+1. Audit the browser playback/request path for missing cancellation APIs together
+   (`throwIfAborted`, `reason`, `timeout`, `any`). Preserve cancellation, bounded
+   retries and cleanup while adding compatible implementations.
+2. Test a known-compatible H.264/AAC source and a representative TorBox HLS source
+   on the TV: sustained playback, pause, seeks, fullscreen, resume and re-entry.
+   Stop and reassess if persistent decoder, memory or engine failures remain.
+3. After playback acceptance, add TV identification with capability checks and a
+   manual TV-mode override. Do not infer a TV solely from screen width.
+4. Adapt layout and controls for couch viewing and arrow-key navigation: readable
+   text, usable controls, visible predictable focus and consistent Back behavior.
+   Preserve desktop and mobile interaction paths.
+
+This entry defines pending work; it does not implement those playback fallbacks
+or claim TV playback acceptance.
