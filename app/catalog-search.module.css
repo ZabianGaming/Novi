@@ -68,7 +68,9 @@
   .resultsGrid :global(article h3){font-size:.83rem;line-height:1.4;font-weight:550;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;margin:0 0 4px}
   .resultsGrid :global(article a>div:last-child){padding:7px 0 0}
   .resultsGrid :global(article a>div:last-child>p),.resultsGrid :global([data-card-type]),.resultsGrid :global([data-card-date]),.resultsGrid :global([data-card-provider]){display:none}
-  .resultsGrid :global([data-card-meta]){font-size:.75rem;line-height:1.4}
+  .resultsGrid :global([data-card-meta]){font-size:.75rem;line-height:1.4;flex-wrap:wrap;gap:2px 6px;text-transform:none;letter-spacing:normal}
+  .resultsGrid :global([data-card-media-type]){display:inline;white-space:nowrap}
+  .resultsGrid :global([data-card-media-type])::before{content:"·";margin-right:6px}
   .resultsGrid :global([data-card-year]){display:block!important}
   .root .continuation.gridVisible{display:flex;min-height:70px;font-size:.85rem}
   .skeletonGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px}

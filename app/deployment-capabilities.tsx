@@ -1,4 +1,5 @@
 "use client";
+import "./browser-compat";
 import { createContext, useContext, type ReactNode } from "react";
 import type { deploymentCapabilities } from "../modules/deployment/capabilities";
 

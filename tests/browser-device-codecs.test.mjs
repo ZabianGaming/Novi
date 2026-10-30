@@ -10,11 +10,14 @@ test("raw registration and playback registration preserve Windows codec policy a
   const values = new Map([["novi-device-installation-id", "device_" + "a".repeat(32)]]);
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
   avoidJitteryCodec("av1", storage);
+  const identity = {};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/client-device-id.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: identity, localStorage: storage });
   const exports = {}, checks = [];
   const source = ts.transpileModule(readFileSync(new URL("../app/client-device.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
     exports,
     require: name => {
+      if (name === "./client-device-id") return identity;
       if (name === "./watch/codec-capabilities") return { browserPlaybackCodecs, smoothPlaybackCodecs };
       if (name === "./watch/codec-experience") return { experiencedPlaybackCodecs: codecs => experiencedPlaybackCodecs(codecs, storage) };
       throw Error("Unexpected import: " + name);

@@ -1,5 +1,92 @@
 # Changelog
 
+## 2026-10-29 — Target LG webOS 5 browser startup
+
+- Downlevel only browser bundles for Chromium 68 and load standard built-in
+  compatibility shims before the root client subtree renders. Initialize globalThis
+  in every browser chunk before framework code runs, independently of script order.
+- Remove the startup dependency on crypto.randomUUID, preserve saved device IDs,
+  tolerate blocked browser storage and contain optional device-registration errors.
+- Add missing-feature regressions and record the reported LG model and pending
+  real-TV login/browse/playback acceptance in the compatibility notes.
+
+## 2026-10-28 — Track provider costs and cache-retention research
+
+- Add a TODO backlog and matching master goals for TorBox plan suitability,
+  month-long multi-user Supabase/Cloudflare usage, and known-good source retention.
+- Define evidence and playback checks, including Pro conversion dependencies,
+  shared preview/production consumption and cache-versus-link expiration.
+
+## 2026-10-28 — Run GitHub checks at the main integration boundary
+
+- Stop automatic checks on ordinary feature-branch pushes. Retain full checks
+  for pull requests into main, pushes to main and manual runs.
+- Cancel superseded checks for the same event/ref. Keep Cloudflare deployment
+  local and retain the separate manual/tag-triggered Windows installer workflow.
+
+## 2026-10-28 — Remove bootstrap notice from connection settings
+
+- Remove the bootstrap info box and its unused styles from Connections & API
+  Keys. Deployment documentation retains the server configuration guidance.
+
+## 2026-10-28 — Repair Safari service-worker navigation
+
+- Rebuild redirected public offline-shell responses before returning them from
+  cache. Cloudflare's `/offline.html` canonical redirect otherwise leaves cached
+  redirect metadata that Safari rejects during navigation and offline recovery.
+- Explicitly leave live navigation redirects to the browser, retain bounded
+  network retries and refresh the offline-shell cache version.
+- Cover cached redirected fallback/player navigation, native login redirects and
+  existing offline recovery, account isolation and progress behavior.
+
+## 2026-10-28 — Simplify mobile card and search controls
+
+- Hide media-card quick-action menus on phones, including search, browsing,
+  featured and Continue Watching cards, leaving artwork unobstructed.
+- Keep mobile search open on blank-space taps and Escape; use the top X to close.
+  Preserve desktop blank-space and Escape dismissal and scrollbar protection.
+
+## 2026-10-28 — Restore mobile artwork and identify search results
+
+- Restore full-height Continue Watching posters on phones by updating mobile
+  selectors for the card's details link. Fit the entire artwork inside the poster
+  and restore compact text without overlapping media badges.
+- Show Movie or TV Show beside the year in mobile search result grids and popular
+  suggestions, retaining the existing labels in top results.
+- Check phone layouts at 320px and 390px, contextual continuation navigation,
+  mobile/search tests, TypeScript, scoped lint and the cloud build/runtime checks.
+
+## 2026-10-28 — Retain playback selection traces
+
+- Persist one compact playback-selection summary to Novi's existing activity
+  store instead of relying on console output while Cloudflare log retention is off.
+- Record ordered stages and timings, foreground indexer discovery, cache checks,
+  reuse of an account copy and safe selected torrent/file IDs. Record successful
+  saved-source resumes too, since they bypass normal acquisition.
+- Support both progress-stream and JSON clients, preserve request IDs for lookup,
+  and keep logging failure or a slow activity store from failing playback.
+- Reuse existing activity permissions and server isolation without schema changes.
+  Omit raw requests, provider messages, credentials, magnets and playback URLs.
+- Validate all 1,166 application tests and the production build, TypeScript and
+  scoped ESLint. Verify a temporary record in the real preview activity store by
+  writing, reading back and removing that exact verification record.
+
+## 2026-10-28 — Avoid repeated foreground playback searches
+
+- Start a suitable existing account copy immediately. Soft size/quality targets
+  rank available files without forcing another indexer search before playback.
+  Retain title, episode, device, dynamic-range and rejected-source checks.
+- Use one foreground acquisition request and one account listing per attempt.
+  Reuse resolved selection settings and cache-hash answers while choosing a new
+  release. Read only the selected torrent when registering the watch page source.
+- Stream progress from actual server stages, distinguishing account downloads
+  from TorBox's broader cache. Preserve JSON clients, structured provider retries,
+  bounded polling and source replacement; cancel before later submission stages.
+- Log safe stage names, elapsed times and an attempt ID for streamed acquisition
+  requests without recording credentials, magnets or playback URLs.
+- Validate all 1,158 application tests and the production build, TypeScript and
+  scoped ESLint, including real client/route progress streams and request counts.
+
 ## 2026-10-28 — Keep provider HLS sessions independent of local storage
 
 - Fix TorBox HLS sessions incorrectly requesting local worker resources because

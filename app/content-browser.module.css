@@ -61,6 +61,7 @@
 .cardBody h3{font-size:.93rem;line-height:1.4;white-space:normal;overflow-wrap:anywhere;margin:0 0 8px}
 .cardMeta{display:flex;gap:8px;font-size:.66rem;text-transform:uppercase;letter-spacing:.06em;color:#a8a9ae}
 .cardMeta span:first-child{color:#7cdb91}
+.cardMediaType{display:none}
 .cardBody p{color:#a6a7ac;font-size:.72rem;line-height:1.45;margin:10px 0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:2.1em}
 
 .recommendationEmpty{margin:12px clamp(24px,4vw,72px);min-height:150px;border:1px solid rgba(255,255,255,.09);border-radius:10px;background:linear-gradient(120deg,#15161a,#0d0e11);display:flex;align-items:center;gap:22px;padding:28px}

@@ -10,6 +10,7 @@ import { sanitizeActivityDetail } from '../modules/observability/types.ts';
 import { recordArtifactDiagnostic } from '../modules/playback/artifact-diagnostics.ts';
 import { createDefaultEventRegistry } from '../modules/events/default-registry.ts';
 import { createLocalD1 } from '../services/local-d1.mjs';
+import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
 
 const record = (id, extra={}) => ({id,severity:'info',category:'test',eventType:'test.event',userId:null,deviceId:null,itemId:null,sessionId:null,taskRunId:null,message:'Activity',detail:null,createdAt:new Date().toISOString(),...extra});
 const diagnostic = (id,extra={}) => record(id,{category:'playback-client',eventType:'playback.client.waiting',userId:'alice',deviceId:'device',itemId:'item',sessionId:'session-alice',detail:{elapsedMs:100,buffered:[[0,6]]},...extra});
@@ -53,6 +54,16 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
    try{return Response.json(await scalar(`select public.${name}(${params.join(',')}) as value`,args)??null);}catch{return Response.json({message:'private SQL failure'},{status:400});}
   };
 
+  await t.test('acquisition summaries persist through the real cloud RPC without SQLite and remain server scoped',async()=>{
+   const trace=createWatchTrace({tvdbId:76703,mediaType:'series',season:5,episode:12,userId:'alice',deviceId:'device'},{database:local});
+   try{
+    trace.report('account');assert.equal(await trace.finish({state:'ready',streamHref:'/watch/25/2?token=never-retain',detail:'Ready'}),true);
+    const rows=await repo.list({category:'playback-acquisition'});assert.equal(rows.length,1);
+    assert.equal(rows[0].detail.reusedAccountCopy,true);assert.equal(rows[0].detail.indexersContacted,false);
+    assert.doesNotMatch(JSON.stringify(rows),/never-retain/);
+    process.env.NOVI_SERVER_ID='away';assert.equal((await repo.list({category:'playback-acquisition'})).length,0);
+   }finally{process.env.NOVI_SERVER_ID='home';await pg.query('delete from novi_activity_records where id=$1',[trace.id]);}
+  });
   await t.test('activity CRUD retains filters, timestamps and duplicate semantics',async()=>{
    await repo.append(record('one',{severity:'warning',detail:{nested:[{token:'private',path:'private',safe:3}]}}));
    await assert.rejects(repo.append(record('one')),ActivityStorageError);

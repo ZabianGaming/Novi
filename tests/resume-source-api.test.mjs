@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { directFormatAllowed } from '../modules/acquisition/direct-format.ts';
+import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
 
 function compile(path, dependencies = {}) {
   const context = {exports:{}, Response, URL, URLSearchParams, require:name => { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
@@ -19,10 +20,11 @@ const href = compile('../modules/playback/href.ts');
 const policy = compile('../modules/playback/progress-policy.ts');
 class ProviderError extends Error { constructor(status, retryAfter) {super('Provider unavailable'); this.status=status;this.code='provider_unavailable';this.retryAfter=retryAfter;} }
 function fixture(overrides={}) {
-  const calls=[];
+  const calls=[], traces=[];
   const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
   const state={user:{id:'viewer'},device:{id:"phone",profile:{directPlayProfiles:[]}},history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
   const route=compile('../app/api/v1/playback/resume/route.ts',{
+    '@/modules/acquisition/watch-trace':{createWatchTrace:(input,options)=>createWatchTrace(input,{...options,write:async record=>{traces.push(record);}})},
     '@/modules/acquisition/service':{preferredAirlockWatch:async()=>state.airlock??null},
     '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({})},
     '@/modules/media-sources/transient-registration':{registerTorboxPlaybackSource:async(db,value)=>{calls.push(['register',value.torrentId,value.fileId]);}},
@@ -41,7 +43,7 @@ function fixture(overrides={}) {
     '@/modules/torbox/client':{TorBoxClientError:ProviderError,TorBoxClient:class {async getDownload(id){calls.push(['download',id]);if(state.error)throw state.error;return state.download;}}},
     '@/modules/library/client':{LocalLibraryError:ProviderError,LocalLibraryClient:class {async importStatus(){if(state.error)throw state.error;return state.asset;}async verifyAssets(ids){return {results:[{id:ids[0],exists:state.exists}]};}}},
   });
-  return {state,calls,request:async(input={})=>route.POST(new Request('https://novi.test/api/v1/playback/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tvdbId:10,mediaType:'movie',deviceId:'phone',...input})}))};
+  return {state,calls,traces,request:async(input={})=>route.POST(new Request('https://novi.test/api/v1/playback/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tvdbId:10,mediaType:'movie',deviceId:'phone',...input})}))};
 }
 
 test('resume pins the saved exact file and authoritative position, stripping stale flags and tokens',async()=>{
@@ -89,4 +91,13 @@ test('AirLock replaces a different previous TorBox copy while preserving the res
  const response=await f.request();assert.equal(response.status,200);const body=await response.json();
  const url=new URL(body.streamHref,'https://novi.test');assert.equal(url.pathname,'/watch/99/4');assert.equal(url.searchParams.get('resumePosition'),'85');
  assert.ok(f.calls.some(call=>call[0]==='register'&&call[1]===99&&call[2]===4));
+});
+
+test('successful resume records its bypass with safe selected-file identifiers',async()=>{
+ const f=fixture(); const response=await f.request(); assert.equal(response.status,200);
+ assert.equal(f.traces.length,1); assert.equal(f.traces[0].detail.mode,'resume');
+ assert.equal(f.traces[0].detail.indexersContacted,false); assert.equal(f.traces[0].detail.torrentId,25);
+ assert.equal(f.traces[0].detail.fileId,2); assert.equal(f.traces[0].userId,'viewer');
+ assert.equal(f.traces[0].detail.attemptId,response.headers.get('x-novi-request-id'));
+ assert.doesNotMatch(JSON.stringify(f.traces),/token=secret|streamHref/);
 });

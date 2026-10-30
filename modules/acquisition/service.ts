@@ -12,7 +12,7 @@ import { getRuntimeBindings } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
 import { upsertCanonicalAsset } from "../media-items/backfill";
 import { resolveNativeSource } from "../indexers/native";
-import { candidateScore, isBrowserCompatibleName } from "./playback-profile";
+import { isBrowserCompatibleName } from "./playback-profile";
 import type { NormalizedIndexerResult } from "../indexers/types";
 import { normalizeStreamingProfile, nearStreamingTarget, streamingFit, STREAMING_PRESETS, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile";
 import { downloadCompatibilityHint } from "../downloads/compatibility.ts";
@@ -33,6 +33,7 @@ import { acceptsPlaybackLanguage } from "./release-language";
 import { rankEligibleReleases } from "./release-selection";
 import { findCachedRelease, type TorrentSource } from "./cache-priority";
 import { searchWatchReleases } from "./prepared-search";
+import type { WatchProgress } from "./watch-progress.ts";
 import { hasEpisodeLabel, matchesEpisodeFile } from "./episode-scope.ts";
 import { readVersions, saveVersions, versionAccountScope, versionItemKey, type VersionCandidate } from "./version-store";
 import { PreparationCache } from "./preparation-cache";
@@ -60,41 +61,33 @@ export async function rejectWatchVersion(input: AcquisitionInput, id: string) {
   await saveVersions(databaseBinding(), scope, item, [], download.hash);
 }
 
-export async function startWatch(input: AcquisitionInput): Promise<WatchState> {
+export async function startWatch(input: AcquisitionInput, report: WatchProgress = () => {}): Promise<WatchState> {
   input=await playbackSelection(input);
+  if (!input.directOnly) report("local");
   const local = await inspectLocalWatch(input);
   if (local.state === "ready") return local;
   const localFallback = input.preferCompatible ? await inspectLocalWatch({ ...input, preferCompatible: false }) : null;
+  report("account");
   const downloads = await new TorBoxClient().listDownloads();
+  const submit = (cachedOnly: boolean) => submitBestTorrent(input, cachedOnly, downloads, { selected: true, report });
   const selectedDownloads = input.preferCompatible ? downloads.filter((item) => item.airlocked || downloadCompatibilityHint(`${item.name} ${item.files.map((file) => file.name).join(" ")}`) === 2) : downloads;
   let current = inspectDownloads(selectedDownloads, input.title, null, input.season, input.episode, input.year, input.mediaType, input.absoluteEpisode, input.isAnime, input);
   if (input.preferCompatible && current.state !== "ready") {
     const available = inspectDownloads(downloads, input.title, null, input.season, input.episode, input.year, input.mediaType, input.absoluteEpisode, input.isAnime, input);
     if (available.state === "ready") current = available;
   }
-  if (current.state === "ready") {
-    const existing = downloads.find(download => String(download.id) === current.jobId);
-    const file = existing && selectMediaFile(existing, input.season, input.episode, input.absoluteEpisode, input);
-    if (existing?.airlocked || !existing || !file || (!input.preferCompatible || downloadCompatibilityHint(`${existing.name} ${file.name}`) === 2) && nearStreamingTarget(`${existing.name} ${file.name}`, file.size, normalizeStreamingProfile(input.streamingProfile), input)) return current;
-    try {
-      const cached = await submitBestTorrent(input, true, downloads, { download: existing, file });
-      return cached.jobId === current.jobId ? current : { state: "preparing", jobId: cached.jobId, detail: cached.detail };
-    } catch { return current; /* An available copy always beats a fresh download. */ }
-  }
-  if (localFallback?.state === "ready") {
-    try {
-      const cached = await submitBestTorrent(input, true, downloads);
-      return { state: "preparing", jobId: cached.jobId, detail: cached.detail };
-    } catch { return localFallback; }
-  }
+  // Size/quality targets rank existing copies; they must not hide a playable
+  // file and trigger a second discovery pass before playback can start.
+  if (current.state === "ready") return current;
+  if (localFallback?.state === "ready") return localFallback;
   if (current.state === "preparing") {
     try {
-      const cached = await submitBestTorrent(input, true, downloads);
+      const cached = await submit(true);
       return { state: "preparing", jobId: cached.jobId, detail: cached.detail };
     } catch { return current; /* Keep existing work if cache/search is unavailable. */ }
   }
   try {
-    const submitted = await submitBestTorrent(input, false, downloads);
+    const submitted = await submit(false);
     return { state: "preparing" as const, detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
   } catch (error) {
     if (input.preferCompatible) {
@@ -126,11 +119,6 @@ export async function inspectTorBoxWatch(input: AcquisitionInput): Promise<Watch
   if (input.preferCompatible && current.state !== "ready") {
     const available = inspectDownloads(downloads, input.title, null, input.season, input.episode, input.year, input.mediaType, input.absoluteEpisode, input.isAnime, input);
     if (available.state === "ready") current = available;
-  }
-  if (current.state === "ready") {
-    const existing = downloads.find(download => String(download.id) === current.jobId);
-    const file = existing && selectMediaFile(existing, input.season, input.episode, input.absoluteEpisode, input);
-    if (existing && !existing.airlocked && file && ((!nearStreamingTarget(`${existing.name} ${file.name}`, file.size, normalizeStreamingProfile(input.streamingProfile), input)) || input.preferCompatible && downloadCompatibilityHint(`${existing.name} ${file.name}`) !== 2)) return { state: "missing", detail: "Checking cached alternatives closer to your streaming profile…" };
   }
   return current.state === "preparing" ? { state: "missing", detail: "Checking for a cached release before waiting for this download…" } : current;
 }
@@ -480,7 +468,7 @@ export async function prepareWatchBackups(input: AcquisitionInput) {
     const verified = new Map<string, { hash: string; candidate: VersionCandidate }>();
     for (let round = 0; round < 2 && verified.size < 3; round++) {
       let plan: Awaited<ReturnType<typeof submitBestTorrent>>;
-      try { plan = await submitBestTorrent({ ...input, skipSavedVersions: true }, true, downloads, undefined, true); }
+      try { plan = await submitBestTorrent({ ...input, skipSavedVersions: true }, true, downloads, { saveOnly: true, selected: true }); }
       catch (error) { if (error instanceof AcquisitionError && error.status === 404) break; throw error; }
       if (!("versions" in plan) || !plan.versions?.length) break;
       for (const entry of plan.versions) {
@@ -510,36 +498,47 @@ function selectionIdentity(input: AcquisitionInput) {
   return JSON.stringify([input.streamingProfile, input.preferConservativeFormats, Boolean(input.preferCompatible), Boolean(input.download), input.deviceProfile, input.hdrCapabilities]);
 }
 
-async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], readyFallback?: { download: TorBoxDownload; file: TorBoxDownload["files"][number] }, saveOnly = false) {
-  input=await playbackSelection(input);
+async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], attempt: { selected?: boolean; saveOnly?: boolean; report?: WatchProgress } = {}) {
+  if (!attempt.selected) input=await playbackSelection(input);
+  const report = attempt.report ?? (() => {}), saveOnly = attempt.saveOnly === true;
+  const torbox = new TorBoxClient(), checkedHashes = new Map<string, boolean>();
+  const checkCached = async (hashes: string[]) => {
+    const unknown = [...new Set(hashes)].filter(hash => !checkedHashes.has(hash));
+    if (unknown.length) {
+      report("cache");
+      const cached = await torbox.cachedHashes(unknown);
+      for (const hash of unknown) checkedHashes.set(hash, cached.has(hash));
+    }
+    return new Set(hashes.filter(hash => checkedHashes.get(hash)));
+  };
   const queries = [input.query, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
   const selectionKey = selectionIdentity(input);
   const saved = item && scope && !input.skipSavedVersions ? (await readVersions(databaseBinding(), scope, item)).filter(row => !row.rejected && row.candidate.selectionKey === selectionKey && Date.now() - Date.parse(row.updatedAt) < 6 * 60 * 60_000).map(row => ({ ...row.candidate, sourceUrl: `magnet:?xt=urn:btih:${row.hash}` })) : [];
-  const savedCached = saved.length ? await new TorBoxClient().cachedHashes(saved.flatMap(row => magnetInfoHash(row.sourceUrl!) ?? [])) : new Set<string>();
+  if (saved.length) report("versions");
+  const savedCached = saved.length ? await checkCached(saved.flatMap(row => magnetInfoHash(row.sourceUrl!) ?? [])) : new Set<string>();
   const reusable = saved.filter(row => savedCached.has(magnetInfoHash(row.sourceUrl!)!));
-  const responses = reusable.length ? [{ results: reusable }] : await Promise.all(queries.map((query) => searchWatchReleases(input, query, saveOnly)));
+  if (!reusable.length) report("releases");
+  const responses = reusable.length ? [{ results: reusable }] : await Promise.all(queries.map((query) => searchWatchReleases(input, query, saveOnly, () => report("indexers"))));
   const merged = new Map(responses.flatMap((response) => response.results).map((item) => [`${item.providerId}:${item.resultId}`, item]));
   const rejected = knownDownloads.filter((download) => download.ready && (!selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input)));
   const profile = await getPlaybackQuality(databaseBinding(), normalizeStreamingProfile(input.streamingProfile).preset);
   profile.streaming = normalizeStreamingProfile(input.streamingProfile);
   const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected).filter(candidate => directFormatAllowed(candidate.title, input) && !input.rejectedVersionHashes?.includes(magnetInfoHash(candidate.sourceUrl ?? "") ?? ""));
   const ranked = [...eligible].sort((a, b) => (input.preferConservativeFormats || input.preferCompatible ? directCandidateHint(b.title) - directCandidateHint(a.title) : 0) || successPriority(magnetInfoHash(b.sourceUrl ?? ""), b, input) - successPriority(magnetInfoHash(a.sourceUrl ?? ""), a, input));
-  if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent({ ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, readyFallback, saveOnly);
+  if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent({ ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
   if (!ranked[0]?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
-    const torbox = new TorBoxClient();
     const resolve = (candidate: typeof ranked[number]): Promise<TorrentSource> => magnetInfoHash(candidate.sourceUrl ?? "") ? Promise.resolve({ magnet: candidate.sourceUrl! }) : candidate.protocol === "native"
       ? resolveNativeSource(candidate.providerId, candidate.sourceUrl!)
       : resolveConfiguredSource(candidate.providerId, candidate.sourceUrl!);
     const rejectedHashes = new Set([...(input.rejectedVersionHashes ?? []), ...rejected.flatMap(download => download.hash ? [download.hash] : [])]);
-    const availability = await findCachedRelease(ranked, resolve, (hashes) => torbox.cachedHashes(hashes), rejectedHashes, item ? 3 : 1);
+    const availability = await findCachedRelease(ranked, resolve, checkCached, rejectedHashes, item ? 3 : 1);
     if (item && scope && availability.selections.length) await saveVersions(databaseBinding(), scope, item, availability.selections, undefined, selectionKey);
     if (saveOnly) return { jobId: "", detail: "Saved cached version candidates.", candidate: ranked[0], profile, versions: availability.selections };
     if (cachedOnly && !availability.selected) throw new AcquisitionError("No suitable cached release was found. Waiting for the existing download.", 404, "no_cached_candidate");
     const candidate = availability.selected?.candidate ?? ranked.find(item => !availability.excluded.has(item));
     if (!candidate) throw new AcquisitionError("The available releases resolve to files already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");
-    if (readyFallback && !(input.preferCompatible && downloadCompatibilityHint(candidate.title) > downloadCompatibilityHint(`${readyFallback.download.name} ${readyFallback.file.name}`)) && candidateScore(existingRelease(readyFallback.download, readyFallback.file), profile, null, { ...input, individualFile: true }) >= candidateScore(candidate, profile, null, input)) return { state: "submitted" as const, jobId: String(readyFallback.download.id), detail: "Using the existing ready TorBox copy.", candidate, profile };
     const source = availability.selected?.source ?? availability.resolved.get(candidate) ?? await resolve(candidate);
     const sourceHash = source.magnet ? magnetInfoHash(source.magnet) : source.file ? await torrentInfoHash(source.file) : null;
     if (sourceHash && rejectedHashes.has(sourceHash)) throw new AcquisitionError("This release resolves to a file already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");
@@ -547,6 +546,7 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
     // download a release that was chosen specifically for instant availability.
     const useCache = Boolean(availability.selected) || cachedOnly;
     await assertQueueLease(false);
+    report("prepare");
     const job = source.magnet ? await torbox.createTorrent(source.magnet, useCache) : await torbox.createTorrentFile(source.file!, source.filename || "release.torrent", useCache);
     return { ...job, detail: availability.selected ? `Using a cached TorBox release: ${candidate.title}. Preparing playback…` : job.detail, candidate, profile };
   } catch (error) {

@@ -724,7 +724,7 @@ test("renders an accessible server configuration page", async () => {
   assert.match(html, /Configure Supabase/);
   assert.match(html, /Add a local profile/);
   assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#setup"]').textContent, "Connections & API Keys");
-  assert.match(html, /Two machine-level values stay outside this screen/);
+  assert.doesNotMatch(html, /Two machine-level values stay outside this screen/);
   assert.match(visiblePanes[0].textContent, /TVDB metadata cache/);
   assert.match(visiblePanes[0].textContent, /English subtitles/);
   for (const id of ["metadata", "subtitles", "system", "activity", "playback-runtime"]) assert.equal(document.querySelector(`nav[aria-label="Settings sections"] a[href="#${id}"]`), null);

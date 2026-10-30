@@ -16,6 +16,7 @@ import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 import { preferredAirlockWatch } from "@/modules/acquisition/service";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
+import { createWatchTrace } from "@/modules/acquisition/watch-trace";
 
 const headers = { "cache-control": "private, no-store" };
 const missing = () => Response.json({ state: "missing" }, { headers });
@@ -96,7 +97,10 @@ export async function POST(request: Request) {
     const query = playbackSearchParams(saved, { resume: true });
     query.set("resumeSource", "1");
     query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
-    return Response.json({ state: "ready", streamHref: `${pathname}?${query}`, positionSeconds: saved.positionSeconds }, { headers });
+    const streamHref = `${pathname}?${query}`;
+    const trace = createWatchTrace({ tvdbId: saved.tvdbId, mediaType: saved.mediaType, season: saved.seasonNumber, episode: saved.episodeNumber, userId: user.id, deviceId: device.id }, { database, mode: "resume" });
+    await trace.finish({ state: "ready", streamHref, detail: "Previously watched source verified." });
+    return Response.json({ state: "ready", streamHref, positionSeconds: saved.positionSeconds }, { headers: { ...headers, "x-novi-request-id": trace.id } });
   } catch (error) {
     if (error instanceof PlaybackStorageError || error instanceof VersionStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
     if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) {

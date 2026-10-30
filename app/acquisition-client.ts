@@ -1,5 +1,6 @@
 import { previousPlaybackSource } from "./resume-source";
 import { fetchWithTorBoxRetry } from "./torbox-retry";
+import { WATCH_PROGRESS_TYPE, readWatchProgress } from "../modules/acquisition/watch-progress.ts";
 import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";
 import type { PlaybackContext } from "./playback-history";
 import { getActiveAccount } from "@/modules/accounts/client";
@@ -36,23 +37,8 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
     const previous = await previousPlaybackSource({ tvdbId:title.tvdbId, mediaType:title.mediaType, seasonNumber:target.seasonNumber, episodeNumber:target.episodeNumber },device.id,update,signal);
     if (previous) { update("Checking the saved file for this device…"); return previous; }
   }
-  let payload: WatchPayload = {};
-  if (!body.directOnly) {
-    update("Checking the Novi library for a local file…");
-    payload = await postWatch({ ...body, phase: "local" }, signal, update);
-    if (payload.streamHref) return payload.streamHref;
-  }
-
-  update("Checking TorBox for an existing copy…");
-  payload = await postWatch({ ...body, phase: "torbox" }, signal, update);
-  if (payload.streamHref) return payload.streamHref;
-  if (payload.state === "preparing" || payload.state === "incompatible") {
-    update(payload.detail || "TorBox already has this title and is preparing it…");
-    return pollWatch(title, target, payload, update, body, signal);
-  }
-
-  update(`Searching indexers and checking TorBox’s cache for ${scopeLabel(target)}…`);
-  payload = await postWatch({ ...body, phase: "acquire" }, signal, update);
+  update("Finding a playable copy…");
+  const payload = await postWatch({ ...body, phase: "acquire" }, signal, update);
   if (payload.streamHref) return payload.streamHref;
   update(payload.detail || "TorBox is preparing the selected release…");
   return pollWatch(title, target, payload, update, body, signal);
@@ -119,7 +105,8 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
 }
 
 async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "local" | "torbox" | "acquire" }, signal?: AbortSignal, update: (message: string) => void = () => undefined): Promise<WatchPayload> {
-  const response = await fetchWithTorBoxRetry("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal }, update);
+  const response = await fetchWithTorBoxRetry("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json", accept: WATCH_PROGRESS_TYPE }, body: JSON.stringify(body), signal }, update,
+    { fetcher: async (input, init) => readWatchProgress(await fetch(input, init), update) });
   const payload = await response.json() as WatchPayload;
   if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
   if (payload.rejectedSource && !body.excludedSources.includes(payload.rejectedSource)) body.excludedSources.push(payload.rejectedSource);

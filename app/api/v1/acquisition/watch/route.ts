@@ -13,6 +13,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/profiles/account-streaming-profile";
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
+import { WATCH_PROGRESS_TYPE, watchProgressResponse } from "@/modules/acquisition/watch-progress";
+import { createWatchTrace } from "@/modules/acquisition/watch-trace";
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -71,7 +73,24 @@ export async function POST(request: Request) {
       await prepareWatchBackups(input);
       return Response.json({ state: "prepared" }, { headers: { "cache-control": "no-store" } });
     }
-    const selected = input.phase === "local" ? await inspectLocalWatch(input) : input.phase === "torbox" ? await inspectTorBoxWatch(input) : await startWatch(input);
+    if (input.phase === "acquire") {
+      const trace = createWatchTrace(input, { database: getRuntimeBindings().DB });
+      const acquire = async (report: (stage: Parameters<typeof trace.report>[0]) => void = () => {}) => {
+        try {
+          const result = await verifyWatchDynamicRange(await startWatch(input, stage => { trace.report(stage); report(stage); }), input);
+          await trace.finish(result);
+          return result;
+        } catch (error) { await trace.finish(undefined, error instanceof Error && error.name === "AbortError" ? "cancelled" : "failed"); throw error; }
+      };
+      if (request.headers.get("accept") === WATCH_PROGRESS_TYPE) {
+        const response = watchProgressResponse(acquire, handled);
+        response.headers.set("x-novi-request-id", trace.id);
+        return response;
+      }
+      const result = await acquire();
+      return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store", "x-novi-request-id": trace.id } });
+    }
+    const selected = input.phase === "local" ? await inspectLocalWatch(input) : await inspectTorBoxWatch(input);
     const result = await verifyWatchDynamicRange(selected, input);
     return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } });
   }

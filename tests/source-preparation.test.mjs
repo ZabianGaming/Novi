@@ -71,6 +71,15 @@ test("discovery is isolated by actor, title/episode and provider configuration",
   assert.equal(fixture.calls(), 5);
 });
 
+test("indexer progress is emitted for a real search, not a reused prepared result", async () => {
+  const fixture = preparedFixture(), stages = [];
+  const input = { userId: "alice", tvdbId: 1, title: "Example", query: "Example S01E01", mediaType: "series", season: 1, episode: 1 };
+  await fixture.searchWatchReleases(input, input.query, true, () => stages.push("indexers"));
+  await fixture.searchWatchReleases(input, input.query, false, () => stages.push("unexpected"));
+  assert.deepEqual(stages, ["indexers"]);
+  assert.equal(fixture.calls(), 1);
+});
+
 test("page preparation only registers the device and sends a scoped discovery request", async () => {
   const requests = [], exports = {};
   const dependencies = {
@@ -109,6 +118,8 @@ test("preparation API returns no acquisition references and never starts playbac
     "@/modules/accounts/supabase-config": { getSupabaseAuthConfiguration: () => ({ configured: true }) },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({}), StreamingProfileError: class extends Error {} },
     "@/modules/acquisition/transient-errors": { acquisitionTransientFailure: () => null },
+    "@/modules/acquisition/watch-progress": {},
+    "@/modules/acquisition/watch-trace": {},
     "@/modules/acquisition/prepared-search": { prepareWatchSearch: async input => { assert.equal(input.userId, "alice"); searches++; return { sourceUrl: "must-never-leak" }; } },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/watch/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,

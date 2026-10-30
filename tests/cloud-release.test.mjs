@@ -89,7 +89,10 @@ test("hosted smoke checks only configured auth, login/assets and rejected unauth
 
 test("GitHub runs checks only and cannot upload to Cloudflare", async () => {
   const workflow = parse(await readFile(new URL("../.github/workflows/cloud-release.yml", import.meta.url), "utf8"));
-  assert.deepEqual(workflow.on.push.branches, ["**"]);
+  assert.deepEqual(workflow.on.push.branches, ["main"]);
+  assert.deepEqual(workflow.on.pull_request.branches, ["main"]);
+  assert.ok(Object.hasOwn(workflow.on, "workflow_dispatch"));
+  assert.deepEqual(workflow.concurrency, { group: "cloud-checks-${{ github.event_name }}-${{ github.ref }}", "cancel-in-progress": true });
   assert.ok(!workflow.on.pull_request_target);
   assert.deepEqual(Object.keys(workflow.jobs).sort(), ["checks", "cloud"]);
   assert.equal(workflow.permissions.contents, "read");
