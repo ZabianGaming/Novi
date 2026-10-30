@@ -32,8 +32,8 @@ syntax. These checks do not emulate the complete TV browser or its media engine.
 Physical-device acceptance is pending: reopen preview, sign in, browse/search,
 open title details, start a compatible H.264/AAC source, seek and resume. A loading
 fix is not evidence that every codec, subtitle or remote-control interaction is
-supported. Newer Web APIs (for example AbortSignal static helpers in recent-search
-requests) still need verification/fallback work if those paths fail on the TV.
+supported. The playback Web API compatibility pass below covers the missing
+cancellation helpers; physical-TV acceptance remains required.
 
 ## Follow-up branch and acceptance checkpoint
 
@@ -55,5 +55,26 @@ support is still unproven.
    text, usable controls, visible predictable focus and consistent Back behavior.
    Preserve desktop and mobile interaction paths.
 
-This entry defines pending work; it does not implement those playback fallbacks
-or claim TV playback acceptance.
+This sequence is the acceptance plan. The API pass below implements the first
+stage; it does not claim physical-TV playback acceptance or a TV UI redesign.
+
+## Playback Web API pass — 2026-10-29
+
+- Supply missing `AbortSignal.reason`, `throwIfAborted`, `timeout` and `any` from
+  the root browser compatibility layer. Keep the native controller and fetch
+  signals, preserve first-abort reasons, remove combined-source listeners after
+  cancellation and avoid overflowing long timer delays. Native implementations
+  are retained on modern browsers. This is a targeted fallback for Novi's request
+  paths, not a replacement for the browser's networking implementation.
+- Supply `Response.json` for streamed acquisition results, secure UUID v4 creation
+  via `crypto.getRandomValues` for viewing-history IDs, and core-js `queueMicrotask`
+  for the player's initial session setup. No insecure random fallback is used.
+- Exercise actual Watch Now, saved-source lookup, bounded TorBox retry and progress
+  parsing with legacy API fixtures. Verify closing playback stops retries and
+  cleans the retry timer, combined cancellation removes listeners, existing native
+  APIs stay unchanged and queueMicrotask schedules session setup asynchronously.
+
+Next physical check: reopen preview on the LG TV and retry the same movie. If a
+stream starts, test H.264/AAC and provider HLS samples for sustained playback,
+pause, seek, fullscreen and resume. Record decoder/network errors separately from
+JavaScript failures. TV detection and remote/layout work remain subsequent work.

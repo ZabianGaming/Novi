@@ -8,3 +8,7 @@ import "core-js/actual/object/from-entries.js";
 import "core-js/actual/object/has-own.js";
 import "core-js/actual/promise/all-settled.js";
 import "core-js/actual/string/replace-all.js";
+import "core-js/actual/queue-microtask.js";
+import { installBrowserWebApis } from "./browser-web-apis.ts";
+
+if (typeof window !== "undefined") installBrowserWebApis();

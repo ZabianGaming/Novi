@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-29 — Bridge missing TV playback Web APIs
+
+- Add browser-only abort compatibility for reason, throwIfAborted, timeout and any,
+  preserving native fetch signals, cancellation reasons and bounded retry behavior.
+- Supply missing Response.json, secure UUID generation and queueMicrotask so legacy
+  TV browsers can parse acquisition progress and start playback sessions.
+- Cover legacy Watch Now/resume/retry paths, cancellation cleanup and unchanged
+  modern APIs. Keep TV media-decoder acceptance and UI redesign as later checkpoints.
+
 ## 2026-10-29 — Start TV browser compatibility follow-up
 
 - Open a new feature branch from the merged main for TV JavaScript compatibility

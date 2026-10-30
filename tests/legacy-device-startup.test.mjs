@@ -16,6 +16,7 @@ test("root compatibility imports supply the built-ins missing from webOS 5", () 
     delete Object.hasOwn;
     delete Promise.allSettled;
     delete String.prototype.replaceAll;
+    delete globalThis.queueMicrotask;
     await import(${JSON.stringify(new URL("../app/browser-compat.ts", import.meta.url).href)});
     assert.deepEqual([1,2].flatMap(n => [n,n]), [1,1,2,2]);
     assert.deepEqual([[1],[2]].flat(), [1,2]);
@@ -26,6 +27,11 @@ test("root compatibility imports supply the built-ins missing from webOS 5", () 
     const results = await Promise.allSettled([Promise.resolve(1), Promise.reject('failed')]);
     assert.equal(results[0].status, 'fulfilled');
     assert.equal(results[1].status, 'rejected');
+    let sessionStarted = false;
+    queueMicrotask(() => { sessionStarted = true; });
+    assert.equal(sessionStarted, false);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(sessionStarted, true);
   `], { stdio: "pipe" });
 });
 
