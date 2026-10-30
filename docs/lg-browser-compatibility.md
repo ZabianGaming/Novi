@@ -110,3 +110,55 @@ seconds, then toggle fullscreen. Confirm both picture and sound and that control
 span the screen. If audio continues with a black picture, inspect rendered size,
 intrinsic video dimensions and frame counts; compare another source or the
 existing compatible delivery path before choosing a codec-specific workaround.
+
+
+## TV browsing and remote input - 2026-10-29
+
+The owner confirmed the sizing release restored picture and sound on the LG TV.
+The next physical screenshots show crowded navigation and oversized artwork.
+Chromium 68 does not support flex gap or aspect-ratio; TV rules now use explicit
+margins and artwork heights. At 1920px, navigation uses a single 100px header;
+at 1500px and below it uses a 144px header with a separate navigation row.
+Continue Watching uses 280x158 artwork and poster rails use 180x270 artwork.
+
+A browser-only bridge detects webOS/NetCast and other TV user agents, not screen
+width alone. User Settings > Display and remote provides Automatic, TV and
+Standard modes, saved only in this browser. Blocked storage keeps automatic
+recognition active. TV mode installs and cleans up its own input listeners.
+
+- Arrows rank controls by screen geometry, favoring the same row or column.
+  Obscured content behind the fixed header does not compete with navigation.
+  Focus scrolls offscreen rail items into view and uses a visible focus ring.
+- Open native dialogs and search contain spatial focus. Pointer-open controlled
+  account menus enter their own controls. Existing component menu key handlers
+  retain priority. Text editing, range and select arrows remain native; the
+  catalog search input explicitly opts into Up/Down movement to its other controls.
+- OK uses native Enter activation, with one synthetic activation for legacy
+  keyCode-only events. Back code 461 maps to existing Escape handlers and native
+  dialog cancellation. TV playback settings close before the player itself.
+  Native browser Back remains browser-owned if no key event reaches the page;
+  this is a hosted website, not an installed webOS application.
+- Pointer recovery waits 80ms for a native click before activating a short press
+  (at most 800ms and 18 CSS pixels of movement). The release may be just outside
+  the original control, but never over a different control. Scrolling, longer
+  drags, pointer cancellation, disabled controls and removed elements prevent
+  recovery. A delayed native click is suppressed for at most 500ms, and a new
+  press clears that suppression. This behavior is installed only in TV mode.
+
+Validation: full app build and 1,187 tests passed before final focused input
+adjustments; focused navigation/legacy playback tests, TypeScript and lint pass
+on the final changes. A local browser fixture exercised the actual input module
+and actual styles with unsupported legacy CSS removed at 1920x1080 and 1280x720.
+Its 14 input checks covered row navigation while scrolled, text/range preservation,
+pointer-open menus, modal containment, Back, keyCode-only OK, normal/small-drift/
+edge-drift/long/cancelled gestures, duplicate prevention and listener cleanup.
+These checks do not emulate the LG remote or its browser-owned key handling.
+
+Next physical acceptance: reload preview, check the header and artwork, browse
+rows with arrows, select with OK, open search and use Down from its text box,
+close menus/player using Back when delivered, and test slight pointer movement.
+Confirm the existing working playback still has picture and sound.
+
+Reference: https://webostv.developer.lge.com/develop/guides/magic-remote
+and https://webostv.developer.lge.com/develop/guides/back-button (key codes apply
+when delivered to a web page; browser-owned behavior still needs device testing).

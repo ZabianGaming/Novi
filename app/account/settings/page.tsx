@@ -3,6 +3,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { CatalogHeader } from "@/app/catalog-header";
 import { StreamingSettings } from "../streaming-settings";
+import { TvDisplaySettings } from "../../tv-browser";
 import { DeviceSettings } from "../device-settings";
 import { ResumeSettings } from "../resume-settings";
 import styles from "../account.module.css";
@@ -17,6 +18,7 @@ export default async function UserSettingsPage() {
     <header className={styles.settingsHeading}><h1>User Settings</h1><p>Personal preferences for your account across devices.</p></header>
     <StreamingSettings initial={profile} />
     <ResumeSettings key={user.id} userId={user.id} />
+    <TvDisplaySettings />
     <DeviceSettings />
   </section></main>;
 }

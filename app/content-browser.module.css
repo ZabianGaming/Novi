@@ -228,3 +228,48 @@
 
 .cardReason{color:var(--brand-bright)!important}
 .continueCard>a{display:block;color:inherit;text-decoration:none}.continueCard:focus-within{border-color:#555761;outline:none}
+/* TV browsers need explicit sizes and margins: Chromium 68 lacks flex gap and aspect-ratio. */
+:global(html[data-novi-tv="true"]) .browser,:global(html[data-novi-tv="true"]) .browsePage{--page-gutter:48px}
+:global(html[data-novi-tv="true"]) .header{height:var(--novi-header-height);padding:0 48px;gap:0;background:#0c1422}
+:global(html[data-novi-tv="true"]) .brand{flex-shrink:0;margin-right:24px}
+:global(html[data-novi-tv="true"]) .nav{display:flex;gap:0;flex:1;font-size:20px;overflow-x:auto;padding:5px}
+:global(html[data-novi-tv="true"]) .nav a{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-height:52px;padding:10px 12px;border-radius:6px}
+:global(html[data-novi-tv="true"]) .nav a+a{margin-left:6px}
+:global(html[data-novi-tv="true"]) .nav a[aria-current="page"]{background:#28243e;color:#fff}
+:global(html[data-novi-tv="true"]) .searchButton{flex-shrink:0;min-height:52px;margin-left:20px;padding:12px 18px;font-size:20px;border-radius:6px}
+:global(html[data-novi-tv="true"]) .searchButton svg{width:24px;height:24px;margin-right:8px}
+:global(html[data-novi-tv="true"]) .header>div:last-of-type{margin-left:20px}
+:global(html[data-novi-tv="true"]) .profile{min-height:52px;font-size:18px;padding:4px}
+:global(html[data-novi-tv="true"]) .profile>span{width:44px;height:44px;margin-right:10px;font-size:20px}
+:global(html[data-novi-tv="true"]) .profile>svg{margin-left:8px}
+:global(html[data-novi-tv="true"]) .mobileNav{display:none!important}
+:global(html[data-novi-tv="true"]) .hero{padding:calc(var(--novi-header-height) + 32px) 48px 30px;min-height:440px}
+:global(html[data-novi-tv="true"]) .hero h1{font-size:44px;max-width:850px}
+:global(html[data-novi-tv="true"]) .heroOverview{max-width:760px;font-size:20px}
+:global(html[data-novi-tv="true"]) .heroActions{gap:0}
+:global(html[data-novi-tv="true"]) .heroActions>*+*{margin-left:14px}
+:global(html[data-novi-tv="true"]) .primaryAction,:global(html[data-novi-tv="true"]) .secondaryAction{min-height:52px;font-size:20px;padding:12px 20px}
+:global(html[data-novi-tv="true"]) .railSection{padding-top:24px;scroll-margin-top:116px}
+:global(html[data-novi-tv="true"]) .railHeading h2{font-size:28px}
+:global(html[data-novi-tv="true"]) .railHeading p{font-size:18px}
+:global(html[data-novi-tv="true"]) .cardRail{grid-auto-columns:180px;gap:20px;padding:12px 6px 24px}
+:global(html[data-novi-tv="true"]) .continueRail{grid-auto-columns:280px;gap:20px;padding:12px 48px 24px}
+:global(html[data-novi-tv="true"]) .continueImage{height:158px;aspect-ratio:auto}
+:global(html[data-novi-tv="true"]) .continueImage img{width:100%;height:100%;object-fit:cover}
+:global(html[data-novi-tv="true"]) .continueCopy h3{font-size:20px}
+:global(html[data-novi-tv="true"]) .continueCopy>span,:global(html[data-novi-tv="true"]) .continueCopy p{font-size:16px}
+:global(html[data-novi-tv="true"]) .cardGrid,:global(html[data-novi-tv="true"]) .browseBody .cardGrid{grid-template-columns:repeat(auto-fill,180px);gap:24px}
+:global(html[data-novi-tv="true"]) .poster{height:270px;aspect-ratio:auto}
+:global(html[data-novi-tv="true"]) .cardBody h3{font-size:19px;line-height:1.3}
+:global(html[data-novi-tv="true"]) .cardMeta{font-size:16px}
+:global(html[data-novi-tv="true"]) .searchLayer{top:0;right:0;bottom:0;left:0;padding:32px 48px 48px}
+:global(html[data-novi-tv="true"]) .searchTop{margin-bottom:24px}
+:global(html[data-novi-tv="true"]) .searchTop input{font-size:22px;min-height:56px}
+:global(html[data-novi-tv="true"]) .closeSearch{width:56px;height:56px;margin-left:16px}
+@media(max-width:1500px){
+  :global(html[data-novi-tv="true"]) .header{flex-wrap:wrap;padding:8px 32px}
+  :global(html[data-novi-tv="true"]) .nav{order:3;flex-basis:100%;justify-content:space-between}
+  :global(html[data-novi-tv="true"]) .searchButton{margin-left:auto}
+}
+
+:global(html[data-novi-tv="true"]) .card:focus-within,:global(html[data-novi-tv="true"]) .continueCard:focus-within{outline:3px solid #c4bcff;outline-offset:4px;border-color:#c4bcff}

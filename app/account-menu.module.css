@@ -13,3 +13,6 @@
 .error{margin:4px 12px;font-size:.8rem;line-height:1.4;color:var(--foreground)}
 @media(max-width:720px){.trigger{padding:0;min-width:32px}.trigger>b,.trigger>svg{display:none}.trigger>span{width:32px;height:32px;font-size:.82rem}.dropdown{top:calc(100% + 6px);max-width:calc(100vw - 28px)}}
 .trigger>b{max-width:150px;overflow:hidden;text-overflow:ellipsis}.trigger>span{flex-shrink:0}
+:global(html[data-novi-tv="true"]) .dropdown{min-width:260px}
+:global(html[data-novi-tv="true"]) .dropdown a,:global(html[data-novi-tv="true"]) .dropdown button{min-height:52px;font-size:20px}
+:global(html[data-novi-tv="true"]) .dropdown svg{margin-right:12px;width:24px;height:24px}

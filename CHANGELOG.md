@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-10-29 - TV browsing and remote controls
+
+- Detect TV browsers and add a browser-local Automatic/TV/Standard display setting
+  under User Settings, without changing desktop or mobile input handling.
+- Space and enlarge TV navigation, use compact fixed-size media artwork, and add
+  legacy-compatible sizing for featured titles and title details.
+- Add directional focus, visible card focus, scrolling to offscreen rail items,
+  modal/menu containment and legacy remote OK/Back handling. Preserve native
+  editing/range/select keys; the search box explicitly allows Up/Down to leave it.
+- Recover short pointer gestures with up to 18 pixels of drift without doubling
+  native clicks. Ignore long drags, cancellation, scrolling and other controls.
+- Reveal player controls during remote focus and close TV playback settings before
+  closing playback on Back. Record physical-TV playback acceptance after sizing fixes.
+
 ## 2026-10-29 — Restore legacy TV player sizing
 
 - Give the playback dialog a viewport-height fallback and explicit edge positioning
