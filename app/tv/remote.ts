@@ -1,9 +1,10 @@
+import { installTvTitleFocus } from "./title-focus.ts";
 import { belowHeader, nextSpatialTarget, remoteKey, type Direction } from "./navigation.ts";
 
 const focusable = 'a[href],button,input:not([type="hidden"]),select,textarea,summary,[tabindex]';
 const clickable = 'a[href],button,summary,[role="button"]';
 function available(element: HTMLElement) {
-  if (element.matches(':disabled,[aria-disabled="true"],[tabindex="-1"]') || element.closest('[hidden],[inert],[aria-hidden="true"],dialog:not([open])')) return false;
+  if (element.matches(':disabled,[aria-disabled="true"],[tabindex="-1"]') || element.closest('[data-tv-arrow-skip],[hidden],[inert],[aria-hidden="true"],dialog:not([open])')) return false;
   const style = getComputedStyle(element), bounds = element.getBoundingClientRect();
   return style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) !== 0 && bounds.width > 0 && bounds.height > 0;
 }
@@ -23,6 +24,7 @@ export function installTvRemote(doc: Document = document) {
       if (top < bottom + 16) view.scrollBy(0, top - bottom - 16);
     }
   };
+  const disposeTitleFocus = installTvTitleFocus(doc, focus);
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
     const key = remoteKey(event.key, event.keyCode);
@@ -126,7 +128,7 @@ export function installTvRemote(doc: Document = document) {
   doc.addEventListener('pointerup', up, true); doc.addEventListener('pointercancel', clear, true);
   doc.addEventListener('click', click, true); doc.addEventListener('dragstart', drag, true);
   return () => {
-    clear(); doc.removeEventListener('keydown', onKey); doc.removeEventListener('focusin', onFocus);
+    disposeTitleFocus(); clear(); doc.removeEventListener('keydown', onKey); doc.removeEventListener('focusin', onFocus);
     doc.removeEventListener('pointerdown', down, true); doc.removeEventListener('pointermove', move, true); doc.removeEventListener('pointerup', up, true);
     doc.removeEventListener('pointercancel', clear, true); doc.removeEventListener('click', click, true); doc.removeEventListener('dragstart', drag, true);
     doc.querySelectorAll('[data-tv-focused]').forEach(node => node.removeAttribute('data-tv-focused'));

@@ -107,7 +107,7 @@ export function CardQuickActions({ item, inline = false, target }: { item: Catal
     finally { working.current = false; setBusy(false); }
   }
 
-  return <div className={`${styles.actions} ${inline ? styles.inline : ""}`}>
+  return <div data-tv-card-actions className={`${styles.actions} ${inline ? styles.inline : ""}`}>
     <button ref={trigger} className={styles.button} type="button" aria-label={`More actions for ${item.name}`} title="More actions" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined}
       onClick={() => { if (open) close(); else show(); }}
       onKeyDown={event => { if (["ArrowDown", "ArrowUp"].includes(event.key)) { event.preventDefault(); show(); } }}>

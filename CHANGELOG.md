@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-29 - Simplify TV focus and protect navigation
+
+- Skip slideshow controls during TV arrow navigation and hide media-card quick
+  action menus in TV mode, keeping desktop/mobile behavior intact.
+- Reserve 96 CSS pixels above TV navigation for browser toolbar overlap and extend
+  the featured area to preserve its usable space.
+- Focus the title's Play/Resume action once history is ready. Respect intervening
+  pointer, key and wheel input, open dialogs and disabled actions; never autoplay.
+- Cover delayed initial focus, title changes, interaction cancellation and cleanup.
+
 ## 2026-10-29 - TV browsing and remote controls
 
 - Detect TV browsers and add a browser-local Automatic/TV/Standard display setting

@@ -230,7 +230,7 @@
 .continueCard>a{display:block;color:inherit;text-decoration:none}.continueCard:focus-within{border-color:#555761;outline:none}
 /* TV browsers need explicit sizes and margins: Chromium 68 lacks flex gap and aspect-ratio. */
 :global(html[data-novi-tv="true"]) .browser,:global(html[data-novi-tv="true"]) .browsePage{--page-gutter:48px}
-:global(html[data-novi-tv="true"]) .header{height:var(--novi-header-height);padding:0 48px;gap:0;background:#0c1422}
+:global(html[data-novi-tv="true"]) .header{height:var(--novi-header-height);padding:var(--tv-browser-inset) 48px 0;gap:0;background:#0c1422}
 :global(html[data-novi-tv="true"]) .brand{flex-shrink:0;margin-right:24px}
 :global(html[data-novi-tv="true"]) .nav{display:flex;gap:0;flex:1;font-size:20px;overflow-x:auto;padding:5px}
 :global(html[data-novi-tv="true"]) .nav a{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;min-height:52px;padding:10px 12px;border-radius:6px}
@@ -267,7 +267,7 @@
 :global(html[data-novi-tv="true"]) .searchTop input{font-size:22px;min-height:56px}
 :global(html[data-novi-tv="true"]) .closeSearch{width:56px;height:56px;margin-left:16px}
 @media(max-width:1500px){
-  :global(html[data-novi-tv="true"]) .header{flex-wrap:wrap;padding:8px 32px}
+  :global(html[data-novi-tv="true"]) .header{flex-wrap:wrap;padding:calc(var(--tv-browser-inset) + 8px) 32px 8px}
   :global(html[data-novi-tv="true"]) .nav{order:3;flex-basis:100%;justify-content:space-between}
   :global(html[data-novi-tv="true"]) .searchButton{margin-left:auto}
 }

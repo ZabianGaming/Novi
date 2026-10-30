@@ -162,3 +162,27 @@ Confirm the existing working playback still has picture and sound.
 Reference: https://webostv.developer.lge.com/develop/guides/magic-remote
 and https://webostv.developer.lge.com/develop/guides/back-button (key codes apply
 when delivered to a web page; browser-owned behavior still needs device testing).
+
+
+## TV focus refinements - 2026-10-29
+
+The owner confirmed TV layout improvements and requested fewer focus stops,
+clearance from the browser URL bar, and direct focus on the title play action.
+
+- Slideshow controls remain pointer-accessible, but their container opts out of TV
+  arrow selection. Media-card quick-action containers are hidden only in TV mode.
+- A fixed 96 CSS pixel buffer sits above the TV header controls. Header height
+  includes that buffer, and featured height grows by the same amount. Browser
+  toolbar visibility is not reliably exposed to the page, so the buffer remains
+  when the URL bar is hidden. Recheck actual clearance on the physical TV.
+- The TV-only remote installer watches title action readiness after viewing
+  history loads, focusing Play/Resume once per rendered title. It does not click
+  or start playback. Pointer, key or wheel interaction cancels pending focus;
+  disabled actions and open overlays never receive automatic focus. Observation
+  and animation-frame work are cleaned up when TV mode stops.
+
+Validation: focused TV/card/featured/mobile/startup regression checks, TypeScript
+and scoped lint; browser fixture using the actual TV input modules and stylesheet
+confirmed initial Play focus, Down skipping slideshow controls into the media row,
+hidden card menus and the 240px two-row header at 1280x720. This confirms page
+layout and input behavior, not browser-toolbar behavior on the physical TV.
