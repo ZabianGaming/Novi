@@ -78,3 +78,33 @@ Next physical check: reopen preview on the LG TV and retry the same movie. If a
 stream starts, test H.264/AAC and provider HLS samples for sustained playback,
 pause, seek, fullscreen and resume. Record decoder/network errors separately from
 JavaScript failures. TV detection and remote/layout work remain subsequent work.
+
+
+## Player sizing pass - 2026-10-29
+
+The owner reported that the next preview attempt played audio and advanced the
+clock, but showed a black picture with controls grouped in the upper-left portion
+of the screen. The preview session selected a direct MP4; it had no stored codec
+probe or client diagnostic events, so a video decoder failure is not established.
+
+The player overlays depended on `inset`, and the launch dialog used only
+`100dvh` for height. Add explicit top/right/bottom/left edges and a `100vh`
+fallback. Keep modern dynamic-viewport declarations after their fallbacks, and
+supply basic spacing/menu sizing when CSS math functions are unavailable.
+
+A local browser fixture using the actual player stylesheet with unsupported
+inset/dvh/math declarations and flex gaps removed measured the video and overlays
+at 1920x1080, with controls centered and along the bottom. The modern phone
+fixture measured 390x844. This checks CSS fallback behavior in a modern engine;
+it does not emulate the LG decoder or confirm physical-TV playback.
+
+Client diagnostic snapshots now include rendered video width/height, viewport
+width/height and fullscreen state through the existing bounded, allowlisted
+endpoint. Intrinsic frame dimensions and decoded/dropped frame counts remain
+available. These measurements contain no source URLs or raw error messages.
+
+Next physical check: reopen preview and retry the same movie for at least 30
+seconds, then toggle fullscreen. Confirm both picture and sound and that controls
+span the screen. If audio continues with a black picture, inspect rendered size,
+intrinsic video dimensions and frame counts; compare another source or the
+existing compatible delivery path before choosing a codec-specific workaround.

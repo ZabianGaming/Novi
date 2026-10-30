@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-29 — Restore legacy TV player sizing
+
+- Give the playback dialog a viewport-height fallback and explicit edge positioning
+  so older TV browsers can size the video and controls across the screen.
+- Add supported spacing and menu-size fallbacks while retaining modern mobile
+  viewport and safe-area rules.
+- Log rendered video size, viewport size and fullscreen state alongside frame
+  counts to distinguish layout failures from decoding failures during TV testing.
+
 ## 2026-10-29 — Bridge missing TV playback Web APIs
 
 - Add browser-only abort compatibility for reason, throwIfAborted, timeout and any,

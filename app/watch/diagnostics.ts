@@ -11,7 +11,13 @@ export function mediaDiagnosticSnapshot(media: HTMLVideoElement) {
     decodedFrames = quality?.totalVideoFrames ?? (media as HTMLVideoElement & { webkitDecodedFrameCount?: number }).webkitDecodedFrameCount;
     droppedFrames = quality?.droppedVideoFrames ?? (media as HTMLVideoElement & { webkitDroppedFrameCount?: number }).webkitDroppedFrameCount;
   } catch { /* Optional browser API. */ }
-  return { position: media.currentTime, duration: Number.isFinite(media.duration) ? media.duration : null, readyState: media.readyState, networkState: media.networkState,
+  // Intrinsic dimensions alone cannot distinguish decoding from a collapsed surface.
+  let renderedWidth: number | undefined, renderedHeight: number | undefined;
+  try { const bounds = media.getBoundingClientRect(); renderedWidth = bounds.width; renderedHeight = bounds.height; } catch { /* Detached/legacy media objects may not expose geometry. */ }
+  const owner = media.ownerDocument;
+  return { renderedWidth, renderedHeight, viewportWidth: owner?.defaultView?.innerWidth, viewportHeight: owner?.defaultView?.innerHeight,
+    fullscreen: Boolean(owner?.fullscreenElement || (media as HTMLVideoElement & { webkitDisplayingFullscreen?: boolean }).webkitDisplayingFullscreen),
+    position: media.currentTime, duration: Number.isFinite(media.duration) ? media.duration : null, readyState: media.readyState, networkState: media.networkState,
     paused: media.paused, ended: media.ended, seeking: media.seeking, errorCode: media.error?.code ?? null,
     videoWidth: media.videoWidth, videoHeight: media.videoHeight, decodedFrames, droppedFrames, buffered,
     delivery: media.currentSrc.startsWith("blob:") ? "mse" : /\.m3u8(?:\?|$)/i.test(media.currentSrc) ? "native-hls" : "file" };

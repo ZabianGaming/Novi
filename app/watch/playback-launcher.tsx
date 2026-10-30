@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import styles from "./watch.module.css";
 import { NoviPlayer, type NoviPlayerHandle } from "./player";
 import type { WatchPlaybackProps } from "./playback-target";
 import type { PlaybackContext } from "../playback-history";
@@ -80,7 +81,7 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
 
   return <LauncherContext.Provider value={{ launch, cancel: close }}>
     {children}
-    {active ? <dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} style={{ position: "fixed", inset: 0, margin: 0, padding: 0, width: "100vw", height: "100dvh", maxWidth: "none", maxHeight: "none", border: 0, outline: "none", background: "black", color: "white" }}>
+    {active ? <dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} className={styles.playbackDialog}>
       <NoviPlayer {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} onClose={close} onPreparationState={preparationState} />
     </dialog> : null}
   </LauncherContext.Provider>;
