@@ -1,0 +1,21 @@
+/* Separate stylus-marked stylesheet: Dark Reader skips rewriting these rules.
+   Keep branding fixed without overriding themes or accessibility for controls. */
+@media (forced-colors: none) {
+  html body img[data-novi-brand-artwork],
+  html body [data-novi-brand-wordmark] {
+    color-scheme: only light;
+    filter: none !important;
+    -webkit-filter: none !important;
+    mix-blend-mode: normal !important;
+    opacity: 1 !important;
+  }
+  html body [data-novi-brand-wordmark] {
+    color: #f8f8f8 !important;
+    -webkit-text-fill-color: #f8f8f8 !important;
+    text-shadow: none !important;
+  }
+  html body [data-novi-brand-wordmark="muted"] {
+    color: #9aa5f0 !important;
+    -webkit-text-fill-color: #9aa5f0 !important;
+  }
+}

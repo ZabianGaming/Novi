@@ -1,3 +1,4 @@
+import { dynamicRangeFileHint } from "../profiles/dynamic-range.ts";
 import type { DeviceProfile } from "../devices/types.ts";
 
 /** Filename hints only: unknown codecs remain eligible for browser validation. */
@@ -7,7 +8,9 @@ export function directFormatAllowed(name: string, input: { directOnly?: boolean;
   const container = extension === "m4v" ? "mp4" : extension;
   const codec = input.download ? null : videoCodecHint(name) ?? videoCodecHint(releaseName);
   if (!container && !codec) return true;
-  return input.deviceProfile.directPlayProfiles.some(profile => (!container || input.providerStreaming && !input.download || profile.container.includes(container)) && (!codec || profile.videoCodecs.includes(codec)));
+  const conversion = input.providerStreaming && !input.download && ["h264", "hevc"].includes(codec ?? "h264") && ["sdr", "unknown"].includes(dynamicRangeFileHint(releaseName, name))
+    && input.deviceProfile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"));
+  return Boolean(conversion) || input.deviceProfile.directPlayProfiles.some(profile => (!container || input.providerStreaming && !input.download || profile.container.includes(container)) && (!codec || profile.videoCodecs.includes(codec)));
 }
 
 export function videoCodecHint(name: string) {

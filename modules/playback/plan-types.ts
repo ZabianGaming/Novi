@@ -15,10 +15,12 @@ export type PlaybackReasonCode = typeof PLAYBACK_REASON_CODES[number];
 export interface PlaybackReason { code: PlaybackReasonCode; detail?: string }
 export type PlaybackMethod = "direct-play" | "remux" | "audio-transcode" | "video-transcode";
 export type HardwarePreference = "auto" | "software" | "nvenc" | "qsv" | "vaapi" | "videotoolbox" | "amf";
-export interface StreamPlan { action: "copy" | "transcode" | "drop"; codec: string | null; bitRate?: number; channels?: number }
+/** Provider actions describe externally managed processing, not local encoder instructions. */
+export interface StreamPlan { action: "copy" | "transcode" | "drop" | "provider"; codec: string | null; bitRate?: number; channels?: number }
 export interface SubtitlePlan { action: "none" | "external" | "convert" | "burn-in"; codec: string | null }
 
 export interface PlaybackPlan {
+  providerOutputVerified?: boolean;
   sourcePreparation?: { accountScope: string; deviceKey: string };
   id: string;
   method: PlaybackMethod;

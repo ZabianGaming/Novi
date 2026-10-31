@@ -34,3 +34,13 @@ approved by this list.
   rate limits and failure modes. Treat permanent retention as unproven unless
   explicitly guaranteed by the provider; propose revalidation and fallback when
   a retained source disappears. Do not implement recurring refresh jobs yet.
+
+
+## Playback implementation backlog
+
+- [ ] **Try supported TorBox conversion before replacing an incompatible source.**
+  Planned on `codex/torbox-transcoding-fallback`. First verify actual provider
+  output controls; then add consistent route selection and bounded same-file
+  recovery without weakening media matching or device isolation. See the
+  [implementation plan](docs/torbox-transcoding-fallback-plan.md). No runtime
+  changes or live conversion experiment are included in the planning revision.

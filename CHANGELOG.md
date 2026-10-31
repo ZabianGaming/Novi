@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-10-30 - Release TorBox conversion and fixed branding
+
+- Merge the accepted TorBox same-file conversion fallback and browser-theme
+  branding protection into main for the production release.
+
+## 2026-10-30 - Preserve brand artwork under browser themes
+
+- Isolate the Novi mark in an external SVG and preserve fixed logo/wordmark
+  colors through the existing extension-excluded stylesheet mechanism. Cover
+  header, footer, authentication logos and provider credits while preserving
+  normal control theming and Windows forced-colors accessibility.
+
+## 2026-10-30 - Convert the same TorBox file before replacing it
+
+- Admit eligible Pro SDR HEVC sources for H.264/AAC devices and verify actual
+  provider output with bounded playlist/TS inspection instead of trusting HLS
+  or provider transcoding flags. Keep HDR and unverified output restrictions.
+- Try same-file conversion once after a direct decode failure, preserving position
+  and player/fullscreen state before seeking another copy. Provider outages do
+  not reject a source; conversion recovery is visible in playback diagnostics.
+- Preserve verified delivery on renewal and mark provider-controlled stream actions
+  separately from local encoder instructions. No database migration.
+
+## 2026-10-30 - Plan conversion before source replacement
+
+- Start `codex/torbox-transcoding-fallback` from main and document the provider
+  capability gate, route selection, exact-file conversion, bounded player recovery,
+  truthful diagnostics and device acceptance plan. Playback behavior is unchanged.
+
 ## 2026-10-30 - Release TV browser compatibility and remote controls
 
 - Merge the preview-accepted TV branch into main for the live Novi release:

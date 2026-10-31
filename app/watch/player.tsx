@@ -24,7 +24,7 @@ import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timel
 type SubtitleState = { url: string | null; status: string; label: string };
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
-type SessionDelivery = { videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
+type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
@@ -50,6 +50,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const startupRecovery = useRef(new StartupRecovery());
   const compatibilityAttempted = useRef(false);
   const routeThroughNovi = useRef(!torboxDirectStreamingEnabled);
+  const providerConversionTried = useRef(new Set<string>());
+  const providerConversionPending = useRef(false);
   const directCopyRecovery = useRef(new DirectCopyRecovery());
   const versionSwitchPending = useRef(false);
   const [switchingVersion, setSwitchingVersion] = useState(false);
@@ -125,8 +127,10 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     else media.pause();
   }, [startPlayback, canonicalItemId]);
 
-  const openSession = useCallback(async (quality:QualityChoice="auto", audioStreamIndex:number|null=null, initial=false, forceVideo=false, preservePaused=true, chooseDirectCopy=false, rejectCurrent=false) => {
+  const openSession = useCallback(async (quality:QualityChoice="auto", audioStreamIndex:number|null=null, initial=false, forceVideo=false, preservePaused=true, chooseDirectCopy=false, rejectCurrent=false, forceProviderStreaming=false) => {
     if (!canonicalItemId) return;
+    forceProviderStreaming ||= !initial && !chooseDirectCopy && Boolean(sessionDeliveryRef.current?.providerStreaming || providerConversionTried.current.has(sessionDeliveryRef.current?.sourceId ?? ""));
+    providerConversionPending.current = forceProviderStreaming;
     if (!chooseDirectCopy && versionSwitchPending.current) { versionSwitchPending.current = false; setSwitchingVersion(false); }
     directRefreshRequest.current?.abort();
     forceVideo ||= !initial && sessionDeliveryRef.current?.requiresVideoTranscode === true;
@@ -154,7 +158,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
         } catch (error) { stopTarget.current = previous; throw error; }
       };
       if (forceVideo) await stopCurrent();
-      type SessionResponse = {videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
+      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
       let replacement = current?.replacement;
       let sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
       if (chooseDirectCopy && context) {
@@ -166,7 +170,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
         forceVideo = false;
       }
       const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean) => {
-        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current || !torboxDirectStreamingEnabled ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
+        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), ...(forceProviderStreaming ? { providerStreaming: true } : {}), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current || !torboxDirectStreamingEnabled ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
         if (!response.ok) { const problem = await response.json().catch(() => null) as { type?: unknown; detail?: unknown; reasons?: unknown } | null; throw new PlaybackSessionRequestError(response.status, problem?.detail, problem?.reasons, problem?.type); }
         return response.json() as Promise<SessionResponse>;
       };
@@ -187,10 +191,11 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
       const previous=stopTarget.current; stopTarget.current=null;
       startupRecovery.current = new StartupRecovery();
-      setSessionDelivery({videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
+      setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
       setCompatibleDelivery(Boolean(value.masterPlaylistUrl)); setWaiting(true); setSettingsOpen(false);
       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
     } catch (error) {
+      if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false;
       if (controller.signal.aborted) return;
       if (!chooseDirectCopy && error instanceof PlaybackSessionRequestError && error.needsDirectReplacement && recoverDirectCopy.current()) return;
       if (forceVideo || sdrFallbackAttempted.current || startupRecovery.current.terminal || error instanceof PlaybackSessionRequestError && !error.canUseCompatibilityFallback) {
@@ -200,7 +205,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       }
       if (!assetId && !routeThroughNovi.current) { startupRecovery.current.fail(); setOfferNoviFallback(true); setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Direct playback is unavailable."); return; }
       if(initial && noviDelivery)setSessionDelivery({id:null,url:preferCompatibleDelivery&&fallbackHlsHref?fallbackHlsHref:source,compatible:preferCompatibleDelivery,method:"compatibility",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"],quality:"auto"});
-    } finally { if (chooseDirectCopy && sessionRequest.current === controller) { versionSwitchPending.current = false; setSwitchingVersion(false); } }
+    } finally { if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false; if (chooseDirectCopy && sessionRequest.current === controller) { versionSwitchPending.current = false; setSwitchingVersion(false); } }
   },[noviDelivery,assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,resumeFromStart,resumeSource,resumePositionSeconds,torboxDirectStreamingEnabled,source]);
 
   retrySession.current = () => { directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
@@ -254,7 +259,19 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
 
   recoverDirectCopy.current = () => {
     if (routeThroughNovi.current || !torboxDirectStreamingEnabled || assetId || !context || !canonicalItemId) return false;
-    if (!directCopyRecovery.current.reject(sessionDeliveryRef.current?.sourceId ?? initialSourceId)) return false;
+    const current = sessionDeliveryRef.current;
+    const sameSource = current?.sourceId;
+    if (providerConversionPending.current) return true;
+    if (sameSource && current?.method === "direct-play" && !current.providerStreaming && !providerConversionTried.current.has(sameSource)) {
+      providerConversionTried.current.add(sameSource);
+      providerConversionPending.current = true;
+      directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
+      reportDiagnostic.current("provider-conversion");
+      setWaiting(true); setPlaybackNotice("Preparing a compatible TorBox stream from this same file…");
+      void openSession(current.quality, current.selectedAudioStreamIndex, false, false, true, false, false, true);
+      return true;
+    }
+    if (!directCopyRecovery.current.reject(current?.sourceId ?? initialSourceId)) return false;
     directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
     directRecovery.current = new DirectDeliveryRecovery();
     startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
@@ -355,7 +372,13 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       hls.attachMedia(media);
       hls.on(Hls.Events.MEDIA_ATTACHED, () => { if (!cancelled) hls.loadSource(activeSource); });
       hls.on(Hls.Events.MANIFEST_PARSED, () => { if (!cancelled && !pendingPaused.current) { setPlaybackNotice("Starting playback…"); void startPlayback(() => !cancelled); } });
-      hls.on(Hls.Events.ERROR, (_event, data) => { if (cancelled) return; reportDiagnostic.current("hls-error", { fatal: data.fatal, hlsType: data.type, hlsDetails: data.details }); if (!data.fatal) return; if (data.type === Hls.ErrorTypes.NETWORK_ERROR) retryDelivery("The stream is still preparing. Reconnecting…"); else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) retryDelivery("The video could not be decoded. Reconnecting…"); else retryDelivery("Playback needs to reconnect…"); });
+      hls.on(Hls.Events.ERROR, (_event, data) => { if (cancelled) return; reportDiagnostic.current("hls-error", { fatal: data.fatal, hlsType: data.type, hlsDetails: data.details }); if (!data.fatal) return; if (data.type === Hls.ErrorTypes.NETWORK_ERROR) retryDelivery("The stream is still preparing. Reconnecting…"); else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        if (sessionDelivery?.delivery === "torbox-direct") {
+          if (switching) return;
+          switching = true;
+          if (!recoverDirectCopy.current()) offerFallback(false);
+        } else retryDelivery("The video could not be decoded. Reconnecting…");
+      } else retryDelivery("Playback needs to reconnect…"); });
     });
     return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
   }, [canonicalItemId, compatibleDelivery, deliveryRevision, fallbackHlsHref, sessionDelivery, source, startPlayback, pending, openSession, assetId, offerFallback, refreshDirect]);

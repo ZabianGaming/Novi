@@ -2,7 +2,7 @@
 .browser,.browsePage{--page-gutter:clamp(24px,4vw,72px)}
 .browser{overflow:hidden}
 .header{position:fixed;z-index:30;top:0;left:0;right:0;height:var(--novi-header-height);display:flex;align-items:center;gap:42px;padding:0 var(--page-gutter,clamp(24px,4vw,72px));background:rgba(7,8,10,.88);backdrop-filter:blur(18px);border-bottom:1px solid rgba(255,255,255,.07);box-shadow:0 8px 28px rgba(0,0,0,.18)}
-.brand svg{flex:none}
+.brand [data-novi-brand-artwork]{flex:none}
 .brand{display:inline-flex;align-items:center;gap:.58em;color:#f8f8f8;font-weight:650;letter-spacing:.34em;text-indent:.34em;font-size:1.68rem}
 .nav{display:flex;gap:clamp(12px,1.7vw,26px);font-size:.95rem;color:#d6d6d6;white-space:nowrap;min-width:0;overflow-x:auto;scrollbar-width:none}.nav::-webkit-scrollbar{display:none}
 .nav a[aria-current=page]{color:#fff;font-weight:750}

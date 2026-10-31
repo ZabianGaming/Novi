@@ -104,3 +104,9 @@ test("a browser decode failure can request H264 even when HEVC and audio-only co
   assert.ok(compatible.reasons.some(reason => reason.code === "video-copy-disabled-by-client"));
   await assert.rejects(planPlayback(movie, safari, { allowVideoStreamCopy: false, allowTranscoding: false }), /No allowed playback method/);
 });
+
+
+test("provider-managed stream decisions cannot accidentally start a local encoder", async () => {
+  const plan = await planPlayback(source, profile, {quality:"auto"}, {adaptiveHls:false});
+  assert.throws(()=>playbackWorkerPlan({...plan,audio:{action:"provider",codec:"aac"}},source.durationSeconds),/Provider-managed/);
+});

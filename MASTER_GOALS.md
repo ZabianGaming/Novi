@@ -96,6 +96,14 @@ Acceptance: installed client pairs safely, navigates with only the remote, plays
 
 ### 6. Playback compatibility and organization
 
+- [ ] Use verified TorBox Pro conversion before replacing a correct cached source
+  solely for device format incompatibility. Verify provider output controls first,
+  preserve direct playback when supported, and bound same-file recovery before
+  replacement/indexer discovery. Planned 2026-10-30 on
+  `codex/torbox-transcoding-fallback`; see the
+  [implementation plan](docs/torbox-transcoding-fallback-plan.md). Planning only;
+  output codec/HDR capabilities and live device acceptance remain unverified.
+
 - [ ] Build a real-device codec matrix: H264/HEVC/AV1, HDR tone mapping, multichannel audio, external/embedded subtitles and subtitle burn-in.
 - [ ] Verify hardware encoder selection and fallback in the actual worker execution path; helpers existing does not prove acceleration is active.
 - [ ] Test independent simultaneous viewers, shared transcode lifetime, stopped/paused viewers, stream expiry and seek near the end of files.

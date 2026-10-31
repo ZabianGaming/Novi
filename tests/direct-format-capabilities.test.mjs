@@ -54,3 +54,14 @@ test("missing, throwing or timed-out capabilities preserve known support and do 
   assert.deepEqual(await smoothPlaybackCodecs(["hevc"],{decodingInfo:async()=>{throw Error("Unavailable");}}),["hevc"]);
   assert.deepEqual(await smoothPlaybackCodecs(["hevc"],{decodingInfo:()=>new Promise(()=>{})},5),["hevc"]);
 });
+
+
+test("Pro conversion admits SDR HEVC only with an H.264/AAC device output profile", () => {
+  const profile = {directOnly:true, providerStreaming:true, deviceProfile:{directPlayProfiles:[{container:["mp4"], videoCodecs:["h264"], audioCodecs:["aac"]}]}};
+  assert.equal(directFormatAllowed("Example.1080p.x265.mkv", profile), true);
+  assert.equal(directFormatAllowed("Example.1080p.x265.mkv", {...profile, providerStreaming:false}), false);
+  assert.equal(directFormatAllowed("Example.HDR.x265.mkv", profile), false);
+  assert.equal(directFormatAllowed("Example.DV.x265.mkv", profile), false);
+  assert.equal(directFormatAllowed("Example.AV1.mkv", profile), false);
+  assert.equal(directFormatAllowed("Example.x265.mkv", {...windows, providerStreaming:true}), false);
+});
