@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-30 - Restore TV remote input and align playback controls
+
+- Normalize legacy arrow/OK/Back names and numeric remote events, handle keys
+  delivered to the window after component handlers, and retain legacy focus and
+  scrolling fallbacks. Preserve native input editing and menu-owned keys.
+- Center TV player icons explicitly and use margins instead of unsupported flex
+  gap, with consistent bottom-control sizes and spacing. Desktop/mobile styling
+  remains unchanged.
+
 ## 2026-10-30 - Release TorBox conversion and fixed branding
 
 - Merge the accepted TorBox same-file conversion fallback and browser-theme

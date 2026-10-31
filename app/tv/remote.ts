@@ -16,8 +16,9 @@ export function installTvRemote(doc: Document = document) {
   const focus = (element: HTMLElement) => {
     doc.querySelectorAll('[data-tv-focused]').forEach(node => node.removeAttribute('data-tv-focused'));
     element.setAttribute('data-tv-focused', 'true');
-    element.focus({ preventScroll: true });
-    element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" });
+    try { element.focus({ preventScroll: true }); } catch { element.focus(); }
+    try { element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" }); }
+    catch { element.scrollIntoView(false); }
     if (!element.closest('dialog[open],[aria-modal="true"],header')) {
       const header = doc.querySelector('header');
       const top = element.getBoundingClientRect().top, bottom = header?.getBoundingClientRect().bottom ?? 0;
@@ -27,7 +28,7 @@ export function installTvRemote(doc: Document = document) {
   const disposeTitleFocus = installTvTitleFocus(doc, focus);
   const onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
-    const key = remoteKey(event.key, event.keyCode);
+    const key = remoteKey(event.key, event.keyCode || event.which);
     if (key === "TVBack" || event.keyCode === 461) {
       event.preventDefault();
       // Let existing Escape handlers close popups/search/player and restore focus.
@@ -78,8 +79,8 @@ export function installTvRemote(doc: Document = document) {
     event.preventDefault();
     if (target) focus(target);
   };
-  // Bubble after React's delegated handlers, which already own menus and fields.
-  doc.addEventListener('keydown', onKey);
+  // Bubble after React's handlers, including TV keys targeted at window itself.
+  view.addEventListener('keydown', onKey);
   const onFocus = (event: FocusEvent) => {
     doc.querySelectorAll('[data-tv-focused]').forEach(node => { if (node !== event.target) node.removeAttribute('data-tv-focused'); });
   };
@@ -128,7 +129,7 @@ export function installTvRemote(doc: Document = document) {
   doc.addEventListener('pointerup', up, true); doc.addEventListener('pointercancel', clear, true);
   doc.addEventListener('click', click, true); doc.addEventListener('dragstart', drag, true);
   return () => {
-    disposeTitleFocus(); clear(); doc.removeEventListener('keydown', onKey); doc.removeEventListener('focusin', onFocus);
+    disposeTitleFocus(); clear(); view.removeEventListener('keydown', onKey); doc.removeEventListener('focusin', onFocus);
     doc.removeEventListener('pointerdown', down, true); doc.removeEventListener('pointermove', move, true); doc.removeEventListener('pointerup', up, true);
     doc.removeEventListener('pointercancel', clear, true); doc.removeEventListener('click', click, true); doc.removeEventListener('dragstart', drag, true);
     doc.querySelectorAll('[data-tv-focused]').forEach(node => node.removeAttribute('data-tv-focused'));

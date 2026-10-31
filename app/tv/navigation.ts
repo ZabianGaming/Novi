@@ -32,6 +32,8 @@ export function isTvBrowser(userAgent: string, mode: DisplayMode = "auto") {
   return mode === "tv" || mode === "auto" && /web[o0]s|netcast|smart[- ]?tv|hbbtv|tizen|viera|bravia/i.test(userAgent);
 }
 export function remoteKey(key: string, code: number) {
+  const legacy = ({ Left: "ArrowLeft", Right: "ArrowRight", Up: "ArrowUp", Down: "ArrowDown", Return: "Enter", Select: "Enter", Back: "TVBack", BrowserBack: "TVBack", GoBack: "TVBack" } as Record<string, string>)[key];
+  if (legacy) return legacy;
   if (key && key !== "Unidentified") return key;
   return ({ 13: "Enter", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown", 461: "TVBack" } as Record<number, string>)[code] || key;
 }
