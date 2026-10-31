@@ -31,7 +31,7 @@ export function AuthCallbackClient({ configured, url, publishableKey }: { config
     return () => { cancelled = true; };
   }, [configured, publishableKey, url]);
 
-  return <main style={{ minHeight: "100dvh", display: "grid", placeItems: "center", background: "#040512", color: "#fff", fontFamily: "Inter, system-ui, sans-serif" }}><section style={{ textAlign: "center", padding: "2rem" }}><img src="/novi-logo.png" alt="Novi" width={260} height={92} style={{ maxWidth: "80vw", height: "auto" }} /><p role="status" aria-live="polite">{message}</p></section></main>;
+  return <main style={{ minHeight: "100dvh", display: "grid", placeItems: "center", background: "#040512", color: "#fff", fontFamily: "Inter, system-ui, sans-serif" }}><section style={{ textAlign: "center", padding: "2rem" }}><img data-novi-brand-artwork="" src="/novi-logo.png" alt="Novi" width={260} height={92} style={{ maxWidth: "80vw", height: "auto" }} /><p role="status" aria-live="polite">{message}</p></section></main>;
 }
 
 function safePath(value: string | null) { return value?.startsWith("/") && !value.startsWith("//") ? value : "/account/setup"; }

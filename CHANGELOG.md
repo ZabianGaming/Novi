@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-30 - Preserve brand artwork under browser themes
+
+- Isolate the Novi mark in an external SVG and preserve fixed logo/wordmark
+  colors through the existing extension-excluded stylesheet mechanism. Cover
+  header, footer, authentication logos and provider credits while preserving
+  normal control theming and Windows forced-colors accessibility.
+
 ## 2026-10-30 - Convert the same TorBox file before replacing it
 
 - Admit eligible Pro SDR HEVC sources for H.264/AAC devices and verify actual

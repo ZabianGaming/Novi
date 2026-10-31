@@ -39,11 +39,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en">
       {/* Dark Reader leaves stylus-marked sheets unchanged and preserves them
-          when toggled off. Only the media action palette uses this sheet. */}
+          when toggled off. Only explicitly marked brand assets and media action colors are protected. */}
       <head>
         {/* A separate, untransformed sheet is required for the extension exclusion. */}
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" className="stylus" href="/media-action-colors.css" />
+        {/* eslint-disable-next-line @next/next/no-css-tags */}
+        <link rel="stylesheet" className="stylus" href="/brand-colors.css" />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}>{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider></body>
     </html>

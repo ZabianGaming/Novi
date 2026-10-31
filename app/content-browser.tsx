@@ -128,7 +128,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
       </section>
       {visibleUpcoming.length ? <section data-catalog-row className={styles.railSection} id="upcoming" aria-labelledby="upcoming-title"><div className={styles.railHeading}><div><h2 id="upcoming-title">Upcoming</h2><p>Announced movies and shows with a future premiere date</p></div><span>{visibleUpcoming.length} titles</span></div><CardRail items={visibleUpcoming} label="upcoming titles" /></section> : null}
     </div>
-    <footer data-catalog-footer className={styles.footer}><strong><NoviMark size={18} id="novi-footer" />NOVI</strong><span>Real catalog data from TheTVDB</span><span>Watching as {account.displayName}</span></footer>
+    <footer data-catalog-footer className={styles.footer}><strong data-novi-brand-wordmark="muted"><NoviMark size={18} id="novi-footer" />NOVI</strong><span>Real catalog data from TheTVDB</span><span>Watching as {account.displayName}</span></footer>
     {searchOpen ? <CatalogSearch suggestions={visibleTrending.slice(0, 4).map((item) => item.name)} popularTitles={visibleTrending.slice(0, 12)} scope={view === "home" ? "all" : view} onClose={() => setSearchOpen(false)} /> : null}
   </main>;
 }
