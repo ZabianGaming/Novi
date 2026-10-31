@@ -1,4 +1,4 @@
-export const PLAYBACK_DIAGNOSTIC_EVENTS = new Set(["source-success", "frame-sample", "attached", "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied", "no-progress", "play-started", "play-blocked", "play-failed", "play-interrupted", "hls-error", "seek-requested", "seek-rejected"]);
+export const PLAYBACK_DIAGNOSTIC_EVENTS = new Set(["provider-conversion", "source-success", "frame-sample", "attached", "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied", "no-progress", "play-started", "play-blocked", "play-failed", "play-interrupted", "hls-error", "seek-requested", "seek-rejected"]);
 
 /** Accept only bounded playback facts, never URLs, tokens or raw error messages. */
 export function validatePlaybackDiagnostics(input: unknown) {

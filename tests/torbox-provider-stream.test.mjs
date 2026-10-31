@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { TorBoxClient } from "../modules/torbox/client.ts";
 
+import { streamFixture } from "./fixtures/provider-ts.mjs";
+
 let sequence = 0;
 async function configured(action) {
   const previous = { key: process.env.TORBOX_API_KEY, consent: process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE };
@@ -81,3 +83,31 @@ test("only current Pro accounts enable compatible streaming and capability cache
     });
   }
 });
+
+
+test("verified conversion validates source metadata and actual output rather than provider flags", () => configured(async () => {
+  for (const [inputCodec,outputCodec,expected] of [["hevc",0x1b,true],["hevc",0x24,false],["h264",0x1b,true]]) {
+    const client = new TorBoxClient(async (target,init) => {
+      const url = new URL(target);
+      if (url.hostname === "api.torbox.app") {
+        assert.equal(init.headers.authorization, `Bearer ${process.env.TORBOX_API_KEY}`);
+        if(url.pathname.endsWith("/mylist")) return Response.json({success:true,data:torrent});
+        return Response.json({success:true,data:{id:99,file_id:184,hls_url:"https://flux.tb-cdn.io/playlist.m3u8",is_transcoding:false,metadata:{video:{codec:inputCodec,width:1920,height:1040,pixel_format:"yuv420p"}}}});
+      }
+      assert.equal(new Headers(init.headers).has("authorization"),false);
+      return new Response(url.pathname.endsWith("m3u8") ? "#EXTM3U\n#EXTINF:5,\nsegment.ts\n" : streamFixture(outputCodec));
+    });
+    if(expected) {
+      const result=await client.getProviderStreamSource(99,184,true);
+      assert.deepEqual(result.providerOutput,{videoCodec:"h264",audioCodec:"aac",inputVideoCodec:inputCodec,width:1920,height:1040});
+    } else await assert.rejects(client.getProviderStreamSource(99,184,true),error=>error.status===409&&error.code==="torbox_output_unsupported");
+  }
+}));
+
+test("unverified 4K, high-bit-depth and missing input metadata never enter the verified conversion route", () => configured(async () => {
+  for(const video of [{codec:"hevc",width:3840,height:2160,pixel_format:"yuv420p"},{codec:"hevc",width:1920,height:1080,pixel_format:"yuv420p10le"},{}]) {
+    const f=fixture({response:()=>Response.json({success:true,data:{id:99,file_id:184,hls_url:"https://flux.tb-cdn.io/playlist.m3u8",metadata:{video}}})});
+    await assert.rejects(f.client.getProviderStreamSource(99,184,true),error=>error.status===409&&error.code==="torbox_output_unsupported");
+    assert.equal(f.calls.length,2);
+  }
+}));

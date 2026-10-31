@@ -1,3 +1,4 @@
+import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.ts";
 import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 
@@ -49,7 +50,7 @@ export class TorBoxClient {
   }
 
   /** Media stays on TorBox's CDN; never return the rest of its credential-bearing response. */
-  async getProviderStreamSource(torrentId: number, fileId: number) {
+  async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false) {
     const download = await this.getDownload(torrentId);
     const file = download?.files.find(file => file.id === fileId);
     if (!download || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
@@ -66,7 +67,14 @@ export class TorBoxClient {
     if (!providerHost || url.protocol !== "https:" || url.username || url.password || url.port || isPrivateDestinationHost(url.hostname) || !/\.m3u8$/i.test(url.pathname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
     if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
     assertBrowserSafeTorBoxUrl(url);
-    return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name };
+    let providerOutput: { videoCodec: "h264"; audioCodec: "aac"; inputVideoCodec: string | null; width: number; height: number } | undefined;
+    if (verifyOutput) {
+      const metadata = (payload.data as { metadata?: { video?: { codec?: unknown; width?: unknown; height?: unknown; pixel_format?: unknown } } }).metadata?.video;
+      if (typeof metadata?.width !== "number" || typeof metadata.height !== "number" || !Number.isFinite(metadata.width) || !Number.isFinite(metadata.height) || metadata.width <= 0 || metadata.height <= 0 || metadata.width > 1920 || metadata.height > 1080 || metadata.pixel_format !== "yuv420p") throw new TorBoxClientError("This file exceeds the verified provider conversion profile.", 409, "torbox_output_unsupported");
+      try { providerOutput = { ...await verifyProviderHlsOutput(url, this.fetcher), inputVideoCodec: typeof metadata.codec === "string" ? metadata.codec : null, width: metadata.width, height: metadata.height }; }
+      catch (error) { if (error instanceof ProviderOutputError) throw new TorBoxClientError(error.message, error.status, error.code, error.retryAfter); throw new TorBoxClientError("TorBox output verification is temporarily unavailable.", 503, "torbox_output_unavailable"); }
+    }
+    return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name, ...(providerOutput ? { providerOutput } : {}) };
   }
 
   async createTorrent(magnet: string, cachedOnly: boolean): Promise<TorBoxJob> {

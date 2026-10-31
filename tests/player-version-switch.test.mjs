@@ -7,7 +7,7 @@ import { DirectCopyRecovery, DirectDeliveryRecovery } from "../app/watch/direct-
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
 
-export function versionPlayerFixture(title = "Example", jitter = false, cloud = false) {
+export function versionPlayerFixture(title = "Example", jitter = false, cloud = false, conversionStatus = 201) {
   const slots=[], effects=[], requests=[], replacements=[];
   let cursor=0, initialized=false, failReplacement=false, reportFrameDrops;
   const jsx=(type,props)=>({type,props});
@@ -26,14 +26,14 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     "../client-device":{measuredWebDeviceForPlayback:()=>({id:"device"})},
     "./click-actions":{createPlayerClickActions:()=>({cancel(){}})},
     "./sdr-recovery":{findCompatibleDirectPlayback:async(...args)=>{replacements.push(args);if(failReplacement)throw new Error("No replacement currently available");return {sourceId:"source_torbox_2_0",canonicalItemId:"item_movie_tvdb_1",href:"/watch/2/0?resumePosition=567.25"};}},
-    "../torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,...init});return Response.json({delivery:"torbox-direct",selectedSourceId:"source_torbox_2_0",playSessionId:"new-session",streamUrl:"https://media.fixture/two",method:"direct-play",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]});}},
+    "../torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,...init});if (JSON.parse(init.body).providerStreaming) return conversionStatus === 201 ? Response.json({delivery:"torbox-direct",providerStreaming:true,selectedSourceId:"source_torbox_1_0",playSessionId:"converted-session",streamUrl:"https://media.fixture/converted.m3u8",method:"video-transcode",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]}) : Response.json({type:conversionStatus === 409 ? "https://novi.local/problems/torbox_output_unsupported" : "https://novi.local/problems/torbox_output_unavailable",detail:"Conversion unavailable"}, {status:conversionStatus});return Response.json({delivery:"torbox-direct",selectedSourceId:"source_torbox_2_0",playSessionId:"new-session",streamUrl:"https://media.fixture/two",method:"direct-play",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]});}},
   };
   const environment={exports:{},initialFixtureSession,AbortController,URL,URLSearchParams,setTimeout,clearTimeout,queueMicrotask,
     window:{location:{pathname:"/watch/1/0",search:"",origin:"http://novi.test"}},
     require:name=>deps[name]??{},
     fetch:async(url,init)=>{requests.push({url,...init});return new Response(null,{status:204});},
   };
-  const source=readFileSync(new URL("../app/watch/player.tsx",import.meta.url),"utf8").replace("useState<SessionDelivery | null>(null)","useState<SessionDelivery | null>(initialFixtureSession)");
+  const source=readFileSync(new URL("../app/watch/player.tsx",import.meta.url),"utf8").replace("useState<SessionDelivery | null>(null)","useState<SessionDelivery | null>(initialFixtureSession)").replace("recoverDirectCopy.current = () => {", "globalThis.fixtureRecover = recoverDirectCopy.current = () => {");
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,environment);
   const props={canonicalItemId:"item_movie_tvdb_1",sourceId:"source_torbox_1_0",torrentId:"1",fileId:"0",torboxDirectStreamingEnabled:true,context:{tvdbId:1,mediaType:"movie",name:title,year:"2020"}};
   const render=()=>{cursor=0;const tree=environment.exports.NoviPlayer(props);initialized=true;return tree;};
@@ -43,7 +43,7 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   video.props.ref.current={currentTime:567.25,duration:3600,paused:false,readyState:4,error:null,pause(){this.paused=true;},removeAttribute(){},load(){this.currentTime=0;this.readyState=0;}};
   effects.find(fn=>String(fn).includes("stopTarget.current = sessionDelivery"))();
   effects.find(fn=>String(fn).includes("installPlaybackDiagnostics"))();
-  return {render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
+  return {recover:()=>environment.fixtureRecover(),render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
 }
 
 test("automatic codec learning only applies to the current direct session and never switches the file", () => {
@@ -108,4 +108,47 @@ test("cloud version replacement preserves offset and opens only direct delivery"
   const opened = f.requests.filter(row => row.url?.includes("playback-info"));
   assert.equal(opened.length, 1);
   assert.equal(JSON.parse(opened[0].body).delivery, "torbox-direct");
+});
+
+
+test("decode recovery tries the same file through TorBox once before searching another copy", async () => {
+  const f = versionPlayerFixture("Conversion", false, true);
+  assert.equal(f.recover(), true); assert.equal(f.recover(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  const opened = f.requests.filter(row => row.url?.includes("playback-info"));
+  assert.equal(opened.length, 1);
+  const body = JSON.parse(opened[0].body);
+  assert.equal(body.providerStreaming, true); assert.equal(body.sourceId, "source_torbox_1_0");
+  assert.equal(body.startPositionSeconds, 567.25); assert.equal(body.delivery, "torbox-direct");
+  assert.equal(f.replacements.length, 0);
+});
+
+test("unsupported conversion advances to another source but a provider outage does not reject the file", async () => {
+  for (const status of [409, 503]) {
+    const f = versionPlayerFixture("Conversion", false, true, status);
+    f.recover(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.replacements.length, status === 409 ? 1 : 0);
+    assert.equal(f.requests.filter(row => row.url?.includes("playback-info") && JSON.parse(row.body).providerStreaming).length, 1);
+  }
+});
+
+test("already converted HLS skips another conversion attempt when decoding fails", async () => {
+  const f = versionPlayerFixture("Conversion", false, true);
+  f.setSession({providerStreaming:true, method:"video-transcode"});
+  f.recover(); await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.replacements.length, 1);
+  assert.equal(f.requests.some(row => row.url?.includes("playback-info") && JSON.parse(row.body).providerStreaming), false);
+});
+
+
+test("quality reopening retains the provider delivery route instead of retrying the failed original", async () => {
+  const f=versionPlayerFixture("Conversion",false,true);
+  f.setSession({providerStreaming:true,method:"video-transcode"});
+  const settings=f.find(node=>node.type==="button"&&node.props?.['aria-label']==="Playback settings");
+  settings.props.onClick();
+  const original=f.find(node=>node.type==="button"&&Array.isArray(node.props?.children)&&node.props.children[0]==="Original quality");
+  original.props.onClick();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(JSON.parse(f.requests.find(row=>row.url?.includes("playback-info")).body).providerStreaming,true);
+  assert.equal(f.replacements.length,0);
 });

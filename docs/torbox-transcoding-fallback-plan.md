@@ -3,7 +3,7 @@
 Date: 2026-10-30
 Branch: `codex/torbox-transcoding-fallback`
 Base: `main` at `e66522a32c0a7e8be3d15143b1333c11b05da2a7`
-Status: implementation plan; no playback changes in this revision.
+Status: initial SDR implementation complete; preview device acceptance pending.
 
 ## Objective
 
@@ -177,7 +177,7 @@ redacted IDs/reasons, not credential-bearing URLs.
 5. Merge to main and deploy production only after owner acceptance.
 
 Use focused commits. Push the feature branch and deploy preview through the local
-release helper. This planning revision makes no runtime changes. Keep billing,
+release helper. Keep billing,
 subscription changes, recurring cache refresh, new indexers, bulk conversions,
 local transcoding infrastructure and broad TV redesign outside this branch.
 Aim to use existing metadata/diagnostic fields first; any schema migration needs
@@ -191,6 +191,71 @@ separate manual review because preview and production share Supabase.
 - https://support.torbox.app/en/articles/12662996-torbox-web-streaming - browser
   streaming, raw compatible-file playback and provider conversion overview.
 
-No live conversion experiment or Essential-plan comparison was executed for this
-planning request. Explicit target codec/audio controls, HDR tone mapping and output
-verification are open questions for Phase 1, not implemented guarantees.
+The original planning revision did not run live experiments. Implementation
+findings and the remaining boundaries follow.
+
+## Initial implementation and verified contract (2026-10-30)
+
+Official OpenAPI: https://api.torbox.app/openapi.json. `createstream` accepts
+`id`, `file_id`, `type`, audio/subtitle/resolution indices and scrobbling. It
+exposes no documented force-H.264 control. Novi leaves household dashboard
+settings unchanged and verifies observed output instead of inventing parameters.
+
+Bounded experiments used two existing account files, with no new torrents:
+
+| Existing source | Provider output inspected with ffprobe | New bounded verifier |
+| --- | --- | --- |
+| Pokémon S05E12, H.264 MKV, 640×480 | H.264, yuv420p, AAC stereo | H.264/AAC confirmed |
+| Minions (2015), HEVC MKV, 1920×1040, AAC 6ch | H.264, yuv420p, AAC stereo | H.264/AAC confirmed |
+
+Both creation responses reported `is_transcoding: false`, despite the second
+sample changing video codec. That flag is not used as proof. Experiments confirmed
+stream contents; physical browser playback/seek acceptance of this new flow is
+still pending on LG TV, iPhone Safari and desktop.
+
+Implemented behavior:
+
+- Active Pro selection admits SDR/unknown-range HEVC candidates for devices with
+  H.264/AAC support, through the existing account/prepared/indexer eligibility
+  checks. Episode identity, rejection, language and HDR checks remain separate.
+- Session creation validates the exact file. Known unsupported video goes directly
+  to the verified provider route. Native and hls.js format/decode failures try one
+  same-file provider route before the existing bounded replacement process.
+- Verification requires source metadata for 8-bit yuv420p up to 1920×1080 and reads
+  at most 32KiB of playlist plus 64KiB of one TS segment under a shared 15s timeout.
+  PAT/PMT stream types must identify H.264/AAC. CDN reads have no account auth
+  header, reject redirects/foreign hosts and cancel unused bodies. Media still
+  flows directly from TorBox to the browser.
+- Original metadata dimensions bound source eligibility; they are not measurements
+  of encoded output. This is codec-level verification, not verification of H.264
+  level, output resolution, audio channels or successful device decoding. The
+  browser remains the final acceptance check.
+- Actual HEVC-to-H.264 evidence labels video transcoding. Other provider stream
+  actions are marked provider-managed, avoiding claims of known audio copying or
+  encoding. Provider-managed plans cannot execute on the local media worker.
+- Session JSON remembers verified delivery for link renewal. Account, session,
+  file and delivery/verification mode isolate cached and in-flight issuance.
+  No database migration or durable signed-link storage is introduced.
+- Recovery keeps position and pause intent, leaves the player/fullscreen element
+  in place and does not add household source rejection. Converted output does
+  not teach original-codec support. A `provider-conversion` diagnostic identifies
+  a same-file recovery attempt; saved session plans identify initial conversion.
+- Unsupported output (409) advances to another eligible copy. Timeouts, provider
+  outages and throttling remain retryable errors, not evidence the file is bad.
+
+Deferred boundaries: HDR/tone mapping, 10-bit and 4K conversion, AV1/VP9 conversion
+for devices lacking those codecs, master/fMP4/encrypted output playlists, forced
+output profiles, generalized per-device conversion-failure caching, and provider
+job cancellation (no supported per-viewer cancellation contract was established).
+Novi cancels stale player requests and releases stale Novi sessions, never shared
+TorBox downloads. A source may be eligible by filename but fail detailed checks
+at Play; then normal replacement applies. The existing ranking policy remains in
+place; this change adds an available route rather than redesigning quality ranks.
+
+Validation: 1,211 regression tests passed with the Windows access needed by
+worker/temp-file integration fixtures; TypeScript and changed-source ESLint
+passed. Focused coverage includes actual output vs provider flags, bounded CDN
+reads and destination/auth rules, incompatible output, Pro eligibility, exact-file
+recovery, position retention, duplicate suppression, outage vs incompatibility,
+renewal route retention and refusal to execute provider plans locally. Physical
+device acceptance remains the next preview step.

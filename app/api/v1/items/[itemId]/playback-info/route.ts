@@ -29,7 +29,7 @@ import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-
 import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityStatements, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
 import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
 
-interface RequestBody { resumeSource?:boolean; delivery?: "torbox-direct" | "novi"; deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
+interface RequestBody { providerStreaming?: boolean; resumeSource?:boolean; delivery?: "torbox-direct" | "novi"; deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
@@ -37,6 +37,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   let input: RequestBody; try { input = await request.json() as RequestBody; } catch { return problem(400, "invalid_playback_request", "A JSON playback request is required."); }
+  if (input.providerStreaming !== undefined && typeof input.providerStreaming !== "boolean") return problem(400, "invalid_provider_streaming", "The provider streaming request is invalid.");
   if (input.resumeSource !== undefined && typeof input.resumeSource !== "boolean") return problem(400, "invalid_resume_source", "The resume-source check is invalid.");
   if (input.resumeSource && !input.sourceId) return problem(400, "resume_source_required", "Resume must identify the previously watched source.");
   if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox or Novi delivery.");
@@ -73,23 +74,31 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");
       let direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId });
-      const providerStreaming = !directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName);
+      if (input.providerStreaming && !["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))) return problem(409, "direct_source_incompatible", "HDR conversion is not verified for this provider route.");
+      const originalAllowed = directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName);
+      const providerStreaming = input.providerStreaming === true || !originalAllowed;
+      const sourceCodec = videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? "");
+      const verifyProviderOutput = input.providerStreaming === true || Boolean(sourceCodec && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes(sourceCodec)));
+      if (verifyProviderOutput && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"))) return problem(409, "direct_source_incompatible", "This device does not advertise the verified H.264/AAC output profile.");
       if (providerStreaming) {
         if (!directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
-        direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId, providerStreaming: true });
+        direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId, providerStreaming: true, verifyProviderOutput });
+        if (verifyProviderOutput && !direct.providerOutput) return problem(503, "torbox_output_unavailable", "TorBox output verification is temporarily unavailable.");
+        if (direct.providerOutput && (direct.providerOutput.width > device.profile.maxWidth || direct.providerOutput.height > device.profile.maxHeight)) return problem(409, "direct_source_incompatible", "The provider stream exceeds this device's verified resolution limit.");
       }
       assertBrowserSafeTorBoxUrl(direct.url);
-      // Browser delivery deliberately does not probe or convert the media.
-      // The browser handles compatibility, including resumed sources.
+      // Provider conversion is inspected with a bounded stream prefix; raw direct
+      // delivery still relies on the browser for actual decoding acceptance.
       const video = planningSource.streams.find((stream) => stream.type === "video");
       const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
       plan = {
+        ...(direct.providerOutput ? { providerOutputVerified: true } : {}),
         sourcePreparation: await versionAccountScope().then(async accountScope => accountScope ? { accountScope, deviceKey: await playbackDeviceKey(device.id, device.profile) } : undefined),
         id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
-        method: providerStreaming ? "remux" : "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
+        method: direct.providerOutput?.inputVideoCodec === "hevc" ? "video-transcode" : providerStreaming ? "remux" : "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
         selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,
         outputContainer: providerStreaming ? "mpegts" : source.container ?? "unknown", protocol: providerStreaming ? "hls-ts" : "file",
-        video: { action: "copy", codec: video?.codec ?? null }, audio: { action: "copy", codec: audio?.codec ?? null },
+        video: { action: direct.providerOutput?.inputVideoCodec === "hevc" ? "transcode" : providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.videoCodec ?? video?.codec ?? null }, audio: { action: providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.audioCodec ?? audio?.codec ?? null },
         subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: [], hardwarePreference: "auto", renditions: [],
       };
       const sessions = new D1PlaybackSessionRepository(database);
@@ -99,7 +108,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       await sessions.transition(playSessionId, user.id, "ready");
       return Response.json({
         durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
-        delivery: "torbox-direct", refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
+        delivery: "torbox-direct", providerStreaming, refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
         selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
         reasons: [], qualityOptions: ["auto", "original"],

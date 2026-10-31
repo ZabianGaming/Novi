@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-30 - Convert the same TorBox file before replacing it
+
+- Admit eligible Pro SDR HEVC sources for H.264/AAC devices and verify actual
+  provider output with bounded playlist/TS inspection instead of trusting HLS
+  or provider transcoding flags. Keep HDR and unverified output restrictions.
+- Try same-file conversion once after a direct decode failure, preserving position
+  and player/fullscreen state before seeking another copy. Provider outages do
+  not reject a source; conversion recovery is visible in playback diagnostics.
+- Preserve verified delivery on renewal and mark provider-controlled stream actions
+  separately from local encoder instructions. No database migration.
+
 ## 2026-10-30 - Plan conversion before source replacement
 
 - Start `codex/torbox-transcoding-fallback` from main and document the provider

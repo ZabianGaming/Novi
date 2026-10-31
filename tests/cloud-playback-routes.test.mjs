@@ -43,7 +43,7 @@ function fixture(path, overrides = {}) {
     "@/modules/playback/tokens": { issuePlaybackToken: (_id, _user, _ttl, claims) => operation("issue", JSON.stringify(claims)) },
     "@/modules/domain/ids": { sessionId: value => value },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, options) => operation(options?.providerStreaming ? "provider-hls" : "provider", { url: new URL("https://example.test/file") }) },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, options) => { state.deliveryOptions=options; return operation(options?.providerStreaming ? "provider-hls" : "provider", { url: new URL("https://example.test/file") }); } },
     "@/modules/playback/delivery": { authorizedDelivery: () => operation("authorize", state.authorized === false ? null : delivery), directResponse: () => operation("media", new Response("media")), hlsArtifact: () => operation("media", new Response("media")), transcodeArtifact: () => operation("media", new Response("media")) },
     "@/modules/playback/hls-codecs": { hevcCodecFromInit: () => null },
     "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
@@ -197,7 +197,7 @@ function playbackInfoFixture(failAt, options = {}) {
       releaseSource() { return operation("release", null); }
     }, LocalLibraryError: ProviderError },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => operation(delivery?.providerStreaming ? "provider-hls" : "provider", { fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }) },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }) },
     "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
@@ -205,7 +205,7 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/deployment/profile": { deploymentMode: () => options.deployment ?? "local" },
     "@/modules/deployment/capabilities": deploymentCapabilities,
     "@/modules/playback/resume-compatibility": { checkResumeCompatibility: () => operation("compatibility", { direct: options.compatible !== false, reasons: [] }), resumeNeedsAppleRemux: () => false },
-    "@/modules/profiles/dynamic-range": { dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
+    "@/modules/profiles/dynamic-range": { dynamicRangeHint: name => /HDR|DV/.test(name) ? "hdr10" : "sdr", dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 10000000 }) },
   });
@@ -360,8 +360,24 @@ test("Pro MKV playback uses provider HLS without opening the local worker or los
 test("direct URL renewal preserves provider HLS rather than reverting to raw MKV", async () => {
   const f = fixture("direct-url/route.ts");
   f.state.session.plan.protocol = "hls-ts";
+  f.state.session.plan.providerOutputVerified = true;
   const response = await invoke(f);
   assert.equal(response.status, 200);
   assert.ok(f.calls.includes("provider-hls"));
   assert.ok(!f.calls.includes("provider"));
+  assert.equal(f.state.deliveryOptions.verifyProviderOutput,true);
+});
+
+
+test("known SDR HEVC uses verified provider output without a local worker; verification fails closed", async () => {
+  const options = {pro:true, fileName:"Example.1080p.x265.mp4", profile:{id:"profile_one",maxWidth:1920,maxHeight:1080,directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"],audioCodecs:["aac"]}]}, providerOutput:{videoCodec:"h264",audioCodec:"aac",inputVideoCodec:"hevc",width:1920,height:1040}};
+  const f = playbackInfoFixture(null, options); const response = await f.invoke({delivery:"torbox-direct"});
+  assert.equal(response.status,201); const value = await response.json();
+  assert.equal(value.method,"video-transcode");assert.equal(value.providerStreaming,true);assert.equal(value.videoCodecHint,null);
+  assert.equal(f.calls.includes("provider-hls"),true);assert.equal(f.calls.includes("open"),false);
+  const missing = playbackInfoFixture(null,{...options,providerOutput:undefined});
+  assert.equal((await missing.invoke()).status,503);assert.equal(missing.calls.includes("create"),false);
+  assert.equal((await playbackInfoFixture(null,options).invoke({providerStreaming:"yes"})).status,400);
+  assert.equal((await playbackInfoFixture(null,{...options,fileName:"Example.HDR.x265.mp4"}).invoke({providerStreaming:true})).status,409);
+  assert.equal((await playbackInfoFixture(null,{...options,providerOutput:{...options.providerOutput,width:3840}}).invoke()).status,409);
 });
