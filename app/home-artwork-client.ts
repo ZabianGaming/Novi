@@ -1,4 +1,5 @@
-type Artwork = { imageUrl: string } | null;
+export type HomeArtwork = { imageUrl: string; includesTitle: boolean; logoUrl: string | null; fallbackImageUrl: string | null };
+type Artwork = HomeArtwork | null;
 const cache = new Map<string, { expires: number; result: Promise<Artwork> }>();
 const waiting: (() => void)[] = [];
 let active = 0;
@@ -14,9 +15,9 @@ export function loadHomeArtwork(mediaType: "movie" | "series", tvdbId: number): 
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
       try {
-        const response = await fetch(`/api/v1/metadata/backdrop?mediaType=${mediaType}&tvdbId=${tvdbId}`, { signal: controller.signal });
-        const payload = response.ok ? await response.json() as { backdrop?: Artwork } : null;
-        resolve(payload?.backdrop ?? null);
+        const response = await fetch(`/api/v1/metadata/card-artwork?mediaType=${mediaType}&tvdbId=${tvdbId}`, { signal: controller.signal });
+        const payload = response.ok ? await response.json() as { artwork?: Artwork } : null;
+        resolve(payload?.artwork ?? null);
       } catch { resolve(null); }
       finally { clearTimeout(timeout); active--; waiting.shift()?.(); }
     };

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-31 - Branded home-card artwork and smaller quick menus
+
+- Prefer English landscape title artwork from TheTVDB on home cards, then use a
+  separate clear logo over a plain wallpaper when available. Keep accessible
+  title labels and restore visible text if images/logos fail; retain poster and
+  text fallbacks. Hero artwork keeps its existing text-free selection policy.
+- Reduce desktop home-card quick menus to 28px and position them at bottom-right,
+  reserving room beside metadata and above continuation progress. Mobile/TV
+  menus remain hidden.
+
 ## 2026-10-31 - Compact landscape home-screen rows
 
 - Use landscape cards for home watchlist, discovery and continuation rows, with

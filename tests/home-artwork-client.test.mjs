@@ -7,7 +7,7 @@ test("home artwork coalesces duplicates and bounds concurrent requests across ro
   let calls = 0;
   globalThis.fetch = url => {
     calls++;
-    return new Promise(resolve => pending.push(() => resolve(Response.json({ backdrop: { imageUrl: `${url}/image.jpg` } }))));
+    return new Promise(resolve => pending.push(() => resolve(Response.json({ artwork: { imageUrl: `${url}/image.jpg`, includesTitle: true, logoUrl: null, fallbackImageUrl: null } }))));
   };
   try {
     const { loadHomeArtwork } = await import("../app/home-artwork-client.ts?bounded");
@@ -31,7 +31,7 @@ test("unavailable artwork resolves to a fallback and does not block later cards"
   globalThis.fetch = async () => {
     calls++;
     if (calls === 1) throw new Error("Provider unavailable");
-    return calls === 2 ? new Response("Unavailable", { status: 502 }) : Response.json({ backdrop: null });
+    return calls === 2 ? new Response("Unavailable", { status: 502 }) : Response.json({ artwork: null });
   };
   try {
     const { loadHomeArtwork } = await import("../app/home-artwork-client.ts?failure");

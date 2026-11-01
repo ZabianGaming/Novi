@@ -4,7 +4,7 @@ import { CATALOG_GENRES, findGenre, genreFilterPath, type CatalogGenre } from ".
 import { fallbackVariants, hyphenVariants, queryVariants } from "../discovery/search-query.ts";
 import { hasExactMatch, rankResults } from "../discovery/search-rank.ts";
 import { isUpcomingRelease } from "./release.ts";
-import { selectBackdrop, type TvdbArtwork, type TvdbArtworkType } from "./backdrop.ts";
+import { selectBackdrop, selectCardArtwork, type TvdbArtwork, type TvdbArtworkType } from "./backdrop.ts";
 import { searchPage, type SearchSort } from "../discovery/search-page.ts";
 
 const API = "https://api4.thetvdb.com/v4";
@@ -45,6 +45,18 @@ export class TvdbClient {
     const selected = selectBackdrop(record.artworks || [], types, mediaType);
     const imageUrl = selected?.image ? artwork(selected.image) : null;
     return imageUrl ? { imageUrl, width: selected!.width!, height: selected!.height! } : null;
+  }
+
+  async getCardArtwork(mediaType: "movie" | "series", id: number) {
+    const [record, types] = await Promise.all([
+      this.get<{ artworks?: TvdbArtwork[] }>(`${mediaType === "movie" ? "movies" : "series"}/${id}/extended`),
+      this.get<TvdbArtworkType[]>("artwork/types"),
+    ]);
+    const selected = selectCardArtwork(record.artworks || [], types, mediaType);
+    const imageUrl = selected.background?.image ? artwork(selected.background.image) : null;
+    return imageUrl ? { imageUrl, includesTitle: selected.includesTitle,
+      logoUrl: selected.logo?.image ? artwork(selected.logo.image) : null,
+      fallbackImageUrl: selected.fallback?.image ? artwork(selected.fallback.image) : null } : null;
   }
 
   /**
