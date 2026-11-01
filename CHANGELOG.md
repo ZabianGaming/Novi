@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-10-31 - Fade home artwork into compact black footers
+
+- Reveal compact desktop home-card menus at top-right on card hover or keyboard
+  focus, keeping mobile and TV menus hidden. Respect reduced-motion preferences.
+- Slim metadata footers to 28px, reserving extra room only for watched progress,
+  and fade artwork into a matching black footer instead of a separate grey box.
+
 ## 2026-10-31 - Larger home cards with separate metadata strips
 
 - Enlarge home cards by about 15% across desktop, mobile and TV. Move type,
