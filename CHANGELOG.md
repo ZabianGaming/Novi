@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-01 - Open Continue Watching at title controls
+
+- Remove the episode scroll anchor from Continue Watching links across mobile,
+  TV and desktop. Open title details at the top so Play/Resume stays in view,
+  while retaining the season/episode context for the episode browser.
+
 ## 2026-11-01 - Faster home-card artwork loading
 
 - Prioritize visible artwork over nearby prefetch and reserve request capacity so

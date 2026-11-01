@@ -157,7 +157,7 @@ function ContinueCard({ item }: { item: ContinueItem }) {
 
 function continueDetailsHref(item: ContinueItem) {
   const base = titleHref(item);
-  return item.target.kind === "episode" ? `${base}?season=${item.target.seasonNumber}&episode=${item.target.episodeNumber}#episode-s${item.target.seasonNumber}-e${item.target.episodeNumber}` : base;
+  return item.target.kind === "episode" ? `${base}?season=${item.target.seasonNumber}&episode=${item.target.episodeNumber}` : base;
 }
 
 function filterView(items: CatalogItem[], view: CatalogView) { return view === "home" ? items : items.filter((item) => item.mediaType === view); }
