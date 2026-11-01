@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-01 - Initialize Object.hasOwn before framework startup
+
+- LG CLI inspection identified `Object.hasOwn is not a function` in Vinext
+  startup, before Novi's provider-level polyfills execute. Install the fallback
+  at each client chunk's entry alongside the existing globalThis fallback.
+- Preserve native implementations and verify own/inherited properties, primitive
+  inputs, null errors and non-enumerability. No IPK reinstall is required.
+
 ## 2026-11-01 - Guard optional LG startup APIs
 
 - Keep online sign-in available when a restricted TV webview synchronously throws

@@ -49,12 +49,19 @@ test("each browser chunk defines globalThis before framework code without touchi
   assert.equal(plugin.applyToEnvironment({ name: "ssr" }), false);
   assert.equal(plugin.applyToEnvironment({ name: "rsc" }), false);
   const context = vm.createContext({});
-  vm.runInContext("this.window = this; this.globalThis = undefined;", context);
-  const output = plugin.renderChunk("globalThis.frameworkStarted = true;");
+  vm.runInContext("this.window = this; this.globalThis = undefined; delete Object.hasOwn;", context);
+  const output = plugin.renderChunk("globalThis.frameworkStarted = Object.hasOwn({ready:true},'ready');");
   assert.ok(output.code.startsWith(legacyClientGlobals));
   vm.runInContext(output.code, context);
   assert.equal(vm.runInContext("globalThis === window", context), true);
   assert.equal(vm.runInContext("globalThis.frameworkStarted", context), true);
+  assert.equal(vm.runInContext("Object.hasOwn(Object.create({inherited:true}), 'inherited')", context), false);
+  assert.equal(vm.runInContext("Object.hasOwn('abc', 1)", context), true);
+  assert.equal(vm.runInContext("Object.getOwnPropertyDescriptor(Object,'hasOwn').enumerable", context), false);
+  assert.throws(() => vm.runInContext("Object.hasOwn(null, 'x')", context), /null|undefined/);
+  vm.runInContext("this.existingHasOwn=Object.hasOwn", context);
+  vm.runInContext(plugin.renderChunk("").code, context);
+  assert.equal(vm.runInContext("Object.hasOwn === existingHasOwn", context), true);
 });
 
 test("device identity works without randomUUID and preserves existing installation IDs", async () => {

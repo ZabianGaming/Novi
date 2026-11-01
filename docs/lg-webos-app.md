@@ -12,6 +12,16 @@ these restricted-API failures. This is startup hardening, not confirmation of
 the TV's exact exception. Retest by fully closing/reopening the existing app;
 if it persists, inspect the first console error before making further changes.
 
+The subsequent CLI connection succeeded on the LG 55NANO81ANA (SDK 5.6.2,
+firmware 04.64.00). Remote inspection captured `Object.hasOwn is not a function`
+inside Vinext startup, before provider-level core-js initialization. The client
+chunk preamble now supplies Object.hasOwn alongside globalThis. Injecting that
+exact fallback before a test reload restored the installed TV's login screen
+(login form present, default error boundary absent). A fresh app launch without
+debugger injection follows deployment to verify the shipped change. Offline
+static modules also emit a nonfatal legacy-syntax error; offline downloads are
+not part of this TV pilot. Sign-in and playback acceptance remain pending.
+
 ## Install the first preview
 
 Build with `npm ci`, then `npm run build:webos -- preview`. The official LG CLI
