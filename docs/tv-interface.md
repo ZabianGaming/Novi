@@ -78,3 +78,5 @@ Validation on 2026-11-01: application build and all 1,252 tests passed after
 updating the older offline-sync fixture for the guarded worker helper. Final
 focused TV checks, TypeScript and scoped ESLint also passed. Hosted rollout and
 physical acceptance are tracked separately from these automated results.
+The compiled workerd fixture also passed the signed-out TV checks with redirect
+following disabled, verifying the redirect itself and its private/no-store header.
