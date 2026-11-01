@@ -48,9 +48,11 @@ export function HomeMediaCard({ item, href, detail, progress, target }: {
       <div className={styles.artwork}>
         {image ? <img key={image} src={image} alt="" loading="lazy" className={landscape ? styles.landscape : styles.posterFallback} onLoad={() => ready(image)} onError={() => failed(image)} /> : null}
         {logo ? <img key={logo} src={logo} alt="" loading="lazy" className={styles.titleLogo} data-ready={titled} onLoad={() => ready(logo)} onError={() => failed(logo)} /> : null}
-        <div className={`${styles.caption} ${titled ? styles.brandedCaption : ""}`}><h3 className={titled ? styles.accessibleTitle : undefined}>{item.name}</h3><p>{summary}</p></div>
+        <div className={`${styles.caption} ${titled ? styles.brandedCaption : ""}`}><h3 className={titled ? styles.accessibleTitle : undefined}>{item.name}</h3></div>
       </div>
-      {progress != null ? <div className={styles.progress} role="progressbar" aria-label={`${item.name}: watched`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: `${progress}%` }} /></div> : null}
+      <div data-home-card-details className={styles.details}><p>{summary}</p>
+        {progress != null ? <div className={styles.progress} role="progressbar" aria-label={`${item.name}: watched`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: `${progress}%` }} /></div> : null}
+      </div>
     </a>
     <CardQuickActions item={item} target={target} />
   </article>;

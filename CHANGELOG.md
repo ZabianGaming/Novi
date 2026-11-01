@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-31 - Larger home cards with separate metadata strips
+
+- Enlarge home cards by about 15% across desktop, mobile and TV. Move type,
+  year and resume metadata into a grey footer on every card, leaving titles and
+  logos lower on the artwork. Keep compact desktop menus within the footer.
+- Show watched progress in red within continuation footers, with a grey track
+  for the remaining portion.
+
 ## 2026-10-31 - Persist home artwork references on each device
 
 - Reuse artwork selections across reloads for seven days, showing stale references
