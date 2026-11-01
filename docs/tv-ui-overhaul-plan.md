@@ -1,7 +1,7 @@
 # TV UI overhaul: implementation plan and completion checklist
 
-Status: Phase 1 foundations and Phase 2 browsing implemented; physical owner
-review remains open. Phases 3–6 remain ahead.
+Status: Phases 1–3 implemented; physical owner review remains open.
+Phases 4–6 remain ahead.
 Branch: `codex/lg-webos-app`. Target: hosted `/tv` interface inside the installed
 LG app, with ordinary-browser TV access retained. Production remains unchanged
 until an explicit merge/release request.
@@ -113,21 +113,23 @@ not owner sign-off on the gate.
 
 ## Phase 3 — Title details and episode selection
 
-- [ ] Build artwork-led movie/series headers with readable synopsis and concise
+- [x] Build artwork-led movie/series headers with readable synopsis and concise
   metadata. Use a clear primary Play/Resume/Next episode action reflecting actual
   playback state, with Start over secondary and Watchlist/watched actions clear.
-- [ ] Replace the current episode list with TV-sized season selection and episode
+- [x] Replace the current episode list with TV-sized season selection and episode
   cards/rows containing episode number, title, available artwork and watch progress.
-- [ ] Preserve specials (season 0), relevant continuation episode/page, paging,
+- [x] Preserve specials (season 0), relevant continuation episode/page, paging,
   long season names and shows with missing metadata/artwork.
-- [ ] Modernize source preparation, cancellation, errors, retry and any source
+- [x] Modernize source preparation, cancellation, errors, retry and any source
   choices reachable on TV. Provide immediate feedback without exposing technical
   diagnostic data as routine interface copy.
-- [ ] Restore focus through preparation, playback cancellation, status updates,
+- [x] Restore focus through preparation, playback cancellation, status updates,
   season changes and Back; do not accidentally start a second request or player.
 
 Gate: play a movie, resume an episode, start over, select another season/episode,
 cancel preparation and recover from a failed source using only the remote.
+Browser fixtures verify the controls using sample acquisition/progress services;
+real playback, LG remote comfort and cross-device progress acceptance remain open.
 
 ## Phase 4 — Dedicated TV player controls
 
@@ -200,9 +202,9 @@ restoration, loading/empty/error variants where applicable, and a physical LG ch
 | Home, Continue Watching and rails | 2 | Implemented; browser QA passed; LG review pending |
 | Movies and Shows | 2 | Shared browsing implementation; LG review pending |
 | Watchlist and removal/paging | 2 | Implemented; sample removal/restore QA passed; LG review pending |
-| Movie details and primary/secondary actions | 3 | Pending |
-| Series, seasons, specials and episode paging | 3 | Pending |
-| Source preparation, cancel, failure and retry | 3 | Pending |
+| Movie details and primary/secondary actions | 3 | Implemented; browser QA passed; LG review pending |
+| Series, seasons, specials and episode paging | 3 | Implemented; browser QA passed; LG review pending |
+| Source preparation, cancel, failure and retry | 3 | Sample-service QA passed; real playback acceptance pending |
 | Player, timeline, hardware keys and control visibility | 4 | Pending |
 | Supported audio, captions, quality and other player menus | 4 | Pending |
 | Completion/next episode and cross-device progress | 4 | Pending |
@@ -267,3 +269,25 @@ with its reason and validation impact.
   long titles, failed images and removal against a sample-only local API. Playback
   is stubbed in these layout fixtures; physical playback/progress acceptance remains
   required. All 1,262 tests passed, followed by focused regressions for final changes.
+- 2026-11-01: Phase 3 replaces TV title/episode presentation with artwork-led
+  headers, expandable full synopses, separate playback/library action rows,
+  season counts and episode artwork, summaries and progress. Specials and bounded
+  18-episode paging remain intact. Shared source, resume and watched-state rules
+  are reused; no manual source/provider-management screen has been added.
+  TV acquisitions now start only on explicit Play/Resume, with one token-based
+  preparation owner across the title and episode rows. Cancel receives focus;
+  Back cancels preparation before navigating away. Failure messages offer retry
+  without showing raw source URLs; unknown watched status offers a refresh.
+  Watchlist failures have visible feedback. The ordinary website retains its
+  existing presentation and quiet preflight behavior.
+  Title restoration waits for history-ready controls, yields to early user input,
+  and prevents the primary-action auto-focus from overriding a restored episode.
+  Season/page links enter the episode list; an empty/unavailable list focuses its
+  current season. Closing playback uses shared progress synchronization and the
+  same title restoration path. Browser fixtures at both TV sizes cover delayed
+  progress, specials, future releases, empty seasons, paging, cancellation, retry,
+  watched updates, long titles and missing artwork. These fixtures use sample
+  services rather than real streams. Physical acceptance remains required.
+  Validation: all 1,266 tests passed, with final focused checks, TypeScript and
+  scoped ESLint passing. Upcoming titles focus their Watchlist action when Play
+  is unavailable. No real media/account mutations were used in browser fixtures.

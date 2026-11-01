@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-01 - TV title and episode redesign
+
+- Add artwork-led movie/series details, expandable synopses, clear playback and
+  library actions, season counts, and episode artwork/summaries/watch progress.
+- Preserve specials, continuation context, released/local episode rules and
+  bounded paging through the existing shared playback and progress logic.
+- Start TV source preparation on explicit playback actions, serialize acquisition
+  across episode rows, focus Cancel, and handle Back before leaving preparation.
+- Provide readable playback retry, watched-status refresh and visible Watchlist
+  error feedback. Restore episode/action focus after progress readiness without
+  overriding user navigation. Keep ordinary website controls and preflight behavior.
+
 ## 2026-11-01 - TV browsing redesign
 
 - Apply the TV visual system to real Home, Movies, Shows and Watchlist screens,

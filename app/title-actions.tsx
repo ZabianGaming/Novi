@@ -3,7 +3,7 @@ import { DownloadButton } from "./downloads/download-button";
 import { PlaybackVersionMaintenance } from "./playback-version-maintenance";
 import { AirlockControls } from "./airlock-controls";
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import { acquireWatch, prepareWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
 import { RetentionControls } from "./retention-controls";
@@ -14,6 +14,8 @@ import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
 import { WatchlistButton } from "./watchlist-button";
 import { PlaylistButton } from "./playlists/playlist-button";
 import { PlaybackLauncherProvider, usePlaybackLauncher } from "./watch/playback-launcher";
+import { TvTitleActionBar, TvEpisodeActionBar, type TvActionFailure } from "./tv/title-controls";
+import { TvTitlePreparation, useTvTitlePreparation } from "./tv/title-preparation";
 
 function WatchIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8z" fill="currentColor" /></svg>; }
 
@@ -29,6 +31,9 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
   const [message, setMessage] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
   const [marking, setMarking] = useState(false);
+  const [failure,setFailure] = useState<TvActionFailure>(null);
+  const preparation = useTvTitlePreparation(), preparationId = `title:${title.mediaType}:${title.tvdbId}`;
+  const blocked = variant === 'tv' && Boolean(preparation?.active && preparation.active !== preparationId);
   const seriesAction = useMemo(() => {
     if (title.mediaType !== "series" || !episodes.length) return null;
     const ordered = [...episodes].sort(episodeOrder).filter((episode) => !episodeIsUpcoming(title, episode) || entryFor(libraryEntries, episode.seasonNumber, episode.episodeNumber)?.state === "stored");
@@ -50,15 +55,18 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
   const preparationKey = JSON.stringify({ title, target: watchTarget });
   const canPrepare = historyLoaded && !unreleasedMovie && (title.mediaType === "movie" || Boolean(seriesAction));
   useEffect(() => {
-    if (!canPrepare) return;
+    if (variant === 'tv' || !canPrepare) return;
     const controller = new AbortController();
     const { title: selectedTitle, target } = JSON.parse(preparationKey) as { title: ActionTitle; target: EpisodeActionTarget | { kind: "title" } };
     // Avoid searches for pages passed through quickly or hidden tabs.
     const timer = setTimeout(() => { if (document.visibilityState === "visible") void prepareWatch(selectedTitle, target, controller.signal); }, 500);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [preparationKey, canPrepare]);
+  }, [preparationKey, canPrepare, variant]);
 
   async function watch(resume = true) {
+    const token = variant === 'tv' ? preparation?.claim(preparationId,() => {launchPlayback?.cancel();setMessage('Playback preparation cancelled.');setFailure(null);}) : undefined;
+    if (token === null) return;
+    if (variant === 'tv') {setFailure(null); setMessage('Finding a playable source…');}
     setWatching(true);
     try {
       const context = contextFor(title, watchTarget);
@@ -66,22 +74,23 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
       if (launchPlayback) await launchPlayback.launch(context, acquire, setMessage);
       else window.location.assign(await acquire(setMessage));
     }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Playback failed. Try again shortly."); }
-    finally { setWatching(false); }
+    catch (error) { setFailure('play');setMessage(error instanceof Error ? error.message : "Playback failed. Try again shortly."); }
+    finally { setWatching(false);if (token !== undefined && token !== null) preparation?.release(token); }
   }
   const completed = title.mediaType === "series" ? allEpisodesWatched : Boolean(movieHistory?.completed);
   const watchedLabel = `Mark ${title.mediaType === "series" ? "series" : "movie"} ${completed ? "unwatched" : "watched"}`;
   async function toggleWatched() {
     if (!historyLoaded || marking) return;
-    setMarking(true); setMessage(null);
+    setMarking(true); setMessage(null);setFailure(null);
     try {
       const saved = title.mediaType === "series"
         ? await setPlaybackWatchedMany(episodes.map(episode => contextFor(title, episode)), !completed)
         : await setPlaybackWatched(contextFor(title, { kind: "title" }), !completed);
-      if (!saved) setMessage("Could not confirm this change. Reconnect and reload to check its status.");
-    } catch { setMessage("Could not update watched status. Please try again."); }
+      if (!saved) {setFailure('watched');setMessage("Could not confirm this change. Reconnect and reload to check its status.");}
+    } catch { setFailure('watched');setMessage("Could not update watched status. Please try again."); }
     finally { setMarking(false); }
   }
+  if (variant === 'tv') return <TvTitleActionBar title={title} label={watchLabel} loaded={historyLoaded} watching={watching} blocked={blocked} restart={watchLabel.startsWith('Resume')} available={!unreleasedMovie && (title.mediaType !== 'series' || Boolean(seriesAction))} availability={unreleasedMovie ? `Available ${releaseLabel(title.releaseDate) || 'after release'}.` : 'No released episodes are available yet.'} completed={completed} marking={marking} canMark={title.mediaType === 'movie' || episodes.length > 0} watchedLabel={watchedLabel} message={message} failure={failure} onPlay={resume => void watch(resume)} onCancel={() => {launchPlayback?.cancel();setMessage('Playback preparation cancelled.');setFailure(null);}} onWatched={() => void toggleWatched()} />;
   return <div data-tv-title={`${title.mediaType}:${title.tvdbId}`} className={styles.actionArea}>
     <div className={actionStyles.toolbar} data-novi-title-toolbar="" data-novi-media-actions="">
       <div className={actionStyles.primary}>
@@ -90,19 +99,19 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
       {watching && launchPlayback ? <button data-novi-action="auxiliary" data-episode-cancel className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
       </div>
       <div className={actionStyles.icons}>
-      <WatchlistButton iconOnly={variant !== "tv"} iconStyle="bookmark" className={actionStyles.iconButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, metadata: { releaseDate: title.releaseDate ?? null, overview: title.overview ?? null } }} />
-      {(title.mediaType === "movie" || episodes.length > 0) ? <button className={actionStyles.iconButton} data-title-icon="watched" type="button" aria-label={watchedLabel} title={`${watchedLabel}${title.mediaType === "series" ? ` · ${watchedEpisodes} of ${episodes.length} episodes watched` : ""}`} aria-pressed={completed} aria-busy={marking} disabled={!historyLoaded || marking} onClick={() => void toggleWatched()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>{variant === "tv" ? <span>{completed ? "Mark unwatched" : "Mark watched"}</span> : null}</button> : null}
-      {variant !== "tv" && !unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <DownloadButton iconOnly className={actionStyles.iconButton} title={title} target={watchTarget} /> : null}
-      {variant !== "tv" ? <PlaylistButton iconOnly className={actionStyles.iconButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, overview: title.overview ?? null }} /> : null}
-      {variant !== "tv" && canManageRetention && !unreleasedMovie ? <AirlockControls compact title={title} target={watchTarget} episodes={episodes} /> : null}
+      <WatchlistButton iconOnly iconStyle="bookmark" className={actionStyles.iconButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, metadata: { releaseDate: title.releaseDate ?? null, overview: title.overview ?? null } }} />
+      {(title.mediaType === "movie" || episodes.length > 0) ? <button className={actionStyles.iconButton} data-title-icon="watched" type="button" aria-label={watchedLabel} title={`${watchedLabel}${title.mediaType === "series" ? ` · ${watchedEpisodes} of ${episodes.length} episodes watched` : ""}`} aria-pressed={completed} aria-busy={marking} disabled={!historyLoaded || marking} onClick={() => void toggleWatched()}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></button> : null}
+      {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <DownloadButton iconOnly className={actionStyles.iconButton} title={title} target={watchTarget} /> : null}
+      <PlaylistButton iconOnly className={actionStyles.iconButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, overview: title.overview ?? null }} />
+      {canManageRetention && !unreleasedMovie ? <AirlockControls compact title={title} target={watchTarget} episodes={episodes} /> : null}
       </div>
     </div>
     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
     {unreleasedMovie ? <p className={styles.availability}>Coming {releaseLabel(title.releaseDate) || title.year || "soon"}. Watch Now appears if a local file is added.</p> : null}
-    {variant !== "tv" ? <details id="title-management" className={styles.titleOptions}><summary>Title options</summary>{!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.mobileRestart} type="button" disabled={watching} onClick={() => void watch(false)}>Start over</button> : null}
+    <details id="title-management" className={styles.titleOptions}><summary>Title options</summary>{!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.mobileRestart} type="button" disabled={watching} onClick={() => void watch(false)}>Start over</button> : null}
       {canManageRetention ? <div className={styles.titleSettings}><RetentionControls title={title} /></div> : null}
       <PlaybackVersionMaintenance title={title} episodes={episodes} defaultSeason={watchTarget.kind === "episode" ? watchTarget.seasonNumber : undefined} defaultEpisode={watchTarget.kind === "episode" ? watchTarget.episodeNumber : undefined} />
-    </details> : null}
+    </details>
   </div>;
 }
 
@@ -113,28 +122,42 @@ export function EpisodeActions({ title, target, variant = "standard" }: { title:
 
 function EpisodeActionsContent({ title, target, variant }: { title: ActionTitle; target: EpisodeActionTarget; variant: "standard" | "tv" }) {
   const launchPlayback = usePlaybackLauncher();
-  const { history } = usePlaybackHistory();
+  const { history, loaded } = usePlaybackHistory();
   const libraryEntry = entryFor(useLibraryEntries(), target.seasonNumber, target.episodeNumber);
   const [watching, setWatching] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [failure,setFailure] = useState<TvActionFailure>(null), [marking,setMarking] = useState(false);
+  const preparation = useTvTitlePreparation(), preparationId = `episode:${target.seasonNumber}:${target.episodeNumber}`;
+  const blocked = variant === 'tv' && Boolean(preparation?.active && preparation.active !== preparationId);
   const context = contextFor(title, target);
   const item = history.find((candidate) => candidate.key === playbackKey(context));
   const label = resumable(item) ? "Resume" : item?.completed ? "Replay" : "Play";
   const unreleased = episodeIsUpcoming(title, target) && libraryEntry?.state !== "stored";
   async function watch(resume = true) {
+    const token = variant === 'tv' ? preparation?.claim(preparationId,() => {launchPlayback?.cancel();setMessage('Playback preparation cancelled.');setFailure(null);}) : undefined;
+    if (token === null) return;
+    if (variant === 'tv') {setFailure(null);setMessage('Finding a playable source…');}
     setWatching(true);
     try {
       const acquire = async (update: (message: string) => void, signal?: AbortSignal) => playbackHref(await acquireWatch(title, target, update, signal, { resume, directOnly:true }), context, { resume });
       if (launchPlayback) await launchPlayback.launch(context, acquire, setMessage);
       else window.location.assign(await acquire(setMessage));
     }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Episode playback failed."); }
-    finally { setWatching(false); }
+    catch (error) { setFailure('play');setMessage(error instanceof Error ? error.message : "Episode playback failed."); }
+    finally { setWatching(false);if (token !== undefined && token !== null) preparation?.release(token); }
   }
+  async function markWatched() {
+    if (!loaded || marking) return;
+    setMarking(true);setFailure(null);setMessage(null);
+    try { if (!await setPlaybackWatched(context,!item?.completed)) {setFailure('watched');setMessage('Could not confirm watched status.');} }
+    catch {setFailure('watched');setMessage('Could not save watched status.');}
+    finally {setMarking(false);}
+  }
+  if (variant === 'tv') return <TvEpisodeActionBar episodeKey={`${target.seasonNumber}:${target.episodeNumber}`} label={label} loaded={loaded} watching={watching} blocked={blocked} restart={resumable(item)} available={!unreleased} availability={`Available ${releaseLabel(target.releaseDate) || 'after release'}`} completed={Boolean(item?.completed)} marking={marking} progress={resumable(item) && item?.durationSeconds ? Math.min(99,Math.max(0,Math.round(item.positionSeconds / item.durationSeconds * 100))) : null} message={message} failure={failure} onPlay={resume => void watch(resume)} onCancel={() => {launchPlayback?.cancel();setMessage('Playback preparation cancelled.');setFailure(null);}} onWatched={() => void markWatched()} />;
   return <div data-episode-actions className={styles.episodeActions}>
     {!unreleased ? <button data-episode-play className={styles.episodeWatch} type="button" onClick={() => void watch(true)} disabled={watching}><WatchIcon /> {watching ? "Preparing…" : label}</button> : <small>Available {releaseLabel(target.releaseDate) || "after release"}</small>}{!unreleased && resumable(item) ? <button data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
     {watching && launchPlayback ? <button data-episode-cancel className={styles.startOver} type="button" onClick={() => { launchPlayback.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}
-    {variant !== "tv" && !unreleased ? <DownloadButton title={title} target={target} /> : null}
+    {!unreleased ? <DownloadButton title={title} target={target} /> : null}
     <button className={styles.episodeWatchedButton} type="button" aria-label={item?.completed ? "Mark episode unwatched" : "Mark episode watched"} title={item?.completed ? "Mark unwatched" : "Mark watched"} aria-pressed={Boolean(item?.completed)} onClick={() => setPlaybackWatched(context, !item?.completed)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></svg><span data-episode-watched-label>{item?.completed ? "Mark unwatched" : "Mark watched"}</span></button>
     <small className={styles.episodeMessage} aria-live="polite">{message}</small>
   </div>;
@@ -147,7 +170,8 @@ const PlaybackHistoryContext = createContext<ReturnType<typeof useOwnedPlaybackH
 /** One history synchronization and one player for the entire TV title screen. */
 export function TitlePlaybackProvider({ children }: { children: ReactNode }) {
   const value = useOwnedPlaybackHistory();
-  return <PlaybackHistoryContext.Provider value={value}><PlaybackLauncherProvider>{children}</PlaybackLauncherProvider></PlaybackHistoryContext.Provider>;
+  const closed = useCallback(() => window.dispatchEvent(new Event('novi:tv-title-playback-closed')),[]);
+  return <PlaybackHistoryContext.Provider value={value}><TvTitlePreparation><PlaybackLauncherProvider onClosed={closed}>{children}</PlaybackLauncherProvider></TvTitlePreparation></PlaybackHistoryContext.Provider>;
 }
 function usePlaybackHistory() {
   const shared = useContext(PlaybackHistoryContext);

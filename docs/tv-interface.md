@@ -19,6 +19,15 @@ account-scoped session storage. After playback closes, shared history synchroniz
 and the page reloads with its launching action restored. Physical LG acceptance
 is still required; browser layout fixtures use sample data and a stubbed player.
 
+Phase 3 applies artwork-led headers and dedicated controls to real movie/series
+details. Seasons show episode counts; episode rows include artwork, summaries,
+progress and explicit Play/Resume/Start over/watched actions. TV source preparation
+is user-triggered, with one acquisition owner across the page, focused Cancel,
+Back cancellation and readable retry feedback. The shared source and resume rules
+remain authoritative. Title-page focus restoration waits for history readiness,
+and season/page links enter the episode list. Physical playback acceptance remains
+open; the actual player-control overhaul is Phase 4.
+
 Status: first TV interface implemented; physical browsing/playback acceptance
 pending. Branch: `codex/lg-webos-app`.
 

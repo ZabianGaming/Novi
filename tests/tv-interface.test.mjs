@@ -92,6 +92,8 @@ test("TV server pages authorize first, load only the viewer's data, and isolate 
 test("TV playback controls share one launcher and omit desktop maintenance/download actions", async () => {
   const marker = name => () => jsx.jsx("button", { children: name });
   const history = { playbackKey: () => "movie:42", readPlaybackHistory: () => [], subscribePlaybackHistory: () => () => {}, syncPlaybackHistory: async () => [], resumable: () => false };
+  const tvControls = await load('app/tv/title-controls.tsx',{'./controls':{TvButton:props=>jsx.jsx('button',{disabled:props.disabled||props.busy,children:props.children}),TvStatus:({children,error})=>jsx.jsx('p',{role:error?'alert':'status',children})},'./icons':{TvIcon:()=>null},'../watchlist-button':{WatchlistButton:marker('Watchlist')}});
+  const tvPreparation = await load('app/tv/title-preparation.tsx',{'./title-preparation-lock.ts':await import('../app/tv/title-preparation-lock.ts')});
   const playbackUi = await load("app/title-actions.tsx", {
     "./downloads/download-button": { DownloadButton: marker("Download") },
     "./playback-version-maintenance": { PlaybackVersionMaintenance: marker("Versions") },
@@ -102,17 +104,23 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
     "./playback-history": history,
     "./acquisition-client": { contextFor: title => ({ tvdbId: title.tvdbId }) },
     "./library-status": { useLibraryEntries: () => [], entryFor: () => null },
-    "@/modules/tvdb/release": { isUpcomingRelease: () => false },
+    "@/modules/tvdb/release": { isUpcomingRelease: () => false, releaseLabel: () => null },
     "./watch/playback-launcher": { PlaybackLauncherProvider: ({ children }) => jsx.jsx("div", { "data-test-launcher": "", children }), usePlaybackLauncher: () => null },
+    './tv/title-controls':tvControls,'./tv/title-preparation':tvPreparation,
   });
   const title = { tvdbId: 42, mediaType: "movie", name: "Fixture", year: "2026" };
   const tree = jsx.jsx(playbackUi.TitlePlaybackProvider, { children: [jsx.jsx(playbackUi.TitleActions, { title, variant: "tv" }, "title"), jsx.jsx(playbackUi.EpisodeActions, { title, target: { kind: "episode", seasonNumber: 1, episodeNumber: 1 }, variant: "tv" }, "episode")] });
   const html = renderToStaticMarkup(tree);
   assert.equal((html.match(/data-test-launcher/g) || []).length, 1);
-  assert.match(html, /Start watching/); assert.match(html, /Watchlist/);
+  assert.match(html, /Loading playback/); assert.match(html, /Watchlist/);
   assert.doesNotMatch(html, /Download|Versions|Playlist|title-management/);
   const standard = renderToStaticMarkup(jsx.jsx(playbackUi.TitleActions, { title }));
   assert.match(standard, /Download/); assert.match(standard, /Versions/);
+  const props={episodeKey:'1:1',label:'Play',loaded:true,blocked:false,restart:false,available:true,completed:false,marking:false,progress:null,message:'https://example.invalid/private-source',onPlay(){},onCancel(){},onWatched(){}};
+  const preparing=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,watching:true,failure:null}));
+  assert.match(preparing,/Cancel preparation/);assert.doesNotMatch(preparing,/example.invalid|private-source/);
+  const failed=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,watching:false,failure:'play'}));
+  assert.match(failed,/Try playback again/);assert.match(failed,/role="alert"/);assert.doesNotMatch(failed,/private-source/);
 });
 
 test("TV title pages validate identity, scope progress, and bound episode rendering", async () => {
@@ -120,16 +128,23 @@ test("TV title pages validate identity, scope progress, and bound episode render
   let user = null; const calls = [];
   const title = { mediaType: "series", tvdbId: 42, name: "Fixture series", year: "2026", imageUrl: null, genres: [], runtime: 45, seasons: [{ seasonNumber: 1, episodes: Array.from({ length: 40 }, (_, index) => ({ tvdbId: index + 100, seasonNumber: 1, episodeNumber: index + 1, name: `Episode ${index + 1}`, aired: "2026-01-01" })) }] };
   const wrapper = ({ children }) => jsx.jsx("div", { children });
+  const screen = await load('app/tv/title-screen.tsx',{
+    '../title-actions':{TitleActions:({variant})=>jsx.jsx('button',{children:`Primary ${variant}`}),EpisodeActions:({target})=>jsx.jsx('button',{'data-test-episode':target.episodeNumber,children:'Play'}),TitlePlaybackProvider:wrapper},
+    '../library-status':{LibraryStatusProvider:wrapper},'./interface-model':{tvTitleHref},'./artwork':{TvArtwork:()=>null},'./controls':{TvStatus:({children})=>jsx.jsx('p',{children})},'./title-navigation':{TvTitleNavigation:wrapper,TvTitleBack:({fallback})=>jsx.jsx('a',{href:fallback,children:'Back'})},
+    './title-model':await import('../app/tv/title-model.ts'),
+  });
   const page = await load("app/tv/title/[mediaType]/[tvdbId]/page.tsx", {
     "next/navigation": { notFound: () => { throw new Error("NOT FOUND"); }, redirect: () => { throw new Error("REDIRECT"); } },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/playback/progress-store": { listPlaybackProgress: async id => { calls.push(["progress", id]); return []; } },
-    "@/modules/tvdb/client": { TvdbClient: class { async getTitle(type, id) { calls.push(["title", type, id]); return title; } }, TvdbError: class extends Error {} },
+    "@/modules/tvdb/client": { TvdbClient: class { async getTitle(type, id) { calls.push(["title", type, id]); return title; } async getBackdrop(){return null;} }, TvdbError: class extends Error {} },
     "../../../../title-actions": { TitleActions: ({ variant }) => jsx.jsx("button", { children: `Primary ${variant}` }), EpisodeActions: ({ target }) => jsx.jsx("button", { "data-test-episode": target.episodeNumber, children: "Play" }), TitlePlaybackProvider: wrapper },
     "../../../../library-status": { LibraryStatusProvider: wrapper },
     "../../../../title/episode-season": { preferredSeason },
     "../../../interface-shell": { TvShell: wrapper },
     "../../../interface-model": { boundedPage, tvTitleHref },
+    '../../../title-screen':screen,
+    '../../../title-model':await import('../app/tv/title-model.ts'),
   });
   const render = (params = { mediaType: "series", tvdbId: "42" }, search = {}) => page.default({ params: Promise.resolve(params), searchParams: Promise.resolve(search) });
   await assert.rejects(render(), /REDIRECT/); assert.deepEqual(calls, []);
@@ -141,4 +156,8 @@ test("TV title pages validate identity, scope progress, and bound episode render
   assert.equal((html.match(/data-test-episode/g) || []).length, 4); assert.match(html, /Continue with Episode 40/);
   html = renderToStaticMarkup(await render(undefined, { page: "999999" }));
   assert.equal((html.match(/data-test-episode/g) || []).length, 4);
+  title.seasons.push({seasonNumber:0,episodes:[{tvdbId:900,seasonNumber:0,episodeNumber:1,name:'A special',aired:'2026-01-01'}]},{seasonNumber:3,episodes:[]});
+  html=renderToStaticMarkup(await render(undefined,{season:'0'}));
+  assert.match(html,/Specials/);assert.match(html,/S0 E1/);assert.equal((html.match(/data-test-episode/g)||[]).length,1);
+  html=renderToStaticMarkup(await render(undefined,{season:'3'}));assert.match(html,/No episodes are available for this season/);
 });

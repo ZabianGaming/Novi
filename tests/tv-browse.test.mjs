@@ -34,7 +34,7 @@ test('watchlist paging recovers when removing the last title on the last page',(
 });
 
 test('browse restoration uses saved identity, falls back after removal and respects early user input',()=>{
-  const savedElement=globalThis.HTMLElement;
+  const savedElement=globalThis.HTMLElement,savedObserver=globalThis.MutationObserver;
   class Element extends EventTarget {
     constructor(key){super();this.key=key;}
     getAttribute(name){return name==='data-tv-key'?this.key:null;}
@@ -64,5 +64,13 @@ test('browse restoration uses saved identity, falls back after removal and respe
     assert.equal(doc.activeElement,null);handle.dispose();
     view.sessionStorage.getItem=()=>{throw new Error('Unavailable');};
     handle=installBrowseFocus(root,'viewer-A',view);callback();assert.equal(doc.activeElement,cards[0]);assert.doesNotThrow(()=>handle.save());handle.dispose();
-  } finally { if(savedElement===undefined)delete globalThis.HTMLElement;else globalThis.HTMLElement=savedElement; }
+    doc.activeElement=null;view.sessionStorage.getItem=()=>null;let restored;
+    handle=installBrowseFocus(root,'viewer-A',view,{entryFocus:false,onReady:value=>{restored=value;}});callback();
+    assert.equal(doc.activeElement,null);assert.equal(restored,false);handle.dispose();
+    let ready=false,notify;
+    globalThis.MutationObserver=class {constructor(fn){notify=fn;}observe(){}disconnect(){}};
+    entries=JSON.stringify([{...position,key:'movie:2',index:1}]);view.sessionStorage.getItem=()=>entries;
+    handle=installBrowseFocus(root,'viewer-A',view,{entryFocus:false,ready:()=>ready});callback();assert.equal(doc.activeElement,null);
+    ready=true;notify();callback();assert.equal(doc.activeElement,cards[1]);handle.dispose();
+  } finally { if(savedElement===undefined)delete globalThis.HTMLElement;else globalThis.HTMLElement=savedElement;if(savedObserver===undefined)delete globalThis.MutationObserver;else globalThis.MutationObserver=savedObserver; }
 });

@@ -27,7 +27,7 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
       const top = element.getBoundingClientRect().top, bottom = header?.getBoundingClientRect().bottom ?? 0;
       if (top < bottom + 16) view.scrollBy(0, top - bottom - 16);
       const hero = element.closest('[data-tv-hero]');
-      if (hero) view.scrollBy(0,hero.getBoundingClientRect().top - bottom - 20);
+      if (hero && element.getBoundingClientRect().bottom - hero.getBoundingClientRect().top < view.innerHeight - bottom - 36) view.scrollBy(0,hero.getBoundingClientRect().top - bottom - 20);
     }
   };
   const disposeTitleFocus = installTvTitleFocus(doc, focus);

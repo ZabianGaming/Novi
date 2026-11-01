@@ -17,7 +17,7 @@ export function mergeBrowsePosition(value: string | null, position: BrowsePositi
   return JSON.stringify([position, ...(Array.isArray(entries) ? entries.filter(entry => typeof entry?.route === 'string' && entry.route !== position.route).slice(0,7) : [])]);
 }
 /** Per-account, per-tab, bounded history. No polling or private metadata is stored. */
-export function installBrowseFocus(root: HTMLElement, owner: string, view: Window = window) {
+export function installBrowseFocus(root: HTMLElement, owner: string, view: Window = window, options: { entryFocus?: boolean; ready?: () => boolean; onReady?: (restored: boolean) => void } = {}) {
   const doc = root.ownerDocument, storageKey = `novi:tv-browse:v1:${owner}`;
   const route = view.location.pathname + view.location.search;
   let last: HTMLElement | null = null, interacted = false;
@@ -31,8 +31,16 @@ export function installBrowseFocus(root: HTMLElement, owner: string, view: Windo
   };
   const track = (event: FocusEvent) => { if (event.target instanceof HTMLElement && root.contains(event.target)) last = event.target; };
   const interrupt = () => { interacted = true; };
-  const frame = view.requestAnimationFrame(() => {
-    if (interacted || doc.querySelector('dialog[open],[aria-modal="true"]')) return;
+  let frame = 0, observer: MutationObserver | null = null;
+  function schedule() { if (!frame) frame = view.requestAnimationFrame(restore); }
+  function restore() {
+    frame = 0;
+    if (interacted || doc.querySelector('dialog[open],[aria-modal="true"]')) { observer?.disconnect();options.onReady?.(false); return; }
+    if (options.ready && !options.ready()) {
+      if (!observer) { observer = new MutationObserver(schedule);observer.observe(root,{subtree:true,attributes:true,attributeFilter:['data-tv-history-ready','disabled']}); }
+      return;
+    }
+    observer?.disconnect();
     let position: BrowsePosition | null = null;
     const type = (view.performance?.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type;
     if (type === 'back_forward' || type === 'reload') {
@@ -46,12 +54,12 @@ export function installBrowseFocus(root: HTMLElement, owner: string, view: Windo
       for (const rail of position.rails) { const element = groups.find(element => groupId(element) === rail.id); if (element) element.scrollLeft = rail.left; }
       view.scrollTo(0,position.y);
     }
-    const initial = target || root.querySelector<HTMLElement>('[data-tv-entry]') || root.querySelector<HTMLElement>(itemSelector);
+    const initial = target || (options.entryFocus === false ? null : root.querySelector<HTMLElement>('[data-tv-entry]') || root.querySelector<HTMLElement>(itemSelector));
     if (initial) {
       initial.focus({preventScroll:true}); last = initial;
       const header = doc.querySelector('header')?.getBoundingClientRect().bottom || 0;
       const hero = initial.closest('[data-tv-hero]');
-      if (hero) view.scrollBy(0,hero.getBoundingClientRect().top - header - 20);
+      if (hero && initial.getBoundingClientRect().bottom - hero.getBoundingClientRect().top < view.innerHeight - header - 36) view.scrollBy(0,hero.getBoundingClientRect().top - header - 20);
       else {
         const box = initial.getBoundingClientRect();
         if (box.top < header + 16 || box.bottom > view.innerHeight - 16) {
@@ -60,9 +68,11 @@ export function installBrowseFocus(root: HTMLElement, owner: string, view: Windo
         }
       }
     }
-  });
+    options.onReady?.(Boolean(target));
+  }
+  schedule();
   doc.addEventListener('focusin',track);
   doc.addEventListener('keydown',interrupt,true); doc.addEventListener('pointerdown',interrupt,true);
   view.addEventListener('pagehide',save); root.addEventListener('click',save,true);
-  return { save, dispose() { view.cancelAnimationFrame(frame); doc.removeEventListener('focusin',track); doc.removeEventListener('keydown',interrupt,true); doc.removeEventListener('pointerdown',interrupt,true); view.removeEventListener('pagehide',save); root.removeEventListener('click',save,true); } };
+  return { save, dispose() { view.cancelAnimationFrame(frame);observer?.disconnect(); doc.removeEventListener('focusin',track); doc.removeEventListener('keydown',interrupt,true); doc.removeEventListener('pointerdown',interrupt,true); view.removeEventListener('pagehide',save); root.removeEventListener('click',save,true); } };
 }
