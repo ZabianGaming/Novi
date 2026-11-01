@@ -13,7 +13,7 @@ type Launch = (context: PlaybackContext, acquire: (update: (message: string) => 
 const LauncherContext = createContext<{ launch: Launch; cancel: () => void } | null>(null);
 type LaunchState = { context: PlaybackContext; message: string; props: WatchPlaybackProps | null; href?: string; opened?: boolean };
 
-export function PlaybackLauncherProvider({ children }: { children: ReactNode }) {
+export function PlaybackLauncherProvider({ children, onClosed }: { children: ReactNode; onClosed?: () => void }) {
   const [active, setActive] = useState<LaunchState | null>(null);
   const player = useRef<NoviPlayerHandle>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -28,13 +28,14 @@ export function PlaybackLauncherProvider({ children }: { children: ReactNode }) 
     else current.report(message);
   }, []);
   const close = useCallback(() => {
+    const wasOpen = Boolean(dialog.current?.open);
     controller.current?.abort(); controller.current = null;
     preparation.current = null;
     dialog.current?.close(); setActive(null);
     releaseFullscreen.current?.(); releaseFullscreen.current = null;
     const target = returnFocus.current;
-    requestAnimationFrame(() => target?.focus({ preventScroll: true }));
-  }, []);
+    requestAnimationFrame(() => { target?.focus({ preventScroll: true }); if (wasOpen) onClosed?.(); });
+  }, [onClosed]);
   const launch = useCallback<Launch>(async (context, acquire, report) => {
     if (controller.current) return;
     const current = new AbortController(); controller.current = current;

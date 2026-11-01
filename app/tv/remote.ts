@@ -1,6 +1,7 @@
 import { installTvTitleFocus } from "./title-focus.ts";
 import { belowHeader, nextSpatialTarget, remoteKey, type Direction } from "./navigation.ts";
 import { nextRegionTarget, type RegionMemory } from "./region-navigation.ts";
+import { nextGridTarget } from "./grid-navigation.ts";
 
 const focusable = 'a[href],button,input:not([type="hidden"]),select,textarea,summary,[tabindex]';
 const clickable = 'a[href],button,summary,[role="button"]';
@@ -25,6 +26,8 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
       const header = doc.querySelector('header');
       const top = element.getBoundingClientRect().top, bottom = header?.getBoundingClientRect().bottom ?? 0;
       if (top < bottom + 16) view.scrollBy(0, top - bottom - 16);
+      const hero = element.closest('[data-tv-hero]');
+      if (hero) view.scrollBy(0,hero.getBoundingClientRect().top - bottom - 20);
     }
   };
   const disposeTitleFocus = installTvTitleFocus(doc, focus);
@@ -84,7 +87,18 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
       const region = element.closest('[data-tv-region]')?.getAttribute('data-tv-region');
       return { target: element, region: region || null, key: element.getAttribute('data-tv-key') || element.id || element.getAttribute('href') || String(targets.indexOf(element)) };
     }) : [];
-    const regionTarget = origin ? nextRegionTarget(origin, regionItems, regionMemory, key as Direction) : undefined;
+    const grid = !modal && !popup && origin?.closest('[data-tv-grid]');
+    const gridMembers = grid ? targets.filter(element => element.closest('[data-tv-grid]') === grid) : [];
+    let gridTarget = grid && origin ? nextGridTarget(origin, gridMembers.map(element => ({ target:element, box:element.getBoundingClientRect() })),key as Direction) : undefined;
+    if (grid && gridTarget === undefined && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      const down = key === 'ArrowDown', boundary = targets.indexOf(down ? gridMembers[gridMembers.length - 1] : gridMembers[0]);
+      const neighbor = targets[boundary + (down ? 1 : -1)], region = neighbor?.closest('[data-tv-region]')?.getAttribute('data-tv-region');
+      if (region) {
+        const members = regionItems.filter(item => item.region === region), saved = regionMemory.get(region);
+        gridTarget = (members.find(item => item.key === saved?.key) || members[0])?.target;
+      }
+    }
+    const regionTarget = gridTarget !== undefined ? gridTarget : origin ? nextRegionTarget(origin, regionItems, regionMemory, key as Direction) : undefined;
     const target = regionTarget !== undefined ? regionTarget : origin ? nextSpatialTarget(boxFor(origin), candidates.filter(element => element !== origin).map(element => ({ target: element, box: boxFor(element) })), key as Direction)
       : candidates.find(element => element.getAttribute('aria-current') === 'page') || candidates[0];
     event.preventDefault();

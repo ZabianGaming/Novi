@@ -9,6 +9,16 @@ Settings > Development tools. It exercises proposed Home/title/player layouts,
 focus, dialogs and control states without playing media or modifying the library.
 The real player and complete browsing redesign follow in later phases.
 
+Phase 2 applies the browsing design to the real Home, Movies, Shows and Watchlist
+screens. A stable hero shows focused-title context, using one initial landscape
+lookup and poster/text fallbacks. Continue Watching has direct shared playback
+actions; other hero actions open details. Cards retain stable focus footprints.
+Watchlist supports removal and 30-item pages with column-aware remote navigation.
+Back/reload restores the title, rail position and page scroll from bounded,
+account-scoped session storage. After playback closes, shared history synchronizes
+and the page reloads with its launching action restored. Physical LG acceptance
+is still required; browser layout fixtures use sample data and a stubbed player.
+
 Status: first TV interface implemented; physical browsing/playback acceptance
 pending. Branch: `codex/lg-webos-app`.
 

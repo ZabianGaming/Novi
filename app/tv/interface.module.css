@@ -6,3 +6,4 @@
 .shell{background:var(--tv-bg,#080b14);color:var(--tv-text,#f5f6fc)}
 .rail{padding:20px 18px 28px;margin:-8px -18px}.poster{transition:transform var(--tv-motion,150ms)}.card:focus .poster{transform:scale(1.035)}.card:hover:not(:focus) .poster{transform:scale(1.015)}
 @media(prefers-reduced-motion:reduce){.poster{transition:none}.card:focus .poster,.card:hover:not(:focus) .poster{transform:none}}
+.card{border-radius:12px;padding:8px;margin-right:18px}.poster{border-radius:10px}.card strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.7em}.card small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.8em}.rail{align-items:flex-start}

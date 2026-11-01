@@ -10,7 +10,9 @@ import { householdPlays } from "@/modules/discovery/household";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { ensureNoviSchema } from "@/modules/persistence";
 import { resolveContinueWatching, watchlistCatalogItem } from "../home-personal-rows";
-import { TvShell, TvCard, TvRail } from "./interface-shell";
+import { TvShell, TvCard } from "./interface-shell";
+import { TvBrowse } from "./browse";
+import { browseKey, watchlistPage, type BrowseItem } from "./browse-model";
 import { TvSettingsActions } from "./interface-settings";
 import { boundedPage, tvTitleHref, tvView } from "./interface-model";
 import styles from "./interface.module.css";
@@ -30,8 +32,8 @@ export default async function TvHome({ searchParams }: { searchParams: Promise<R
   if (view === "watchlist") {
     let items: CatalogItem[] = [], error = false;
     try { items = (await listWatchlist(user.id)).flatMap(watchlistCatalogItem).filter(item => Number.isSafeInteger(item.tvdbId) && item.tvdbId > 0); } catch { error = true; }
-    const offset = Math.min(Math.floor(boundedPage(parameters.offset, 6000) / 30) * 30, Math.max(0, Math.ceil(items.length / 30) - 1) * 30);
-    return <TvShell active={view}><h1>Watchlist</h1>{error ? <p role="alert">Your watchlist could not be loaded. Try refreshing the app.</p> : items.length ? <><div className={styles.grid}>{items.slice(offset, offset + 30).map(item => <TvCard key={`${item.mediaType}:${item.tvdbId}`} item={item} />)}</div><div className={styles.buttons}>{offset > 0 ? <a className={styles.button} href={`/tv?view=watchlist&offset=${Math.max(0, offset - 30)}`}>Previous titles</a> : null}{offset + 30 < items.length ? <a className={styles.button} href={`/tv?view=watchlist&offset=${offset + 30}`}>Next titles</a> : null}</div></> : <p>Save a movie or show from its title screen to see it here.</p>}</TvShell>;
+    const offset = watchlistPage(items.length,boundedPage(parameters.offset,6000));
+    return <TvShell active={view}><TvBrowse owner={user.id} heading="Watchlist" rails={[]} grid={{items:items.slice(offset,offset + 30).map(item => ({...item,href:tvTitleHref(item)})),offset,total:items.length}} error={error} notice={error ? 'Your watchlist could not be loaded. Try again when your connection is restored.' : undefined} /></TvShell>;
   }
   const configured = getTvdbConfiguration().configured;
   const discovery = configured ? Promise.all([client.discover(), householdPlays(getRuntimeBindings().DB)]).catch(() => null) : Promise.resolve(null);
@@ -51,11 +53,16 @@ export default async function TvHome({ searchParams }: { searchParams: Promise<R
   }, dismissals);
   const visible = (items: CatalogItem[]) => items.filter(item => view === "home" || item.mediaType === view).slice(0, 12);
   const progress = continuing.filter(item => view === "home" || item.mediaType === view).slice(0, 12);
-  return <TvShell active={view}><div className={styles.heading}><h1>{heading}</h1><p>Watching as {user.displayName}</p></div>{personal.some(result => result.status === "rejected") ? <p role="status">Some saved titles or progress could not be loaded. Refresh to retry.</p> : null}
-    {progress.length ? <TvRail title="Continue Watching">{progress.map(item => <TvCard key={item.id} item={item} detail={item.detail} progress={item.progress} href={tvTitleHref(item, item.target)} />)}</TvRail> : null}
-    {visible(saved).length ? <TvRail title="Your Watchlist">{visible(saved).map(item => <TvCard key={`${item.mediaType}:${item.tvdbId}`} item={item} />)}</TvRail> : null}
-    {!configured || unavailable ? <p role="status">{!configured ? "Catalog setup is required on the server." : "The discovery catalog is temporarily unavailable. Your saved titles are still available."}</p> : null}
-    {visible(trending).length ? <TvRail title="Trending">{visible(trending).map(item => <TvCard key={`${item.mediaType}:${item.tvdbId}`} item={item} />)}</TvRail> : null}
-    {visible(releases).length ? <TvRail title="New releases">{visible(releases).map(item => <TvCard key={`${item.mediaType}:${item.tvdbId}`} item={item} />)}</TvRail> : null}
-  </TvShell>;
+  const toBrowse = (item: CatalogItem): BrowseItem => ({...item,href:tvTitleHref(item)});
+  const continued: BrowseItem[] = progress.map(item => ({...item,overview:[...trending,...releases,...saved].find(candidate => browseKey(candidate) === browseKey(item))?.overview || item.title.overview || null,href:tvTitleHref(item,item.target),play:{title:item.title,target:item.target,label:item.label}}));
+  const rails = [
+    {id:'continue',title:'Continue Watching',items:continued},
+    {id:'trending',title: view === 'movie' ? 'Trending movies' : view === 'series' ? 'Trending shows' : 'Trending',items:visible(trending).map(toBrowse)},
+    {id:'watchlist',title:'Your Watchlist',items:visible(saved).map(toBrowse)},
+    {id:'releases',title:'New releases',items:visible(releases).map(toBrowse)},
+  ];
+  const featured = rails.find(rail => rail.items.length)?.items[0];
+  const backdrop = configured && featured ? await client.getBackdrop(featured.mediaType,featured.tvdbId).catch(() => null) : null;
+  const notices = [personal.some(result => result.status === 'rejected') ? 'Some saved titles or progress could not be loaded. Refresh to retry.' : '',!configured ? 'Catalog setup is required on the server.' : unavailable ? 'The discovery catalog is temporarily unavailable. Your saved titles are still available.' : ''].filter(Boolean);
+  return <TvShell active={view}><TvBrowse owner={user.id} heading={heading} rails={rails} artwork={featured && backdrop ? {key:browseKey(featured),src:backdrop.imageUrl} : null} notice={notices.join(' ') || undefined} error={personal.some(result => result.status === 'rejected') || unavailable} /></TvShell>;
 }

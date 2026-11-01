@@ -1,0 +1,27 @@
+.browse { font-size: var(--tv-body); }
+.heading { display:flex;align-items:baseline;justify-content:space-between;margin:0 0 24px; }
+.heading h1 { margin:0;font-size:30px; }
+.heading p { margin:0;font-size:var(--tv-small); }
+.hero { position:relative;height:408px;border:1px solid #3b455c;border-radius:20px;overflow:hidden;background:#121b2a;margin-bottom:34px; }
+.heroArt { position:absolute;right:0;top:0;bottom:0;width:68%; }
+.heroArt::after { content:"";position:absolute;top:0;bottom:0;left:0;right:0;background:linear-gradient(90deg,#121b2a 0%,rgba(18,27,42,.7) 32%,rgba(18,27,42,.05) 100%); }
+.heroCopy { position:relative;width:65%;max-width:1000px;padding:28px 32px; }
+.heroCopy h2 { font-size:44px;line-height:1.1;margin:0 0 12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden; }
+.heroCopy .eyebrow { color:var(--tv-accent);font-size:var(--tv-small);margin:0 0 12px; }
+.heroCopy .meta { color:#e3e8f5;font-size:var(--tv-small);margin:0 0 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis; }
+.heroCopy .overview { color:#c9d2e4;font-size:var(--tv-body);line-height:1.4;margin:0 0 20px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.8em; }
+.heroActions { display:flex;flex-wrap:wrap; }
+.heroActions a { display:inline-flex; }
+.artwork { position:relative;display:block;width:100%;height:100%;overflow:hidden;background:#202a3c; }
+.fallback { position:absolute;top:0;bottom:0;left:0;right:0;display:flex;align-items:center;justify-content:center;font-size:80px;color:#6c7b97; }
+.artwork img { position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover; }
+.contain img { object-fit:contain; }
+.grid { display:grid;grid-template-columns:repeat(6,minmax(0,1fr));column-gap:24px;row-gap:32px;margin:0 0 30px; }
+.grid>a { width:100%;margin:0; }
+.pagination { display:flex;align-items:center;flex-wrap:wrap;margin:20px 0; }
+.pagination p { margin:0 28px 16px 0;font-size:var(--tv-small); }
+.empty { max-width:900px;padding:32px 0; }
+.empty h2 { font-size:30px;margin-bottom:14px; }
+.notice { max-width:1000px; }
+@media(max-width:1500px) { .grid { grid-template-columns:repeat(5,minmax(0,1fr)); } .heroCopy { width:72%; } .heroCopy h2 { font-size:36px; } .hero { height:400px; } }
+@media(max-width:1000px) { .grid { grid-template-columns:repeat(3,minmax(0,1fr)); } .hero { height:auto;min-height:400px; } .heroCopy { width:96%;padding:24px; } .heading { display:block; } .heading p { margin-top:10px; } .heroCopy h2 { font-size:32px; } }

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-01 - TV browsing redesign
+
+- Apply the TV visual system to real Home, Movies, Shows and Watchlist screens,
+  with a stable focused-title hero, episode-aware Continue Watching actions,
+  bounded rails and landscape/poster/text artwork fallbacks.
+- Remember title focus and page/rail scroll across Back and reload in bounded,
+  account-scoped session storage. Preserve a nearby title after Watchlist removal.
+- Add TV Watchlist grid navigation, clear removal, paging and separate empty/error
+  states; keep focus changes free of metadata searches and playback acquisition.
+- Refresh browsing progress after shared playback closes, restoring the launching
+  action. Track physical LG playback acceptance separately from automated checks.
+
 ## 2026-11-01 - TV design foundations and interactive preview
 
 - Add TV design tokens, labeled icon controls with larger focused icons, distinct

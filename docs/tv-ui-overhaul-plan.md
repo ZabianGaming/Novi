@@ -1,7 +1,7 @@
 # TV UI overhaul: implementation plan and completion checklist
 
-Status: Phase 1 foundation and interactive prototype implemented; physical owner
-review remains open. Later implementation phases below have not started.
+Status: Phase 1 foundations and Phase 2 browsing implemented; physical owner
+review remains open. Phases 3–6 remain ahead.
 Branch: `codex/lg-webos-app`. Target: hosted `/tv` interface inside the installed
 LG app, with ordinary-browser TV access retained. Production remains unchanged
 until an explicit merge/release request.
@@ -91,22 +91,25 @@ the first visual review checkpoint before converting the remaining screens.
 
 ## Phase 2 — Navigation and browsing
 
-- [ ] Replace the shell/navigation with the new visual system and entry-focus rules.
-- [ ] Rebuild Home with a useful featured/continuation area and deliberate rails.
+- [x] Replace the shell/navigation with the new visual system and entry-focus rules.
+- [x] Rebuild Home with a useful featured/continuation area and deliberate rails.
   Keep Continue Watching easy to reach; avoid a hero that pushes all useful
   content below the first screen. Label resume actions with episode context.
-- [ ] Apply the same browsing language to Movies and Shows, with bounded artwork
+- [x] Apply the same browsing language to Movies and Shows, with bounded artwork
   loading and navigation that remembers the selected row/item.
-- [ ] Rebuild Watchlist and pagination/load-more controls; preserve the focused
+- [x] Rebuild Watchlist and pagination/load-more controls; preserve the focused
   title when an item is removed and distinguish an empty list from a load failure.
-- [ ] Add stable title metadata/context updates on focus without fetching on every
+- [x] Add stable title metadata/context updates on focus without fetching on every
   arrow press. Use available catalog data; fetch/cache additional detail only
   when necessary and bounded. No automatic trailer playback or new idle polling.
-- [ ] Implement landscape artwork where available, poster/text fallbacks otherwise;
+- [x] Implement landscape artwork where available, poster/text fallbacks otherwise;
   use gradients only for artwork legibility, never as decorative filler.
 
 Gate: navigate to every destination, browse long rails, open a title and return
 to the same place. Images loading or failing cannot move the focused target.
+Implementation and browser-fixture checks are complete; physical LG browsing and
+real playback-return acceptance remain open. These checkboxes track implementation,
+not owner sign-off on the gate.
 
 ## Phase 3 — Title details and episode selection
 
@@ -194,9 +197,9 @@ restoration, loading/empty/error variants where applicable, and a physical LG ch
 | Surface | Phase | Completion evidence |
 | --- | --- | --- |
 | Shell, primary navigation, hero, shared buttons/cards | 1–2 | Pending |
-| Home, Continue Watching and rails | 2 | Pending |
-| Movies and Shows | 2 | Pending |
-| Watchlist and removal/paging | 2 | Pending |
+| Home, Continue Watching and rails | 2 | Implemented; browser QA passed; LG review pending |
+| Movies and Shows | 2 | Shared browsing implementation; LG review pending |
+| Watchlist and removal/paging | 2 | Implemented; sample removal/restore QA passed; LG review pending |
 | Movie details and primary/secondary actions | 3 | Pending |
 | Series, seasons, specials and episode paging | 3 | Pending |
 | Source preparation, cancel, failure and retry | 3 | Pending |
@@ -248,3 +251,19 @@ with its reason and validation impact.
   row memory, input fallback, modal trapping/opener restoration and page overflow.
   All 1,257 tests passed; final focused tests, TypeScript and scoped lint passed.
   A real remote comfort/readability review remains required before Phase 1 sign-off.
+- 2026-11-01: Phase 2 puts the new browsing presentation on real Home, Movies,
+  Shows and Watchlist routes. Continue Watching is first, with episode-aware shared
+  playback actions; other titles link to details. One cached provider backdrop
+  lookup is allowed for the initial featured title; arrow/pointer focus changes
+  use supplied metadata/posters and make no metadata/acquisition requests. Broken
+  landscape images fall back to posters, then text; card footprints stay fixed.
+  Per-account/per-tab position storage retains up to eight route entries containing
+  only IDs, indices and scroll offsets. Back/reload restores the same group/title;
+  removed titles fall back to the nearest remaining index. Watchlist has bounded
+  grid navigation, 30-item pages, explicit removal and distinct error/empty states.
+  Closing the shared player restores its action, synchronizes history and refreshes
+  the browsing page through the same restoration path. No new idle polling.
+  Browser checks at 1920×1080 and 1280×720 verify restoration, scrolling, grid edges,
+  long titles, failed images and removal against a sample-only local API. Playback
+  is stubbed in these layout fixtures; physical playback/progress acceptance remains
+  required. All 1,262 tests passed, followed by focused regressions for final changes.

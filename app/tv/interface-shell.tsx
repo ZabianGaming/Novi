@@ -1,12 +1,12 @@
-/* eslint-disable @next/next/no-img-element -- Direct TVDB artwork; no image optimizer service on the TV client. */
 import type { ReactNode } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
 import { tvTitleHref, type TvView } from "./interface-model";
 import styles from "./interface.module.css";
 import foundation from "./foundation.module.css";
 import { TvIcon, type TvIconName } from "./icons";
+import { TvArtwork } from "./artwork";
 
-const links: [TvView, string][] = [["home", "Home"], ["movie", "Movies"], ["series", "Shows"], ["watchlist", "Watchlist"], ["search", "Search"], ["settings", "Settings"]];
+const links: [TvView, string][] = [["home", "Home"], ["series", "Shows"], ["movie", "Movies"], ["watchlist", "Watchlist"], ["search", "Search"], ["settings", "Settings"]];
 const icons: Record<TvView, TvIconName> = { home: "home", movie: "movies", series: "shows", watchlist: "list", search: "search", settings: "settings" };
 export function TvShell({ active, children }: { active: TvView; children: ReactNode }) {
   return <div className={`${styles.shell} ${foundation.theme}`} data-tv-interface="">
@@ -15,9 +15,9 @@ export function TvShell({ active, children }: { active: TvView; children: ReactN
   </div>;
 }
 export type TvCardItem = Pick<CatalogItem, "tvdbId" | "mediaType" | "name" | "imageUrl" | "year">;
-export function TvCard({ item, detail, progress, href }: { item: TvCardItem; detail?: string; progress?: number | null; href?: string }) {
-  return <a className={styles.card} data-tv-key={`${item.mediaType}:${item.tvdbId}`} href={href || tvTitleHref(item)}>
-    <div className={styles.poster}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}{progress != null ? <span className={styles.progress} role="img" aria-label={`${progress}% watched`}><span style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} /></span> : null}</div>
+export function TvCard({ item, detail, progress, href, onFocus, onPointerEnter }: { item: TvCardItem; detail?: string; progress?: number | null; href?: string; onFocus?: () => void; onPointerEnter?: () => void }) {
+  return <a className={styles.card} data-tv-key={`${item.mediaType}:${item.tvdbId}`} href={href || tvTitleHref(item)} onFocus={onFocus} onPointerEnter={onPointerEnter}>
+    <div className={styles.poster}><TvArtwork src={item.imageUrl} name={item.name} />{progress != null ? <span className={styles.progress} role="img" aria-label={`${progress}% watched`}><span style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} /></span> : null}</div>
     <strong>{item.name}</strong><small>{detail || [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" · ")}</small>
   </a>;
 }

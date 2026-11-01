@@ -37,9 +37,27 @@ test("TV design preview requires authentication before rendering fixture control
   assert.equal(rendered, 1);
 });
 
+test('real TV browsing renders episode-aware continuation without preparing or acquiring streams', async()=>{
+  const shell=await load('app/tv/interface-shell.tsx',{'./interface-model':{tvTitleHref},'./icons':{TvIcon:()=>null},'./artwork':{TvArtwork:()=>null}});
+  let acquired=0;
+  const browse=await load('app/tv/browse.tsx',{
+    '../watch/playback-launcher':{PlaybackLauncherProvider:({children})=>jsx.jsx('div',{'data-test-launcher':'',children}),usePlaybackLauncher:()=>null},
+    '../acquisition-client':{acquireWatch:()=>{acquired++;},contextFor:()=>({})},
+    '../playback-history':{playbackHref:()=>'',syncPlaybackHistory:async()=>[]},
+    './interface-shell':shell,'./artwork':{TvArtwork:()=>null},'./controls':{TvButton:({children,...props})=>jsx.jsx('button',{...props,children}),TvStatus:({children})=>jsx.jsx('div',{role:'alert',children})},
+    './icons':{TvIcon:()=>null},'./browse-model':await import('../app/tv/browse-model.ts'),'./browse-focus':{},
+  });
+  const item={tvdbId:42,mediaType:'series',name:'Fixture show',imageUrl:null,year:'2026',overview:'Overview',href:'/tv/title/series/42?season=2&episode=3',detail:'S2 E3 · Episode',progress:42,play:{title:{},target:{kind:'episode',seasonNumber:2,episodeNumber:3},label:'Resume episode'}};
+  const html=renderToStaticMarkup(jsx.jsx(browse.TvBrowse,{owner:'viewer-A',heading:'Home',rails:[{id:'continue',title:'Continue Watching',items:[item]}]}));
+  assert.match(html,/Resume episode.*S2 E3/);assert.match(html,/42% watched/);assert.match(html,/season=2&amp;episode=3/);assert.equal(acquired,0);
+  assert.equal((html.match(/data-test-launcher/g)||[]).length,1);
+  const failed=renderToStaticMarkup(jsx.jsx(browse.TvBrowse,{owner:'viewer-A',heading:'Watchlist',rails:[],grid:{items:[],offset:0,total:0},error:true,notice:'Watchlist unavailable'}));
+  assert.match(failed,/Watchlist unavailable/);assert.doesNotMatch(failed,/Your Watchlist is empty|0 saved/);
+});
+
 test("TV server pages authorize first, load only the viewer's data, and isolate search/settings", async () => {
-  const shell = await load("app/tv/interface-shell.tsx", { "./interface-model": { tvTitleHref }, "./icons": { TvIcon: () => null } });
-  let user = null; const calls = [];
+  const shell = await load("app/tv/interface-shell.tsx", { "./interface-model": { tvTitleHref }, "./icons": { TvIcon: () => null }, "./artwork": { TvArtwork: () => null } });
+  let user = null, configured = false; const calls = [];
   const item = { mediaType: "movie", tvdbId: 42, name: "Fixture movie", imageUrl: null, year: "2026", slug: null, releaseDate: null, overview: null, score: 0 };
   const home = await load("app/tv/page.tsx", {
     "next/navigation": { redirect: path => { throw new Error(`REDIRECT ${path}`); } },
@@ -47,13 +65,15 @@ test("TV server pages authorize first, load only the viewer's data, and isolate 
     "@/modules/watchlist/store": { listWatchlist: async id => { calls.push(["watchlist", id]); return [item]; } },
     "@/modules/playback/progress-store": { listPlaybackProgress: async id => { calls.push(["progress", id]); return []; } },
     "@/modules/playback/continue-store": { readContinueDismissals: async id => { calls.push(["dismissals", id]); return {}; } },
-    "@/modules/tvdb/client": { TvdbClient: class { async findTitlesPage(query) { calls.push(["search", query]); return { data: [item], nextOffset: 36 }; } } },
-    "@/modules/tvdb/config": { getTvdbConfiguration: () => ({ configured: false }) },
-    "@/modules/discovery/trending": {}, "@/modules/discovery/household": {},
+    "@/modules/tvdb/client": { TvdbClient: class { async findTitlesPage(query) { calls.push(["search", query]); return { data: [item], nextOffset: 36 }; } async discover(){ return {trendingPool:[item],newReleases:[item]}; } async getBackdrop(type,id){calls.push(['backdrop',type,id]);return {imageUrl:'https://example.test/backdrop.jpg'};} } },
+    "@/modules/tvdb/config": { getTvdbConfiguration: () => ({ configured }) },
+    "@/modules/discovery/trending": {rankTrending:items=>items}, "@/modules/discovery/household": {householdPlays:async()=>({current:[],previous:[]})},
     "@/modules/runtime": { getRuntimeBindings: () => ({}) }, "@/modules/persistence": {},
     "../home-personal-rows": { watchlistCatalogItem: value => [value], resolveContinueWatching: async () => [] },
     "./interface-shell": shell, "./interface-settings": { TvSettingsActions: () => jsx.jsx("button", { children: "Sign out" }) },
     "./interface-model": { tvView, boundedPage, tvTitleHref },
+    "./browse-model": await import('../app/tv/browse-model.ts'),
+    "./browse": { TvBrowse: ({rails,grid,heading}) => jsx.jsxs('section',{children:[jsx.jsx('h1',{children:heading}),...[...(grid?.items || []),...rails.flatMap(rail=>rail.items)].map(item=>jsx.jsx('a',{href:item.href,children:item.name},item.tvdbId))]}) },
   });
   const page = params => home.default({ searchParams: Promise.resolve(params) });
   await assert.rejects(page({}), /REDIRECT \/login/); assert.deepEqual(calls, []);
@@ -65,6 +85,8 @@ test("TV server pages authorize first, load only the viewer's data, and isolate 
   assert.deepEqual(calls, [["search", "fixture"]]); assert.match(html, /Next results/);
   calls.length = 0; await page({ view: "settings" }); assert.deepEqual(calls, []);
   calls.length = 0; await page({ view: "watchlist" }); assert.deepEqual(calls, [["watchlist", "viewer-A"]]);
+  calls.length = 0; configured = true; await page({view:'movie'});
+  assert.deepEqual(calls.filter(call=>call[0] === 'backdrop'),[['backdrop','movie',42]]);
 });
 
 test("TV playback controls share one launcher and omit desktop maintenance/download actions", async () => {
