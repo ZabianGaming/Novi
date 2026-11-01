@@ -1,0 +1,236 @@
+# TV UI overhaul: implementation plan and completion checklist
+
+Status: planning baseline recorded; implementation phases below have not started.
+Branch: `codex/lg-webos-app`. Target: hosted `/tv` interface inside the installed
+LG app, with ordinary-browser TV access retained. Production remains unchanged
+until an explicit merge/release request.
+
+## Design direction
+
+The owner's five supplied media-app references establish the direction:
+artwork-led screens, quiet navigation, clear primary actions, a prominent selected
+item, and readable metadata at normal TV viewing distance. Reference 1 emphasizes
+poster rails and selection borders; references 2–3 emphasize an expanded focused
+item and adjacent context; references 4–5 emphasize a landscape hero and large,
+labeled Play/More info actions. These are design references, not source assets or
+a request to reproduce another service's branding, promotional badges or rankings.
+
+Use a near-black/navy base, high-contrast text, restrained purple accents, and
+consistent rounded controls. Start with top navigation matching the references:
+Home, Shows, Movies, Watchlist, Search, and a separate Settings destination.
+Avoid adding an account/profile switcher until the backend supports that workflow.
+Settings and support must remain reachable without competing with browsing.
+
+Treat this as a replacement TV presentation and interaction system. Dedicated TV
+components may replace shared UI where necessary; authentication, provider/source
+resolution, playback state, progress ownership and resume rules remain shared.
+Packaging the frontend into the IPK is a separate decision, not a prerequisite.
+
+## Interaction contract
+
+- **Focused** means the destination for remote OK. **Hovered** means pointer
+  targeting. **Selected/current** means the active page, season or track. Give
+  each a distinct state; a current navigation pill must not resemble keyboard focus.
+- Focus uses a bright outline, contrast change, modest enlargement and a visible
+  label. Icons grow inside a stable control footprint, so surrounding controls
+  do not move. Cards reserve expansion space; transformed visual bounds must not
+  change their logical directional neighbors. Initial target: 1.04–1.08 card
+  scale, 1.15–1.25 icon scale, with short 120–180 ms transitions; tune on the TV.
+- Every control works without a pointer. Moving the LG pointer must not steal
+  remote focus repeatedly; pointer clicks and remote OK activate an action once.
+  Reconcile the two input modes on deliberate movement and activation.
+- Left/Right stay within a rail, action row, navigation row or player group.
+  Up/Down move between named regions and restore the most recent item in each.
+  No wrap at rail edges by default. Define explicit exceptions in screen specs.
+- Returning from details restores the same title and scroll position. Returning
+  from playback restores its launching action and refreshes progress without
+  moving focus. Removed items have a documented nearest-item fallback.
+- Back closes the top overlay first, then returns through screen history, and
+  only offers exit from TV Home. A modal traps focus and restores its opener.
+- Standard Play/Pause keys and OK have explicit behavior in the player. Browsing
+  must never launch playback merely because an item gains focus or hover.
+- No essential action is icon-only without an accessible name and a visible
+  focused label. Default to icon plus text for Play, Resume and other major actions.
+
+## Phase 0 — Scope and baseline
+
+- [x] Review the owner's references and record the design/interaction direction.
+- [x] Locate current shell, pages, remote handling and shared player boundaries.
+- [x] Record phases, dependencies and completion gates in this document.
+- [ ] Capture sanitized baseline screens and reproducible control problems from
+  the physical LG: Home, title, episode picker, preparation, player and overlays.
+- [ ] Create a route/state inventory including signed-out entry and recovery.
+- [ ] Record baseline launch time, focus response and rail movement on the LG
+  55NANO81ANA (webOS 5.6.2 / Chromium 68); establish repeatable measurement steps.
+
+Gate: each reported problem is assigned to a screen and a phase. Screenshots,
+recordings and measurements stay out of Git if they contain private account data.
+
+## Phase 1 — Visual system and interaction prototype
+
+- [ ] Define TV-only tokens for safe margins, type, spacing, surfaces, radii,
+  icon dimensions, action sizes, contrast, focus borders and animation timing.
+  Draft at 1920×1080, check 1280×720 and actual physical viewing distance; do not
+  assume viewport pixels map directly to panel resolution.
+- [ ] Build a reusable TV button, icon button, navigation item, card, rail, dialog,
+  input and status treatment with default/hover/focus/current/disabled/busy states.
+- [ ] Create representative Home, title and player previews using fixture data;
+  exercise artwork failure, long titles and reduced-motion preferences.
+- [ ] Prototype a stable landscape hero and an expanding focused card. Choose
+  one browsing behavior after testing; avoid cumulative scaling/reflow or a
+  second competing hero. Do not ship both competing interaction models.
+- [ ] Add named navigation regions, stable item IDs, focus restoration and
+  modal ownership to the remote layer. Retain generic spatial navigation as a
+  fallback for unconverted screens, with only one handler owning each key.
+- [ ] Compare the prototype on the LG using arrows, held keys and Magic Remote.
+
+Gate: focus is unmistakable from the sofa; enlargement never clips, changes
+neighbors, hides labels or creates horizontal page overflow. This prototype is
+the first visual review checkpoint before converting the remaining screens.
+
+## Phase 2 — Navigation and browsing
+
+- [ ] Replace the shell/navigation with the new visual system and entry-focus rules.
+- [ ] Rebuild Home with a useful featured/continuation area and deliberate rails.
+  Keep Continue Watching easy to reach; avoid a hero that pushes all useful
+  content below the first screen. Label resume actions with episode context.
+- [ ] Apply the same browsing language to Movies and Shows, with bounded artwork
+  loading and navigation that remembers the selected row/item.
+- [ ] Rebuild Watchlist and pagination/load-more controls; preserve the focused
+  title when an item is removed and distinguish an empty list from a load failure.
+- [ ] Add stable title metadata/context updates on focus without fetching on every
+  arrow press. Use available catalog data; fetch/cache additional detail only
+  when necessary and bounded. No automatic trailer playback or new idle polling.
+- [ ] Implement landscape artwork where available, poster/text fallbacks otherwise;
+  use gradients only for artwork legibility, never as decorative filler.
+
+Gate: navigate to every destination, browse long rails, open a title and return
+to the same place. Images loading or failing cannot move the focused target.
+
+## Phase 3 — Title details and episode selection
+
+- [ ] Build artwork-led movie/series headers with readable synopsis and concise
+  metadata. Use a clear primary Play/Resume/Next episode action reflecting actual
+  playback state, with Start over secondary and Watchlist/watched actions clear.
+- [ ] Replace the current episode list with TV-sized season selection and episode
+  cards/rows containing episode number, title, available artwork and watch progress.
+- [ ] Preserve specials (season 0), relevant continuation episode/page, paging,
+  long season names and shows with missing metadata/artwork.
+- [ ] Modernize source preparation, cancellation, errors, retry and any source
+  choices reachable on TV. Provide immediate feedback without exposing technical
+  diagnostic data as routine interface copy.
+- [ ] Restore focus through preparation, playback cancellation, status updates,
+  season changes and Back; do not accidentally start a second request or player.
+
+Gate: play a movie, resume an episode, start over, select another season/episode,
+cancel preparation and recover from a failed source using only the remote.
+
+## Phase 4 — Dedicated TV player controls
+
+- [ ] Separate the TV control presentation from the general player UI while keeping
+  a single playback/session/progress implementation. Verify no duplicate history
+  synchronization or simultaneous player instances.
+- [ ] Design a readable title/episode overlay, timeline, elapsed/remaining time,
+  dominant Play/Pause, seeking, and a clearly labeled Close/Back action.
+- [ ] Define hidden-controls behavior: OK reveals controls initially; hardware
+  Play/Pause acts immediately; once visible, OK activates the focused control.
+  Define Left/Right seeking and held-key acceleration without conflicting with
+  timeline or menu navigation. Hide controls only when safe, never while a menu
+  is open or a user is actively changing a setting.
+- [ ] Rebuild captions, audio, quality and other supported player choices as remote
+  menus. Show only capabilities exposed by the actual source/player/TV; explain
+  unavailable choices when useful. Do not promise unsupported tracks or thumbnails.
+- [ ] Cover buffering, source failure, subtitle failure, retry, playback completion
+  and existing next-episode behavior. Define Back behavior before implementing it.
+- [ ] Preserve resume fences, final progress flush, pause-on-hide, signed-in ownership
+  and progress observed on a second device. Check after an app switch and relaunch.
+
+Gate: a full play/pause/seek/menu/exit/resume cycle works on the physical LG and
+progress matches Novi on another device. Visual previews alone cannot pass this gate.
+
+## Phase 5 — Search, settings, sign-in and all secondary states
+
+- [ ] Rebuild Search entry, LG keyboard interaction, submission, results and paging;
+  retain query/results when returning from a title. Avoid requests on each keystroke.
+- [ ] Apply the visual system to Settings, Refresh, sign-out and support entry.
+  Clearly identify any action that intentionally opens the full website.
+- [ ] Give TV sign-in/session-expired/access-pending states readable, remote-usable
+  controls while preserving desktop sign-in. Evaluate device-code sign-in as a
+  separate auth feature if typing remains painful; no unreviewed auth redesign.
+- [ ] Cover loading, empty, missing artwork, disabled, success and recoverable errors
+  on every screen. Include offline startup Retry/Exit and installed-app exit prompt.
+- [ ] Audit every TV-reachable dialog/menu. Convert remaining desktop controls or
+  deliberately remove/link out nonessential management actions.
+
+Gate: no reachable TV screen or overlay falls back to cramped desktop interaction;
+there is a clear recovery path for sign-in, network, metadata and playback failures.
+
+## Phase 6 — Physical acceptance, performance and rollout
+
+- [ ] Run the screen/state matrix below at both target viewports and on the LG.
+- [ ] Check readable text/contrast, focus-only navigation, pointer transitions,
+  held-key repeats, reduced motion, safe margins, overflow and focus clipping.
+- [ ] Profile representative rails and player transitions against the baseline.
+  Bound artwork, render counts and listeners; remove avoidable requests and
+  duplicate effects. Record evidence before claiming a performance improvement.
+- [ ] Run meaningful regression tests for navigation regions, restoration, Back,
+  input modes, player keys and authorization/progress; then TypeScript, lint,
+  full application suite and compiled cloud checks appropriate to the changes.
+- [ ] Push each coherent phase and deploy preview through the existing release
+  script. Record commit, validation, hosted smoke and physical findings separately.
+- [ ] Complete household acceptance on the existing IPK; verify relaunch receives
+  the update without reinstalling. Update maintainer docs and outstanding issues.
+- [ ] Merge/release to production only after the owner explicitly requests it.
+
+Gate: all required checks are complete or any deferred capability has an explicit
+reason and owner acceptance. No phase is marked complete solely because it deployed.
+
+## Screen/state acceptance matrix
+
+Each row requires default and focused views, pointer/remote activation, Back/focus
+restoration, loading/empty/error variants where applicable, and a physical LG check.
+
+| Surface | Phase | Completion evidence |
+| --- | --- | --- |
+| Shell, primary navigation, hero, shared buttons/cards | 1–2 | Pending |
+| Home, Continue Watching and rails | 2 | Pending |
+| Movies and Shows | 2 | Pending |
+| Watchlist and removal/paging | 2 | Pending |
+| Movie details and primary/secondary actions | 3 | Pending |
+| Series, seasons, specials and episode paging | 3 | Pending |
+| Source preparation, cancel, failure and retry | 3 | Pending |
+| Player, timeline, hardware keys and control visibility | 4 | Pending |
+| Supported audio, captions, quality and other player menus | 4 | Pending |
+| Completion/next episode and cross-device progress | 4 | Pending |
+| Search, keyboard, results and paging | 5 | Pending |
+| Settings, Refresh, sign-out and full-site handoff | 5 | Pending |
+| Sign-in, expired session and pending access | 5 | Pending |
+| Startup offline, page recovery and exit dialog | 5 | Pending |
+
+## Code ownership and implementation boundaries
+
+- Shell/cards/rails: `app/tv/interface-shell.tsx`, `interface.module.css`, and new
+  TV-only components/tokens as needed.
+- Browsing/search/settings: `app/tv/page.tsx`, `interface-settings.tsx`.
+- Details/episodes/actions: `app/tv/title/[mediaType]/[tvdbId]/page.tsx` and
+  `app/title-actions.tsx`; extract dedicated TV presentation where it improves clarity.
+- Focus/remote/lifecycle: `app/tv/remote.ts`, `navigation.ts`, `title-focus.ts`,
+  `webos.ts`, `app/tv-browser.tsx`. Preserve existing generic TV/browser consumers.
+- Player: `app/watch/player.tsx`, `playback-launcher.tsx` and existing shared
+  session/history APIs. Inventory current capability branches before extracting UI.
+- Authentication/recovery: existing login route, TV error boundary and
+  `installer/webos/launcher.js`; preserve auth and compatibility bootstrap.
+- Tests: extend existing TV, webOS, player and idle-network coverage with behavior
+  fixtures, rather than duplicating markup snapshots or testing CSS implementation.
+
+No new frontend framework, database migration, provider overhaul, root access or
+replacement IPK is required by this plan. Keep Chromium 68 compatibility and the
+normal website intact. Any later need to change these boundaries must be recorded
+with its reason and validation impact.
+
+## Progress log
+
+- 2026-11-01: planning baseline created from owner references and current code.
+  Next deliverable: Phase 0 physical baseline plus Phase 1 interaction/visual
+  prototype. User review should compare real focus behavior and representative
+  Home/title/player views before expanding the design across all routes.

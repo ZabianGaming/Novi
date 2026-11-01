@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-01 - TV UI overhaul planning
+
+- Record the artwork-led design direction, explicit remote/focus behavior,
+  phased implementation checklist and screen/state acceptance matrix for a
+  comprehensive hosted TV redesign, including dedicated player controls.
+- Separate visual, automated, physical LG and cross-device acceptance gates;
+  retain shared authentication/playback rules and automatic hosted UI updates.
+
 ## 2026-11-01 - Dedicated hosted TV interface
 
 - Add `/tv` with dedicated Home, Movies, Shows, Watchlist, Search, Settings and

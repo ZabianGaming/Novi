@@ -1,5 +1,9 @@
 # Dedicated hosted TV interface
 
+The next design iteration is tracked in the
+[TV UI overhaul plan and checklist](tv-ui-overhaul-plan.md). The initial interface
+below is the baseline, not completion of that overhaul.
+
 Status: first TV interface implemented; physical browsing/playback acceptance
 pending. Branch: `codex/lg-webos-app`.
 
