@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-10-31 - Surface selected-season watched actions
+
+- Move the season watched action beside the episode count in the season selector.
+  Mark only the selected season's episodes, and offer "Mark unwatched" when all
+  episodes in that season are complete. Keep the label synchronized with episode
+  progress and season changes, and disable duplicate saves while writing.
+- Preserve the existing bulk watch-history workflow and retention settings;
+  support wrapping on mobile and readable TV remote targets.
+
 ## 2026-10-31 - Fade home artwork into compact black footers
 
 - Reveal compact desktop home-card menus at top-right on card hover or keyboard
