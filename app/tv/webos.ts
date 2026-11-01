@@ -5,10 +5,13 @@ export function isInstalledWebos(view: { PalmSystem?: { identifier?: string } })
 }
 
 export function installedWebosBack(view: Window) {
-  if (view.location.pathname === "/" || view.location.pathname === "/login") {
+  const tv = /^\/tv(?:\/|$)/.test(view.location.pathname);
+  const section = new URLSearchParams(view.location.search).get("view");
+  const home = view.location.pathname === "/tv" && (!section || section === "home");
+  if (view.location.pathname === "/" || view.location.pathname === "/login" || home) {
     if (view.confirm("Exit Novi?")) view.close();
   } else if (view.history.length > 1) view.history.back();
-  else view.location.assign("/");
+  else view.location.assign(tv ? "/tv" : "/");
 }
 
 /** Pause before the player's visibility handlers save its final position.

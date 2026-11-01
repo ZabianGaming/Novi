@@ -3,26 +3,32 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { displayMode, displayModeEvent, displayModeKey, isTvBrowser } from "./tv/navigation";
 import { installTvRemote } from "./tv/remote";
 import { installedWebosBack, installWebosLifecycle, isInstalledWebos } from "./tv/webos";
+import { isTvInterface } from "./tv/interface-model";
 import styles from "./account/account.module.css";
 
 function savedMode() { try { return displayMode(localStorage.getItem(displayModeKey)); } catch { return "auto" as const; } }
 export function TvBrowserBridge() {
   useEffect(() => {
     const installed = isInstalledWebos(window as Window & { PalmSystem?: { identifier?: string } });
+    const tv = isTvInterface(window.location.pathname);
+    document.documentElement.setAttribute("data-novi-tv-interface", String(tv));
     document.documentElement.setAttribute("data-novi-webos-app", String(installed));
     const lifecycle = installed ? installWebosLifecycle(document) : undefined;
     let dispose: (() => void) | undefined;
     const update = () => {
       dispose?.(); dispose = undefined;
-      const enabled = installed || isTvBrowser(navigator.userAgent, savedMode());
+      const enabled = tv || installed || isTvBrowser(navigator.userAgent, savedMode());
       document.documentElement.setAttribute("data-novi-tv", String(enabled));
       if (enabled) dispose = installTvRemote(document, installed ? () => installedWebosBack(window) : undefined);
     };
     update();
+    // Back/forward cache must not keep a stale Continue Watching row after playback.
+    const restored = (event: PageTransitionEvent) => { if (tv && event.persisted) window.location.reload(); };
+    window.addEventListener("pageshow", restored);
     const storage = (event: StorageEvent) => { if (event.key === displayModeKey || event.key === null) update(); };
     window.addEventListener(displayModeEvent, update); window.addEventListener("storage", storage);
     // Display mode belongs to the document, including between bridge mounts.
-    return () => { dispose?.(); lifecycle?.(); window.removeEventListener(displayModeEvent, update); window.removeEventListener("storage", storage); };
+    return () => { dispose?.(); lifecycle?.(); window.removeEventListener("pageshow", restored); window.removeEventListener(displayModeEvent, update); window.removeEventListener("storage", storage); };
   }, []);
   return null;
 }

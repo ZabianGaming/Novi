@@ -83,6 +83,13 @@ for (const cold of [true, false]) {
     assert.equal(unsupported.status, 409, await unsupported.clone().text());
     const crossOrigin = await dispatch(worker, "https://novi.test/api/v1/auth/session", { method: "POST", headers: { origin: "https://foreign.test" } });
     assert.equal(crossOrigin.status, 403);
+    for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42"]) {
+      const tv = await dispatch(worker, `https://novi.test${path}`);
+      assert.ok([302, 303, 307, 308].includes(tv.status), "TV pages require normal Novi authentication");
+      assert.equal(new URL(tv.headers.get("location"), "https://novi.test").pathname, "/login");
+      assert.match(tv.headers.get("cache-control"), /private.*no-store/);
+      await tv.arrayBuffer();
+    }
     let throttled;
     for (let i = 0; i < 20; i++) { const response = await dispatch(worker, "https://novi.test/api/v1/auth/config"); throttled = response.status; await response.arrayBuffer(); }
     assert.equal(throttled, 429, "cloud request limits ignore the test-auth flag");

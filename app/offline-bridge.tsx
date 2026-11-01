@@ -6,10 +6,15 @@ import { syncListeningProgress } from "./listening-progress";
 import { loadOfflineModules } from "./offline-modules";
 import { createVisiblePoller } from "./visible-poller";
 import { registerOfflineWorker } from "./offline-worker-registration";
+import { isTvInterface } from "./tv/interface-model";
+import { isInstalledWebos } from "./tv/webos";
 
 /** Cache only the public player shell; account history remains authenticated. */
 export function OfflineBridge() {
   useEffect(() => {
+    // The TV client streams online. Avoid loading the separate download/offline
+    // app (including its static modern-syntax modules) on the TV webview.
+    if (isTvInterface(window.location.pathname) || isInstalledWebos(window as Window & { PalmSystem?: { identifier?: string } })) return;
     async function sync(signal: AbortSignal) {
       const listening = syncListeningProgress().catch(() => false);
       try {

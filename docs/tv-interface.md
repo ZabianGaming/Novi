@@ -1,0 +1,80 @@
+# Dedicated hosted TV interface
+
+Status: first TV interface implemented; physical browsing/playback acceptance
+pending. Branch: `codex/lg-webos-app`.
+
+Open `/tv` on the hosted preview. The installed LG app enters this interface
+automatically when relaunched: its original `/` launch URL is redirected in the
+early installed-app bootstrap. Existing 0.1.0 IPKs do not need reinstalling.
+New 0.1.1 IPKs launch `/tv` directly. The ordinary website is unchanged.
+
+## First version
+
+- Home, Movies and Shows: Continue Watching, Watchlist, Trending and new-release
+  rows, filtered by type where appropriate. Rails show at most 12 titles each.
+- Watchlist: account-owned saved movies/shows, paged 30 at a time.
+- Search: explicit remote-keyboard form submission, real TVDB results and bounded
+  result pages. No request for each keystroke or background discovery request.
+- Title pages: overview, primary play/resume/next-episode action, watchlist and
+  watched status. Series have season links and 18 episode rows per page; Continue
+  Watching opens the relevant season/page. The existing preparation, source
+  selection, player, resume fences and progress APIs remain authoritative.
+- Settings: signed-in account, Refresh, local-device sign-out, remote guidance
+  and an explicit link to account settings in the full website.
+
+TV pages have their own server-rendered shell and stylesheet, without the
+desktop/mobile featured carousel, account menus, administrative controls or
+recommendation-refresh effects. Plain links stay within `/tv`; this also avoids
+the current webview's nonfatal framework link-prefetch issue. Existing spatial
+navigation handles arrows, OK, focus and rail scrolling. All assets still target
+Chromium 68. No iframe, root privileges or new device credentials are needed.
+
+TV title actions share one player and one progress synchronization across the
+page. Download, playlist and maintenance actions are omitted from their rendered
+TV variant; the standard website retains those controls. The title screen still
+shares the general playback-control module and player bundle. This release does
+not claim measured speed or memory improvements; further profiling/code splitting
+can follow physical acceptance.
+
+The separate offline-download worker/sync loop does not start on TV routes or
+inside the installed LG app. Online playback history continues through its
+existing authenticated paths. TV Home refreshes when restored from the browser's
+back/forward cache. There is no new idle polling.
+
+## Ownership and routing
+
+Every TV server page requires the current approved Novi user before loading
+personal data. Stores receive that user's ID, never an ID from a query parameter.
+The proxy keeps TV pages private/no-store. Metadata IDs and pagination are
+validated/bounded; search is escaped by React. Native package identity is only a
+presentation hint and cannot bypass authentication or per-account ownership.
+
+Installed Back gives menus/dialogs/player priority, navigates within TV pages,
+and asks to exit at TV Home. Normal browser Back is retained for visitors using
+the TV interface in a browser. The hosted UI can update on relaunch without
+replacing the IPK; Developer Mode expiration remains a separate LG requirement.
+
+## Acceptance
+
+1. Fully close and reopen Novi Preview. Confirm the six-item TV navigation.
+2. Move with arrows and pointer, including the last card in an overflowing row.
+3. Open Continue Watching, a movie and a series. Check selected season, episode
+   paging, Play/Resume, Start over, Cancel preparation and Back from playback.
+4. Search for a title using the LG keyboard; navigate results and return.
+5. Save/remove a watchlist title and verify it in the full website.
+6. Check progress on another device after TV playback; return to TV Home and
+   confirm the row refreshes. Switch apps while playing and check pause-on-hide.
+7. Check Settings and sign-out only when ready to test another login.
+
+Automated coverage exercises authorization before data access, per-account store
+arguments, route bounds, dedicated search/settings paths, episode paging, shared
+player rendering, omission of desktop management controls, old-IPK redirects,
+Back, legacy syntax and TV exclusion from offline polling. Compiled cloud checks
+verify signed-out TV redirects and private/no-store responses. Browser fixtures
+exercise the real shell/CSS and remote handler at 1280x720 and 1920x1080; these do
+not emulate the physical media engine or establish playback acceptance.
+
+Validation on 2026-11-01: application build and all 1,252 tests passed after
+updating the older offline-sync fixture for the guarded worker helper. Final
+focused TV checks, TypeScript and scoped ESLint also passed. Hosted rollout and
+physical acceptance are tracked separately from these automated results.

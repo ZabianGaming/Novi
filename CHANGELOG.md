@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-01 - Dedicated hosted TV interface
+
+- Add `/tv` with dedicated Home, Movies, Shows, Watchlist, Search, Settings and
+  title/episode screens. Use bounded poster rails and paged episode lists with
+  existing TV remote navigation and per-account backend data.
+- Reuse existing playback, resume and watched-state rules through a TV control
+  variant with one shared player/history sync. Omit desktop management/download
+  controls and skip the separate offline-download polling loop on TVs.
+- Route existing installed LG launchers into TV Home without reinstalling; new
+  0.1.1 IPKs launch it directly. Preserve website display choices and behavior.
+- Keep TV pages authenticated and private/no-store; cover routing, ownership,
+  paging, shared controls and idle-network behavior with regression tests.
+
 ## 2026-11-01 - Initialize Object.hasOwn before framework startup
 
 - LG CLI inspection identified `Object.hasOwn is not a function` in Vinext

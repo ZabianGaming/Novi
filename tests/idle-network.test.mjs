@@ -89,8 +89,9 @@ test("settings fetch only the selected pane, never open an event stream, and pol
   const count = f.calls.length; f.pane("profiles"); await b.advance(0); f.pane("playback-transcoding"); await b.advance(0); assert.equal(f.calls.length, count, "preserve the loaded playback form and unsaved edits");
 });
 
-test("background sync reuses history, backs off when idle, retries pending writes, and ignores results after hide", async () => {
-  let action, cleanup, disposed = false, result, listeningOk = true, abortDuringSync;
+test("background sync reuses history, backs off when idle, retries pending writes, and skips TV clients", async () => {
+  let action, cleanup, disposed = false, result, listeningOk = true, abortDuringSync, installed = false, registrations = 0;
+  const { isTvInterface } = await import("../app/tv/interface-model.ts");
   const histories = [], history = { userId: "alice", items: [], readStartedAt: 123 };
   const dependencies = {
     "../deployment-capabilities": { useDeploymentCapabilities: () => ({ localMaintenance: true }) },
@@ -99,8 +100,11 @@ test("background sync reuses history, backs off when idle, retries pending write
     "./listening-progress": { syncListeningProgress: async () => listeningOk },
     "./offline-modules": { loadOfflineModules: async () => ({ syncOfflineProgress: async () => { abortDuringSync?.(); return result; } }) },
     "./visible-poller": { createVisiblePoller: fn => { action = fn; return { dispose: () => { disposed = true; } }; } },
+    "./offline-worker-registration": { registerOfflineWorker: () => { registrations++; } },
+    "./tv/interface-model": { isTvInterface },
+    "./tv/webos": { isInstalledWebos: () => installed },
   };
-  const environment = { exports: {}, navigator: {}, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const environment = { exports: {}, navigator: {}, window: { location: { pathname: "/" } }, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/offline-bridge.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, environment);
   environment.exports.OfflineBridge();
   result = { history, synced: 0, historySynced: true, watchTimeSynced: true };
@@ -111,4 +115,11 @@ test("background sync reuses history, backs off when idle, retries pending write
   const controller = new AbortController(), before = histories.length; abortDuringSync = () => controller.abort();
   await action(controller.signal); assert.equal(histories.length, before);
   cleanup(); assert.equal(disposed, true);
+  assert.equal(registrations, 1);
+  for (const path of ["/tv", "/tv/title/movie/42", "/login"]) {
+    installed = path === "/login"; environment.window.location.pathname = path; action = undefined; cleanup = undefined;
+    environment.exports.OfflineBridge();
+    assert.equal(action, undefined, "TV streaming does not start the offline-download poller");
+    assert.equal(cleanup, undefined); assert.equal(registrations, 1);
+  }
 });

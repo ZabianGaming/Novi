@@ -15,7 +15,7 @@
     // Opaque response checks reachability only. Normal authentication and server
     // health checks remain on the hosted site; no credentials are sent here.
     fetch(config.origin + "/api/v1/system/ping", { mode: "no-cors", credentials: "omit", cache: "no-store", signal: controller.signal }).then(function () {
-      clearTimeout(timer); window.location.replace(config.origin + "/");
+      clearTimeout(timer); window.location.replace(config.origin + "/tv");
     }).catch(function () {
       clearTimeout(timer); pending = false; retry.disabled = false;
       status.textContent = "Could not reach Novi. Check your connection and try again."; retry.focus();

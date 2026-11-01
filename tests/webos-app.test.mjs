@@ -36,12 +36,26 @@ test("installed identity survives hosted sign-in navigation without changing bro
   assert.equal(isInstalledWebos({}), false);
 });
 
+test("old installed launchers enter TV Home while the regular website stays unchanged", () => {
+  for (const installed of [false, true]) for (const pathname of ["/", "/login", "/tv", "/tv/title/movie/1", "/tv-tools"]) {
+    let destination; const attributes = {};
+    vm.runInNewContext(tvDisplayBootstrap, { PalmSystem: { identifier: installed ? "org.novi.tv.preview 123" : "com.webos.app.browser" }, location: { pathname, replace: path => destination = path }, localStorage: { getItem: () => "standard" }, navigator: { userAgent: "Chrome" }, document: { documentElement: { setAttribute: (key, value) => attributes[key] = value } } });
+    assert.equal(destination, installed && pathname === "/" ? "/tv" : undefined);
+    const tv = /^\/tv(?:\/|$)/.test(pathname);
+    assert.equal(attributes["data-novi-tv-interface"], String(tv));
+    assert.equal(attributes["data-novi-tv"], String(tv || installed));
+  }
+});
+
 test("installed Back confirms root exit, otherwise navigates within Novi", () => {
   const actions = [], view = { location: { pathname: "/", assign: path => actions.push(path) }, history: { length: 4, back: () => actions.push("back") }, confirm: () => false, close: () => actions.push("close") };
   installedWebosBack(view); assert.deepEqual(actions, []);
   view.confirm = () => true; installedWebosBack(view); assert.deepEqual(actions, ["close"]);
   view.location.pathname = "/movies"; installedWebosBack(view); assert.equal(actions.at(-1), "back");
   view.history.length = 1; installedWebosBack(view); assert.equal(actions.at(-1), "/");
+  view.location.pathname = "/tv/title/movie/42"; installedWebosBack(view); assert.equal(actions.at(-1), "/tv");
+  view.location.pathname = "/tv"; view.location.search = "?view=search"; installedWebosBack(view); assert.equal(actions.at(-1), "/tv");
+  view.location.search = ""; installedWebosBack(view); assert.equal(actions.at(-1), "close");
 });
 
 test("suspension pauses video before existing persistence without autoplay on return", () => {
@@ -62,7 +76,7 @@ test("launcher handles offline, network failure and a bounded credential-free ha
     await new Promise(resolve => setImmediate(resolve));
     if (scenario === "offline") { assert.equal(request, undefined); assert.match(elements.status.textContent, /offline/); }
     else { assert.equal(timeout, 8000); assert.equal(request.options.credentials, "omit"); assert.equal(request.options.mode, "no-cors"); assert.ok(request.options.signal); }
-    if (scenario === "success") assert.equal(destination, "https://novi-cloud-preview.kellar-drew.workers.dev/");
+    if (scenario === "success") assert.equal(destination, "https://novi-cloud-preview.kellar-drew.workers.dev/tv");
     if (scenario === "failure") { assert.equal(destination, undefined); assert.equal(elements.retry.disabled, false); assert.match(elements.status.textContent, /Could not reach/); }
   }
   await assert.rejects(buildWebos("https://private-token.example"), /custom origins/);

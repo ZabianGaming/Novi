@@ -1,7 +1,7 @@
 # LG webOS app pilot
 
-Status: first IPK installed on the owner's LG; login startup and playback
-acceptance pending.
+Status: first IPK installed and login startup confirmed on the owner's LG.
+Dedicated TV interface implemented; browsing/playback acceptance pending.
 Branch: `codex/lg-webos-app`, created from `origin/main` on 2026-11-01.
 
 Owner acceptance update: installation succeeded, but the login page briefly
@@ -27,9 +27,13 @@ not part of this TV pilot. Sign-in and playback acceptance remain pending.
 Build with `npm ci`, then `npm run build:webos -- preview`. The official LG CLI
 is pinned as a development dependency; no global SDK installation is needed.
 
-File: `dist-webos/preview/org.novi.tv.preview_0.1.0_all.ipk`.
+File: `dist-webos/preview/org.novi.tv.preview_0.1.1_all.ipk`.
 App title: **Novi Preview**. App ID: `org.novi.tv.preview`.
 Server: `https://novi-cloud-preview.kellar-drew.workers.dev`.
+
+The dedicated [TV interface](tv-interface.md) is hosted at `/tv`. Existing 0.1.0
+installations enter it on relaunch without reinstalling; 0.1.1 launches it
+directly. Ordinary browser visits keep the full website unless `/tv` is opened.
 
 1. Keep the TV's Developer Mode session active and Key Server enabled.
 2. Open the same webOS Dev Manager/device connection used to install Hearth.

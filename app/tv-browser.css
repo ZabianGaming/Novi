@@ -7,3 +7,5 @@ html[data-novi-tv="true"] img{-webkit-user-drag:none}
 
 html[data-novi-tv="true"] [data-tv-card-actions]{display:none!important}
 html[data-novi-tv="true"][data-novi-webos-app="true"]{--tv-browser-inset:0px}
+html[data-novi-tv-interface="true"]{--tv-browser-inset:0px;--novi-header-height:104px}
+@media(max-width:1000px){html[data-novi-tv-interface="true"]{--novi-header-height:144px}}
