@@ -7,6 +7,7 @@ import "./tv-browser.css";
 import { ConnectionStatus } from "./connection-status";
 import { DeviceRegistration } from "./device-registration";
 import { OfflineBridge } from "./offline-bridge";
+import { tvDisplayBootstrap } from "./tv/bootstrap";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -37,10 +38,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       {/* Dark Reader leaves stylus-marked sheets unchanged and preserves them
           when toggled off. Only explicitly marked brand assets and media action colors are protected. */}
       <head>
+        {/* Set the browser-local display mode before the first body paint. */}
+        <script dangerouslySetInnerHTML={{ __html: tvDisplayBootstrap }} />
         {/* A separate, untransformed sheet is required for the extension exclusion. */}
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" className="stylus" href="/media-action-colors.css" />

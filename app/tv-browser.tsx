@@ -17,7 +17,8 @@ export function TvBrowserBridge() {
     update();
     const storage = (event: StorageEvent) => { if (event.key === displayModeKey || event.key === null) update(); };
     window.addEventListener(displayModeEvent, update); window.addEventListener("storage", storage);
-    return () => { dispose?.(); window.removeEventListener(displayModeEvent, update); window.removeEventListener("storage", storage); document.documentElement.removeAttribute("data-novi-tv"); };
+    // Display mode belongs to the document, including between bridge mounts.
+    return () => { dispose?.(); window.removeEventListener(displayModeEvent, update); window.removeEventListener("storage", storage); };
   }, []);
   return null;
 }

@@ -27,9 +27,10 @@ export function nextSpatialTarget<T>(origin: Box, candidates: { target: T; box: 
 export type DisplayMode = "auto" | "tv" | "standard";
 export const displayModeKey = "novi-display-mode-v1";
 export const displayModeEvent = "novi-display-mode-change";
+export const tvUserAgentPattern = /web[o0]s|netcast|smart[- ]?tv|hbbtv|tizen|viera|bravia/i;
 export function displayMode(value: unknown): DisplayMode { return value === "tv" || value === "standard" ? value : "auto"; }
 export function isTvBrowser(userAgent: string, mode: DisplayMode = "auto") {
-  return mode === "tv" || mode === "auto" && /web[o0]s|netcast|smart[- ]?tv|hbbtv|tizen|viera|bravia/i.test(userAgent);
+  return mode === "tv" || mode === "auto" && tvUserAgentPattern.test(userAgent);
 }
 export function remoteKey(key: string, code: number) {
   const legacy = ({ Left: "ArrowLeft", Right: "ArrowRight", Up: "ArrowUp", Down: "ArrowDown", Return: "Enter", Select: "Enter", Back: "TVBack", BrowserBack: "TVBack", GoBack: "TVBack" } as Record<string, string>)[key];

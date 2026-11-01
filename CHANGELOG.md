@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-10-31 - Apply TV spacing before the first paint
+
+- Detect TV display mode in a small synchronous head script, honoring saved TV
+  and standard overrides and falling back to detection when storage is unavailable. Show page content
+  immediately with the appropriate styling, without waiting for React to load.
+- Preserve the document's display mode between bridge mounts; remote input and
+  display-setting changes continue to initialize normally after hydration.
+
 ## 2026-10-31 - Prepare playback links without interrupting healthy streams
 
 - Keep renewed TorBox links in session-scoped memory instead of reattaching the
