@@ -46,7 +46,7 @@ export function PlaylistButton({ item, className, iconOnly = false, menuItem = f
   }
 
   return <>
-    <button className={className} type="button" role={menuItem ? "menuitem" : undefined} aria-label={iconOnly ? `Add ${item.title} to playlist` : undefined} title="Add to playlist" onClick={() => { setCreating(false); setName(""); setLoading(true); setError(""); setMessage(""); setOpen(true); }} aria-haspopup="dialog">{iconOnly ? <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 6h9M12 12h9M12 18h9M5 8v8M1 12h8" /></svg> : <><span aria-hidden="true">＋</span> Add to playlist</>}</button>
+    <button data-title-icon={iconOnly ? "playlist" : undefined} className={className} type="button" role={menuItem ? "menuitem" : undefined} aria-label={iconOnly ? `Add ${item.title} to playlist` : undefined} title="Add to playlist" onClick={() => { setCreating(false); setName(""); setLoading(true); setError(""); setMessage(""); setOpen(true); }} aria-haspopup="dialog">{iconOnly ? <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M12 6h9M12 12h9M12 18h9M5 8v8M1 12h8" /></svg> : <><span aria-hidden="true">＋</span> Add to playlist</>}</button>
     <PlaylistDialog open={open} title="Add to playlist" onDismiss={() => setOpen(false)} dismissible={!busy}>
       <p className={styles.dialogSubtitle}>{item.title}</p>
       <div className={styles.pickerList} aria-busy={loading || busy}>

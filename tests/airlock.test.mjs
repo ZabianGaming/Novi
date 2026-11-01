@@ -69,18 +69,20 @@ test("AirLock route requires admin, validates scope, matches torrent identity, a
   const status = await (await f.request({ action: "status" })).json(); assert.equal(status.used, 0); assert.equal(status.capacity, 100); assert.equal(status.candidate.ready, undefined);
 });
 
-export function airlockFixture(series = false) {
+export function airlockFixture(series = false, compact = false) {
   const slots = [], refs = [], effects = []; let index = 0, refIndex = 0, effectIndex = 0, locked = false, pending = 0, acquisitions = 0;
   const calls = []; const copy = { id: 1, name: "Teenage.Mutant.Ninja.Turtles.2014.1080p.BluRay.x264.YIFY.mp4", size: 1756677155, airlocked: true };
   const jsx = (type, props) => ({ type, props });
   const dependencies = {
     react: {
+      useId: () => "fixture-airlock",
       useState: initial => { const slot = index++; if (!(slot in slots)) slots[slot] = initial; return [slots[slot], value => { slots[slot] = typeof value === "function" ? value(slots[slot]) : value; }]; },
       useRef: initial => refs[refIndex++] ?? (refs[refIndex - 1] = { current: initial }),
       useEffect: (effect, deps) => { const slot = effectIndex++; const old = effects[slot]; if (!old || deps.some((value, i) => value !== old.deps[i])) { old?.cleanup?.(); effects[slot] = { deps, cleanup: effect() }; } },
     },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "./title/title.module.css": { default: new Proxy({}, { get: (_, key) => `t_${key}` }) },
+    "./title/title-action-bar.module.css": { default: new Proxy({}, { get: (_, key) => `a_${key}` }) },
     "./acquisition-client": { acquireWatch: async () => { acquisitions++; return "/watch/1/0"; } },
   };
   const environment = { exports: {}, AbortController, setTimeout: fn => setTimeout(fn, 0), clearTimeout, require: name => dependencies[name], fetch: async (_url, init) => {
@@ -92,7 +94,7 @@ export function airlockFixture(series = false) {
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/airlock-controls.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, environment);
   const title = { tvdbId: 316, mediaType: series ? "series" : "movie", name: "Teenage Mutant Ninja Turtles", year: "2014" };
   const episodes = series ? [{ kind: "episode", seasonNumber: 1, episodeNumber: 1, episodeName: "A long episode title for responsive verification" }] : [];
-  const props = { title, target: episodes[0] ?? { kind: "title" }, episodes };
+  const props = { title, target: episodes[0] ?? { kind: "title" }, episodes, compact };
   const render = () => { index = 0; refIndex = 0; effectIndex = 0; return environment.exports.AirlockControls(props); };
   const find = predicate => { const result = []; function walk(node) { if (!node || typeof node !== "object") return; if (Array.isArray(node)) return node.forEach(walk); if (predicate(node)) result.push(node); walk(node.props?.children); } walk(render()); return result; };
   render();
@@ -111,5 +113,20 @@ test("AirLock UI waits for provider confirmation, saves through normal acquisiti
     button().props.onClick(); await new Promise(resolve => setTimeout(resolve, 30));
     assert.equal(button().props["aria-checked"], false); assert.equal(f.acquisitionCount(), 1);
     assert.deepEqual(f.calls.filter(call => call.action !== "status").map(call => [call.action, call.torrentId]), [["save", 1], ["release", 1]]);
+  } finally { f.cleanup(); }
+});
+
+test("compact TorBox controls defer storage calls until interaction and expose size details on hover", async () => {
+  const f = airlockFixture(true, true);
+  try {
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(f.calls.length, 0);
+    f.find(node => node.props?.["data-title-icon"] === "torbox")[0].props.onMouseEnter();
+    f.render();
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const icon = f.find(node => node.props?.["data-title-icon"] === "torbox")[0];
+    assert.match(icon.props.title, /Full torrent:.*GiB.*AirLock:/s);
+    assert.match(icon.props["aria-label"], /S1 E1/);
+    assert.equal(f.acquisitionCount(), 0, "hover only reads storage status");
   } finally { f.cleanup(); }
 });

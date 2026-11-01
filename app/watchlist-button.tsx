@@ -15,7 +15,7 @@ function watchlistItems(mediaType: WatchlistMediaType) {
   return lookups.get(mediaType)!;
 }
 
-export function WatchlistButton({ item, className, iconOnly = false, menuItem = false }: { item: WatchlistButtonItem; className: string; iconOnly?: boolean; menuItem?: boolean }) {
+export function WatchlistButton({ item, className, iconOnly = false, menuItem = false, iconStyle = "star" }: { item: WatchlistButtonItem; className: string; iconOnly?: boolean; menuItem?: boolean; iconStyle?: "star" | "bookmark" }) {
   const [starred, setStarred] = useState(false); const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const touched = useRef(false);
@@ -36,5 +36,5 @@ export function WatchlistButton({ item, className, iconOnly = false, menuItem = 
     } catch { setStarred(!next); setError("Watchlist update failed. Try again."); }
     finally { setBusy(false); }
   }
-  return <><button className={className} type="button" role={menuItem ? "menuitemcheckbox" : undefined} aria-checked={menuItem ? starred : undefined} aria-pressed={menuItem ? undefined : starred} aria-label={starred ? `Remove ${item.title} from watchlist` : `Add ${item.title} to watchlist`} title={error || (starred ? "Remove from watchlist" : "Add to watchlist")} disabled={busy} onClick={() => void toggle()}>{iconOnly ? <svg viewBox="0 0 24 24" aria-hidden="true" fill={starred ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1 6.2-5.6-3-5.6 3 1-6.2L2.9 9.6l6.3-.9Z" /></svg> : <><span aria-hidden="true">{starred ? "★" : "☆"}</span> {starred ? menuItem ? "Remove from watchlist" : "In watchlist" : "Add to watchlist"}</>}</button>{error ? <span role="alert" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>{error}</span> : null}</>;
+  return <><button data-title-icon={iconStyle === "bookmark" ? "watchlist" : undefined} className={className} type="button" role={menuItem ? "menuitemcheckbox" : undefined} aria-checked={menuItem ? starred : undefined} aria-pressed={menuItem ? undefined : starred} aria-label={starred ? `Remove ${item.title} from watchlist` : `Add ${item.title} to watchlist`} title={error || (starred ? "Remove from watchlist" : "Add to watchlist")} disabled={busy} onClick={() => void toggle()}>{iconOnly ? <svg viewBox="0 0 24 24" aria-hidden="true" fill={starred ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><path d={iconStyle === "bookmark" ? "M6 3h12v18l-6-4-6 4V3Z" : "m12 3 2.8 5.7 6.3.9-4.5 4.4 1 6.2-5.6-3-5.6 3 1-6.2L2.9 9.6l6.3-.9Z"} /></svg> : <><span aria-hidden="true">{starred ? "★" : "☆"}</span> {starred ? menuItem ? "Remove from watchlist" : "In watchlist" : "Add to watchlist"}</>}</button>{error ? <span role="alert" style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)" }}>{error}</span> : null}</>;
 }

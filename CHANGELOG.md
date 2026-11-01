@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-10-31 - Compact title-detail action toolbar
+
+- Arrange bookmark, watched status, download, playlist and TorBox controls beside
+  Play/Resume as accessible icon buttons. Fill saved bookmarks gold and retain
+  watched-state feedback, loading/error handling and TV-sized focus targets.
+- Move whole-title watched actions and TorBox saving out of Title options.
+  TorBox details appear on hover and in a compact dialog that preserves episode
+  selection, save/release and storage refresh; check storage only after interaction.
+- Preserve full download/watchlist buttons elsewhere and the existing theme-proof
+  action colors, including gold saved-bookmark icons.
+
 ## 2026-10-31 - Surface selected-season watched actions
 
 - Move the season watched action beside the episode count in the season selector.

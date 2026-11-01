@@ -5,7 +5,7 @@ import { MobileIcon } from "../mobile-icon";
 import { readDownloads, writeDownloads } from "./store";
 import styles from "./downloads.module.css";
 
-export function DownloadButton({ title, target }: { title: ActionTitle; target: RequestTarget }) {
+export function DownloadButton({ title, target, iconOnly = false, className }: { title: ActionTitle; target: RequestTarget; iconOnly?: boolean; className?: string }) {
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   async function queue() {
     setBusy(true); setError("");
@@ -19,5 +19,5 @@ export function DownloadButton({ title, target }: { title: ActionTitle; target: 
       window.location.assign("/downloads");
     } catch (failure) { setError(failure instanceof Error ? failure.message : "Could not queue this download."); setBusy(false); }
   }
-  return <div data-novi-download-action="" data-episode-download={target.kind === "episode" ? "" : undefined} className={styles.downloadAction}><button type="button" className={styles.queueButton} aria-label={busy ? `Opening downloads for ${target.episodeName || title.name}` : `Download ${target.episodeName || title.name}`} title={busy ? "Opening Downloads…" : "Download"} disabled={busy} onClick={() => void queue()}><MobileIcon name="download" /><span data-download-label>{busy ? "Opening Downloads…" : target.kind === "episode" ? "Download" : "Download to Files"}</span></button>{error ? <small role="alert">{error}</small> : null}</div>;
+  return <div data-novi-download-action="" data-episode-download={target.kind === "episode" ? "" : undefined} className={styles.downloadAction}><button data-title-icon={iconOnly ? "download" : undefined} type="button" className={className || styles.queueButton} aria-label={busy ? `Opening downloads for ${target.episodeName || title.name}` : `Download ${target.episodeName || title.name}`} title={busy ? "Opening Downloads…" : "Download"} disabled={busy} onClick={() => void queue()}><MobileIcon name="download" />{!iconOnly ? <span data-download-label>{busy ? "Opening Downloads…" : target.kind === "episode" ? "Download" : "Download to Files"}</span> : null}</button>{error ? <small role="alert">{error}</small> : null}</div>;
 }
