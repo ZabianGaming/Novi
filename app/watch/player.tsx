@@ -17,7 +17,7 @@ import { attachViewingTracker, createViewingTracker } from "../viewing-history-c
 import styles from "./watch.module.css";
 import { SettingsIcon } from "../settings-icon";
 import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
-import { DirectCopyRecovery, DirectDeliveryRecovery, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
+import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 
@@ -59,6 +59,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const directRecovery = useRef(new DirectDeliveryRecovery());
   const directRefreshRequest = useRef<AbortController | null>(null);
   const directRefreshRequired = useRef(false);
+  const preparedDirectLink = useRef(new PreparedDirectLink());
+  const nextDirectRefresh = useRef<{ sessionId: string; seconds: number } | null>(null);
   const pendingPaused = useRef(false);
   const [offerNoviFallback, setOfferNoviFallback] = useState(false);
   const sdrFallbackAttempted = useRef(false);
@@ -132,7 +134,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     forceProviderStreaming ||= !initial && !chooseDirectCopy && Boolean(sessionDeliveryRef.current?.providerStreaming || providerConversionTried.current.has(sessionDeliveryRef.current?.sourceId ?? ""));
     providerConversionPending.current = forceProviderStreaming;
     if (!chooseDirectCopy && versionSwitchPending.current) { versionSwitchPending.current = false; setSwitchingVersion(false); }
-    directRefreshRequest.current?.abort();
+    directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
+    preparedDirectLink.current.clear(); nextDirectRefresh.current = null;
     forceVideo ||= !initial && sessionDeliveryRef.current?.requiresVideoTranscode === true;
     sessionRequest.current?.abort(); const controller = new AbortController(); sessionRequest.current = controller;
     try {
@@ -241,15 +244,28 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     directRefreshRequired.current = required;
     const controller = new AbortController(); directRefreshRequest.current = controller;
     try {
-      const value = await refreshDirectDelivery(current.id, controller.signal);
+      const standby = required ? preparedDirectLink.current.take(current.id) : null;
+      if (!standby) reportDiagnostic.current("link-refresh-start", { required });
+      const value = standby ?? await refreshDirectDelivery(current.id, controller.signal);
       if (controller.signal.aborted || routeThroughNovi.current || sessionDeliveryRef.current?.id !== current.id) return;
-      const media = video.current;
-      pendingSeek.current = pendingSeek.current ?? (media?.error ? playbackPosition.current : media?.currentTime) ?? 0;
-      pendingPaused.current = !media?.error && Boolean(media?.paused);
-      setSessionDelivery(previous => previous?.id === current.id ? { ...previous, ...value } : previous);
+      nextDirectRefresh.current = { sessionId: current.id, seconds: value.refreshAfterSeconds };
+      if (directRefreshRequired.current) {
+        // Switch only after an actual connection failure, preserving the clock.
+        preparedDirectLink.current.clear();
+        const media = video.current;
+        pendingSeek.current = pendingSeek.current ?? (media?.error ? playbackPosition.current : media?.currentTime) ?? 0;
+        pendingPaused.current = !media?.error && Boolean(media?.paused);
+        reportDiagnostic.current("link-activated");
+        setSessionDelivery(previous => previous?.id === current.id ? { ...previous, ...value } : previous);
+      } else {
+        // Updating SessionDelivery would rerun the attachment effect and rebuffer.
+        preparedDirectLink.current.remember(current.id, value);
+        reportDiagnostic.current("link-prepared");
+      }
       setRenewalRetry(false); setRenewalRevision(revision => revision + 1);
     } catch {
-      if (!controller.signal.aborted && !routeThroughNovi.current) {
+      if (!controller.signal.aborted && !routeThroughNovi.current && sessionDeliveryRef.current?.id === current.id) {
+        reportDiagnostic.current("link-refresh-failed", { required: directRefreshRequired.current });
         if (directRefreshRequired.current) offerFallback(false);
         else { setRenewalRetry(true); setRenewalRevision(revision => revision + 1); }
       }
@@ -296,7 +312,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     const controller = new AbortController();
     const direct = sessionDelivery.delivery === "torbox-direct";
     if (direct) {
-      const renewal = setTimeout(() => { void refreshDirect(false); }, (renewalRetry ? 60 : sessionDelivery.refreshAfterSeconds || 7200) * 1000);
+      const renewal = setTimeout(() => { void refreshDirect(false); }, (renewalRetry ? 60 : nextDirectRefresh.current?.sessionId === id ? nextDirectRefresh.current.seconds : sessionDelivery.refreshAfterSeconds || 7200) * 1000);
       return () => { controller.abort(); clearTimeout(renewal); };
     }
     const renewal = setInterval(() => {
@@ -387,13 +403,13 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
 
   useEffect(() => {
     if (!sessionDelivery?.id) return; let sequence = 0;
-    const heartbeat = () => { const media = video.current; if (!media || media.readyState < 1 || media.error) return; sequence += 1; void fetch(`/api/v1/playback/sessions/${sessionDelivery.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ sequence, positionSeconds: media.currentTime || 0, paused: media.paused }), keepalive: true }).catch(() => undefined); };
+    const heartbeat = (event?: Event) => { const media = video.current; if (!media || media.readyState < 1 || media.error) return; sequence += 1; void fetch(`/api/v1/playback/sessions/${sessionDelivery.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ sequence, positionSeconds: media.currentTime || 0, paused: media.paused }), ...((event?.type === "pagehide" || event?.type === "visibilitychange") && typeof Request !== "undefined" && "keepalive" in Request.prototype ? { keepalive: true } : {}) }).catch(() => undefined); };
     const timer = setInterval(heartbeat, 10_000);
     const media = video.current;
     const events = ["playing", "pause", "seeked", "ended"];
     for (const event of events) media?.addEventListener(event, heartbeat);
     window.addEventListener("pagehide", heartbeat);
-    const hidden = () => { if (document.visibilityState === "hidden") heartbeat(); };
+    const hidden = (event: Event) => { if (document.visibilityState === "hidden") heartbeat(event); };
     document.addEventListener("visibilitychange", hidden);
     return () => { clearInterval(timer); for (const event of events) media?.removeEventListener(event, heartbeat); window.removeEventListener("pagehide", heartbeat); document.removeEventListener("visibilitychange", hidden); };
   }, [sessionDelivery?.id]);
@@ -406,6 +422,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const releasePlayback = useCallback(() => {
     sessionRequest.current?.abort();
     directRefreshRequest.current?.abort();
+    preparedDirectLink.current.clear(); nextDirectRefresh.current = null;
     video.current?.pause();
     detachDelivery.current?.();
     detachDelivery.current = null;
@@ -591,6 +608,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     return observePlaybackTimeline(media, () => {
       const timeline = playbackTimeline(media, sessionDelivery?.durationSeconds);
       if (media.readyState >= 1 && !media.error && pendingSeek.current === null) playbackPosition.current = timeline.position;
+      directRecovery.current.observe(timeline.position, !media.paused && !media.error && media.readyState >= 3 && pendingSeek.current === null, media.seeking);
       startupRecovery.current.observe(timeline.position, !media.paused && media.readyState >= 2, media.seeking);
       setCurrentTime(timeline.position);
       setDuration(timeline.duration);

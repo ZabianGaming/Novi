@@ -8,10 +8,23 @@ export async function refreshDirectDelivery(sessionId: string, signal: AbortSign
   return { url: url.toString(), refreshAfterSeconds: Math.max(1, Math.min(7200, value.refreshAfterSeconds || 7200)) };
 }
 
-/** A failed direct connection gets one new URL, then requires explicit fallback. */
+/** One reconnect per failure episode; sustained playback earns another attempt. */
 export class DirectDeliveryRecovery {
   private refreshed = false;
-  retry() { if (this.refreshed) return false; this.refreshed = true; return true; }
+  private position: number | null = null;
+  private advanced = 0;
+  retry() {
+    if (this.refreshed) return false;
+    this.refreshed = true; this.position = null; this.advanced = 0;
+    return true;
+  }
+  observe(position: number, playable: boolean, seeking: boolean) {
+    if (!this.refreshed) return;
+    const previous = this.position; this.position = position;
+    if (!playable || seeking || previous === null || position < previous || position - previous > 2) { this.advanced = 0; return; }
+    this.advanced += position - previous;
+    if (this.advanced >= 3) { this.refreshed = false; this.position = null; this.advanced = 0; }
+  }
 }
 
 /** Keep failed files excluded across at most three automatic source changes. */
@@ -28,4 +41,21 @@ export class DirectCopyRecovery {
     return true;
   }
   exclusions() { return [...this.failed]; }
+}
+
+
+type PreparedLink = { url: string; refreshAfterSeconds: number };
+/** In-memory standby only: preparing a URL must not touch the playing source. */
+export class PreparedDirectLink {
+  private entry: { sessionId: string; link: PreparedLink; deadline: number } | null = null;
+  remember(sessionId: string, link: PreparedLink, now = Date.now()) {
+    this.entry = { sessionId, link, deadline: now + link.refreshAfterSeconds * 1000 };
+  }
+  take(sessionId: string, now = Date.now()): PreparedLink | null {
+    const entry = this.entry;
+    this.entry = null;
+    if (!entry || entry.sessionId !== sessionId || entry.deadline <= now) return null;
+    return { ...entry.link, refreshAfterSeconds: Math.max(1, Math.ceil((entry.deadline - now) / 1000)) };
+  }
+  clear() { this.entry = null; }
 }

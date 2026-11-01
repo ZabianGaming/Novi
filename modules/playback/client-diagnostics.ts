@@ -1,4 +1,4 @@
-export const PLAYBACK_DIAGNOSTIC_EVENTS = new Set(["provider-conversion", "source-success", "frame-sample", "attached", "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied", "no-progress", "play-started", "play-blocked", "play-failed", "play-interrupted", "hls-error", "seek-requested", "seek-rejected"]);
+export const PLAYBACK_DIAGNOSTIC_EVENTS = new Set(["link-refresh-start", "link-prepared", "link-activated", "link-refresh-failed", "provider-conversion", "source-success", "frame-sample", "attached", "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied", "no-progress", "play-started", "play-blocked", "play-failed", "play-interrupted", "hls-error", "seek-requested", "seek-rejected"]);
 
 /** Accept only bounded playback facts, never URLs, tokens or raw error messages. */
 export function validatePlaybackDiagnostics(input: unknown) {
@@ -11,7 +11,7 @@ export function validatePlaybackDiagnostics(input: unknown) {
     for (const key of ["playedSeconds", "playedFrames", "droppedFramesDelta", "elapsedMs", "requestedPosition", "position", "duration", "readyState", "networkState", "errorCode", "videoWidth", "videoHeight", "renderedWidth", "renderedHeight", "viewportWidth", "viewportHeight", "decodedFrames", "droppedFrames"]) {
       const number = row[key]; if (typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 1e12) detail[key] = number;
     }
-    for (const key of ["paused", "ended", "seeking", "fatal", "fullscreen"]) if (typeof row[key] === "boolean") detail[key] = row[key];
+    for (const key of ["paused", "ended", "seeking", "fatal", "fullscreen", "required"]) if (typeof row[key] === "boolean") detail[key] = row[key];
     for (const key of ["delivery", "hlsType", "hlsDetails", "visibility"]) if (typeof row[key] === "string" && /^[a-zA-Z0-9_-]{1,80}$/.test(row[key] as string)) detail[key] = row[key];
     if (Array.isArray(row.buffered)) detail.buffered = row.buffered.slice(-3).filter((range) => Array.isArray(range) && range.length === 2 && range.every((number) => typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 604800) && range[1] >= range[0]);
     return { event: row.event, detail };

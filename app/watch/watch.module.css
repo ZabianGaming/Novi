@@ -24,3 +24,26 @@
 
 .playbackNotice:has(button){z-index:4;display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:auto;max-width:min(520px,calc(100vw - 32px));text-align:center;cursor:default}.playbackNotice button{min-height:44px;padding:10px 16px;border:1px solid #71648f;border-radius:6px;background:#37304b;color:#fff;font:inherit;cursor:pointer}.playbackNotice button:focus-visible{outline:2px solid #fff;outline-offset:3px}.playbackNotice small{font-size:.85rem;color:#ccc}
 .topActions{display:flex;align-items:center;gap:12px;flex-shrink:0}.chrome .versionButton,.versionButton{width:auto;min-height:44px;padding:8px 12px;border:1px solid #71648f;border-radius:6px;background:#211d2e;color:#fff;font:inherit;font-size:14px;line-height:1.3;white-space:normal;cursor:pointer}.versionButton:disabled{opacity:.6;cursor:wait}.versionButton:focus-visible{outline:2px solid #fff;outline-offset:3px}.mobileVersion{position:absolute;top:calc(12px + env(safe-area-inset-top));left:calc(12px + env(safe-area-inset-left));z-index:5;max-width:calc(100% - 84px);cursor:default}.topBar .titleBlock{min-width:0}@media(max-width:600px){.topActions{gap:8px}.chrome .versionButton{max-width:142px;font-size:13px;padding:8px}.topBar{gap:8px}}
+
+/* webOS 5 needs explicit flex centering and margins instead of flex gap. */
+:global(html[data-novi-tv="true"]) .centerButtons,
+:global(html[data-novi-tv="true"]) .controlRow,
+:global(html[data-novi-tv="true"]) .topActions{gap:0}
+:global(html[data-novi-tv="true"]) .centerButtons>button+button{margin-left:24px}
+:global(html[data-novi-tv="true"]) .controlRow>*+*{margin-left:12px}
+:global(html[data-novi-tv="true"]) .topActions>*+*{margin-left:16px}
+:global(html[data-novi-tv="true"]) .centerButtons>button,
+:global(html[data-novi-tv="true"]) .controlRow>button,
+:global(html[data-novi-tv="true"]) .subtitleControl>button,
+:global(html[data-novi-tv="true"]) .closeButton{display:inline-flex;align-items:center;justify-content:center;padding:0;line-height:1;flex-shrink:0}
+:global(html[data-novi-tv="true"]) .controlRow{height:56px}
+:global(html[data-novi-tv="true"]) .controlRow>button,
+:global(html[data-novi-tv="true"]) .subtitleControl>button{width:48px;height:48px}
+:global(html[data-novi-tv="true"]) .centerControl .playButton{width:96px;height:96px}
+:global(html[data-novi-tv="true"]) .centerControl .skipButton{width:72px;height:72px}
+:global(html[data-novi-tv="true"]) .chrome button svg{display:block;flex:none;margin:0}
+:global(html[data-novi-tv="true"]) .controlRow button svg{width:24px;height:24px}
+:global(html[data-novi-tv="true"]) .controlRow .skipButton svg{width:28px;height:28px}
+:global(html[data-novi-tv="true"]) .centerControl .playButton svg{width:42px;height:42px}
+:global(html[data-novi-tv="true"]) .centerControl .skipButton svg{width:36px;height:36px}
+:global(html[data-novi-tv="true"]) .chrome button:hover:not(:disabled){transform:none}

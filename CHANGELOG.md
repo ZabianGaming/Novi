@@ -1,5 +1,47 @@
 # Changelog
 
+## 2026-10-31 - Release TV, playback renewal and settings improvements
+
+- Merge the accepted UI improvements into main: restore legacy TV remote input,
+  align playback icons, apply TV styling before first paint, prepare renewed
+  playback links without interrupting healthy streams, and require direct
+  textbox clicks in System Settings.
+
+## 2026-10-31 - Require direct clicks to edit settings text fields
+
+- Prevent settings labels, descriptions and row whitespace from focusing text
+  inputs or opening the keyboard, including Connections & API Keys. Preserve
+  accessible labels, direct field clicks, keyboard navigation and toggle labels.
+
+## 2026-10-31 - Apply TV spacing before the first paint
+
+- Detect TV display mode in a small synchronous head script, honoring saved TV
+  and standard overrides and falling back to detection when storage is unavailable. Show page content
+  immediately with the appropriate styling, without waiting for React to load.
+- Preserve the document's display mode between bridge mounts; remote input and
+  display-setting changes continue to initialize normally after hydration.
+
+## 2026-10-31 - Prepare playback links without interrupting healthy streams
+
+- Keep renewed TorBox links in session-scoped memory instead of reattaching the
+  active video on a timer. Use a fresh standby link on connection failure, preserve
+  position/pause intent, coalesce concurrent refreshes and discard stale results.
+- Keep reconnect attempts bounded per failure episode, allowing another attempt
+  only after sustained advancing playback. Provider outages during background
+  preparation leave the current stream running.
+- Log link preparation/activation/failure without signed URLs; reduce routine
+  sampling and retain diagnostic headroom for long sessions. Ordinary diagnostic
+  uploads and heartbeats no longer depend on browser keepalive support.
+
+## 2026-10-30 - Restore TV remote input and align playback controls
+
+- Normalize legacy arrow/OK/Back names and numeric remote events, handle keys
+  delivered to the window after component handlers, and retain legacy focus and
+  scrolling fallbacks. Preserve native input editing and menu-owned keys.
+- Center TV player icons explicitly and use margins instead of unsupported flex
+  gap, with consistent bottom-control sizes and spacing. Desktop/mobile styling
+  remains unchanged.
+
 ## 2026-10-30 - Release TorBox conversion and fixed branding
 
 - Merge the accepted TorBox same-file conversion fallback and browser-theme

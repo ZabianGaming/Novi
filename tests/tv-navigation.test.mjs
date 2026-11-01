@@ -32,3 +32,9 @@ test('content covered by the fixed header cannot steal horizontal header navigat
   assert.equal(partial.top,144);assert.equal(partial.height,26);
   assert.equal(nextSpatialTarget(box(37,75,80,52),[{target:'nav',box:box(200,75,115,52)},{target:'content',box:partial}],'ArrowRight'),'nav');
 });
+
+
+test('legacy named remote arrows and OK normalize without depending on keyCode',()=>{
+  for(const [key,expected] of [['Left','ArrowLeft'],['Right','ArrowRight'],['Up','ArrowUp'],['Down','ArrowDown'],['Return','Enter'],['Select','Enter'],['BrowserBack','TVBack']]) assert.equal(remoteKey(key,0),expected);
+  assert.equal(remoteKey('a',37),'a');
+});

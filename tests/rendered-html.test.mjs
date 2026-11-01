@@ -1925,9 +1925,12 @@ test("library status returns entries, and hides filesystem paths from non-admins
 test("the shell renders the Novi mark rather than a bare wordmark", async () => {
   const response = await request("/");
   const html = await response.text();
-  assert.match(html, /aria-label="Novi"/, "the inline mark should be present");
-  assert.match(html, /linearGradient/, "the mark carries the brand gradient");
-  assert.match(html, /#6081ee/i, "the gradient uses the logo's deep periwinkle");
+  const root = parseHtml(html);
+  assert.ok(root.querySelector('img[src="/novi-mark.svg"][alt="Novi"][data-novi-brand-artwork]'), "the protected external mark should be present");
+  assert.ok(root.querySelector('link[href="/brand-colors.css"].stylus'), "brand colors stay in the extension-excluded stylesheet");
+  const artwork = await readFile(new URL("../public/novi-mark.svg", import.meta.url), "utf8");
+  assert.match(artwork, /linearGradient/, "the external mark carries the brand gradient");
+  assert.match(artwork, /#6081ee/i, "the gradient uses the logo's deep periwinkle");
 });
 
 test("no shipped stylesheet still carries the old red brand colors", async () => {

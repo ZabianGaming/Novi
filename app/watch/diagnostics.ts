@@ -42,13 +42,13 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   for (const event of frameResetEvents) media.addEventListener(event, resetFrames);
   media.addEventListener("timeupdate", sampleFrames);
   if (typeof document !== "undefined") document.addEventListener("visibilitychange", resetFrames);
-  const flush = () => {
+  const flush = (leaving = false) => {
     if (!queue.length) return;
     const events = queue; queue = [];
-    void send(`/api/v1/playback/sessions/${encodeURIComponent(sessionId)}/diagnostics`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ events }), keepalive: true }).catch(() => undefined);
+    void send(`/api/v1/playback/sessions/${encodeURIComponent(sessionId)}/diagnostics`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ events }), ...(leaving && typeof Request !== "undefined" && "keepalive" in Request.prototype ? { keepalive: true } : {}) }).catch(() => undefined);
   };
   const record = (event: string, extra: Record<string, unknown> = {}) => {
-    if (disposed || count >= 100) return;
+    if (disposed || count >= 180) return;
     count++; queue.push({ ...extra, ...mediaDiagnosticSnapshot(media), event, elapsedMs: Math.round(performance.now() - started), visibility: typeof document === "undefined" ? "unknown" : document.visibilityState });
     if (queue.length >= 8 || event === "error" || event === "play-blocked" || event === "hls-error") flush();
   };
@@ -64,9 +64,9 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
     if (evidence) record("source-success", evidence);
     if (!media.paused && !media.ended && Math.abs(media.currentTime - previousPosition) < .1) record("no-progress");
     else if (!media.paused && media.readyState < 3) record("no-progress");
-    else if (!media.paused && !media.ended && frameSamples++ % 3 === 0) record("frame-sample");
+    else if (!media.paused && !media.ended && frameSamples++ % 12 === 0) record("frame-sample");
     previousPosition = media.currentTime;
   }, 10_000);
   record("attached");
-  return { record, hasHeavyFrameDrops, dispose() { if (disposed) return; flush(); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); for (const event of frameResetEvents) media.removeEventListener(event, resetFrames); media.removeEventListener("timeupdate", sampleFrames); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", resetFrames); } };
+  return { record, hasHeavyFrameDrops, dispose() { if (disposed) return; flush(true); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); for (const event of frameResetEvents) media.removeEventListener(event, resetFrames); media.removeEventListener("timeupdate", sampleFrames); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", resetFrames); } };
 }

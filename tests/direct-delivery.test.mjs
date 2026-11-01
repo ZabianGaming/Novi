@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DirectCopyRecovery, DirectDeliveryRecovery, isDirectFormatError, refreshDirectDelivery } from "../app/watch/direct-delivery.ts";
+import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "../app/watch/direct-delivery.ts";
 
 test("only reported decode/unsupported format errors initiate source replacement", () => {
   for (const code of [undefined, 0, 1, 2]) assert.equal(isDirectFormatError(code), false);
@@ -50,4 +50,25 @@ test("failed and unsafe renewals fail without falling into a server proxy", asyn
       assert.equal(calls, 1);
     }
   } finally { globalThis.fetch = previous; }
+});
+
+
+test("prepared links are session-scoped, consumed once, and retain their original deadline",()=>{
+  const prepared=new PreparedDirectLink();const link={url:"https://cdn.example/opaque?signature=secret",refreshAfterSeconds:600};
+  prepared.remember("one",link,0);
+  assert.deepEqual(prepared.take("one",120000),{...link,refreshAfterSeconds:480});
+  assert.equal(prepared.take("one",120001),null);
+  prepared.remember("one",link,0);assert.equal(prepared.take("two",1),null);
+  prepared.remember("one",link,0);assert.equal(prepared.take("one",600000),null);
+  prepared.remember("one",link,0);prepared.clear();assert.equal(prepared.take("one",1),null);
+});
+
+
+test("only sustained playback resets the reconnect budget for a later expiry",()=>{
+  const recovery=new DirectDeliveryRecovery();assert.equal(recovery.retry(),true);
+  recovery.observe(10,true,false);recovery.observe(200,true,true);recovery.observe(201,true,false);
+  assert.equal(recovery.retry(),false,"a seek is not proof of recovery");
+  recovery.observe(202,true,false);recovery.observe(202,true,false);assert.equal(recovery.retry(),false);
+  recovery.observe(203,true,false);assert.equal(recovery.retry(),true,"a later failure can reconnect after actual progress");
+  assert.equal(recovery.retry(),false,"repeated immediate failures remain bounded");
 });
