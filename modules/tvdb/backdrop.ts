@@ -1,4 +1,4 @@
-export interface TvdbArtwork { image?: string; type?: number; width?: number; height?: number; language?: string; includesText?: boolean; score?: number }
+export interface TvdbArtwork { image?: string; thumbnail?: string; type?: number; width?: number; height?: number; language?: string; includesText?: boolean; score?: number }
 export interface TvdbArtworkType { id?: number; name?: string; recordType?: string }
 
 /** Backgrounds only: never stretch a poster, banner, thumbnail or transparent logo. */

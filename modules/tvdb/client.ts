@@ -54,7 +54,7 @@ export class TvdbClient {
     ]);
     const selected = selectCardArtwork(record.artworks || [], types, mediaType);
     const imageUrl = selected.background?.image ? artwork(selected.background.image) : null;
-    return imageUrl ? { imageUrl, includesTitle: selected.includesTitle,
+    return imageUrl ? { imageUrl, thumbnailUrl: artwork(selected.background?.thumbnail), includesTitle: selected.includesTitle,
       logoUrl: selected.logo?.image ? artwork(selected.logo.image) : null,
       fallbackImageUrl: selected.fallback?.image ? artwork(selected.fallback.image) : null } : null;
   }

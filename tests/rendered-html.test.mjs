@@ -171,7 +171,7 @@ test("card artwork returns branded backgrounds and clear logos without changing 
     if (url.endsWith("/artwork/types")) return Response.json({ data: [{ id: 3, name: "Background", recordType: "series" }, { id: 15, name: "Background", recordType: "movie" }, { id: 24, name: "Movie ClearLogo", recordType: "movie" }] });
     if (url.endsWith("/series/301/extended")) return Response.json({ data: { artworks: [
       { type: 3, image: "/plain.jpg", width: 1920, height: 1080, includesText: false },
-      { type: 3, image: "/branded.jpg", width: 1920, height: 1080, includesText: true, language: "eng" },
+      { type: 3, image: "/branded.jpg", thumbnail: "/branded-small.jpg", width: 1920, height: 1080, includesText: true, language: "eng" },
     ] } });
     if (url.endsWith("/movies/302/extended")) return Response.json({ data: { artworks: [
       { type: 15, image: "/movie.jpg", width: 1920, height: 1080, includesText: false },
@@ -183,7 +183,7 @@ test("card artwork returns branded backgrounds and clear logos without changing 
     const response = await request("/api/v1/metadata/card-artwork?mediaType=series&tvdbId=301");
     assert.equal(response.status, 200);
     assert.match(response.headers.get("cache-control"), /private/);
-    assert.deepEqual((await response.json()).artwork, { imageUrl: "https://artworks.thetvdb.com/branded.jpg", includesTitle: true, logoUrl: null, fallbackImageUrl: "https://artworks.thetvdb.com/plain.jpg" });
+    assert.deepEqual((await response.json()).artwork, { imageUrl: "https://artworks.thetvdb.com/branded.jpg", thumbnailUrl: "https://artworks.thetvdb.com/branded-small.jpg", includesTitle: true, logoUrl: null, fallbackImageUrl: "https://artworks.thetvdb.com/plain.jpg" });
     const movie = await (await request("/api/v1/metadata/card-artwork?mediaType=movie&tvdbId=302")).json();
     assert.equal(movie.artwork.includesTitle, false);
     assert.equal(movie.artwork.logoUrl, "https://artworks.thetvdb.com/logo.png");

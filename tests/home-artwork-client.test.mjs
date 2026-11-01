@@ -38,3 +38,28 @@ test("unavailable artwork resolves to a fallback and does not block later cards"
     assert.deepEqual(await Promise.all([1, 2, 3, 4, 5].map(id => loadHomeArtwork("series", id))), [null, null, null, null, null]);
   } finally { globalThis.fetch = original; }
 });
+
+
+test("visible artwork reserves slots and jumps ahead of queued prefetch without duplicating work", async () => {
+  const original = globalThis.fetch;
+  const calls = [], finish = [];
+  globalThis.fetch = url => {
+    calls.push(Number(new URL(url, "https://novi.test").searchParams.get("tvdbId")));
+    return new Promise(resolve => finish.push(() => resolve(Response.json({ artwork: null }))));
+  };
+  try {
+    const { loadHomeArtwork } = await import("../app/home-artwork-client.ts?priority");
+    const results = [1, 2, 3, 4].map(id => loadHomeArtwork("movie", id, "prefetch"));
+    assert.deepEqual(calls, [1, 2]);
+    results.push(loadHomeArtwork("movie", 5));
+    assert.deepEqual(calls, [1, 2, 5]);
+    assert.equal(loadHomeArtwork("movie", 4), results[3]);
+    assert.deepEqual(calls, [1, 2, 5, 4]);
+    results.push(loadHomeArtwork("movie", 6));
+    finish.shift()(); await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(calls, [1, 2, 5, 4, 6]);
+    while (finish.length) { finish.shift()(); await new Promise(resolve => setImmediate(resolve)); }
+    await Promise.all(results);
+    assert.deepEqual(calls, [1, 2, 5, 4, 6, 3]);
+  } finally { globalThis.fetch = original; }
+});

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-01 - Faster home-card artwork loading
+
+- Prioritize visible artwork over nearby prefetch and reserve request capacity so
+  scrolling into new cards does not wait behind the entire prefetch queue.
+- Show device-cached artwork before the visibility observer fires, and refresh
+  older cached references in the background to pick up mobile thumbnails.
+- Use provider-supplied smaller wallpaper variants on mobile, with full-size
+  fallback when unavailable or broken; retain full-resolution desktop/TV artwork
+  and asynchronously decode card images. No image proxy or database storage added.
+
 ## 2026-11-01 - Scrollable mobile title details
 
 - Replace mobile About/Related tabs with a continuous layout: description below

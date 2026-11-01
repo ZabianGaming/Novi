@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const day = 86400000, key = "novi-home-artwork-v1";
-const art = name => ({ imageUrl: `https://artworks.thetvdb.com/${name}.jpg`, includesTitle: true, logoUrl: null, fallbackImageUrl: null });
+const art = name => ({ imageUrl: `https://artworks.thetvdb.com/${name}.jpg`, thumbnailUrl: null, includesTitle: true, logoUrl: null, fallbackImageUrl: null });
 const tick = () => new Promise(resolve => setImmediate(resolve));
 let revision = 0;
 const reload = () => import(`../app/home-artwork-client.ts?device-${++revision}`);
@@ -115,4 +115,30 @@ test("device cache is bounded by both entry count and serialized size", () => de
   large = true;
   for (let id = 300; id < 370; id++) await client.loadHomeArtwork("movie", id);
   assert.ok(values.get(key).length <= 250000);
+}));
+
+
+test("cached mobile thumbnails are readable immediately without waiting for visibility or network", () => device(async () => {
+  const value = { ...art("wallpaper"), thumbnailUrl: "https://artworks.thetvdb.com/small.jpg" };
+  let calls = 0;
+  globalThis.fetch = async () => { calls++; return Response.json({ artwork: value }); };
+  await (await reload()).loadHomeArtwork("movie", 88);
+  const nextPage = await reload();
+  assert.deepEqual(nextPage.readHomeArtwork("movie", 88), value);
+  assert.equal(calls, 1);
+}));
+
+test("legacy cache stays visible while thumbnail references upgrade in the background", () => device(async ({ values }) => {
+  const legacy = art("legacy"); delete legacy.thumbnailUrl;
+  const now = Date.now();
+  values.set(key, JSON.stringify([{key:"movie:89",value:legacy,freshUntil:now+7*day,staleUntil:now+30*day,retryAt:0,touchedAt:now}]));
+  const value = { ...legacy, thumbnailUrl: "https://artworks.thetvdb.com/small.jpg" };
+  let finish, calls = 0;
+  globalThis.fetch = () => { calls++; return new Promise(resolve => { finish = resolve; }); };
+  const client = await reload();
+  assert.deepEqual(client.readHomeArtwork("movie", 89), legacy);
+  assert.deepEqual(await client.loadHomeArtwork("movie", 89), legacy);
+  assert.equal(calls, 1);
+  finish(Response.json({ artwork: value })); await tick();
+  assert.deepEqual(client.readHomeArtwork("movie", 89), value);
 }));

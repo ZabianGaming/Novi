@@ -1,4 +1,4 @@
-export type HomeArtwork = { imageUrl: string; includesTitle: boolean; logoUrl: string | null; fallbackImageUrl: string | null };
+export type HomeArtwork = { imageUrl: string; thumbnailUrl?: string | null; includesTitle: boolean; logoUrl: string | null; fallbackImageUrl: string | null };
 type Artwork = HomeArtwork | null;
 type StoredEntry = { key: string; value: Artwork; freshUntil: number; staleUntil: number; retryAt: number; touchedAt: number };
 type Entry = StoredEntry & { result: Promise<Artwork> };
@@ -11,7 +11,9 @@ const maxStorageLength = 250000;
 const cache = new Map<string, Entry>();
 const pending = new Map<string, Promise<Artwork>>();
 const listeners = new Map<string, Set<(value: Artwork) => void>>();
-const waiting: (() => void)[] = [];
+type Priority = "visible" | "prefetch";
+type Job = { key: string; priority: Priority; run: () => void };
+const waiting: Job[] = [];
 let active = 0, hydrated = false;
 
 function artwork(value: unknown): Artwork | undefined {
@@ -24,7 +26,8 @@ function artwork(value: unknown): Artwork | undefined {
   };
   if (!validUrl(item.imageUrl) || typeof item.includesTitle !== "boolean" ||
     !(item.logoUrl === null || validUrl(item.logoUrl)) || !(item.fallbackImageUrl === null || validUrl(item.fallbackImageUrl))) return undefined;
-  return { imageUrl: item.imageUrl as string, includesTitle: item.includesTitle, logoUrl: item.logoUrl as string | null, fallbackImageUrl: item.fallbackImageUrl as string | null };
+  if (!(item.thumbnailUrl === undefined || item.thumbnailUrl === null || validUrl(item.thumbnailUrl))) return undefined;
+  return { imageUrl: item.imageUrl as string, ...(item.thumbnailUrl !== undefined ? { thumbnailUrl: item.thumbnailUrl as string | null } : {}), includesTitle: item.includesTitle, logoUrl: item.logoUrl as string | null, fallbackImageUrl: item.fallbackImageUrl as string | null };
 }
 
 function hydrate() {
@@ -42,7 +45,7 @@ function hydrate() {
       if (value === undefined || ![entry.freshUntil, entry.staleUntil, entry.retryAt, entry.touchedAt].every(Number.isFinite) ||
         entry.staleUntil <= now || entry.staleUntil > now + 30 * day || entry.freshUntil > now + 7 * day ||
         entry.freshUntil > entry.staleUntil || entry.retryAt > now + retryDelay || entry.touchedAt > now) continue;
-      cache.set(entry.key, { key: entry.key, value, freshUntil: entry.freshUntil, staleUntil: entry.staleUntil,
+      cache.set(entry.key, { key: entry.key, value, freshUntil: value && value.thumbnailUrl === undefined ? Math.min(entry.freshUntil, now) : entry.freshUntil, staleUntil: entry.staleUntil,
         retryAt: entry.retryAt, touchedAt: entry.touchedAt, result: Promise.resolve(value) });
     }
   } catch { /* Private mode, blocked storage and corrupt data never block cards. */ }
@@ -71,9 +74,22 @@ export function subscribeHomeArtwork(mediaType: "movie" | "series", tvdbId: numb
   return () => { group.delete(listener); if (!group.size) listeners.delete(key); };
 }
 
-function refresh(mediaType: "movie" | "series", tvdbId: number, key: string): Promise<Artwork> {
+// Keep two slots available for visible cards while nearby rows prefetch.
+function drain() {
+  while (active < 4 && waiting.length) {
+    const visible = waiting.findIndex(job => job.priority === "visible");
+    if (visible < 0 && active >= 2) break;
+    waiting.splice(visible < 0 ? 0 : visible, 1)[0].run();
+  }
+}
+
+function refresh(mediaType: "movie" | "series", tvdbId: number, key: string, priority: Priority): Promise<Artwork> {
   const existing = pending.get(key);
-  if (existing) return existing;
+  if (existing) {
+    const job = waiting.find(job => job.key === key);
+    if (job && priority === "visible") { job.priority = priority; drain(); }
+    return existing;
+  }
   let resolve!: (value: Artwork) => void;
   const result = new Promise<Artwork>(complete => { resolve = complete; });
   pending.set(key, result);
@@ -82,7 +98,7 @@ function refresh(mediaType: "movie" | "series", tvdbId: number, key: string): Pr
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 10000);
     try {
-      const response = await fetch(`/api/v1/metadata/card-artwork?mediaType=${mediaType}&tvdbId=${tvdbId}`, { signal: controller.signal });
+      const response = await fetch(`/api/v1/metadata/card-artwork?mediaType=${mediaType}&tvdbId=${tvdbId}&v=2`, { signal: controller.signal });
       if (!response.ok) throw new Error("Artwork unavailable");
       const payload = await response.json() as { artwork?: unknown };
       const value = artwork(payload.artwork);
@@ -100,22 +116,29 @@ function refresh(mediaType: "movie" | "series", tvdbId: number, key: string): Pr
       else { cache.set(key, { key, value: null, freshUntil: now + retryDelay, staleUntil: now + retryDelay,
         retryAt: now + retryDelay, touchedAt: now, result }); resolve(null); }
       persist();
-    } finally { clearTimeout(timeout); pending.delete(key); active--; waiting.shift()?.(); }
+    } finally { clearTimeout(timeout); pending.delete(key); active--; drain(); }
   };
-  if (active < 4) void run(); else waiting.push(() => void run());
+  waiting.push({ key, priority, run: () => void run() });
+  drain();
   return result;
 }
 
 /** Reuse device results immediately and refresh stale references in the background. */
-export function loadHomeArtwork(mediaType: "movie" | "series", tvdbId: number): Promise<Artwork> {
+export function readHomeArtwork(mediaType: "movie" | "series", tvdbId: number): Artwork {
+  hydrate();
+  const entry = cache.get(`${mediaType}:${tvdbId}`);
+  return entry && entry.staleUntil > Date.now() ? entry.value : null;
+}
+
+export function loadHomeArtwork(mediaType: "movie" | "series", tvdbId: number, priority: Priority = "visible"): Promise<Artwork> {
   hydrate();
   const key = `${mediaType}:${tvdbId}`;
   const now = Date.now();
   const saved = cache.get(key);
   if (saved && saved.staleUntil > now) {
     saved.touchedAt = now;
-    if (saved.freshUntil <= now && saved.retryAt <= now) void refresh(mediaType, tvdbId, key);
+    if (saved.freshUntil <= now && saved.retryAt <= now) void refresh(mediaType, tvdbId, key, priority);
     return saved.result;
   }
-  return refresh(mediaType, tvdbId, key);
+  return refresh(mediaType, tvdbId, key, priority);
 }
