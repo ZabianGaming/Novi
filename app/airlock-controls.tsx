@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { acquireWatch, type ActionTitle, type EpisodeActionTarget, type RequestTarget } from "./acquisition-client";
 import styles from "./title/title.module.css";
+import actionStyles from "./title/title-action-bar.module.css";
 
 type Copy = { id: number; name: string; size: number | null; airlocked: boolean };
 type Status = { used: number | null; capacity: number | null; saved: Copy[]; candidate: Copy | null };
 
-export function AirlockControls({ title, target, episodes }: { title: ActionTitle; target: RequestTarget; episodes: EpisodeActionTarget[] }) {
+export function AirlockControls({ title, target, episodes, compact = false }: { title: ActionTitle; target: RequestTarget; episodes: EpisodeActionTarget[]; compact?: boolean }) {
+  const [inspected, setInspected] = useState(false);
+  const [open, setOpen] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const descriptionId = useId();
+  const active = !compact || inspected;
   const [episodeKey, setEpisodeKey] = useState("");
   const chosen = episodes.find(episode => `${episode.seasonNumber}:${episode.episodeNumber}` === episodeKey) ?? target;
   const scope = JSON.stringify({ title, target: chosen });
@@ -22,6 +28,7 @@ export function AirlockControls({ title, target, episodes }: { title: ActionTitl
   const supported = title.mediaType === "movie" || chosen.kind === "episode";
 
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
     operation.current = controller;
     const timer = setTimeout(() => {
@@ -32,7 +39,14 @@ export function AirlockControls({ title, target, episodes }: { title: ActionTitl
       }).catch(() => { if (!controller.signal.aborted) { setFailed(true); setMessage("TorBox storage could not be checked."); } });
     }, 0);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [scope, supported, reload]);
+  }, [scope, supported, reload, active]);
+
+  useEffect(() => {
+    const element = dialog.current;
+    if (!element) return;
+    if (open && !element.open) element.showModal();
+    else if (!open && element.open) element.close();
+  }, [open]);
 
   async function toggle() {
     const controller = operation.current;
@@ -68,7 +82,8 @@ export function AirlockControls({ title, target, episodes }: { title: ActionTitl
   }
 
   const label = title.mediaType === "series" && chosen.kind === "episode" ? `S${chosen.seasonNumber} E${chosen.episodeNumber}` : "this movie";
-  return <div className={styles.retention}>
+  const storageSummary = !status ? failed ? "Storage check unavailable. Open to retry." : "Open to check AirLock storage." : `${saved ? "Protected in AirLock" : "Save to TorBox AirLock"} · ${label}\n${saved?.name ?? status.candidate?.name ?? ""}\nFull torrent: ${bytes((saved ?? status.candidate)?.size ?? null)}. AirLock: ${bytes(status.used)} / ${bytes(status.capacity)} used.\nSaving or releasing affects the entire torrent, including other episodes in a pack.`;
+  const controls = <div className={styles.retention}>
     {title.mediaType === "series" && episodes.length ? <label className={styles.airlockEpisode}>Save episode<select disabled={busy} value={episodeKey || (target.kind === "episode" ? `${target.seasonNumber}:${target.episodeNumber}` : "")} onChange={event => setEpisodeKey(event.target.value)}>{target.kind !== "episode" ? <option value="">Choose an episode</option> : null}{episodes.map(episode => <option key={`${episode.seasonNumber}:${episode.episodeNumber}`} value={`${episode.seasonNumber}:${episode.episodeNumber}`}>S{episode.seasonNumber} E{episode.episodeNumber} · {episode.episodeName}</option>)}</select></label> : null}
     <button className={styles.retentionSwitch} type="button" role="switch" aria-checked={Boolean(saved)} aria-label={`Save ${label} to TorBox`} aria-busy={busy || supported && !status && !failed} disabled={busy || !status || !supported || !saved && !status.capacity} onClick={() => void toggle()}>
       <span className={styles.settingIcon} aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M6 18h12a4 4 0 0 0 0-8 6 6 0 0 0-11.6-1A4.5 4.5 0 0 0 6 18Z"/><path d="m9 13 2 2 4-4"/></svg></span>
@@ -78,6 +93,15 @@ export function AirlockControls({ title, target, episodes }: { title: ActionTitl
     {status ? <small className={styles.airlockInfo}>{saved?.name ?? status.candidate?.name}{saved || status.candidate ? <br /> : null}Full torrent: {bytes((saved ?? status.candidate)?.size ?? null)}. AirLock: {bytes(status.used)} / {bytes(status.capacity)} used.<br />Saving or releasing affects the entire torrent, including other episodes in a pack.</small> : null}
     {message ? <small className={styles.airlockInfo} role="status">{message}</small> : null}
     <button className={styles.removeLocal} disabled={busy} type="button" onClick={() => setReload(value => value + 1)}>{failed ? "Retry storage check" : "Refresh storage status"}</button>
+  </div>;
+  if (!compact) return controls;
+  return <div className={actionStyles.airlockHost}>
+    <button className={actionStyles.iconButton} data-title-icon="torbox" type="button" title={storageSummary} aria-label={`TorBox save controls for ${label}`} aria-pressed={Boolean(saved)} aria-describedby={descriptionId} aria-haspopup="dialog" aria-expanded={open} aria-busy={busy} onMouseEnter={() => setInspected(true)} onFocus={() => setInspected(true)} onClick={() => { setInspected(true); setOpen(true); }}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 18h12a4 4 0 0 0 0-8 6 6 0 0 0-11.6-1A4.5 4.5 0 0 0 6 18Z"/><path d="m9 13 2 2 4-4"/></svg></button>
+    <span id={descriptionId} className={actionStyles.screenReader}>{storageSummary}</span>
+    <dialog ref={dialog} className={actionStyles.airlockDialog} aria-labelledby={`${descriptionId}-heading`} onClose={() => setOpen(false)}>
+      <div className={actionStyles.dialogHeading}><h2 id={`${descriptionId}-heading`}>Save to TorBox</h2><button type="button" aria-label="Close TorBox controls" onClick={() => setOpen(false)}>×</button></div>
+      {controls}
+    </dialog>
   </div>;
 }
 

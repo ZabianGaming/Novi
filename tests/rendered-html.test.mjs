@@ -161,6 +161,44 @@ test("rejects catalog discovery cleanly while TVDB is unconfigured", async () =>
   assert.doesNotMatch(JSON.stringify(body), /apiKey|subscriberPin|token/i);
 });
 
+test("card artwork returns branded backgrounds and clear logos without changing hero wallpapers", async () => {
+  const previousKey = process.env.TVDB_API_KEY;
+  const originalFetch = globalThis.fetch;
+  process.env.TVDB_API_KEY = "fixture-card-artwork-secret";
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.endsWith("/login")) return Response.json({ data: { token: "fixture-card-token" } });
+    if (url.endsWith("/artwork/types")) return Response.json({ data: [{ id: 3, name: "Background", recordType: "series" }, { id: 15, name: "Background", recordType: "movie" }, { id: 24, name: "Movie ClearLogo", recordType: "movie" }] });
+    if (url.endsWith("/series/301/extended")) return Response.json({ data: { artworks: [
+      { type: 3, image: "/plain.jpg", width: 1920, height: 1080, includesText: false },
+      { type: 3, image: "/branded.jpg", thumbnail: "/branded-small.jpg", width: 1920, height: 1080, includesText: true, language: "eng" },
+    ] } });
+    if (url.endsWith("/movies/302/extended")) return Response.json({ data: { artworks: [
+      { type: 15, image: "/movie.jpg", width: 1920, height: 1080, includesText: false },
+      { type: 24, image: "/logo.png", width: 800, height: 310, language: "eng" },
+    ] } });
+    throw new Error("Provider failure containing a private fixture token");
+  };
+  try {
+    const response = await request("/api/v1/metadata/card-artwork?mediaType=series&tvdbId=301");
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /private/);
+    assert.deepEqual((await response.json()).artwork, { imageUrl: "https://artworks.thetvdb.com/branded.jpg", thumbnailUrl: "https://artworks.thetvdb.com/branded-small.jpg", includesTitle: true, logoUrl: null, fallbackImageUrl: "https://artworks.thetvdb.com/plain.jpg" });
+    const movie = await (await request("/api/v1/metadata/card-artwork?mediaType=movie&tvdbId=302")).json();
+    assert.equal(movie.artwork.includesTitle, false);
+    assert.equal(movie.artwork.logoUrl, "https://artworks.thetvdb.com/logo.png");
+    const hero = await (await request("/api/v1/metadata/backdrop?mediaType=series&tvdbId=301")).json();
+    assert.equal(hero.backdrop.imageUrl, "https://artworks.thetvdb.com/plain.jpg");
+    for (const query of ["mediaType=book&tvdbId=1", "mediaType=movie&tvdbId=-1"]) assert.equal((await request(`/api/v1/metadata/card-artwork?${query}`)).status, 400);
+    const failed = await request("/api/v1/metadata/card-artwork?mediaType=movie&tvdbId=399");
+    assert.equal(failed.status, 502);
+    assert.deepEqual(await failed.json(), { detail: "Artwork is temporarily unavailable." });
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (previousKey === undefined) delete process.env.TVDB_API_KEY; else process.env.TVDB_API_KEY = previousKey;
+  }
+});
+
 test("backdrop endpoint returns full-size series and movie backgrounds and validates IDs", async () => {
   const previousKey = process.env.TVDB_API_KEY;
   const originalFetch = globalThis.fetch;

@@ -3,6 +3,20 @@
    Do not use its own `darkreader` class: it deletes those nodes on disable.
    Only colors are protected; layout, disabled states and motion stay in modules. */
 @media (forced-colors: none) {
+  [data-novi-title-toolbar] [data-title-icon] {
+    color: #f7f7f5 !important;
+    background: rgba(7, 10, 20, .3) !important;
+    border-color: transparent !important;
+    text-shadow: none !important;
+  }
+  [data-novi-title-toolbar] [data-title-icon] * { color: inherit !important; }
+  [data-novi-title-toolbar] [data-title-icon]:hover:not(:disabled) {
+    background: rgba(255, 255, 255, .12) !important;
+    border-color: rgba(255, 255, 255, .25) !important;
+  }
+  [data-novi-title-toolbar] [data-title-icon="watchlist"][aria-pressed="true"] { color: #ffd66b !important; }
+  [data-novi-title-toolbar] [data-title-icon="watched"][aria-pressed="true"],
+  [data-novi-title-toolbar] [data-title-icon="torbox"][aria-pressed="true"] { color: #86d89f !important; }
   [data-novi-media-actions] [data-novi-action],
   [data-novi-secondary-actions] > button,
   [data-novi-media-actions] [data-novi-download-action] > button {
@@ -39,6 +53,11 @@
   }
   [data-novi-media-actions] [data-novi-download-action] > button:hover:not(:disabled) {
     border-color: #cbcdf6 !important;
+  }
+
+  [data-novi-title-toolbar] [data-novi-download-action] > [data-title-icon="download"] {
+    background: rgba(7, 10, 20, .3) !important;
+    border-color: transparent !important;
   }
 
   [data-novi-media-actions] [data-novi-action="play"] {

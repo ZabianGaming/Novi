@@ -7,10 +7,11 @@ const titlePage = await readFile(new URL("../app/title/[mediaType]/[tvdbId]/page
 const episodeGuide = await readFile(new URL("../app/title/series-episodes.tsx", import.meta.url), "utf8");
 const books = await readFile(new URL("../app/books/book-ui.tsx", import.meta.url), "utf8");
 
-test("Continue Watching links to contextual details instead of starting playback", () => {
+test("Continue Watching opens contextual details at the top without jumping to an episode", () => {
   assert.match(browser, /href=\{continueDetailsHref\(item\)\}/);
-  assert.match(browser, /season=\$\{item\.target\.seasonNumber\}.*episode=\$\{item\.target\.episodeNumber\}.*#episode-s/);
+  assert.match(browser, /season=\$\{item\.target\.seasonNumber\}.*episode=\$\{item\.target\.episodeNumber\}/);
   assert.match(browser, /function continueDetailsHref/);
+  assert.doesNotMatch(browser, /#episode-s/);
   assert.doesNotMatch(browser, /onClick=\{\(\) => void acquireWatch/);
 });
 

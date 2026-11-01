@@ -1,5 +1,93 @@
 # Changelog
 
+## 2026-11-01 - Open Continue Watching at title controls
+
+- Remove the episode scroll anchor from Continue Watching links across mobile,
+  TV and desktop. Open title details at the top so Play/Resume stays in view,
+  while retaining the season/episode context for the episode browser.
+
+## 2026-11-01 - Faster home-card artwork loading
+
+- Prioritize visible artwork over nearby prefetch and reserve request capacity so
+  scrolling into new cards does not wait behind the entire prefetch queue.
+- Show device-cached artwork before the visibility observer fires, and refresh
+  older cached references in the background to pick up mobile thumbnails.
+- Use provider-supplied smaller wallpaper variants on mobile, with full-size
+  fallback when unavailable or broken; retain full-resolution desktop/TV artwork
+  and asynchronously decode card images. No image proxy or database storage added.
+
+## 2026-11-01 - Scrollable mobile title details
+
+- Replace mobile About/Related tabs with a continuous layout: description below
+  the play controls, followed by episodes for series and related movies below.
+- Keep desktop and TV content visibility unchanged and align mobile related rows
+  with the description. Remove redundant tab state and use labelled sections.
+
+## 2026-10-31 - Compact title-detail action toolbar
+
+- Arrange bookmark, watched status, download, playlist and TorBox controls beside
+  Play/Resume as accessible icon buttons. Fill saved bookmarks gold and retain
+  watched-state feedback, loading/error handling and TV-sized focus targets.
+- Move whole-title watched actions and TorBox saving out of Title options.
+  TorBox details appear on hover and in a compact dialog that preserves episode
+  selection, save/release and storage refresh; check storage only after interaction.
+- Preserve full download/watchlist buttons elsewhere and the existing theme-proof
+  action colors, including gold saved-bookmark icons.
+
+## 2026-10-31 - Surface selected-season watched actions
+
+- Move the season watched action beside the episode count in the season selector.
+  Mark only the selected season's episodes, and offer "Mark unwatched" when all
+  episodes in that season are complete. Keep the label synchronized with episode
+  progress and season changes, and disable duplicate saves while writing.
+- Preserve the existing bulk watch-history workflow and retention settings;
+  support wrapping on mobile and readable TV remote targets.
+
+## 2026-10-31 - Fade home artwork into compact black footers
+
+- Reveal compact desktop home-card menus at top-right on card hover or keyboard
+  focus, keeping mobile and TV menus hidden. Respect reduced-motion preferences.
+- Slim metadata footers to 28px, reserving extra room only for watched progress,
+  and fade artwork into a matching black footer instead of a separate grey box.
+
+## 2026-10-31 - Larger home cards with separate metadata strips
+
+- Enlarge home cards by about 15% across desktop, mobile and TV. Move type,
+  year and resume metadata into a grey footer on every card, leaving titles and
+  logos lower on the artwork. Keep compact desktop menus within the footer.
+- Show watched progress in red within continuation footers, with a grey track
+  for the remaining portion.
+
+## 2026-10-31 - Persist home artwork references on each device
+
+- Reuse artwork selections across reloads for seven days, showing stale references
+  immediately while one background refresh updates visible cards. Retain good
+  references during outages for up to 30 days; retry missing artwork after six
+  hours and failed requests after five minutes.
+- Bound the versioned device cache to 256 entries and 250,000 serialized characters;
+  store only validated public image URLs and display flags. Corrupt, blocked or
+  full storage falls back to memory without blocking the home screen.
+
+## 2026-10-31 - Branded home-card artwork and smaller quick menus
+
+- Prefer English landscape title artwork from TheTVDB on home cards, then use a
+  separate clear logo over a plain wallpaper when available. Keep accessible
+  title labels and restore visible text if images/logos fail; retain poster and
+  text fallbacks. Hero artwork keeps its existing text-free selection policy.
+- Reduce desktop home-card quick menus to 28px and position them at bottom-right,
+  reserving room beside metadata and above continuation progress. Mobile/TV
+  menus remain hidden.
+
+## 2026-10-31 - Compact landscape home-screen rows
+
+- Use landscape cards for home watchlist, discovery and continuation rows, with
+  concise title/type overlays, slim watched-progress bars and tighter headings
+  and section spacing. Move category browsing below the media rows.
+- Load real title wallpapers as cards approach the viewport, sharing duplicate
+  requests and limiting concurrent lookups. Retain contained poster/text fallbacks
+  when artwork is missing. Preserve title links, episode targets, quick actions,
+  remote focus, and the existing search/browse and TV/movie tab layouts.
+
 ## 2026-10-31 - Release TV, playback renewal and settings improvements
 
 - Merge the accepted UI improvements into main: restore legacy TV remote input,

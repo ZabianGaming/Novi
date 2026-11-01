@@ -10,6 +10,9 @@ test('homepage first HTML includes owned watchlist and continuation rows in fina
  assert.equal((await (await request('/api/v1/watchlist')).json()).items.length,1);
  const response=await request('/');assert.equal(response.status,200);assert.match(response.headers.get('cache-control'),/private.*no-store/);const html=await response.text();const document=parse(html);
  assert.match(document.querySelector('#watchlist')?.textContent||'',/Saved before first paint/);assert.match(document.querySelector('#continue-watching')?.textContent||'',/Resume before first paint/);assert.doesNotMatch(html,/Foreign private title/);
+ assert.ok(document.querySelector('#watchlist [data-home-media-card]'));
+ assert.ok(document.querySelector('#continue-watching [data-home-media-card] [role="progressbar"]'));
+ assert.match(document.querySelector('#continue-watching a')?.getAttribute('href')||'',/^\/title\/movie\/404$/);
  assert.ok(html.indexOf('id="continue-watching"')<html.indexOf('id="watchlist"'));assert.ok(html.indexOf('id="watchlist"')<html.indexOf('id="trending"'));
  }finally{globalThis.fetch=originalFetch;for(const [name,value]of[['TVDB_API_KEY',old.key],['NOVI_AUTH_DISABLED_FOR_TESTS',old.auth]]){if(value===undefined)delete process.env[name];else process.env[name]=value;}db.close();await rm(root,{recursive:true,force:true});}
 });
