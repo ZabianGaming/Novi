@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-10-31 - Require direct clicks to edit settings text fields
+
+- Prevent settings labels, descriptions and row whitespace from focusing text
+  inputs or opening the keyboard, including Connections & API Keys. Preserve
+  accessible labels, direct field clicks, keyboard navigation and toggle labels.
+
 ## 2026-10-31 - Apply TV spacing before the first paint
 
 - Detect TV display mode in a small synchronous head script, honoring saved TV

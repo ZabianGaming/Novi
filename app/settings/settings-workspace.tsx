@@ -3,6 +3,7 @@ import { useDeploymentCapabilities } from "../deployment-capabilities";
 
 import { createContext, useContext, useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import styles from "./settings-workspace.module.css";
+import { preventIndirectTextFieldFocus } from "./text-field-focus";
 
 const groups = [
   { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"], ["network-connections", "Network & connections"]] },
@@ -52,7 +53,7 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
     <aside ref={sidebar} className={styles.sidebar}><h1>System Settings</h1><nav aria-label="Settings sections">
       {availableGroups.map((group) => <div className={styles.group} key={group.name}><h2>{group.name}</h2>{group.items.map(([id, label]) => <a href={`#${id}`} key={id} aria-current={active === id ? "page" : undefined} onClick={(event) => { event.preventDefault(); select(id); }}>{label}</a>)}</div>)}
     </nav><label className={styles.mobileSelect}>Settings section<select value={active} onChange={(event) => select(event.target.value)}>{availableGroups.map((group) => <optgroup key={group.name} label={group.name}>{group.items.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</optgroup>)}</select></label></aside>
-    <div ref={pane} className={styles.content}>{children}</div>
+    <div ref={pane} className={styles.content} onClickCapture={preventIndirectTextFieldFocus}>{children}</div>
   </div></ActivePane.Provider>;
 }
 
