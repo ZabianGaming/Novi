@@ -2,23 +2,27 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { displayMode, displayModeEvent, displayModeKey, isTvBrowser } from "./tv/navigation";
 import { installTvRemote } from "./tv/remote";
+import { installedWebosBack, installWebosLifecycle, isInstalledWebos } from "./tv/webos";
 import styles from "./account/account.module.css";
 
 function savedMode() { try { return displayMode(localStorage.getItem(displayModeKey)); } catch { return "auto" as const; } }
 export function TvBrowserBridge() {
   useEffect(() => {
+    const installed = isInstalledWebos(window as Window & { PalmSystem?: { identifier?: string } });
+    document.documentElement.setAttribute("data-novi-webos-app", String(installed));
+    const lifecycle = installed ? installWebosLifecycle(document) : undefined;
     let dispose: (() => void) | undefined;
     const update = () => {
       dispose?.(); dispose = undefined;
-      const enabled = isTvBrowser(navigator.userAgent, savedMode());
+      const enabled = installed || isTvBrowser(navigator.userAgent, savedMode());
       document.documentElement.setAttribute("data-novi-tv", String(enabled));
-      if (enabled) dispose = installTvRemote();
+      if (enabled) dispose = installTvRemote(document, installed ? () => installedWebosBack(window) : undefined);
     };
     update();
     const storage = (event: StorageEvent) => { if (event.key === displayModeKey || event.key === null) update(); };
     window.addEventListener(displayModeEvent, update); window.addEventListener("storage", storage);
     // Display mode belongs to the document, including between bridge mounts.
-    return () => { dispose?.(); window.removeEventListener(displayModeEvent, update); window.removeEventListener("storage", storage); };
+    return () => { dispose?.(); lifecycle?.(); window.removeEventListener(displayModeEvent, update); window.removeEventListener("storage", storage); };
   }, []);
   return null;
 }

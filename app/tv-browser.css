@@ -6,3 +6,4 @@ html[data-novi-tv="true"] img{-webkit-user-drag:none}
 @media(max-width:1500px){html[data-novi-tv="true"]{--novi-header-height:calc(144px + var(--tv-browser-inset))}}
 
 html[data-novi-tv="true"] [data-tv-card-actions]{display:none!important}
+html[data-novi-tv="true"][data-novi-webos-app="true"]{--tv-browser-inset:0px}

@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import vm from "node:vm";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+import { isInstalledWebos, installedWebosBack, installWebosLifecycle } from "../app/tv/webos.ts";
+import { tvDisplayBootstrap } from "../app/tv/bootstrap.ts";
+import { buildWebos } from "../scripts/build-webos.mjs";
+
+test("installed identity survives hosted sign-in navigation without changing browser mode", () => {
+  for (const identifier of ["org.novi.tv", "org.novi.tv.preview", "org.novi.tv.preview 123", "com.webos.app.browser", "org.novi.tv.other", "org.novi.tv.preview.bad", ""]) {
+    const attributes = {}, PalmSystem = { identifier };
+    vm.runInNewContext(tvDisplayBootstrap, { PalmSystem, localStorage: { getItem: () => "standard" }, navigator: { userAgent: "Chrome" }, document: { documentElement: { setAttribute: (key, value) => attributes[key] = value } } });
+    assert.equal(attributes["data-novi-webos-app"], String(isInstalledWebos({ PalmSystem })));
+    assert.equal(attributes["data-novi-tv"], String(isInstalledWebos({ PalmSystem })));
+  }
+  assert.equal(isInstalledWebos({}), false);
+});
+
+test("installed Back confirms root exit, otherwise navigates within Novi", () => {
+  const actions = [], view = { location: { pathname: "/", assign: path => actions.push(path) }, history: { length: 4, back: () => actions.push("back") }, confirm: () => false, close: () => actions.push("close") };
+  installedWebosBack(view); assert.deepEqual(actions, []);
+  view.confirm = () => true; installedWebosBack(view); assert.deepEqual(actions, ["close"]);
+  view.location.pathname = "/movies"; installedWebosBack(view); assert.equal(actions.at(-1), "back");
+  view.history.length = 1; installedWebosBack(view); assert.equal(actions.at(-1), "/");
+});
+
+test("suspension pauses video before existing persistence without autoplay on return", () => {
+  let callback, capture, disposed = false;
+  const videos = [{ paused: false, pause() { this.paused = true; } }, { paused: true, pause() { throw new Error("already paused"); } }];
+  const doc = { visibilityState: "hidden", querySelectorAll: () => videos, addEventListener: (type, fn, flag) => { assert.equal(type, "visibilitychange"); callback = fn; capture = flag; }, removeEventListener: (type, fn, flag) => { assert.equal(type, "visibilitychange"); assert.equal(fn, callback); assert.equal(flag, true); disposed = true; } };
+  const dispose = installWebosLifecycle(doc); assert.equal(capture, true); callback(); assert.equal(videos[0].paused, true);
+  doc.visibilityState = "visible"; callback(); assert.equal(videos[0].paused, true); dispose(); assert.equal(disposed, true);
+});
+
+test("launcher handles offline, network failure and a bounded credential-free handoff", async () => {
+  const source = await readFile(new URL("../installer/webos/launcher.js", import.meta.url), "utf8");
+  assert.equal(ts.transpile(source, { target: ts.ScriptTarget.ES5, removeComments: true }).replace(/\s/g, ""), ts.transpile(source, { target: ts.ScriptTarget.ESNext, removeComments: true }).replace(/\s/g, ""));
+  for (const scenario of ["offline", "failure", "success"]) {
+    const elements = Object.fromEntries(["status", "retry", "exit", "server"].map(id => [id, { addEventListener() {}, focus() {}, textContent: "" }]));
+    let request, destination, timeout;
+    vm.runInNewContext(source, { window: { NOVI_TV_CONFIG: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev" }, location: { replace: url => destination = url }, addEventListener() {} }, navigator: { onLine: scenario !== "offline" }, document: { getElementById: id => elements[id] }, AbortController, setTimeout: (fn, ms) => { timeout = ms; return 1; }, clearTimeout() {}, fetch: (url, options) => { request = { url, options }; return scenario === "failure" ? Promise.reject(new Error("offline")) : Promise.resolve({}); } });
+    await new Promise(resolve => setImmediate(resolve));
+    if (scenario === "offline") { assert.equal(request, undefined); assert.match(elements.status.textContent, /offline/); }
+    else { assert.equal(timeout, 8000); assert.equal(request.options.credentials, "omit"); assert.equal(request.options.mode, "no-cors"); assert.ok(request.options.signal); }
+    if (scenario === "success") assert.equal(destination, "https://novi-cloud-preview.kellar-drew.workers.dev/");
+    if (scenario === "failure") { assert.equal(destination, undefined); assert.equal(elements.retry.disabled, false); assert.match(elements.status.textContent, /Could not reach/); }
+  }
+  await assert.rejects(buildWebos("https://private-token.example"), /custom origins/);
+});

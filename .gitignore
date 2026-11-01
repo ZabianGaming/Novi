@@ -38,6 +38,7 @@ yarn-error.log*
 
 /dist/
 /dist-cloud/
+/dist-webos/
 /.wrangler/
 /outputs/
 /work/

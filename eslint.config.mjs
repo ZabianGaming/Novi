@@ -12,6 +12,7 @@ const eslintConfig = defineConfig([
     ".next/**",
     "dist/**",
     "dist-cloud/**",
+    "dist-webos/**",
     "out/**",
     "build/**",
     ".novi/**",

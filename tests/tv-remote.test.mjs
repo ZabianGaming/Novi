@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { installTvRemote } from "../app/tv/remote.ts";
 
-function fixture({legacyFocus=false}={}) {
-  const saved=Object.fromEntries(["HTMLElement","Element","getComputedStyle","MutationObserver"].map(key=>[key,globalThis[key]]));
+function fixture({legacyFocus=false,onBack}={}) {
+  const saved=Object.fromEntries(["HTMLElement","Element","getComputedStyle","MutationObserver","KeyboardEvent"].map(key=>[key,globalThis[key]]));
+  globalThis.KeyboardEvent = class extends Event { constructor(type, options) { super(type, options); this.key = options.key; } };
   let doc;
   class Element extends EventTarget {
     constructor(kind,left=0){super();this.kind=kind;this.left=left;this.attributes=new Map();this.clicks=0;this.scrolls=[];}
@@ -27,7 +28,7 @@ function fixture({legacyFocus=false}={}) {
   doc.body.querySelectorAll=()=>[first,second];
   doc.querySelector=()=>null;
   doc.querySelectorAll=selector=>selector.includes("data-tv-focused") ? [first,second].filter(element=>element.hasAttribute("data-tv-focused")) : [];
-  const dispose=installTvRemote(doc);
+  const dispose=installTvRemote(doc,onBack);
   const key=(key,code=0,which=0,prevented=false)=>{
     const event=new Event("keydown",{cancelable:true});Object.assign(event,{key,keyCode:code,which});
     if(prevented)event.preventDefault();view.dispatchEvent(event);return event;
@@ -41,6 +42,16 @@ test("window-targeted legacy remote keys enter app focus, navigate and activate 
     f.key("Right");assert.equal(f.doc.activeElement,f.second);
     f.key("Return");assert.equal(f.second.clicks,1);
     f.key("Left");assert.equal(f.doc.activeElement,f.first);
+  }finally{f.cleanup();}
+});
+
+test("installed-app Back runs only after overlays and Escape handlers yield",()=>{
+  let backs=0;const f=fixture({onBack:()=>backs++});try {
+    f.key("Unidentified",461);assert.equal(backs,1);
+    f.doc.querySelector=()=>({});f.key("Unidentified",461);assert.equal(backs,1);
+    f.doc.querySelector=()=>null;
+    f.doc.body.addEventListener("keydown",event=>event.preventDefault());
+    f.key("Unidentified",461);assert.equal(backs,1);
   }finally{f.cleanup();}
 });
 

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-01 - LG webOS installed app pilot
+
+- Add an LG CLI build producing a small Novi Preview IPK for webOS Dev Manager,
+  with a bounded connection check, Retry/Exit controls and existing Novi icons.
+- Reuse the hosted Novi interface and account/progress paths. Installed-app mode
+  removes browser-toolbar spacing, handles Back after overlays, and pauses video
+  on suspension before existing progress persistence. Normal browser mode stays
+  separate. LG installation, playback and login persistence require TV acceptance.
+- Include fixed preview/production package targets, an explicit file allowlist,
+  build receipts and installation/acceptance documentation. Developer Mode expiry
+  still applies; no store publication, TV installation or production release.
+
 ## 2026-11-01 - Repair main workflow test fixture and retain failure logs
 
 - Fix the cloud settings test fixture to load the real text-field focus helper

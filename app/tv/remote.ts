@@ -11,7 +11,7 @@ function available(element: HTMLElement) {
 function textEditing(element: Element) { return element.matches('textarea,select,[contenteditable]:not([contenteditable="false"]),input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"])'); }
 
 /** Only installed in TV mode. Existing component keyboard handlers take priority. */
-export function installTvRemote(doc: Document = document) {
+export function installTvRemote(doc: Document = document, onBack?: () => void) {
   const view = doc.defaultView!;
   const focus = (element: HTMLElement) => {
     doc.querySelectorAll('[data-tv-focused]').forEach(node => node.removeAttribute('data-tv-focused'));
@@ -41,7 +41,10 @@ export function installTvRemote(doc: Document = document) {
         const dialog = dialogs[dialogs.length - 1];
         if (dialog) { const cancel = new Event('cancel', { cancelable: true }); if (dialog.dispatchEvent(cancel)) dialog.close(); }
       }
-      if (!overlay && !escape.defaultPrevented && view.history.length > 1) view.history.back();
+      if (!overlay && !escape.defaultPrevented) {
+        if (onBack) onBack();
+        else if (view.history.length > 1) view.history.back();
+      }
       return;
     }
     const active = doc.activeElement instanceof HTMLElement ? doc.activeElement : null;

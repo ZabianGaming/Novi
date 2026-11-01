@@ -1,0 +1,106 @@
+# LG webOS app pilot
+
+Status: first IPK built; physical installation and installed-app acceptance pending.
+Branch: `codex/lg-webos-app`, created from `origin/main` on 2026-11-01.
+
+## Install the first preview
+
+Build with `npm ci`, then `npm run build:webos -- preview`. The official LG CLI
+is pinned as a development dependency; no global SDK installation is needed.
+
+File: `dist-webos/preview/org.novi.tv.preview_0.1.0_all.ipk`.
+App title: **Novi Preview**. App ID: `org.novi.tv.preview`.
+Server: `https://novi-cloud-preview.kellar-drew.workers.dev`.
+
+1. Keep the TV's Developer Mode session active and Key Server enabled.
+2. Open the same webOS Dev Manager/device connection used to install Hearth.
+3. Choose **Install**, select the IPK above, then launch **Novi Preview**.
+4. Sign in using an approved Novi account if prompted; do not assume the separate
+   browser's session will carry over. The package contains no account password, provider key or
+   server secret. Session persistence across app/TV restarts needs TV acceptance.
+5. Browse and play a known-compatible source. Pause, seek, exit playback, reopen
+   the title and check its resume position on another Novi device.
+
+The package uses LG's hosted web-app approach: a small local launcher navigates
+directly to the HTTPS site, without an iframe or external browser launch. Normal
+Novi authentication, authorization, acquisition and playback/progress code run
+on the hosted origin. This branch does not include the Stremio pilot.
+
+## Current behavior
+
+- The launcher checks offline status and makes one bounded eight-second network
+  request before handing off. That credential-free, no-CORS request verifies
+  reachability only: an opaque response cannot establish HTTP health or sign-in.
+  Failure offers remote-accessible Try again/Exit controls. Once navigation has
+  handed off, hosted-page/network failures use the web engine's behavior; relaunch
+  the app to recover. There is no background network loop or download service.
+- The native `PalmSystem.identifier` identifies the Novi package for presentation
+  and lifecycle behavior across login/navigation. It is never an auth mechanism.
+  Installed Novi always uses TV mode, with the browser-toolbar inset removed.
+  Existing website TV/Standard preferences remain browser-specific.
+- Arrows/OK use existing Novi remote navigation. Back first yields to menus,
+  dialogs and the player. Outside overlays it navigates back; at Home/Login it
+  asks to exit. The IPK requests Back key delivery with `disableBackHistoryAPI`.
+- On app hiding, playing videos pause before existing progress/session handlers
+  run. Returning does not auto-resume. Abrupt power loss can still lose recent
+  updates. Playback compatibility is the existing LG web engine's compatibility;
+  an IPK adds no codecs, transcoder, native decoder or Stremio dependency.
+- Cloud UI/API changes arrive on a fresh page load/relaunch without reinstalling
+  the IPK. Changes to the launcher, package metadata, permissions or icons need
+  a new package/version. Running pages are not hot-updated during playback.
+
+## Packaging and releases
+
+`installer/webos/` contains launcher sources, package metadata and PNG icons
+derived from Novi's existing `public/novi-mark.svg`. `scripts/build-webos.mjs`
+uses an explicit file allowlist and rejects unexpected staging files. It only
+accepts the fixed preview and production targets, not arbitrary URLs or secrets.
+The IPK and build receipt live under ignored `dist-webos/`.
+
+The receipt includes destination, app ID/version, Git revision, dirty flag and
+IPK SHA-256. For a delivered build, rebuild after committing/pushing so the
+receipt identifies a clean revision matching the hosted release. The official
+packager also supports `npx ares-package --info-detail <path-to-ipk>`.
+
+The production build command is `npm run build:webos -- production`; it uses the
+separate `org.novi.tv` ID/title **Novi** and production URL. This builds a file
+only: it neither installs on a TV nor deploys production. The initial delivery
+is preview only. Preview is shared by feature branches and follows whichever
+revision is most recently deployed there; use the stable production target only
+after owner-requested release/acceptance.
+
+Developer Mode installations are still temporary. Renew before expiry; LG can
+remove developer-installed apps when the session disables. Installing an IPK
+does not bypass that rule or publish the app to the store.
+
+## Acceptance checklist
+
+- Install/launch from LG Home and Hearth. Confirm title and icon.
+- Verify login, typing with the LG keyboard, logout and persistent login after
+  app relaunch and TV restart. No credentials should be requested by the launcher.
+- Confirm arrows/OK/Magic Remote pointer, visible focus and Back behavior on
+  title pages, search, settings, menus and playback. Test root exit cancellation.
+- Test picture/sound, pause/resume, forward/back seeks, English subtitles and
+  source switching. Compare a compatible MP4 with provider HLS; record failures
+  separately. The Stremio sample test does not establish Novi player acceptance.
+- Switch to LG Home/another app during playback: confirm audio stops, progress
+  saves and playback stays paused on return. Cross-check resume on desktop.
+- Launch with the network disconnected and test Retry after reconnecting.
+- Reopen after a cloud UI update; confirm the installed shell remains usable.
+
+Known target from the existing browser work: LG 55NANO81ANA, webOS 5.6.2-21
+(Chromium 68). See [browser compatibility](lg-browser-compatibility.md).
+
+Validation on 2026-11-01: full application build and 1,246 tests passed;
+TypeScript and scoped ESLint passed. The focused 22-test TV set covers installed
+identity, Back/overlay priority, suspension, launcher offline/failure/handoff,
+legacy syntax, existing navigation and fullscreen. LG CLI 3.2.6 built and
+inspected the IPK. A browser fixture verified readable launcher error controls
+and arrow focus. These checks do not emulate the LG app runtime or media engine.
+
+References checked 2026-11-01:
+
+- [LG hosted web apps](https://webostv.developer.lge.com/develop/getting-started/web-app-types)
+- [LG app metadata](https://webostv.developer.lge.com/develop/references/appinfo-json)
+- [LG Back behavior](https://webostv.developer.lge.com/develop/guides/back-button)
+- [LG Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)
