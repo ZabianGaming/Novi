@@ -22,8 +22,23 @@ test("TV route helpers keep links, episode context and pagination within bounded
   assert.equal(boundedPage("999999"), 420); assert.equal(boundedPage("-1"), 0); assert.equal(boundedPage("1e9"), 0);
 });
 
+test("TV design preview requires authentication before rendering fixture controls", async () => {
+  let user = null, rendered = 0;
+  const page = await load("app/tv/design/page.tsx", {
+    "next/navigation": { redirect: path => { throw new Error(`REDIRECT ${path}`); } },
+    "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
+    "../interface-shell": { TvShell: ({ children }) => children },
+    "./preview": { TvDesignPreview: () => { rendered++; return jsx.jsx("div", { children: "Fixture controls" }); } },
+  });
+  await assert.rejects(page.default(), /REDIRECT \/login\?returnTo=%2Ftv%2Fdesign/);
+  assert.equal(rendered, 0);
+  user = { id: "viewer-A" };
+  assert.match(renderToStaticMarkup(await page.default()), /Fixture controls/);
+  assert.equal(rendered, 1);
+});
+
 test("TV server pages authorize first, load only the viewer's data, and isolate search/settings", async () => {
-  const shell = await load("app/tv/interface-shell.tsx", { "./interface-model": { tvTitleHref } });
+  const shell = await load("app/tv/interface-shell.tsx", { "./interface-model": { tvTitleHref }, "./icons": { TvIcon: () => null } });
   let user = null; const calls = [];
   const item = { mediaType: "movie", tvdbId: 42, name: "Fixture movie", imageUrl: null, year: "2026", slug: null, releaseDate: null, overview: null, score: 0 };
   const home = await load("app/tv/page.tsx", {

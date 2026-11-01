@@ -4,6 +4,11 @@ The next design iteration is tracked in the
 [TV UI overhaul plan and checklist](tv-ui-overhaul-plan.md). The initial interface
 below is the baseline, not completion of that overhaul.
 
+Phase 1's authenticated sample preview is at `/tv/design`, also linked from
+Settings > Development tools. It exercises proposed Home/title/player layouts,
+focus, dialogs and control states without playing media or modifying the library.
+The real player and complete browsing redesign follow in later phases.
+
 Status: first TV interface implemented; physical browsing/playback acceptance
 pending. Branch: `codex/lg-webos-app`.
 

@@ -3,3 +3,6 @@
 @media(max-width:1000px){.header{height:144px;display:block;padding:10px 24px}.brand{display:block;font-size:20px;padding:8px 0}.header nav{overflow:auto}.header nav a{font-size:18px;padding:12px 14px;white-space:nowrap}.content{padding:178px 24px 48px}.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.detailPoster{display:none}.heading{display:block}.heading p{margin-bottom:20px}.episode{display:block}.episode [data-episode-actions]{margin-top:16px}.shell{--novi-header-height:144px}}
 .rail::-webkit-scrollbar{height:8px}.rail::-webkit-scrollbar-track{background:#11162a}.rail::-webkit-scrollbar-thumb{background:#424b69;border-radius:4px}
 .shell .controls button{font-size:21px;min-height:56px;padding:12px 22px;margin:0 16px 12px 0}.shell .controls [data-title-icon]{width:auto;height:auto;min-width:56px}
+.shell{background:var(--tv-bg,#080b14);color:var(--tv-text,#f5f6fc)}
+.rail{padding:20px 18px 28px;margin:-8px -18px}.poster{transition:transform var(--tv-motion,150ms)}.card:focus .poster{transform:scale(1.035)}.card:hover:not(:focus) .poster{transform:scale(1.015)}
+@media(prefers-reduced-motion:reduce){.poster{transition:none}.card:focus .poster,.card:hover:not(:focus) .poster{transform:none}}

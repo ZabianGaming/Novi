@@ -9,7 +9,7 @@ function fixture({legacyFocus=false,onBack}={}) {
   class Element extends EventTarget {
     constructor(kind,left=0){super();this.kind=kind;this.left=left;this.attributes=new Map();this.clicks=0;this.scrolls=[];}
     matches(selector){return selector.startsWith(":disabled") ? false : selector.startsWith("textarea") ? this.kind==="input" : this.kind==="button";}
-    closest(){return null;}
+    closest(selector){return selector === '[data-tv-region]' ? this.region || null : null;}
     getBoundingClientRect(){return {left:this.left,top:100,right:this.left+100,bottom:150,width:100,height:50};}
     setAttribute(key,value){this.attributes.set(key,value);}
     getAttribute(key){return this.attributes.get(key)??null;}
@@ -68,5 +68,22 @@ test("text editing, component-owned keys and disposed remote handlers keep their
     f.doc.activeElement=f.input;assert.equal(f.key("Left").defaultPrevented,false);assert.equal(f.doc.activeElement,f.input);
     f.doc.activeElement=f.first;f.key("Right",39,0,true);assert.equal(f.doc.activeElement,f.first);
     f.dispose();assert.equal(f.key("Right").defaultPrevented,false);assert.equal(f.doc.activeElement,f.first);
+  }finally{f.cleanup();}
+});
+
+test("remote integration stays within named rows and restores the last item on return",()=>{
+  const f=fixture();try {
+    const third=new f.first.constructor("button",0),fourth=new f.first.constructor("button",140);
+    for(const [region,elements] of [["navigation",[f.first,f.second]],["titles",[third,fourth]]]) {
+      for(const [index,element] of elements.entries()) { element.region={getAttribute:()=>region};element.setAttribute('data-tv-key',String(index)); }
+    }
+    f.doc.body.querySelectorAll=()=>[f.first,f.second,third,fourth];
+    f.doc.activeElement=f.first;
+    f.key("Right");assert.equal(f.doc.activeElement,f.second);
+    f.key("Right");assert.equal(f.doc.activeElement,f.second);
+    f.key("Down");assert.equal(f.doc.activeElement,third);
+    f.key("Right");assert.equal(f.doc.activeElement,fourth);
+    f.key("Up");assert.equal(f.doc.activeElement,f.second);
+    f.key("Down");assert.equal(f.doc.activeElement,fourth);
   }finally{f.cleanup();}
 });

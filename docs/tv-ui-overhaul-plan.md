@@ -1,6 +1,7 @@
 # TV UI overhaul: implementation plan and completion checklist
 
-Status: planning baseline recorded; implementation phases below have not started.
+Status: Phase 1 foundation and interactive prototype implemented; physical owner
+review remains open. Later implementation phases below have not started.
 Branch: `codex/lg-webos-app`. Target: hosted `/tv` interface inside the installed
 LG app, with ordinary-browser TV access retained. Production remains unchanged
 until an explicit merge/release request.
@@ -68,18 +69,18 @@ recordings and measurements stay out of Git if they contain private account data
 
 ## Phase 1 — Visual system and interaction prototype
 
-- [ ] Define TV-only tokens for safe margins, type, spacing, surfaces, radii,
+- [x] Define TV-only tokens for safe margins, type, spacing, surfaces, radii,
   icon dimensions, action sizes, contrast, focus borders and animation timing.
   Draft at 1920×1080, check 1280×720 and actual physical viewing distance; do not
   assume viewport pixels map directly to panel resolution.
-- [ ] Build a reusable TV button, icon button, navigation item, card, rail, dialog,
+- [x] Build a reusable TV button, labeled icon button, navigation item, card, rail, dialog,
   input and status treatment with default/hover/focus/current/disabled/busy states.
-- [ ] Create representative Home, title and player previews using fixture data;
+- [x] Create representative Home, title and player previews using fixture data;
   exercise artwork failure, long titles and reduced-motion preferences.
-- [ ] Prototype a stable landscape hero and an expanding focused card. Choose
+- [x] Prototype a stable landscape hero and an expanding focused card. Choose
   one browsing behavior after testing; avoid cumulative scaling/reflow or a
   second competing hero. Do not ship both competing interaction models.
-- [ ] Add named navigation regions, stable item IDs, focus restoration and
+- [x] Add named navigation regions, stable item IDs, focus restoration and
   modal ownership to the remote layer. Retain generic spatial navigation as a
   fallback for unconverted screens, with only one handler owning each key.
 - [ ] Compare the prototype on the LG using arrows, held keys and Magic Remote.
@@ -234,3 +235,16 @@ with its reason and validation impact.
   Next deliverable: Phase 0 physical baseline plus Phase 1 interaction/visual
   prototype. User review should compare real focus behavior and representative
   Home/title/player views before expanding the design across all routes.
+- 2026-11-01: Phase 1 implementation adds `/tv/design`, an authenticated sample
+  preview reachable through Settings > Development tools. Home, Title, Player
+  and States panels use shared TV tokens, labeled icon buttons, a dialog/input/
+  status system, and sample-only interactions without streams or account writes.
+  Existing TV navigation gains labeled icons and distinct current/focus states;
+  existing rails gain modest artwork enlargement and deterministic row movement.
+  The chosen prototype uses a stable hero plus poster enlargement, keeping logical
+  focus footprints unchanged. Route-level Back restoration remains Phase 2;
+  Phase 1 supplies row memory and preview/dialog restoration within the document.
+  Local browser checks at 1920×1080 and 1280×720 cover long titles, rail scrolling,
+  row memory, input fallback, modal trapping/opener restoration and page overflow.
+  All 1,257 tests passed; final focused tests, TypeScript and scoped lint passed.
+  A real remote comfort/readability review remains required before Phase 1 sign-off.

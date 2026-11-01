@@ -1,5 +1,6 @@
 import { installTvTitleFocus } from "./title-focus.ts";
 import { belowHeader, nextSpatialTarget, remoteKey, type Direction } from "./navigation.ts";
+import { nextRegionTarget, type RegionMemory } from "./region-navigation.ts";
 
 const focusable = 'a[href],button,input:not([type="hidden"]),select,textarea,summary,[tabindex]';
 const clickable = 'a[href],button,summary,[role="button"]';
@@ -13,6 +14,7 @@ function textEditing(element: Element) { return element.matches('textarea,select
 /** Only installed in TV mode. Existing component keyboard handlers take priority. */
 export function installTvRemote(doc: Document = document, onBack?: () => void) {
   const view = doc.defaultView!;
+  const regionMemory: RegionMemory = new Map();
   const focus = (element: HTMLElement) => {
     doc.querySelectorAll('[data-tv-focused]').forEach(node => node.removeAttribute('data-tv-focused'));
     element.setAttribute('data-tv-focused', 'true');
@@ -77,7 +79,13 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
     };
     const candidates = targets.filter(element => !element.hasAttribute('data-tv-surface') && boxFor(element).height > 0);
     const origin = active && candidates.includes(active) ? active : null;
-    const target = origin ? nextSpatialTarget(boxFor(origin), candidates.filter(element => element !== origin).map(element => ({ target: element, box: boxFor(element) })), key as Direction)
+    // Include offscreen rows so Up can restore a preceding rail after scrolling.
+    const regionItems = !modal && !popup ? targets.filter(element => !element.hasAttribute('data-tv-surface')).map(element => {
+      const region = element.closest('[data-tv-region]')?.getAttribute('data-tv-region');
+      return { target: element, region: region || null, key: element.getAttribute('data-tv-key') || element.id || element.getAttribute('href') || String(targets.indexOf(element)) };
+    }) : [];
+    const regionTarget = origin ? nextRegionTarget(origin, regionItems, regionMemory, key as Direction) : undefined;
+    const target = regionTarget !== undefined ? regionTarget : origin ? nextSpatialTarget(boxFor(origin), candidates.filter(element => element !== origin).map(element => ({ target: element, box: boxFor(element) })), key as Direction)
       : candidates.find(element => element.getAttribute('aria-current') === 'page') || candidates[0];
     event.preventDefault();
     if (target) focus(target);

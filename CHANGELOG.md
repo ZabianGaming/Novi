@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-01 - TV design foundations and interactive preview
+
+- Add TV design tokens, labeled icon controls with larger focused icons, distinct
+  navigation/current states, remote-usable dialogs, input and recovery treatments.
+- Add authenticated `/tv/design` with sample Home, title, player and control-state
+  panels, reachable under TV Settings > Development tools. Sample actions do not
+  start streams or change account data.
+- Add deterministic horizontal row navigation and remembered vertical destinations,
+  retaining spatial fallback for existing forms, grids and scoped overlays.
+- Enlarge focused artwork within stable card footprints and respect reduced motion.
+  Track owner LG review separately from automated Phase 1 implementation checks.
+
 ## 2026-11-01 - TV UI overhaul planning
 
 - Record the artwork-led design direction, explicit remote/focus behavior,
