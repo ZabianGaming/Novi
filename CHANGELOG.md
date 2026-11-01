@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-01 - Scrollable mobile title details
+
+- Replace mobile About/Related tabs with a continuous layout: description below
+  the play controls, followed by episodes for series and related movies below.
+- Keep desktop and TV content visibility unchanged and align mobile related rows
+  with the description. Remove redundant tab state and use labelled sections.
+
 ## 2026-10-31 - Compact title-detail action toolbar
 
 - Arrange bookmark, watched status, download, playlist and TorBox controls beside
