@@ -96,6 +96,12 @@ test("GitHub runs checks only and cannot upload to Cloudflare", async () => {
   assert.ok(!workflow.on.pull_request_target);
   assert.deepEqual(Object.keys(workflow.jobs).sort(), ["checks", "cloud"]);
   assert.equal(workflow.permissions.contents, "read");
+  const applicationTests = workflow.jobs.checks.steps.find(step => step.id === "application_tests");
+  assert.equal(applicationTests.shell, "bash", "GitHub bash uses pipefail so tee cannot hide test failures");
+  assert.match(applicationTests.run, /^npm test 2>&1 \| tee /);
+  const failedLog = workflow.jobs.checks.steps.find(step => step.with?.name?.startsWith("application-test-log-"));
+  assert.equal(failedLog.if, "failure() && steps.application_tests.outcome == 'failure'");
+  assert.equal(failedLog.with.path, "${{ runner.temp }}/novi-application-checks.log");
   const text = JSON.stringify(workflow);
   for (const forbidden of ["${{ secrets.", "wrangler deploy", "deploy-cloud.mjs preview", "deploy-cloud.mjs production", "id-token", "environment"])
     assert.ok(!text.includes(forbidden), `CI must not contain ${forbidden}`);

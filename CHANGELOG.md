@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-01 - Repair main workflow test fixture and retain failure logs
+
+- Fix the cloud settings test fixture to load the real text-field focus helper
+  added to SettingsWorkspace, and verify that the handler remains wired. This
+  resolves the single application-test failure shared by Cloud checks 43 and 44.
+- Give the full application test step a clear name and retain failed test logs
+  as seven-day artifacts without masking failing exit codes. Keep all checks
+  and the existing main/PR/manual triggers; GitHub still performs no deployment.
+- Document how to inspect failed jobs and manually validate a feature revision.
+
 ## 2026-11-01 - Open Continue Watching at title controls
 
 - Remove the episode scroll anchor from Continue Watching links across mobile,

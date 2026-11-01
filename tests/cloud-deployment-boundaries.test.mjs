@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { preventIndirectTextFieldFocus } from "../app/settings/text-field-focus.ts";
 import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
 import { cloudRequestGuard, requireLocalCapability, deploymentCapabilities, UnsupportedCloudFeatureError } from "../modules/deployment/capabilities.ts";
 import { getRuntimeBindings } from "../modules/runtime.ts";
@@ -74,12 +75,14 @@ test("cloud settings navigation omits local panes and stale local pane children 
   const dependencies = {
     "../deployment-capabilities": { useDeploymentCapabilities: () => deploymentCapabilities() },
     "./settings-workspace.module.css": { default: {} },
+    "./text-field-focus": { preventIndirectTextFieldFocus },
     react: { createContext: () => ({ Provider: "context" }), useContext: () => "library", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "library" },
     "react/jsx-runtime": { jsx, jsxs: jsx },
   };
   const context = { exports: {}, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/settings/settings-workspace.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const tree = context.exports.SettingsWorkspace({ children: "content" });
+  assert.equal(tree.props.children.props.children[1].props.onClickCapture, preventIndirectTextFieldFocus, "settings keep their real direct-textbox focus handler");
   const hrefs = [];
   function walk(node) { if (!node || typeof node !== "object") return; if (Array.isArray(node)) return node.forEach(walk); if (node.type === "a") hrefs.push(node.props.href); walk(node.props?.children); }
   walk(tree);
