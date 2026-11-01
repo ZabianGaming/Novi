@@ -95,3 +95,22 @@ Builds deployment trigger must also stay disabled to prevent competing uploads.
 
 Cloudflare references: [deploy and secrets-file options](https://developers.cloudflare.com/workers/wrangler/commands/workers/),
 [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+
+## Diagnosing GitHub check failures
+
+In GitHub, open Actions > Cloud checks > the failed run. The Application checks
+job runs TypeScript, release-script lint and the full build/test suite. The two
+Cloud artifact jobs build and test preview/production artifacts without deploying.
+A red run means at least one check failed, even if the local deployment succeeded.
+
+Open the failed step and find the first `not ok` test and its error/stack trace.
+Failed application-test output is also saved as an `application-test-log-<sha>`
+artifact for seven days. The log capture preserves the test command's failing exit
+status. Reproduce the named test locally, fix its cause, then run `npm test` to
+check the full suite. Keep tests enabled rather than bypassing failed assertions.
+
+To validate a feature fix before merging, use Run workflow, select the feature
+branch and run Cloud checks. The manual trigger runs all three jobs on that branch;
+normal feature pushes still do not trigger it. Require all three jobs to succeed
+for the exact revision being reviewed. Rerunning an old failed main run tests its
+old code, so it cannot validate a fix committed on a new branch.

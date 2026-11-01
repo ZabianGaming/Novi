@@ -35,7 +35,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes ffmpeg
-      - run: npm test
+      - name: Build and test application
+        id: application_tests
+        shell: bash
+        run: npm test 2>&1 | tee "$RUNNER_TEMP/novi-application-checks.log"
+      - name: Upload failed application test log
+        if: failure() && steps.application_tests.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: application-test-log-${{ github.sha }}
+          path: ${{ runner.temp }}/novi-application-checks.log
+          if-no-files-found: warn
+          retention-days: 7
 
   cloud:
     name: Cloud artifact (${{ matrix.target }})
