@@ -1,7 +1,16 @@
 # LG webOS app pilot
 
-Status: first IPK built; physical installation and installed-app acceptance pending.
+Status: first IPK installed on the owner's LG; login startup and playback
+acceptance pending.
 Branch: `codex/lg-webos-app`, created from `origin/main` on 2026-11-01.
+
+Owner acceptance update: installation succeeded, but the login page briefly
+appeared before Vinext's default client error boundary. The earlier Chromium 68
+polyfills are present. Optional service-worker setup and native identity reads
+now guard synchronous exceptions as well as rejected promises; tests reproduce
+these restricted-API failures. This is startup hardening, not confirmation of
+the TV's exact exception. Retest by fully closing/reopening the existing app;
+if it persists, inspect the first console error before making further changes.
 
 ## Install the first preview
 

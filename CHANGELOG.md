@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-01 - Guard optional LG startup APIs
+
+- Keep online sign-in available when a restricted TV webview synchronously throws
+  while accessing/registering a service worker or reading native app identity.
+- Cover missing, throwing and rejecting APIs with regression tests. The reported
+  LG client error screen still needs a physical retest or console evidence to
+  identify its exact exception; no IPK reinstall is needed for these hosted fixes.
+
 ## 2026-11-01 - LG webOS installed app pilot
 
 - Add an LG CLI build producing a small Novi Preview IPK for webOS Dev Manager,

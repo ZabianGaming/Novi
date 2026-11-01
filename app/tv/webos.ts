@@ -1,6 +1,7 @@
 /** Presentation/lifecycle hint only. Never use native app identity for authorization. */
 export function isInstalledWebos(view: { PalmSystem?: { identifier?: string } }) {
-  return /^org\.novi\.tv(?:\.preview)?(?: |$)/.test(view.PalmSystem?.identifier || "");
+  try { return /^org\.novi\.tv(?:\.preview)?(?: |$)/.test(view.PalmSystem?.identifier || ""); }
+  catch { return false; /* A restricted native bridge must not crash sign-in. */ }
 }
 
 export function installedWebosBack(view: Window) {

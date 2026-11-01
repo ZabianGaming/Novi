@@ -5,6 +5,7 @@ import { syncPlaybackHistory } from "./playback-history";
 import { syncListeningProgress } from "./listening-progress";
 import { loadOfflineModules } from "./offline-modules";
 import { createVisiblePoller } from "./visible-poller";
+import { registerOfflineWorker } from "./offline-worker-registration";
 
 /** Cache only the public player shell; account history remains authenticated. */
 export function OfflineBridge() {
@@ -20,7 +21,7 @@ export function OfflineBridge() {
         return !listeningSynced || result.pending || result.synced || result.historySynced === false || result.watchTimeSynced === false ? 60_000 : 5 * 60_000;
       } catch { return 60_000; /* The durable outbox remains available for retry. */ }
     }
-    if ("serviceWorker" in navigator) void navigator.serviceWorker.register("/offline-sw.js").catch(() => undefined);
+    registerOfflineWorker();
     const poller = createVisiblePoller(sync, 60_000);
     return () => poller.dispose();
   }, []);

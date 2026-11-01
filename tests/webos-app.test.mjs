@@ -6,6 +6,25 @@ import ts from "typescript";
 import { isInstalledWebos, installedWebosBack, installWebosLifecycle } from "../app/tv/webos.ts";
 import { tvDisplayBootstrap } from "../app/tv/bootstrap.ts";
 import { buildWebos } from "../scripts/build-webos.mjs";
+import { registerOfflineWorker } from "../app/offline-worker-registration.ts";
+
+test("restricted optional webview APIs cannot crash login startup", async () => {
+  const denied = () => { throw new DOMException("Denied", "SecurityError"); };
+  const view = Object.defineProperty({}, "PalmSystem", { get: denied });
+  assert.equal(isInstalledWebos(view), false);
+  assert.equal(isInstalledWebos({ PalmSystem: Object.defineProperty({}, "identifier", { get: denied }) }), false);
+  const attributes = {};
+  const context = { localStorage: { getItem: () => "auto" }, navigator: { userAgent: "Web0S" }, document: { documentElement: { setAttribute: (key, value) => attributes[key] = value } } };
+  Object.defineProperty(context, "PalmSystem", { get: denied });
+  assert.doesNotThrow(() => vm.runInNewContext(tvDisplayBootstrap, context));
+  assert.equal(attributes["data-novi-tv"], "true");
+  assert.equal(attributes["data-novi-webos-app"], "false");
+  for (const nav of [{}, Object.defineProperty({}, "serviceWorker", { get: denied }), { serviceWorker: { register: denied } }, { serviceWorker: { register: () => Promise.reject(new Error("unavailable")) } }]) assert.doesNotThrow(() => registerOfflineWorker(nav));
+  let registered;
+  registerOfflineWorker({ serviceWorker: { register: path => { registered = path; return Promise.resolve({}); } } });
+  assert.equal(registered, "/offline-sw.js");
+  await new Promise(resolve => setImmediate(resolve));
+});
 
 test("installed identity survives hosted sign-in navigation without changing browser mode", () => {
   for (const identifier of ["org.novi.tv", "org.novi.tv.preview", "org.novi.tv.preview 123", "com.webos.app.browser", "org.novi.tv.other", "org.novi.tv.preview.bad", ""]) {
