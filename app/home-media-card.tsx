@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
 import type { RequestTarget } from "./acquisition-client";
 import { CardQuickActions } from "./card-quick-actions";
-import { loadHomeArtwork, type HomeArtwork } from "./home-artwork-client";
+import { loadHomeArtwork, subscribeHomeArtwork, type HomeArtwork } from "./home-artwork-client";
 import styles from "./home-rows.module.css";
 
 export function HomeMediaCard({ item, href, detail, progress, target }: {
@@ -27,15 +27,18 @@ export function HomeMediaCard({ item, href, detail, progress, target }: {
 
   useEffect(() => {
     let disposed = false;
-    const load = () => { void loadHomeArtwork(item.mediaType, item.tvdbId).then(value => {
-      if (!disposed && value) setArtwork({ key, value });
-    }); };
-    if (!card.current || typeof IntersectionObserver === "undefined") { load(); return () => { disposed = true; }; }
+    let unsubscribe: (() => void) | undefined;
+    const apply = (value: HomeArtwork | null) => { if (!disposed) setArtwork(value ? { key, value } : null); };
+    const load = () => {
+      unsubscribe = subscribeHomeArtwork(item.mediaType, item.tvdbId, apply);
+      void loadHomeArtwork(item.mediaType, item.tvdbId).then(apply);
+    };
+    if (!card.current || typeof IntersectionObserver === "undefined") { load(); return () => { disposed = true; unsubscribe?.(); }; }
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); load(); }
     }, { rootMargin: "160px" });
     observer.observe(card.current);
-    return () => { disposed = true; observer.disconnect(); };
+    return () => { disposed = true; observer.disconnect(); unsubscribe?.(); };
   }, [item.mediaType, item.tvdbId, key]);
 
   const type = item.mediaType === "series" ? "TV Show" : "Movie";

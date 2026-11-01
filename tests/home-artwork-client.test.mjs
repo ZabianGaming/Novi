@@ -7,7 +7,7 @@ test("home artwork coalesces duplicates and bounds concurrent requests across ro
   let calls = 0;
   globalThis.fetch = url => {
     calls++;
-    return new Promise(resolve => pending.push(() => resolve(Response.json({ artwork: { imageUrl: `${url}/image.jpg`, includesTitle: true, logoUrl: null, fallbackImageUrl: null } }))));
+    return new Promise(resolve => pending.push(() => resolve(Response.json({ artwork: { imageUrl: `https://artworks.thetvdb.com${url}/image.jpg`, includesTitle: true, logoUrl: null, fallbackImageUrl: null } }))));
   };
   try {
     const { loadHomeArtwork } = await import("../app/home-artwork-client.ts?bounded");

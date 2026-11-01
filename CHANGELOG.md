@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-31 - Persist home artwork references on each device
+
+- Reuse artwork selections across reloads for seven days, showing stale references
+  immediately while one background refresh updates visible cards. Retain good
+  references during outages for up to 30 days; retry missing artwork after six
+  hours and failed requests after five minutes.
+- Bound the versioned device cache to 256 entries and 250,000 serialized characters;
+  store only validated public image URLs and display flags. Corrupt, blocked or
+  full storage falls back to memory without blocking the home screen.
+
 ## 2026-10-31 - Branded home-card artwork and smaller quick menus
 
 - Prefer English landscape title artwork from TheTVDB on home cards, then use a
