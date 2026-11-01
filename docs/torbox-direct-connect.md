@@ -146,3 +146,39 @@ Local assets, offline downloads and imports retain their delivery paths.
 TorBox-tab raw-file previews resolve a JSON URL through POST on the existing
 TorBox stream route, honoring the same setting and credential policy. Its GET
 endpoint remains the explicit guarded proxy for downloads and Novi routing.
+
+
+## Non-disruptive link renewal
+
+The provider-HLS cache deadline is Novi's conservative 15-minute deadline, not a
+verified TorBox expiry. The existing five-minute lead schedules preparation after
+10 minutes. Preparation now caches a standby URL in memory without changing the
+active session delivery or reattaching the video. It does not make the active URL
+permanent and cannot guarantee uninterrupted playback when the provider itself
+expires or stalls a stream.
+
+On a connection error, reconnect uses the standby URL if its session and deadline
+still match; otherwise it obtains another URL. Position and pause intent survive
+activation. The standby retains its original preparation deadline rather than
+receiving a fresh lifetime when consumed. A required reconnect arriving during
+preparation shares the in-flight operation and activates its result once. Source
+changes and closing playback clear the standby and invalidate late responses.
+
+Background failures retry preparation without stopping healthy playback. A
+connection failure still has one reconnect attempt; at least three seconds of
+advancing, playable, non-seeking video are required before another failure can
+earn a new attempt. This preserves bounded recovery from a persistently bad link.
+Native HLS remains browser-controlled; this change does not tune its segment buffer.
+
+Diagnostics distinguish `link-refresh-start`, `link-prepared`, `link-activated`
+and `link-refresh-failed`. No signed URLs enter durable logging. Routine samples
+are two minutes apart with a 180-event client cap below the server's 200-event cap,
+leaving room for renewal and stall evidence in two-hour sessions. Active uploads
+and progress heartbeats use ordinary fetch; page-exit uploads use keepalive only
+when exposed by the browser. This improves old-browser compatibility but does not
+yet establish why the earlier TV diagnostic uploads were absent.
+
+Validation includes standby/session/deadline isolation, unchanged healthy delivery
+identity, pause and offset restoration, simultaneous required/background requests,
+provider failure, stale source-switch responses and two-hour diagnostic budgets.
+Physical LG TV acceptance of long-play buffering remains a preview check.

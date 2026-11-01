@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-10-31 - Prepare playback links without interrupting healthy streams
+
+- Keep renewed TorBox links in session-scoped memory instead of reattaching the
+  active video on a timer. Use a fresh standby link on connection failure, preserve
+  position/pause intent, coalesce concurrent refreshes and discard stale results.
+- Keep reconnect attempts bounded per failure episode, allowing another attempt
+  only after sustained advancing playback. Provider outages during background
+  preparation leave the current stream running.
+- Log link preparation/activation/failure without signed URLs; reduce routine
+  sampling and retain diagnostic headroom for long sessions. Ordinary diagnostic
+  uploads and heartbeats no longer depend on browser keepalive support.
+
 ## 2026-10-30 - Restore TV remote input and align playback controls
 
 - Normalize legacy arrow/OK/Back names and numeric remote events, handle keys

@@ -36,8 +36,8 @@ test("stalled playback is batched, records no-progress and flushes on disposal",
 test("client event budgets bound noisy error loops and keep batches small", (context) => {
   context.mock.timers.enable({ apis: ["setInterval"] }); const sent = [];
   const logger = installPlaybackDiagnostics(new Media(), "session_fixture", async (_url, init) => { sent.push(JSON.parse(init.body)); return new Response(); });
-  for (let index = 0; index < 150; index++) logger.record("waiting"); logger.dispose();
-  assert.equal(sent.flatMap((batch) => batch.events).length, 100);
+  for (let index = 0; index < 250; index++) logger.record("waiting"); logger.dispose();
+  assert.equal(sent.flatMap((batch) => batch.events).length, 180);
   assert.ok(sent.every((batch) => batch.events.length <= 8));
 });
 
@@ -78,4 +78,25 @@ test("TV diagnostics distinguish decoded frame size from the rendered surface an
 test("geometry telemetry rejects non-finite or out-of-range values", () => {
   const [result] = validatePlaybackDiagnostics({ events: [{ event: "attached", renderedWidth: -1, renderedHeight: Infinity, viewportWidth: 1e13, viewportHeight: 1080, fullscreen: "true" }] });
   assert.deepEqual(result.detail, { viewportHeight: 1080 });
+});
+
+
+test("ordinary diagnostic uploads do not require legacy keepalive support",context=>{
+  context.mock.timers.enable({apis:["setInterval"]});const sent=[];const previous=globalThis.Request;
+  globalThis.Request=class LegacyRequest {};
+  try {
+    const media=new Media();const logger=installPlaybackDiagnostics(media,"session_fixture",async(_url,init)=>{sent.push(init);return new Response();});
+    context.mock.timers.tick(5000);logger.record("link-prepared");logger.dispose();
+    assert.equal(sent.length,2);assert.ok(sent.every(init=>!("keepalive" in init)));
+  }finally{globalThis.Request=previous;}
+});
+
+test("two-hour playback keeps telemetry headroom for late stalls and renewal decisions",context=>{
+  context.mock.timers.enable({apis:["setInterval"]});const sent=[];const media=new Media();media.readyState=4;
+  const logger=installPlaybackDiagnostics(media,"session_fixture",async(_url,init)=>{sent.push(...JSON.parse(init.body).events);return new Response();});
+  for(let second=10;second<=7200;second+=10){media.currentTime=second;context.mock.timers.tick(10000);if(second%600===0)logger.record("link-prepared");}
+  logger.record("waiting");logger.record("link-activated");logger.dispose();
+  assert.ok(sent.length<180);assert.ok(sent.some(event=>event.event==="waiting"&&event.elapsedMs>=0));
+  assert.equal(sent.at(-1).event,"link-activated");assert.equal(sent.filter(event=>event.event==="frame-sample").length,60);
+  assert.deepEqual(validatePlaybackDiagnostics({events:[{event:"link-refresh-start",required:false,sourceUrl:"private"}]}),[{event:"link-refresh-start",detail:{required:false}}]);
 });
