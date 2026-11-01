@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-10-31 - Compact landscape home-screen rows
+
+- Use landscape cards for home watchlist, discovery and continuation rows, with
+  concise title/type overlays, slim watched-progress bars and tighter headings
+  and section spacing. Move category browsing below the media rows.
+- Load real title wallpapers as cards approach the viewport, sharing duplicate
+  requests and limiting concurrent lookups. Retain contained poster/text fallbacks
+  when artwork is missing. Preserve title links, episode targets, quick actions,
+  remote focus, and the existing search/browse and TV/movie tab layouts.
+
 ## 2026-10-31 - Release TV, playback renewal and settings improvements
 
 - Merge the accepted UI improvements into main: restore legacy TV remote input,

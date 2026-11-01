@@ -5,6 +5,8 @@ import type { CatalogItem } from "@/modules/tvdb/client";
 import styles from "./content-browser.module.css";
 import { releaseLabel } from "@/modules/tvdb/release";
 import { CardQuickActions } from "./card-quick-actions";
+import { HomeMediaCard } from "./home-media-card";
+import homeStyles from "./home-rows.module.css";
 
 export interface CardItem extends CatalogItem {
   rank?: number;
@@ -16,7 +18,7 @@ export interface CardItem extends CatalogItem {
 export function titleHref(item: Pick<CatalogItem, "mediaType" | "tvdbId">) { return `/title/${item.mediaType}/${item.tvdbId}`; }
 export function cardKey(item: Pick<CatalogItem, "mediaType" | "tvdbId">) { return `${item.mediaType}:${item.tvdbId}`; }
 
-export function CardRail({ items, label = "titles" }: { items: CardItem[]; label?: string }) {
+export function CardRail({ items, label = "titles", landscape = false }: { items: CardItem[]; label?: string; landscape?: boolean }) {
   const rail = useRef<HTMLDivElement>(null);
   const [edges, setEdges] = useState({ start: true, end: false });
   const updateEdges = useCallback(() => {
@@ -39,9 +41,9 @@ export function CardRail({ items, label = "titles" }: { items: CardItem[]; label
   }
 
   return <div data-rail-shell className={styles.railShell}>
-    <button className={`${styles.railButton} ${styles.railPrevious}`} type="button" aria-label={`Scroll ${label} left`} disabled={edges.start} onClick={() => scroll(-1)}><span aria-hidden="true">‹</span></button>
-    <div data-media-rail className={styles.cardRail} ref={rail} onScroll={updateEdges} aria-label={label}>{items.map((item) => <ContentCard item={item} key={cardKey(item)} />)}</div>
-    <button className={`${styles.railButton} ${styles.railNext}`} type="button" aria-label={`Scroll ${label} right`} disabled={edges.end} onClick={() => scroll(1)}><span aria-hidden="true">›</span></button>
+    <button className={`${styles.railButton} ${styles.railPrevious} ${landscape ? homeStyles.railButton : ""}`} type="button" aria-label={`Scroll ${label} left`} disabled={edges.start} onClick={() => scroll(-1)}><span aria-hidden="true">‹</span></button>
+    <div data-media-rail data-home-media-rail={landscape ? "" : undefined} className={`${styles.cardRail} ${landscape ? homeStyles.rail : ""}`} ref={rail} onScroll={updateEdges} aria-label={label}>{items.map((item) => landscape ? <HomeMediaCard item={item} key={cardKey(item)} /> : <ContentCard item={item} key={cardKey(item)} />)}</div>
+    <button className={`${styles.railButton} ${styles.railNext} ${landscape ? homeStyles.railButton : ""}`} type="button" aria-label={`Scroll ${label} right`} disabled={edges.end} onClick={() => scroll(1)}><span aria-hidden="true">›</span></button>
   </div>;
 }
 

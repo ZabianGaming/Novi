@@ -18,6 +18,8 @@ import { CardRail, titleHref } from "./catalog-card";
 import { loadRecommendations } from "./recommendations-client";
 import { readPlaybackHistory, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import styles from "./content-browser.module.css";
+import homeStyles from "./home-rows.module.css";
+import { HomeMediaCard } from "./home-media-card";
 import type { WatchlistItem } from "@/modules/watchlist/store";
 import { CardQuickActions, CONTINUE_CHANGED_EVENT } from "./card-quick-actions";
 import { continueDismissed, normalizeContinueDismissals, type ContinueDismissals } from "@/modules/playback/continue-dismissals";
@@ -107,26 +109,27 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
     <CatalogHeader section={view} account={account} onSearch={() => setSearchOpen(true)} />
     {view === "home" ? <MobileFeatured items={visibleContinue} trending={visibleTrending} releases={visibleNew} fallback={hero} /> : <MobileCatalog view={view} popular={visibleTrending} recent={visibleNew} />}
     <DesktopFeatured trending={visibleTrending} releases={visibleNew} fallback={hero} />
-    <div data-catalog-rails className={styles.rails}>
-      {visibleContinue.length ? <ContinueRail items={visibleContinue} account={account} /> : null}
-      {visibleWatchlist.length ? <section data-catalog-row className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div><CardRail items={visibleWatchlist} label="watchlist titles" /></section> : null}
+    <div data-catalog-rails className={`${styles.rails} ${view === "home" ? homeStyles.rows : ""}`}>
+      {visibleContinue.length ? <ContinueRail items={visibleContinue} account={account} landscape={view === "home"} /> : null}
+      {visibleWatchlist.length ? <section data-catalog-row className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div data-row-heading className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div><CardRail landscape={view === "home"} items={visibleWatchlist} label="watchlist titles" /></section> : null}
       <section data-catalog-row className={styles.railSection} id="trending" aria-labelledby="trending-title">
-        <div className={styles.railHeading}><div><h2 id="trending-title">{view === "series" ? "Trending TV shows" : view === "movie" ? "Trending movies" : "Trending this week"}</h2><p>Ranked by rating, how new it is, and what this household is watching</p></div><span>Week of {weekLabel()}</span></div>
-        <CardRail items={visibleTrending} label="trending titles" />
+        <div data-row-heading className={styles.railHeading}><div><h2 id="trending-title">{view === "series" ? "Trending TV shows" : view === "movie" ? "Trending movies" : "Trending this week"}</h2><p>Ranked by rating, how new it is, and what this household is watching</p></div><span>Week of {weekLabel()}</span></div>
+        <CardRail landscape={view === "home"} items={visibleTrending} label="trending titles" />
       </section>
-      <CategoryRail genres={genres} view={view} />
+      {view !== "home" ? <CategoryRail genres={genres} view={view} /> : null}
       <section data-catalog-row className={styles.railSection} id="new" aria-labelledby="new-title">
-        <div className={styles.railHeading}><div><h2 id="new-title">{view === "series" ? "New TV shows" : view === "movie" ? "New movies" : "New this year"}</h2><p>Recently released and newly airing</p></div><span>{visibleNew.length} titles</span></div>
-        <CardRail items={visibleNew} label="new titles" />
+        <div data-row-heading className={styles.railHeading}><div><h2 id="new-title">{view === "series" ? "New TV shows" : view === "movie" ? "New movies" : "New this year"}</h2><p>Recently released and newly airing</p></div><span>{visibleNew.length} titles</span></div>
+        <CardRail landscape={view === "home"} items={visibleNew} label="new titles" />
       </section>
       <section data-catalog-row className={styles.railSection} id="for-you" aria-labelledby="for-you-title">
-        <div className={styles.railHeading}><div><h2 id="for-you-title">For you</h2><p>Chosen from the genres {account.displayName} actually finishes</p></div>{recommendations.length ? <span>{recommendations.length} titles</span> : null}</div>
+        <div data-row-heading className={styles.railHeading}><div><h2 id="for-you-title">For you</h2><p>Chosen from the genres {account.displayName} actually finishes</p></div>{recommendations.length ? <span>{recommendations.length} titles</span> : null}</div>
         {historyLoaded && !history.length ? <div className={styles.recommendationEmpty}><span aria-hidden="true">✦</span><div><h3>Your recommendations start here.</h3><p>Watch a title and Novi will tune this row to the kinds of stories you choose.</p></div></div>
           : recommending ? <div className={styles.recommendationEmpty}><span aria-hidden="true">✦</span><div><h3>Reading your watch history…</h3><p>Novi is working out which genres you keep coming back to.</p></div></div>
-          : recommendations.length ? <CardRail items={recommendations} label="recommendations" />
+          : recommendations.length ? <CardRail landscape={view === "home"} items={recommendations} label="recommendations" />
           : <div className={styles.recommendationEmpty}><span aria-hidden="true">✦</span><div><h3>Not enough to go on yet.</h3><p>Finish a title or two and this row will fill with more of what you like.</p></div></div>}
       </section>
-      {visibleUpcoming.length ? <section data-catalog-row className={styles.railSection} id="upcoming" aria-labelledby="upcoming-title"><div className={styles.railHeading}><div><h2 id="upcoming-title">Upcoming</h2><p>Announced movies and shows with a future premiere date</p></div><span>{visibleUpcoming.length} titles</span></div><CardRail items={visibleUpcoming} label="upcoming titles" /></section> : null}
+      {visibleUpcoming.length ? <section data-catalog-row className={styles.railSection} id="upcoming" aria-labelledby="upcoming-title"><div data-row-heading className={styles.railHeading}><div><h2 id="upcoming-title">Upcoming</h2><p>Announced movies and shows with a future premiere date</p></div><span>{visibleUpcoming.length} titles</span></div><CardRail landscape={view === "home"} items={visibleUpcoming} label="upcoming titles" /></section> : null}
+      {view === "home" ? <CategoryRail genres={genres} view={view} /> : null}
     </div>
     <footer data-catalog-footer className={styles.footer}><strong data-novi-brand-wordmark="muted"><NoviMark size={18} id="novi-footer" />NOVI</strong><span>Real catalog data from TheTVDB</span><span>Watching as {account.displayName}</span></footer>
     {searchOpen ? <CatalogSearch suggestions={visibleTrending.slice(0, 4).map((item) => item.name)} popularTitles={visibleTrending.slice(0, 12)} scope={view === "home" ? "all" : view} onClose={() => setSearchOpen(false)} /> : null}
@@ -136,15 +139,15 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
 function CategoryRail({ genres, view }: { genres: readonly CatalogGenre[]; view: CatalogView }) {
   const suffix = view === "home" ? "" : `&type=${view}`;
   return <section data-catalog-row className={styles.railSection} id="categories" aria-labelledby="categories-title">
-    <div className={styles.railHeading}><div><h2 id="categories-title">Browse by category</h2><p>Every genre TheTVDB tracks, for movies and TV alike</p></div><a className={styles.railLink} href={`/browse${view === "home" ? "" : `?genre=${genres[0]?.slug ?? "action"}${suffix}`}`}>See all <b aria-hidden="true">›</b></a></div>
+    <div data-row-heading className={styles.railHeading}><div><h2 id="categories-title">Browse by category</h2><p>Every genre TheTVDB tracks, for movies and TV alike</p></div><a className={styles.railLink} href={`/browse${view === "home" ? "" : `?genre=${genres[0]?.slug ?? "action"}${suffix}`}`}>See all <b aria-hidden="true">›</b></a></div>
     <nav className={styles.chipRow} aria-label="Categories">
       {genres.map((genre) => <a key={genre.slug} className={styles.chip} href={`/browse?genre=${genre.slug}${suffix}`}>{genre.name}</a>)}
     </nav>
   </section>;
 }
 
-function ContinueRail({ items, account }: { items: ContinueItem[]; account: UserAccount }) {
-  return <section data-catalog-row className={styles.railSection} id="continue-watching" aria-labelledby="continue-title"><div className={styles.railHeading}><div><h2 id="continue-title">Continue Watching</h2><p>Open details and choose how to continue for {account.displayName}</p></div>{items.length ? <span>{items.length} titles</span> : null}</div><div data-continue-rail className={styles.continueRail}>{items.map((item) => <ContinueCard key={item.id} item={item} />)}</div></section>;
+function ContinueRail({ items, account, landscape = false }: { items: ContinueItem[]; account: UserAccount; landscape?: boolean }) {
+  return <section data-catalog-row className={styles.railSection} id="continue-watching" aria-labelledby="continue-title"><div data-row-heading className={styles.railHeading}><div><h2 id="continue-title">{landscape ? `Continue Watching for ${account.displayName}` : "Continue Watching"}</h2><p>Open details and choose how to continue for {account.displayName}</p></div>{items.length ? <span>{items.length} titles</span> : null}</div><div data-continue-rail data-home-media-rail={landscape ? "" : undefined} className={landscape ? homeStyles.continueRail : styles.continueRail}>{items.map((item) => landscape ? <HomeMediaCard key={item.id} item={{ ...item, releaseDate: item.title.releaseDate ?? null, overview: null, slug: null, score: 0 }} href={continueDetailsHref(item)} detail={item.target.kind === "episode" ? item.detail : item.label} progress={item.progress} target={item.target} /> : <ContinueCard key={item.id} item={item} />)}</div></section>;
 }
 
 function ContinueCard({ item }: { item: ContinueItem }) {
