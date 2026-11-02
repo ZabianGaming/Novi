@@ -90,6 +90,17 @@ for (const cold of [true, false]) {
       assert.match(tv.headers.get("cache-control"), /private.*no-store/);
       await tv.arrayBuffer();
     }
+    const sectionDenied=await dispatch(worker,"https://novi.test/api/v1/tv/browse?section=watchlist");
+    assert.equal(sectionDenied.status,401);await sectionDenied.arrayBuffer();
+    const changedAccount=await dispatch(worker,"https://novi.test/api/v1/tv/browse?section=watchlist&expectedUserId=another-viewer",{headers:{cookie}});
+    assert.equal(changedAccount.status,409);assert.match(changedAccount.headers.get("cache-control"),/private.*no-store/);await changedAccount.arrayBuffer();
+    for(const path of ["/tv","/tv?view=movie","/tv?view=watchlist"]){
+      const shell=await dispatch(worker,`https://novi.test${path}`,{headers:{cookie}});
+      assert.equal(shell.status,200,await shell.clone().text());
+      const html=await shell.text();assert.match(html,/TV navigation/);assert.match(html,/Loading your titles/);
+      // The intercepted egress rejects catalog, personal-data and media calls:
+      // authenticated SSR must return the shell without waiting for those reads.
+    }
     let throttled;
     for (let i = 0; i < 20; i++) { const response = await dispatch(worker, "https://novi.test/api/v1/auth/config"); throttled = response.status; await response.arrayBuffer(); }
     assert.equal(throttled, 429, "cloud request limits ignore the test-auth flag");

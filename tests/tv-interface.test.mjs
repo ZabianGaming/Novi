@@ -45,7 +45,7 @@ test('real TV browsing renders episode-aware continuation without preparing or a
     '../acquisition-client':{acquireWatch:()=>{acquired++;},contextFor:()=>({})},
     '../playback-history':{playbackHref:()=>'',syncPlaybackHistory:async()=>[]},
     './interface-shell':shell,'./artwork':{TvArtwork:()=>null},'./controls':{TvButton:({children,...props})=>jsx.jsx('button',{...props,children}),TvStatus:({children})=>jsx.jsx('div',{role:'alert',children})},
-    './icons':{TvIcon:()=>null},'./browse-model':await import('../app/tv/browse-model.ts'),'./browse-focus':{},
+    './icons':{TvIcon:()=>null},'./browse-model':await import('../app/tv/browse-model.ts'),'./browse-focus':{},'./browse-placeholder':{TvRailPlaceholder:()=>null},
   });
   const item={tvdbId:42,mediaType:'series',name:'Fixture show',imageUrl:null,year:'2026',overview:'Overview',href:'/tv/title/series/42?season=2&episode=3',detail:'S2 E3 · Episode',progress:42,play:{title:{},target:{kind:'episode',seasonNumber:2,episodeNumber:3},label:'Resume episode'}};
   const html=renderToStaticMarkup(jsx.jsx(browse.TvBrowse,{owner:'viewer-A',heading:'Home',rails:[{id:'continue',title:'Continue Watching',items:[item]}]}));
@@ -53,9 +53,13 @@ test('real TV browsing renders episode-aware continuation without preparing or a
   assert.equal((html.match(/data-test-launcher/g)||[]).length,1);
   const failed=renderToStaticMarkup(jsx.jsx(browse.TvBrowse,{owner:'viewer-A',heading:'Watchlist',rails:[],grid:{items:[],offset:0,total:0},error:true,notice:'Watchlist unavailable'}));
   assert.match(failed,/Watchlist unavailable/);assert.doesNotMatch(failed,/Your Watchlist is empty|0 saved/);
+  const progressive=await load('app/tv/progressive-browse.tsx',{'./browse':browse,'./progressive-loader':{createTvBrowseLoader(){throw new Error('SSR must not fetch sections');}},'./progressive-model':await import('../app/tv/progressive-model.ts'),'./progressive-focus':{}});
+  const loading=renderToStaticMarkup(jsx.jsx(progressive.TvProgressiveBrowse,{owner:'viewer-A',view:'home'}));
+  assert.match(loading,/Loading your titles/);assert.match(loading,/data-tv-browse-complete="false"/);assert.doesNotMatch(loading,/No titles to show yet/);
+  const listLoading=renderToStaticMarkup(jsx.jsx(progressive.TvProgressiveBrowse,{owner:'viewer-A',view:'watchlist'}));assert.doesNotMatch(listLoading,/Your Watchlist is empty|0 saved/);
 });
 
-test("TV server pages authorize first, load only the viewer's data, and isolate search/settings", async () => {
+test("TV server pages authorize first and render browsing without waiting for section data", async () => {
   const shell = await load("app/tv/interface-shell.tsx", { "./interface-model": { tvTitleHref }, "./icons": { TvIcon: () => null }, "./artwork": { TvArtwork: () => null } });
   const controls = await load('app/tv/controls.tsx',{'./icons':{TvIcon:()=>null}});
   const search = await load('app/tv/search-screen.tsx',{'./controls':controls,'./interface-shell':shell,'./secondary-navigation':{TvSecondaryNavigation:({children})=>children},'./secondary-model':await import('../app/tv/secondary-model.ts'),'./search-navigation':{installSearchKeys(){}}});
@@ -76,19 +80,20 @@ test("TV server pages authorize first, load only the viewer's data, and isolate 
     "./interface-model": { tvView, boundedPage, tvTitleHref },
     "./browse-model": await import('../app/tv/browse-model.ts'),
     "./browse": { TvBrowse: ({rails,grid,heading}) => jsx.jsxs('section',{children:[jsx.jsx('h1',{children:heading}),...[...(grid?.items || []),...rails.flatMap(rail=>rail.items)].map(item=>jsx.jsx('a',{href:item.href,children:item.name},item.tvdbId))]}) },
+    "./progressive-browse":{TvProgressiveBrowse:({owner,view})=>jsx.jsx('section',{'data-owner':owner,'data-view':view,children:'Loading your titles…'})},
   });
   const page = params => home.default({ searchParams: Promise.resolve(params) });
   await assert.rejects(page({}), /REDIRECT \/login/); assert.deepEqual(calls, []);
   user = { id: "viewer-A", displayName: "Viewer", role: "member" };
   let html = renderToStaticMarkup(await page({}));
-  assert.deepEqual(calls, [["watchlist", "viewer-A"], ["progress", "viewer-A"], ["dismissals", "viewer-A"]]);
-  assert.match(html, /\/tv\/title\/movie\/42/); assert.match(html, /TV navigation/); assert.doesNotMatch(html, /DesktopFeatured|CatalogHeader/);
+  assert.deepEqual(calls, []);
+  assert.match(html, /Loading your titles/); assert.match(html, /TV navigation/);assert.match(html,/data-owner="viewer-A"/); assert.doesNotMatch(html, /DesktopFeatured|CatalogHeader/);
   calls.length = 0; html = renderToStaticMarkup(await page({ view: "search", q: "fixture" }));
   assert.deepEqual(calls, [["search", "fixture"]]); assert.match(html, /Next results/);
   calls.length = 0; await page({ view: "settings" }); assert.deepEqual(calls, []);
-  calls.length = 0; await page({ view: "watchlist" }); assert.deepEqual(calls, [["watchlist", "viewer-A"]]);
+  calls.length = 0; await page({ view: "watchlist" }); assert.deepEqual(calls, []);
   calls.length = 0; configured = true; await page({view:'movie'});
-  assert.deepEqual(calls.filter(call=>call[0] === 'backdrop'),[['backdrop','movie',42]]);
+  assert.deepEqual(calls,[]);
 });
 
 test("TV playback controls share one launcher and omit desktop maintenance/download actions", async () => {

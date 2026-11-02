@@ -8,7 +8,7 @@ import { TvArtwork } from "./artwork";
 
 const links: [TvView, string][] = [["home", "Home"], ["series", "Shows"], ["movie", "Movies"], ["watchlist", "Watchlist"], ["search", "Search"], ["settings", "Settings"]];
 const icons: Record<TvView, TvIconName> = { home: "home", movie: "movies", series: "shows", watchlist: "list", search: "search", settings: "settings" };
-export function TvShell({ active, children }: { active: TvView; children: ReactNode }) {
+export function TvShell({ active, children }: { active?: TvView; children: ReactNode }) {
   return <div className={`${styles.shell} ${foundation.theme}`} data-tv-interface="">
     <header className={styles.header}><a className={styles.brand} href="/tv" aria-label="Novi TV home">NOVI</a><nav aria-label="TV navigation" data-tv-region="navigation">{links.map(([view, label]) => <a className={foundation.navItem} data-tv-key={view} key={view} href={view === "home" ? "/tv" : `/tv?view=${view}`} aria-current={active === view ? "page" : undefined}><span className={foundation.navIcon}><TvIcon name={icons[view]} /></span>{label}</a>)}</nav></header>
     <main className={styles.content}>{children}</main>

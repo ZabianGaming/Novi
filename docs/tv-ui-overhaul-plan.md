@@ -403,3 +403,11 @@ with its reason and validation impact.
 Validation: the final full build/test run passed all 1,281 tests. Final focused
 checks passed 50 tests; TypeScript, scoped ESLint and whitespace checks passed.
 Preview upload and hosted verification are recorded separately by the release script.
+
+- 2026-11-02: Progressive startup moves Home/Movies/Shows/Watchlist data behind
+  the authenticated shell. Independent private section requests populate content
+  as it arrives; optional initial artwork no longer blocks the page. Per-section
+  timeout/retry, account checks, abort/late-response guards and focus/scroll
+  preservation are covered by tests and delayed sample browser checks. Fresh
+  continuation rules and the single playback engine remain unchanged. The general
+  TV loading state keeps navigation visible. See `tv-progressive-startup.md`.

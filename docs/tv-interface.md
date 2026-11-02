@@ -160,3 +160,14 @@ The Phase 6 engineering pass and compact-player measurements are recorded in
 physical LG profiling and real TV/phone playback gates remain open: the paired TV
 was unreachable during this pass. No physical performance improvement or final
 household approval is claimed. Production still requires an explicit owner release.
+
+### Progressive startup
+
+Home, Movies, Shows and Watchlist render the shell/placeholders before loading
+content. Continue Watching, Watchlist and discovery finish independently; one
+initial backdrop is optional and deferred. Failure and Retry belong to the affected
+section. Existing fresh progress/resume rules remain shared; no personal snapshot
+cache or idle polling is added. Late responses preserve active focus/scroll and
+are discarded after navigation or an account change. The TV loading boundary
+retains navigation for other routes. See [startup details](tv-progressive-startup.md)
+for ownership, bounds, timing limits and verification. No replacement IPK is needed.

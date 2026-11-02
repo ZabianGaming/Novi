@@ -2,6 +2,12 @@ export interface BrowsePosition { route: string; group: string; key: string; ind
 const groupSelector = '[data-tv-region],[data-tv-grid]';
 const itemSelector = 'a[data-tv-key],button[data-tv-key]';
 const groupId = (element: Element | null) => element?.getAttribute('data-tv-region') || element?.getAttribute('data-tv-grid') || '';
+export function progressiveBrowseReady(root:HTMLElement,saved:BrowsePosition|null){
+  if(root.getAttribute('data-tv-browse-complete')!=='false')return true;
+  if(!saved)return root.getAttribute('data-tv-browse-ready')==='true';
+  const group=Array.from(root.querySelectorAll<HTMLElement>(groupSelector)).find(item=>groupId(item)===saved.group);
+  return Boolean(group&&Array.from(group.querySelectorAll<HTMLElement>(itemSelector)).some(item=>item.getAttribute('data-tv-key')===saved.key&&!item.matches(':disabled,[aria-disabled="true"]')));
+}
 export function readBrowsePosition(value: string | null, route: string): BrowsePosition | null {
   try {
     const entries: unknown = JSON.parse(value || '[]');
@@ -17,7 +23,7 @@ export function mergeBrowsePosition(value: string | null, position: BrowsePositi
   return JSON.stringify([position, ...(Array.isArray(entries) ? entries.filter(entry => typeof entry?.route === 'string' && entry.route !== position.route).slice(0,7) : [])]);
 }
 /** Per-account, per-tab, bounded history. No polling or private metadata is stored. */
-export function installBrowseFocus(root: HTMLElement, owner: string, view: Window = window, options: { entryFocus?: boolean; ready?: () => boolean; onReady?: (restored: boolean) => void } = {}) {
+export function installBrowseFocus(root: HTMLElement, owner: string, view: Window = window, options: { entryFocus?: boolean; ready?: (saved:BrowsePosition|null) => boolean; onReady?: (restored: boolean) => void } = {}) {
   const doc = root.ownerDocument, storageKey = `novi:tv-browse:v1:${owner}`;
   const route = view.location.pathname + view.location.search;
   let last: HTMLElement | null = null, interacted = false;
@@ -36,16 +42,16 @@ export function installBrowseFocus(root: HTMLElement, owner: string, view: Windo
   function restore() {
     frame = 0;
     if (interacted || doc.querySelector('dialog[open],[aria-modal="true"]')) { observer?.disconnect();options.onReady?.(false); return; }
-    if (options.ready && !options.ready()) {
-      if (!observer) { observer = new MutationObserver(schedule);observer.observe(root,{subtree:true,attributes:true,attributeFilter:['data-tv-history-ready','disabled']}); }
-      return;
-    }
-    observer?.disconnect();
     let position: BrowsePosition | null = null;
     const type = (view.performance?.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type;
     if (type === 'back_forward' || type === 'reload') {
       try { position = readBrowsePosition(view.sessionStorage.getItem(storageKey),route); } catch { /* Use entry focus. */ }
     }
+    if (options.ready && !options.ready(position)) {
+      if (!observer) { observer = new MutationObserver(schedule);observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-tv-history-ready','data-tv-browse-ready','data-tv-browse-complete','disabled']}); }
+      return;
+    }
+    observer?.disconnect();
     const groups = Array.from(root.querySelectorAll<HTMLElement>(groupSelector));
     const group = position && groups.find(element => groupId(element) === position.group);
     const targets = group ? elements(group) : [];

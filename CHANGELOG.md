@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-02 - Progressive TV startup
+
+- Render the authenticated TV browse shell and placeholders before catalog or
+  personal data; load Continue Watching, Watchlist and discovery independently.
+- Defer the first backdrop, isolate section failures/retries and cancel obsolete
+  requests without adding idle polling or cached playback snapshots.
+- Preserve focused selections and scroll anchors as rows arrive, wait for saved
+  cards during Back restoration, and keep retry results fully visible.
+- Add authenticated, account-bound private section reads and compiled workerd
+  checks that the initial TV shell performs no content/provider reads.
+
 ## 2026-11-01 - Compact TV player and engineering acceptance
 
 - Replace the tall player button sections with a thin timeline and one icon row,
