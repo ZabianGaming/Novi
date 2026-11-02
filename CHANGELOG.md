@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-01 - Dedicated TV playback controls
+
+- Give TV playback a separate control layer with readable title/episode context,
+  elapsed/remaining time, a dominant Play/Pause action and labeled transport controls.
+- Add remote audio, captions, quality and information menus using actual delivery
+  capabilities. Retain version replacement and supported Novi fallback actions.
+- Reveal controls with OK, support native playback keys, preview held-key seeking
+  with acceleration and commit once on release. Keep menus/active seeking visible;
+  Back closes a menu, hides controls, then exits through the shared progress flush.
+- Reuse the existing video/session/recovery/history engine. Replace the sample
+  design player's controls with the real TV presentation for safe remote testing.
+  Physical playback and cross-device progress acceptance remain required.
+
 ## 2026-11-01 - TV title and episode redesign
 
 - Add artwork-led movie/series details, expandable synopses, clear playback and

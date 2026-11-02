@@ -44,3 +44,5 @@
 @media(max-width:1350px) { .intro { display: block; } .intro h1 { margin-bottom: 6px; } .intro p { max-width: none; } .hero { height: 450px; } .heroCopy { padding: 28px; width: 72%; } .heroCopy h2 { font-size: 40px; } .art>span { font-size: 260px; } .preview .card { width: 212px; } .artwork { height: 250px; } .artTitle { font-size: 24px; } .playerScene { height: 170px; } .playerControls { padding: 24px; } }
 @media(max-width:1000px) { .heroCopy { width: 95%; } .heroCopy h2 { font-size: 34px; } }
 @media(prefers-reduced-motion:reduce) { .card:focus .artwork,.card:hover:not(:focus) .artwork { transform: none; } }
+
+.fullscreenPlayer{position:fixed;top:0;right:0;bottom:0;left:0;z-index:1000;background:#131d2c}

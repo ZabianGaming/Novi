@@ -133,20 +133,20 @@ real playback, LG remote comfort and cross-device progress acceptance remain ope
 
 ## Phase 4 — Dedicated TV player controls
 
-- [ ] Separate the TV control presentation from the general player UI while keeping
+- [x] Separate the TV control presentation from the general player UI while keeping
   a single playback/session/progress implementation. Verify no duplicate history
   synchronization or simultaneous player instances.
-- [ ] Design a readable title/episode overlay, timeline, elapsed/remaining time,
+- [x] Design a readable title/episode overlay, timeline, elapsed/remaining time,
   dominant Play/Pause, seeking, and a clearly labeled Close/Back action.
-- [ ] Define hidden-controls behavior: OK reveals controls initially; hardware
+- [x] Define hidden-controls behavior: OK reveals controls initially; hardware
   Play/Pause acts immediately; once visible, OK activates the focused control.
   Define Left/Right seeking and held-key acceleration without conflicting with
   timeline or menu navigation. Hide controls only when safe, never while a menu
   is open or a user is actively changing a setting.
-- [ ] Rebuild captions, audio, quality and other supported player choices as remote
+- [x] Rebuild captions, audio, quality and other supported player choices as remote
   menus. Show only capabilities exposed by the actual source/player/TV; explain
   unavailable choices when useful. Do not promise unsupported tracks or thumbnails.
-- [ ] Cover buffering, source failure, subtitle failure, retry, playback completion
+- [x] Cover buffering, source failure, subtitle failure, retry, playback completion
   and existing next-episode behavior. Define Back behavior before implementing it.
 - [ ] Preserve resume fences, final progress flush, pause-on-hide, signed-in ownership
   and progress observed on a second device. Check after an app switch and relaunch.
@@ -205,9 +205,9 @@ restoration, loading/empty/error variants where applicable, and a physical LG ch
 | Movie details and primary/secondary actions | 3 | Implemented; browser QA passed; LG review pending |
 | Series, seasons, specials and episode paging | 3 | Implemented; browser QA passed; LG review pending |
 | Source preparation, cancel, failure and retry | 3 | Sample-service QA passed; real playback acceptance pending |
-| Player, timeline, hardware keys and control visibility | 4 | Pending |
-| Supported audio, captions, quality and other player menus | 4 | Pending |
-| Completion/next episode and cross-device progress | 4 | Pending |
+| Player, timeline, hardware keys and control visibility | 4 | Implemented; sample browser QA passed; physical playback pending |
+| Supported audio, captions, quality and other player menus | 4 | Implemented; capability-aware menus; physical playback pending |
+| Completion/next episode and cross-device progress | 4 | Completion UI implemented; shared progress preserved; physical two-device gate pending |
 | Search, keyboard, results and paging | 5 | Pending |
 | Settings, Refresh, sign-out and full-site handoff | 5 | Pending |
 | Sign-in, expired session and pending access | 5 | Pending |
@@ -291,3 +291,33 @@ with its reason and validation impact.
   Validation: all 1,266 tests passed, with final focused checks, TypeScript and
   scoped ESLint passing. Upcoming titles focus their Watchlist action when Play
   is unavailable. No real media/account mutations were used in browser fixtures.
+
+- 2026-11-01: Phase 4 adds a dedicated TV presentation over the same video,
+  session, source recovery and history tracker. Large labeled controls provide
+  title/episode context, elapsed/remaining time, Play/Pause, 10-second transport,
+  and Audio/Captions/Quality/Info menus. Only real stream choices are offered;
+  unavailable audio/quality/caption capabilities are explained. Existing source
+  replacement and supported Novi-delivery fallback remain accessible.
+  During healthy playback controls hide after 4.5 seconds of inactivity. OK reveals
+  hidden controls without pausing; a second OK selects the focused action. Native
+  Play/Pause/Stop/Rewind/Fast-forward keys are handled before generic TV navigation.
+  Up/Down move between header, timeline, transport and settings; Left/Right move
+  within action rows or preview timeline seeking. Seeking starts in 10-second
+  steps, increases to 30 seconds after one second held and 60 after three seconds,
+  and commits through the shared seek path once on release. Menus, buffering,
+  notices, pauses and active seek adjustments prevent automatic hiding.
+  Back commits an active seek, otherwise closes the menu, hides controls, then
+  exits through the existing final progress flush. Menus restore opener focus.
+  Completion offers Play again or Close; there was no automatic next-episode
+  engine in the existing player, so episode continuation still uses the refreshed
+  title/Continue Watching state after closing playback. TV volume remains on the
+  television remote. No new media/session/history owner or polling was added.
+  Sample browser checks at 1920×1080 and 1280×720 cover control visibility,
+  menus and restoration, seeking, preparation, buffering, retry, completion and
+  exit. The authenticated /tv/design Player panel now uses these same controls
+  with sample state, without streams or library writes. Source/delivery regression
+  tests cover the TV adapter's shared seek path, one video and exit progress saves.
+  Physical stream playback, app-switch/relaunch resume and cross-device progress
+  remain unchecked and are required for Phase 4 sign-off.
+  Validation: the full 1,270-test suite passed, followed by final focused checks,
+  TypeScript and scoped ESLint. No real media/account mutations were used in fixtures.

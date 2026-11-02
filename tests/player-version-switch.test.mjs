@@ -8,7 +8,7 @@ import { playbackTimeline, seekPlayback } from "../app/watch/timeline.ts";
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
 
-export function versionPlayerFixture(title = "Example", jitter = false, cloud = false, conversionStatus = 201) {
+export function versionPlayerFixture(title = "Example", jitter = false, cloud = false, conversionStatus = 201, tv = false) {
   const slots=[], effects=[], requests=[], replacements=[], intervals=[], lifecycle=new Map();
   let cursor=0, initialized=false, failReplacement=false, reportFrameDrops;
   let renew=async()=>({url:"https://media.fixture/prepared",refreshAfterSeconds:600});
@@ -16,6 +16,7 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   const initialFixtureSession={videoCodecHint:"hevc",id:"old-session",sourceId:"source_torbox_1_0",delivery:"torbox-direct",url:"https://media.fixture/one",durationSeconds:3600,quality:"auto",qualityOptions:["auto","original"],audioStreams:[],selectedAudioStreamIndex:null,method:"direct-play"};
   const state=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value;}];};
   const deps={
+    "../tv/player-controls":{TvPlayerControls:"tv-player-controls"},
     "../deployment-capabilities":{useDeploymentCapabilities:()=>({noviDelivery:!cloud})},
     "./diagnostics":{installPlaybackDiagnostics:(_media,_id,_send,onHeavyFrameDrops)=>{reportFrameDrops=onHeavyFrameDrops;return {record(){},hasHeavyFrameDrops:()=>jitter,dispose(){}};}},
     "./codec-experience":{avoidJitteryCodec:codec=>requests.push({kind:"learn-codec",codec})},
@@ -31,8 +32,8 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     "./sdr-recovery":{findCompatibleDirectPlayback:async(...args)=>{replacements.push(args);if(failReplacement)throw new Error("No replacement currently available");return {sourceId:"source_torbox_2_0",canonicalItemId:"item_movie_tvdb_1",href:"/watch/2/0?resumePosition=567.25"};}},
     "../torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,...init});if (JSON.parse(init.body).providerStreaming) return conversionStatus === 201 ? Response.json({delivery:"torbox-direct",providerStreaming:true,selectedSourceId:"source_torbox_1_0",playSessionId:"converted-session",streamUrl:"https://media.fixture/converted.m3u8",method:"video-transcode",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]}) : Response.json({type:conversionStatus === 409 ? "https://novi.local/problems/torbox_output_unsupported" : "https://novi.local/problems/torbox_output_unavailable",detail:"Conversion unavailable"}, {status:conversionStatus});return Response.json({delivery:"torbox-direct",selectedSourceId:"source_torbox_2_0",playSessionId:"new-session",streamUrl:"https://media.fixture/two",method:"direct-play",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]});}},
   };
-  const environment={exports:{},initialFixtureSession,AbortController,URL,URLSearchParams,setTimeout,clearTimeout,queueMicrotask,Request:class LegacyRequest{},
-    setInterval:fn=>{intervals.push(fn);return 1;},clearInterval(){},document:{visibilityState:"visible",addEventListener(){},removeEventListener(){}},
+  const environment={exports:{},initialFixtureSession,AbortController,URL,URLSearchParams,setTimeout,clearTimeout,queueMicrotask,requestAnimationFrame:fn=>{fn();return 1;},cancelAnimationFrame(){},Request:class LegacyRequest{},
+    setInterval:fn=>{intervals.push(fn);return 1;},clearInterval(){},document:{documentElement:{dataset:{noviTv:String(tv)}},visibilityState:"visible",addEventListener(){},removeEventListener(){}},
     window:{addEventListener:(name,fn)=>lifecycle.set(name,fn),removeEventListener:name=>lifecycle.delete(name),location:{pathname:"/watch/1/0",search:"",origin:"http://novi.test"}},
     require:name=>deps[name]??{},
     fetch:async(url,init)=>{requests.push({url,...init});return new Response(null,{status:204});},
@@ -43,11 +44,12 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   const render=()=>{cursor=0;const tree=environment.exports.NoviPlayer(props);initialized=true;return tree;};
   const find=predicate=>{let found;const walk=node=>{if(!node||typeof node!=="object")return;if(Array.isArray(node))return node.forEach(walk);if(predicate(node))found=node;walk(node.props?.children);};walk(render());return found;};
   render();
+  effects.find(fn=>String(fn).includes("setTvControls"))();
   const video=find(node=>node.type==="video");
   video.props.ref.current={currentTime:567.25,duration:3600,paused:false,readyState:4,error:null,addEventListener(){},removeEventListener(){},pause(){this.paused=true;},removeAttribute(){},load(){this.currentTime=0;this.readyState=0;}};
   effects.find(fn=>String(fn).includes("stopTarget.current = sessionDelivery"))();
   effects.find(fn=>String(fn).includes("installPlaybackDiagnostics"))();
-  return {startHeartbeat:()=>effects.find(fn=>String(fn).includes("const heartbeat ="))(),tickHeartbeat:()=>intervals.at(-1)(),pagehide:()=>lifecycle.get("pagehide")?.(new Event("pagehide")),refresh:required=>environment.fixtureRefresh(required),delivery:()=>{render();return environment.fixtureDelivery;},renew:fn=>{renew=fn;},recover:()=>environment.fixtureRecover(),render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
+  return {startProgressWatch:()=>effects.find(fn=>String(fn).includes("const save ="))(),startHeartbeat:()=>effects.find(fn=>String(fn).includes("const heartbeat ="))(),tickHeartbeat:()=>intervals.at(-1)(),pagehide:()=>lifecycle.get("pagehide")?.(new Event("pagehide")),refresh:required=>environment.fixtureRefresh(required),delivery:()=>{render();return environment.fixtureDelivery;},renew:fn=>{renew=fn;},recover:()=>environment.fixtureRecover(),render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
 }
 
 test("automatic codec learning only applies to the current direct session and never switches the file", () => {
@@ -60,6 +62,24 @@ test("automatic codec learning only applies to the current direct session and ne
   assert.equal(fixture.requests.length,1);
   fixture.setSession({delivery:"torbox-direct",id:"another-session"}); fixture.reportFrameDrops();
   assert.equal(fixture.requests.length,1,"late evidence cannot teach a replacement's codec");
+});
+
+test("TV presentation uses the same video, seek path and final progress flush", () => {
+  const fixture=versionPlayerFixture("TV fixture",false,true,201,true);
+  const controls=fixture.find(node=>node.type==="tv-player-controls");
+  assert.ok(controls);
+  assert.equal(controls.props.title,"TV fixture");
+  controls.props.seek(900);
+  assert.equal(fixture.media.currentTime,900);
+  controls.props.pause(); assert.equal(fixture.media.paused,true);
+  const menus=controls.props.menus;
+  assert.equal(menus.find(menu=>menu.id==="audio").options.length,0);
+  assert.equal(menus.find(menu=>menu.id==="subtitles").options.find(option=>option.id==="english").disabled,true);
+  assert.deepEqual(Array.from(menus.find(menu=>menu.id==="quality").options,option=>option.id),["auto","original"]);
+  fixture.startProgressWatch(); fixture.pagehide();
+  assert.ok(fixture.requests.some(request=>request.kind==="progress"));
+  let videos=0;const walk=node=>{if(!node||typeof node!=="object")return;if(Array.isArray(node))return node.forEach(walk);if(node.type==="video")videos++;walk(node.props?.children);};walk(fixture.render());
+  assert.equal(videos,1);
 });
 
 test("manual replacement learns a struggling codec before requesting the next version", async()=>{

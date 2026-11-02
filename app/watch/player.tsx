@@ -15,6 +15,7 @@ import { measuredWebDeviceForPlayback } from "../client-device";
 import { prepareWatch } from "../acquisition-client";
 import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
+import { TvPlayerControls, type TvPlayerMenu } from "../tv/player-controls";
 import { SettingsIcon } from "../settings-icon";
 import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
 import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
@@ -77,6 +78,8 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const nativeControls = false;
+  const [tvControls, setTvControls] = useState(false);
+  useEffect(() => { const frame = requestAnimationFrame(() => setTvControls(document.documentElement.dataset.noviTv === "true")); return () => cancelAnimationFrame(frame); }, []);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -488,7 +491,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   }, [controlsVisible, playing, settingsOpen, subtitlesOpen]);
 
   useEffect(() => {
-    if (pending) return;
+    if (pending || tvControls) return;
     const onKeyDown = (event: KeyboardEvent) => {
       const dialog = player.current?.closest("dialog");
       if (dialog && !dialog.open) return;
@@ -505,7 +508,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [closePlayer, togglePlayback, pending, settingsOpen, subtitlesOpen]);
+  }, [closePlayer, togglePlayback, pending, settingsOpen, subtitlesOpen, tvControls]);
 
   useEffect(() => {
     const onFullscreen = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -647,6 +650,15 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   }
   function skip(seconds: number) { const media = video.current; if (media) { seek(media.currentTime + seconds); revealControls(); } }
 
+  const tvMenus: TvPlayerMenu[] = [
+    { id: "audio", label: "Audio", description: sessionDelivery?.delivery !== "torbox-direct" && sessionDelivery?.audioStreams.length ? "Choose an available audio track." : "This stream uses its default audio. Track selection is unavailable for this delivery method.", options: sessionDelivery?.delivery !== "torbox-direct" ? (sessionDelivery?.audioStreams || []).map(stream => ({ id: String(stream.index), label: `${stream.title || stream.language || `Track ${stream.index}`} · ${stream.codec}${stream.channels ? ` · ${stream.channels}ch` : ""}`, selected: sessionDelivery?.selectedAudioStreamIndex === stream.index, select: () => { void openSession(sessionDelivery!.quality,stream.index); } })) : [] },
+    { id: "subtitles", label: "Captions", description: subtitle.status, options: [
+      { id: "off", label: "Off", selected: subtitleChoice === "off", select: () => chooseSubtitles("off") },
+      { id: "english", label: subtitle.label, selected: subtitleChoice === "english" && Boolean(subtitle.url), disabled: !subtitle.url, select: () => chooseSubtitles("english") },
+    ] },
+    { id: "quality", label: "Quality", description: sessionDelivery?.qualityOptions.length ? "Available choices depend on this stream and delivery method." : "Quality selection is unavailable for this stream.", options: (sessionDelivery?.qualityOptions || []).map(quality => ({ id: String(quality), label: qualityLabel(quality,sessionDelivery?.delivery === "torbox-direct"), selected: sessionDelivery?.quality === quality, select: () => { void openSession(quality,sessionDelivery?.selectedAudioStreamIndex ?? null); } })) },
+    { id: "information", label: "Info", description: `${sessionDelivery?.delivery === "torbox-direct" ? "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"} · ${activeAssetId ? "Local library" : "TorBox provider"}${video.current?.videoWidth && video.current?.videoHeight ? ` · ${video.current.videoWidth}×${video.current.videoHeight}` : ""}`, options: noviDelivery && sessionDelivery?.delivery === "torbox-direct" ? [{id:"novi",label:"Try streaming through Novi",select:useNoviDelivery}] : [] },
+  ];
   const primaryTitle = context?.name || "Novi playback";
   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";
   const versionButton = !pending && context && canonicalItemId && !assetId && torboxDirectStreamingEnabled && sessionDelivery?.sourceId?.startsWith("source_torbox_")
@@ -659,11 +671,12 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => persist()} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
-      {!nativeControls ? <button className={styles.surfaceButton} data-tv-surface type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
-      {pending || waiting ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
+      {!nativeControls && !tvControls ? <button className={styles.surfaceButton} data-tv-surface type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
+      {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
       {nativeControls && versionButton ? <div className={styles.mobileVersion}>{versionButton}</div> : null}
-      {!nativeControls ? <div className={`${styles.chrome} ${controlsVisible || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
+      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} extra={<>{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : null}
+      {!nativeControls && !tvControls ? <div className={`${styles.chrome} ${controlsVisible || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><div className={styles.topActions}>{versionButton}<button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button></div></div>
         <div className={styles.centerControl}><div className={styles.centerButtons}>
           <button className={styles.skipButton} type="button" onClick={() => skip(-15)} aria-label="Rewind 15 seconds" title="Rewind 15 seconds"><PlayerIcon name="rewind" /></button>

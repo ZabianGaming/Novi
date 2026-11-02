@@ -108,3 +108,24 @@ focused TV checks, TypeScript and scoped ESLint also passed. Hosted rollout and
 physical acceptance are tracked separately from these automated results.
 The compiled workerd fixture also passed the signed-out TV checks with redirect
 following disabled, verifying the redirect itself and its private/no-store header.
+
+### TV playback controls
+
+TV playback uses a dedicated presentation over the shared Novi video/session and
+progress engine. OK reveals hidden controls; once visible it activates the focused
+action. Up/Down moves between title/Close, timeline, transport and menu buttons.
+Left/Right on the timeline (or from hidden controls) previews a seek; releasing
+commits once. Held seeking accelerates from 10 to 30 to 60 seconds. Hardware
+Play/Pause works immediately; Stop exits. The TV remote controls system volume.
+Back closes an open menu first, then hides controls, then exits playback and saves
+progress. The explicit Close playback button exits directly. Controls remain
+visible while paused, buffering, showing a notice, adjusting a seek or using menus.
+Audio, captions and quality reflect actual stream capabilities. Info preserves
+supported Novi fallback controls; version replacement remains available where
+supported. Completion offers Play again/Close, with episode continuation through
+the title and Continue Watching screens after the shared history refresh.
+
+Settings > Development tools > TV design preview > Player exercises these same
+controls using sample state only. It makes no playback or library changes. A real
+LG play/pause/seek/menu/exit/resume cycle and progress on another device are still
+required before accepting Phase 4.
