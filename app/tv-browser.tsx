@@ -5,9 +5,11 @@ import { installTvRemote } from "./tv/remote";
 import { installedWebosBack, installWebosLifecycle, isInstalledWebos } from "./tv/webos";
 import { isTvInterface } from "./tv/interface-model";
 import styles from "./account/account.module.css";
+import { TvExitPrompt } from "./tv/recovery-screen";
 
 function savedMode() { try { return displayMode(localStorage.getItem(displayModeKey)); } catch { return "auto" as const; } }
 export function TvBrowserBridge() {
+  const [exit,setExit]=useState(false);
   useEffect(() => {
     const installed = isInstalledWebos(window as Window & { PalmSystem?: { identifier?: string } });
     const tv = isTvInterface(window.location.pathname);
@@ -19,7 +21,7 @@ export function TvBrowserBridge() {
       dispose?.(); dispose = undefined;
       const enabled = tv || installed || isTvBrowser(navigator.userAgent, savedMode());
       document.documentElement.setAttribute("data-novi-tv", String(enabled));
-      if (enabled) dispose = installTvRemote(document, installed ? () => installedWebosBack(window) : undefined);
+      if (enabled) dispose = installTvRemote(document, installed ? () => installedWebosBack(window,()=>setExit(true)) : undefined);
     };
     update();
     // Back/forward cache must not keep a stale Continue Watching row after playback.
@@ -30,7 +32,7 @@ export function TvBrowserBridge() {
     // Display mode belongs to the document, including between bridge mounts.
     return () => { dispose?.(); lifecycle?.(); window.removeEventListener("pageshow", restored); window.removeEventListener(displayModeEvent, update); window.removeEventListener("storage", storage); };
   }, []);
-  return null;
+  return exit ? <TvExitPrompt onClose={()=>setExit(false)}/> : null;
 }
 function subscribeMode(update: () => void) {
   window.addEventListener(displayModeEvent, update); window.addEventListener("storage", update);

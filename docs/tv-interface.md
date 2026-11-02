@@ -129,3 +129,23 @@ Settings > Development tools > TV design preview > Player exercises these same
 controls using sample state only. It makes no playback or library changes. A real
 LG play/pause/seek/menu/exit/resume cycle and progress on another device are still
 required before accepting Phase 4.
+
+### Search, settings and recovery
+
+Search submits only with Search/keyboard Enter. Its query, result page and selected
+result survive a title round-trip. Previous/Next and Retry keep the query. Up from
+the first result row returns to the search form; Down from the form returns to the
+remembered result. Back while editing leaves the field before page navigation.
+Settings groups account/update, remote and support tools. Sign-out affects only
+this device, uses a TV confirmation and reports failures. Account/signup actions
+are labeled Full website; invitation/email/enrollment work stays on a phone or
+computer. TV password sign-in retains existing access checks and claim refresh;
+403 feedback asks for email confirmation or owner help, without inventing an
+approval queue. Device-code sign-in is not part of this UI phase.
+
+TV page loading, missing-title and error states offer appropriate Home/Search/Retry
+and installed-app Exit actions. Installed root Back opens a styled exit dialog;
+Close receives initial focus and Back restores the opening control. The packaged
+ES5 launcher already provides offline/reachability Retry/Exit and is unchanged,
+so these hosted UI updates require no replacement IPK. Physical keyboard comfort,
+expired-session behavior and full playback/progress acceptance remain Phase 6.

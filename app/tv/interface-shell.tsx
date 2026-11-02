@@ -15,8 +15,8 @@ export function TvShell({ active, children }: { active: TvView; children: ReactN
   </div>;
 }
 export type TvCardItem = Pick<CatalogItem, "tvdbId" | "mediaType" | "name" | "imageUrl" | "year">;
-export function TvCard({ item, detail, progress, href, onFocus, onPointerEnter }: { item: TvCardItem; detail?: string; progress?: number | null; href?: string; onFocus?: () => void; onPointerEnter?: () => void }) {
-  return <a className={styles.card} data-tv-key={`${item.mediaType}:${item.tvdbId}`} href={href || tvTitleHref(item)} onFocus={onFocus} onPointerEnter={onPointerEnter}>
+export function TvCard({ item, detail, progress, href, onFocus, onPointerEnter, entry }: { item: TvCardItem; detail?: string; progress?: number | null; href?: string; onFocus?: () => void; onPointerEnter?: () => void; entry?:boolean }) {
+  return <a className={styles.card} data-tv-key={`${item.mediaType}:${item.tvdbId}`} data-tv-entry={entry ? "" : undefined} href={href || tvTitleHref(item)} onFocus={onFocus} onPointerEnter={onPointerEnter}>
     <div className={styles.poster}><TvArtwork src={item.imageUrl} name={item.name} />{progress != null ? <span className={styles.progress} role="img" aria-label={`${progress}% watched`}><span style={{ width: `${Math.max(0, Math.min(100, progress))}%` }} /></span> : null}</div>
     <strong>{item.name}</strong><small>{detail || [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" · ")}</small>
   </a>;

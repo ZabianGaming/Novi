@@ -57,6 +57,8 @@ test('real TV browsing renders episode-aware continuation without preparing or a
 
 test("TV server pages authorize first, load only the viewer's data, and isolate search/settings", async () => {
   const shell = await load("app/tv/interface-shell.tsx", { "./interface-model": { tvTitleHref }, "./icons": { TvIcon: () => null }, "./artwork": { TvArtwork: () => null } });
+  const controls = await load('app/tv/controls.tsx',{'./icons':{TvIcon:()=>null}});
+  const search = await load('app/tv/search-screen.tsx',{'./controls':controls,'./interface-shell':shell,'./secondary-navigation':{TvSecondaryNavigation:({children})=>children},'./secondary-model':await import('../app/tv/secondary-model.ts'),'./search-navigation':{installSearchKeys(){}}});
   let user = null, configured = false; const calls = [];
   const item = { mediaType: "movie", tvdbId: 42, name: "Fixture movie", imageUrl: null, year: "2026", slug: null, releaseDate: null, overview: null, score: 0 };
   const home = await load("app/tv/page.tsx", {
@@ -70,7 +72,7 @@ test("TV server pages authorize first, load only the viewer's data, and isolate 
     "@/modules/discovery/trending": {rankTrending:items=>items}, "@/modules/discovery/household": {householdPlays:async()=>({current:[],previous:[]})},
     "@/modules/runtime": { getRuntimeBindings: () => ({}) }, "@/modules/persistence": {},
     "../home-personal-rows": { watchlistCatalogItem: value => [value], resolveContinueWatching: async () => [] },
-    "./interface-shell": shell, "./interface-settings": { TvSettingsActions: () => jsx.jsx("button", { children: "Sign out" }) },
+    "./interface-shell": shell, "./interface-settings": { TvSettingsScreen: () => jsx.jsx("button", { children: "Sign out" }) },'./search-screen':search,
     "./interface-model": { tvView, boundedPage, tvTitleHref },
     "./browse-model": await import('../app/tv/browse-model.ts'),
     "./browse": { TvBrowse: ({rails,grid,heading}) => jsx.jsxs('section',{children:[jsx.jsx('h1',{children:heading}),...[...(grid?.items || []),...rails.flatMap(rail=>rail.items)].map(item=>jsx.jsx('a',{href:item.href,children:item.name},item.tvdbId))]}) },

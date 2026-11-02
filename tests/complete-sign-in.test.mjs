@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completeNoviSignIn } from "../modules/accounts/complete-sign-in.ts";
+import { completeNoviSignIn, NoviSignInError } from "../modules/accounts/complete-sign-in.ts";
 
 test("sign-in refreshes granted claims and leaves existing sessions alone", async () => {
   const original = globalThis.fetch;
@@ -22,7 +22,7 @@ test("access and refresh errors prevent sign-in completion", async () => {
   try {
     globalThis.fetch = async () => Response.json({ detail: "Access denied" }, { status: 403 });
     let refreshed = false;
-    await assert.rejects(completeNoviSignIn({ auth: { refreshSession: async () => { refreshed = true; } } }), /Access denied/);
+    await assert.rejects(completeNoviSignIn({ auth: { refreshSession: async () => { refreshed = true; } } }), error=>error instanceof NoviSignInError && error.status===403 && error.message==='Access denied');
     assert.equal(refreshed, false);
     globalThis.fetch = async () => Response.json({ refreshRequired: true });
     await assert.rejects(completeNoviSignIn({ auth: { refreshSession: async () => ({ error: new Error("offline") }) } }), /session could not refresh/);

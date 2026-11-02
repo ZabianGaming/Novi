@@ -1,7 +1,7 @@
 # TV UI overhaul: implementation plan and completion checklist
 
-Status: Phases 1–3 implemented; physical owner review remains open.
-Phases 4–6 remain ahead.
+Status: Phases 1–5 implemented; physical owner acceptance remains open.
+Phase 6 acceptance, performance and production rollout remain ahead.
 Branch: `codex/lg-webos-app`. Target: hosted `/tv` interface inside the installed
 LG app, with ordinary-browser TV access retained. Production remains unchanged
 until an explicit merge/release request.
@@ -60,7 +60,7 @@ Packaging the frontend into the IPK is a separate decision, not a prerequisite.
 - [x] Record phases, dependencies and completion gates in this document.
 - [ ] Capture sanitized baseline screens and reproducible control problems from
   the physical LG: Home, title, episode picker, preparation, player and overlays.
-- [ ] Create a route/state inventory including signed-out entry and recovery.
+- [x] Create a route/state inventory including signed-out entry and recovery.
 - [ ] Record baseline launch time, focus response and rail movement on the LG
   55NANO81ANA (webOS 5.6.2 / Chromium 68); establish repeatable measurement steps.
 
@@ -156,20 +156,23 @@ progress matches Novi on another device. Visual previews alone cannot pass this 
 
 ## Phase 5 — Search, settings, sign-in and all secondary states
 
-- [ ] Rebuild Search entry, LG keyboard interaction, submission, results and paging;
+- [x] Rebuild Search entry, LG keyboard interaction, submission, results and paging;
   retain query/results when returning from a title. Avoid requests on each keystroke.
-- [ ] Apply the visual system to Settings, Refresh, sign-out and support entry.
+- [x] Apply the visual system to Settings, Refresh, sign-out and support entry.
   Clearly identify any action that intentionally opens the full website.
-- [ ] Give TV sign-in/session-expired/access-pending states readable, remote-usable
+- [x] Give TV sign-in/session-expired/access-pending states readable, remote-usable
   controls while preserving desktop sign-in. Evaluate device-code sign-in as a
   separate auth feature if typing remains painful; no unreviewed auth redesign.
-- [ ] Cover loading, empty, missing artwork, disabled, success and recoverable errors
+- [x] Cover loading, empty, missing artwork, disabled, success and recoverable errors
   on every screen. Include offline startup Retry/Exit and installed-app exit prompt.
-- [ ] Audit every TV-reachable dialog/menu. Convert remaining desktop controls or
+- [x] Audit every TV-reachable dialog/menu. Convert remaining desktop controls or
   deliberately remove/link out nonessential management actions.
 
 Gate: no reachable TV screen or overlay falls back to cramped desktop interaction;
 there is a clear recovery path for sign-in, network, metadata and playback failures.
+
+Implementation and sample-service checks are complete. Real LG keyboard comfort,
+account-expiry recovery and household acceptance remain Phase 6 checks.
 
 ## Phase 6 — Physical acceptance, performance and rollout
 
@@ -208,10 +211,34 @@ restoration, loading/empty/error variants where applicable, and a physical LG ch
 | Player, timeline, hardware keys and control visibility | 4 | Implemented; sample browser QA passed; physical playback pending |
 | Supported audio, captions, quality and other player menus | 4 | Implemented; capability-aware menus; physical playback pending |
 | Completion/next episode and cross-device progress | 4 | Completion UI implemented; shared progress preserved; physical two-device gate pending |
-| Search, keyboard, results and paging | 5 | Pending |
-| Settings, Refresh, sign-out and full-site handoff | 5 | Pending |
-| Sign-in, expired session and pending access | 5 | Pending |
-| Startup offline, page recovery and exit dialog | 5 | Pending |
+| Search, keyboard, results and paging | 5 | Implemented; browser navigation/restoration checks passed; LG keyboard review pending |
+| Settings, Refresh, sign-out and full-site handoff | 5 | Implemented; sample cancel/failure checks passed; real sign-out not used in QA |
+| Sign-in, expired session and pending access | 5 | TV sign-in/setup/access-denied presentation implemented; existing auth rules retained |
+| Startup offline, page recovery and exit dialog | 5 | Hosted recovery/exit UI implemented; existing local launcher offline tests retained |
+
+## TV route/state inventory and management handoffs
+
+| Entry | TV presentation and recovery |
+| --- | --- |
+| `/tv`, Movies, Shows, Watchlist | Shared shell, artwork fallbacks, bounded rails/grids, empty/error/retry and progress refresh |
+| `/tv?view=search&q=…&offset=…` | Submit-only form, loading, results, empty/error/retry, query-preserving previous/next, per-account return position |
+| `/tv?view=settings` | Refresh, local sign-out confirmation/failure, remote help, connection/support and collapsed development tools |
+| `/tv/title/…` | Movie/episode/season details, preparation/cancel/retry and shared player; unavailable metadata uses TV missing/error screens |
+| TV playback | Audio/captions/quality/info, unsupported states, retries, hidden controls and completion; one shared engine |
+| `/login?returnTo=/tv…` | TV-sized fields; credential failure, access needing attention, missing auth setup and refresh; redirects preserve the TV destination |
+| `/tv/design` | Explicit sample-only developer screen, including the real TV control layer without playback |
+| TV loading, error, not-found | Readable state with applicable Retry, Home, Search and installed-app Exit controls |
+| Installed app root Back | TV exit dialog, default Close focus and opener restoration; native confirmation retained as utility fallback only |
+| Local IPK startup | Existing ES5 launcher tests cover offline, failed reachability, timeout, Retry and Exit; its packaged screen is unchanged |
+| Account management / account creation | Explicit **Full website** links to `/account` and `/join`; nonessential TV administration is intentionally handed off |
+
+Invitations, email confirmation, enrollment and authentication callbacks retain
+existing full-website flows, normally completed on a phone/computer. Device-code
+sign-in is a separate feature. Novi has no pending-approval queue/timer; TV access
+feedback uses existing 403 responses and directs the viewer to email confirmation
+or the owner. No auth grants, enrollment policy, database schema or credential
+storage behavior changed. A lost/expired session uses the existing proxy redirect
+to TV sign-in; no forced expiry or real account logout was used for layout QA.
 
 ## Code ownership and implementation boundaries
 
@@ -321,3 +348,26 @@ with its reason and validation impact.
   remain unchecked and are required for Phase 4 sign-off.
   Validation: the full 1,270-test suite passed, followed by final focused checks,
   TypeScript and scoped ESLint. No real media/account mutations were used in fixtures.
+
+- 2026-11-01: Phase 5 rebuilds Search, Settings and recovery using the shared TV
+  primitives. Search preserves the submitted query in bounded paging/retry links
+  and restores the exact result/scroll after Back. No requests run on typing or
+  focus changes. Up from the first result row reaches the form even when it has
+  scrolled above the fixed header; Down returns to the remembered result. Back
+  from a text field returns to the submit action before navigating away.
+  Settings separates account/update, remote and support help, with development
+  tools collapsed. Local sign-out and installed exit dialogs default to Close,
+  retain opener focus and expose failure feedback. Account and signup links are
+  explicitly marked Full website. TV login reuses password sign-in, access checks
+  and claim refresh, with larger fields, duplicate-submit protection and readable
+  credential/access/setup failures. Standard website sign-in presentation remains.
+  TV loading, error and not-found entries offer applicable Home/Search/Retry/Exit;
+  no backend, permission, authentication policy or local IPK change is required.
+  Browser fixtures at 1920×1080 and 1280×720 cover search submission, typing without
+  navigation, paging, return position, form/grid movement, long titles, missing
+  artwork, settings disclosure, sign-out cancel/failure, sample auth denial/retry,
+  loading/empty/error/setup states and exit focus. Existing ES5 launcher offline
+  tests remain. No real account sign-out, credential entry or media writes were
+  used. Real keyboard/account expiry and household acceptance remain Phase 6 gates.
+  Validation: all 1,276 tests in the full run passed; final focused navigation/auth/
+  webOS checks, TypeScript and scoped ESLint passed after the form/grid refinement.

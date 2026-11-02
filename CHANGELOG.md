@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-01 - TV search, settings, sign-in and recovery
+
+- Rebuild Search with submit-only requests, query-preserving paging/retry, result
+  focus restoration and explicit form/grid remote navigation across scrolling.
+- Group Settings into account/update, remote and support sections. Add TV local
+  sign-out/exit dialogs, cancellation focus and readable failure feedback.
+- Add TV-sized sign-in fields and credential/access/setup recovery over the shared
+  authentication flow; label account/enrollment handoffs as Full website.
+- Add TV loading, missing-title and error screens with applicable recovery actions.
+  Preserve the existing offline IPK launcher and ordinary website presentation.
+
 ## 2026-11-01 - Dedicated TV playback controls
 
 - Give TV playback a separate control layer with readable title/episode context,

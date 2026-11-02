@@ -15,13 +15,13 @@ export function TvStatus({ children, error = false }: { children: ReactNode; err
   return <div className={styles.status} role={error ? "alert" : "status"} data-tone={error ? "error" : "info"}>{children}</div>;
 }
 /** Conditional mount owns focus; Escape/TV Back closes before page navigation. */
-export function TvDialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+export function TvDialog({ title, children, onClose, initialFocus="first" }: { title: string; children: ReactNode; onClose: () => void; initialFocus?:"first"|"close" }) {
   const ref = useRef<HTMLDivElement>(null), heading = useId();
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>('button:not(:disabled),input,a[href],[tabindex="0"]')?.focus();
+    (initialFocus==="close" ? ref.current?.querySelector<HTMLElement>('[data-tv-dialog-close]') : ref.current?.querySelector<HTMLElement>('button:not(:disabled),input,a[href],[tabindex="0"]'))?.focus();
     return () => { if (opener?.isConnected) opener.focus(); };
-  }, []);
+  }, [initialFocus]);
   return <div className={styles.backdrop}><div ref={ref} role="dialog" aria-modal="true" aria-labelledby={heading} className={styles.dialog} onKeyDown={event => {
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onClose(); }
     if (event.key === "Tab") {
@@ -29,5 +29,5 @@ export function TvDialog({ title, children, onClose }: { title: string; children
       const index = items.indexOf(document.activeElement as HTMLElement);
       if (items.length) { event.preventDefault(); items[(index + (event.shiftKey ? -1 : 1) + items.length) % items.length].focus(); }
     }
-  }}><h2 id={heading}>{title}</h2>{children}<TvButton icon="close" onClick={onClose}>Close</TvButton></div></div>;
+  }}><h2 id={heading}>{title}</h2>{children}<TvButton data-tv-dialog-close="" icon="close" onClick={onClose}>Close</TvButton></div></div>;
 }
