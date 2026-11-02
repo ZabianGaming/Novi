@@ -9,18 +9,19 @@ import { TvStatus } from './controls';
 import { TvTitleNavigation, TvTitleBack } from './title-navigation';
 import foundation from './foundation.module.css';
 import styles from './title-screen.module.css';
+import cinematic from './cinematic.module.css';
 export interface TvTitleScreenProps { owner: string; title: TitleDetail; actionTitle: ActionTitle; allTargets: EpisodeActionTarget[]; episodes: EpisodeDetail[]; seasonNumber: number | null | undefined; requestedEpisode: number | null; offset: number; backdrop: {imageUrl:string} | null; progressUnavailable: boolean }
 export function TvTitleScreen({owner,title,actionTitle,allTargets,episodes,seasonNumber,requestedEpisode,offset,backdrop,progressUnavailable}: TvTitleScreenProps) {
   const synopsis = title.overview || 'No synopsis is available for this title.';
   return <TvTitleNavigation owner={owner} identity={`${title.mediaType}:${title.tvdbId}`}><div className={styles.screen}><LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}><TitlePlaybackProvider>
     <div className={styles.back} data-tv-region="title-back"><TvTitleBack fallback={`/tv?view=${title.mediaType}`} /></div>
-    <section className={styles.hero} aria-label="Title details" data-tv-hero="">
-      <div className={styles.heroArt}><TvArtwork src={backdrop?.imageUrl || title.imageUrl} fallbackSrc={title.imageUrl} name={title.name} eager contain={!backdrop} /></div>
-      <div className={styles.copy}><h1>{title.name}</h1><p className={styles.metadata}>{[title.year,title.mediaType === 'movie' ? 'Movie' : 'Series',title.runtime ? `${title.runtime} min` : null,...title.genres.slice(0,3)].filter(Boolean).join(' · ')}</p><p className={styles.overview}>{synopsis.length > 320 ? `${synopsis.slice(0,320)}…` : synopsis}</p>
-        {synopsis.length > 320 ? <details className={styles.summary} data-tv-region="title-synopsis"><summary data-tv-key="synopsis">Read full synopsis</summary><p className={styles.overview}>{synopsis}</p></details> : null}
+    <section className={cinematic.hero} aria-label="Title details" data-tv-hero="">
+      <div className={cinematic.art}><TvArtwork src={backdrop?.imageUrl || title.imageUrl} fallbackSrc={title.imageUrl} name={title.name} eager contain={!backdrop} /></div>
+      <div className={`${cinematic.copy} ${styles.copy}`}><p className={cinematic.eyebrow}>{title.mediaType === 'movie' ? 'Movie' : 'Series'}</p><h1>{title.name}</h1><p className={cinematic.metadata}>{[title.year,title.mediaType === 'movie' ? 'Movie' : 'Series',title.runtime ? `${title.runtime} min` : null,...title.genres.slice(0,3)].filter(Boolean).join(' · ')}</p><p className={cinematic.overview}>{synopsis}</p>
         <TitleActions title={actionTitle} episodes={allTargets} variant="tv" />
       </div>
     </section>
+    {synopsis.length > 120 ? <details className={styles.summary} data-tv-region="title-synopsis"><summary data-tv-key="synopsis">Read full synopsis</summary><p className={styles.overview}>{synopsis}</p></details> : null}
     {progressUnavailable ? <TvStatus error>Viewing progress could not be loaded. Resume information will update when the connection is restored.</TvStatus> : null}
     {title.mediaType === 'series' ? <section className={styles.episodes} aria-labelledby="tv-episodes-heading"><h2 id="tv-episodes-heading">Episodes</h2>
       <nav className={styles.seasons} aria-label="Seasons" data-tv-region="seasons">{[...title.seasons].sort((a,b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity)).map(entry => <a key={entry.seasonNumber} data-tv-key={`season:${entry.seasonNumber}`} className={foundation.button} aria-current={entry.seasonNumber === seasonNumber ? 'page' : undefined} href={`${tvTitleHref(title)}?season=${entry.seasonNumber}#episodes`}>{entry.seasonNumber === 0 ? 'Specials' : `Season ${entry.seasonNumber}`} · {entry.episodes.length} {entry.episodes.length === 1 ? 'episode' : 'episodes'}</a>)}</nav>

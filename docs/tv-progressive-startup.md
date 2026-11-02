@@ -10,11 +10,14 @@ Search and title details retain their existing data flows behind that boundary.
 
 - Home/Movies/Shows start independent Continue Watching, Watchlist and discovery
   requests on mount. Watchlist browsing starts just its own page request.
-- The first completed title can populate the hero. Discovery or continuation may
-  arrive later without replacing a focused/hovered selection or mounting a second
-  player. Poster fallbacks appear before the optional backdrop finishes.
-- One optional backdrop is requested for the first available Home/Movies/Shows
-  title. Focus/hover movement never requests another backdrop or acquires media.
+- Home’s hero waits only for discovery and presents up to eight new/popular
+  released titles from the existing featured selection rules. Personal row arrivals
+  and card focus/hover never change that carousel. Movies/Shows keep their
+  focused-title hero. No second player is mounted.
+- Home loads artwork for the displayed slide, caches results for that mounted
+  carousel, and aborts obsolete lookups. Movies/Shows request one initial backdrop.
+  Row focus/hover never requests artwork or acquires media. Poster fallbacks remain
+  usable while the optional landscape image loads.
 - Each section has its own failure/retry state and a 20-second client timeout.
   Retry affects only that section; duplicate retries coalesce. There is no timer
   refreshing content while idle. Leaving the route aborts outstanding requests;
@@ -37,7 +40,9 @@ before applying data. Authentication/account changes stop all outstanding work
 and return through sign-in/reload. Raw backend failure details are not returned.
 
 Page/rail bounds remain unchanged: 12 cards per Home rail, 30 Watchlist cards per
-page, one initial backdrop and up to 20 continuation groups before display bounds.
+page, up to eight Home features (one artwork lookup per displayed slide, no
+  prefetch), one initial Movies/Shows backdrop and up to 20 continuation groups
+  before display bounds.
 No schema, credentials, enrollment or media-session changes are required.
 
 ## Interaction while loading
@@ -72,3 +77,24 @@ Hosted changes load through the existing IPK. Authentication, the launcher's
 reachability check, initial asset downloads and TV rendering still affect total
 launch time; this change removes content aggregation from the initial browse-page
 response rather than claiming those costs disappear.
+
+
+## Home carousel and detail presentation
+
+The featured Home hero rotates every 20 seconds only while fully in view, with
+no focus or pointer inside, no open player/dialog, a visible document and no
+reduced-motion preference. Manual previous/next pauses rotation; the pause control
+can resume it. These timers only change slides, never refresh catalog/personal
+rows. One feature ID is saved per account in session storage so Back can restore
+the slide; no personal title metadata is persisted.
+
+Home and title details share the cinematic hero styles: wide landscape artwork,
+a dark text scrim, readable metadata, and rounded actions. Title details retain
+the real Play/Resume, Start over, Watchlist and watched-state actions. Full
+synopsis expansion sits below the hero so it cannot push actions over the image.
+Home’s More info opens the real title screen; no playback is acquired while
+browsing or rotating slides.
+
+Sample browser checks at 1280×720 and 1920×1080 cover remote controls, row/feature
+independence, slide restoration, progressive arrivals and detail action layout.
+Physical LG acceptance remains a manual check.

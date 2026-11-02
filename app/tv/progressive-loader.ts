@@ -22,10 +22,10 @@ export function createTvBrowseLoader({owner,view,offset=0,request=fetch,onLoadin
         const data=await response.json() as BrowseSectionData&{userId:string};if(!current())return;
         if(!data||typeof data!=="object"||typeof data.userId!=="string"){fail();return;}
         if(data.userId!==owner){dispose();onAccountChanged(409);return;}
-        if(data.section!==section||section!=="artwork"&&!Array.isArray(data.rails)&&!data.grid||data.rails&&!data.rails.every(rail=>rail&&Array.isArray(rail.items))||data.grid&&!Array.isArray(data.grid.items)){fail();return;}
+        if(data.featured&&!Array.isArray(data.featured)||data.section!==section||section!=="artwork"&&!Array.isArray(data.rails)&&!data.grid||data.rails&&!data.rails.every(rail=>rail&&Array.isArray(rail.items))||data.grid&&!Array.isArray(data.grid.items)){fail();return;}
         finish();onData(data);
         const first=data.grid?.items[0]||data.rails?.find(rail=>rail.items.length)?.items[0];
-        if(first&&!artworkStarted&&view!=="watchlist"){artworkStarted=true;load("artwork",first);}
+        if(first&&!artworkStarted&&view!=="watchlist"&&view!=="home"){artworkStarted=true;load("artwork",first);}
       }catch{fail();}
     })();
   }

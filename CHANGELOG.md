@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-02 - Featured TV Home and cinematic title details
+
+- Replace Home’s hovered-card hero with an independent carousel of up to eight
+  new and popular released titles, using Novi’s existing featured selection rules.
+- Add remote-friendly previous/next and pause controls, restrained automatic
+  rotation and account-scoped slide restoration without coupling rows to the hero.
+- Share wide artwork, readable shaded copy and rounded actions with title details;
+  keep full synopses below the hero and preserve existing playback/library actions.
+- Keep progressive startup and isolated row retries; fetch carousel artwork only
+  for displayed slides, with cancellation, owner checks and poster fallbacks.
+
 ## 2026-11-02 - Progressive TV startup
 
 - Render the authenticated TV browse shell and placeholders before catalog or

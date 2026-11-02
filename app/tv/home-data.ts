@@ -1,3 +1,4 @@
+import { featuredPicks } from "../featured-picks";
 import { listWatchlist } from "@/modules/watchlist/store";
 import { listPlaybackProgress } from "@/modules/playback/progress-store";
 import { readContinueDismissals } from "@/modules/playback/continue-store";
@@ -29,7 +30,7 @@ export async function loadTvBrowseSection(owner:string,view:BrowseView,section:B
     if(!getTvdbConfiguration().configured)return {section,rails:[],notice:"Catalog setup is required on the server."};
     const [catalog,plays]=await Promise.all([client.discover(),householdPlays(getRuntimeBindings().DB)]);
     const trending=rankTrending(catalog.trendingPool.filter(item=>view==="home"||item.mediaType===view),{plays:plays.current,previousPlays:plays.previous});
-    return {section,rails:[{id:"trending",title:view==="movie"?"Trending movies":view==="series"?"Trending shows":"Trending",items:visible(trending).map(toBrowse)},{id:"releases",title:"New releases",items:visible(catalog.newReleases).map(toBrowse)}]};
+    return {section,...(view==="home"?{featured:featuredPicks(trending,catalog.newReleases,new Date().toISOString().slice(0,10)).map(toBrowse)}:{}),rails:[{id:"trending",title:view==="movie"?"Trending movies":view==="series"?"Trending shows":"Trending",items:visible(trending).map(toBrowse)},{id:"releases",title:"New releases",items:visible(catalog.newReleases).map(toBrowse)}]};
   }
   if(section==="artwork"){
     if(!getTvdbConfiguration().configured||!options.mediaType||!options.tvdbId)return {section,artwork:null};

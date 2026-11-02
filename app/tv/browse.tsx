@@ -9,12 +9,14 @@ import { TvButton, TvStatus } from "./controls";
 import { TvIcon } from "./icons";
 import { browseKey, type BrowseItem, type BrowseRail } from "./browse-model";
 import { installBrowseFocus, progressiveBrowseReady } from "./browse-focus";
+import { TvFeaturedCarousel } from "./featured-carousel";
 import { TvRailPlaceholder } from "./browse-placeholder";
 import foundation from "./foundation.module.css";
 import styles from "./browse.module.css";
 
 export interface TvBrowseProps {
   owner: string; heading: string; rails: BrowseRail[];
+  featured?: BrowseItem[];
   artwork?: { key: string; src: string } | null;
   grid?: { items: BrowseItem[]; offset: number; total: number };
   notice?: string; error?: boolean;
@@ -37,7 +39,7 @@ export function TvBrowse(props: TvBrowseProps) {
   const ready=Boolean(props.grid?.items.length||props.rails.some(rail=>rail.items.length)||props.error||Object.values(props.railStates||{}).some(state=>state.error));
   return <div ref={root} className={styles.browse} data-tv-browse="" data-tv-browse-ready={ready} data-tv-browse-complete={!props.loading}><PlaybackLauncherProvider onClosed={closed}><BrowseContent {...props} save={() => position.current?.save()} /></PlaybackLauncherProvider></div>;
 }
-function BrowseContent({ heading, rails, artwork, grid, notice, error, save, loading=false,railStates,onRetry }: TvBrowseProps & { save: () => void }) {
+function BrowseContent({ owner, featured, heading, rails, artwork, grid, notice, error, save, loading=false,railStates,onRetry }: TvBrowseProps & { save: () => void }) {
   const initial = grid?.items[0] || rails.find(rail => rail.items.length)?.items[0];
   const [chosen,setSelected] = useState<BrowseItem | undefined>(initial), [busy,setBusy] = useState(false), [removing,setRemoving] = useState(false), [message,setMessage] = useState<string | null>(null);
   const selected=chosen||initial;
@@ -64,8 +66,8 @@ function BrowseContent({ heading, rails, artwork, grid, notice, error, save, loa
     finally { lock.current = false; setRemoving(false); }
   }
   return <>
-    <div className={styles.heading}><h1>{heading}</h1>{grid && !error && !loading ? <p>{grid.total} saved {grid.total === 1 ? 'title' : 'titles'}</p> : null}</div>
-    {selected ? <section className={styles.hero} aria-label="Selected title" data-tv-hero="" onPointerEnter={()=>setSelected(selected)}>
+    <div className={featured!==undefined?styles.featuredHeading:styles.heading}><h1>{heading}</h1>{grid && !error && !loading ? <p>{grid.total} saved {grid.total === 1 ? 'title' : 'titles'}</p> : null}</div>
+    {featured !== undefined ? featured.length ? <TvFeaturedCarousel key={owner} owner={owner} items={featured} /> : railStates?.trending?.loading ? <section className={styles.heroPlaceholder} role="status"><p>Loading your titles…</p></section> : null : selected ? <section className={styles.hero} aria-label="Selected title" data-tv-hero="" onPointerEnter={()=>setSelected(selected)}>
       <div className={styles.heroArt}><TvArtwork src={artwork?.key === browseKey(selected) ? artwork.src : selected.imageUrl} fallbackSrc={selected.imageUrl} name={selected.name} eager contain={artwork?.key !== browseKey(selected)} /></div>
       <div className={styles.heroCopy}><p className={styles.eyebrow}>{selected.play ? 'Continue watching' : grid ? 'Your Watchlist' : 'Explore'}</p><h2>{selected.name}</h2><p className={styles.meta}>{[selected.year,selected.mediaType === 'movie' ? 'Movie' : 'Series',selected.detail].filter(Boolean).join(' · ')}</p><p className={styles.overview}>{selected.overview || 'Open this title for details, episodes and playback options.'}</p><div className={styles.heroActions} data-tv-region="browse-actions">
         {selected.play ? <TvButton primary icon="play" busy={busy} data-tv-key="play" data-tv-entry="" onFocus={()=>setSelected(selected)} onClick={() => void play()}>{selected.play.label}{selected.play.target.kind === 'episode' ? ` · S${selected.play.target.seasonNumber} E${selected.play.target.episodeNumber}` : ''}</TvButton> : null}

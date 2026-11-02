@@ -411,3 +411,9 @@ Preview upload and hosted verification are recorded separately by the release sc
   preservation are covered by tests and delayed sample browser checks. Fresh
   continuation rules and the single playback engine remain unchanged. The general
   TV loading state keeps navigation visible. See `tv-progressive-startup.md`.
+
+
+2026-11-02 follow-up: Home uses a separate new/popular featured carousel rather
+than hovered-card details. The Home and real title-detail headers now share a
+cinematic artwork/copy/action treatment. Existing media and progress behavior is
+preserved; LG remote/visual acceptance remains with the owner.

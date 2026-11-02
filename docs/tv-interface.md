@@ -171,3 +171,13 @@ cache or idle polling is added. Late responses preserve active focus/scroll and
 are discarded after navigation or an account change. The TV loading boundary
 retains navigation for other routes. See [startup details](tv-progressive-startup.md)
 for ownership, bounds, timing limits and verification. No replacement IPK is needed.
+
+
+### Featured Home and matching details (2026-11-02)
+
+Home now has an independent new/popular carousel using the existing featured-pick
+rules. Row focus no longer drives Home’s hero. Previous/next and pause controls
+work with the TV remote, and the selected feature survives Back within the tab.
+Home and title details share wide artwork, shaded copy and rounded actions.
+Movies/Shows and Watchlist retain their focused-card context. See
+[progressive TV startup](tv-progressive-startup.md) for loading and rotation bounds.

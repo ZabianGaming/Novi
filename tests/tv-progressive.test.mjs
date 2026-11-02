@@ -16,7 +16,7 @@ function fixture(options={}){
 function response(section,items=[],userId='viewer-A'){return Response.json({userId,section,...(section==='artwork'?{artwork:null}:{rails:[{id:section,title:section,items}]})});}
 
 test('TV browse starts independent requests; a slow Continue row cannot block Watchlist or discovery',async()=>{
-  const f=fixture();try{
+  const f=fixture({view:'movie'});try{
     f.loader.start();f.loader.start();assert.deepEqual(f.pending.map(entry=>entry.section),['continue','watchlist','discovery']);
     for(const entry of f.pending){assert.match(entry.url,/expectedUserId=viewer-A/);assert.equal(entry.init.cache,'no-store');}
     f.pending[1].resolve(response('watchlist',[item]));await flush();assert.deepEqual(f.data.map(value=>value.section),['watchlist']);
@@ -64,6 +64,7 @@ test('server sections preserve caller scope, bounded pages and continuation rule
   const calls=[];let configured=true;
   const catalog={...item,slug:null,releaseDate:null,score:0};const saved=Array.from({length:85},(_,index)=>({...catalog,tvdbId:index+1,mediaType:index%2?'series':'movie'}));
   const api=await load('app/tv/home-data.ts',{
+    '../featured-picks':await import('../app/featured-picks.ts'),
     '@/modules/watchlist/store':{listWatchlist:async owner=>{calls.push(['watchlist',owner]);return saved;}},
     '@/modules/playback/progress-store':{listPlaybackProgress:async owner=>{calls.push(['progress',owner]);return [{mediaType:'movie'},{mediaType:'series'}];}},
     '@/modules/playback/continue-store':{readContinueDismissals:async owner=>{calls.push(['dismissals',owner]);return {fixture:true};}},
@@ -75,6 +76,7 @@ test('server sections preserve caller scope, bounded pages and continuation rule
   const row=await api.loadTvBrowseSection('viewer-A','movie','watchlist');assert.equal(row.rails[0].items.length,12);assert.ok(row.rails[0].items.every(item=>item.mediaType==='movie'));assert.deepEqual(calls,[['watchlist','viewer-A']]);calls.length=0;
   const grid=await api.loadTvBrowseSection('viewer-B','watchlist','watchlist',{offset:6000});assert.equal(grid.grid.offset,60);assert.equal(grid.grid.items.length,25);assert.equal(grid.grid.total,85);assert.deepEqual(calls,[['watchlist','viewer-B']]);calls.length=0;
   const continuation=await api.loadTvBrowseSection('viewer-A','series','continue');assert.match(continuation.rails[0].items[0].href,/season=2&episode=3/);assert.deepEqual(calls,[['progress','viewer-A'],['dismissals','viewer-A']]);calls.length=0;
+  const discovery=await api.loadTvBrowseSection('viewer-A','home','discovery');assert.equal(discovery.featured.length,8);assert.equal(new Set(discovery.featured.map(item=>item.mediaType+':'+item.tvdbId)).size,8);assert.ok(discovery.featured.every(item=>item.href.startsWith('/tv/title/')));calls.length=0;
   configured=false;const unavailable=await api.loadTvBrowseSection('viewer-A','home','discovery');assert.match(unavailable.notice,/Catalog setup/);assert.equal(calls.length,0);
 });
 test('progressive Back restoration waits for its saved row rather than choosing an early unrelated title',()=>{
@@ -93,4 +95,9 @@ test('retry focus enters its new card fully on screen rather than anchoring a ta
   const card={isConnected:true,getBoundingClientRect:()=>({top,height:420}),focus(){doc.activeElement=card;}},group={getAttribute:()=> 'rail:Your Watchlist',querySelector:()=>card};
   const root={ownerDocument:doc,querySelectorAll:()=>[group]},saved={element:{isConnected:false},top:500,group:'rail:Your Watchlist',retry:'watchlist',epoch:1};
   restoreProgressiveFocus(saved,root,1);assert.equal(doc.activeElement,card);assert.equal(top,276);assert.equal(top+420,696);
+});
+
+
+test('Home leaves artwork to the independent featured carousel, not personal row arrivals',async()=>{
+  const f=fixture();try{f.loader.start();for(const entry of [...f.pending])entry.resolve(response(entry.section,[item]));await flush();assert.equal(f.pending.length,3);assert.equal(f.errors.length,0);}finally{f.loader.dispose();}
 });

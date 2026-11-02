@@ -1,12 +1,7 @@
 .screen { font-size:var(--tv-body); }
 .back { margin-bottom:20px; }
-.hero { position:relative;overflow:hidden;min-height:450px;background:#121b2a;border:1px solid #3a455b;border-radius:20px;margin-bottom:36px; }
-.heroArt { position:absolute;right:0;top:0;bottom:0;width:68%; }
-.heroArt::after { content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(90deg,#121b2a,rgba(18,27,42,.8) 35%,rgba(18,27,42,.18)); }
-.copy { position:relative;padding:32px;width:78%;max-width:1200px; }
-.screen .copy h1 { font-size:46px;line-height:1.15;margin:0 0 18px;overflow-wrap:break-word; }
-.screen .metadata { color:#e2e8f5;font-size:var(--tv-small);margin:0 0 18px; }
-.screen .overview { color:#c5cfe1;font-size:var(--tv-body);line-height:1.5;margin:0 0 24px;max-width:1000px; }
+.screen .copy { width:68%;max-width:1100px; }
+.screen .overview { color:#c5cfe1;font-size:var(--tv-body);line-height:1.5;max-width:1000px; }
 .summary { margin-bottom:26px; }
 .summary summary { font-size:var(--tv-small);padding:12px 0;cursor:pointer; }
 .actions { margin-top:24px; }
@@ -33,5 +28,7 @@
 .progress>div>span { display:block;height:100%;background:var(--tv-accent); }
 .pages { display:flex;align-items:center;flex-wrap:wrap;margin:24px 0; }
 .pages p { margin:0 24px 16px 0;font-size:var(--tv-small); }
-@media(max-width:1500px) { .copy { width:90%;padding:28px; } .screen .copy h1 { font-size:38px; } .episodeArt { width:190px;height:107px;margin-right:22px; } .screen .episode h3 { font-size:24px; } }
-@media(max-width:1000px) { .copy { width:100%;padding:24px; } .heroArt { width:100%;opacity:.35; } .episode { display:block; } .episodeArt { width:220px;height:124px;margin:0 0 18px; } .screen .copy h1 { font-size:34px; } }
+@media(max-width:1500px) { .screen .copy { width:76%; } .episodeArt { width:190px;height:107px;margin-right:22px; } .screen .episode h3 { font-size:24px; } }
+@media(max-width:1000px) { .screen .copy { width:100%; } .episode { display:block; } .episodeArt { width:220px;height:124px;margin:0 0 18px; } }
+
+.copy .actions { margin-top:8px; }

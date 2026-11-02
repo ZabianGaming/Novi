@@ -40,17 +40,21 @@ test("TV design preview requires authentication before rendering fixture control
 test('real TV browsing renders episode-aware continuation without preparing or acquiring streams', async()=>{
   const shell=await load('app/tv/interface-shell.tsx',{'./interface-model':{tvTitleHref},'./icons':{TvIcon:()=>null},'./artwork':{TvArtwork:()=>null}});
   let acquired=0;
+  const carousel=await load('app/tv/featured-carousel.tsx',{'./browse-model':await import('../app/tv/browse-model.ts'),'./artwork':{TvArtwork:()=>null},'./icons':{TvIcon:()=>null}});
   const browse=await load('app/tv/browse.tsx',{
     '../watch/playback-launcher':{PlaybackLauncherProvider:({children})=>jsx.jsx('div',{'data-test-launcher':'',children}),usePlaybackLauncher:()=>null},
     '../acquisition-client':{acquireWatch:()=>{acquired++;},contextFor:()=>({})},
     '../playback-history':{playbackHref:()=>'',syncPlaybackHistory:async()=>[]},
     './interface-shell':shell,'./artwork':{TvArtwork:()=>null},'./controls':{TvButton:({children,...props})=>jsx.jsx('button',{...props,children}),TvStatus:({children})=>jsx.jsx('div',{role:'alert',children})},
-    './icons':{TvIcon:()=>null},'./browse-model':await import('../app/tv/browse-model.ts'),'./browse-focus':{},'./browse-placeholder':{TvRailPlaceholder:()=>null},
+    './icons':{TvIcon:()=>null},'./browse-model':await import('../app/tv/browse-model.ts'),'./browse-focus':{},'./browse-placeholder':{TvRailPlaceholder:()=>null},'./featured-carousel':carousel,
   });
   const item={tvdbId:42,mediaType:'series',name:'Fixture show',imageUrl:null,year:'2026',overview:'Overview',href:'/tv/title/series/42?season=2&episode=3',detail:'S2 E3 · Episode',progress:42,play:{title:{},target:{kind:'episode',seasonNumber:2,episodeNumber:3},label:'Resume episode'}};
   const html=renderToStaticMarkup(jsx.jsx(browse.TvBrowse,{owner:'viewer-A',heading:'Home',rails:[{id:'continue',title:'Continue Watching',items:[item]}]}));
   assert.match(html,/Resume episode.*S2 E3/);assert.match(html,/42% watched/);assert.match(html,/season=2&amp;episode=3/);assert.equal(acquired,0);
   assert.equal((html.match(/data-test-launcher/g)||[]).length,1);
+  const featuredItem={...item,mediaType:'movie',tvdbId:99,name:'Featured movie',href:'/tv/title/movie/99',play:undefined};
+  const home=renderToStaticMarkup(jsx.jsx(browse.TvBrowse,{owner:'viewer-A',heading:'Home',rails:[{id:'continue',title:'Continue Watching',items:[item]}],featured:[featuredItem,{...featuredItem,tvdbId:100,name:'Second feature'}]}));
+  assert.match(home,/aria-roledescription="carousel"/);assert.match(home,/<h2>Featured movie<\/h2>/);assert.doesNotMatch(home,/<h2>Fixture show<\/h2>/);assert.match(home,/Next featured title/);assert.match(home,/Pause featured rotation/);assert.equal(acquired,0);
   const failed=renderToStaticMarkup(jsx.jsx(browse.TvBrowse,{owner:'viewer-A',heading:'Watchlist',rails:[],grid:{items:[],offset:0,total:0},error:true,notice:'Watchlist unavailable'}));
   assert.match(failed,/Watchlist unavailable/);assert.doesNotMatch(failed,/Your Watchlist is empty|0 saved/);
   const progressive=await load('app/tv/progressive-browse.tsx',{'./browse':browse,'./progressive-loader':{createTvBrowseLoader(){throw new Error('SSR must not fetch sections');}},'./progressive-model':await import('../app/tv/progressive-model.ts'),'./progressive-focus':{}});
