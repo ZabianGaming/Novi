@@ -1,7 +1,7 @@
 # TV UI overhaul: implementation plan and completion checklist
 
-Status: Phases 1–5 implemented; physical owner acceptance remains open.
-Phase 6 acceptance, performance and production rollout remain ahead.
+Status: Phases 1–5 implemented; Phase 6 engineering acceptance and player refinement implemented.
+Physical LG profiling, household acceptance and production rollout remain open.
 Branch: `codex/lg-webos-app`. Target: hosted `/tv` interface inside the installed
 LG app, with ordinary-browser TV access retained. Production remains unchanged
 until an explicit merge/release request.
@@ -176,23 +176,35 @@ account-expiry recovery and household acceptance remain Phase 6 checks.
 
 ## Phase 6 — Physical acceptance, performance and rollout
 
-- [ ] Run the screen/state matrix below at both target viewports and on the LG.
-- [ ] Check readable text/contrast, focus-only navigation, pointer transitions,
-  held-key repeats, reduced motion, safe margins, overflow and focus clipping.
-- [ ] Profile representative rails and player transitions against the baseline.
-  Bound artwork, render counts and listeners; remove avoidable requests and
-  duplicate effects. Record evidence before claiming a performance improvement.
-- [ ] Run meaningful regression tests for navigation regions, restoration, Back,
-  input modes, player keys and authorization/progress; then TypeScript, lint,
-  full application suite and compiled cloud checks appropriate to the changes.
-- [ ] Push each coherent phase and deploy preview through the existing release
-  script. Record commit, validation, hosted smoke and physical findings separately.
-- [ ] Complete household acceptance on the existing IPK; verify relaunch receives
-  the update without reinstalling. Update maintainer docs and outstanding issues.
+- [x] Run the browser screen/state matrix at 1920×1080 and 1280×720 using sample
+  services; record fixture limits separately from real-stream/device acceptance.
+- [x] Check layout, named focus, scrolling, restoration, held seeking, menu/row
+  boundaries, safe margins and overflow. Review reduced-motion rules and retain
+  pointer/remote regression coverage. Physical comfort remains an owner check.
+- [x] Compare the old/new player footprint in the same controlled browser fixture;
+  audit resource bounds, listeners, requests and lifecycle ownership. Remove
+  listener rebind churn and obsolete TV desktop-chrome timers. Record measurements
+  without making an unsupported TV speed claim.
+- [x] Fix client-route/display-mode ownership and empty-season focus regressions;
+  add meaningful tests preserving the same video and position across mode changes.
+- [x] Run regression tests for navigation/restoration/Back, player keys, auth,
+  ownership/progress and cloud behavior; TypeScript, scoped lint and full suite.
+- [x] Maintain feature-branch preview delivery through the release script; exact
+  pushed SHA, upload and hosted-smoke evidence are in the release receipt/log.
+- [x] Provide an owner walkthrough and engineering evidence in
+  [manual acceptance](tv-manual-test-checklist.md) and
+  [engineering acceptance](tv-phase6-engineering.md).
+- [ ] Run the latest screen/state matrix and cold-launch/rail/player timings on
+  the physical LG. The CLI connection timed out during this pass; TV availability
+  and current IP were requested. Earlier-phase checks cannot accept the new player.
+- [ ] Complete household acceptance on the existing IPK, including Magic Remote,
+  native keyboard, real-stream menus/replacement, TV↔phone progress, suspension,
+  relaunch, expired sign-in and offline recovery. Verify update without reinstall.
 - [ ] Merge/release to production only after the owner explicitly requests it.
 
-Gate: all required checks are complete or any deferred capability has an explicit
-reason and owner acceptance. No phase is marked complete solely because it deployed.
+Gate: the engineering pass prepares a reviewable preview. Physical profiling,
+household acceptance and production approval are separate open gates; this phase
+is not fully signed off merely because code or preview delivery is complete.
 
 ## Screen/state acceptance matrix
 
@@ -201,15 +213,15 @@ restoration, loading/empty/error variants where applicable, and a physical LG ch
 
 | Surface | Phase | Completion evidence |
 | --- | --- | --- |
-| Shell, primary navigation, hero, shared buttons/cards | 1–2 | Pending |
+| Shell, primary navigation, hero, shared buttons/cards | 1–2 | Browser acceptance passed; physical comfort pending |
 | Home, Continue Watching and rails | 2 | Implemented; browser QA passed; LG review pending |
 | Movies and Shows | 2 | Shared browsing implementation; LG review pending |
 | Watchlist and removal/paging | 2 | Implemented; sample removal/restore QA passed; LG review pending |
 | Movie details and primary/secondary actions | 3 | Implemented; browser QA passed; LG review pending |
 | Series, seasons, specials and episode paging | 3 | Implemented; browser QA passed; LG review pending |
 | Source preparation, cancel, failure and retry | 3 | Sample-service QA passed; real playback acceptance pending |
-| Player, timeline, hardware keys and control visibility | 4 | Implemented; sample browser QA passed; physical playback pending |
-| Supported audio, captions, quality and other player menus | 4 | Implemented; capability-aware menus; physical playback pending |
+| Player, timeline, hardware keys and control visibility | 4, 6 | Compact overlay; both viewport sizes, held seek and visibility passed in fixtures; physical playback pending |
+| Supported audio, captions, quality and other player menus | 4, 6 | Compact direct Audio/Captions and nested Settings menus passed; real stream/device gate pending |
 | Completion/next episode and cross-device progress | 4 | Completion UI implemented; shared progress preserved; physical two-device gate pending |
 | Search, keyboard, results and paging | 5 | Implemented; browser navigation/restoration checks passed; LG keyboard review pending |
 | Settings, Refresh, sign-out and full-site handoff | 5 | Implemented; sample cancel/failure checks passed; real sign-out not used in QA |
@@ -371,3 +383,23 @@ with its reason and validation impact.
   used. Real keyboard/account expiry and household acceptance remain Phase 6 gates.
   Validation: all 1,276 tests in the full run passed; final focused navigation/auth/
   webOS checks, TypeScript and scoped ESLint passed after the form/grid refinement.
+
+- 2026-11-01: Phase 6 engineering acceptance revises the player at owner request
+  to a compact top/title/version bar, thin timeline and one bottom icon row.
+  Focus/hover labels keep the smaller controls understandable; Audio/Captions are
+  direct, Quality/Info move into Settings, and Try another version stays visible
+  when supported. Nested menus restore their category/opener; row boundaries no
+  longer jump to the default control. Deferred focus frames are cancelled on exit.
+  TV keyboard listeners bind once per mount; generic desktop chrome timers are
+  skipped in TV mode. Root mode follows client-side pathname changes and publishes
+  a mode snapshot so mounted players change presentation without replacing video.
+  The walkthrough also fixed an empty-season entry that could focus title Resume.
+  Sample checks include rail and search return position, Watchlist nearest-item
+  removal, preparation cancellation, specials/empty seasons, player states and
+  held seeking, nested menus and Settings cancellation. Full evidence and the
+  remaining device/household gates are in the two acceptance documents above.
+  Physical LG profiling could not run because the paired device was unreachable.
+
+Validation: the final full build/test run passed all 1,281 tests. Final focused
+checks passed 50 tests; TypeScript, scoped ESLint and whitespace checks passed.
+Preview upload and hosted verification are recorded separately by the release script.

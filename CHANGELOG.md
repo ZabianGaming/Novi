@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-01 - Compact TV player and engineering acceptance
+
+- Replace the tall player button sections with a thin timeline and one icon row,
+  visible focus/hover labels, direct Audio/Captions and nested Settings menus. Keep
+  supported version/fallback actions in the top bar.
+- Preserve one video/session/history engine; keep version-button focus while the
+  existing lock prevents duplicate replacement requests.
+- Follow client-side route/display-mode changes, keep mounted player presentation
+  synchronized, bind keyboard listeners once and cancel deferred focus on exit.
+- Fix empty-season entry focus and player row boundaries. Add lifecycle/position
+  regression checks, controlled layout/listener measurements and a manual TV test
+  checklist. Physical LG profiling and household sign-off remain open.
+
 ## 2026-11-01 - TV search, settings, sign-in and recovery
 
 - Rebuild Search with submit-only requests, query-preserving paging/retry, result

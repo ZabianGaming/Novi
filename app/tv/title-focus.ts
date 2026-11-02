@@ -16,7 +16,7 @@ export function installTvTitleFocus(doc: Document, focus: (element: HTMLElement)
     if (doc.querySelector('dialog[open],[aria-modal="true"]')) { handled = true; return; }
     const episodeEntry = view.location?.hash === '#episodes';
     const episode = episodeEntry ? page.querySelector('[data-tv-episode-selected]') || page.querySelector('[data-tv-episode-row]') : null;
-    const button = episode ? episode.querySelector<HTMLButtonElement>('button[data-episode-play][data-tv-primary-ready="true"]') : page.querySelector<HTMLButtonElement>('button[data-novi-action="play"][data-tv-primary-ready="true"]');
+    const button = episodeEntry ? episode?.querySelector<HTMLButtonElement>('button[data-episode-play][data-tv-primary-ready="true"]') : page.querySelector<HTMLButtonElement>('button[data-novi-action="play"][data-tv-primary-ready="true"]');
     if (!button && episodeEntry && (!episode || !episode.querySelector('button[data-episode-play]'))) {
       const season = page.querySelector<HTMLElement>('[data-tv-region="seasons"] a[aria-current="page"]');
       if (season) {handled = true;focus(season);} return;

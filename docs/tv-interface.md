@@ -111,9 +111,11 @@ following disabled, verifying the redirect itself and its private/no-store heade
 
 ### TV playback controls
 
-TV playback uses a dedicated presentation over the shared Novi video/session and
-progress engine. OK reveals hidden controls; once visible it activates the focused
-action. Up/Down moves between title/Close, timeline, transport and menu buttons.
+TV playback uses a compact presentation over the shared Novi video/session and
+progress engine. A thin timeline sits above one icon row; focused/hovered icons show
+labels. Try another version stays in the top bar when supported. Audio and Captions
+are direct controls; Quality and Info are inside Playback settings. OK reveals hidden controls; once visible it activates the focused
+action. Up/Down moves between the title/Back row, timeline and compact transport/menu row.
 Left/Right on the timeline (or from hidden controls) previews a seek; releasing
 commits once. Held seeking accelerates from 10 to 30 to 60 seconds. Hardware
 Play/Pause works immediately; Stop exits. The TV remote controls system volume.
@@ -149,3 +151,12 @@ Close receives initial focus and Back restores the opening control. The packaged
 ES5 launcher already provides offline/reachability Retry/Exit and is unchanged,
 so these hosted UI updates require no replacement IPK. Physical keyboard comfort,
 expired-session behavior and full playback/progress acceptance remain Phase 6.
+
+### Acceptance and release
+
+The Phase 6 engineering pass and compact-player measurements are recorded in
+[tv-phase6-engineering.md](tv-phase6-engineering.md). Use the
+[manual checklist](tv-manual-test-checklist.md) for household testing. The latest
+physical LG profiling and real TV/phone playback gates remain open: the paired TV
+was unreachable during this pass. No physical performance improvement or final
+household approval is claimed. Production still requires an explicit owner release.

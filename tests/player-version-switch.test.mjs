@@ -17,10 +17,11 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   const state=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value;}];};
   const deps={
     "../tv/player-controls":{TvPlayerControls:"tv-player-controls"},
+    "../tv/mode":{readTvMode:()=>tv,subscribeTvMode(){}},
     "../deployment-capabilities":{useDeploymentCapabilities:()=>({noviDelivery:!cloud})},
     "./diagnostics":{installPlaybackDiagnostics:(_media,_id,_send,onHeavyFrameDrops)=>{reportFrameDrops=onHeavyFrameDrops;return {record(){},hasHeavyFrameDrops:()=>jitter,dispose(){}};}},
     "./codec-experience":{avoidJitteryCodec:codec=>requests.push({kind:"learn-codec",codec})},
-    react:{useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
+    react:{useSyncExternalStore:(_subscribe,snapshot)=>snapshot(),useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
     "react/jsx-runtime":{jsx,jsxs:jsx,Fragment:Symbol.for("react.fragment")},
     "./watch.module.css":{default:new Proxy({},{get:(_target,name)=>name})},
     "./direct-delivery":{DirectCopyRecovery,DirectDeliveryRecovery,PreparedDirectLink,refreshDirectDelivery:(id,signal)=>{requests.push({kind:"renewal",id});return renew(id,signal);}},"./startup-recovery":{StartupRecovery},
@@ -44,13 +45,21 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   const render=()=>{cursor=0;const tree=environment.exports.NoviPlayer(props);initialized=true;return tree;};
   const find=predicate=>{let found;const walk=node=>{if(!node||typeof node!=="object")return;if(Array.isArray(node))return node.forEach(walk);if(predicate(node))found=node;walk(node.props?.children);};walk(render());return found;};
   render();
-  effects.find(fn=>String(fn).includes("setTvControls"))();
   const video=find(node=>node.type==="video");
   video.props.ref.current={currentTime:567.25,duration:3600,paused:false,readyState:4,error:null,addEventListener(){},removeEventListener(){},pause(){this.paused=true;},removeAttribute(){},load(){this.currentTime=0;this.readyState=0;}};
   effects.find(fn=>String(fn).includes("stopTarget.current = sessionDelivery"))();
   effects.find(fn=>String(fn).includes("installPlaybackDiagnostics"))();
-  return {startProgressWatch:()=>effects.find(fn=>String(fn).includes("const save ="))(),startHeartbeat:()=>effects.find(fn=>String(fn).includes("const heartbeat ="))(),tickHeartbeat:()=>intervals.at(-1)(),pagehide:()=>lifecycle.get("pagehide")?.(new Event("pagehide")),refresh:required=>environment.fixtureRefresh(required),delivery:()=>{render();return environment.fixtureDelivery;},renew:fn=>{renew=fn;},recover:()=>environment.fixtureRecover(),render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
+  return {setTvMode:value=>{tv=value;},startProgressWatch:()=>effects.find(fn=>String(fn).includes("const save ="))(),startHeartbeat:()=>effects.find(fn=>String(fn).includes("const heartbeat ="))(),tickHeartbeat:()=>intervals.at(-1)(),pagehide:()=>lifecycle.get("pagehide")?.(new Event("pagehide")),refresh:required=>environment.fixtureRefresh(required),delivery:()=>{render();return environment.fixtureDelivery;},renew:fn=>{renew=fn;},recover:()=>environment.fixtureRecover(),render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
 }
+
+test('changing TV presentation keeps the same mounted video and current playback position',()=>{
+  const fixture=versionPlayerFixture();const media=fixture.media;
+  assert.equal(fixture.find(node=>node.type==='tv-player-controls'),undefined);
+  fixture.setTvMode(true);assert.ok(fixture.find(node=>node.type==='tv-player-controls'));
+  assert.equal(fixture.find(node=>node.type==='video').props.ref.current,media);assert.equal(media.currentTime,567.25);
+  fixture.setTvMode(false);assert.equal(fixture.find(node=>node.type==='tv-player-controls'),undefined);
+  assert.equal(fixture.find(node=>node.type==='video').props.ref.current,media);assert.equal(media.currentTime,567.25);
+});
 
 test("automatic codec learning only applies to the current direct session and never switches the file", () => {
   const fixture=versionPlayerFixture("Minions",true,true);

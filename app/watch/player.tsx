@@ -1,7 +1,7 @@
 "use client";
 import { useDeploymentCapabilities } from "../deployment-capabilities";
 /* eslint-disable react-hooks/refs */
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
 import { standaloneCloseAction, type WatchPlaybackProps } from "./playback-target";
 import { fetchWithTorBoxRetry } from "../torbox-retry";
 import { PlaybackSessionRequestError, webPlaybackRequest } from "./session-request";
@@ -16,6 +16,7 @@ import { prepareWatch } from "../acquisition-client";
 import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
 import { TvPlayerControls, type TvPlayerMenu } from "../tv/player-controls";
+import { readTvMode, subscribeTvMode } from "../tv/mode";
 import { SettingsIcon } from "../settings-icon";
 import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
 import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
@@ -78,8 +79,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const nativeControls = false;
-  const [tvControls, setTvControls] = useState(false);
-  useEffect(() => { const frame = requestAnimationFrame(() => setTvControls(document.documentElement.dataset.noviTv === "true")); return () => cancelAnimationFrame(frame); }, []);
+  const tvControls=useSyncExternalStore(subscribeTvMode,readTvMode,()=>false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -479,16 +479,18 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   }, [backHref, persist, releasePlayback, onClose]);
 
   const revealControls = useCallback(() => {
+    if(tvControls)return;
     setControlsVisible(true);
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
     if (playing && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
-  }, [playing, settingsOpen, subtitlesOpen]);
+  }, [playing, settingsOpen, subtitlesOpen,tvControls]);
 
   useEffect(() => {
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
+    if(tvControls)return;
     if (playing && controlsVisible && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
     return () => { if (controlsTimer.current) clearTimeout(controlsTimer.current); };
-  }, [controlsVisible, playing, settingsOpen, subtitlesOpen]);
+  }, [controlsVisible, playing, settingsOpen, subtitlesOpen,tvControls]);
 
   useEffect(() => {
     if (pending || tvControls) return;
@@ -662,7 +664,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const primaryTitle = context?.name || "Novi playback";
   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";
   const versionButton = !pending && context && canonicalItemId && !assetId && torboxDirectStreamingEnabled && sessionDelivery?.sourceId?.startsWith("source_torbox_")
-    ? <button className={styles.versionButton} type="button" disabled={switchingVersion} onClick={tryAnotherVersion} title="Reject this copy and resume another at your current position">{switchingVersion ? "Switching version…" : "Try another version"}</button> : null;
+    ? <button className={styles.versionButton} type="button" disabled={!tvControls && switchingVersion} aria-disabled={switchingVersion || undefined} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} title="Reject this copy and resume another at your current position">{switchingVersion ? "Switching version…" : "Try another version"}</button> : null;
 
   return <main className={styles.page}>
     <section ref={player} onFocusCapture={revealControls} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
