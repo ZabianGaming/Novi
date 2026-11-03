@@ -1,8 +1,8 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html { background: #080b14; scroll-padding-top: 124px; scroll-padding-bottom: 18vh; }
+html { background: #080c13; scroll-padding-top: 124px; scroll-padding-bottom: 18vh; }
 body { margin: 0; color: #f5f6fc; font: 23px Arial, sans-serif; }
-header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; height: 104px; padding: 0 48px; background: #0d1020; border-bottom: 1px solid #282d44; }
+header { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; height: 104px; padding: 0 48px; background: #0a1019; border-bottom: 1px solid #202a38; }
 header strong { letter-spacing: .15em; margin-right: 48px; font-size: 25px; }
 nav { display: flex; align-items: center; }
 nav button { display: inline-flex; align-items: center; padding: 14px 20px; margin-right: 8px; background: transparent; border-color: transparent; border-radius: 30px; color: #bfc5db; }
@@ -12,7 +12,7 @@ main { max-width: 1920px; margin: auto; padding: 20px 48px 0; }
 h1 { font-size: 40px; margin: 0 0 20px; }
 h2 { font-size: 27px; margin: 0 0 16px; }
 p, small { color: #bac4d8; line-height: 1.45; }
-.hero { position: relative; display: flex; align-items: flex-end; min-height: 480px; overflow: hidden; border: 1px solid #46516a; border-radius: 22px; background: #101725; margin-bottom: 32px; }
+.hero { position: relative; display: flex; align-items: flex-end; min-height: 480px; overflow: hidden; border: 1px solid #46516a; border-radius: 22px; background: #0c131e; margin-bottom: 32px; }
 .hero img { position: absolute; width: 100%; height: 100%; top: 0; left: 0; object-fit: cover; object-position: right center; pointer-events: none; }
 .hero::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(90deg, #080c16 0%, rgba(8,12,22,.88) 28%, rgba(8,12,22,.12) 78%), linear-gradient(0deg, rgba(8,12,22,.78), transparent 65%); pointer-events: none; }
 .copy { position: relative; z-index: 1; padding: 44px; width: 65%; max-width: 1040px; }
@@ -28,11 +28,14 @@ button, a, select { display: inline-block; font: inherit; color: inherit; backgr
 button:focus, a:focus, select:focus, input:focus { outline: 3px solid #c4bcff; outline-offset: 3px; }
 .pill:focus { background: #fff; color: #202132; outline: 2px solid #fff; outline-offset: 0; box-shadow: 0 0 14px rgba(255,255,255,.55); }
 #rows section { margin-bottom: 34px; }
-.rail { display: flex; padding: 8px; margin: -8px; overflow-x: auto; }
+.rail { display: flex; padding: 26px 24px; margin: -18px -16px; overflow-x: auto; }
 .grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); column-gap: 18px; row-gap: 24px; }
-.card { flex: 0 0 218px; margin-right: 18px; text-align: left; background: transparent; border-color: transparent; padding: 8px; }
+.card { flex: 0 0 218px; margin-right: 18px; text-align: left; background: transparent; border-color: transparent; padding: 8px; position: relative; transition: transform 170ms ease-out; }
 .grid .card { margin: 0; min-width: 0; }
-.card:focus { background: #1c2136; }
+.card:focus { z-index: 1; background: #141d2b; outline: 3px solid #e1e7f5; outline-offset: 0; transform: scale(1.09); }
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+}
 .card strong, .card small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .card strong { min-height: 2.4em; font-size: 21px; }
 .card small { min-height: 2.8em; font-size: 18px; }
@@ -43,7 +46,7 @@ form { margin-bottom: 24px; }
 label { display: block; margin: 0 0 18px; }
 input { display: block; width: 440px; max-width: 100%; padding: 12px; margin-top: 8px; background: #151b2b; color: inherit; border: 1px solid #68738c; border-radius: 10px; font: inherit; }
 #status:empty { display: none; }
-dialog { position: fixed; top: 0; left: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 32px 48px 0; background: #080b14; color: #f5f6fc; overflow-y: auto; scroll-padding-bottom: 18vh; }
+dialog { position: fixed; top: 0; left: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; padding: 32px 48px 0; background: #080c13; color: #f5f6fc; overflow-y: auto; scroll-padding-bottom: 18vh; }
 dialog #back { margin-bottom: 24px; }
 .episode { display: block; margin-bottom: 14px; }
 @media (max-width: 1499px) {

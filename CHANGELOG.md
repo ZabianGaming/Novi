@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV card focus and palette
+
+- Animate focused title cards in rails and grids and use a darker navy for the app surfaces.
+
 ## 2026-11-03 - Standalone TV scroll framing
 
 - Bring the featured carousel into view on remote navigation and reserve bottom space on pages and title details.

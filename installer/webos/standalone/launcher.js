@@ -130,8 +130,10 @@
     var target = button.getBoundingClientRect();
     if (rail) {
       var railBounds = rail.getBoundingClientRect();
-      if (target.left < railBounds.left + 8) rail.scrollLeft += target.left - railBounds.left - 8;
-      else if (target.right > railBounds.right - 8) rail.scrollLeft += target.right - railBounds.right + 8;
+      // Allow room for the focus ring and the card's scale animation.
+      var inset = 24;
+      if (target.left < railBounds.left + inset) rail.scrollLeft += target.left - railBounds.left - inset;
+      else if (target.right > railBounds.right - inset) rail.scrollLeft += target.right - railBounds.right + inset;
     }
 
     var dialogActive = detail.open && detail.contains(button);
