@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-02 - TV carousel action styling
+
+- Style Play and More Info as lavender pills with a white remote focus state.
+
 ## 2026-11-02 - TV breathing room, featured Play and faster Home returns
 
 - Keep focused TV cards, episodes and controls above a bottom safe area, with

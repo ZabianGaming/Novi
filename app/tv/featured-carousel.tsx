@@ -107,7 +107,7 @@ export function TvFeaturedCarousel({owner,items}:{owner:string;items:BrowseItem[
       <p className={styles.eyebrow}>New &amp; popular</p><h2>{item.name}</h2>
       <p className={styles.metadata}>{[item.year,item.mediaType==='movie'?'Movie':'Series'].filter(Boolean).join(' · ')}</p>
       <p className={styles.overview}>{item.overview||'Discover this title, explore episodes and see playback options.'}</p>
-      <div><TvButton primary icon="play" data-tv-key="play" data-tv-entry="" busy={busy} onClick={()=>void play()}>Play</TvButton><Link prefetch={false} className={foundation.button} href={item.href} data-tv-key="details"><span className={foundation.icon}><TvIcon name="info"/></span>More info</Link>{busy?<TvButton icon="close" data-tv-key="feature-cancel" data-feature-cancel="" onClick={()=>{request.current?.abort();request.current=null;launcher?.cancel();setBusy(false);lock.current=false;setMessage('Playback preparation cancelled.');}}>Cancel</TvButton>:null}</div>
+      <div className={styles.featureActions}><TvButton className={styles.featureAction} icon="play" data-tv-key="play" data-tv-entry="" busy={busy} onClick={()=>void play()}>Play</TvButton><Link prefetch={false} className={`${foundation.button} ${styles.featureAction}`} href={item.href} data-tv-key="details">More Info</Link>{busy?<TvButton icon="close" data-tv-key="feature-cancel" data-feature-cancel="" onClick={()=>{request.current?.abort();request.current=null;launcher?.cancel();setBusy(false);lock.current=false;setMessage('Playback preparation cancelled.');}}>Cancel</TvButton>:null}</div>
       {message?<TvStatus>{message}</TvStatus>:null}
     </div>
     {choices.length>1?<div className={styles.controls} data-tv-secondary="">

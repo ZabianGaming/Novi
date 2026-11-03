@@ -15,3 +15,23 @@
 .count { min-width:70px;text-align:center;font-size:18px;color:#e2e6f0; }
 @media(max-width:1500px) { .hero { min-height:420px; } .copy { padding:30px;width:65%; } .copy h1,.copy h2 { font-size:40px; } .overview { font-size:22px; } .controls { right:20px;bottom:24px; } }
 @media(max-width:1000px) { .hero { min-height:440px; } .copy { width:100%;padding:26px 26px 90px; } .art::after { background:rgba(8,12,22,.8); } .controls { bottom:16px;right:20px; } .copy h1,.copy h2 { font-size:34px; } }
+
+.hero .featureActions .featureAction {
+  min-height: 58px;
+  padding: 8px 24px;
+  margin-right: 10px;
+  border: 1px solid #a9a9c7;
+  border-radius: 999px;
+  background: #777797;
+  color: #fff;
+}
+.featureActions .featureAction button span:first-child { width: 24px; margin-right: 8px; }
+.featureActions .featureAction svg { width: 22px; height: 22px; fill: currentColor; stroke: none; transform: none; }
+html[data-novi-tv="true"] .hero .featureActions .featureAction:focus {
+  background: #fff;
+  color: #202132;
+  border-color: #fff;
+  outline: 2px solid #fff !important;
+  outline-offset: 0 !important;
+  box-shadow: 0 0 14px rgba(255,255,255,.55) !important;
+}
