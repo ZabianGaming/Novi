@@ -21,7 +21,6 @@ export function TvTitleScreen({owner,title,actionTitle,allTargets,episodes,seaso
         <TitleActions title={actionTitle} episodes={allTargets} variant="tv" />
       </div>
     </section>
-    {synopsis.length > 120 ? <details className={styles.summary} data-tv-region="title-synopsis"><summary data-tv-key="synopsis">Read full synopsis</summary><p className={styles.overview}>{synopsis}</p></details> : null}
     {progressUnavailable ? <TvStatus error>Viewing progress could not be loaded. Resume information will update when the connection is restored.</TvStatus> : null}
     {title.mediaType === 'series' ? <section className={styles.episodes} aria-labelledby="tv-episodes-heading"><h2 id="tv-episodes-heading">Episodes</h2>
       <nav className={styles.seasons} aria-label="Seasons" data-tv-region="seasons">{[...title.seasons].sort((a,b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity)).map(entry => <a key={entry.seasonNumber} data-tv-key={`season:${entry.seasonNumber}`} className={foundation.button} aria-current={entry.seasonNumber === seasonNumber ? 'page' : undefined} href={`${tvTitleHref(title)}?season=${entry.seasonNumber}#episodes`}>{entry.seasonNumber === 0 ? 'Specials' : `Season ${entry.seasonNumber}`} · {entry.episodes.length} {entry.episodes.length === 1 ? 'episode' : 'episodes'}</a>)}</nav>

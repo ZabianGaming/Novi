@@ -161,13 +161,14 @@ async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removed
   try {
     const owner = await resolveOwner(); if (!owner || expectedAccount && expectedAccount !== owner) return false;
     items=items.filter(item=>resumeAllowed(owner,item));
-    const core = await offlineCore();
-    for (const item of items) core.queueProgress(owner, item);
+    // An unsupported offline module must not block authenticated online progress.
+    const core = await offlineCore().catch(() => null);
+    for (const item of items) core?.queueProgress(owner, item);
     const touched = new Set([...items.map((item) => item.key), ...removedKeys]);
     const history = currentOwner() === owner ? readPlaybackHistory() : [];
     writeHistory([...items.map((item) => ({ ...item, accountId: owner })), ...history.filter((item) => !touched.has(item.key))].slice(0, 500), owner);
     // Snapshot only these records. Concurrent newer writes must survive acknowledgement.
-    const snapshot = core.pendingSnapshot(owner);
+    const snapshot = core?.pendingSnapshot(owner) ?? { items: {}, storageKeys: [] };
     const storageKeys = snapshot.storageKeys.filter((storageKey) => {
       try {
         const record = JSON.parse(localStorage.getItem(storageKey) || "null");
@@ -175,8 +176,8 @@ async function saveMany(items: Omit<PlaybackHistoryItem, "accountId">[], removed
       } catch { return false; }
     });
     const response = await fetch("/api/v1/playback/progress/bulk", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ items, removedKeys, expectedUserId: owner }), keepalive: true });
-    if (response.ok) {core.acknowledgeProgress({ storageKeys });const saved=await response.json() as {resumeStates?:unknown};applyResumeFences(owner,saved.resumeStates);}
-    // Failed viewing progress stays queued; manual unwatch actions require a connection.
+    if (response.ok) {core?.acknowledgeProgress({ storageKeys });const saved=await response.json() as {resumeStates?:unknown};applyResumeFences(owner,saved.resumeStates);}
+    // When available, the offline core queues failed viewing progress. Unwatch requires a connection.
     return response.ok;
   } catch { return false; /* Saving must not interrupt playback; the outbox retries when online. */ }
 }
@@ -196,9 +197,10 @@ export async function syncPlaybackHistory(snapshot?: { userId: string; items: un
     // changed by active playback or another refresh while that sync was running.
     const readStartedAt = snapshot?.readStartedAt;
     if (readStartedAt !== undefined && ((historyWrittenAt.get(owner) ?? -Infinity) >= readStartedAt || readPlaybackHistory().some(item => Date.parse(item.watchedAt) >= readStartedAt))) return readPlaybackHistory();
-    const core = await offlineCore();
+    // An unsupported offline module must not block authenticated online progress.
+    const core = await offlineCore().catch(() => null);
     const remote = Array.isArray(payload.items) ? payload.items.filter(isHistoryItem).filter(item=>resumeAllowed(owner,item)) : [];
-    const pending = Object.values(core.pendingSnapshot(owner).items).filter(isHistoryItem);
+    const pending = Object.values(core?.pendingSnapshot(owner).items ?? {}).filter(isHistoryItem);
     const merged = [...pending, ...remote].sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt)).filter((item, index, all) => all.findIndex((candidate) => candidate.key === item.key) === index).map((item) => ({ ...item, accountId: owner })).slice(0, 500);
     writeHistory(merged, owner); return merged;
   } catch { return readPlaybackHistory(); }

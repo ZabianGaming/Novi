@@ -1,9 +1,7 @@
 .screen { font-size:var(--tv-body); }
 .back { margin-bottom:20px; }
-.screen .copy { width:68%;max-width:1100px; }
+.screen .copy { width:100%;max-width:none; }
 .screen .overview { color:#c5cfe1;font-size:var(--tv-body);line-height:1.5;max-width:1000px; }
-.summary { margin-bottom:26px; }
-.summary summary { font-size:var(--tv-small);padding:12px 0;cursor:pointer; }
 .actions { margin-top:24px; }
 .actionRow { display:flex;flex-wrap:wrap;align-items:center; }
 .actionRow button[aria-pressed=true] { border-color:var(--tv-accent);background:#302c46;color:#f5f1ff; }
@@ -28,7 +26,12 @@
 .progress>div>span { display:block;height:100%;background:var(--tv-accent); }
 .pages { display:flex;align-items:center;flex-wrap:wrap;margin:24px 0; }
 .pages p { margin:0 24px 16px 0;font-size:var(--tv-small); }
-@media(max-width:1500px) { .screen .copy { width:76%; } .episodeArt { width:190px;height:107px;margin-right:22px; } .screen .episode h3 { font-size:24px; } }
+@media(max-width:1500px) { .episodeArt { width:190px;height:107px;margin-right:22px; } .screen .episode h3 { font-size:24px; } }
 @media(max-width:1000px) { .screen .copy { width:100%; } .episode { display:block; } .episodeArt { width:220px;height:124px;margin:0 0 18px; } }
 
 .copy .actions { margin-top:8px; }
+
+.screen .copy h1 { max-width:80%; }
+.screen .copy>p { max-width:65%; }
+.screen .titleToolbar button { font-size:21px;padding:10px 20px;margin-right:12px; }
+@media(max-width:1000px){.screen .copy h1,.screen .copy>p { max-width:100%; }}

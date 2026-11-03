@@ -131,13 +131,16 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
   const preparing=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,watching:true,failure:null}));
   assert.match(preparing,/Cancel preparation/);assert.doesNotMatch(preparing,/example.invalid|private-source/);
   const failed=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,watching:false,failure:'play'}));
+  const completed=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,completed:true,watching:false,failure:null}));assert.match(completed,/Mark unwatched/);assert.match(completed,/>Watched</);
+  const waiting=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,loaded:false,watching:false,failure:null}));assert.match(waiting,/Loading status/);assert.match(waiting,/Loading viewing progress/);
+  const toolbar=renderToStaticMarkup(jsx.jsx(tvControls.TvTitleActionBar,{...props,title,label:'Resume S1 E2',restart:true,watching:false,canMark:true,watchedLabel:'Mark watched',failure:null}));assert.match(toolbar,/Resume S1 E2.*Watchlist.*Mark watched.*Start over/);assert.doesNotMatch(toolbar,/title-library/);
   assert.match(failed,/Try playback again/);assert.match(failed,/role="alert"/);assert.doesNotMatch(failed,/private-source/);
 });
 
 test("TV title pages validate identity, scope progress, and bound episode rendering", async () => {
   const { preferredSeason } = await import("../app/title/episode-season.ts");
   let user = null; const calls = [];
-  const title = { mediaType: "series", tvdbId: 42, name: "Fixture series", year: "2026", imageUrl: null, genres: [], runtime: 45, seasons: [{ seasonNumber: 1, episodes: Array.from({ length: 40 }, (_, index) => ({ tvdbId: index + 100, seasonNumber: 1, episodeNumber: index + 1, name: `Episode ${index + 1}`, aired: "2026-01-01" })) }] };
+  const title = { mediaType: "series", tvdbId: 42, name: "Fixture series", overview:"A long synopsis. ".repeat(50), year: "2026", imageUrl: null, genres: [], runtime: 45, seasons: [{ seasonNumber: 1, episodes: Array.from({ length: 40 }, (_, index) => ({ tvdbId: index + 100, seasonNumber: 1, episodeNumber: index + 1, name: `Episode ${index + 1}`, aired: "2026-01-01" })) }] };
   const wrapper = ({ children }) => jsx.jsx("div", { children });
   const screen = await load('app/tv/title-screen.tsx',{
     '../title-actions':{TitleActions:({variant})=>jsx.jsx('button',{children:`Primary ${variant}`}),EpisodeActions:({target})=>jsx.jsx('button',{'data-test-episode':target.episodeNumber,children:'Play'}),TitlePlaybackProvider:wrapper},
@@ -162,7 +165,7 @@ test("TV title pages validate identity, scope progress, and bound episode render
   user = { id: "viewer-B" }; await assert.rejects(render({ mediaType: "book", tvdbId: "42" }), /NOT FOUND/); assert.deepEqual(calls, []);
   let html = renderToStaticMarkup(await render());
   assert.deepEqual(calls, [["title", "series", 42], ["progress", "viewer-B"]]);
-  assert.equal((html.match(/data-test-episode/g) || []).length, 18); assert.match(html, /Primary tv/); assert.match(html, /Next episodes/);
+  assert.equal((html.match(/data-test-episode/g) || []).length, 18); assert.match(html, /Primary tv/);assert.doesNotMatch(html,/Read full synopsis|title-synopsis/); assert.match(html, /Next episodes/);
   html = renderToStaticMarkup(await render(undefined, { season: "1", episode: "40" }));
   assert.equal((html.match(/data-test-episode/g) || []).length, 4); assert.match(html, /Continue with Episode 40/);
   html = renderToStaticMarkup(await render(undefined, { page: "999999" }));

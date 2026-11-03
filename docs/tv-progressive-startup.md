@@ -90,8 +90,9 @@ the slide; no personal title metadata is persisted.
 
 Home and title details share the cinematic hero styles: wide landscape artwork,
 a dark text scrim, readable metadata, and rounded actions. Title details retain
-the real Play/Resume, Start over, Watchlist and watched-state actions. Full
-synopsis expansion sits below the hero so it cannot push actions over the image.
+the real Play/Resume, Start over, Watchlist and watched-state actions. Descriptions remain clamped in the hero with an ellipsis; there is no separate
+full-synopsis dropdown. Watchlist and watched actions sit immediately beside the
+primary playback action in one remote-navigation row, followed by Start over.
 Home’s More info opens the real title screen; no playback is acquired while
 browsing or rotating slides.
 

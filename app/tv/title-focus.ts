@@ -22,7 +22,7 @@ export function installTvTitleFocus(doc: Document, focus: (element: HTMLElement)
       if (season) {handled = true;focus(season);} return;
     }
     if (!button && !episodeEntry && page.querySelector('[data-tv-title][data-tv-history-ready="true"]')) {
-      const library = page.querySelector<HTMLButtonElement>('[data-tv-region="title-library"] button:not(:disabled)');
+      const library = page.querySelector<HTMLButtonElement>('[data-tv-region="title-playback"] button[data-tv-key="watchlist"]:not(:disabled)');
       if (library?.getClientRects().length) {handled = true;focus(library);} return;
     }
     if (!button || button.disabled || !button.getClientRects().length) return;

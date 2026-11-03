@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-02 - TV watched status and inline title actions
+
+- Apply authenticated server progress and allow online watched/unwatched saves
+  even when the optional offline modules cannot initialize on a TV browser.
+- Show episode status loading explicitly rather than a premature watched label.
+- Remove the full-synopsis dropdown and retain the clamped hero description.
+- Place Watchlist and watched actions immediately beside playback in one remote
+  navigation row, with Start over following them.
+- Add regressions for online episode read/save/reload with failed offline modules,
+  loading/completed labels, action order and unavailable-title focus.
+
 ## 2026-11-02 - Featured TV Home and cinematic title details
 
 - Replace Home’s hovered-card hero with an independent carousel of up to eight

@@ -181,3 +181,18 @@ work with the TV remote, and the selected feature survives Back within the tab.
 Home and title details share wide artwork, shaded copy and rounded actions.
 Movies/Shows and Watchlist retain their focused-card context. See
 [progressive TV startup](tv-progressive-startup.md) for loading and rotation bounds.
+
+
+### Watched status and title controls (2026-11-02)
+
+Online progress reads and watched/unwatched saves no longer require the optional
+offline modules to initialize successfully. When available, those modules retain
+the existing outbox merge/retry behavior; account checks and resume fences still
+apply. Episode controls show loading until history is ready. The title toolbar
+orders playback, Watchlist, watched status and Start over in one navigation row.
+Long hero descriptions stay clamped without a full-synopsis dropdown.
+
+Regression checks cover watched episode read/unwatch/watch/reload with rejected
+offline initialization. Sample browser checks verify a single horizontal action
+row and Right-arrow navigation at 1280×720 and 1920×1080. Confirm the original
+episode-status symptom on the physical LG after deployment.

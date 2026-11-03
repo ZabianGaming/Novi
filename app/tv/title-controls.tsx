@@ -29,14 +29,12 @@ function ActionStatus({watching,loaded,message,failure,blocked,onPlay}: Pick<Pla
 export function TvTitleActionBar(props: PlaybackActions & { title: ActionTitle; available: boolean; availability: string; completed: boolean; marking: boolean; canMark: boolean; watchedLabel: string; onWatched: () => void }) {
   const ref = usePreparationFocus(props.watching);
   return <div ref={ref} data-tv-title={`${props.title.mediaType}:${props.title.tvdbId}`} data-tv-history-ready={props.loaded} className={styles.actions}>
-    <div data-tv-region="title-playback" className={styles.actionRow}>
+    <div data-tv-region="title-playback" className={`${styles.actionRow} ${styles.titleToolbar}`}>
       {props.available ? <TvButton primary icon="play" data-novi-action="play" data-tv-key="play" data-tv-primary-ready={props.loaded && !props.blocked} busy={props.watching} disabled={!props.loaded || props.blocked} onClick={() => props.onPlay(true)}>{props.loaded ? props.label : 'Loading playback…'}</TvButton> : <TvStatus>{props.availability}</TvStatus>}
-      {props.available && props.restart ? <TvButton icon="back" data-restart="" data-tv-key="restart" disabled={!props.loaded || props.watching || props.blocked} onClick={() => props.onPlay(false)}>Start over</TvButton> : null}
       {props.watching ? <TvButton icon="close" data-episode-cancel="" data-tv-key="cancel" onClick={props.onCancel}>Cancel preparation</TvButton> : null}
-    </div>
-    <div data-tv-region="title-library" className={styles.actionRow}>
       <WatchlistButton className={foundation.button} leadingIcon={<span className={foundation.icon}><TvIcon name="list" /></span>} showError item={{mediaType:props.title.mediaType,mediaId:String(props.title.tvdbId),title:props.title.name,imageUrl:props.title.imageUrl || null,year:props.title.year,metadata:{releaseDate:props.title.releaseDate || null,overview:props.title.overview || null}}} />
       {props.canMark ? <TvButton icon="check" data-tv-key="watched" aria-label={props.watchedLabel} aria-pressed={props.completed} busy={props.marking} disabled={!props.loaded || props.blocked || props.watching} onClick={props.onWatched}>{props.completed ? 'Mark unwatched' : 'Mark watched'}</TvButton> : null}
+      {props.available && props.restart ? <TvButton icon="back" data-restart="" data-tv-key="restart" disabled={!props.loaded || props.watching || props.blocked} onClick={() => props.onPlay(false)}>Start over</TvButton> : null}
     </div>
     <ActionStatus {...props} />
   </div>;
@@ -48,9 +46,9 @@ export function TvEpisodeActionBar(props: PlaybackActions & { episodeKey: string
       {props.available ? <TvButton primary icon="play" data-episode-play="" data-tv-key="play" data-tv-primary-ready={props.loaded && !props.blocked} disabled={!props.loaded || props.blocked} busy={props.watching} onClick={() => props.onPlay(true)}>{props.label}</TvButton> : <span className={styles.quiet}>{props.availability}</span>}
       {props.available && props.restart ? <TvButton icon="back" data-restart="" data-tv-key="restart" disabled={!props.loaded || props.watching || props.blocked} onClick={() => props.onPlay(false)}>Start over</TvButton> : null}
       {props.watching ? <TvButton icon="close" data-episode-cancel="" data-tv-key="cancel" onClick={props.onCancel}>Cancel preparation</TvButton> : null}
-      <TvButton icon="check" data-tv-key="watched" aria-label={props.completed ? 'Mark episode unwatched' : 'Mark episode watched'} aria-pressed={props.completed} busy={props.marking} disabled={!props.loaded || props.blocked || props.watching} onClick={props.onWatched}>{props.completed ? 'Mark unwatched' : 'Mark watched'}</TvButton>
+      <TvButton icon="check" data-tv-key="watched" aria-label={props.completed ? 'Mark episode unwatched' : 'Mark episode watched'} aria-pressed={props.completed} busy={props.marking} disabled={!props.loaded || props.blocked || props.watching} onClick={props.onWatched}>{!props.loaded ? 'Loading status…' : props.completed ? 'Mark unwatched' : 'Mark watched'}</TvButton>
     </div>
     {props.loaded && (props.completed || props.progress !== null) ? <div className={styles.progress}><span>{props.completed ? 'Watched' : `${props.progress}% watched`}</span><div role="progressbar" aria-label="Episode watched progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={props.completed ? 100 : props.progress || 0}><span style={{width:`${props.completed ? 100 : props.progress || 0}%`}} /></div></div> : null}
-    <ActionStatus {...props} loaded />
+    <ActionStatus {...props} />
   </div>;
 }

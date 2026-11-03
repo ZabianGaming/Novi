@@ -10,7 +10,7 @@ function fixture() {
   const attributes=new Set();let episodeMode=false,episodePlayable=true,primaryExists=true,episodeExists=true;
   const episode={querySelector:selector=>episodePlayable && (!selector.includes('data-tv-primary-ready') || ready) ? button : null};
   const season={disabled:false,getClientRects:()=>[{}]};
-  const page = { getAttribute:()=>pageKey, hasAttribute:name=>attributes.has(name), querySelector:selector=>selector.includes('data-tv-episode-') ? episodeExists ? episode : null : selector.includes('data-tv-region="seasons"') || selector.includes('title-library') ? season : selector.includes('data-tv-history-ready') ? ready ? {} : null : ready && primaryExists ? button : null };
+  const page = { getAttribute:()=>pageKey, hasAttribute:name=>attributes.has(name), querySelector:selector=>selector.includes('data-tv-episode-') ? episodeExists ? episode : null : selector.includes('data-tv-region="seasons"') || selector.includes('data-tv-key="watchlist"') ? season : selector.includes('data-tv-history-ready') ? ready ? {} : null : ready && primaryExists ? button : null };
   const doc = new EventTarget();
   doc.body={}; doc.defaultView={ location:{get hash(){return episodeMode?'#episodes':'';}},requestAnimationFrame:fn=>{ pending=fn;return 1; }, cancelAnimationFrame:()=>{ pending=undefined; } };
   doc.querySelector=selector=>selector==='[data-tv-title]' ? page : selector==='dialog[open],[aria-modal="true"]' && overlay ? {} : null;
