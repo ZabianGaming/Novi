@@ -14,12 +14,12 @@ import { tvTitleHref } from "./interface-model";
 import type { BrowseSection, BrowseSectionData, BrowseView } from "./progressive-model";
 
 /** Called only after route authorization. Each section has independent dependencies. */
-export async function loadTvBrowseSection(owner:string,view:BrowseView,section:BrowseSection,options:{offset?:number;mediaType?:"movie"|"series";tvdbId?:number}={}):Promise<BrowseSectionData>{
+export async function loadTvBrowseSection(owner:string,view:BrowseView,section:BrowseSection,options:{offset?:number;mediaType?:"movie"|"series";tvdbId?:number;personal?:{watchlist:()=>ReturnType<typeof listWatchlist>;progress:()=>ReturnType<typeof listPlaybackProgress>;dismissals:()=>ReturnType<typeof readContinueDismissals>}}={}):Promise<BrowseSectionData>{
   const client=new TvdbClient();
   const visible=(items:CatalogItem[])=>items.filter(item=>view==="home"||view==="watchlist"||item.mediaType===view).slice(0,12);
   const toBrowse=(item:CatalogItem):BrowseItem=>({...item,href:tvTitleHref(item)});
   if(section==="watchlist"){
-    const items=(await listWatchlist(owner)).flatMap(watchlistCatalogItem).filter(item=>Number.isSafeInteger(item.tvdbId)&&item.tvdbId>0);
+    const items=(await (options.personal ? options.personal.watchlist() : listWatchlist(owner))).flatMap(watchlistCatalogItem).filter(item=>Number.isSafeInteger(item.tvdbId)&&item.tvdbId>0);
     if(view==="watchlist"){
       const offset=watchlistPage(items.length,options.offset||0);
       return {section,grid:{items:items.slice(offset,offset+30).map(toBrowse),offset,total:items.length}};
@@ -37,7 +37,7 @@ export async function loadTvBrowseSection(owner:string,view:BrowseView,section:B
     const image=await client.getBackdrop(options.mediaType,options.tvdbId);
     return {section,artwork:image?{key:browseKey({mediaType:options.mediaType,tvdbId:options.tvdbId}),src:image.imageUrl}:null};
   }
-  const [history,dismissals]=await Promise.all([listPlaybackProgress(owner),readContinueDismissals(owner)]);
+  const [history,dismissals]=await Promise.all(options.personal ? [options.personal.progress(),options.personal.dismissals()] : [listPlaybackProgress(owner),readContinueDismissals(owner)]);
   const overviews=new Map<string,string>();
   const continuing=await resolveContinueWatching(history.filter(item=>view==="home"||item.mediaType===view),[],async(type,id)=>{const detail=await client.getTitle(type,id).catch(()=>null);if(detail?.overview)overviews.set(`${type}:${id}`,detail.overview);return detail;},async id=>{
     const database=getRuntimeBindings().DB;if(!database)return new Set<string>();

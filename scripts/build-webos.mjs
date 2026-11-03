@@ -5,12 +5,13 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 export const webosTargets = {
+  standalone: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.standalone", title: "Novi Standalone Preview" },
   prototype: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.prototype", title: "Novi TV Prototype" },
   preview: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.preview", title: "Novi Preview" },
   production: { origin: "https://novi.kellar-drew.workers.dev", id: "org.novi.tv", title: "Novi" },
 };
 export async function buildWebos(target = "preview") {
-  if (!Object.hasOwn(webosTargets, target)) throw new Error("Use preview, production or prototype; custom origins and credentials are not accepted.");
+  if (!Object.hasOwn(webosTargets, target)) throw new Error("Use preview, production, prototype or standalone; custom origins and credentials are not accepted.");
   const root = resolve(dirname(fileURLToPath(import.meta.url)), ".."), config = webosTargets[target];
   const source = resolve(root, "installer/webos"), output = resolve(root, "dist-webos", target), stage = resolve(output, "app");
   await mkdir(stage, { recursive: true });
@@ -18,8 +19,12 @@ export async function buildWebos(target = "preview") {
   // Explicit file list: no local environment, TV keys or application secrets enter the IPK.
   const prototypeFiles = ["index.html", "launcher.css", "launcher.js"];
   for (const file of [...prototypeFiles, "icon.png", "largeIcon.png"]) {
-    const directory = target === "prototype" && prototypeFiles.includes(file) ? resolve(source, "prototype") : source;
+    const directory = ["prototype", "standalone"].includes(target) && prototypeFiles.includes(file) ? resolve(source, target) : source;
     await copyFile(resolve(directory, file), resolve(stage, file));
+  }
+  if (target === "standalone") {
+    appinfo.version = "0.1.0";
+    appinfo.appDescription = "Packaged Novi TV client for Cloudflare preview";
   }
   if (target === "prototype") {
     appinfo.version = "0.1.0";
@@ -45,6 +50,6 @@ export async function buildWebos(target = "preview") {
   return { path, receipt };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.length > 3) throw new Error("Usage: npm run build:webos -- [preview|production|prototype]");
+  if (process.argv.length > 3) throw new Error("Usage: npm run build:webos -- [preview|production|prototype|standalone]");
   await buildWebos(process.argv[2]);
 }

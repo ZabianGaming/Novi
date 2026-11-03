@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Novi Standalone Preview</title><link rel="stylesheet" href="launcher.css"></head>
+<body>
+<header><strong>NOVI</strong><span>Standalone preview</span><button id="refresh" hidden>Refresh</button><button id="signout" hidden>Sign out</button></header>
+<main>
+  <section class="hero"><p>Preview library</p><h1>Home</h1><p id="status" role="status">Sign in to load your library.</p></section>
+  <form id="login">
+    <label>Email <input id="email" type="email" autocomplete="username" required></label>
+    <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
+    <button id="signin">Sign in</button>
+  </form>
+  <div id="rows"></div>
+</main>
+<dialog id="detail" aria-labelledby="title"><h2 id="title"></h2><p id="synopsis"></p><a id="watch">Open hosted playback</a> <button id="back">Back to Home</button></dialog>
+<script src="config.js"></script>
+<script src="launcher.js"></script>
+</body></html>

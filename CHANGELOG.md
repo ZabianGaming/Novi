@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-02 - Standalone webOS preview
+
+- Package local sign-in, live Home rows and title details backed by Cloudflare and Supabase.
+- Scope bearer authentication and cross-origin access to the standalone read endpoint.
+- Hand playback off to the existing hosted title page.
+
 ## 2026-11-02 - Packaged webOS navigation prototype
 
 - Add a separate prototype IPK with a local sample library and indexed remote navigation.

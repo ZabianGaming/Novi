@@ -24,7 +24,7 @@ export async function proxy(request: NextRequest) {
     const result = secure(NextResponse.redirect(login), request); result.headers.set("cache-control", "private, no-store"); return result;
   }
   const downloadHandoff = request.method === "GET" || request.method === "HEAD" ? (/^\/downloads\/[a-f0-9-]{36}\/save$/i.test(request.nextUrl.pathname) || /^\/api\/v1\/downloads\/[a-f0-9-]{36}\/file$/i.test(request.nextUrl.pathname)) && request.nextUrl.searchParams.has("ticket") : false;
-  if (configuration.testMode || offlineAsset || downloadHandoff || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(cloudRequestGuard(request.nextUrl.pathname) ?? NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
+  if (configuration.testMode || offlineAsset || downloadHandoff || (request.nextUrl.pathname === "/api/v1/tv/standalone" && ["GET", "OPTIONS"].includes(request.method)) || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(cloudRequestGuard(request.nextUrl.pathname) ?? NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(configuration.url!, configuration.publishableKey!, {
     cookies: {
