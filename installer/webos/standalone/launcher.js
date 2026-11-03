@@ -12,8 +12,71 @@
   var view = "home", offset = 0, picks = [], pick = 0, currentTitle, titleRequest = 0, episodePage = 0;
   var detailRows = [], featured = byId("featured"), search = byId("search"), settings = byId("settings");
 
-  function authorized(section, signal) {
-    return request(endpoint + section, { headers: { Authorization: "Bearer " + session }, signal: signal });
+  var storageKey = "novi.tv.auth.v1:" + origin;
+  var refreshToken = null, refreshRequest = null, authRevision = 0;
+  var retrySession = byId("retry-session");
+
+  function storeRefreshToken(token) {
+    refreshToken = token;
+    try {
+      if (token) window.localStorage.setItem(storageKey, token);
+      else window.localStorage.removeItem(storageKey);
+    } catch (error) { /* Storage can be unavailable on the TV. */ }
+  }
+
+  function authRequest(path, options) {
+    return request(endpoint + "config").then(function (config) {
+      if (!imageUrl(config.url) || typeof config.publishableKey !== "string") throw new Error("Sign-in unavailable");
+      options.headers.apikey = config.publishableKey;
+      return request(config.url + "/auth/v1/" + path, options);
+    });
+  }
+
+  function exchangeToken(grant, credentials) {
+    return authRequest("token?grant_type=" + grant, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(credentials),
+    }).then(function (data) {
+      if (typeof data.access_token !== "string" || !data.access_token ||
+          typeof data.refresh_token !== "string" || !data.refresh_token) throw new Error("Missing session");
+      return data;
+    });
+  }
+
+  function refreshSession() {
+    if (refreshRequest) return refreshRequest;
+    var revision = authRevision;
+    refreshRequest = exchangeToken("refresh_token", { refresh_token: refreshToken }).then(function (data) {
+      if (revision === authRevision) {
+        session = data.access_token;
+        storeRefreshToken(data.refresh_token);
+      }
+      return data.access_token;
+    }).catch(function (error) {
+      if (revision === authRevision && ["refresh_token_not_found", "refresh_token_already_used",
+          "session_not_found", "session_expired", "user_not_found", "user_banned"].indexOf(error.code) >= 0) {
+        storeRefreshToken(null);
+        showLogin("Session expired. Sign in again.");
+      }
+      throw error;
+    }).finally(function () { refreshRequest = null; });
+    return refreshRequest;
+  }
+
+  function authorized(section, signal, options) {
+    var token = session, revision = authRevision;
+    options = options || {};
+    function send(accessToken) {
+      if (revision !== authRevision || (signal && signal.aborted)) return Promise.reject(new Error("Request cancelled"));
+      options.headers = options.headers || {};
+      options.headers.Authorization = "Bearer " + accessToken;
+      options.signal = signal;
+      return request(endpoint + section, options);
+    }
+    return send(token).catch(function (error) {
+      if (error.status !== 401 || !refreshToken || revision !== authRevision || (signal && signal.aborted)) throw error;
+      return (token === session ? refreshSession() : Promise.resolve(session)).then(send);
+    });
   }
   var railNames = ["Continue Watching", "Your Watchlist", "Trending", "New releases", "Search results"];
   var session = null, generation = 0, requestController = null;
@@ -38,10 +101,12 @@
       if (upstream) upstream.removeEventListener("abort", abort);
     }
     return fetch(url, options).then(function (response) {
+      if (response.status === 204) return;
       return response.json().then(function (data) {
         if (!response.ok) {
           var error = new Error("Request failed");
           error.status = response.status;
+          error.code = data && data.error_code;
           throw error;
         }
         return data;
@@ -65,6 +130,7 @@
 
   function showLogin(message) {
     generation++;
+    authRevision++;
     if (requestController) requestController.abort();
     requestController = null;
     session = null;
@@ -75,11 +141,14 @@
     view = "home"; offset = 0; picks = []; currentTitle = null;
     backdrops = Object.create(null);
     login.hidden = false;
-    signin.disabled = false;
+    signin.disabled = retrySession.disabled = false;
+    retrySession.hidden = !refreshToken;
     status.textContent = message;
-    setRow(0, [byId("email"), byId("password"), signin]);
+    var controls = [byId("email"), byId("password"), signin];
+    if (refreshToken) controls.push(retrySession);
+    setRow(0, controls);
     rows.length = 1;
-    focus(byId("email"));
+    focus(refreshToken ? retrySession : byId("email"));
   }
 
   function imageUrl(value) {
@@ -115,7 +184,7 @@
     var item = picks[pick], current = generation, position = pick;
     featured.hidden = false;
     byId("feature-name").textContent = item.name;
-    byId("feature-meta").textContent = [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" · ");
+    byId("feature-meta").textContent = [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" Â· ");
     byId("feature-overview").textContent = item.overview || "";
     byId("count").textContent = (pick + 1) + " / " + picks.length;
     byId("feature-play").href = origin + pathFor(item);
@@ -159,8 +228,8 @@
     actionStatus.textContent = "Saving...";
     var body = { action: action, value: value, mediaType: item.mediaType, tvdbId: item.tvdbId };
     Object.keys(extra).forEach(function (key) { body[key] = extra[key]; });
-    request(endpoint + "action", {
-      method: "POST", headers: { Authorization: "Bearer " + session, "Content-Type": "application/json" },
+    authorized("action", null, {
+      method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).then(function () {
       if (!detail.open || currentTitle !== item || revision !== titleRequest) return;
@@ -221,7 +290,7 @@
     authorized("title" + titleQuery(item) + "&season=" + number + "&page=" + page).then(function (data) {
       if (!detail.open || revision !== titleRequest) return;
       byId("synopsis").textContent = data.overview || item.overview || "";
-      byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" · ");
+      byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" Â· ");
       saved = data.saved === true;
       watched = data.watched === true;
       saveTitle.disabled = false;
@@ -255,7 +324,7 @@
         }
         article.appendChild(copy);
         heading.textContent = episode.name || "Episode " + episode.episodeNumber;
-        meta.textContent = ["S" + episode.seasonNumber + " E" + episode.episodeNumber, episode.runtimeMinutes ? episode.runtimeMinutes + " min" : "", episode.aired].filter(Boolean).join(" · ");
+        meta.textContent = ["S" + episode.seasonNumber + " E" + episode.episodeNumber, episode.runtimeMinutes ? episode.runtimeMinutes + " min" : "", episode.aired].filter(Boolean).join(" Â· ");
         summary.textContent = episode.overview || "";
         copy.appendChild(meta);
         copy.appendChild(heading);
@@ -361,7 +430,7 @@
       }
       var name = document.createElement("strong"), meta = document.createElement("small");
       name.textContent = item.name;
-      meta.textContent = item.detail || [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" · ");
+      meta.textContent = item.detail || [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" Â· ");
       button.appendChild(name);
       button.appendChild(meta);
       button.onclick = function () { openTitle(item, button); };
@@ -495,24 +564,43 @@
   byId("prev-page").onclick = function () { offset = Math.max(0, offset - 30); loadHome(); };
   byId("next-page").onclick = function () { offset += 30; loadHome(); };
   refresh.onclick = function () { view = "home"; offset = 0; loadHome(); };
-  signout.onclick = function () { showLogin("Signed out."); };
+  signout.onclick = function () {
+    var token = session, savedToken = refreshToken;
+    var pending = refreshRequest;
+    storeRefreshToken(null);
+    showLogin("Signed out.");
+    function revoke(accessToken) {
+      return authRequest("logout?scope=local", {
+        method: "POST", headers: { Authorization: "Bearer " + accessToken },
+      });
+    }
+    (pending ? pending.catch(function () { return token; }) : Promise.resolve(token)).then(revoke).catch(function (error) {
+      if (error.status === 401 && savedToken && !pending) {
+        return exchangeToken("refresh_token", { refresh_token: savedToken }).then(function (data) { return revoke(data.access_token); });
+      }
+    }).catch(function () { /* The local session is already cleared. */ });
+  };
+
+  function restoreSession() {
+    signin.disabled = retrySession.disabled = true;
+    login.hidden = true;
+    status.textContent = "Restoring your session…";
+    refreshSession().then(function () { loadHome(); }).catch(function () {
+      if (refreshToken) showLogin("Could not restore your session. Try again when connected.");
+    });
+  }
+
+  retrySession.onclick = restoreSession;
   login.onsubmit = function (event) {
     event.preventDefault();
     if (signin.disabled) return;
-    signin.disabled = true;
+    signin.disabled = retrySession.disabled = true;
     status.textContent = "Signing in…";
     var email = byId("email").value.trim(), password = byId("password").value;
     byId("password").value = "";
-    request(endpoint + "config").then(function (config) {
-      if (!imageUrl(config.url) || typeof config.publishableKey !== "string") throw new Error("Sign-in unavailable");
-      return request(config.url + "/auth/v1/token?grant_type=password", {
-        method: "POST",
-        headers: { apikey: config.publishableKey, "content-type": "application/json" },
-        body: JSON.stringify({ email: email, password: password }),
-      });
-    }).then(function (data) {
-      if (typeof data.access_token !== "string" || !data.access_token) throw new Error("Missing session");
+    exchangeToken("password", { email: email, password: password }).then(function (data) {
       session = data.access_token;
+      storeRefreshToken(data.refresh_token);
       loadHome();
     }).catch(function (error) {
       showLogin(error.status === 400 || error.status === 401 ? "Sign-in failed. Check your email and password." : "Sign-in unavailable. Try again.");
@@ -540,10 +628,11 @@
     if (!login.hidden) {
       if (code === 38 || code === 40) {
         event.preventDefault();
-        focus(rows[0][Math.max(0, Math.min(2, column + (code === 38 ? -1 : 1)))]);
+        focus(rows[0][Math.max(0, Math.min(rows[0].length - 1, column + (code === 38 ? -1 : 1)))]);
       }
       return;
     }
+    if (!session) return;
     if (event.target === byId("query") && (code === 37 || code === 39 || code === 13)) return;
     var nextRow = row, nextColumn = column;
     if ((((view === "search" || view === "playlists") && row === 6) || (view === "watchlist" && row === 3)) && (code === 38 || code === 40)) {
@@ -569,5 +658,8 @@
     if (view === "home" && row === 1 && code === 38 && event.repeat) return;
     if (nextRow !== row || nextColumn !== column) focus(rows[nextRow][nextColumn], nextRow !== row);
   });
-  showLogin("Sign in to load your library.");
+  try { refreshToken = window.localStorage.getItem(storageKey); }
+  catch (error) { /* Continue with manual sign-in. */ }
+  if (refreshToken) restoreSession();
+  else showLogin("Sign in to load your library.");
 })();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV sign-in persistence
+
+- Restore sign-in from app storage, rotate the saved refresh token, and clear the TV session on sign-out.
+
 ## 2026-11-03 - Standalone title controls and remote navigation
 
 - Start title focus on Play, order numbered seasons first, and restore episode artwork and actions.
