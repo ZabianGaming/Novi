@@ -417,3 +417,9 @@ Preview upload and hosted verification are recorded separately by the release sc
 than hovered-card details. The Home and real title-detail headers now share a
 cinematic artwork/copy/action treatment. Existing media and progress behavior is
 preserved; LG remote/visual acceptance remains with the owner.
+
+
+2026-11-02 follow-up: add shared bottom focus clearance, primary carousel Play/More
+info navigation, fresh intent-time playback targeting and account-scoped Home
+presentation restoration. Client transitions and in-place refresh reduce document
+flashes; physical LG comfort/perceived-speed/playback checks remain open.

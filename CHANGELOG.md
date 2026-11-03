@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-02 - TV breathing room, featured Play and faster Home returns
+
+- Keep focused TV cards, episodes and controls above a bottom safe area, with
+  enough trailing page space for the final item and preserved header clearance.
+- Add featured Play through the shared launcher, resolving fresh released/local
+  episode and resume targets only after a press; keep media permission priming
+  inside that original gesture and coalesce/cancel obsolete preparations.
+- Make Play/More info the carousel’s vertical targets. Reach secondary controls
+  horizontally from More info without retaining them as vertical row entries.
+- Restore four-hour, account-scoped Home presentation/artwork snapshots while
+  revalidating rows; strip playable contexts and episode links from saved rows.
+- Use client transitions without speculative prefetch and refresh mounted browse
+  rows/title data after playback instead of replacing the whole document.
+- Add cache/owner/expiry, playback-intent, cancellation, safe-area and navigation
+  regressions plus compiled endpoint authentication checks.
+
 ## 2026-11-02 - TV watched status and inline title actions
 
 - Apply authenticated server progress and allow online watched/unwatched saves

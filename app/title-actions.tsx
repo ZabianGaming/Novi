@@ -1,4 +1,5 @@
 "use client";
+import { selectSeriesPlayback } from "./series-playback";
 import { DownloadButton } from "./downloads/download-button";
 import { PlaybackVersionMaintenance } from "./playback-version-maintenance";
 import { AirlockControls } from "./airlock-controls";
@@ -34,17 +35,7 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
   const [failure,setFailure] = useState<TvActionFailure>(null);
   const preparation = useTvTitlePreparation(), preparationId = `title:${title.mediaType}:${title.tvdbId}`;
   const blocked = variant === 'tv' && Boolean(preparation?.active && preparation.active !== preparationId);
-  const seriesAction = useMemo(() => {
-    if (title.mediaType !== "series" || !episodes.length) return null;
-    const ordered = [...episodes].sort(episodeOrder).filter((episode) => !episodeIsUpcoming(title, episode) || entryFor(libraryEntries, episode.seasonNumber, episode.episodeNumber)?.state === "stored");
-    if (!ordered.length) return null;
-    const eligible = new Set(ordered.map((episode) => playbackKey(contextFor(title, episode))));
-    const progress = history.filter((item) => item.mediaType === "series" && item.tvdbId === title.tvdbId && resumable(item) && eligible.has(item.key)).sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt))[0];
-    if (progress) return { target: ordered.find((episode) => playbackKey(contextFor(title, episode)) === progress.key) ?? historyTarget(progress), href: progress.playbackHref, label: `Resume S${progress.seasonNumber} E${progress.episodeNumber}` };
-    const next = ordered.find((episode) => !history.find((item) => item.key === playbackKey(contextFor(title, episode)))?.completed) ?? ordered[0];
-    const hasWatched = history.some((item) => item.mediaType === "series" && item.tvdbId === title.tvdbId && item.completed);
-    return { target: next, href: null, label: `${hasWatched ? "Watch next" : "Start series"} · S${next.seasonNumber} E${next.episodeNumber}` };
-  }, [episodes, history, libraryEntries, title]);
+  const seriesAction = useMemo(() => selectSeriesPlayback(title,episodes,history,episode=>entryFor(libraryEntries,episode.seasonNumber,episode.episodeNumber)?.state==="stored"),[episodes,history,libraryEntries,title]);
   const movieHistory = title.mediaType === "movie" ? history.find((item) => item.key === playbackKey(title)) : undefined;
   const watchLabel = seriesAction?.label || (resumable(movieHistory) ? "Resume movie" : movieHistory?.completed ? "Watch again" : "Start watching");
   const watchTarget = seriesAction?.target || { kind: "title" as const };
@@ -163,8 +154,6 @@ function EpisodeActionsContent({ title, target, variant }: { title: ActionTitle;
   </div>;
 }
 
-function historyTarget(item: PlaybackHistoryItem): EpisodeActionTarget { return { kind: "episode", seasonNumber: item.seasonNumber!, episodeNumber: item.episodeNumber!, episodeTvdbId: item.episodeTvdbId ?? 0, episodeName: item.episodeName || `Episode ${item.episodeNumber}` }; }
-function episodeOrder(left: EpisodeActionTarget, right: EpisodeActionTarget) { const leftSeason = left.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : left.seasonNumber; const rightSeason = right.seasonNumber === 0 ? Number.MAX_SAFE_INTEGER : right.seasonNumber; return leftSeason - rightSeason || left.episodeNumber - right.episodeNumber; }
 function episodeIsUpcoming(title: ActionTitle, episode: EpisodeActionTarget) { return isUpcomingRelease(episode) || (!episode.releaseDate && isUpcomingRelease(title)); }
 const PlaybackHistoryContext = createContext<ReturnType<typeof useOwnedPlaybackHistory> | null>(null);
 /** One history synchronization and one player for the entire TV title screen. */

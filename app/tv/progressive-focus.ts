@@ -1,3 +1,4 @@
+import { tvFocusGap } from "./focus-viewport.ts";
 export interface ProgressiveFocus {element:HTMLElement;top:number;group:string|null;retry:string|null;epoch:number}
 export function captureProgressiveFocus(root:HTMLElement,epoch:number):ProgressiveFocus|null{
   const doc=root.ownerDocument,element=doc.activeElement as HTMLElement|null;
@@ -15,6 +16,6 @@ export function restoreProgressiveFocus(saved:ProgressiveFocus|null,root:HTMLEle
     if(!target.isConnected)return;target.focus({preventScroll:true});replaced=true;
   }else if(doc.activeElement!==target)return;
   const box=target.getBoundingClientRect(),header=doc.querySelector('header')?.getBoundingClientRect().bottom||0;
-  const desired=replaced?Math.max(header+16,Math.min(saved.top,(doc.defaultView?.innerHeight||Infinity)-box.height-24)):saved.top;
+  const desired=replaced?Math.max(header+16,Math.min(saved.top,(doc.defaultView?.innerHeight||Infinity)-box.height-tvFocusGap(doc.defaultView?.innerHeight||720))):saved.top;
   const delta=box.top-desired;if(Math.abs(delta)>1)doc.defaultView?.scrollBy(0,delta);
 }

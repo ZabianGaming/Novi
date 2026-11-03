@@ -3,8 +3,7 @@ import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { listPlaybackProgress } from "@/modules/playback/progress-store";
 import { preferredSeason } from "../../../../title/episode-season";
-import type { ActionTitle } from "../../../../acquisition-client";
-import { tvEpisodeTarget } from "../../../title-model";
+import { tvActionTitle, tvEpisodeTarget } from "../../../title-model";
 import { TvShell } from "../../../interface-shell";
 import { boundedPage } from "../../../interface-model";
 
@@ -28,7 +27,7 @@ export default async function TvTitle({ params, searchParams }: { params: Promis
   const requestedEpisode = typeof parameters.episode === "string" && /^\d{1,5}$/.test(parameters.episode) ? Number(parameters.episode) : null;
   const selectedIndex = episodes.findIndex(episode => episode.episodeNumber === requestedEpisode);
   const offset = parameters.page === undefined && selectedIndex >= 0 ? Math.floor(selectedIndex / 18) * 18 : Math.min(page, Math.max(0, Math.ceil(episodes.length / 18) - 1)) * 18;
-  const actionTitle: ActionTitle = { runtimeMinutes: title.runtime, seasonEpisodeCounts: Object.fromEntries(title.seasons.map(season => [season.seasonNumber, season.episodes.length])), tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, releaseDate: title.releaseDate, imdbId: title.imdbId, imageUrl: title.imageUrl, overview: title.overview, isAnime: title.genres.some(genre => genre.toLowerCase() === "anime") };
+  const actionTitle=tvActionTitle(title);
   const allTargets = title.seasons.flatMap(season => season.episodes.map(tvEpisodeTarget));
   return <TvShell active={title.mediaType}><TvTitleScreen owner={user.id} title={title} actionTitle={actionTitle} allTargets={allTargets} episodes={episodes} seasonNumber={seasonNumber} requestedEpisode={requestedEpisode} offset={offset} backdrop={backdrop} progressUnavailable={progressUnavailable} /></TvShell>;
 }

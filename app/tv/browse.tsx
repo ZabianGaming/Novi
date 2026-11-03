@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { refreshTvBrowse } from "./home-cache";
 import { PlaybackLauncherProvider, usePlaybackLauncher } from "../watch/playback-launcher";
 import { acquireWatch, contextFor } from "../acquisition-client";
 import { playbackHref, syncPlaybackHistory } from "../playback-history";
@@ -28,13 +29,13 @@ export function TvBrowse(props: TvBrowseProps) {
   const root = useRef<HTMLDivElement>(null), position = useRef<ReturnType<typeof installBrowseFocus> | null>(null), alive = useRef(true);
   useEffect(() => {
     alive.current = true;
-    if (root.current) {const element=root.current;position.current = installBrowseFocus(element,props.owner,window,{ready:saved=>progressiveBrowseReady(element,saved)});}
+    if (root.current) {const element=root.current;position.current = installBrowseFocus(element,props.owner,window,{restoreSaved:true,ready:saved=>progressiveBrowseReady(element,saved)});}
     return () => { alive.current = false; position.current?.dispose(); };
   },[props.owner,props.heading]);
   const closed = useCallback(() => {
     position.current?.save();
     const route = location.href;
-    void syncPlaybackHistory().catch(() => undefined).finally(() => { if (alive.current && location.href === route) window.location.reload(); });
+    void syncPlaybackHistory().catch(() => undefined).finally(() => { if (alive.current && location.href === route) if(!refreshTvBrowse())window.location.reload(); });
   },[]);
   const ready=Boolean(props.grid?.items.length||props.rails.some(rail=>rail.items.length)||props.error||Object.values(props.railStates||{}).some(state=>state.error));
   return <div ref={root} className={styles.browse} data-tv-browse="" data-tv-browse-ready={ready} data-tv-browse-complete={!props.loading}><PlaybackLauncherProvider onClosed={closed}><BrowseContent {...props} save={() => position.current?.save()} /></PlaybackLauncherProvider></div>;
@@ -78,6 +79,7 @@ function BrowseContent({ owner, featured, heading, rails, artwork, grid, notice,
     </section> : loading ? <section className={styles.heroPlaceholder} role="status"><p>Loading your titles…</p></section> : null}
     {message ? <div className={styles.notice}><TvStatus>{message}</TvStatus></div> : null}
     {notice ? <div className={styles.notice}><TvStatus error={error}>{notice}</TvStatus>{error ? <div data-tv-region="browse-retry"><TvButton icon="forward" data-tv-key="retry" data-tv-progressive-retry="watchlist" aria-busy={loading} aria-disabled={loading} onClick={() => {if(!loading){if(onRetry)onRetry("watchlist");else window.location.reload();}}}>{loading?"Retrying…":"Try again"}</TvButton></div> : null}</div> : null}
+    {rails.filter(rail=>rail.items.length&&railStates?.[rail.id]?.error).map(rail=><div key={rail.id} className={styles.notice} data-tv-region={`refresh:${rail.id}`}><TvStatus error={!railStates?.[rail.id]?.loading}>{railStates?.[rail.id]?.error} Showing saved titles.</TvStatus><TvButton data-tv-key={`retry:${rail.id}`} aria-busy={railStates?.[rail.id]?.loading} aria-disabled={railStates?.[rail.id]?.loading} onClick={()=>{if(!railStates?.[rail.id]?.loading)onRetry?.(rail.id);}}>{railStates?.[rail.id]?.loading?'Refreshing…':`Refresh ${rail.title}`}</TvButton></div>)}
     {grid ? loading&&!grid.items.length ? <TvRailPlaceholder/> : grid.items.length ? <><div className={styles.grid} data-tv-grid="watchlist">{grid.items.map(item => <TvCard key={browseKey(item)} item={item} href={item.href} onFocus={() => setSelected(item)} onPointerEnter={() => setSelected(item)} />)}</div><div className={styles.pagination} data-tv-region="watchlist-pages"><p>{grid.offset + 1}–{Math.min(grid.offset + grid.items.length,grid.total)} of {grid.total}</p>{grid.offset > 0 ? <a className={foundation.button} data-tv-key="previous" href={`/tv?view=watchlist&offset=${Math.max(0,grid.offset - 30)}`}>Previous titles</a> : null}{grid.offset + 30 < grid.total ? <a className={foundation.button} data-tv-key="next" href={`/tv?view=watchlist&offset=${grid.offset + 30}`}>Next titles</a> : null}</div></> : !error ? <div className={styles.empty}><h2>Your Watchlist is empty</h2><p>Save a movie or show from its title screen to see it here.</p><a className={`${foundation.button} ${foundation.primary}`} data-tv-key="browse" data-tv-entry="" href="/tv">Explore titles</a></div> : null : rails.map(rail => rail.items.length||railStates?.[rail.id]?.loading||railStates?.[rail.id]?.error ? <TvRail key={rail.id} title={rail.title}>{rail.items.length ? rail.items.map(item => <TvCard key={browseKey(item)} item={item} href={item.href} detail={item.detail} progress={item.progress} onFocus={() => setSelected(item)} onPointerEnter={() => setSelected(item)} />) : <div className={styles.railFeedback} aria-busy={railStates?.[rail.id]?.loading}>{railStates?.[rail.id]?.error ? <><TvStatus error={!railStates[rail.id].loading}>{railStates[rail.id].loading?'Loading titles…':railStates[rail.id].error}</TvStatus><TvButton icon="forward" data-tv-key={`retry:${rail.id}`} data-tv-progressive-retry={rail.id} aria-busy={railStates[rail.id].loading} aria-disabled={railStates[rail.id].loading} onClick={()=>onRetry?.(rail.id)}>{railStates[rail.id].loading?'Retrying…':'Try again'}</TvButton></> : <><p role="status">Loading titles…</p><TvRailPlaceholder/></>}</div>}</TvRail> : null)}
     {!grid && !initial && !notice && !loading && !Object.values(railStates||{}).some(state=>state.error) ? <div className={styles.empty}><h2>No titles to show yet</h2><p>Search for a movie or show to get started.</p><a className={foundation.button} data-tv-key="search" data-tv-entry="" href="/tv?view=search">Search titles</a></div> : null}
   </>;

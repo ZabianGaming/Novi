@@ -1,3 +1,4 @@
+import { ensureTvFocusVisible } from "./focus-viewport.ts";
 export interface BrowsePosition { route: string; group: string; key: string; index: number; y: number; rails: Array<{ id: string; left: number }> }
 const groupSelector = '[data-tv-region],[data-tv-grid]';
 const itemSelector = 'a[data-tv-key],button[data-tv-key]';
@@ -23,7 +24,7 @@ export function mergeBrowsePosition(value: string | null, position: BrowsePositi
   return JSON.stringify([position, ...(Array.isArray(entries) ? entries.filter(entry => typeof entry?.route === 'string' && entry.route !== position.route).slice(0,7) : [])]);
 }
 /** Per-account, per-tab, bounded history. No polling or private metadata is stored. */
-export function installBrowseFocus(root: HTMLElement, owner: string, view: Window = window, options: { entryFocus?: boolean; ready?: (saved:BrowsePosition|null) => boolean; onReady?: (restored: boolean) => void } = {}) {
+export function installBrowseFocus(root: HTMLElement, owner: string, view: Window = window, options: { restoreSaved?:boolean; entryFocus?: boolean; ready?: (saved:BrowsePosition|null) => boolean; onReady?: (restored: boolean) => void } = {}) {
   const doc = root.ownerDocument, storageKey = `novi:tv-browse:v1:${owner}`;
   const route = view.location.pathname + view.location.search;
   let last: HTMLElement | null = null, interacted = false;
@@ -44,7 +45,7 @@ export function installBrowseFocus(root: HTMLElement, owner: string, view: Windo
     if (interacted || doc.querySelector('dialog[open],[aria-modal="true"]')) { observer?.disconnect();options.onReady?.(false); return; }
     let position: BrowsePosition | null = null;
     const type = (view.performance?.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined)?.type;
-    if (type === 'back_forward' || type === 'reload') {
+    if (options.restoreSaved || type === 'back_forward' || type === 'reload') {
       try { position = readBrowsePosition(view.sessionStorage.getItem(storageKey),route); } catch { /* Use entry focus. */ }
     }
     if (options.ready && !options.ready(position)) {
@@ -63,16 +64,8 @@ export function installBrowseFocus(root: HTMLElement, owner: string, view: Windo
     const initial = target || (options.entryFocus === false ? null : root.querySelector<HTMLElement>('[data-tv-entry]') || root.querySelector<HTMLElement>(itemSelector));
     if (initial) {
       initial.focus({preventScroll:true}); last = initial;
-      const header = doc.querySelector('header')?.getBoundingClientRect().bottom || 0;
-      const hero = initial.closest('[data-tv-hero]');
-      if (hero && initial.getBoundingClientRect().bottom - hero.getBoundingClientRect().top < view.innerHeight - header - 36) view.scrollBy(0,hero.getBoundingClientRect().top - header - 20);
-      else {
-        const box = initial.getBoundingClientRect();
-        if (box.top < header + 16 || box.bottom > view.innerHeight - 16) {
-          initial.scrollIntoView({block:'nearest',inline:'nearest'});
-          if (initial.getBoundingClientRect().top < header + 16) view.scrollBy(0,initial.getBoundingClientRect().top - header - 16);
-        }
-      }
+      try{initial.scrollIntoView({block:'nearest',inline:'nearest'});}catch{initial.scrollIntoView(false);}
+      ensureTvFocusVisible(initial,view,doc);
     }
     options.onReady?.(Boolean(target));
   }

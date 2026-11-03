@@ -94,7 +94,7 @@ test('retry focus enters its new card fully on screen rather than anchoring a ta
   let top=500;const body={},doc={activeElement:body,body,querySelector:selector=>selector==='header'?{getBoundingClientRect:()=>({bottom:104})}:null,defaultView:{innerHeight:720,scrollBy:(_x,y)=>{top-=y;}}};
   const card={isConnected:true,getBoundingClientRect:()=>({top,height:420}),focus(){doc.activeElement=card;}},group={getAttribute:()=> 'rail:Your Watchlist',querySelector:()=>card};
   const root={ownerDocument:doc,querySelectorAll:()=>[group]},saved={element:{isConnected:false},top:500,group:'rail:Your Watchlist',retry:'watchlist',epoch:1};
-  restoreProgressiveFocus(saved,root,1);assert.equal(doc.activeElement,card);assert.equal(top,276);assert.equal(top+420,696);
+  restoreProgressiveFocus(saved,root,1);assert.equal(doc.activeElement,card);assert.ok(Math.abs(top-170.4)<.01);assert.ok(Math.abs(top+420-590.4)<.01);
 });
 
 

@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { displayMode, displayModeEvent, displayModeKey, isTvBrowser } from "./tv/navigation";
+import { refreshTvBrowse } from "./tv/home-cache";
 import { installTvRemote } from "./tv/remote";
 import { installedWebosBack, installWebosLifecycle, isInstalledWebos } from "./tv/webos";
 import { isTvInterface } from "./tv/interface-model";
@@ -28,8 +29,8 @@ export function TvBrowserBridge() {
       window.dispatchEvent(new Event(tvModeEvent));
     };
     update();
-    // Back/forward cache must not keep a stale Continue Watching row after playback.
-    const restored = (event: PageTransitionEvent) => { if (tv && event.persisted) window.location.reload(); };
+    // Revalidate mounted browse rows on Back without discarding their rendered shell.
+    const restored = (event: PageTransitionEvent) => { if (tv && event.persisted && !refreshTvBrowse()) window.location.reload(); };
     window.addEventListener("pageshow", restored);
     const storage = (event: StorageEvent) => { if (event.key === displayModeKey || event.key === null) update(); };
     window.addEventListener(displayModeEvent, update); window.addEventListener("storage", storage);

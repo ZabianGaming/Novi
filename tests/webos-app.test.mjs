@@ -14,7 +14,7 @@ test("restricted optional webview APIs cannot crash login startup", async () => 
   assert.equal(isInstalledWebos(view), false);
   assert.equal(isInstalledWebos({ PalmSystem: Object.defineProperty({}, "identifier", { get: denied }) }), false);
   const attributes = {};
-  const context = { localStorage: { getItem: () => "auto" }, navigator: { userAgent: "Web0S" }, document: { documentElement: { setAttribute: (key, value) => attributes[key] = value } } };
+  const context = { localStorage: { getItem: () => "auto" }, navigator: { userAgent: "Web0S" }, document: { documentElement: { style:{}, setAttribute: (key, value) => attributes[key] = value } } };
   Object.defineProperty(context, "PalmSystem", { get: denied });
   assert.doesNotThrow(() => vm.runInNewContext(tvDisplayBootstrap, context));
   assert.equal(attributes["data-novi-tv"], "true");
@@ -29,7 +29,7 @@ test("restricted optional webview APIs cannot crash login startup", async () => 
 test("installed identity survives hosted sign-in navigation without changing browser mode", () => {
   for (const identifier of ["org.novi.tv", "org.novi.tv.preview", "org.novi.tv.preview 123", "com.webos.app.browser", "org.novi.tv.other", "org.novi.tv.preview.bad", ""]) {
     const attributes = {}, PalmSystem = { identifier };
-    vm.runInNewContext(tvDisplayBootstrap, { PalmSystem, localStorage: { getItem: () => "standard" }, navigator: { userAgent: "Chrome" }, document: { documentElement: { setAttribute: (key, value) => attributes[key] = value } } });
+    vm.runInNewContext(tvDisplayBootstrap, { PalmSystem, localStorage: { getItem: () => "standard" }, navigator: { userAgent: "Chrome" }, document: { documentElement: { style:{}, setAttribute: (key, value) => attributes[key] = value } } });
     assert.equal(attributes["data-novi-webos-app"], String(isInstalledWebos({ PalmSystem })));
     assert.equal(attributes["data-novi-tv"], String(isInstalledWebos({ PalmSystem })));
   }
@@ -38,10 +38,11 @@ test("installed identity survives hosted sign-in navigation without changing bro
 
 test("old installed launchers enter TV Home while the regular website stays unchanged", () => {
   for (const installed of [false, true]) for (const pathname of ["/", "/login", "/tv", "/tv/title/movie/1", "/tv-tools"]) {
-    let destination; const attributes = {};
-    vm.runInNewContext(tvDisplayBootstrap, { PalmSystem: { identifier: installed ? "org.novi.tv.preview 123" : "com.webos.app.browser" }, location: { pathname, replace: path => destination = path }, localStorage: { getItem: () => "standard" }, navigator: { userAgent: "Chrome" }, document: { documentElement: { setAttribute: (key, value) => attributes[key] = value } } });
+    let destination; const attributes = {},style={};
+    vm.runInNewContext(tvDisplayBootstrap, { PalmSystem: { identifier: installed ? "org.novi.tv.preview 123" : "com.webos.app.browser" }, location: { pathname, replace: path => destination = path }, localStorage: { getItem: () => "standard" }, navigator: { userAgent: "Chrome" }, document: { documentElement: { style, setAttribute: (key, value) => attributes[key] = value } } });
     assert.equal(destination, installed && pathname === "/" ? "/tv" : undefined);
     const tv = /^\/tv(?:\/|$)/.test(pathname);
+    assert.equal(style.backgroundColor,tv?"#080b14":undefined);
     assert.equal(attributes["data-novi-tv-interface"], String(tv));
     assert.equal(attributes["data-novi-tv"], String(tv || installed));
   }

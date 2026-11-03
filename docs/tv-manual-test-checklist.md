@@ -17,6 +17,16 @@ comfort, playback and cross-device behavior before a production release.
 - [ ] Search, open a result and return. The query/page/result should remain.
   Up from the first result row reaches Search; Down returns to the result.
 
+- [ ] Scroll to the final Home row and final episode. The selected card/control
+  should retain breathing room above the TV’s bottom edge, with watched progress
+  and labels still visible.
+- [ ] From Home rows, Up enters Play/More info. Right from More info reaches
+  carousel previous/next/pause. Down returns directly to the rows.
+- [ ] Press featured Play for a movie and series. Check resume/next-episode choice,
+  cancel one preparation, and ensure repeated OK never starts two players.
+- [ ] Return to Home after watching a movie. Existing rows/artwork should appear
+  while progress refreshes, without a whole-page black reload after playback.
+
 ## 2. Title and episode controls
 
 - [ ] Open a movie and a series. Play/Resume, Start over and season/episode choices

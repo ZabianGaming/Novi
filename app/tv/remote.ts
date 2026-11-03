@@ -1,3 +1,4 @@
+import { ensureTvFocusVisible } from "./focus-viewport.ts";
 import { installTvTitleFocus } from "./title-focus.ts";
 import { belowHeader, nextSpatialTarget, remoteKey, type Direction } from "./navigation.ts";
 import { nextRegionTarget, type RegionMemory } from "./region-navigation.ts";
@@ -22,13 +23,7 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
     try { element.focus({ preventScroll: true }); } catch { element.focus(); }
     try { element.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "auto" }); }
     catch { element.scrollIntoView(false); }
-    if (!element.closest('dialog[open],[aria-modal="true"],header')) {
-      const header = doc.querySelector('header');
-      const top = element.getBoundingClientRect().top, bottom = header?.getBoundingClientRect().bottom ?? 0;
-      if (top < bottom + 16) view.scrollBy(0, top - bottom - 16);
-      const hero = element.closest('[data-tv-hero]');
-      if (hero && element.getBoundingClientRect().bottom - hero.getBoundingClientRect().top < view.innerHeight - bottom - 36) view.scrollBy(0,hero.getBoundingClientRect().top - bottom - 20);
-    }
+    ensureTvFocusVisible(element,view,doc);
   };
   const disposeTitleFocus = installTvTitleFocus(doc, focus);
   const onKey = (event: KeyboardEvent) => {
@@ -85,7 +80,7 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
     // Include offscreen rows so Up can restore a preceding rail after scrolling.
     const regionItems = !modal && !popup ? targets.filter(element => !element.hasAttribute('data-tv-surface')).map(element => {
       const region = element.closest('[data-tv-region]')?.getAttribute('data-tv-region');
-      return { target: element, region: region || null, key: element.getAttribute('data-tv-key') || element.id || element.getAttribute('href') || String(targets.indexOf(element)) };
+      return { target: element, region: region || null, secondary: Boolean(element.closest('[data-tv-secondary]')), key: element.getAttribute('data-tv-key') || element.id || element.getAttribute('href') || String(targets.indexOf(element)) };
     }) : [];
     const grid = !modal && !popup && origin?.closest('[data-tv-grid]');
     const gridMembers = grid ? targets.filter(element => element.closest('[data-tv-grid]') === grid) : [];
@@ -107,6 +102,7 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
   // Bubble after React's handlers, including TV keys targeted at window itself.
   view.addEventListener('keydown', onKey);
   const onFocus = (event: FocusEvent) => {
+    if(event.target instanceof HTMLElement)ensureTvFocusVisible(event.target,view,doc);
     doc.querySelectorAll('[data-tv-focused]').forEach(node => { if (node !== event.target) node.removeAttribute('data-tv-focused'); });
   };
   doc.addEventListener('focusin', onFocus);
