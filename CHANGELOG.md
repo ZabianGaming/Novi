@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Hosted TV layout in the standalone IPK
+
+- Port the TV navigation, featured carousel, poster rails, search, watchlist and full-screen title details to the packaged client.
+- Serve bounded search, backdrop and episode data through the standalone read API.
+
 ## 2026-11-02 - Standalone webOS preview
 
 - Package local sign-in, live Home rows and title details backed by Cloudflare and Supabase.

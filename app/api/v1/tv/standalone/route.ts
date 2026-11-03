@@ -48,22 +48,45 @@ export async function GET(request: Request) {
       return reply({ detail: "This account does not have access to Novi preview." }, 403);
     }
     const section = query.get("section");
-    if (section === "title") {
+    if (section === "search") {
+      const term = (query.get("q") || "").trim().slice(0, 120);
+      if (term.length < 2) return reply({ rails: [] });
+      const page = await new TvdbClient().findTitlesPage(term, "all", "relevance", 0);
+      return reply({ rails: [{ id: "search", title: "Search results", items: page.data.slice(0, 36).map(item => presentation({ ...item, href: "" })) }] });
+    }
+    if (section === "title" || section === "artwork") {
       const type = query.get("mediaType");
       const id = query.get("tvdbId") || "";
       if ((type !== "movie" && type !== "series") || !/^[1-9]\d{0,11}$/.test(id)) return reply({ detail: "Invalid title." }, 400);
-      const title = await new TvdbClient().getTitle(type, Number(id));
-      return reply({ name: title.name, year: title.year, overview: title.overview });
+      const tvdb = new TvdbClient();
+      if (section === "artwork") {
+        const art = await tvdb.getBackdrop(type, Number(id));
+        return reply({ imageUrl: art?.imageUrl ?? null });
+      }
+      const title = await tvdb.getTitle(type, Number(id));
+      const seasons = title.seasons.map(season => season.seasonNumber);
+      const season = title.seasons.find(entry => String(entry.seasonNumber) === query.get("season")) ?? title.seasons.find(entry => entry.seasonNumber > 0) ?? title.seasons[0];
+      const page = Math.min(1000, Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
+      return reply({
+        name: title.name, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
+        seasons, season: season?.seasonNumber, page,
+        episodes: season?.episodes.slice(page * 18, (page + 1) * 18),
+        hasNext: (season?.episodes.length ?? 0) > (page + 1) * 18,
+      });
     }
     if (section !== "continue" && section !== "watchlist" && section !== "discovery") return reply({ detail: "Unknown section." }, 400);
-    const result = await loadTvBrowseSection(user.id, "home", section, {
+    const view = query.get("view") || "home";
+    if (view !== "home" && view !== "movie" && view !== "series" && view !== "watchlist") return reply({ detail: "Unknown view." }, 400);
+    const offset = Math.min(6000, Math.max(0, Number.parseInt(query.get("offset") || "0", 10) || 0));
+    const result = await loadTvBrowseSection(user.id, view, section, {
+      offset,
       personal: {
-        watchlist: async () => (checked(await client.from("novi_watchlist").select("record").eq("user_id", user.id).order("added_at", { ascending: false }).limit(12)) || []).map(row => row.record),
+        watchlist: async () => (checked(await client.from("novi_watchlist").select("record").eq("user_id", user.id).order("added_at", { ascending: false }).limit(view === "watchlist" ? 500 : 60)) || []).map(row => row.record),
         progress: async () => (checked(await client.from("novi_playback_progress").select("record").eq("user_id", user.id).order("watched_at", { ascending: false }).limit(500)) || []).map(row => ({ ...row.record, accountId: user.id })).filter(trackablePlayback),
         dismissals: async () => normalizeContinueDismissals(user.user_metadata?.novi_continue_dismissals),
       },
     });
-    return reply({ rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), notice: result.notice });
+    return reply({ rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
   } catch {
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);
   }
