@@ -1,5 +1,5 @@
 .hero { position:relative;display:flex;align-items:flex-end;min-height:480px;overflow:hidden;border:1px solid #46516a;border-radius:22px;background:#101725;margin-bottom:32px; }
-.art { position:absolute;top:0;right:0;bottom:0;left:0; }
+.art { pointer-events:none;position:absolute;top:0;right:0;bottom:0;left:0; }
 .art img { object-position:right center; }
 .art::after { content:"";position:absolute;top:0;right:0;bottom:0;left:0;background:linear-gradient(90deg,rgba(8,12,22,.98),rgba(8,12,22,.88) 28%,rgba(8,12,22,.28) 65%,rgba(8,12,22,.08)),linear-gradient(0deg,rgba(8,12,22,.8),transparent 65%); }
 .copy { position:relative;width:62%;max-width:980px;padding:44px; }
@@ -25,7 +25,7 @@
   background: #777797;
   color: #fff;
 }
-.featureActions .featureAction button span:first-child { width: 24px; margin-right: 8px; }
+.featureActions button.featureAction span:first-child { width: 24px; margin-right: 8px; }
 .featureActions .featureAction svg { width: 22px; height: 22px; fill: currentColor; stroke: none; transform: none; }
 html[data-novi-tv="true"] .hero .featureActions .featureAction:focus {
   background: #fff;

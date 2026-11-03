@@ -42,6 +42,8 @@ test("window-targeted legacy remote keys enter app focus, navigate and activate 
     f.key("Right");assert.equal(f.doc.activeElement,f.second);
     f.key("Return");assert.equal(f.second.clicks,1);
     f.key("Left");assert.equal(f.doc.activeElement,f.first);
+    assert.equal(f.key("Enter",13).defaultPrevented,true);
+    assert.equal(f.first.clicks,1);
   }finally{f.cleanup();}
 });
 

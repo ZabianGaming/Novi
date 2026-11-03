@@ -51,7 +51,7 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
     if (key === "Enter") {
       if (!active || textEditing(active)) return;
       // Native Enter activates links/buttons once; normalize legacy keyCode-only OK.
-      if (event.key !== "Enter" && active.matches(clickable)) { event.preventDefault(); active.click(); }
+      if ((event.key !== "Enter" || event.target === view || event.target === doc) && active.matches(clickable)) { event.preventDefault(); active.click(); }
       if (active.getAttribute('aria-controls')) view.requestAnimationFrame(() => {
         if (active.getAttribute('aria-expanded') !== 'true') return;
         const region = doc.getElementById(active.getAttribute('aria-controls')!);
@@ -102,7 +102,7 @@ export function installTvRemote(doc: Document = document, onBack?: () => void) {
   // Bubble after React's handlers, including TV keys targeted at window itself.
   view.addEventListener('keydown', onKey);
   const onFocus = (event: FocusEvent) => {
-    if(event.target instanceof HTMLElement)ensureTvFocusVisible(event.target,view,doc);
+    // Pointer focus can arrive before click. Keep the hit target in place until activation.
     doc.querySelectorAll('[data-tv-focused]').forEach(node => { if (node !== event.target) node.removeAttribute('data-tv-focused'); });
   };
   doc.addEventListener('focusin', onFocus);

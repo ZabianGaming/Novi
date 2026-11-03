@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-02 - TV Home activation
+
+- Keep pointer targets stationary during focus and handle remote OK events sent to the window.
+
 ## 2026-11-02 - TV carousel action styling
 
 - Style Play and More Info as lavender pills with a white remote focus state.
