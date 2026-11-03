@@ -22,6 +22,19 @@ debugger injection follows deployment to verify the shipped change. Offline
 static modules also emit a nonfatal legacy-syntax error; offline downloads are
 not part of this TV pilot. Sign-in and playback acceptance remain pending.
 
+## Install the packaged navigation prototype
+
+Run `npm run build:webos -- prototype` and install
+`dist-webos/prototype/org.novi.tv.prototype_0.1.0_all.ipk` in webOS Dev Manager.
+Launch **Novi TV Prototype**. Its separate app ID lets it sit beside Novi Preview.
+
+Home, its sample library, and the sample title dialog are inside the IPK. Home
+works offline and makes no startup network request. Try holding Right across a
+row, moving Down and back Up, and opening and closing a title with OK and Back.
+Compare those actions with Novi Preview on the same TV. The prototype is a
+navigation baseline. **Open Novi Preview** hands off to the hosted app for
+real sign-in, playback, and progress.
+
 ## Install the first preview
 
 Build with `npm ci`, then `npm run build:webos -- preview`. The official LG CLI

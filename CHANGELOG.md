@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-02 - Packaged webOS navigation prototype
+
+- Add a separate prototype IPK with a local sample library and indexed remote navigation.
+
 ## 2026-11-02 - TV Home activation
 
 - Keep pointer targets stationary during focus and handle remote OK events sent to the window.

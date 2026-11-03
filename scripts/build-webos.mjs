@@ -5,17 +5,26 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
 export const webosTargets = {
+  prototype: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.prototype", title: "Novi TV Prototype" },
   preview: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.preview", title: "Novi Preview" },
   production: { origin: "https://novi.kellar-drew.workers.dev", id: "org.novi.tv", title: "Novi" },
 };
 export async function buildWebos(target = "preview") {
-  if (!Object.hasOwn(webosTargets, target)) throw new Error("Use preview or production; custom origins and credentials are not accepted.");
+  if (!Object.hasOwn(webosTargets, target)) throw new Error("Use preview, production or prototype; custom origins and credentials are not accepted.");
   const root = resolve(dirname(fileURLToPath(import.meta.url)), ".."), config = webosTargets[target];
   const source = resolve(root, "installer/webos"), output = resolve(root, "dist-webos", target), stage = resolve(output, "app");
   await mkdir(stage, { recursive: true });
   const appinfo = { ...JSON.parse(await readFile(resolve(source, "appinfo.json"), "utf8")), id: config.id, title: config.title };
   // Explicit file list: no local environment, TV keys or application secrets enter the IPK.
-  for (const file of ["index.html", "launcher.css", "launcher.js", "icon.png", "largeIcon.png"]) await copyFile(resolve(source, file), resolve(stage, file));
+  const prototypeFiles = ["index.html", "launcher.css", "launcher.js"];
+  for (const file of [...prototypeFiles, "icon.png", "largeIcon.png"]) {
+    const directory = target === "prototype" && prototypeFiles.includes(file) ? resolve(source, "prototype") : source;
+    await copyFile(resolve(directory, file), resolve(stage, file));
+  }
+  if (target === "prototype") {
+    appinfo.version = "0.1.0";
+    appinfo.appDescription = "Packaged Novi TV navigation prototype";
+  }
   await writeFile(resolve(stage, "appinfo.json"), JSON.stringify(appinfo, null, 2) + "\n");
   await writeFile(resolve(stage, "config.js"), `window.NOVI_TV_CONFIG = ${JSON.stringify({ origin: config.origin })};\n`);
   const files = (await readdir(stage)).sort();
@@ -36,6 +45,6 @@ export async function buildWebos(target = "preview") {
   return { path, receipt };
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.length > 3) throw new Error("Usage: npm run build:webos -- [preview|production]");
+  if (process.argv.length > 3) throw new Error("Usage: npm run build:webos -- [preview|production|prototype]");
   await buildWebos(process.argv[2]);
 }
