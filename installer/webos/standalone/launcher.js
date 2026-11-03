@@ -125,7 +125,29 @@
   function focus(button, smooth) {
     if (!button) return;
     button.focus({ preventScroll: true });
-    button.scrollIntoView({ block: "nearest", inline: "nearest", behavior: smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto" });
+    var behavior = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
+    var rail = button.closest(".rail");
+    var target = button.getBoundingClientRect();
+    if (rail) {
+      var railBounds = rail.getBoundingClientRect();
+      if (target.left < railBounds.left + 8) rail.scrollLeft += target.left - railBounds.left - 8;
+      else if (target.right > railBounds.right - 8) rail.scrollLeft += target.right - railBounds.right + 8;
+    }
+
+    var dialogActive = detail.open && detail.contains(button);
+    var scroller = dialogActive ? detail : window;
+    var viewport = dialogActive ? detail.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    var top = viewport.top + (dialogActive ? 24 : nav.parentElement.offsetHeight + 16);
+    var bottom = viewport.bottom - Math.round(window.innerHeight * 0.15);
+    var hero = button.closest(".hero");
+    var heroTop = hero ? hero.getBoundingClientRect().top : top;
+    var position = dialogActive ? detail.scrollTop : window.scrollY;
+    var delta = 0;
+    if (!dialogActive && nav.contains(button)) delta = -position;
+    else if (heroTop < top && target.bottom - heroTop <= bottom - top) delta = heroTop - top;
+    else if (target.top < top) delta = target.top - top;
+    else if (target.bottom > bottom) delta = target.bottom - bottom;
+    if (delta) scroller.scrollTo({ top: Math.max(0, position + delta), behavior: behavior });
   }
 
   function showLogin(message) {

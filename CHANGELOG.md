@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV scroll framing
+
+- Bring the featured carousel into view on remote navigation and reserve bottom space on pages and title details.
+
 ## 2026-11-03 - Standalone TV sign-in persistence
 
 - Restore sign-in from app storage, rotate the saved refresh token, and clear the TV session on sign-out.
