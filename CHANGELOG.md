@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-03 - Standalone title controls and remote navigation
+
+- Start title focus on Play, order numbered seasons first, and restore episode artwork and actions.
+- Add Playlists navigation and account-scoped Watchlist, playlist and watched controls.
+- Slide between vertical focus targets and keep the carousel and title action rows in the remote path.
+
 ## 2026-11-03 - Hosted TV layout in the standalone IPK
 
 - Port the TV navigation, featured carousel, poster rails, search, watchlist and full-screen title details to the packaged client.

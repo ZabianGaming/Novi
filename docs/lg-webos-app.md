@@ -25,7 +25,7 @@ not part of this TV pilot. Sign-in and playback acceptance remain pending.
 ## Install the standalone preview
 
 Run `npm run build:webos -- standalone` and install
-`dist-webos/standalone/org.novi.tv.standalone_0.2.0_all.ipk`. Launch **Novi
+`dist-webos/standalone/org.novi.tv.standalone_0.3.0_all.ipk`. Launch **Novi
 Standalone Preview** and use your invited preview account. This app has its
 own ID and can be compared against both existing packages.
 
@@ -34,8 +34,7 @@ loads the authenticated viewer's Continue Watching and Watchlist, plus catalog
 rows. The access token stays in memory and the app asks for sign-in again when
 the token expires or the app restarts. There is no service key in the IPK.
 **Play on Novi** leaves the package UI for the existing player and may
-require a separate hosted sign-in. Standalone playback and progress writes
-remain for a later iteration.
+require a separate hosted sign-in. Watchlist, playlist and watched changes save in the standalone UI. Streaming and automatic playback position updates use the hosted player.
 
 On the TV, test sign-in, arrows across populated rows, opening a detail and
 returning with Back. Compare navigation once artwork has loaded and again while

@@ -57,3 +57,19 @@ dialog #back { margin-bottom: 24px; }
   .art { height: 284px; }
   .grid { grid-template-columns: repeat(5, minmax(0,1fr)); }
 }
+
+
+.title-actions { display: flex; flex-wrap: wrap; align-items: center; }
+.title-actions button { margin: 5px 10px 5px 0; border-radius: 999px; }
+#detail .copy { width: 84%; max-width: 1420px; }
+#playlist-picker { margin-top: 16px; }
+#playlist-picker label { display: inline-block; margin-right: 12px; }
+#playlist-list button { margin: 0 12px 12px 0; }
+.episode { display: flex; align-items: flex-start; min-height: 240px; padding: 24px 8px; border-top: 1px solid #323d53; }
+.episode img { flex: none; width: 220px; height: 124px; object-fit: cover; border-radius: 10px; margin-right: 24px; }
+.episode h3 { margin: 8px 0; font-size: 26px; }
+.episode p { margin: 10px 0 16px; max-width: 1050px; }
+.episode p:empty, #action-status:empty { display: none; }
+.episode .episode-progress { color: #c4b5ff; font-size: 19px; }
+button[aria-pressed="true"] { border-color: #c4b5ff; }
+button:disabled { opacity: .55; }

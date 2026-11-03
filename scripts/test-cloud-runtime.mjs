@@ -102,6 +102,13 @@ for (const cold of [true, false]) {
     assert.equal(standaloneDenied.status, 401);
     assert.equal(standaloneDenied.headers.get("access-control-allow-origin"), "null");
     await standaloneDenied.arrayBuffer();
+    const writePreflight = await dispatch(worker, standalone, { method: "OPTIONS", headers: { origin: "null", "access-control-request-method": "POST", "access-control-request-headers": "authorization,content-type" } });
+    assert.equal(writePreflight.status, 204);
+    assert.match(writePreflight.headers.get("access-control-allow-methods"), /POST/);
+    assert.match(writePreflight.headers.get("access-control-allow-headers"), /content-type/i);
+    const cookieOnlyWrite = await dispatch(worker, standalone, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ action: "watchlist", value: true, mediaType: "movie", tvdbId: 42 }) });
+    assert.equal(cookieOnlyWrite.status, 401);
+    await cookieOnlyWrite.arrayBuffer();
     const sectionDenied=await dispatch(worker,"https://novi.test/api/v1/tv/browse?section=watchlist");
     assert.equal(sectionDenied.status,401);await sectionDenied.arrayBuffer();
     const playDenied=await dispatch(worker,"https://novi.test/api/v1/tv/play-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mediaType:"movie",tvdbId:42})});

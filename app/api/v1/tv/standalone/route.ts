@@ -1,18 +1,20 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { checked } from "@/modules/accounts/personal-data-cloud";
 import { normalizeContinueDismissals } from "@/modules/playback/continue-dismissals";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
 import { TvdbClient } from "@/modules/tvdb/client";
 import { loadTvBrowseSection } from "@/app/tv/home-data";
+import { validProgress } from "@/modules/playback/progress-record";
+import { isUpcomingRelease } from "@/modules/tvdb/release";
 import type { BrowseItem } from "@/app/tv/browse-model";
 
 // Packaged webOS pages have an opaque origin. This endpoint uses bearer auth
 // and never accepts cookies or grants cross-origin access to the hosted APIs.
 const headers = {
   "access-control-allow-origin": "null",
-  "access-control-allow-methods": "GET, OPTIONS",
-  "access-control-allow-headers": "Authorization",
+  "access-control-allow-methods": "GET, POST, OPTIONS",
+  "access-control-allow-headers": "Authorization, Content-Type",
   "cache-control": "private, no-store",
 };
 export function OPTIONS() {
@@ -25,13 +27,16 @@ function presentation(item: BrowseItem) {
   const { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress } = item;
   return { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress };
 }
-export async function GET(request: Request) {
+export const GET = (request: Request) => handle(request, false);
+export const POST = (request: Request) => handle(request, true);
+
+async function handle(request: Request, write: boolean) {
   const config = getSupabaseAuthConfiguration();
   if (!config.configured || !config.url || !config.publishableKey) {
     return reply({ detail: "Novi sign-in is unavailable." }, 503);
   }
   const query = new URL(request.url).searchParams;
-  if (query.get("section") === "config") return reply({ url: config.url, publishableKey: config.publishableKey });
+  if (!write && query.get("section") === "config") return reply({ url: config.url, publishableKey: config.publishableKey });
   const token = /^Bearer ([\w.-]{1,8192})$/.exec(request.headers.get("authorization") || "")?.[1];
   if (!token) return reply({ detail: "Sign in to browse Novi." }, 401);
 
@@ -48,6 +53,22 @@ export async function GET(request: Request) {
       return reply({ detail: "This account does not have access to Novi preview." }, 403);
     }
     const section = query.get("section");
+    if (write) return await updateLibrary(request, client, user.id);
+    if (section === "playlists") {
+      const playlists = checked(await client.from("novi_playlists").select("id,name").eq("user_id", user.id).order("name").limit(100));
+      return reply({ playlists });
+    }
+    if (section === "playlist") {
+      const id = query.get("id") || "";
+      if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return reply({ detail: "Invalid playlist." }, 400);
+      const playlist = checked(await client.from("novi_playlists").select("name,novi_playlist_items(record)").eq("user_id", user.id).eq("id", id).maybeSingle());
+      if (!playlist) return reply({ detail: "Playlist not found." }, 404);
+      const items = playlist.novi_playlist_items.slice(0, 36).map(({ record }) => ({
+        mediaType: record.mediaType, tvdbId: Number(record.mediaId), name: record.title,
+        imageUrl: record.imageUrl, overview: record.overview, year: record.year,
+      }));
+      return reply({ rails: [{ id: "search", title: playlist.name, items }] });
+    }
     if (section === "search") {
       const term = (query.get("q") || "").trim().slice(0, 120);
       if (term.length < 2) return reply({ rails: [] });
@@ -64,13 +85,28 @@ export async function GET(request: Request) {
         return reply({ imageUrl: art?.imageUrl ?? null });
       }
       const title = await tvdb.getTitle(type, Number(id));
-      const seasons = title.seasons.map(season => season.seasonNumber);
-      const season = title.seasons.find(entry => String(entry.seasonNumber) === query.get("season")) ?? title.seasons.find(entry => entry.seasonNumber > 0) ?? title.seasons[0];
+      const orderedSeasons = [...title.seasons].sort((a, b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity));
+      const seasons = orderedSeasons.map(season => season.seasonNumber);
+      const [saved, progress] = await Promise.all([
+        client.from("novi_watchlist").select("media_id").eq("user_id", user.id).eq("media_type", type).eq("media_id", id).maybeSingle(),
+        client.from("novi_playback_progress").select("progress_key,record").eq("user_id", user.id)
+          .eq("record->>mediaType", type).eq("record->>tvdbId", id).limit(1000),
+      ]);
+      const records = new Map((checked(progress) || []).map(row => [row.progress_key, row.record]));
+      const allEpisodes = orderedSeasons.flatMap(season => season.episodes);
+      const watched = type === "movie" ? records.get("movie:" + id)?.completed === true :
+        allEpisodes.length > 0 && allEpisodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true);
+      const season = title.seasons.find(entry => String(entry.seasonNumber) === query.get("season")) ?? orderedSeasons[0];
       const page = Math.min(1000, Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
       return reply({
         name: title.name, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
-        seasons, season: season?.seasonNumber, page,
-        episodes: season?.episodes.slice(page * 18, (page + 1) * 18),
+        seasons, season: season?.seasonNumber, page, saved: Boolean(checked(saved)), watched,
+        canMark: type === "movie" || (allEpisodes.length > 0 && allEpisodes.length <= 500),
+        episodes: season?.episodes.slice(page * 18, (page + 1) * 18).map(episode => {
+          const progress = records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`);
+          return { ...episode, watched: progress?.completed === true, available: !isUpcomingRelease({ releaseDate: episode.aired }),
+            progress: progress?.durationSeconds > 0 ? Math.min(100, Math.round(100 * progress.positionSeconds / progress.durationSeconds)) : null };
+        }),
         hasNext: (season?.episodes.length ?? 0) > (page + 1) * 18,
       });
     }
@@ -90,4 +126,50 @@ export async function GET(request: Request) {
   } catch {
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);
   }
+}
+
+
+async function updateLibrary(request: Request, client: SupabaseClient, owner: string) {
+  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+  const type = body?.mediaType;
+  const id = body?.tvdbId;
+  const action = body?.action;
+  if ((type !== "movie" && type !== "series") || typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > 999999999999 ||
+      (action !== "watchlist" && action !== "playlist" && action !== "watched") || typeof body?.value !== "boolean") {
+    return reply({ detail: "Invalid library action." }, 400);
+  }
+  const mediaId = String(id);
+  const tvdb = new TvdbClient();
+  const title = await tvdb.getTitle(type, id);
+  const stamp = new Date().toISOString();
+  const item = { mediaType: type, mediaId, title: title.name.slice(0, 240), imageUrl: title.imageUrl, year: title.year, overview: title.overview?.slice(0, 4000) ?? null };
+  if (action === "watchlist") {
+    if (body.value) {
+      const record = { ...item, metadata: { overview: item.overview, releaseDate: title.releaseDate }, addedAt: stamp };
+      checked(await client.from("novi_watchlist").upsert({ user_id: owner, media_type: type, media_id: mediaId, record, added_at: stamp }, { onConflict: "user_id,media_type,media_id" }));
+    } else {
+      checked(await client.from("novi_watchlist").delete().eq("user_id", owner).eq("media_type", type).eq("media_id", mediaId));
+    }
+  } else if (action === "playlist") {
+    if (typeof body.playlistId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.playlistId)) return reply({ detail: "Invalid playlist." }, 400);
+    const found = checked(await client.rpc("novi_set_playlist_item", { p_playlist_id: body.playlistId, p_item: item, p_remove: !body.value }));
+    if (!found) return reply({ detail: "Playlist not found." }, 404);
+  } else {
+    const all = title.seasons.flatMap(season => season.episodes);
+    const targets = type === "movie" ? [null] : body.season === undefined && body.episode === undefined ? all :
+      all.filter(episode => episode.seasonNumber === body.season && episode.episodeNumber === body.episode);
+    if (!targets.length || targets.length > 500) return reply({ detail: "Choose an episode to update." }, 400);
+    const keys = targets.map(episode => episode ? `series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}` : `movie:${id}`);
+    const fences = body.value ? checked(await client.rpc("novi_resume_fences")) || [] : [];
+    const generations = new Map<string, number>(fences.map((fence: { key: string; generation: number }) => [fence.key, fence.generation]));
+    const records = body.value ? targets.map((episode, index) => validProgress({
+      key: keys[index], tvdbId: id, mediaType: type, name: item.title, year: item.year, imageUrl: item.imageUrl,
+      seasonNumber: episode?.seasonNumber, episodeNumber: episode?.episodeNumber, episodeTvdbId: episode?.tvdbId,
+      episodeName: episode?.name, completed: true, positionSeconds: 0, durationSeconds: 0, watchedAt: stamp,
+      resumeGeneration: generations.get(keys[index]) ?? 0,
+    })) : [];
+    if (records.some(record => !record)) return reply({ detail: "Invalid progress record." }, 400);
+    checked(await client.rpc("novi_save_progress", { items: records, removed_keys: body.value ? [] : keys }));
+  }
+  return reply({ saved: true });
 }
