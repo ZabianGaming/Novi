@@ -144,7 +144,14 @@
       operation === "acquire" ? 65000 : 35000);
   }
 
-  var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) { focus(button); }) : null;
+  var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) { focus(button); }, function (context) {
+    if (!currentTitle || currentTitle.tvdbId !== context.tvdbId || context.mediaType !== "series") return;
+    var card = episodeCards.find(function (entry) { return entry.episode.tvdbId === context.episodeTvdbId; });
+    if (!card) return;
+    card.episode.watched = true;
+    card.classList.add("episode-watched");
+    if (selectedEpisode && selectedEpisode.card === card) selectEpisode(card.episode, card);
+  }) : null;
   var titlePlayback;
 
   function playTitle(item, episode, button, nextEpisode) {
@@ -388,7 +395,7 @@
     focus(sidebarReturn && !nav.contains(sidebarReturn) && document.body.contains(sidebarReturn) ? sidebarReturn : firstContent());
   }
   shade.onclick = closeSidebar;
-  var season = byId("season"), episodeStatus = byId("episode-status"), episodes = byId("episodes");
+  var seasonMark = byId("season-mark"), season = byId("season"), episodeStatus = byId("episode-status"), episodes = byId("episodes");
   var previousEpisodes = byId("prev-episodes"), nextEpisodes = byId("next-episodes");
 
   var saveTitle = byId("save-title"), markTitle = byId("mark-title"), playlistTitle = byId("playlist-title");
@@ -398,9 +405,7 @@
   var episodeMark = byId("episode-mark"), episodePreview = byId("episode-preview"), retryTitle = byId("retry-title");
 
   function selectEpisode(episode, card) {
-    if (selectedEpisode) selectedEpisode.card.classList.remove("episode-selected");
     selectedEpisode = { episode: episode, card: card };
-    card.classList.add("episode-selected");
     episodePreview.hidden = episodeMark.hidden = false;
     byId("synopsis").hidden = true;
     byId("episode-name").textContent = episode.name || "Episode " + episode.episodeNumber;
@@ -425,12 +430,20 @@
     });
   };
 
+  seasonMark.onclick = function () {
+    if (seasonMark.disabled || !season.value) return;
+    var seasonNumber = Number(season.value);
+    writeAction("watched", true, { season: seasonNumber }, function () {
+      if (Number(season.value) === seasonNumber) loadTitle(seasonNumber, episodePage);
+    });
+  };
+
   function rebuildDetailRows() {
     detailRows = [[back], [watch, saveTitle, playlistTitle, markTitle].filter(function (button) { return !button.disabled && !button.hidden; })];
     if (!retryTitle.hidden) detailRows.push([retryTitle]);
     if (!picker.hidden) detailRows.push([playlistChoice, playlistAdd].filter(function (button) { return !button.disabled; }));
     if (!episodes.hidden) {
-      detailRows.push([season]);
+      detailRows.push(seasonMark.disabled ? [season] : [season, seasonMark]);
       if (episodeCards.length) detailRows.push(episodeCards, [episodeMark]);
       var pages = [previousEpisodes, nextEpisodes].filter(function (button) { return !button.hidden; });
       if (pages.length) detailRows.push(pages);
@@ -498,6 +511,8 @@
   function loadTitle(number, page) {
     var item = currentTitle, revision = ++titleRequest, list = byId("episode-list");
     if (list.contains(document.activeElement) || document.activeElement === episodeMark || document.activeElement === previousEpisodes || document.activeElement === nextEpisodes) focus(season);
+    if (document.activeElement === seasonMark) focus(season);
+    seasonMark.disabled = true;
     list.textContent = "";
     episodeCards = [];
     selectedEpisode = null;
@@ -546,10 +561,13 @@
         season.appendChild(option);
       });
       season.value = data.season;
+      seasonMark.disabled = !data.canMarkSeason || data.seasonWatched;
+      seasonMark.textContent = data.seasonWatched ? "Season watched" : "Mark season as watched";
       episodePage = data.page;
       var initialCard;
       (data.episodes || []).forEach(function (episode) {
         var card = document.createElement("button");
+        card.episode = episode;
         card.className = episode.watched ? "episode-card episode-watched" : "episode-card";
         card.setAttribute("aria-label", "Season " + episode.seasonNumber + ", episode " + episode.episodeNumber + ", " + (episode.name || "Untitled"));
         var url = imageUrl(episode.imageUrl);
@@ -655,7 +673,8 @@
       button.className = "card";
       button.mediaItem = item;
       var art = document.createElement("span");
-      art.className = "art";
+      var isCategory = Boolean(genre) || index >= 8;
+      art.className = isCategory ? "art category-art" : "art";
       art.style.backgroundColor = colors[(index + position) % colors.length];
       button.setAttribute("aria-label", item.name);
       var fallback = document.createElement("span");
@@ -671,6 +690,12 @@
         image.onerror = function () { image.remove(); };
         image.src = url;
         art.appendChild(image);
+      }
+      if (isCategory) {
+        var tag = document.createElement("span");
+        tag.className = "media-type-tag";
+        tag.textContent = item.mediaType === "movie" ? "Movie" : "Series";
+        art.appendChild(tag);
       }
       button.appendChild(art);
       if (index === 0 && typeof item.progress === "number") {
@@ -881,31 +906,61 @@
       { name: "My playlists", list: "playlists", item: "playlist" },
       { name: "Public playlists", list: "public-playlists", item: "public-playlist" },
     ];
-    Promise.all(sources.map(function (source) {
-      return authorized(source.list, signal).then(function (data) { return data.playlists || []; }).catch(function () { return null; });
-    })).then(function (groups) {
-      if (current !== generation) return;
-      groups.forEach(function (group, index) {
-        var source = sources[index], section = document.createElement("section");
-        var heading = document.createElement("h2"), rail = document.createElement("div");
-        heading.textContent = source.name;
-        rail.className = "rail";
-        section.appendChild(heading);
-        section.appendChild(rail);
-        list.appendChild(section);
-        if (!group || !group.length) {
-          rail.textContent = group ? "No playlists yet." : "Playlists could not load.";
-          return;
-        }
-        setRow(index + 1, group.map(function (playlist) {
-          var button = document.createElement("button");
-          button.textContent = playlist.name;
-          button.onclick = function () { openPlaylistPage(source.item, playlist, 0, button, button, current, signal, 4); };
-          rail.appendChild(button);
-          return button;
-        }));
-        watchRail(rail);
+    function readGroup(source) {
+      return authorized(source.list, signal).catch(function (error) {
+        if (signal.aborted || (error.status && error.status < 500 && error.status !== 429)) throw error;
+        return new Promise(function (resolve) { setTimeout(resolve, 600); }).then(function () {
+          return authorized(source.list, signal);
+        });
       });
+    }
+    Promise.all(sources.map(function (source, index) {
+      var section = document.createElement("section");
+      var heading = document.createElement("h2"), rail = document.createElement("div");
+      heading.textContent = source.name;
+      rail.className = "rail";
+      section.appendChild(heading);
+      section.appendChild(rail);
+      list.appendChild(section);
+      function loadGroup(retry) {
+        return readGroup(source).then(function (data) {
+          if (current !== generation || signal.aborted) return;
+          var restore = retry && document.activeElement === retry;
+          rail.textContent = "";
+          var buttons = data.playlists.map(function (playlist) {
+            var button = document.createElement("button");
+            button.textContent = playlist.name;
+            button.onclick = function () { openPlaylistPage(source.item, playlist, 0, button, button, current, signal, 4); };
+            rail.appendChild(button);
+            return button;
+          });
+          setRow(index + 1, buttons);
+          if (!buttons.length) rail.textContent = "No playlists yet.";
+          watchRail(rail);
+          if (restore) focus(buttons[0] || firstContent() || nav.querySelector('[aria-current="page"]'));
+        }).catch(function (error) {
+          if (current !== generation || signal.aborted) return;
+          if (error.status === 401 || error.status === 403) {
+            showLogin("Sign in again to load playlists.");
+            return;
+          }
+          if (retry) { retry.disabled = false; return; }
+          rail.textContent = "";
+          var button = document.createElement("button");
+          button.textContent = "Could not load. Retry";
+          button.setAttribute("aria-label", "Retry " + source.name);
+          button.onclick = function () {
+            if (button.disabled) return;
+            button.disabled = true;
+            loadGroup(button);
+          };
+          rail.appendChild(button);
+          setRow(index + 1, [button]);
+        });
+      }
+      return loadGroup();
+    })).then(function () {
+      if (current !== generation) return;
       status.textContent = "";
       if (!sidebarOpen && nav.contains(document.activeElement)) focus(firstContent());
     });
@@ -975,7 +1030,7 @@
     document.body.classList.add("signing-in");
     login.hidden = true;
     byId("auth-spinner").hidden = false;
-    status.textContent = "Restoring your session…";
+    status.textContent = "Restoring your session...";
     refreshSession().then(function () { loadHome(); }, function (error) {
       if (!refreshToken) return;
       var rejected = error.tokenExchange && (error.status === 400 || error.status === 401 || error.status === 403);
@@ -995,7 +1050,7 @@
     if (signin.disabled) return;
     signin.disabled = retrySession.disabled = true;
     byId("auth-spinner").hidden = false;
-    status.textContent = "Signing in…";
+    status.textContent = "Signing in...";
     var email = byId("email").value.trim(), password = byId("password").value;
     byId("password").value = "";
     exchangeToken("password", { email: email, password: password }).then(function (data) {

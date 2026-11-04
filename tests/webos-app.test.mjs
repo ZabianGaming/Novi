@@ -130,7 +130,7 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
   const elements = new Map();
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
-      hidden: false, paused: true, currentTime: 0, duration: 1200,
+      hidden: false, paused: true, currentTime: 0, duration: 1200, style: { setProperty() {} },
       classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
       showModal() { this.open = true; }, close() { this.open = false; },
@@ -159,8 +159,8 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
     if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test" };
     return {};
   };
-  let restored;
-  const player = window.createNoviPlayer(api, button => { restored = button; });
+  let restored, completed;
+  const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; });
   const returnTo = {};
   player.open({ tvdbId: 7, mediaType: "movie", name: "Example" }, returnTo);
   await new Promise(resolve => setImmediate(resolve));
@@ -172,6 +172,14 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
   assert.equal(video.currentTime, 240);
   video.onplaying();
   assert.equal(element("player-spinner").hidden, true);
+  video.currentTime = 1079;
+  video.ontimeupdate();
+  assert.equal(calls.some(call => call.op === "progress" && call.body), false);
+  video.currentTime = 1080;
+  video.ontimeupdate();
+  video.ontimeupdate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(completed.tvdbId, 7);
   video.currentTime = 300;
   assert.equal(player.keydown({ keyCode: 461, preventDefault() {} }), true);
   assert.equal(element("player").open, false);
@@ -179,7 +187,9 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
   const saved = calls.find(call => call.op === "progress" && call.body).body;
   assert.equal(saved.expectedUserId, "account");
   assert.equal(saved.resumeGeneration, 2);
-  assert.equal(saved.positionSeconds, 300);
+  assert.equal(saved.positionSeconds, 1080);
+  assert.equal(saved.completed, true);
+  assert.equal(calls.filter(call => call.op === "progress" && call.body).length, 1);
   assert.match(saved.playbackHref, /^\/watch\/11\/22\?/);
   assert.equal(calls.at(-1).op, "stop");
 });

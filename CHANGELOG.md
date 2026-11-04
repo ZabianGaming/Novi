@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV artwork and watched state
+
+- Show uncropped category posters with media badges, align sign-in feedback, and style the playback timeline.
+- Save episode completion at the watched threshold, add a season watched action, and let each playlist group retry independently.
+
 ## 2026-11-03 - Standalone TV Home navigation
 
 - Keep visible Home cards in place and scroll only enough to reveal an obscured card.

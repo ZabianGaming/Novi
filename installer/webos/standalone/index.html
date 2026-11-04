@@ -28,8 +28,8 @@
   <button id="back-to-genres" class="pill" hidden>Back to categories</button>
   <form id="search" hidden><label>Search titles <input id="query" type="text" inputmode="search" maxlength="120" minlength="2" required></label><button id="submit-search">Search</button></form>
   <section id="settings" hidden><h2>Account</h2><button id="refresh">Refresh library</button> <button id="signout">Sign out</button></section>
-  <span id="auth-spinner" class="loading-spinner" aria-hidden="true" hidden></span>
-  <p id="status" role="status">Sign in to load your library.</p>
+  <div class="status-line"><span id="auth-spinner" class="loading-spinner" aria-hidden="true" hidden></span>
+  <p id="status" role="status">Sign in to load your library.</p></div>
   <div id="playlist-list" hidden></div>
   <div id="rows"></div>
   <div id="pages" hidden><button id="prev-page">Previous page</button> <button id="next-page">Next page</button></div>
@@ -40,7 +40,7 @@
   <button id="save-title" disabled>Add to Watchlist</button><button id="playlist-title">Add to Playlist</button><button id="mark-title" disabled>Mark watched</button></div>
   <div id="playlist-picker" hidden><label>Playlist <select id="playlist-choice"></select></label><button id="playlist-add" disabled>Add title</button></div>
   <p id="action-status" role="status"></p><button id="retry-title" class="pill" hidden>Retry title details</button></div></section>
-  <section id="episodes" hidden><h2>Episodes</h2><div class="season-select"><select id="season" aria-label="Season"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="episode-mark" class="pill" hidden>Mark watched</button><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
+  <section id="episodes" hidden><h2>Episodes</h2><div class="season-select"><select id="season" aria-label="Season"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><button id="season-mark" disabled>Mark season as watched</button><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="episode-mark" class="pill" hidden>Mark watched</button><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
 </dialog>
 <script src="config.js"></script>
 <dialog id="player" aria-labelledby="player-title">

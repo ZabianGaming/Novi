@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  window.createNoviPlayer = function (api, restoreFocus) {
+  window.createNoviPlayer = function (api, restoreFocus, onCompleted) {
     function byId(id) { return document.getElementById(id); }
     var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
     var notice = byId("player-notice"), timeline = byId("player-timeline"), toggle = byId("player-toggle");
@@ -23,7 +23,7 @@
         return Object.keys(types).filter(function (name) { return !!video.canPlayType(types[name]); });
       }
       device = {
-        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.4", platform: "webOS",
+        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.5", platform: "webOS",
         profile: {
           profileVersion: 4, maxStreamingBitRate: 40000000, maxStaticBitRate: 100000000,
           maxWidth: Math.max(1280, screen.width), maxHeight: Math.max(720, screen.height),
@@ -71,6 +71,7 @@
       timeline.disabled = !duration;
       timeline.max = duration || 1;
       timeline.value = video.currentTime || 0;
+      timeline.style.setProperty("--seek-progress", (duration ? Math.min(100, timeline.value / duration * 100) : 0) + "%");
       byId("player-time").textContent = time(video.currentTime) + " / " + time(duration);
     }
     function delay(current, ms) {
@@ -81,11 +82,18 @@
     function stopSession(id) {
       if (id) call("stop", {}, null, { id: id }).catch(function () {});
     }
+    function playbackDuration(current) {
+      return Number.isFinite(video.duration) && video.duration > 0 ? video.duration : current.duration || 0;
+    }
     function save(current, ended) {
       if (!current || !current.href || !current.started) return;
-      var position = video.currentTime, duration = video.duration;
-      if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0 || (!ended && position < 60)) return;
-      if (current.savedPosition === position && !ended) return;
+      if (current.completed || current.completionPending) return;
+      var position = video.currentTime, duration = playbackDuration(current);
+      if (!Number.isFinite(position) || position < 0) return;
+      var completed = ended || duration > 0 && position >= duration * 0.9;
+      if (!completed && (!duration || position < 60 || current.savedPosition === position)) return;
+      current.completionPending = completed;
+      if (completed) current.completionAttempt = Date.now();
       var context = current.context;
       current.savedPosition = position;
       call("progress", {
@@ -93,9 +101,16 @@
         year: context.year, imdbId: context.imdbId, imageUrl: context.imageUrl,
         seasonNumber: context.season, episodeNumber: context.episode, episodeTvdbId: context.episodeTvdbId,
         episodeName: context.episodeName, playbackHref: current.href, positionSeconds: position,
-        durationSeconds: duration, completed: ended || position / duration >= 0.9,
+        durationSeconds: duration || position, completed: completed,
         watchedAt: new Date().toISOString(), resumeGeneration: current.generation, expectedUserId: current.owner,
-      }).catch(function () { if (current.savedPosition === position) current.savedPosition = null; });
+      }).then(function () {
+        if (completed) {
+          current.completed = true;
+          if (onCompleted) onCompleted(context);
+        }
+      }).catch(function () {
+        if (current.savedPosition === position) current.savedPosition = null;
+      }).then(function () { if (completed) current.completionPending = false; });
     }
     function heartbeat(current) {
       if (!current || !current.id || !current.started) return;
@@ -226,6 +241,7 @@
         }).then(function (delivery) {
           if (!active(current)) { stopSession(delivery.playSessionId); return; }
           current.id = delivery.playSessionId;
+          current.duration = delivery.durationSeconds;
           setStream(current, delivery.streamUrl, position || 0, false);
           renew(current, delivery.refreshAfterSeconds);
           current.heartbeat = setInterval(function () { heartbeat(current); save(current, false); }, 10000);
@@ -349,7 +365,12 @@
       if (state.stayPaused) show("");
       else video.play().catch(function () { show("Press Play to start."); });
     };
-    video.ontimeupdate = updateTimeline;
+    video.ontimeupdate = function () {
+      updateTimeline();
+      if (!state || state.completed || state.completionPending || Date.now() - (state.completionAttempt || 0) < 3000) return;
+      var duration = playbackDuration(state);
+      if (duration > 0 && video.currentTime >= duration * 0.9) save(state, false);
+    };
     video.onplaying = function () {
       if (!state) return;
       if (!state.started) {

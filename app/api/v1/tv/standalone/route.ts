@@ -188,7 +188,9 @@ async function handle(request: Request, write: boolean) {
         Math.min(Math.max(0, Math.ceil(episodes.length / 18) - 1), Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
       return reply({
         name: title.name, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
-        seasons, season: season?.seasonNumber, page, selectedEpisode: initialEpisode?.tvdbId, continueHref, resumeEpisode: describeEpisode(resumeEpisode),
+        seasons, season: season?.seasonNumber, page, canMarkSeason: episodes.length > 0 && episodes.length <= 500,
+        seasonWatched: episodes.length > 0 && episodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true),
+        selectedEpisode: initialEpisode?.tvdbId, continueHref, resumeEpisode: describeEpisode(resumeEpisode),
         firstEpisode: describeEpisode(firstEpisode),
         firstNext: describeEpisode(firstEpisode && nextEpisode.get(firstEpisode.tvdbId)),
         resumeNext: describeEpisode(resumeEpisode && nextEpisode.get(resumeEpisode.tvdbId)),
@@ -251,7 +253,7 @@ async function updateLibrary(request: Request, client: SupabaseClient, owner: st
   } else {
     const all = title.seasons.flatMap(season => season.episodes);
     const targets = type === "movie" ? [null] : body.season === undefined && body.episode === undefined ? all :
-      all.filter(episode => episode.seasonNumber === body.season && episode.episodeNumber === body.episode);
+      all.filter(episode => episode.seasonNumber === body.season && (body.episode === undefined || episode.episodeNumber === body.episode));
     if (!targets.length || targets.length > 500) return reply({ detail: "Choose an episode to update." }, 400);
     const keys = targets.map(episode => episode ? `series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}` : `movie:${id}`);
     const fences = body.value ? checked(await client.rpc("novi_resume_fences")) || [] : [];

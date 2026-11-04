@@ -95,7 +95,7 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 .episode-card { position: relative; display: block; flex: 0 0 28vw; max-width: 440px; height: 15.75vw; max-height: 247px; margin-right: 18px; overflow: hidden; border: 0; padding: 0; background: #141d2b; }
 .episode-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .episode-card span { position: absolute; top: 12px; left: 12px; background: #141d2b; border-radius: 8px; padding: 5px 10px; }
-.episode-card:focus, .episode-card.episode-selected { box-shadow: 0 0 0 3px #f4c55d; }
+.episode-card:focus { box-shadow: 0 0 0 3px #f4c55d; }
 #episode-mark { margin: 12px 12px 12px 0; }
 #action-status:empty { display: none; }
 #playlist-list .rail button { flex: none; white-space: nowrap; }
@@ -141,7 +141,20 @@ body.signing-in main::after { display: none; }
 #player-menu { position: absolute; right: 48px; bottom: 100%; padding: 20px; border: 1px solid #414d65; border-radius: 14px; background: #141d2b; }
 #player-menu p { margin: 8px 0 14px; }
 
-.episode-card.episode-watched img { filter: grayscale(.38); opacity: .72; }
+.episode-card.episode-watched img { filter: grayscale(.58); opacity: .58; }
 .loading-spinner { display: inline-block; width: 30px; height: 30px; margin-top: 14px; border: 3px solid rgba(255,255,255,.22); border-top-color: #f4c55d; border-radius: 50%; animation: loading-spin .8s linear infinite; }
 @keyframes loading-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; } }
+
+.status-line { display: flex; align-items: center; }
+body.signing-in .status-line { justify-content: center; }
+#auth-spinner { width: 22px; height: 22px; margin: 0 12px 0 0; flex: none; }
+#season-mark { margin-left: 12px; border-radius: 999px; }
+.category-art img { object-fit: contain; }
+.category-art { background: #141d2b; }
+.media-type-tag { position: absolute; top: 8px; left: 8px; padding: 4px 8px; border-radius: 6px; background: rgba(8,12,19,.88); color: #fff; font-size: 15px; }
+#player-timeline { -webkit-appearance: none; appearance: none; height: 32px; background: transparent; border: 0; }
+#player-timeline:focus, #player-timeline:hover { box-shadow: none; --seek-color: #f4c55d; --seek-rest: #948260; }
+#player-timeline::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: #778198; background: linear-gradient(to right,var(--seek-color,#82acff) var(--seek-progress,0%),var(--seek-rest,#778198) var(--seek-progress,0%)); }
+#player-timeline::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: #fff; }
+#player-timeline:focus::-webkit-slider-thumb, #player-timeline:hover::-webkit-slider-thumb { transform: scale(1.45); background: #f4c55d; }
