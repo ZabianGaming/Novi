@@ -224,11 +224,11 @@
     if (delta) rail.scrollTo({ left: rail.scrollLeft + delta, behavior: behavior });
   }
 
-  function focus(button, smooth, direction, changingRow) {
+  function focus(button, smooth, direction, rowStep) {
     if (!button) return;
     instantFocusCards.forEach(function (card) { card.classList.remove("instant-focus"); });
     instantFocusCards = [];
-    if (changingRow && view === "home" && !genre && !detail.open) {
+    if (rowStep && view === "home" && !genre && !detail.open) {
       // Scaling two posters while the whole page moves adds work on webOS.
       instantFocusCards = [document.activeElement, button].filter(function (element) {
         return element && element.classList.contains("card");
@@ -256,7 +256,9 @@
         var scrollY = window.scrollY;
         var scrollTop = Math.max(0, scrollY + delta);
         // A remembered card normally remains visible in its own rail.
-        if (active === button && (!changingRow || rect.left < bounds.left || rect.right > bounds.right)) {
+        if (active === button && rowStep < 0) {
+          if (rail.scrollLeft) rail.scrollTo({ left: 0, behavior: "auto" });
+        } else if (active === button && (!rowStep || rect.left < bounds.left || rect.right > bounds.right)) {
           scrollRailToItem(active, "auto", 0, rect, bounds);
         }
         if (Math.abs(scrollTop - scrollY) > 2) window.scrollTo({ top: scrollTop, behavior: "auto" });
@@ -1194,7 +1196,11 @@
     else if (code === 38 || code === 40) {
       var step = code === 38 ? -1 : 1;
       for (var index = row + step; index > 0 && index < rows.length; index += step) {
-        if (rows[index] && rows[index].length) { nextRow = index; nextColumn = remembered[index]; break; }
+        if (rows[index] && rows[index].length) {
+          nextRow = index;
+          nextColumn = step < 0 && view === "home" && !genre ? 0 : remembered[index];
+          break;
+        }
       }
     } else if (code === 13 && event.target !== activeRow[column]) {
       event.preventDefault();
@@ -1203,7 +1209,7 @@
     } else return;
     event.preventDefault();
     if (nextRow !== row || nextColumn !== column) {
-      focus(rows[nextRow][nextColumn], true, code === 37 ? -1 : code === 39 ? 1 : 0, nextRow !== row);
+      focus(rows[nextRow][nextColumn], true, code === 37 ? -1 : code === 39 ? 1 : 0, nextRow - row);
     }
   });
   try { refreshToken = window.localStorage.getItem(storageKey); }

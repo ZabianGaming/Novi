@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV Home row selection
+
+- Return focus and horizontal scroll to the beginning of a Home row when moving up into it.
+
 ## 2026-11-03 - Standalone TV vertical Home navigation
 
 - Reveal Home rows without animating poster scale during vertical moves, and skip horizontal scroll correction when the remembered card is still visible.
