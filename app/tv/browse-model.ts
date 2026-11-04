@@ -1,7 +1,7 @@
 import type { CatalogItem } from "@/modules/tvdb/client";
 import type { ContinueItem } from "../home-personal-rows";
 export type BrowseItem = Pick<CatalogItem, "mediaType" | "tvdbId" | "name" | "imageUrl" | "year" | "overview"> & {
-  href: string; detail?: string; progress?: number | null;
+  href: string; detail?: string; progress?: number | null; positionSeconds?: number | null;
   play?: Pick<ContinueItem, "title" | "target" | "label">;
 };
 export type BrowseRail = { id: string; title: string; items: BrowseItem[] };

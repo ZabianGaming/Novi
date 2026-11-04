@@ -23,7 +23,8 @@ export async function buildWebos(target = "preview") {
     await copyFile(resolve(directory, file), resolve(stage, file));
   }
   if (target === "standalone") {
-    appinfo.version = "0.4.1";
+    await copyFile(resolve(root, "public/novi-logo.png"), resolve(stage, "novi-logo.png"));
+    appinfo.version = "0.4.2";
     appinfo.appDescription = "Packaged Novi TV client for Cloudflare preview";
   }
   if (target === "prototype") {
@@ -33,7 +34,7 @@ export async function buildWebos(target = "preview") {
   await writeFile(resolve(stage, "appinfo.json"), JSON.stringify(appinfo, null, 2) + "\n");
   await writeFile(resolve(stage, "config.js"), `window.NOVI_TV_CONFIG = ${JSON.stringify({ origin: config.origin })};\n`);
   const files = (await readdir(stage)).sort();
-  const allowedFiles = ["appinfo.json", "config.js", "icon.png", "index.html", "largeIcon.png", "launcher.css", "launcher.js"].sort();
+  const allowedFiles = ["appinfo.json", "config.js", "icon.png", "index.html", "largeIcon.png", "launcher.css", "launcher.js", ...(target === "standalone" ? ["novi-logo.png"] : [])].sort();
   if (JSON.stringify(files) !== JSON.stringify(allowedFiles)) throw new Error("Unexpected files in the package staging folder; use a clean dist-webos output folder.");
   const cli = resolve(root, "node_modules/@webos-tools/cli/bin/ares-package.js");
   const packaged = spawnSync(process.execPath, [cli, stage, "--no-minify", "--outdir", output], { cwd: root, stdio: "inherit" });

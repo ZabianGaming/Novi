@@ -6,7 +6,7 @@ import { fetchTitleDetail } from "./recommendations-client";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { continueDismissed, type ContinueDismissals } from "@/modules/playback/continue-dismissals";
 
-export interface ContinueItem { id: string; tvdbId: number; mediaType: CatalogItem["mediaType"]; name: string; imageUrl: string | null; year: string | null; label: string; detail: string; progress: number | null; title: ActionTitle; target: RequestTarget }
+export interface ContinueItem { id: string; tvdbId: number; mediaType: CatalogItem["mediaType"]; name: string; imageUrl: string | null; year: string | null; label: string; detail: string; progress: number | null; positionSeconds: number | null; title: ActionTitle; target: RequestTarget }
 export async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[], loadDetail = fetchTitleDetail, loadLocal = fetchLocalEpisodeKeys, dismissals: ContinueDismissals = {}): Promise<ContinueItem[]> {
   const latest = [...history].sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt));
   const groups = [...new Map(latest.map((item) => [`${item.mediaType}:${item.tvdbId}`, latest.filter((candidate) => candidate.mediaType === item.mediaType && candidate.tvdbId === item.tvdbId)])).entries()].filter(([, rows]) => !continueDismissed(rows[0], dismissals)).slice(0, 20);
@@ -19,7 +19,7 @@ export async function resolveContinueWatching(history: PlaybackHistoryItem[], ca
       if (!progress?.playbackHref) return null;
       const metadata = await loadDetail("movie", progress.tvdbId);
       const title: ActionTitle = { tvdbId: progress.tvdbId, mediaType: "movie", name: progress.name, year: progress.year, releaseDate: metadata?.releaseDate, imdbId: progress.imdbId, imageUrl: progress.imageUrl || catalogItem?.imageUrl || metadata?.imageUrl || null, isAnime: metadata?.genres.some((genre) => genre.toLowerCase() === "anime") };
-      return { id: progress.key, tvdbId: progress.tvdbId, mediaType: "movie", name: progress.name, imageUrl: title.imageUrl || null, year: progress.year, label: "Resume movie", detail: `${progressPercent(progress)}% watched`, progress: progressPercent(progress), title, target: { kind: "title" } };
+      return { id: progress.key, tvdbId: progress.tvdbId, mediaType: "movie", name: progress.name, imageUrl: title.imageUrl || null, year: progress.year, label: "Resume movie", detail: `${progressPercent(progress)}% watched`, progress: progressPercent(progress), positionSeconds: progress.positionSeconds, title, target: { kind: "title" } };
     }
     const progress = titleHistory.find(resumable);
     if (progress?.playbackHref) {
@@ -27,7 +27,7 @@ export async function resolveContinueWatching(history: PlaybackHistoryItem[], ca
       const episode = metadata?.seasons.flatMap((season) => season.episodes).find((item) => item.seasonNumber === progress.seasonNumber && item.episodeNumber === progress.episodeNumber);
       const title: ActionTitle = { tvdbId: progress.tvdbId, mediaType: "series", name: progress.name, year: progress.year, releaseDate: metadata?.releaseDate, imdbId: progress.imdbId || metadata?.imdbId, imageUrl: progress.imageUrl || catalogItem?.imageUrl || metadata?.imageUrl || null, isAnime: metadata?.genres.some((genre) => genre.toLowerCase() === "anime") };
       const target: EpisodeActionTarget = { kind: "episode", seasonNumber: progress.seasonNumber!, episodeNumber: progress.episodeNumber!, absoluteNumber: episode?.absoluteNumber, episodeTvdbId: progress.episodeTvdbId || episode?.tvdbId || 0, episodeName: progress.episodeName || episode?.name || `Episode ${progress.episodeNumber}`, releaseDate: episode?.aired };
-      return { id: progress.key, tvdbId: progress.tvdbId, mediaType: "series", name: progress.name, imageUrl: title.imageUrl || null, year: progress.year, label: "Resume episode", detail: `S${progress.seasonNumber} E${progress.episodeNumber}${episode?.absoluteNumber !== null && episode?.absoluteNumber !== undefined ? ` · Absolute ${episode.absoluteNumber}` : ""} · ${target.episodeName}`, progress: progressPercent(progress), title, target };
+      return { id: progress.key, tvdbId: progress.tvdbId, mediaType: "series", name: progress.name, imageUrl: title.imageUrl || null, year: progress.year, label: "Resume episode", detail: `S${progress.seasonNumber} E${progress.episodeNumber}${episode?.absoluteNumber !== null && episode?.absoluteNumber !== undefined ? ` · Absolute ${episode.absoluteNumber}` : ""} · ${target.episodeName}`, progress: progressPercent(progress), positionSeconds: progress.positionSeconds, title, target };
     }
     if (!titleHistory.some((item) => item.completed)) return null;
     const detail = await loadDetail("series", recent.tvdbId);
@@ -39,7 +39,7 @@ export async function resolveContinueWatching(history: PlaybackHistoryItem[], ca
     if (!next) return null;
     const title: ActionTitle = { tvdbId: detail.tvdbId, mediaType: "series", name: detail.name, year: detail.year, releaseDate: detail.releaseDate, imdbId: detail.imdbId, imageUrl: detail.imageUrl, isAnime: detail.genres.some((genre) => genre.toLowerCase() === "anime") };
     const target: EpisodeActionTarget = { kind: "episode", seasonNumber: next.seasonNumber, episodeNumber: next.episodeNumber, absoluteNumber: next.absoluteNumber, episodeTvdbId: next.tvdbId, episodeName: next.name, releaseDate: next.aired };
-    return { id: `next:${detail.tvdbId}:${next.tvdbId}`, tvdbId: detail.tvdbId, mediaType: "series", name: detail.name, imageUrl: detail.imageUrl, year: detail.year, label: "Watch next episode", detail: `S${next.seasonNumber} E${next.episodeNumber} · ${next.name}`, progress: null, title, target };
+    return { id: `next:${detail.tvdbId}:${next.tvdbId}`, tvdbId: detail.tvdbId, mediaType: "series", name: detail.name, imageUrl: detail.imageUrl, year: detail.year, label: "Watch next episode", detail: `S${next.seasonNumber} E${next.episodeNumber} · ${next.name}`, progress: null, positionSeconds: null, title, target };
   }));
   return items.filter((item): item is ContinueItem => Boolean(item));
 }

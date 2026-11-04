@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV poster and progress display
+
+- Add the Novi logo, move browsing metadata above poster rows, and show elapsed watch minutes with a red progress bar.
+- Correct title and episode metadata separators.
+
 ## 2026-11-03 - Standalone TV catalog and layout refinements
 
 - Fill the sidebar and backdrop, fade overflowing rails, and add genre browsing.

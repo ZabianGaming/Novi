@@ -25,8 +25,8 @@ function reply(value: unknown, status = 200) {
   return Response.json(value, { status, headers });
 }
 function presentation(item: BrowseItem) {
-  const { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress } = item;
-  return { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress };
+  const { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress, positionSeconds } = item;
+  return { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress, positionSeconds };
 }
 export const GET = (request: Request) => handle(request, false);
 export const POST = (request: Request) => handle(request, true);

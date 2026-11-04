@@ -224,14 +224,18 @@
 
   function showPreview(item) {
     var key = pathFor(item);
-    if (!key || key === previewKey) return;
+    if (!key) return;
+    byId("preview-name").textContent = item.name;
+    var detail = item.detail && !/^\d+% watched$/.test(item.detail) ? item.detail : "";
+    var watchedTime = item.positionSeconds > 0
+      ? (item.positionSeconds < 60 ? "Under 1 min watched" : Math.floor(item.positionSeconds / 60) + " min watched") : "";
+    byId("preview-meta").textContent = [item.year, detail || (item.mediaType === "movie" ? "Movie" : "TV Show"), watchedTime].filter(Boolean).join(" \u00b7 ");
+    byId("preview-overview").textContent = item.overview || "";
+    if (key === previewKey) return;
     clearPreview();
     previewKey = key;
     preview.hidden = false;
     document.body.classList.add("has-preview");
-    byId("preview-name").textContent = item.name;
-    byId("preview-meta").textContent = [item.year, item.detail || (item.mediaType === "movie" ? "Movie" : "TV Show")].filter(Boolean).join(" \u00b7 ");
-    byId("preview-overview").textContent = item.overview || "";
     var art = byId("preview-art");
     art.onload = function () {
       if (art.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -361,7 +365,7 @@
     authorized("title" + titleQuery(item) + "&season=" + number + "&page=" + page).then(function (data) {
       if (!detail.open || revision !== titleRequest) return;
       byId("synopsis").textContent = data.overview || item.overview || "";
-      byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" Â· ");
+      byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" \u00b7 ");
       saved = data.saved === true;
       watched = data.watched === true;
       saveTitle.disabled = false;
@@ -399,7 +403,7 @@
         }
         article.appendChild(copy);
         heading.textContent = episode.name || "Episode " + episode.episodeNumber;
-        meta.textContent = ["S" + episode.seasonNumber + " E" + episode.episodeNumber, episode.runtimeMinutes ? episode.runtimeMinutes + " min" : "", episode.aired].filter(Boolean).join(" Â· ");
+        meta.textContent = ["S" + episode.seasonNumber + " E" + episode.episodeNumber, episode.runtimeMinutes ? episode.runtimeMinutes + " min" : "", episode.aired].filter(Boolean).join(" \u00b7 ");
         summary.textContent = episode.overview || "";
         copy.appendChild(meta);
         copy.appendChild(heading);
@@ -501,6 +505,12 @@
       var art = document.createElement("span");
       art.className = "art";
       art.style.backgroundColor = colors[(index + position) % colors.length];
+      button.setAttribute("aria-label", item.name);
+      var fallback = document.createElement("span");
+      fallback.className = "poster-label";
+      fallback.textContent = item.name;
+      fallback.setAttribute("aria-hidden", "true");
+      art.appendChild(fallback);
       var url = imageUrl(item.imageUrl);
       if (url) {
         var image = document.createElement("img");
@@ -511,17 +521,15 @@
         art.appendChild(image);
       }
       button.appendChild(art);
-      if (typeof item.progress === "number") {
-        var progress = document.createElement("span");
+      if (index === 0 && typeof item.progress === "number") {
+        var track = document.createElement("span"), progress = document.createElement("span");
+        track.className = "progress-track";
+        track.setAttribute("aria-hidden", "true");
         progress.className = "progress";
         progress.style.width = Math.min(100, Math.max(0, item.progress)) + "%";
-        art.appendChild(progress);
+        track.appendChild(progress);
+        art.appendChild(track);
       }
-      var name = document.createElement("strong"), meta = document.createElement("small");
-      name.textContent = item.name;
-      meta.textContent = item.detail || [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" Â· ");
-      button.appendChild(name);
-      button.appendChild(meta);
       button.onclick = function () { openTitle(item, button); };
       slot.rail.appendChild(button);
       return button;
