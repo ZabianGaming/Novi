@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Restore poster sizing on webOS
+
+- Size poster and episode artwork with viewport heights and explicit bounds for older webOS engines.
+
 ## 2026-11-03 - Standalone TV poster and progress display
 
 - Add the Novi logo, move browsing metadata above poster rows, and show elapsed watch minutes with a red progress bar.

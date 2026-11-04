@@ -51,7 +51,7 @@ button:focus, a:focus, select:focus, input:focus { outline: 3px solid #c4bcff; o
 @media (prefers-reduced-motion: reduce) {
   .card, #sidebar { transition: none; }
 }
-.art { display: block; position: relative; height: clamp(154px, 30vh, 310px); border-radius: 10px; overflow: hidden; }
+.art { display: block; position: relative; height: 30vh; min-height: 154px; max-height: 310px; border-radius: 10px; overflow: hidden; }
 .art img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; }
 .poster-label { position: absolute; left: 12px; right: 12px; bottom: 20px; font-weight: bold; overflow-wrap: break-word; }
 .progress-track { position: absolute; bottom: 0; left: 0; width: 100%; height: 7px; background: #191a1d; }
@@ -93,7 +93,7 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 
 #episode-list { display: flex; align-items: stretch; }
 #episode-list .episode { display: block; flex: 0 0 min(31vw, 440px); border: 0; padding: 0; margin: 0 18px 0 0; }
-#episode-list .episode img, .episode-art { display: block; width: 100%; height: clamp(120px, 17vh, 230px); margin: 0 0 12px; border-radius: 10px; object-fit: cover; background: #141d2b; }
+#episode-list .episode img, .episode-art { display: block; width: 100%; height: 17vh; min-height: 120px; max-height: 230px; margin: 0 0 12px; border-radius: 10px; object-fit: cover; background: #141d2b; }
 #episode-list .episode p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #episode-list .episode .pill { margin-bottom: 8px; }
 

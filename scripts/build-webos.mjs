@@ -24,7 +24,7 @@ export async function buildWebos(target = "preview") {
   }
   if (target === "standalone") {
     await copyFile(resolve(root, "public/novi-logo.png"), resolve(stage, "novi-logo.png"));
-    appinfo.version = "0.4.2";
+    appinfo.version = "0.4.3";
     appinfo.appDescription = "Packaged Novi TV client for Cloudflare preview";
   }
   if (target === "prototype") {
