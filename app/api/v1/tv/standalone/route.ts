@@ -7,6 +7,7 @@ import { TvdbClient } from "@/modules/tvdb/client";
 import { loadTvBrowseSection } from "@/app/tv/home-data";
 import { validProgress } from "@/modules/playback/progress-record";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
+import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
 import type { BrowseItem } from "@/app/tv/browse-model";
 
 // Packaged webOS pages have an opaque origin. This endpoint uses bearer auth
@@ -69,6 +70,12 @@ async function handle(request: Request, write: boolean) {
       }));
       return reply({ rails: [{ id: "search", title: playlist.name, items }] });
     }
+    if (section === "genre") {
+      const genre = findGenre(query.get("genre"));
+      if (!genre) return reply({ detail: "Unknown genre." }, 400);
+      const items = await new TvdbClient().browseGenres([genre.slug], "all");
+      return reply({ rails: [{ id: "search", title: genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
+    }
     if (section === "search") {
       const term = (query.get("q") || "").trim().slice(0, 120);
       if (term.length < 2) return reply({ rails: [] });
@@ -123,7 +130,7 @@ async function handle(request: Request, write: boolean) {
         dismissals: async () => normalizeContinueDismissals(user.user_metadata?.novi_continue_dismissals),
       },
     });
-    return reply({ rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
+    return reply({ genres: view === "home" && section === "discovery" && query.get("layout") === "sidebar" ? CATALOG_GENRES.map(({slug, name}) => ({slug, name})) : undefined, rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
   } catch {
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);
   }

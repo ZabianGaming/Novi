@@ -29,14 +29,15 @@ export async function loadTvBrowseSection(owner:string,view:BrowseView,section:B
   if(section==="discovery"){
     if(!getTvdbConfiguration().configured)return {section,rails:[],notice:"Catalog setup is required on the server."};
     const [catalog,plays]=await Promise.all([client.discover(),householdPlays(getRuntimeBindings().DB)]);
-    const trending=rankTrending(catalog.trendingPool.filter(item=>view==="home"||item.mediaType===view),{plays:plays.current,previousPlays:plays.previous});
+    const rank = (type: BrowseView) => rankTrending(catalog.trendingPool.filter(item=>type==="home"||item.mediaType===type),{plays:plays.current,previousPlays:plays.previous});
     if (view === "home" && options.splitDiscovery) {
       return {section, rails: [
-        {id:"movies", title:"Movies", items:visible(trending.filter(item=>item.mediaType==="movie")).map(toBrowse)},
-        {id:"shows", title:"TV Shows", items:visible(trending.filter(item=>item.mediaType==="series")).map(toBrowse)},
+        {id:"movies", title:"Movies", items:visible(rank("movie")).map(toBrowse)},
+        {id:"shows", title:"TV Shows", items:visible(rank("series")).map(toBrowse)},
         {id:"releases", title:"New releases", items:visible(catalog.newReleases).map(toBrowse)},
       ]};
     }
+    const trending = rank(view);
     return {section,...(view==="home"?{featured:featuredPicks(trending,catalog.newReleases,new Date().toISOString().slice(0,10)).map(toBrowse)}:{}),rails:[{id:"trending",title:view==="movie"?"Trending movies":view==="series"?"Trending shows":"Trending",items:visible(trending).map(toBrowse)},{id:"releases",title:"New releases",items:visible(catalog.newReleases).map(toBrowse)}]};
   }
   if(section==="artwork"){

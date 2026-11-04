@@ -11,7 +11,7 @@
   var sidebar = byId("sidebar"), shade = byId("shade"), preview = byId("preview");
   var sidebarOpen = false, sidebarReturn, previewKey, previewTimer, previewController;
   var backdrops = Object.create(null);
-  var view = "home", offset = 0, currentTitle, titleRequest = 0, episodePage = 0;
+  var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0, episodePage = 0;
   var detailRows = [], search = byId("search"), settings = byId("settings");
 
   var storageKey = "novi.tv.auth.v1:" + origin;
@@ -174,7 +174,7 @@
     clearPreview();
     sidebar.hidden = nav.hidden = search.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
     byId("playlist-list").hidden = true;
-    view = "home"; offset = 0; currentTitle = null;
+    view = "home"; offset = 0; genre = returnGenre = null; byId("back-to-genres").hidden = true; currentTitle = null;
     backdrops = Object.create(null);
     login.hidden = false;
     signin.disabled = retrySession.disabled = false;
@@ -433,6 +433,7 @@
         list.appendChild(article);
         episodeRows.push(buttons);
       });
+      watchRail(list);
       previousEpisodes.hidden = !episodePage;
       nextEpisodes.hidden = !data.hasNext;
       rebuildDetailRows();
@@ -478,6 +479,18 @@
   previousEpisodes.onclick = function () { loadTitle(season.value, episodePage - 1); };
   nextEpisodes.onclick = function () { loadTitle(season.value, episodePage + 1); };
 
+  function updateRailEdge(rail) {
+    rail.classList.toggle("has-more", rail.scrollWidth - rail.clientWidth - rail.scrollLeft > 4);
+  }
+
+  function watchRail(rail) {
+    rail.onscroll = function () { updateRailEdge(rail); };
+    updateRailEdge(rail);
+  }
+  window.addEventListener("resize", function () {
+    Array.prototype.forEach.call(document.querySelectorAll(".rail"), updateRailEdge);
+  });
+
   function renderRail(index, items) {
     var slot = slots[index];
     if (!Array.isArray(items) || !items.length) { slot.section.hidden = true; return; }
@@ -515,6 +528,7 @@
     });
     setRow(index + 2, buttons);
     slot.section.hidden = false;
+    if (slot.rail.className === "rail") watchRail(slot.rail);
   }
 
   function loadHome(term) {
@@ -522,7 +536,7 @@
     if (requestController) requestController.abort();
     requestController = new AbortController();
     var signal = requestController.signal, current = ++generation;
-    var sections = view === "watchlist" ? ["watchlist"] : view === "search" ? (term ? ["search"] : []) :
+    var sections = genre ? ["genre"] : view === "watchlist" ? ["watchlist"] : view === "search" ? (term ? ["search"] : []) :
       view === "settings" || view === "playlists" ? [] : view === "home" ? ["continue", "discovery"] : ["discovery"];
     var remaining = sections.length, failures = 0, itemCount = 0;
     setSidebar(false);
@@ -542,15 +556,17 @@
         button.setAttribute("aria-current", "page");
       } else button.removeAttribute("aria-current");
     });
-    byId("heading").hidden = view === "home";
-    byId("heading").textContent = selected.textContent;
+    byId("heading").hidden = view === "home" && !genre;
+    byId("heading").textContent = genre ? genre.name : selected.textContent;
     status.textContent = remaining ? "Loading your titles..." : "";
     container.textContent = "";
     rows = [];
     remembered = [];
     setRow(0, tabs);
+    if (genre) setRow(1, [byId("back-to-genres")]);
     if (view === "settings") setRow(1, [refresh, signout]);
     if (view === "search") setRow(1, [byId("query"), byId("submit-search")]);
+    byId("back-to-genres").hidden = !genre;
     focus(view === "search" ? byId("query") : view === "settings" ? refresh : selected);
     slots = railNames.map(function (name) {
       var section = document.createElement("section");
@@ -559,30 +575,20 @@
       heading.textContent = name;
       section.appendChild(heading);
       var rail = document.createElement("div");
-      rail.className = view === "watchlist" || view === "search" || view === "playlists" ? "grid" : "rail";
+      rail.className = genre || view === "watchlist" || view === "search" || view === "playlists" ? "grid" : "rail";
       section.appendChild(rail);
       container.appendChild(section);
       return { section: section, rail: rail };
     });
     if (view === "playlists") loadPlaylists(current, signal);
-    if (view === "home") {
-      var categories = slots[6];
-      categories.section.hidden = false;
-      categories.rail.className = "categories";
-      setRow(8, ["movie", "series", "watchlist", "playlists"].map(function (category) {
-        var button = document.createElement("button");
-        button.textContent = nav.querySelector('[data-view="' + category + '"]').textContent;
-        button.onclick = function () { view = category; offset = 0; loadHome(); };
-        categories.rail.appendChild(button);
-        return button;
-      }));
-    }
     sections.forEach(function (section) {
-      authorized(section + "&view=" + view + "&layout=sidebar&offset=" + offset + "&q=" + encodeURIComponent(term || ""), signal).then(function (data) {
+      authorized(section + "&view=" + view + "&layout=sidebar&genre=" + encodeURIComponent(genre ? genre.slug : "") + "&offset=" + offset + "&q=" + encodeURIComponent(term || ""), signal).then(function (data) {
         if (current !== generation) return;
+        if (Array.isArray(data.genres) && data.genres.length) renderGenres(data.genres);
         (data.rails || []).forEach(function (rail) {
           var index = ["continue", "watchlist", "movies", "shows", "search", "releases"].indexOf(rail.id);
           if (rail.id === "trending") index = view === "series" ? 3 : 2;
+          if (genre) slots[4].section.firstChild.textContent = "Movies and TV Shows";
           if (index !== -1) { renderRail(index, rail.items); itemCount += rail.items.length; }
         });
         if (data.grid) {
@@ -606,11 +612,37 @@
         if (current !== generation) return;
         if (--remaining === 0) {
           status.textContent = failures ? "Some titles could not load. Select this page again to retry." : itemCount ? "" : "No titles found.";
-          if (!sidebarOpen && document.activeElement === selected) focus(firstContent());
+          if (!sidebarOpen && document.activeElement === selected) {
+            var previousGenre = returnGenre && rows[8] && rows[8].find(function (button) { return button.genreSlug === returnGenre; });
+            focus(previousGenre || (genre && rows[6] && rows[6][0]) || firstContent());
+          }
+          returnGenre = null;
         }
       });
     });
   }
+  function renderGenres(genres) {
+    var categories = slots[6];
+    categories.section.hidden = false;
+    categories.rail.className = "rail categories title-actions";
+    setRow(8, genres.map(function (category) {
+      var button = document.createElement("button");
+      button.genreSlug = category.slug;
+      button.textContent = category.name;
+      button.onclick = function () { genre = category; loadHome(); };
+      categories.rail.appendChild(button);
+      return button;
+    }));
+    watchRail(categories.rail);
+  }
+
+  function backToGenres() {
+    returnGenre = genre.slug;
+    genre = null;
+    loadHome();
+  }
+  byId("back-to-genres").onclick = backToGenres;
+
   function loadPlaylists(current, signal) {
     var list = byId("playlist-list");
     list.textContent = "";
@@ -644,7 +676,7 @@
   var playlistRevision = 0;
   tabs.forEach(function (button) {
     button.onpointerenter = function () { if (!sidebarOpen) { sidebarReturn = document.activeElement; setSidebar(true); } };
-    button.onclick = function () { view = button.getAttribute("data-view"); offset = 0; loadHome(); };
+    button.onclick = function () { genre = returnGenre = null; view = button.getAttribute("data-view"); offset = 0; loadHome(); };
   });
   search.onsubmit = function (event) {
     event.preventDefault();
@@ -740,6 +772,7 @@
       }
       return;
     }
+    if (genre && (code === 461 || code === 27)) { event.preventDefault(); backToGenres(); return; }
     var query = byId("query");
     if (event.target === query && (code === 39 || code === 13 || (code === 37 && query.selectionStart > 0))) return;
     var activeRow = rows[row];

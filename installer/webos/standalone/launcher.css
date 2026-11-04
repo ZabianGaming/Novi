@@ -2,7 +2,7 @@
 [hidden] { display: none !important; }
 html { background: #080c13; scroll-padding-top: 124px; scroll-padding-bottom: 18vh; }
 body { margin: 0; color: #f5f6fc; font: 23px Arial, sans-serif; }
-#sidebar { position: fixed; inset: 0 auto 0 0; z-index: 5; width: 88px; padding: 32px 13px; display: flex; flex-direction: column; background: #0a1019; overflow: hidden; transition: width 160ms ease-out; }
+#sidebar { position: fixed; top: 0; bottom: 0; left: 0; z-index: 5; width: 88px; padding: 32px 13px; display: flex; flex-direction: column; background: #0a1019; overflow: hidden; transition: width 160ms ease-out; }
 #sidebar.expanded { width: 278px; background: #101925; }
 #sidebar strong { font-size: 18px; letter-spacing: .12em; padding-left: 5px; }
 nav { display: flex; flex-direction: column; justify-content: center; flex: 1; }
@@ -12,12 +12,12 @@ nav button span { margin-left: 16px; visibility: hidden; }
 nav svg { width: 26px; height: 26px; flex: none; }
 nav [aria-current="page"] { background: #202b3d; color: #fff; }
 .expanded nav button:focus { background: #354965; color: #fff; }
-#shade { position: fixed; inset: 0; z-index: 4; background: rgba(5, 8, 14, .57); }
+#shade { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 4; background: rgba(5, 8, 14, .57); }
 main { max-width: 1920px; margin: auto; padding: 32px 48px 0; }
 #sidebar:not([hidden]) ~ main { padding-left: 126px; }
 #preview { position: fixed; top: 0; left: 88px; right: 0; height: 38vh; z-index: 2; overflow: hidden; background: #080c13; pointer-events: none; }
-#preview img { position: absolute; top: 0; right: 0; width: 69%; height: 100%; object-fit: cover; object-position: center 30%; }
-#preview::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, #080c13 22%, rgba(8,12,19,.74) 49%, transparent 83%), linear-gradient(0deg, #080c13, transparent 56%); }
+#preview img { position: absolute; top: 0; right: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+#preview::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(90deg, rgba(8,12,19,.96), rgba(8,12,19,.79) 40%, rgba(8,12,19,.12) 90%), linear-gradient(0deg, #080c13, transparent 56%); }
 .preview-copy { position: relative; z-index: 1; padding: 4vh 38px 0; max-width: 61%; }
 .preview-copy h1 { margin: 0 0 12px; font-size: clamp(32px, 4.4vh, 54px); }
 .preview-copy p { margin: 0 0 8px; font-size: clamp(16px, 2.2vh, 24px); }
@@ -40,7 +40,9 @@ button, a, select { display: inline-block; font: inherit; color: inherit; backgr
 button:focus, a:focus, select:focus, input:focus { outline: 3px solid #c4bcff; outline-offset: 3px; }
 .pill:focus { background: #fff; color: #202132; outline: 2px solid #fff; outline-offset: 0; box-shadow: 0 0 14px rgba(255,255,255,.55); }
 #rows section { margin-bottom: 34px; }
-.rail { display: flex; padding: 26px 24px; margin: -18px -16px; overflow-x: auto; }
+.rail { display: flex; padding: 26px 24px; margin: -18px -16px; overflow-x: auto; scrollbar-width: none; }
+.rail::-webkit-scrollbar { display: none; }
+.rail.has-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 90px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 90px), transparent); }
 .grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); column-gap: 18px; row-gap: 24px; }
 .card { flex: 0 0 218px; margin-right: 18px; text-align: left; background: transparent; border-color: transparent; padding: 8px; position: relative; transition: transform 170ms ease-out; }
 .grid .card { margin: 0; min-width: 0; }
@@ -96,3 +98,6 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 #episode-list .episode .pill { margin-bottom: 8px; }
 
 #episode-list .episode:focus-within img, #episode-list .episode:focus-within .episode-art { outline: 3px solid #e1e7f5; outline-offset: 2px; }
+
+.categories.title-actions { flex-wrap: nowrap; }
+.categories button { flex: none; white-space: nowrap; }

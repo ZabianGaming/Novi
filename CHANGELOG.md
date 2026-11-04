@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV catalog and layout refinements
+
+- Fill the sidebar and backdrop, fade overflowing rails, and add genre browsing.
+- Rank the Home movie and show rows independently using their catalog rankings.
+
 ## 2026-11-03 - Standalone TV sidebar and browsing layout
 
 - Add a remote-controlled sidebar, focused-title previews, centered poster rows, and horizontal episode browsing.
