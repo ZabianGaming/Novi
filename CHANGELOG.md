@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV genres, playlists and episodes
+
+- Add genre rows to Movies and TV Shows, browse public playlists, and use wide episode stills with a focus-driven preview and watched action.
+- Use the Novi icon and a rounded gold focus ring.
+
 ## 2026-11-03 - Restore poster sizing on webOS
 
 - Size poster and episode artwork with viewport heights and explicit bounds for older webOS engines.

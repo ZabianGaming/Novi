@@ -1,6 +1,8 @@
+import { browsePublicPlaylists, readPublicPlaylist } from "@/modules/playlists/public";
+import { cloudPublicPlaylist, cloudPublicPlaylists } from "@/modules/playlists/public-cloud";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
-import { checked } from "@/modules/accounts/personal-data-cloud";
+import { checked, PersonalDataError } from "@/modules/accounts/personal-data-cloud";
 import { normalizeContinueDismissals } from "@/modules/playback/continue-dismissals";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
 import { TvdbClient } from "@/modules/tvdb/client";
@@ -59,6 +61,21 @@ async function handle(request: Request, write: boolean) {
       const playlists = checked(await client.from("novi_playlists").select("id,name").eq("user_id", user.id).order("name").limit(100));
       return reply({ playlists });
     }
+    if (section === "public-playlists") {
+      const playlists = await browsePublicPlaylists(user.id, owner => cloudPublicPlaylists(owner, client));
+      return reply({ playlists: playlists.map(({ id, name }) => ({ id, name })) });
+    }
+    if (section === "public-playlist") {
+      const id = query.get("id") || "";
+      if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return reply({ detail: "Invalid playlist." }, 400);
+      const result = await readPublicPlaylist(user.id, id, (owner, playlistId) => cloudPublicPlaylist(owner, playlistId, client));
+      const page = Math.max(0, Math.min(Math.ceil(result.items.length / 36) - 1, Number.parseInt(query.get("page") || "0", 10) || 0));
+      const items = result.items.slice(page * 36, (page + 1) * 36).map(item => ({
+        mediaType: item.mediaType, tvdbId: Number(item.mediaId), name: item.title,
+        imageUrl: item.imageUrl, overview: item.overview, year: item.year,
+      }));
+      return reply({ rails: [{ id: "search", title: result.playlist.name, items }], page, hasNext: (page + 1) * 36 < result.items.length });
+    }
     if (section === "playlist") {
       const id = query.get("id") || "";
       if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return reply({ detail: "Invalid playlist." }, 400);
@@ -73,7 +90,8 @@ async function handle(request: Request, write: boolean) {
     if (section === "genre") {
       const genre = findGenre(query.get("genre"));
       if (!genre) return reply({ detail: "Unknown genre." }, 400);
-      const items = await new TvdbClient().browseGenres([genre.slug], "all");
+      const view = query.get("view");
+      const items = await new TvdbClient().browseGenres([genre.slug], view === "movie" || view === "series" ? view : "all", 0, view === "movie" || view === "series" ? 12 : 36);
       return reply({ rails: [{ id: "search", title: genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
     }
     if (section === "search") {
@@ -130,8 +148,9 @@ async function handle(request: Request, write: boolean) {
         dismissals: async () => normalizeContinueDismissals(user.user_metadata?.novi_continue_dismissals),
       },
     });
-    return reply({ genres: view === "home" && section === "discovery" && query.get("layout") === "sidebar" ? CATALOG_GENRES.map(({slug, name}) => ({slug, name})) : undefined, rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
-  } catch {
+    return reply({ genres: view !== "watchlist" && section === "discovery" && query.get("layout") === "sidebar" ? CATALOG_GENRES.map(({slug, name}) => ({slug, name})) : undefined, rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
+  } catch (error) {
+    if (error instanceof PersonalDataError && error.status === 404) return reply({ detail: error.message }, 404);
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);
   }
 }

@@ -6,14 +6,14 @@ const stamp="2026-10-16T00:00:00.000Z";
 function starterSummary(row:(typeof collections)[number]):PlaylistSummary {
   return {id:row.id,name:row.name,description:row.description,bannerUrl:(banners as Record<string,{imageUrl:string}>)[row.id]?.imageUrl,itemCount:row.items.length,containsItem:false,isPublic:true,curated:true,createdAt:stamp,updatedAt:stamp};
 }
-export async function browsePublicPlaylists(userId:string) {
-  return [...collections.map(starterSummary),...await listCommunityPlaylists(userId)];
+export async function browsePublicPlaylists(userId:string, list = listCommunityPlaylists) {
+  return [...collections.map(starterSummary),...await list(userId)];
 }
-export async function readPublicPlaylist(userId:string,id:string):Promise<{playlist:PlaylistSummary;items:PlaylistItem[]}> {
+export async function readPublicPlaylist(userId:string,id:string, read = getCommunityPlaylist):Promise<{playlist:PlaylistSummary;items:PlaylistItem[]}> {
   if (!userId) throw new PlaylistError(401,"Sign in to browse public playlists.");
   const row=collections.find(row=>row.id===id);
   if (row) return {playlist:starterSummary(row),items:row.items.map(item=>({...item,mediaType:"movie",overview:null,addedAt:stamp}))};
-  return getCommunityPlaylist(userId,id);
+  return read(userId,id);
 }
 export async function transferPlaylist(userId:string,sourceId:string,value:Record<string,unknown>) {
   if (value.source !== "public" && value.source !== "mine") throw new PlaylistError(400,"Choose a public or personal source playlist.");

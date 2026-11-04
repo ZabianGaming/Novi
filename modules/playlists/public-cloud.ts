@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { checked, clientFor, cloudGetPlaylist, PersonalDataError } from "../accounts/personal-data-cloud";
 import type { PlaylistInput, PlaylistItem, PlaylistSummary } from "./store";
 
@@ -7,12 +8,12 @@ export async function cloudSetPublic(userId:string,id:string,value:boolean) {
   if (!row) throw new PersonalDataError(404,"Playlist not found.");
   return (await cloudGetPlaylist(userId,id)).playlist;
 }
-export async function cloudPublicPlaylists(userId:string):Promise<PlaylistSummary[]> {
-  const client=await clientFor(userId);
+export async function cloudPublicPlaylists(userId:string, client?:SupabaseClient):Promise<PlaylistSummary[]> {
+  client ??= await clientFor(userId);
   return checked(await client.rpc("novi_public_playlists")) || [];
 }
-export async function cloudPublicPlaylist(userId:string,id:string):Promise<{playlist:PlaylistSummary;items:PlaylistItem[]}> {
-  const client=await clientFor(userId);
+export async function cloudPublicPlaylist(userId:string,id:string,client?:SupabaseClient):Promise<{playlist:PlaylistSummary;items:PlaylistItem[]}> {
+  client ??= await clientFor(userId);
   const rows=checked(await client.rpc("novi_public_playlists",{p_id:id})) as Array<PlaylistSummary & {items:PlaylistItem[]}>;
   if (!rows?.length) throw new PersonalDataError(404,"Public playlist not found.");
   const {items,...playlist}=rows[0]; return {playlist,items};
