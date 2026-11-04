@@ -25,7 +25,7 @@ not part of this TV pilot. Sign-in and playback acceptance remain pending.
 ## Install the standalone preview
 
 Run `npm run build:webos -- standalone` and install
-`dist-webos/standalone/org.novi.tv.standalone_0.5.3_all.ipk`. Launch **Novi
+`dist-webos/standalone/org.novi.tv.standalone_0.6.0_all.ipk`. Launch **Novi
 Standalone Preview** and use your invited preview account. This app has its
 own ID and can be compared against both existing packages.
 
@@ -34,8 +34,7 @@ loads the authenticated viewer's Continue Watching and Watchlist, plus catalog
 rows. The access token stays in memory. The app saves and rotates a refresh token
 in app storage to restore sign-in. To verify upgrade retention, sign in on
 0.3.1 and install a later IPK over it without uninstalling. There is no service key in the IPK.
-**Play on Novi** leaves the package UI for the existing player and may
-require a separate hosted sign-in. Watchlist, playlist and watched changes save in the standalone UI. Streaming and automatic playback position updates use the hosted player.
+**Play on Novi** opens the packaged player and uses the standalone session for stream selection and progress sync. Watchlist, playlist and watched changes also save in the standalone UI.
 
 On the TV, test sign-in, arrows across populated rows, opening a detail and
 returning with Back. Compare navigation once artwork has loaded and again while
@@ -159,3 +158,5 @@ References checked 2026-11-01:
 - [LG app metadata](https://webostv.developer.lge.com/develop/references/appinfo-json)
 - [LG Back behavior](https://webostv.developer.lge.com/develop/guides/back-button)
 - [LG Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)
+
+The standalone package includes its own player. Playback requires a webOS-compatible stream selected through Novi Cloud.

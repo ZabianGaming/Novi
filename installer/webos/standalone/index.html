@@ -42,5 +42,22 @@
   <section id="episodes" hidden><h2>Episodes</h2><div class="season-select"><select id="season" aria-label="Season"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="episode-mark" class="pill" hidden>Mark watched</button><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
 </dialog>
 <script src="config.js"></script>
+<dialog id="player" aria-labelledby="player-title">
+  <video id="player-video" playsinline preload="metadata"></video>
+  <section id="player-controls" aria-label="Playback controls">
+    <h2 id="player-title"></h2>
+    <p id="player-notice" role="status"></p>
+    <div class="player-timing"><input id="player-timeline" type="range" aria-label="Seek" min="0" max="1" step="1"><span id="player-time"></span></div>
+    <div class="player-actions">
+      <button id="player-toggle">Play</button>
+      <button id="player-captions">Captions</button>
+      <button id="player-audio" hidden>Audio</button>
+      <button id="player-replace">Try New Version</button>
+      <button id="player-next" hidden>Next Episode</button>
+      <button id="player-close">Back</button>
+    </div>
+  </section>
+</dialog>
+<script src="player.js"></script>
 <script src="launcher.js"></script>
 </body></html>

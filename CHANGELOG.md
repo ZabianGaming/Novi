@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV player
+
+- Play movies and episodes in the IPK with remote controls and synchronized progress.
+- Keep public playlist headings visible when navigating search, and defer backdrop changes during fast row navigation.
+
 ## 2026-11-03 - Standalone TV resume and rail navigation
 
 - Restore the current season and episode from Continue Watching, keep focus on playback, and improve season control styling and rail navigation.

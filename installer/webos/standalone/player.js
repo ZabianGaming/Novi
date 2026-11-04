@@ -1,0 +1,370 @@
+(function () {
+  "use strict";
+
+  window.createNoviPlayer = function (api, restoreFocus) {
+    function byId(id) { return document.getElementById(id); }
+    var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
+    var notice = byId("player-notice"), timeline = byId("player-timeline"), toggle = byId("player-toggle");
+    var closeButton = byId("player-close"), replace = byId("player-replace"), next = byId("player-next");
+    var captions = byId("player-captions"), audio = byId("player-audio"), state, hideTimer, device;
+
+    function getDevice() {
+      if (device) return device;
+      var id;
+      try { id = localStorage.getItem("novi.tv.playback-device"); } catch (error) { /* Session-only identity. */ }
+      if (!/^device_[a-f0-9]{32}$/.test(id || "")) {
+        var bytes = crypto.getRandomValues(new Uint8Array(16));
+        id = "device_" + Array.prototype.map.call(bytes, function (byte) { return ("0" + byte.toString(16)).slice(-2); }).join("");
+        try { localStorage.setItem("novi.tv.playback-device", id); } catch (error) { /* Session-only identity. */ }
+      }
+      function supported(types) {
+        return Object.keys(types).filter(function (name) { return !!video.canPlayType(types[name]); });
+      }
+      device = {
+        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.0", platform: "webOS",
+        profile: {
+          profileVersion: 4, maxStreamingBitRate: 40000000, maxStaticBitRate: 100000000,
+          maxWidth: Math.max(1280, screen.width), maxHeight: Math.max(720, screen.height),
+          supportsHdr10: matchMedia("(dynamic-range: high)").matches && !!video.canPlayType('video/mp4; codecs="hvc1.2.4.L153.B0"'),
+          directPlayProfiles: [{
+            container: ["mp4", "mkv", "webm"],
+            videoCodecs: supported({ h264: 'video/mp4; codecs="avc1.42E01E"', hevc: 'video/mp4; codecs="hvc1.1.6.L120.B0"', vp9: 'video/webm; codecs="vp9"' }),
+            audioCodecs: supported({ aac: 'audio/mp4; codecs="mp4a.40.2"', ac3: 'audio/mp4; codecs="ac-3"', eac3: 'audio/mp4; codecs="ec-3"', mp3: "audio/mpeg" }),
+            conditions: [],
+          }],
+        },
+      };
+      return device;
+    }
+
+    function active(current) { return state === current && !current.controller.signal.aborted; }
+    function call(op, body, current, query) {
+      return api(op, body, current && current.controller.signal, query);
+    }
+    function show(message) {
+      notice.textContent = message || "";
+      reveal();
+    }
+    function reveal() {
+      clearTimeout(hideTimer);
+      controls.classList.remove("controls-hidden");
+      if (!video.paused && !notice.textContent) {
+        hideTimer = setTimeout(function () { controls.classList.add("controls-hidden"); }, 3500);
+      }
+    }
+    function time(seconds) {
+      var total = Math.max(0, Math.floor(seconds || 0)), minutes = Math.floor(total / 60);
+      return minutes + ":" + ("0" + total % 60).slice(-2);
+    }
+    function updateTimeline() {
+      var duration = Number.isFinite(video.duration) ? video.duration : 0;
+      timeline.disabled = !duration;
+      timeline.max = duration || 1;
+      timeline.value = video.currentTime || 0;
+      byId("player-time").textContent = time(video.currentTime) + " / " + time(duration);
+    }
+    function delay(current, ms) {
+      return new Promise(function (resolve) { setTimeout(resolve, ms); }).then(function () {
+        if (!active(current)) throw new Error("Playback closed");
+      });
+    }
+    function stopSession(id) {
+      if (id) call("stop", {}, null, { id: id }).catch(function () {});
+    }
+    function save(current, ended) {
+      if (!current || !current.href || !current.started) return;
+      var position = video.currentTime, duration = video.duration;
+      if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0 || (!ended && position < 60)) return;
+      if (current.savedPosition === position && !ended) return;
+      var context = current.context;
+      current.savedPosition = position;
+      call("progress", {
+        key: current.key, tvdbId: context.tvdbId, mediaType: context.mediaType, name: context.name,
+        year: context.year, imdbId: context.imdbId, imageUrl: context.imageUrl,
+        seasonNumber: context.season, episodeNumber: context.episode, episodeTvdbId: context.episodeTvdbId,
+        episodeName: context.episodeName, playbackHref: current.href, positionSeconds: position,
+        durationSeconds: duration, completed: ended || position / duration >= 0.9,
+        watchedAt: new Date().toISOString(), resumeGeneration: current.generation, expectedUserId: current.owner,
+      }).catch(function () { if (current.savedPosition === position) current.savedPosition = null; });
+    }
+    function heartbeat(current) {
+      if (!current || !current.id || !current.started) return;
+      call("heartbeat", { sequence: ++current.sequence, positionSeconds: video.currentTime || 0, paused: video.paused },
+        current, { id: current.id }).catch(function () {});
+    }
+    function resetMedia(current) {
+      clearTimeout(current.watchdog);
+      clearTimeout(current.renewal);
+      clearInterval(current.heartbeat);
+      video.pause();
+      toggle.textContent = "Play";
+      video.removeAttribute("src");
+      video.load();
+      stopSession(current.id);
+      if (current.track) {
+        current.track.remove();
+        URL.revokeObjectURL(current.trackUrl);
+      }
+      captions.textContent = "Captions";
+      audio.hidden = true;
+    }
+    function close() {
+      if (!state) return;
+      var previous = state;
+      save(previous, video.ended);
+      state = null;
+      previous.controller.abort();
+      resetMedia(previous);
+      clearTimeout(hideTimer);
+      panel.close();
+      restoreFocus(previous.returnTo);
+    }
+    function streamUrl(value) {
+      var url = new URL(value);
+      if (url.protocol !== "https:" || url.username || url.password) throw new Error("Novi did not return a playable stream.");
+      return url.href;
+    }
+    function setStream(current, source, position, paused) {
+      current.pendingPosition = position;
+      current.stayPaused = paused;
+      video.src = streamUrl(source);
+      video.load();
+      clearTimeout(current.watchdog);
+      current.watchdog = setTimeout(function () {
+        if (active(current)) show("Playback is taking too long. Try a new version.");
+      }, 25000);
+    }
+    function renew(current, seconds) {
+      clearTimeout(current.renewal);
+      if (!(seconds > 0)) return;
+      current.renewal = setTimeout(function () {
+        if (!active(current) || video.ended) return;
+        call("renew", {}, current, { id: current.id }).then(function (data) {
+          if (!active(current)) return;
+          setStream(current, data.streamUrl, video.currentTime, video.paused);
+          renew(current, data.refreshAfterSeconds);
+        }).catch(function () { if (active(current)) renew(current, 30); });
+      }, Math.max(5, seconds) * 1000);
+    }
+    function acquire(current, input) {
+      function poll(data, count) {
+        if (data.streamHref) return data.streamHref;
+        if (data.state === "incompatible" && data.rejectedSource && input.excludedSources.length < 8 &&
+            input.excludedSources.indexOf(data.rejectedSource) < 0) {
+          input.excludedSources.push(data.rejectedSource);
+          return call("acquire", input, current).then(function (result) { return poll(result, count + 1); });
+        }
+        if (count >= 40 || !data.jobId) throw new Error(data.detail || "No compatible version is ready. Try again.");
+        show(data.detail || "Preparing playback...");
+        return delay(current, 3000).then(function () {
+          return call("acquire", null, current, {
+            title: input.title, mediaType: input.mediaType, tvdbId: input.tvdbId, year: input.year,
+            season: input.season, episode: input.episode, absoluteEpisode: input.absoluteEpisode, episodeName: input.episodeName,
+            isAnime: input.isAnime ? "1" : "0", directOnly: "1", preferCompatible: "1",
+            deviceId: input.deviceId, jobId: data.jobId, excludedSources: JSON.stringify(input.excludedSources),
+          });
+        }).then(function (result) { result.jobId = result.jobId || data.jobId; return poll(result, count + 1); });
+      }
+      return call("acquire", input, current).then(function (data) { return poll(data, 0); });
+    }
+    function hrefWithContext(path, c) {
+      var query = new URLSearchParams({
+        tvdbId: String(c.tvdbId), mediaType: c.mediaType, name: c.name,
+      });
+      [["year", c.year], ["imdbId", c.imdbId], ["imageUrl", c.imageUrl], ["season", c.season],
+        ["episode", c.episode], ["episodeName", c.episodeName], ["episodeTvdbId", c.episodeTvdbId],
+        ["absoluteEpisode", c.absoluteEpisode], ["isAnime", c.isAnime ? "1" : null]].forEach(function (pair) {
+        if (pair[1] != null) query.set(pair[0], String(pair[1]));
+      });
+      return path + "?" + query.toString();
+    }
+    function prepare(current, newVersion, position) {
+      var c = current.context, profile = getDevice();
+      var input = {
+        tvdbId: c.tvdbId, mediaType: c.mediaType, title: c.name, year: c.year, imdbId: c.imdbId,
+        season: c.season, episode: c.episode, episodeName: c.episodeName, absoluteEpisode: c.absoluteEpisode,
+        isAnime: c.isAnime, runtimeMinutes: c.runtimeMinutes, deviceId: profile.id, directOnly: true,
+        preferCompatible: true, phase: "acquire", excludedSources: current.excluded,
+        query: (c.name + (c.episode != null ? " S" + ("0" + c.season).slice(-2) + "E" + ("0" + c.episode).slice(-2) : c.year ? " " + c.year : "")).slice(0, 240),
+      };
+      show("Finding a playable version...");
+      return call("register", profile, current).then(function () {
+        return call("progress", null, current);
+      }).then(function (history) {
+        current.owner = history.userId;
+        var fence = (history.resumeStates || []).find(function (item) { return item.key === current.key; });
+        current.generation = fence ? fence.generation : 0;
+        var saved = (history.items || []).find(function (item) { return item.key === current.key; });
+        if (position == null && saved && !saved.completed && (saved.resumeGeneration || 0) >= current.generation) position = saved.positionSeconds;
+        if (newVersion) return acquire(current, input);
+        return call("resume", { tvdbId: c.tvdbId, mediaType: c.mediaType, season: c.season, episode: c.episode, deviceId: profile.id }, current)
+          .then(function (data) { return data.streamHref || acquire(current, input); }, function () { return acquire(current, input); });
+      }).then(function (href) {
+        if (!active(current)) return;
+        var match = /^(\/watch\/(\d+)\/(\d+))(?:\?|$)/.exec(href);
+        if (!match) throw new Error("This version is unavailable in the TV player.");
+        current.sourcePath = match[1];
+        current.torrentId = match[2];
+        current.fileId = match[3];
+        current.href = hrefWithContext(match[1], c);
+        return call("resolve", { href: current.href }, current).then(function (resolved) {
+          return call("delivery", { deviceId: profile.id, sourceId: resolved.sourceId, delivery: "torbox-direct",
+            startPositionSeconds: position || 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId });
+        }).then(function (delivery) {
+          if (!active(current)) { stopSession(delivery.playSessionId); return; }
+          current.id = delivery.playSessionId;
+          setStream(current, delivery.streamUrl, position || 0, false);
+          renew(current, delivery.refreshAfterSeconds);
+          current.heartbeat = setInterval(function () { heartbeat(current); save(current, false); }, 10000);
+          show("Starting playback...");
+        });
+      }).catch(function (error) {
+        if (active(current)) show(error.message || "Playback could not start. Try a new version.");
+      });
+    }
+    function open(context, returnTo, following, newVersion, position, excluded) {
+      if (state) {
+        var previous = state;
+        save(previous, video.ended);
+        state = null;
+        previous.controller.abort();
+        resetMedia(previous);
+      }
+      state = {
+        context: context, returnTo: returnTo, following: following, controller: new AbortController(), sequence: 0,
+        key: context.mediaType === "movie" ? "movie:" + context.tvdbId : "series:" + context.tvdbId + ":s" + context.season + ":e" + context.episode,
+        excluded: excluded || [],
+      };
+      byId("player-title").textContent = context.episodeName ? context.name + " \u00b7 " + context.episodeName : context.name;
+      next.hidden = !following;
+      if (!panel.open) panel.showModal();
+      updateTimeline();
+      closeButton.focus();
+      prepare(state, newVersion, position);
+    }
+
+    closeButton.onclick = close;
+    panel.addEventListener("cancel", function (event) { event.preventDefault(); close(); });
+    panel.onpointermove = reveal;
+    panel.onfocusin = reveal;
+    toggle.onclick = function () {
+      if (!state || !video.src) return;
+      if (video.paused) video.play().catch(function () { show("Playback could not start. Try a new version."); });
+      else video.pause();
+    };
+    timeline.oninput = function () { if (Number.isFinite(video.duration)) video.currentTime = Number(timeline.value); };
+    replace.onclick = function () {
+      if (!state) return;
+      var excluded = state.excluded.slice();
+      if (state.sourcePath && excluded.indexOf(state.sourcePath) < 0) excluded.push(state.sourcePath);
+      if (excluded.length > 8) excluded.shift();
+      open(state.context, state.returnTo, state.following, true, state.started ? video.currentTime : state.pendingPosition, excluded);
+    };
+    next.onclick = function () {
+      var current = state;
+      if (current && current.following) current.following(function () { return active(current); });
+    };
+    captions.onclick = function () {
+      var current = state;
+      if (!current || !current.id || current.loadingCaptions) return;
+      if (current.track) {
+        var enabled = current.track.track.mode !== "showing";
+        current.track.track.mode = enabled ? "showing" : "disabled";
+        captions.textContent = enabled ? "Captions on" : "Captions off";
+        return;
+      }
+      current.loadingCaptions = true;
+      captions.textContent = "Loading captions...";
+      var c = current.context;
+      call("captions", null, current, { title: c.name, mediaType: c.mediaType, tvdbId: c.tvdbId, year: c.year,
+        imdbId: c.imdbId, season: c.season, episode: c.episode, torrentId: current.torrentId, fileId: current.fileId }).then(function (result) {
+        if (!active(current)) return;
+        var track = document.createElement("track");
+        current.trackUrl = URL.createObjectURL(new Blob([result.vtt], { type: "text/vtt" }));
+        track.kind = "subtitles";
+        track.srclang = "en";
+        track.label = "English";
+        track.src = current.trackUrl;
+        current.track = track;
+        video.appendChild(track);
+        track.track.mode = "showing";
+        captions.textContent = "Captions on";
+      }).catch(function () { if (active(current)) captions.textContent = "Captions unavailable"; })
+        .then(function () { current.loadingCaptions = false; });
+    };
+    function updateAudio() {
+      var tracks = video.audioTracks;
+      audio.hidden = !tracks || tracks.length < 2;
+      audio.textContent = "Audio";
+      if (!audio.hidden) {
+        for (var index = 0; index < tracks.length; index++) {
+          if (tracks[index].enabled) audio.textContent = "Audio: " + (tracks[index].label || tracks[index].language || index + 1);
+        }
+      }
+    }
+    audio.onclick = function () {
+      var tracks = video.audioTracks;
+      if (!tracks || tracks.length < 2) return;
+      var selected = -1;
+      for (var index = 0; index < tracks.length; index++) if (tracks[index].enabled) { selected = index; break; }
+      for (index = 0; index < tracks.length; index++) tracks[index].enabled = index === (selected + 1) % tracks.length;
+      updateAudio();
+    };
+    video.onloadedmetadata = function () {
+      if (!state) return;
+      clearTimeout(state.watchdog);
+      if (state.pendingPosition > 0 && Number.isFinite(video.duration)) {
+        try { video.currentTime = Math.min(state.pendingPosition, Math.max(0, video.duration - 1)); } catch (error) { /* Seeking may be unavailable. */ }
+      }
+      updateTimeline();
+      updateAudio();
+      if (state.stayPaused) show("");
+      else video.play().catch(function () { show("Press Play to start."); });
+    };
+    video.ontimeupdate = updateTimeline;
+    video.onplaying = function () {
+      if (!state) return;
+      if (!state.started) {
+        state.started = true;
+        call("start", {}, state, { id: state.id }).catch(function () {});
+      }
+      toggle.textContent = "Pause";
+      updateAudio();
+      show("");
+    };
+    video.onpause = function () {
+      toggle.textContent = "Play";
+      heartbeat(state);
+      save(state, video.ended);
+      reveal();
+    };
+    video.onended = function () { save(state, true); show("Playback finished."); };
+    video.onerror = function () { if (state && video.getAttribute("src")) show("This version could not play. Try a new version."); };
+    document.addEventListener("visibilitychange", function () { if (state && document.hidden) video.pause(); });
+    window.addEventListener("pagehide", function () { if (state) { save(state, video.ended); stopSession(state.id); } });
+
+    function keydown(event) {
+      if (!state) return false;
+      var code = event.keyCode || event.which, selected = document.activeElement;
+      var hidden = controls.classList.contains("controls-hidden");
+      reveal();
+      if (code === 461 || code === 27 || code === 413) { close(); event.preventDefault(); }
+      else if (code === 415 || code === 19 || code === 179 || (code === 13 && hidden)) {
+        if (code === 415 && video.paused || code === 19 && !video.paused || code === 179 || code === 13) toggle.click();
+        event.preventDefault();
+      } else if (code === 412 || code === 417 || (selected === timeline || hidden) && (code === 37 || code === 39)) {
+        if (Number.isFinite(video.duration)) video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + (code === 412 || code === 37 ? -10 : 10)));
+        event.preventDefault();
+      } else if (code >= 37 && code <= 40) {
+        var buttons = [toggle, captions, audio, replace, next, closeButton].filter(function (button) { return !button.hidden; });
+        var index = buttons.indexOf(selected);
+        if (code === 38 && !timeline.disabled) timeline.focus();
+        else if (code === 40 || index < 0) toggle.focus();
+        else buttons[Math.max(0, Math.min(buttons.length - 1, index + (code === 37 ? -1 : 1)))].focus();
+        event.preventDefault();
+      } else if (code === 13 && event.target !== selected && selected && selected.click) { selected.click(); event.preventDefault(); }
+      return true;
+    }
+    return { open: open, keydown: keydown };
+  };
+})();

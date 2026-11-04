@@ -124,3 +124,60 @@ test("standalone saved sign-in distinguishes token rejection from a temporary ou
     }
   }
 });
+
+test("packaged playback resumes in its own dialog, saves progress, and restores focus", async () => {
+  const source = await readFile(new URL("../installer/webos/standalone/player.js", import.meta.url), "utf8");
+  const elements = new Map();
+  const element = id => {
+    if (!elements.has(id)) elements.set(id, {
+      hidden: false, paused: true, currentTime: 0, duration: 1200,
+      classList: { add() {}, remove() {}, contains: () => false },
+      focus() {}, addEventListener() {}, canPlayType: () => "probably",
+      showModal() { this.open = true; }, close() { this.open = false; },
+      load() {}, play() { this.paused = false; return Promise.resolve(); },
+      pause() { this.paused = true; }, removeAttribute() { delete this.src; },
+    });
+    return elements.get(id);
+  };
+  const window = { addEventListener() {} };
+  const document = { getElementById: element, addEventListener() {} };
+  vm.runInNewContext(source, {
+    window, document, URL, URLSearchParams, AbortController, crypto,
+    localStorage: { getItem: () => "device_" + "a".repeat(32) },
+    screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }),
+    setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+  });
+  const calls = [];
+  const api = async (op, body) => {
+    calls.push({ op, body });
+    if (op === "progress" && !body) return {
+      userId: "account", resumeStates: [{ key: "movie:7", generation: 2 }],
+      items: [{ key: "movie:7", positionSeconds: 240, resumeGeneration: 2 }],
+    };
+    if (op === "resume") return { streamHref: "/watch/11/22" };
+    if (op === "resolve") return { sourceId: "source_torbox_11_22", canonicalItemId: "item_movie_tvdb_7" };
+    if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test" };
+    return {};
+  };
+  let restored;
+  const player = window.createNoviPlayer(api, button => { restored = button; });
+  const returnTo = {};
+  player.open({ tvdbId: 7, mediaType: "movie", name: "Example" }, returnTo);
+  await new Promise(resolve => setImmediate(resolve));
+  const video = element("player-video");
+  assert.equal(element("player").open, true);
+  assert.equal(video.src, "https://media.example/stream");
+  video.onloadedmetadata();
+  assert.equal(video.currentTime, 240);
+  video.onplaying();
+  video.currentTime = 300;
+  assert.equal(player.keydown({ keyCode: 461, preventDefault() {} }), true);
+  assert.equal(element("player").open, false);
+  assert.equal(restored, returnTo);
+  const saved = calls.find(call => call.op === "progress" && call.body).body;
+  assert.equal(saved.expectedUserId, "account");
+  assert.equal(saved.resumeGeneration, 2);
+  assert.equal(saved.positionSeconds, 300);
+  assert.match(saved.playbackHref, /^\/watch\/11\/22\?/);
+  assert.equal(calls.at(-1).op, "stop");
+});

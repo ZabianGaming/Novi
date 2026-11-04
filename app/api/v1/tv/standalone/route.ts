@@ -1,3 +1,6 @@
+import { standalonePlayer } from "./player";
+import { withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
+import { roleForClaims } from "@/modules/accounts/roles";
 import { matchingPlaylists } from "@/app/catalog-search-view";
 import { browsePublicPlaylists, readPublicPlaylist } from "@/modules/playlists/public";
 import { cloudPublicPlaylist, cloudPublicPlaylists } from "@/modules/playlists/public-cloud";
@@ -71,6 +74,13 @@ async function handle(request: Request, write: boolean) {
       return reply({ detail: "This account does not have access to Novi preview." }, 403);
     }
     const section = query.get("section");
+    if (section === "player") {
+      const email = user.email?.toLowerCase() || "";
+      if (!email) return reply({ detail: "Sign in to play this title." }, 401);
+      return await withVerifiedNoviAccount(client, {
+        id: user.id, email, displayName: email.split("@")[0], role: roleForClaims(email, access, config.ownerEmail),
+      }, () => standalonePlayer(request, query, headers));
+    }
     if (write) return await updateLibrary(request, client, user.id);
     if (section === "playlists") {
       const playlists = checked(await client.from("novi_playlists").select("id,name").eq("user_id", user.id).order("name").limit(100));
@@ -123,7 +133,7 @@ async function handle(request: Request, write: boolean) {
         nextOffset: page.nextOffset,
       });
     }
-    if (section === "title" || section === "artwork" || section === "summary") {
+    if (section === "title" || section === "artwork" || section === "summary" || section === "next-episode") {
       const type = query.get("mediaType");
       const id = query.get("tvdbId") || "";
       if ((type !== "movie" && type !== "series") || !/^[1-9]\d{0,11}$/.test(id)) return reply({ detail: "Invalid title." }, 400);
@@ -135,6 +145,18 @@ async function handle(request: Request, write: boolean) {
       const title = await tvdb.getTitle(type, Number(id));
       if (section === "summary") return reply({ overview: title.overview });
       const orderedSeasons = [...title.seasons].sort((a, b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity));
+      const playable = orderedSeasons.flatMap(entry => [...entry.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber))
+        .filter(episode => !isUpcomingRelease({ releaseDate: episode.aired }));
+      const nextEpisode = new Map(playable.map((episode, index) => [episode.tvdbId, playable[index + 1]]));
+      const describeEpisode = (episode: typeof playable[number] | undefined) => episode && ({
+        tvdbId: episode.tvdbId, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber,
+        name: episode.name, absoluteNumber: episode.absoluteNumber, runtimeMinutes: episode.runtimeMinutes,
+      });
+      if (section === "next-episode") {
+        const episodeId = Number(query.get("episodeId"));
+        return reply({ next: describeEpisode(nextEpisode.get(episodeId)) });
+      }
+      const firstEpisode = playable.find(episode => episode.seasonNumber > 0) || playable[0];
       const seasons = orderedSeasons.map(season => season.seasonNumber);
       const [saved, progress] = await Promise.all([
         client.from("novi_watchlist").select("media_id").eq("user_id", user.id).eq("media_type", type).eq("media_id", id).maybeSingle(),
@@ -165,11 +187,15 @@ async function handle(request: Request, write: boolean) {
         Math.min(Math.max(0, Math.ceil(episodes.length / 18) - 1), Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
       return reply({
         name: title.name, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
-        seasons, season: season?.seasonNumber, page, selectedEpisode: initialEpisode?.tvdbId, continueHref, saved: Boolean(checked(saved)), watched,
+        seasons, season: season?.seasonNumber, page, selectedEpisode: initialEpisode?.tvdbId, continueHref, resumeEpisode: describeEpisode(resumeEpisode),
+        firstEpisode: describeEpisode(firstEpisode),
+        firstNext: describeEpisode(firstEpisode && nextEpisode.get(firstEpisode.tvdbId)),
+        resumeNext: describeEpisode(resumeEpisode && nextEpisode.get(resumeEpisode.tvdbId)),
+        playback: { imdbId: title.imdbId, isAnime: title.genres.some(genre => genre.toLowerCase() === "anime") }, saved: Boolean(checked(saved)), watched,
         canMark: type === "movie" || (allEpisodes.length > 0 && allEpisodes.length <= 500),
         episodes: episodes.slice(page * 18, (page + 1) * 18).map(episode => {
           const progress = records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`);
-          return { ...episode, watched: progress?.completed === true, available: !isUpcomingRelease({ releaseDate: episode.aired }),
+          return { ...episode, next: describeEpisode(nextEpisode.get(episode.tvdbId)), watched: progress?.completed === true, available: !isUpcomingRelease({ releaseDate: episode.aired }),
             progress: progress?.durationSeconds > 0 ? Math.min(100, Math.round(100 * progress.positionSeconds / progress.durationSeconds)) : null };
         }),
         hasNext: episodes.length > (page + 1) * 18,

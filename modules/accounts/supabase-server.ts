@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
@@ -6,7 +7,15 @@ import { roleForClaims, type AccountRole } from "./roles";
 
 export interface NoviUser { id: string; email: string; displayName: string; role: AccountRole; }
 
+const verifiedAccount = new AsyncLocalStorage<{ client: SupabaseClient; user: NoviUser }>();
+
+export function withVerifiedNoviAccount<T>(client: SupabaseClient, user: NoviUser, run: () => T): T {
+  return verifiedAccount.run({ client, user }, run);
+}
+
 export async function createSupabaseServerClient() {
+  const scoped = verifiedAccount.getStore();
+  if (scoped) return scoped.client;
   const configuration = getSupabaseAuthConfiguration();
   if (!configuration.url || !configuration.publishableKey) return null;
   const cookieStore = await cookies();
@@ -25,6 +34,8 @@ export function createSupabaseAdminClient() {
 }
 
 export async function getNoviUser(client?: SupabaseClient | null): Promise<NoviUser | null> {
+  const scoped = verifiedAccount.getStore();
+  if (scoped && (!client || client === scoped.client)) return scoped.user;
   const configuration = getSupabaseAuthConfiguration();
   if (configuration.testMode) return { id: "local-owner", email: "local@novi.invalid", displayName: "Owner", role: "owner" };
   if (!configuration.configured) return null;

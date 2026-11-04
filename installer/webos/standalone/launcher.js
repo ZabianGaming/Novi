@@ -123,12 +123,45 @@
         if (!response.ok) {
           var error = new Error("Request failed");
           error.status = response.status;
+          if (data && typeof data.detail === "string") error.message = data.detail;
           error.code = data && (data.error_code || data.code || data.error);
           throw error;
         }
         return data;
       });
     }).then(function (data) { cleanup(); return data; }, function (error) { cleanup(); throw error; });
+  }
+
+  function playerRequest(operation, body, signal, query) {
+    var parameters = new URLSearchParams();
+    Object.keys(query || {}).forEach(function (key) {
+      if (query[key] != null) parameters.set(key, String(query[key]));
+    });
+    var options = body == null ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+    if ((operation === "progress" && body || operation === "stop") && typeof Request !== "undefined" && "keepalive" in Request.prototype) options.keepalive = true;
+    return authorized("player&op=" + operation + "&" + parameters.toString(), signal, options,
+      operation === "acquire" ? 65000 : 35000);
+  }
+
+  var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) { focus(button); }) : null;
+  var titlePlayback;
+
+  function playTitle(item, episode, button, nextEpisode) {
+    if (!player) return;
+    var context = {
+      name: item.name, tvdbId: item.tvdbId, mediaType: item.mediaType, year: item.year, imageUrl: item.imageUrl,
+      imdbId: titlePlayback && titlePlayback.imdbId, isAnime: titlePlayback && titlePlayback.isAnime,
+      runtimeMinutes: episode ? episode.runtimeMinutes : titlePlayback && titlePlayback.runtime,
+      season: episode ? episode.seasonNumber : null, episode: episode ? episode.episodeNumber : null,
+      episodeTvdbId: episode ? episode.tvdbId : null, episodeName: episode ? episode.name : null,
+      absoluteEpisode: episode ? episode.absoluteNumber : null,
+    };
+    player.open(context, button, nextEpisode ? function (isCurrent) {
+      authorized("next-episode" + titleQuery(item) + "&episodeId=" + nextEpisode.tvdbId, requestController.signal)
+        .catch(function () { return {}; }).then(function (data) {
+          if (isCurrent()) playTitle(item, nextEpisode, button, data.next);
+        });
+    } : null);
   }
 
   function setRow(index, buttons) {
@@ -138,6 +171,7 @@
       button.onfocus = function () {
         row = index; column = position; remembered[index] = position;
         if (button.mediaItem) showPreview(button.mediaItem);
+        else if (view === "search" && index >= 2 && !nav.contains(button)) clearPreview();
         if (view === "search" && index === 1) {
           clearPreview();
           window.scrollTo(0, 0);
@@ -172,8 +206,12 @@
     if (nav.contains(button)) return;
     var behavior = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     var rail = button.closest(".rail");
+    if (rail && direction) {
+      scrollRailToItem(button, behavior, direction);
+      return;
+    }
     var target = button.getBoundingClientRect();
-    if (rail) scrollRailToItem(button, behavior, direction);
+    if (rail) scrollRailToItem(button, "auto");
 
     var dialogActive = detail.open && detail.contains(button);
     var scroller = dialogActive ? detail : window;
@@ -186,10 +224,17 @@
     var delta = 0;
     if (!dialogActive && rail && button.mediaItem) {
       delta = (target.top + target.bottom) / 2 - window.innerHeight * 0.63;
+    } else if (!dialogActive && view === "search" && rail && !button.mediaItem) {
+      var heading = rail.previousElementSibling;
+      if (heading) delta = heading.getBoundingClientRect().top - top - 12;
     } else if (heroTop < top && target.bottom - heroTop <= bottom - top) delta = heroTop - top;
     else if (target.top < top) delta = target.top - top;
     else if (target.bottom > bottom) delta = target.bottom - bottom;
-    if (delta) scroller.scrollTo({ top: Math.max(0, position + delta), behavior: behavior });
+    if (!dialogActive && view === "search" && button.mediaItem && rows[6] && rows[6][0] === button && rows[2]) {
+      var playlistHeading = slots[0].section.firstChild;
+      delta = Math.min(delta, playlistHeading.getBoundingClientRect().top - top - 12);
+    }
+    if (Math.abs(delta) > 2) scroller.scrollTo({ top: Math.max(0, position + delta), behavior: behavior });
   }
 
   function showLogin(message) {
@@ -264,25 +309,30 @@
     byId("preview-meta").textContent = [item.year, detail || (item.mediaType === "movie" ? "Movie" : "TV Show"), watchedTime].filter(Boolean).join(" \u00b7 ");
     byId("preview-overview").textContent = item.overview || summaries[key] || "";
     if (key === previewKey) return;
-    clearPreview();
+    clearTimeout(previewTimer);
+    if (previewController) previewController.abort();
     previewKey = key;
-    preview.hidden = false;
-    document.body.classList.add("has-preview");
+    var firstPreview = preview.hidden;
+    if (firstPreview) {
+      preview.hidden = false;
+      document.body.classList.add("has-preview");
+    }
     var art = byId("preview-art");
     art.onload = function () {
       if (art.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         art.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180 });
       }
     };
-    image("preview-art", backdrops[key] || item.imageUrl);
-    if (backdrops[key] && (item.overview || summaries[key] || item.mediaType !== "movie")) return;
+    if (firstPreview) image("preview-art", backdrops[key] || item.imageUrl);
     previewTimer = setTimeout(function () {
+      if (backdrops[key]) image("preview-art", backdrops[key]);
+      if (backdrops[key] && (item.overview || summaries[key] || item.mediaType !== "movie")) return;
       previewController = new AbortController();
       if (!backdrops[key]) authorized("artwork" + titleQuery(item), previewController.signal).then(function (data) {
         if (previewKey !== key) return;
         backdrops[key] = imageUrl(data.imageUrl) || item.imageUrl || "";
-        if (backdrops[key]) image("preview-art", backdrops[key]);
-      }).catch(function () {});
+        image("preview-art", backdrops[key]);
+      }).catch(function () { if (previewKey === key) image("preview-art", item.imageUrl); });
       if (!item.overview && !summaries[key] && item.mediaType === "movie") {
         authorized("summary" + titleQuery(item), previewController.signal).then(function (data) {
           if (typeof data.overview !== "string" || !data.overview) return;
@@ -290,7 +340,7 @@
           if (previewKey === key) byId("preview-overview").textContent = data.overview;
         }).catch(function () {});
       }
-    }, 160);
+    }, 240);
   }
 
   function setSidebar(open) {
@@ -447,7 +497,14 @@
       byId("synopsis").textContent = data.overview || item.overview || "";
       byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" \u00b7 ");
       watch.textContent = data.continueHref ? "\u25b6 Continue Watching" : "\u25b6 Play on Novi";
-      watch.href = origin + (data.continueHref || pathFor(item));
+      titlePlayback = data.playback || {};
+      titlePlayback.runtime = data.runtime;
+      var startEpisode = data.resumeEpisode || data.firstEpisode;
+      watch.setAttribute("aria-disabled", item.mediaType === "series" && !startEpisode ? "true" : "false");
+      watch.onclick = function (event) {
+        event.preventDefault();
+        if (item.mediaType === "movie" || startEpisode) playTitle(item, startEpisode, watch, data.resumeEpisode ? data.resumeNext : data.firstNext);
+      };
       saved = data.saved === true;
       watched = data.watched === true;
       saveTitle.disabled = false;
@@ -487,7 +544,7 @@
         card.onfocus = function () { selectEpisode(episode, card); };
         card.onclick = function () {
           selectEpisode(episode, card);
-          if (episode.available) window.location.href = origin + pathFor(item) + "?season=" + episode.seasonNumber + "&episode=" + episode.episodeNumber + "#episodes";
+          if (episode.available) playTitle(item, episode, card, episode.next);
           else episodeStatus.textContent = "This episode is unavailable for playback.";
         };
         list.appendChild(card);
@@ -525,7 +582,13 @@
     episodes.hidden = retryTitle.hidden = episodePreview.hidden = true;
     byId("synopsis").hidden = false;
     watch.textContent = "\u25b6 Play on Novi";
-    watch.href = origin + path;
+    titlePlayback = null;
+    watch.href = "#";
+    watch.setAttribute("aria-disabled", item.mediaType === "series" ? "true" : "false");
+    watch.onclick = function (event) {
+      event.preventDefault();
+      if (item.mediaType === "movie") playTitle(item, null, watch);
+    };
     picker.hidden = true;
     saveTitle.disabled = markTitle.disabled = true;
     actionStatus.textContent = "Loading title details...";
@@ -918,6 +981,7 @@
     });
   };
   window.addEventListener("keydown", function (event) {
+    if (player && player.keydown(event)) return;
     var code = event.keyCode || event.which;
     if (detail.open) {
       if (code === 461 || code === 27) { event.preventDefault(); closeTitle(); }
