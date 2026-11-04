@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV Home navigation
+
+- Keep visible Home cards in place and scroll only enough to reveal an obscured card.
+
 ## 2026-11-03 - Standalone TV player controls and loading feedback
 
 - Match desktop player icons and button styling, show loading indicators during playback and sign-in, and dim watched episode artwork.

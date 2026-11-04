@@ -25,7 +25,7 @@ not part of this TV pilot. Sign-in and playback acceptance remain pending.
 ## Install the standalone preview
 
 Run `npm run build:webos -- standalone` and install
-`dist-webos/standalone/org.novi.tv.standalone_0.6.3_all.ipk`. Launch **Novi
+`dist-webos/standalone/org.novi.tv.standalone_0.6.4_all.ipk`. Launch **Novi
 Standalone Preview** and use your invited preview account. This app has its
 own ID and can be compared against both existing packages.
 

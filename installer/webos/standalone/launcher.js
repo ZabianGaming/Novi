@@ -216,14 +216,17 @@
       scrollRailToItem(button, behavior, direction);
       return;
     }
-    if (rail && view === "home" && button.mediaItem && smooth) {
+    if (rail && view === "home" && button.mediaItem) {
       window.cancelAnimationFrame(homeScrollFrame);
       homeScrollFrame = window.requestAnimationFrame(function () {
-        if (document.activeElement !== button) return;
-        scrollRailToItem(button, "auto");
+        if (view !== "home" || document.activeElement !== button) return;
         var rect = button.getBoundingClientRect();
-        var delta = (rect.top + rect.bottom) / 2 - window.innerHeight * 0.63;
-        if (Math.abs(delta) > 2) window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: behavior });
+        var top = preview.hidden ? 24 : preview.offsetHeight + 12;
+        var bottom = window.innerHeight - Math.round(window.innerHeight * 0.15);
+        var delta = rect.top < top ? rect.top - top : Math.max(0, rect.bottom - bottom);
+        var scrollTop = Math.max(0, window.scrollY + delta);
+        scrollRailToItem(button, "auto");
+        if (Math.abs(scrollTop - window.scrollY) > 2) window.scrollTo({ top: scrollTop, behavior: "auto" });
       });
       return;
     }
