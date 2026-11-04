@@ -148,21 +148,32 @@
     });
   }
 
-  function focus(button, smooth) {
+  function scrollRailToItem(button, behavior, direction) {
+    var rail = button.closest(".rail");
+    if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+    var target = button.getBoundingClientRect(), bounds = rail.getBoundingClientRect(), inset = 24;
+    var previous = button.previousElementSibling, next = button.nextElementSibling;
+    var left = previous ? previous.getBoundingClientRect().left : target.left;
+    var right = next ? next.getBoundingClientRect().right : target.right;
+    var room = bounds.width - 2 * inset;
+    if (right - left > room) {
+      if (direction < 0) right = target.right;
+      else left = target.left;
+    }
+    if (right - left > room) { left = target.left; right = target.right; }
+    var delta = left < bounds.left + inset ? left - bounds.left - inset :
+      right > bounds.right - inset ? right - bounds.right + inset : 0;
+    if (delta) rail.scrollTo({ left: rail.scrollLeft + delta, behavior: behavior });
+  }
+
+  function focus(button, smooth, direction) {
     if (!button) return;
     button.focus({ preventScroll: true });
     if (nav.contains(button)) return;
     var behavior = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     var rail = button.closest(".rail");
     var target = button.getBoundingClientRect();
-    if (rail) {
-      var horizontal = target;
-      var railBounds = rail.getBoundingClientRect();
-      // Allow room for the focus ring and the card's scale animation.
-      var inset = 24;
-      if (horizontal.left < railBounds.left + inset) rail.scrollTo({ left: rail.scrollLeft + horizontal.left - railBounds.left - inset, behavior: behavior });
-      else if (horizontal.right > railBounds.right - inset) rail.scrollTo({ left: rail.scrollLeft + horizontal.right - railBounds.right + inset, behavior: behavior });
-    }
+    if (rail) scrollRailToItem(button, behavior, direction);
 
     var dialogActive = detail.open && detail.contains(button);
     var scroller = dialogActive ? detail : window;
@@ -422,7 +433,7 @@
     previousEpisodes.hidden = nextEpisodes.hidden = true;
     rebuildDetailRows();
     episodeStatus.textContent = "Loading episodes...";
-    var section = "title" + titleQuery(item) + "&season=" + number + "&page=" + page;
+    var section = "title" + titleQuery(item) + "&season=" + number + "&page=" + page + (number === "" ? "&resume=1" : "");
     var titleSignal = requestController.signal;
     function readTitle() { return authorized(section, titleSignal, null, 35000); }
     retryTitle.onclick = function () { actionStatus.textContent = "Loading title details..."; focus(watch); loadTitle(number, page); };
@@ -435,6 +446,8 @@
       if (actionStatus.textContent === "Loading title details...") actionStatus.textContent = "";
       byId("synopsis").textContent = data.overview || item.overview || "";
       byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" \u00b7 ");
+      watch.textContent = data.continueHref ? "\u25b6 Continue Watching" : "\u25b6 Play on Novi";
+      watch.href = origin + (data.continueHref || pathFor(item));
       saved = data.saved === true;
       watched = data.watched === true;
       saveTitle.disabled = false;
@@ -454,6 +467,7 @@
       });
       season.value = data.season;
       episodePage = data.page;
+      var initialCard;
       (data.episodes || []).forEach(function (episode) {
         var card = document.createElement("button");
         card.className = "episode-card";
@@ -478,8 +492,13 @@
         };
         list.appendChild(card);
         episodeCards.push(card);
-        if (episodeCards.length === 1) selectEpisode(episode, card);
+        if (!initialCard || episode.tvdbId === data.selectedEpisode) initialCard = { episode: episode, card: card };
       });
+      list.scrollLeft = 0;
+      if (initialCard) {
+        selectEpisode(initialCard.episode, initialCard.card);
+        scrollRailToItem(initialCard.card, "auto");
+      }
       watchRail(list);
       previousEpisodes.hidden = !episodePage;
       nextEpisodes.hidden = !data.hasNext;
@@ -505,6 +524,7 @@
     byId("synopsis").textContent = item.overview || item.detail || "";
     episodes.hidden = retryTitle.hidden = episodePreview.hidden = true;
     byId("synopsis").hidden = false;
+    watch.textContent = "\u25b6 Play on Novi";
     watch.href = origin + path;
     picker.hidden = true;
     saveTitle.disabled = markTitle.disabled = true;
@@ -912,7 +932,10 @@
           if (code === 38 && group === 1 && event.repeat) return;
           var adjacent = detailRows[group + (code === 38 ? -1 : 1)];
           if (adjacent) focus(adjacent === episodeCards && selectedEpisode ? selectedEpisode.card : adjacent[0], true);
-        } else focus(buttons[position + (code === 37 ? -1 : 1)]);
+        } else {
+          var horizontalStep = code === 37 ? -1 : 1;
+          focus(buttons[position + horizontalStep], buttons === episodeCards, horizontalStep);
+        }
       }
       return;
     }
@@ -973,7 +996,7 @@
       return;
     } else return;
     event.preventDefault();
-    if (nextRow !== row || nextColumn !== column) focus(rows[nextRow][nextColumn], true);
+    if (nextRow !== row || nextColumn !== column) focus(rows[nextRow][nextColumn], true, code === 37 ? -1 : code === 39 ? 1 : 0);
   });
   try { refreshToken = window.localStorage.getItem(storageKey); }
   catch (error) { /* Continue with manual sign-in. */ }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV resume and rail navigation
+
+- Restore the current season and episode from Continue Watching, keep focus on playback, and improve season control styling and rail navigation.
+
 ## 2026-11-03 - Standalone TV search and title details
 
 - Center sign-in, load missing movie synopses, and move search focus to results with progressive paging and public playlist matches.

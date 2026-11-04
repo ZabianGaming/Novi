@@ -103,3 +103,12 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 body.signing-in main { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 32px; }
 body.signing-in main::after { display: none; }
 #login { width: 440px; max-width: 100%; }
+
+#watch:not(:focus) { background: #222b40; border-color: #414d65; }
+#watch { margin: 5px 10px 5px 0; }
+.season-select { display: inline-block; position: relative; margin: 0 0 18px; }
+#season { -webkit-appearance: none; appearance: none; border-radius: 999px; min-height: 54px; padding: 12px 48px 12px 22px; line-height: 1.2; }
+.season-select svg { position: absolute; right: 17px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); pointer-events: none; }
+.episode-card { transition: transform 170ms ease-out; }
+.episode-card:focus { z-index: 1; transform: scale(1.04); }
+@media (prefers-reduced-motion: reduce) { .episode-card { transition: none; } }

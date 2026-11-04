@@ -39,7 +39,7 @@
   <button id="save-title" disabled>Add to Watchlist</button><button id="playlist-title">Add to Playlist</button><button id="mark-title" disabled>Mark watched</button></div>
   <div id="playlist-picker" hidden><label>Playlist <select id="playlist-choice"></select></label><button id="playlist-add" disabled>Add title</button></div>
   <p id="action-status" role="status"></p><button id="retry-title" class="pill" hidden>Retry title details</button></div></section>
-  <section id="episodes" hidden><h2>Episodes</h2><label>Season <select id="season"></select></label><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="episode-mark" class="pill" hidden>Mark watched</button><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
+  <section id="episodes" hidden><h2>Episodes</h2><div class="season-select"><select id="season" aria-label="Season"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="episode-mark" class="pill" hidden>Mark watched</button><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
 </dialog>
 <script src="config.js"></script>
 <script src="launcher.js"></script>

@@ -7,7 +7,9 @@ import { checked, PersonalDataError } from "@/modules/accounts/personal-data-clo
 import { normalizeContinueDismissals } from "@/modules/playback/continue-dismissals";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
 import { TvdbClient } from "@/modules/tvdb/client";
-import { loadTvBrowseSection } from "@/app/tv/home-data";
+import { resolveContinueWatching } from "@/app/home-personal-rows";
+import { tvTitleHref } from "@/app/tv/interface-model";
+import { loadStoredTvEpisodeKeys, loadTvBrowseSection } from "@/app/tv/home-data";
 import { validProgress } from "@/modules/playback/progress-record";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
@@ -26,6 +28,18 @@ export function OPTIONS() {
 }
 function reply(value: unknown, status = 200) {
   return Response.json(value, { status, headers });
+}
+function savedWatchPath(value: string | null | undefined) {
+  if (!value?.startsWith("/watch/")) return undefined;
+  try {
+    const base = "https://novi.invalid";
+    const url = new URL(value, base);
+    if (url.origin !== base || !url.pathname.startsWith("/watch/")) return undefined;
+    url.searchParams.delete("resume");
+    return url.pathname + url.search;
+  } catch {
+    return undefined;
+  }
 }
 function presentation(item: BrowseItem) {
   const { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress, positionSeconds } = item;
@@ -127,22 +141,38 @@ async function handle(request: Request, write: boolean) {
         client.from("novi_playback_progress").select("progress_key,record").eq("user_id", user.id)
           .eq("record->>mediaType", type).eq("record->>tvdbId", id).limit(1000),
       ]);
-      const records = new Map((checked(progress) || []).map(row => [row.progress_key, row.record]));
+      const progressRows = checked(progress) || [];
+      const records = new Map(progressRows.map(row => [row.progress_key, row.record]));
       const allEpisodes = orderedSeasons.flatMap(season => season.episodes);
       const watched = type === "movie" ? records.get("movie:" + id)?.completed === true :
         allEpisodes.length > 0 && allEpisodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true);
-      const season = title.seasons.find(entry => String(entry.seasonNumber) === query.get("season")) ?? orderedSeasons[0];
-      const page = Math.min(1000, Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
+      const history = progressRows.map(row => ({ ...row.record, accountId: user.id })).filter(trackablePlayback);
+      const [continuing] = await resolveContinueWatching(history, [], async () => title, loadStoredTvEpisodeKeys,
+        normalizeContinueDismissals(user.user_metadata?.novi_continue_dismissals));
+      const target = continuing?.target.kind === "episode" ? continuing.target : undefined;
+      const resumeEpisode = target && allEpisodes.find(episode =>
+        episode.seasonNumber === target.seasonNumber && episode.episodeNumber === target.episodeNumber);
+      const resumeRecord = continuing && records.get(continuing.id);
+      const continueHref = continuing && (type === "movie" || resumeEpisode) ?
+        savedWatchPath(resumeRecord?.playbackHref) ?? (tvTitleHref(title, resumeEpisode) + (resumeEpisode ? "#episodes" : "")) : undefined;
+      const requestedSeason = query.get("season");
+      const initialEpisode = query.get("resume") === "1" && !requestedSeason ? resumeEpisode : undefined;
+      const season = orderedSeasons.find(entry => String(entry.seasonNumber) === requestedSeason) ??
+        orderedSeasons.find(entry => entry.seasonNumber === initialEpisode?.seasonNumber) ?? orderedSeasons[0];
+      const episodes = [...(season?.episodes || [])].sort((a, b) => a.episodeNumber - b.episodeNumber);
+      const selectedIndex = initialEpisode ? episodes.findIndex(episode => episode.tvdbId === initialEpisode.tvdbId) : -1;
+      const page = selectedIndex >= 0 ? Math.floor(selectedIndex / 18) :
+        Math.min(Math.max(0, Math.ceil(episodes.length / 18) - 1), Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
       return reply({
         name: title.name, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
-        seasons, season: season?.seasonNumber, page, saved: Boolean(checked(saved)), watched,
+        seasons, season: season?.seasonNumber, page, selectedEpisode: initialEpisode?.tvdbId, continueHref, saved: Boolean(checked(saved)), watched,
         canMark: type === "movie" || (allEpisodes.length > 0 && allEpisodes.length <= 500),
-        episodes: season?.episodes.slice(page * 18, (page + 1) * 18).map(episode => {
+        episodes: episodes.slice(page * 18, (page + 1) * 18).map(episode => {
           const progress = records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`);
           return { ...episode, watched: progress?.completed === true, available: !isUpcomingRelease({ releaseDate: episode.aired }),
             progress: progress?.durationSeconds > 0 ? Math.min(100, Math.round(100 * progress.positionSeconds / progress.durationSeconds)) : null };
         }),
-        hasNext: (season?.episodes.length ?? 0) > (page + 1) * 18,
+        hasNext: episodes.length > (page + 1) * 18,
       });
     }
     if (section !== "continue" && section !== "watchlist" && section !== "discovery") return reply({ detail: "Unknown section." }, 400);

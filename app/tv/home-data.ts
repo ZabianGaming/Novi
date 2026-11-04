@@ -47,9 +47,20 @@ export async function loadTvBrowseSection(owner:string,view:BrowseView,section:B
   }
   const [history,dismissals]=await Promise.all(options.personal ? [options.personal.progress(),options.personal.dismissals()] : [listPlaybackProgress(owner),readContinueDismissals(owner)]);
   const overviews=new Map<string,string>();
-  const continuing=await resolveContinueWatching(history.filter(item=>view==="home"||item.mediaType===view),[],async(type,id)=>{const detail=await client.getTitle(type,id).catch(()=>null);if(detail?.overview)overviews.set(`${type}:${id}`,detail.overview);return detail;},async id=>{
-    const database=getRuntimeBindings().DB;if(!database)return new Set<string>();
-    try{await ensureNoviSchema(database);const rows=await database.prepare("SELECT season_number AS seasonNumber,episode_number AS episodeNumber FROM media_assets WHERE tvdb_id=? AND media_type='series' AND state='stored'").bind(id).all<{seasonNumber:number|null;episodeNumber:number|null}>();return new Set(rows.results.filter(row=>row.seasonNumber!==null&&row.episodeNumber!==null).map(row=>`${row.seasonNumber}:${row.episodeNumber}`));}catch{return new Set<string>();}
-  },dismissals);
+  const continuing=await resolveContinueWatching(history.filter(item=>view==="home"||item.mediaType===view),[],async(type,id)=>{const detail=await client.getTitle(type,id).catch(()=>null);if(detail?.overview)overviews.set(`${type}:${id}`,detail.overview);return detail;},loadStoredTvEpisodeKeys,dismissals);
   return {section,rails:[{id:"continue",title:"Continue Watching",items:continuing.slice(0,12).map(item=>({...item,overview:overviews.get(browseKey(item))||item.title.overview||null,href:tvTitleHref(item,item.target),play:{title:item.title,target:item.target,label:item.label}}))}]};
+}
+
+export async function loadStoredTvEpisodeKeys(id: number) {
+  const database = getRuntimeBindings().DB;
+  if (!database) return new Set<string>();
+  try {
+    await ensureNoviSchema(database);
+    const { results } = await database.prepare("SELECT season_number AS seasonNumber,episode_number AS episodeNumber FROM media_assets WHERE tvdb_id=? AND media_type='series' AND state='stored'")
+      .bind(id).all<{ seasonNumber: number | null; episodeNumber: number | null }>();
+    return new Set(results.filter(row => row.seasonNumber !== null && row.episodeNumber !== null)
+      .map(row => `${row.seasonNumber}:${row.episodeNumber}`));
+  } catch {
+    return new Set<string>();
+  }
 }
