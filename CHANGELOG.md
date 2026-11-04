@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV sidebar icons
+
+- Update the seven sidebar icons to match the supplied palette.
+
 ## 2026-11-03 - Standalone TV player
 
 - Play movies and episodes in the IPK with remote controls and synchronized progress.

@@ -21,7 +21,7 @@
         return Object.keys(types).filter(function (name) { return !!video.canPlayType(types[name]); });
       }
       device = {
-        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.0", platform: "webOS",
+        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.1", platform: "webOS",
         profile: {
           profileVersion: 4, maxStreamingBitRate: 40000000, maxStaticBitRate: 100000000,
           maxWidth: Math.max(1280, screen.width), maxHeight: Math.max(720, screen.height),
