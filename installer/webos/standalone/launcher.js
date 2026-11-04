@@ -9,7 +9,7 @@
   var watch = byId("watch"), back = byId("back"), container = byId("rows");
   var nav = byId("nav"), tabs = Array.prototype.slice.call(nav.querySelectorAll("button"));
   var sidebar = byId("sidebar"), shade = byId("shade"), preview = byId("preview");
-  var homeScrollFrame, homePreviewTimer;
+  var homeScrollFrame, homePreviewTimer, instantFocusCards = [];
   var sidebarOpen = false, sidebarReturn, previewKey, previewTimer, previewController;
   var backdrops = Object.create(null), summaries = Object.create(null);
   var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0, episodePage = 0;
@@ -204,10 +204,12 @@
     });
   }
 
-  function scrollRailToItem(button, behavior, direction) {
+  function scrollRailToItem(button, behavior, direction, target, bounds) {
     var rail = button.closest(".rail");
     if (!rail || rail.scrollWidth <= rail.clientWidth) return;
-    var target = button.getBoundingClientRect(), bounds = rail.getBoundingClientRect(), inset = 24;
+    target = target || button.getBoundingClientRect();
+    bounds = bounds || rail.getBoundingClientRect();
+    var inset = 24;
     var previous = button.previousElementSibling, next = button.nextElementSibling;
     var left = previous ? previous.getBoundingClientRect().left : target.left;
     var right = next ? next.getBoundingClientRect().right : target.right;
@@ -222,8 +224,17 @@
     if (delta) rail.scrollTo({ left: rail.scrollLeft + delta, behavior: behavior });
   }
 
-  function focus(button, smooth, direction) {
+  function focus(button, smooth, direction, changingRow) {
     if (!button) return;
+    instantFocusCards.forEach(function (card) { card.classList.remove("instant-focus"); });
+    instantFocusCards = [];
+    if (changingRow && view === "home" && !genre && !detail.open) {
+      // Scaling two posters while the whole page moves adds work on webOS.
+      instantFocusCards = [document.activeElement, button].filter(function (element) {
+        return element && element.classList.contains("card");
+      });
+      instantFocusCards.forEach(function (card) { card.classList.add("instant-focus"); });
+    }
     button.focus({ preventScroll: true });
     if (nav.contains(button)) return;
     var behavior = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
@@ -232,17 +243,23 @@
       scrollRailToItem(button, behavior, direction);
       return;
     }
-    if (rail && view === "home" && button.mediaItem) {
+    if (rail && view === "home" && !genre && !detail.open) {
       window.cancelAnimationFrame(homeScrollFrame);
       homeScrollFrame = window.requestAnimationFrame(function () {
-        if (view !== "home" || document.activeElement !== button) return;
-        var rect = button.getBoundingClientRect();
+        var active = document.activeElement;
+        if (view !== "home" || detail.open || !rail.contains(active)) return;
+        var rect = active.getBoundingClientRect();
+        var bounds = rail.getBoundingClientRect();
         var top = preview.hidden ? 24 : preview.offsetHeight + 12;
         var bottom = window.innerHeight - Math.round(window.innerHeight * 0.15);
         var delta = rect.top < top ? rect.top - top : Math.max(0, rect.bottom - bottom);
-        var scrollTop = Math.max(0, window.scrollY + delta);
-        scrollRailToItem(button, "auto");
-        if (Math.abs(scrollTop - window.scrollY) > 2) window.scrollTo({ top: scrollTop, behavior: "auto" });
+        var scrollY = window.scrollY;
+        var scrollTop = Math.max(0, scrollY + delta);
+        // A remembered card normally remains visible in its own rail.
+        if (active === button && (!changingRow || rect.left < bounds.left || rect.right > bounds.right)) {
+          scrollRailToItem(active, "auto", 0, rect, bounds);
+        }
+        if (Math.abs(scrollTop - scrollY) > 2) window.scrollTo({ top: scrollTop, behavior: "auto" });
       });
       return;
     }
@@ -1185,7 +1202,9 @@
       return;
     } else return;
     event.preventDefault();
-    if (nextRow !== row || nextColumn !== column) focus(rows[nextRow][nextColumn], true, code === 37 ? -1 : code === 39 ? 1 : 0);
+    if (nextRow !== row || nextColumn !== column) {
+      focus(rows[nextRow][nextColumn], true, code === 37 ? -1 : code === 39 ? 1 : 0, nextRow !== row);
+    }
   });
   try { refreshToken = window.localStorage.getItem(storageKey); }
   catch (error) { /* Continue with manual sign-in. */ }

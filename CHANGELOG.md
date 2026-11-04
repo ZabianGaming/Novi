@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV vertical Home navigation
+
+- Reveal Home rows without animating poster scale during vertical moves, and skip horizontal scroll correction when the remembered card is still visible.
+
 ## 2026-11-03 - Standalone TV Home rail performance
 
 - Mount Home posters in batches as focus approaches the end of a rail, preserving the current selection and access to all titles.
