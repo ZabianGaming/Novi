@@ -172,12 +172,21 @@
     } : null);
   }
 
-  function setRow(index, buttons) {
-    rows[index] = buttons;
-    remembered[index] = 0;
-    buttons.forEach(function (button, position) {
+  function setRow(index, buttons, append) {
+    var start = append && rows[index] ? rows[index].length : 0;
+    rows[index] = start ? rows[index].concat(buttons) : buttons;
+    if (!start) remembered[index] = 0;
+    buttons.forEach(function (button, offset) {
+      var position = start + offset;
       button.onfocus = function () {
         row = index; column = position; remembered[index] = position;
+        var slot = slots[index - 2];
+        if (slot && slot.moreCards && position >= rows[index].length - 4) {
+          clearTimeout(slot.cardTimer);
+          slot.cardTimer = setTimeout(function () {
+            if (slots[index - 2] === slot && slot.rail.contains(document.activeElement)) slot.moreCards();
+          }, 100);
+        }
         if (button.mediaItem) {
           clearTimeout(homePreviewTimer);
           if (view === "home" && !preview.hidden) {
@@ -658,7 +667,16 @@
   }
 
   function watchRail(rail) {
-    rail.onscroll = function () { updateRailEdge(rail); };
+    if (!rail.onscroll) {
+      var frame = null;
+      rail.onscroll = function () {
+        if (frame !== null) return;
+        frame = window.requestAnimationFrame(function () {
+          frame = null;
+          if (document.body.contains(rail)) updateRailEdge(rail);
+        });
+      };
+    }
     updateRailEdge(rail);
   }
   window.addEventListener("resize", function () {
@@ -668,14 +686,33 @@
   function renderRail(index, items, append) {
     var slot = slots[index];
     if (!Array.isArray(items) || !items.length) { slot.section.hidden = true; return; }
-    var buttons = items.slice(0, 36).map(function (item, position) {
+    var cards = items.slice(0, 36);
+    if (view === "home" && !genre && slot.rail.className === "rail") {
+      var mounted = 0, batchSize = 10;
+      slot.moreCards = function () {
+        clearTimeout(slot.cardTimer);
+        var start = mounted;
+        mounted = Math.min(cards.length, mounted + batchSize);
+        if (mounted === cards.length) slot.moreCards = null;
+        mountRailCards(index, slot, cards.slice(start, mounted), start > 0);
+      };
+      slot.moreCards();
+      return;
+    }
+    mountRailCards(index, slot, cards, append);
+  }
+
+  function mountRailCards(index, slot, items, append) {
+    var fragment = document.createDocumentFragment();
+    var start = append ? (rows[index + 2] || []).length : 0;
+    var buttons = items.map(function (item, position) {
       var button = document.createElement("button");
       button.className = "card";
       button.mediaItem = item;
       var art = document.createElement("span");
       var isCategory = Boolean(genre) || index >= 8;
       art.className = isCategory ? "art category-art" : "art";
-      art.style.backgroundColor = colors[(index + position) % colors.length];
+      art.style.backgroundColor = colors[(index + start + position) % colors.length];
       button.setAttribute("aria-label", item.name);
       var fallback = document.createElement("span");
       fallback.className = "poster-label";
@@ -708,10 +745,11 @@
         art.appendChild(track);
       }
       button.onclick = function () { openTitle(item, button); };
-      slot.rail.appendChild(button);
+      fragment.appendChild(button);
       return button;
     });
-    setRow(index + 2, append ? (rows[index + 2] || []).concat(buttons) : buttons);
+    slot.rail.appendChild(fragment);
+    setRow(index + 2, buttons, append);
     slot.section.hidden = false;
     if (slot.rail.className === "rail") watchRail(slot.rail);
   }
@@ -1114,6 +1152,12 @@
     if (event.target === query && (code === 39 || code === 13 || (code === 37 && query.selectionStart > 0))) return;
     var activeRow = rows[row];
     if (!activeRow || !activeRow.length) return;
+    var slot = slots[row - 2];
+    if (code === 39 && column === activeRow.length - 1 && slot && slot.moreCards) {
+      // A held arrow can reach the end before the scheduled batch.
+      slot.moreCards();
+      activeRow = rows[row];
+    }
     var grid = activeRow[column] && activeRow[column].closest(".grid");
     var columns = window.innerWidth < 1500 ? 5 : 6;
     if (code === 37 && (grid ? column % columns === 0 : column === 0)) {

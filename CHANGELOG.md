@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV Home rail performance
+
+- Mount Home posters in batches as focus approaches the end of a rail, preserving the current selection and access to all titles.
+- Update the horizontal overflow fade at most once per animation frame while scrolling.
+
 ## 2026-11-03 - Standalone TV artwork and watched state
 
 - Show uncropped category posters with media badges, align sign-in feedback, and style the playback timeline.
