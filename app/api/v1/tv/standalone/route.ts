@@ -113,11 +113,12 @@ async function handle(request: Request, write: boolean) {
       return reply({ rails: [{ id: "search", title: playlist.name, items }] });
     }
     if (section === "genre") {
-      const genre = findGenre(query.get("genre"));
+      const combined = query.get("genre") === "action-adventure";
+      const genre = findGenre(combined ? "action" : query.get("genre"));
       if (!genre) return reply({ detail: "Unknown genre." }, 400);
       const view = query.get("view");
-      const items = await new TvdbClient().browseGenres([genre.slug], view === "movie" || view === "series" ? view : "all", 0, view === "movie" || view === "series" ? 12 : 36);
-      return reply({ rails: [{ id: "search", title: genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
+      const items = await new TvdbClient().browseGenres(combined ? ["action", "adventure"] : [genre.slug], view === "movie" || view === "series" ? view : "all", 0, view === "movie" || view === "series" ? 12 : 36);
+      return reply({ rails: [{ id: "search", title: combined ? "Action & Adventure" : genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
     }
     if (section === "search") {
       const term = (query.get("q") || "").trim().slice(0, 120);
@@ -214,7 +215,7 @@ async function handle(request: Request, write: boolean) {
         dismissals: async () => normalizeContinueDismissals(user.user_metadata?.novi_continue_dismissals),
       },
     });
-    return reply({ genres: view !== "watchlist" && section === "discovery" && query.get("layout") === "sidebar" ? CATALOG_GENRES.map(({slug, name}) => ({slug, name})) : undefined, rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
+    return reply({ genres: view !== "watchlist" && section === "discovery" && query.get("layout") === "sidebar" ? CATALOG_GENRES.filter(genre => genre.slug !== "adventure").map(({slug, name}) => slug === "action" ? { slug: "action-adventure", name: "Action & Adventure" } : { slug, name }) : undefined, rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
   } catch (error) {
     if (error instanceof PersonalDataError && error.status === 404) return reply({ detail: error.message }, 404);
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);

@@ -132,7 +132,7 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
     if (!elements.has(id)) elements.set(id, {
       hidden: false, paused: true, currentTime: 0, duration: 1200,
       classList: { add() {}, remove() {}, contains: () => false },
-      focus() {}, addEventListener() {}, canPlayType: () => "probably",
+      focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
       showModal() { this.open = true; }, close() { this.open = false; },
       load() {}, play() { this.paused = false; return Promise.resolve(); },
       pause() { this.paused = true; }, removeAttribute() { delete this.src; },

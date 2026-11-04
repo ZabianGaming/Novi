@@ -9,6 +9,7 @@
   var watch = byId("watch"), back = byId("back"), container = byId("rows");
   var nav = byId("nav"), tabs = Array.prototype.slice.call(nav.querySelectorAll("button"));
   var sidebar = byId("sidebar"), shade = byId("shade"), preview = byId("preview");
+  var homeScrollFrame, homePreviewTimer;
   var sidebarOpen = false, sidebarReturn, previewKey, previewTimer, previewController;
   var backdrops = Object.create(null), summaries = Object.create(null);
   var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0, episodePage = 0;
@@ -170,7 +171,12 @@
     buttons.forEach(function (button, position) {
       button.onfocus = function () {
         row = index; column = position; remembered[index] = position;
-        if (button.mediaItem) showPreview(button.mediaItem);
+        if (button.mediaItem) {
+          clearTimeout(homePreviewTimer);
+          if (view === "home" && !preview.hidden) {
+            homePreviewTimer = setTimeout(function () { showPreview(button.mediaItem); }, 120);
+          } else showPreview(button.mediaItem);
+        }
         else if (view === "search" && index >= 2 && !nav.contains(button)) clearPreview();
         if (view === "search" && index === 1) {
           clearPreview();
@@ -208,6 +214,17 @@
     var rail = button.closest(".rail");
     if (rail && direction) {
       scrollRailToItem(button, behavior, direction);
+      return;
+    }
+    if (rail && view === "home" && button.mediaItem && smooth) {
+      window.cancelAnimationFrame(homeScrollFrame);
+      homeScrollFrame = window.requestAnimationFrame(function () {
+        if (document.activeElement !== button) return;
+        scrollRailToItem(button, "auto");
+        var rect = button.getBoundingClientRect();
+        var delta = (rect.top + rect.bottom) / 2 - window.innerHeight * 0.63;
+        if (Math.abs(delta) > 2) window.scrollTo({ top: Math.max(0, window.scrollY + delta), behavior: behavior });
+      });
       return;
     }
     var target = button.getBoundingClientRect();
@@ -292,6 +309,7 @@
   }
 
   function clearPreview() {
+    clearTimeout(homePreviewTimer);
     clearTimeout(previewTimer);
     if (previewController) previewController.abort();
     previewKey = null;

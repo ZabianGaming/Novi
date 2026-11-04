@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV browsing and player overlay
+
+- Combine Action and Adventure in TV browsing, defer Home preview updates, and bring the desktop player layout to the IPK.
+
 ## 2026-11-03 - Standalone TV sidebar icons
 
 - Update the seven sidebar icons to match the supplied palette.

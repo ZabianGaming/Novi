@@ -45,16 +45,34 @@
 <dialog id="player" aria-labelledby="player-title">
   <video id="player-video" playsinline preload="metadata"></video>
   <section id="player-controls" aria-label="Playback controls">
-    <h2 id="player-title"></h2>
-    <p id="player-notice" role="status"></p>
-    <div class="player-timing"><input id="player-timeline" type="range" aria-label="Seek" min="0" max="1" step="1"><span id="player-time"></span></div>
-    <div class="player-actions">
-      <button id="player-toggle">Play</button>
-      <button id="player-captions">Captions</button>
-      <button id="player-audio" hidden>Audio</button>
-      <button id="player-replace">Try New Version</button>
-      <button id="player-next" hidden>Next Episode</button>
-      <button id="player-close">Back</button>
+    <div class="player-top">
+      <h2 id="player-title"></h2>
+      <div class="player-actions">
+        <button id="player-replace">Try New Version</button>
+        <button id="player-close" aria-label="Close playback">&#215;</button>
+      </div>
+    </div>
+    <div class="player-center">
+      <button id="player-rewind" aria-label="Rewind 15 seconds">&#8630; 15</button>
+      <button id="player-toggle" aria-label="Play">&#9654;</button>
+      <button id="player-forward" aria-label="Forward 15 seconds">15 &#8631;</button>
+      <p id="player-notice" role="status"></p>
+    </div>
+    <div class="player-bottom">
+      <section id="player-menu" aria-label="Playback settings" hidden>
+        <strong>Playback settings</strong>
+        <p id="player-info"></p>
+        <button id="player-audio" hidden>Audio</button>
+        <button id="player-menu-close">Done</button>
+      </section>
+      <input id="player-timeline" type="range" aria-label="Playback position" min="0" max="1" step="1">
+      <div class="player-actions">
+        <span id="player-time"></span>
+        <span class="player-spacer"></span>
+        <button id="player-captions" aria-label="English captions" aria-pressed="false">CC</button>
+        <button id="player-settings" aria-label="Playback settings" aria-expanded="false" aria-controls="player-menu">&#9881;</button>
+        <button id="player-next" hidden>Next Episode</button>
+      </div>
     </div>
   </section>
 </dialog>
