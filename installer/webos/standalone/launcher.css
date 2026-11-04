@@ -89,7 +89,7 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 .categories.title-actions { flex-wrap: nowrap; }
 .categories button { flex: none; white-space: nowrap; }
 
-#episode-preview { min-height: 168px; }
+#episode-preview { margin: 0 0 16px; }
 #episode-preview h3 { margin: 0 0 8px; }
 #episode-preview p { margin: 0 0 8px; }
 .episode-card { position: relative; display: block; flex: 0 0 28vw; max-width: 440px; height: 15.75vw; max-height: 247px; margin-right: 18px; overflow: hidden; border: 0; padding: 0; background: #141d2b; }
@@ -99,3 +99,7 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 #episode-mark { margin: 12px 12px 12px 0; }
 #action-status:empty { display: none; }
 #playlist-list .rail button { flex: none; white-space: nowrap; }
+
+body.signing-in main { min-height: 100vh; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 32px; }
+body.signing-in main::after { display: none; }
+#login { width: 440px; max-width: 100%; }

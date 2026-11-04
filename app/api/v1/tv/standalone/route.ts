@@ -1,3 +1,4 @@
+import { matchingPlaylists } from "@/app/catalog-search-view";
 import { browsePublicPlaylists, readPublicPlaylist } from "@/modules/playlists/public";
 import { cloudPublicPlaylist, cloudPublicPlaylists } from "@/modules/playlists/public-cloud";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -97,10 +98,18 @@ async function handle(request: Request, write: boolean) {
     if (section === "search") {
       const term = (query.get("q") || "").trim().slice(0, 120);
       if (term.length < 2) return reply({ rails: [] });
-      const page = await new TvdbClient().findTitlesPage(term, "all", "relevance", 0);
-      return reply({ rails: [{ id: "search", title: "Search results", items: page.data.slice(0, 36).map(item => presentation({ ...item, href: "" })) }] });
+      const offset = Math.min(420, Math.max(0, Number.parseInt(query.get("offset") || "0", 10) || 0));
+      const [page, playlists] = await Promise.all([
+        new TvdbClient().findTitlesPage(term, "all", "relevance", offset),
+        offset === 0 ? browsePublicPlaylists(user.id, owner => cloudPublicPlaylists(owner, client)).catch(() => []) : [],
+      ]);
+      return reply({
+        rails: [{ id: "search", title: "Search results", items: page.data.map(item => presentation({ ...item, href: "" })) }],
+        playlists: matchingPlaylists(term, playlists).map(({ id, name }) => ({ id, name })),
+        nextOffset: page.nextOffset,
+      });
     }
-    if (section === "title" || section === "artwork") {
+    if (section === "title" || section === "artwork" || section === "summary") {
       const type = query.get("mediaType");
       const id = query.get("tvdbId") || "";
       if ((type !== "movie" && type !== "series") || !/^[1-9]\d{0,11}$/.test(id)) return reply({ detail: "Invalid title." }, 400);
@@ -110,6 +119,7 @@ async function handle(request: Request, write: boolean) {
         return reply({ imageUrl: art?.imageUrl ?? null });
       }
       const title = await tvdb.getTitle(type, Number(id));
+      if (section === "summary") return reply({ overview: title.overview });
       const orderedSeasons = [...title.seasons].sort((a, b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity));
       const seasons = orderedSeasons.map(season => season.seasonNumber);
       const [saved, progress] = await Promise.all([

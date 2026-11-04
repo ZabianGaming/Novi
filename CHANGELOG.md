@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV search and title details
+
+- Center sign-in, load missing movie synopses, and move search focus to results with progressive paging and public playlist matches.
+- Show selected episode metadata above playback controls and add recovery for transient title-load failures.
+
 ## 2026-11-03 - Standalone TV saved sign-in recovery
 
 - Distinguish rejected saved sessions from temporary connection failures and handle legacy token error responses.

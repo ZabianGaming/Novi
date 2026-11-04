@@ -35,11 +35,11 @@
 </main>
 <dialog id="detail" aria-labelledby="title">
   <button id="back">← Back</button>
-  <section class="hero"><img id="title-art" alt="" hidden><div class="copy"><h1 id="title"></h1><p id="title-meta"></p><p id="synopsis" class="overview"></p><div class="title-actions"><a class="pill" id="watch">▶ Play on Novi</a>
+  <section class="hero"><img id="title-art" alt="" hidden><div class="copy"><h1 id="title"></h1><p id="title-meta"></p><p id="synopsis" class="overview"></p><div id="episode-preview" hidden><h3 id="episode-name"></h3><p id="episode-meta"></p><p id="episode-overview" class="overview"></p></div><div class="title-actions"><a class="pill" id="watch">▶ Play on Novi</a>
   <button id="save-title" disabled>Add to Watchlist</button><button id="playlist-title">Add to Playlist</button><button id="mark-title" disabled>Mark watched</button></div>
   <div id="playlist-picker" hidden><label>Playlist <select id="playlist-choice"></select></label><button id="playlist-add" disabled>Add title</button></div>
-  <p id="action-status" role="status"></p></div></section>
-  <section id="episodes" hidden><h2>Episodes</h2><label>Season <select id="season"></select></label><p id="episode-status" role="status"></p><div id="episode-preview" hidden><h3 id="episode-name"></h3><p id="episode-meta"></p><p id="episode-overview" class="overview"></p></div><div id="episode-list" class="rail"></div><button id="episode-mark" class="pill" hidden>Mark watched</button><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
+  <p id="action-status" role="status"></p><button id="retry-title" class="pill" hidden>Retry title details</button></div></section>
+  <section id="episodes" hidden><h2>Episodes</h2><label>Season <select id="season"></select></label><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="episode-mark" class="pill" hidden>Mark watched</button><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
 </dialog>
 <script src="config.js"></script>
 <script src="launcher.js"></script>

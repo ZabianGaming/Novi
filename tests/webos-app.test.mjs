@@ -91,7 +91,7 @@ test("standalone saved sign-in distinguishes token rejection from a temporary ou
       if (!elements.has(id)) elements.set(id, {
         querySelectorAll: () => [], addEventListener() {}, focus() {}, scrollTo() {},
         getBoundingClientRect: () => ({ top: 100, bottom: 150 }),
-        contains: () => false, closest: () => null, classList: { remove() {}, toggle() {} },
+        contains: () => false, closest: () => null, classList: { add() {}, remove() {}, toggle() {} },
       });
       return elements.get(id);
     };
