@@ -14,7 +14,7 @@ import { tvTitleHref } from "./interface-model";
 import type { BrowseSection, BrowseSectionData, BrowseView } from "./progressive-model";
 
 /** Called only after route authorization. Each section has independent dependencies. */
-export async function loadTvBrowseSection(owner:string,view:BrowseView,section:BrowseSection,options:{offset?:number;mediaType?:"movie"|"series";tvdbId?:number;personal?:{watchlist:()=>ReturnType<typeof listWatchlist>;progress:()=>ReturnType<typeof listPlaybackProgress>;dismissals:()=>ReturnType<typeof readContinueDismissals>}}={}):Promise<BrowseSectionData>{
+export async function loadTvBrowseSection(owner:string,view:BrowseView,section:BrowseSection,options:{splitDiscovery?:boolean;offset?:number;mediaType?:"movie"|"series";tvdbId?:number;personal?:{watchlist:()=>ReturnType<typeof listWatchlist>;progress:()=>ReturnType<typeof listPlaybackProgress>;dismissals:()=>ReturnType<typeof readContinueDismissals>}}={}):Promise<BrowseSectionData>{
   const client=new TvdbClient();
   const visible=(items:CatalogItem[])=>items.filter(item=>view==="home"||view==="watchlist"||item.mediaType===view).slice(0,12);
   const toBrowse=(item:CatalogItem):BrowseItem=>({...item,href:tvTitleHref(item)});
@@ -30,6 +30,13 @@ export async function loadTvBrowseSection(owner:string,view:BrowseView,section:B
     if(!getTvdbConfiguration().configured)return {section,rails:[],notice:"Catalog setup is required on the server."};
     const [catalog,plays]=await Promise.all([client.discover(),householdPlays(getRuntimeBindings().DB)]);
     const trending=rankTrending(catalog.trendingPool.filter(item=>view==="home"||item.mediaType===view),{plays:plays.current,previousPlays:plays.previous});
+    if (view === "home" && options.splitDiscovery) {
+      return {section, rails: [
+        {id:"movies", title:"Movies", items:visible(trending.filter(item=>item.mediaType==="movie")).map(toBrowse)},
+        {id:"shows", title:"TV Shows", items:visible(trending.filter(item=>item.mediaType==="series")).map(toBrowse)},
+        {id:"releases", title:"New releases", items:visible(catalog.newReleases).map(toBrowse)},
+      ]};
+    }
     return {section,...(view==="home"?{featured:featuredPicks(trending,catalog.newReleases,new Date().toISOString().slice(0,10)).map(toBrowse)}:{}),rails:[{id:"trending",title:view==="movie"?"Trending movies":view==="series"?"Trending shows":"Trending",items:visible(trending).map(toBrowse)},{id:"releases",title:"New releases",items:visible(catalog.newReleases).map(toBrowse)}]};
   }
   if(section==="artwork"){

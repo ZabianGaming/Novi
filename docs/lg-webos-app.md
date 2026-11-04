@@ -25,11 +25,11 @@ not part of this TV pilot. Sign-in and playback acceptance remain pending.
 ## Install the standalone preview
 
 Run `npm run build:webos -- standalone` and install
-`dist-webos/standalone/org.novi.tv.standalone_0.3.3_all.ipk`. Launch **Novi
+`dist-webos/standalone/org.novi.tv.standalone_0.4.0_all.ipk`. Launch **Novi
 Standalone Preview** and use your invited preview account. This app has its
 own ID and can be compared against both existing packages.
 
-Home, Shows, Movies, Watchlist, Search, Settings and title details render locally. The packaged screens use the hosted TV visual layout, including the featured carousel and season and episode browsing. Supabase verifies sign-in and Cloudflare
+Search, Home, Movies, TV Shows, My Watchlist, Playlists, Settings and title details render locally. Press Left at the start of a row to open the sidebar and Right to return. Focused titles update the browsing preview, and episodes appear in a horizontal row. Supabase verifies sign-in and Cloudflare
 loads the authenticated viewer's Continue Watching and Watchlist, plus catalog
 rows. The access token stays in memory. The app saves and rotates a refresh token
 in app storage to restore sign-in. To verify upgrade retention, sign in on

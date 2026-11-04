@@ -23,7 +23,7 @@ export async function buildWebos(target = "preview") {
     await copyFile(resolve(directory, file), resolve(stage, file));
   }
   if (target === "standalone") {
-    appinfo.version = "0.3.3";
+    appinfo.version = "0.4.0";
     appinfo.appDescription = "Packaged Novi TV client for Cloudflare preview";
   }
   if (target === "prototype") {

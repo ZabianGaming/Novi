@@ -8,9 +8,11 @@
   var refresh = byId("refresh"), signout = byId("signout"), signin = byId("signin");
   var watch = byId("watch"), back = byId("back"), container = byId("rows");
   var nav = byId("nav"), tabs = Array.prototype.slice.call(nav.querySelectorAll("button"));
-  var rotating = true, backdrops = Object.create(null);
-  var view = "home", offset = 0, picks = [], pick = 0, currentTitle, titleRequest = 0, episodePage = 0;
-  var detailRows = [], featured = byId("featured"), search = byId("search"), settings = byId("settings");
+  var sidebar = byId("sidebar"), shade = byId("shade"), preview = byId("preview");
+  var sidebarOpen = false, sidebarReturn, previewKey, previewTimer, previewController;
+  var backdrops = Object.create(null);
+  var view = "home", offset = 0, currentTitle, titleRequest = 0, episodePage = 0;
+  var detailRows = [], search = byId("search"), settings = byId("settings");
 
   var storageKey = "novi.tv.auth.v1:" + origin;
   var refreshToken = null, refreshRequest = null, authRevision = 0;
@@ -78,7 +80,7 @@
       return (token === session ? refreshSession() : Promise.resolve(session)).then(send);
     });
   }
-  var railNames = ["Continue Watching", "Your Watchlist", "Trending", "New releases", "Search results"];
+  var railNames = ["Continue Watching", "My Watchlist", "Movies", "TV Shows", "Search results", "New releases", "Browse categories"];
   var session = null, generation = 0, requestController = null;
   var rows = [], slots = [], remembered = [], row = 0, column = 0, returnFocus;
   var colors = ["#385773", "#59476e", "#34615e", "#674650"];
@@ -118,35 +120,43 @@
     rows[index] = buttons;
     remembered[index] = 0;
     buttons.forEach(function (button, position) {
-      button.onfocus = function () { row = index; column = position; remembered[index] = position; };
+      button.onfocus = function () {
+        row = index; column = position; remembered[index] = position;
+        if (button.mediaItem) showPreview(button.mediaItem);
+
+      };
     });
   }
 
   function focus(button, smooth) {
     if (!button) return;
     button.focus({ preventScroll: true });
+    if (nav.contains(button)) return;
     var behavior = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     var rail = button.closest(".rail");
     var target = button.getBoundingClientRect();
     if (rail) {
+      var railItem = button.closest(".episode");
+      var horizontal = railItem ? railItem.getBoundingClientRect() : target;
       var railBounds = rail.getBoundingClientRect();
       // Allow room for the focus ring and the card's scale animation.
       var inset = 24;
-      if (target.left < railBounds.left + inset) rail.scrollLeft += target.left - railBounds.left - inset;
-      else if (target.right > railBounds.right - inset) rail.scrollLeft += target.right - railBounds.right + inset;
+      if (horizontal.left < railBounds.left + inset) rail.scrollTo({ left: rail.scrollLeft + horizontal.left - railBounds.left - inset, behavior: behavior });
+      else if (horizontal.right > railBounds.right - inset) rail.scrollTo({ left: rail.scrollLeft + horizontal.right - railBounds.right + inset, behavior: behavior });
     }
 
     var dialogActive = detail.open && detail.contains(button);
     var scroller = dialogActive ? detail : window;
     var viewport = dialogActive ? detail.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-    var top = viewport.top + (dialogActive ? 24 : nav.parentElement.offsetHeight + 16);
+    var top = viewport.top + (dialogActive ? 24 : preview.hidden ? 24 : preview.offsetHeight + 12);
     var bottom = viewport.bottom - Math.round(window.innerHeight * 0.15);
     var hero = button.closest(".hero");
     var heroTop = hero ? hero.getBoundingClientRect().top : top;
     var position = dialogActive ? detail.scrollTop : window.scrollY;
     var delta = 0;
-    if (!dialogActive && nav.contains(button)) delta = -position;
-    else if (heroTop < top && target.bottom - heroTop <= bottom - top) delta = heroTop - top;
+    if (!dialogActive && rail && button.mediaItem) {
+      delta = (target.top + target.bottom) / 2 - window.innerHeight * 0.63;
+    } else if (heroTop < top && target.bottom - heroTop <= bottom - top) delta = heroTop - top;
     else if (target.top < top) delta = target.top - top;
     else if (target.bottom > bottom) delta = target.bottom - bottom;
     if (delta) scroller.scrollTo({ top: Math.max(0, position + delta), behavior: behavior });
@@ -160,9 +170,11 @@
     session = null;
     container.textContent = "";
     if (detail.open) detail.close();
-    nav.hidden = featured.hidden = search.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
+    setSidebar(false);
+    clearPreview();
+    sidebar.hidden = nav.hidden = search.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
     byId("playlist-list").hidden = true;
-    view = "home"; offset = 0; picks = []; currentTitle = null;
+    view = "home"; offset = 0; currentTitle = null;
     backdrops = Object.create(null);
     login.hidden = false;
     signin.disabled = retrySession.disabled = false;
@@ -202,30 +214,65 @@
     }).catch(function () {});
   }
 
-  function showFeature(index) {
-    if (!picks.length || (picks.length === 1 && index !== 0)) return;
-    pick = (index + picks.length) % picks.length;
-    var item = picks[pick], current = generation, position = pick;
-    featured.hidden = false;
-    byId("feature-name").textContent = item.name;
-    byId("feature-meta").textContent = [item.year, item.mediaType === "movie" ? "Movie" : "Series"].filter(Boolean).join(" Â· ");
-    byId("feature-overview").textContent = item.overview || "";
-    byId("count").textContent = (pick + 1) + " / " + picks.length;
-    byId("feature-play").href = origin + pathFor(item);
-    backdrop("feature-art", item, function () { return generation === current && pick === position; });
+  function clearPreview() {
+    clearTimeout(previewTimer);
+    if (previewController) previewController.abort();
+    previewKey = null;
+    preview.hidden = true;
+    document.body.classList.remove("has-preview");
   }
-  var rotation = byId("rotation");
-  rotation.onclick = function () {
-    rotating = !rotating;
-    rotation.textContent = rotating ? "\u275A\u275A" : "\u25B6";
-    rotation.setAttribute("aria-label", rotating ? "Pause carousel rotation" : "Resume carousel rotation");
-  };
-  setInterval(function () {
-    if (rotating && !featured.hidden && !detail.open && !document.hidden && !featured.contains(document.activeElement)) showFeature(pick + 1);
-  }, 10000);
-  byId("previous").onclick = function () { showFeature(pick - 1); };
-  byId("next").onclick = function () { showFeature(pick + 1); };
-  byId("feature-info").onclick = function () { if (picks.length) openTitle(picks[pick], this); };
+
+  function showPreview(item) {
+    var key = pathFor(item);
+    if (!key || key === previewKey) return;
+    clearPreview();
+    previewKey = key;
+    preview.hidden = false;
+    document.body.classList.add("has-preview");
+    byId("preview-name").textContent = item.name;
+    byId("preview-meta").textContent = [item.year, item.detail || (item.mediaType === "movie" ? "Movie" : "TV Show")].filter(Boolean).join(" \u00b7 ");
+    byId("preview-overview").textContent = item.overview || "";
+    var art = byId("preview-art");
+    art.onload = function () {
+      if (art.animate && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        art.animate([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180 });
+      }
+    };
+    image("preview-art", backdrops[key] || item.imageUrl);
+    if (backdrops[key]) return;
+    previewTimer = setTimeout(function () {
+      previewController = new AbortController();
+      authorized("artwork" + titleQuery(item), previewController.signal).then(function (data) {
+        if (previewKey !== key) return;
+        backdrops[key] = imageUrl(data.imageUrl) || item.imageUrl || "";
+        if (backdrops[key]) image("preview-art", backdrops[key]);
+      }).catch(function () {});
+    }, 160);
+  }
+
+  function setSidebar(open) {
+    sidebarOpen = open;
+    sidebar.classList.toggle("expanded", open);
+    shade.hidden = !open;
+  }
+
+  function firstContent() {
+    for (var index = 1; index < rows.length; index++) {
+      if (rows[index] && rows[index].length) return rows[index][0];
+    }
+  }
+
+  function openSidebar() {
+    sidebarReturn = document.activeElement;
+    setSidebar(true);
+    focus(nav.querySelector('[aria-current="page"]'));
+  }
+
+  function closeSidebar() {
+    setSidebar(false);
+    focus(sidebarReturn && !nav.contains(sidebarReturn) && document.body.contains(sidebarReturn) ? sidebarReturn : firstContent());
+  }
+  shade.onclick = closeSidebar;
   var season = byId("season"), episodeStatus = byId("episode-status"), episodes = byId("episodes");
   var previousEpisodes = byId("prev-episodes"), nextEpisodes = byId("next-episodes");
 
@@ -239,7 +286,7 @@
     if (!picker.hidden) detailRows.push([playlistChoice, playlistAdd].filter(function (button) { return !button.disabled; }));
     if (!episodes.hidden) {
       detailRows.push([season]);
-      detailRows = detailRows.concat(episodeRows);
+      if (episodeRows.length) detailRows.push([].concat.apply([], episodeRows));
       var pages = [previousEpisodes, nextEpisodes].filter(function (button) { return !button.hidden; });
       if (pages.length) detailRows.push(pages);
     }
@@ -345,6 +392,10 @@
           thumb.alt = "";
           thumb.loading = "lazy";
           article.appendChild(thumb);
+        } else {
+          var placeholder = document.createElement("div");
+          placeholder.className = "episode-art";
+          article.appendChild(placeholder);
         }
         article.appendChild(copy);
         heading.textContent = episode.name || "Episode " + episode.episodeNumber;
@@ -433,6 +484,7 @@
     var buttons = items.slice(0, 36).map(function (item, position) {
       var button = document.createElement("button");
       button.className = "card";
+      button.mediaItem = item;
       var art = document.createElement("span");
       art.className = "art";
       art.style.backgroundColor = colors[(index + position) % colors.length];
@@ -471,9 +523,14 @@
     requestController = new AbortController();
     var signal = requestController.signal, current = ++generation;
     var sections = view === "watchlist" ? ["watchlist"] : view === "search" ? (term ? ["search"] : []) :
-      view === "settings" || view === "playlists" ? [] : ["continue", "watchlist", "discovery"];
+      view === "settings" || view === "playlists" ? [] : view === "home" ? ["continue", "discovery"] : ["discovery"];
     var remaining = sections.length, failures = 0, itemCount = 0;
-    login.hidden = featured.hidden = byId("pages").hidden = true;
+    setSidebar(false);
+    sidebarReturn = null;
+    clearPreview();
+    window.scrollTo(0, 0);
+    login.hidden = byId("pages").hidden = true;
+    sidebar.hidden = false;
     nav.hidden = false;
     search.hidden = view !== "search";
     settings.hidden = view !== "settings";
@@ -491,11 +548,10 @@
     container.textContent = "";
     rows = [];
     remembered = [];
-    picks = [];
     setRow(0, tabs);
     if (view === "settings") setRow(1, [refresh, signout]);
     if (view === "search") setRow(1, [byId("query"), byId("submit-search")]);
-    focus(view === "search" && !term ? byId("query") : selected);
+    focus(view === "search" ? byId("query") : view === "settings" ? refresh : selected);
     slots = railNames.map(function (name) {
       var section = document.createElement("section");
       section.hidden = true;
@@ -509,11 +565,24 @@
       return { section: section, rail: rail };
     });
     if (view === "playlists") loadPlaylists(current, signal);
+    if (view === "home") {
+      var categories = slots[6];
+      categories.section.hidden = false;
+      categories.rail.className = "categories";
+      setRow(8, ["movie", "series", "watchlist", "playlists"].map(function (category) {
+        var button = document.createElement("button");
+        button.textContent = nav.querySelector('[data-view="' + category + '"]').textContent;
+        button.onclick = function () { view = category; offset = 0; loadHome(); };
+        categories.rail.appendChild(button);
+        return button;
+      }));
+    }
     sections.forEach(function (section) {
-      authorized(section + "&view=" + view + "&offset=" + offset + "&q=" + encodeURIComponent(term || ""), signal).then(function (data) {
+      authorized(section + "&view=" + view + "&layout=sidebar&offset=" + offset + "&q=" + encodeURIComponent(term || ""), signal).then(function (data) {
         if (current !== generation) return;
         (data.rails || []).forEach(function (rail) {
-          var index = ["continue", "watchlist", "trending", "releases", "search"].indexOf(rail.id);
+          var index = ["continue", "watchlist", "movies", "shows", "search", "releases"].indexOf(rail.id);
+          if (rail.id === "trending") index = view === "series" ? 3 : 2;
           if (index !== -1) { renderRail(index, rail.items); itemCount += rail.items.length; }
         });
         if (data.grid) {
@@ -525,15 +594,7 @@
           next.hidden = offset + 30 >= data.grid.total;
           var pages = [previous, next].filter(function (button) { return !button.hidden; });
           byId("pages").hidden = !pages.length;
-          if (pages.length) setRow(7, pages);
-        }
-        if (view === "home" && data.featured) {
-          picks = data.featured.filter(pathFor);
-          if (picks.length) {
-            byId("previous").hidden = byId("next").hidden = rotation.hidden = picks.length === 1;
-            setRow(1, [byId("feature-play"), byId("feature-info"), byId("previous"), byId("next"), rotation].filter(function (button) { return !button.hidden; }));
-            showFeature(0);
-          }
+          if (pages.length) setRow(9, pages);
         }
         if (data.notice) failures++;
       }).catch(function (error) {
@@ -543,7 +604,10 @@
         } else failures++;
       }).then(function () {
         if (current !== generation) return;
-        if (--remaining === 0) status.textContent = failures ? "Some titles could not load. Select this tab again to retry." : itemCount ? "" : "No titles found.";
+        if (--remaining === 0) {
+          status.textContent = failures ? "Some titles could not load. Select this page again to retry." : itemCount ? "" : "No titles found.";
+          if (!sidebarOpen && document.activeElement === selected) focus(firstContent());
+        }
       });
     });
   }
@@ -573,11 +637,13 @@
         return button;
       });
       setRow(1, buttons);
+      if (!sidebarOpen && nav.contains(document.activeElement)) focus(buttons[0]);
       status.textContent = buttons.length ? "" : "No playlists yet.";
     }).catch(function () { if (current === generation) status.textContent = "Playlists could not load."; });
   }
   var playlistRevision = 0;
   tabs.forEach(function (button) {
+    button.onpointerenter = function () { if (!sidebarOpen) { sidebarReturn = document.activeElement; setSidebar(true); } };
     button.onclick = function () { view = button.getAttribute("data-view"); offset = 0; loadHome(); };
   });
   search.onsubmit = function (event) {
@@ -657,30 +723,55 @@
       return;
     }
     if (!session) return;
-    if (event.target === byId("query") && (code === 37 || code === 39 || code === 13)) return;
+    if (sidebarOpen || nav.contains(document.activeElement)) {
+      if (code === 38 || code === 40) {
+        event.preventDefault();
+        if (!sidebarOpen) openSidebar();
+        else focus(tabs[Math.max(0, Math.min(tabs.length - 1, column + (code === 38 ? -1 : 1)))]);
+      } else if (code === 39 || code === 461 || code === 27) {
+        event.preventDefault();
+        closeSidebar();
+      } else if (code === 37) {
+        event.preventDefault();
+        if (!sidebarOpen) openSidebar();
+      } else if (code === 13 && event.target !== document.activeElement) {
+        event.preventDefault();
+        document.activeElement.click();
+      }
+      return;
+    }
+    var query = byId("query");
+    if (event.target === query && (code === 39 || code === 13 || (code === 37 && query.selectionStart > 0))) return;
+    var activeRow = rows[row];
+    if (!activeRow || !activeRow.length) return;
+    var grid = activeRow[column] && activeRow[column].closest(".grid");
+    var columns = window.innerWidth < 1500 ? 5 : 6;
+    if (code === 37 && (grid ? column % columns === 0 : column === 0)) {
+      event.preventDefault();
+      openSidebar();
+      return;
+    }
     var nextRow = row, nextColumn = column;
-    if ((((view === "search" || view === "playlists") && row === 6) || (view === "watchlist" && row === 3)) && (code === 38 || code === 40)) {
-      var columns = window.innerWidth < 1500 ? 5 : 6;
+    if (grid && (code === 38 || code === 40)) {
       var target = column + (code === 38 ? -columns : columns);
-      if (target >= 0 && target < rows[row].length) {
-        event.preventDefault(); focus(rows[row][target], true); return;
+      if (target >= 0 && target < activeRow.length) {
+        event.preventDefault(); focus(activeRow[target], true); return;
       }
     }
-    if (code === 37) nextColumn = Math.max(0, column - 1);
-    else if (code === 39) nextColumn = Math.min(rows[row].length - 1, column + 1);
+    if (code === 37) nextColumn = column - 1;
+    else if (code === 39) nextColumn = Math.min(activeRow.length - 1, column + 1);
     else if (code === 38 || code === 40) {
       var step = code === 38 ? -1 : 1;
-      for (var index = row + step; index >= 0 && index < rows.length; index += step) {
-        if (rows[index] && rows[index].length) { nextRow = index; nextColumn = index === 1 && view === "home" ? Math.min(1, remembered[index]) : remembered[index]; break; }
+      for (var index = row + step; index > 0 && index < rows.length; index += step) {
+        if (rows[index] && rows[index].length) { nextRow = index; nextColumn = remembered[index]; break; }
       }
-    } else if (code === 13 && event.target !== rows[row][column]) {
+    } else if (code === 13 && event.target !== activeRow[column]) {
       event.preventDefault();
-      rows[row][column].click();
+      activeRow[column].click();
       return;
     } else return;
     event.preventDefault();
-    if (view === "home" && row === 1 && code === 38 && event.repeat) return;
-    if (nextRow !== row || nextColumn !== column) focus(rows[nextRow][nextColumn], nextRow !== row);
+    if (nextRow !== row || nextColumn !== column) focus(rows[nextRow][nextColumn], true);
   });
   try { refreshToken = window.localStorage.getItem(storageKey); }
   catch (error) { /* Continue with manual sign-in. */ }

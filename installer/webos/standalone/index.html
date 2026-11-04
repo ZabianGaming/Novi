@@ -2,9 +2,20 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Novi Standalone Preview</title><link rel="stylesheet" href="launcher.css"></head>
 <body>
-<header><strong>NOVI</strong><nav id="nav" aria-label="TV navigation" hidden>
-<button data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg>Home</button><button data-view="series"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18v14H3ZM8 2l4 4 4-4"/></svg>Shows</button><button data-view="movie"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v17H3ZM3 10h18M8 4l-3 6M15 4l-3 6M21 4l-3 6"/></svg>Movies</button><button data-view="watchlist"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/></svg>Watchlist</button><button data-view="playlists">Playlists</button><button data-view="search"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg>Search</button><button data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z"/></svg>Settings</button>
+<header id="sidebar" hidden><strong>NOVI</strong><nav id="nav" aria-label="TV navigation" hidden>
+<button data-view="search" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0"/></svg><span>Search</span></button>
+<button data-view="home" aria-label="Home"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10 12 3l9 7v11h-6v-7H9v7H3Z"/></svg><span>Home</span></button>
+<button data-view="movie" aria-label="Movies"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18v17H3ZM3 10h18M8 4l-3 6M15 4l-3 6M21 4l-3 6"/></svg><span>Movies</span></button>
+<button data-view="series" aria-label="TV Shows"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18v14H3ZM8 2l4 4 4-4"/></svg><span>TV Shows</span></button>
+<button data-view="watchlist" aria-label="My Watchlist"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13M3 6h.1M3 12h.1M3 18h.1"/></svg><span>My Watchlist</span></button>
+<button data-view="playlists" aria-label="Playlists"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h17M3 11h12M3 17h9m5-3 5 3-5 3Z"/></svg><span>Playlists</span></button>
+<button data-view="settings" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1Z"/></svg><span>Settings</span></button>
 </nav></header>
+<div id="shade" hidden></div>
+<section id="preview" hidden aria-label="Selected title">
+  <img id="preview-art" alt="" hidden>
+  <div class="preview-copy"><h1 id="preview-name"></h1><p id="preview-meta"></p><p id="preview-overview" class="overview"></p></div>
+</section>
 <main>
   <form id="login">
     <h1>Sign in to Novi</h1>
@@ -14,13 +25,7 @@
     <button id="retry-session" type="button" hidden>Retry saved sign-in</button>
   </form>
   <h1 id="heading" hidden></h1>
-  <section class="hero" id="featured" aria-label="Featured titles" hidden>
-    <img id="feature-art" alt="" hidden>
-    <div class="copy"><p class="eyebrow">New &amp; popular</p><h1 id="feature-name"></h1><p id="feature-meta"></p><p id="feature-overview" class="overview"></p>
-    <a class="pill" id="feature-play">▶ Play on Novi</a><button class="pill" id="feature-info">More Info</button></div>
-    <div class="carousel"><button id="previous" aria-label="Previous featured title">←</button><span id="count"></span><button id="next" aria-label="Next featured title">→</button><button id="rotation" aria-label="Pause carousel rotation">&#10074;&#10074;</button></div>
-  </section>
-  <form id="search" hidden><label>Search titles <input id="query" type="search" maxlength="120" minlength="2" required></label><button id="submit-search">Search</button></form>
+  <form id="search" hidden><label>Search titles <input id="query" type="text" inputmode="search" maxlength="120" minlength="2" required></label><button id="submit-search">Search</button></form>
   <section id="settings" hidden><h2>Account</h2><button id="refresh">Refresh library</button> <button id="signout">Sign out</button></section>
   <p id="status" role="status">Sign in to load your library.</p>
   <div id="playlist-list" hidden></div>
@@ -33,7 +38,7 @@
   <button id="save-title" disabled>Add to Watchlist</button><button id="playlist-title">Add to Playlist</button><button id="mark-title" disabled>Mark watched</button></div>
   <div id="playlist-picker" hidden><label>Playlist <select id="playlist-choice"></select></label><button id="playlist-add" disabled>Add title</button></div>
   <p id="action-status" role="status"></p></div></section>
-  <section id="episodes" hidden><h2>Episodes</h2><label>Season <select id="season"></select></label><p id="episode-status" role="status"></p><div id="episode-list"></div><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
+  <section id="episodes" hidden><h2>Episodes</h2><label>Season <select id="season"></select></label><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
 </dialog>
 <script src="config.js"></script>
 <script src="launcher.js"></script>

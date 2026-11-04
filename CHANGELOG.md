@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV sidebar and browsing layout
+
+- Add a remote-controlled sidebar, focused-title previews, centered poster rows, and horizontal episode browsing.
+- Order Home by Continue Watching, Movies, TV Shows, and browse categories.
+
 ## 2026-11-03 - Standalone TV card focus and palette
 
 - Animate focused title cards in rails and grids and use a darker navy for the app surfaces.

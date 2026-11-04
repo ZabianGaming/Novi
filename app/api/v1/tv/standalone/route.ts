@@ -116,6 +116,7 @@ async function handle(request: Request, write: boolean) {
     const offset = Math.min(6000, Math.max(0, Number.parseInt(query.get("offset") || "0", 10) || 0));
     const result = await loadTvBrowseSection(user.id, view, section, {
       offset,
+      splitDiscovery: query.get("layout") === "sidebar",
       personal: {
         watchlist: async () => (checked(await client.from("novi_watchlist").select("record").eq("user_id", user.id).order("added_at", { ascending: false }).limit(view === "watchlist" ? 500 : 60)) || []).map(row => row.record),
         progress: async () => (checked(await client.from("novi_playback_progress").select("record").eq("user_id", user.id).order("watched_at", { ascending: false }).limit(500)) || []).map(row => ({ ...row.record, accountId: user.id })).filter(trackablePlayback),
