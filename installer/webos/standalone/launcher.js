@@ -30,7 +30,10 @@
     return request(endpoint + "config").then(function (config) {
       if (!imageUrl(config.url) || typeof config.publishableKey !== "string") throw new Error("Sign-in unavailable");
       options.headers.apikey = config.publishableKey;
-      return request(config.url + "/auth/v1/" + path, options);
+      return request(config.url + "/auth/v1/" + path, options).catch(function (error) {
+        error.tokenExchange = path.indexOf("token?") === 0;
+        throw error;
+      });
     });
   }
 
@@ -45,6 +48,12 @@
     });
   }
 
+  function savedSessionRejected(error) {
+    return error.tokenExchange && (error.status === 400 || error.status === 401 || error.status === 403) &&
+      ["invalid_grant", "bad_jwt", "refresh_token_not_found", "refresh_token_already_used",
+        "session_not_found", "session_expired", "user_not_found", "user_banned"].indexOf(error.code) >= 0;
+  }
+
   function refreshSession() {
     if (refreshRequest) return refreshRequest;
     var revision = authRevision;
@@ -55,13 +64,18 @@
       }
       return data.access_token;
     }).catch(function (error) {
-      if (revision === authRevision && ["refresh_token_not_found", "refresh_token_already_used",
-          "session_not_found", "session_expired", "user_not_found", "user_banned"].indexOf(error.code) >= 0) {
+      if (revision === authRevision && savedSessionRejected(error)) {
         storeRefreshToken(null);
         showLogin("Session expired. Sign in again.");
       }
       throw error;
-    }).finally(function () { refreshRequest = null; });
+    }).then(function (token) {
+      refreshRequest = null;
+      return token;
+    }, function (error) {
+      refreshRequest = null;
+      throw error;
+    });
     return refreshRequest;
   }
 
@@ -108,7 +122,7 @@
         if (!response.ok) {
           var error = new Error("Request failed");
           error.status = response.status;
-          error.code = data && data.error_code;
+          error.code = data && (data.error_code || data.code || data.error);
           throw error;
         }
         return data;
@@ -782,8 +796,16 @@
     signin.disabled = retrySession.disabled = true;
     login.hidden = true;
     status.textContent = "Restoring your session…";
-    refreshSession().then(function () { loadHome(); }).catch(function () {
-      if (refreshToken) showLogin("Could not restore your session. Try again when connected.");
+    refreshSession().then(function () { loadHome(); }, function (error) {
+      if (!refreshToken) return;
+      var rejected = error.tokenExchange && (error.status === 400 || error.status === 401 || error.status === 403);
+      showLogin(rejected ? "Saved sign-in was rejected. Sign in again to replace it." :
+        "Could not reach sign-in. Retry the saved session when connected.");
+      if (rejected) {
+        retrySession.hidden = true;
+        setRow(0, [byId("email"), byId("password"), signin]);
+        focus(byId("email"));
+      }
     });
   }
 

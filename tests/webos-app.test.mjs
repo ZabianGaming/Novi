@@ -82,3 +82,45 @@ test("launcher handles offline, network failure and a bounded credential-free ha
   }
   await assert.rejects(buildWebos("https://private-token.example"), /custom origins/);
 });
+
+test("standalone saved sign-in distinguishes token rejection from a temporary outage", async () => {
+  const source = await readFile(new URL("../installer/webos/standalone/launcher.js", import.meta.url), "utf8");
+  for (const outcome of ["legacy rejection", "modern rejection", "offline", "server error", "unclassified rejection"]) {
+    const elements = new Map();
+    const byId = id => {
+      if (!elements.has(id)) elements.set(id, {
+        querySelectorAll: () => [], addEventListener() {}, focus() {}, scrollTo() {},
+        getBoundingClientRect: () => ({ top: 100, bottom: 150 }),
+        contains: () => false, closest: () => null, classList: { remove() {}, toggle() {} },
+      });
+      return elements.get(id);
+    };
+    let removed = false, attempts = 0;
+    const window = {
+      NOVI_TV_CONFIG: { origin: "https://preview.example" },
+      localStorage: { getItem: () => "saved", removeItem: () => { removed = true; } },
+      addEventListener() {}, innerHeight: 1080, scrollY: 0,
+    };
+    const document = { getElementById: byId, body: byId("body") };
+    const fetch = async (url, options) => {
+      if (url.includes("section=config")) return { ok: true, json: async () => ({ url: "https://auth.example", publishableKey: "public" }) };
+      attempts++;
+      assert.deepEqual(JSON.parse(options.body), { refresh_token: "saved" });
+      if (outcome === "offline") throw new Error("offline");
+      const body = outcome === "legacy rejection" ? { error: "invalid_grant" } :
+        outcome === "modern rejection" ? { code: "refresh_token_not_found" } : {};
+      return { ok: false, status: outcome === "server error" ? 503 : 400, json: async () => body };
+    };
+    vm.runInNewContext(source, { window, document, fetch, URL, AbortController, setTimeout, clearTimeout });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(attempts, 1);
+    assert.equal(removed, outcome === "legacy rejection" || outcome === "modern rejection", outcome);
+    const canRetry = outcome === "offline" || outcome === "server error";
+    assert.equal(byId("retry-session").hidden, !canRetry, outcome);
+    if (canRetry) {
+      byId("retry-session").onclick();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(attempts, 2, outcome);
+    }
+  }
+});

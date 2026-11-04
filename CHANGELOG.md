@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV saved sign-in recovery
+
+- Distinguish rejected saved sessions from temporary connection failures and handle legacy token error responses.
+
 ## 2026-11-03 - Standalone TV genres, playlists and episodes
 
 - Add genre rows to Movies and TV Shows, browse public playlists, and use wide episode stills with a focus-driven preview and watched action.
