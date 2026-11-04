@@ -131,7 +131,7 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
   const element = id => {
     if (!elements.has(id)) elements.set(id, {
       hidden: false, paused: true, currentTime: 0, duration: 1200,
-      classList: { add() {}, remove() {}, contains: () => false },
+      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
       focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
       showModal() { this.open = true; }, close() { this.open = false; },
       load() {}, play() { this.paused = false; return Promise.resolve(); },
@@ -167,9 +167,11 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
   const video = element("player-video");
   assert.equal(element("player").open, true);
   assert.equal(video.src, "https://media.example/stream");
+  assert.equal(element("player-spinner").hidden, false);
   video.onloadedmetadata();
   assert.equal(video.currentTime, 240);
   video.onplaying();
+  assert.equal(element("player-spinner").hidden, true);
   video.currentTime = 300;
   assert.equal(player.keydown({ keyCode: 461, preventDefault() {} }), true);
   assert.equal(element("player").open, false);

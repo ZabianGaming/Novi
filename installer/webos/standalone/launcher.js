@@ -255,6 +255,7 @@
   }
 
   function showLogin(message) {
+    byId("auth-spinner").hidden = true;
     generation++;
     authRevision++;
     if (requestController) requestController.abort();
@@ -415,6 +416,7 @@
     var selection = selectedEpisode, episode = selection.episode;
     writeAction("watched", !episode.watched, { season: episode.seasonNumber, episode: episode.episodeNumber }, function () {
       episode.watched = !episode.watched;
+      selection.card.classList.toggle("episode-watched", episode.watched);
       episode.progress = 0;
       if (selectedEpisode && selectedEpisode.card === selection.card) selectEpisode(episode, selection.card);
     });
@@ -545,7 +547,7 @@
       var initialCard;
       (data.episodes || []).forEach(function (episode) {
         var card = document.createElement("button");
-        card.className = "episode-card";
+        card.className = episode.watched ? "episode-card episode-watched" : "episode-card";
         card.setAttribute("aria-label", "Season " + episode.seasonNumber + ", episode " + episode.episodeNumber + ", " + (episode.name || "Untitled"));
         var url = imageUrl(episode.imageUrl);
         if (url) {
@@ -700,6 +702,7 @@
     clearPreview();
     window.scrollTo(0, 0);
     document.body.classList.remove("signing-in");
+    byId("auth-spinner").hidden = true;
     login.hidden = byId("pages").hidden = true;
     sidebar.hidden = false;
     nav.hidden = false;
@@ -968,6 +971,7 @@
     signin.disabled = retrySession.disabled = true;
     document.body.classList.add("signing-in");
     login.hidden = true;
+    byId("auth-spinner").hidden = false;
     status.textContent = "Restoring your session…";
     refreshSession().then(function () { loadHome(); }, function (error) {
       if (!refreshToken) return;
@@ -987,6 +991,7 @@
     event.preventDefault();
     if (signin.disabled) return;
     signin.disabled = retrySession.disabled = true;
+    byId("auth-spinner").hidden = false;
     status.textContent = "Signing in…";
     var email = byId("email").value.trim(), password = byId("password").value;
     byId("password").value = "";

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-03 - Standalone TV player controls and loading feedback
+
+- Match desktop player icons and button styling, show loading indicators during playback and sign-in, and dim watched episode artwork.
+
 ## 2026-11-03 - Standalone TV browsing and player overlay
 
 - Combine Action and Adventure in TV browsing, defer Home preview updates, and bring the desktop player layout to the IPK.

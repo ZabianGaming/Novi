@@ -23,7 +23,7 @@
         return Object.keys(types).filter(function (name) { return !!video.canPlayType(types[name]); });
       }
       device = {
-        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.2", platform: "webOS",
+        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.3", platform: "webOS",
         profile: {
           profileVersion: 4, maxStreamingBitRate: 40000000, maxStaticBitRate: 100000000,
           maxWidth: Math.max(1280, screen.width), maxHeight: Math.max(720, screen.height),
@@ -43,7 +43,8 @@
     function call(op, body, current, query) {
       return api(op, body, current && current.controller.signal, query);
     }
-    function show(message) {
+    function show(message, loading) {
+      byId("player-spinner").hidden = !loading;
       notice.textContent = message || "";
       reveal();
     }
@@ -55,7 +56,7 @@
       }
     }
     function setPlaying(playing) {
-      toggle.textContent = playing ? "\u275a\u275a" : "\u25b6";
+      toggle.classList.toggle("playing", playing);
       toggle.setAttribute("aria-label", playing ? "Pause" : "Play");
     }
     function seekBy(seconds) {
@@ -167,7 +168,7 @@
           return call("acquire", input, current).then(function (result) { return poll(result, count + 1); });
         }
         if (count >= 40 || !data.jobId) throw new Error(data.detail || "No compatible version is ready. Try again.");
-        show(data.detail || "Preparing playback...");
+        show(data.detail || "Preparing playback...", true);
         return delay(current, 3000).then(function () {
           return call("acquire", null, current, {
             title: input.title, mediaType: input.mediaType, tvdbId: input.tvdbId, year: input.year,
@@ -199,7 +200,7 @@
         preferCompatible: true, phase: "acquire", excludedSources: current.excluded,
         query: (c.name + (c.episode != null ? " S" + ("0" + c.season).slice(-2) + "E" + ("0" + c.episode).slice(-2) : c.year ? " " + c.year : "")).slice(0, 240),
       };
-      show("Finding a playable version...");
+      show("Finding a playable version...", true);
       return call("register", profile, current).then(function () {
         return call("progress", null, current);
       }).then(function (history) {
@@ -228,7 +229,7 @@
           setStream(current, delivery.streamUrl, position || 0, false);
           renew(current, delivery.refreshAfterSeconds);
           current.heartbeat = setInterval(function () { heartbeat(current); save(current, false); }, 10000);
-          show("Starting playback...");
+          show("Starting playback...", true);
         });
       }).catch(function (error) {
         if (active(current)) show(error.message || "Playback could not start. Try a new version.");
@@ -289,7 +290,7 @@
         return;
       }
       current.loadingCaptions = true;
-      show("Loading captions...");
+      show("Loading captions...", true);
       var c = current.context;
       call("captions", null, current, { title: c.name, mediaType: c.mediaType, tvdbId: c.tvdbId, year: c.year,
         imdbId: c.imdbId, season: c.season, episode: c.episode, torrentId: current.torrentId, fileId: current.fileId }).then(function (result) {
@@ -361,10 +362,12 @@
     };
     video.onpause = function () {
       setPlaying(false);
+      if (notice.textContent === "Buffering...") show("");
       heartbeat(state);
       save(state, video.ended);
       reveal();
     };
+    video.onwaiting = function () { if (state && !video.paused && !video.error) show("Buffering...", true); };
     video.onended = function () { save(state, true); show("Playback finished."); };
     video.onerror = function () { if (state && video.getAttribute("src")) show("This version could not play. Try a new version."); };
     document.addEventListener("visibilitychange", function () { if (state && document.hidden) video.pause(); });
