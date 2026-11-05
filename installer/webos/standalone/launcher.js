@@ -764,6 +764,9 @@
           var thumbnail = imageUrl(item.thumbnailUrl);
           if (thumbnail && thumbnail !== url) sources.push(thumbnail);
           if (/^https:\/\/artworks\.thetvdb\.com\//.test(url) && thumbnail !== url) {
+            if (!thumbnail && /^https:\/\/artworks\.thetvdb\.com\/banners\/posters\/\d+-\d+\.jpg$/.test(url)) {
+              sources.push(url.replace(/\.jpg$/, "_t.jpg"));
+            }
             sources.push(origin + "/api/v1/tv/poster?src=" + encodeURIComponent(url));
           }
         }

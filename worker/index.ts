@@ -26,33 +26,38 @@ interface ExecutionContext {
 async function tvPoster(url: URL, images: Env["IMAGES"], ctx: ExecutionContext): Promise<Response> {
   const source = url.searchParams.get("src") || "";
   // Keep the public endpoint restricted to static TVDB raster artwork.
-  if (!/^https:\/\/artworks\.thetvdb\.com\/(?:[a-z\d_ -]+\/)*[a-z\d_. -]+\.(?:jpe?g|png|webp)$/i.test(source)
-      || source.length > 512 || /(?:^|\/)\.{1,2}(?:\/|$)/.test(source)) {
+  if (source.length > 512 ||
+      !/^https:\/\/artworks\.thetvdb\.com\/(?:[a-z\d_ -]+\/)*[a-z\d_. -]+\.(?:jpe?g|png|webp)$/i.test(source)) {
     return new Response(null, { status: 400 });
   }
   if (!images) return new Response(null, { status: 503 });
   const key = new URL(url.pathname, url.origin);
   key.searchParams.set("src", source);
+  let stage = "upstream";
   try {
-    const cache = await caches.open("novi-tv-posters-v1");
-    const cached = await cache.match(key.href);
+    const cache = await caches.open("novi-tv-posters-v1").catch(() => undefined);
+    const cached = await cache?.match(key.href).catch(() => undefined);
     if (cached) return cached;
     const original = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(6000) });
     if (!original.ok || !original.body || !/^image\/(?:jpeg|png|webp)(?:;|$)/i.test(original.headers.get("content-type") || "")) {
-      return new Response(null, { status: 502 });
+      return new Response(null, { status: 502, headers: { "x-novi-poster-error": "upstream-response" } });
     }
+    stage = "transform";
     const result = await images.input(original.body)
       .transform({ width: 320, height: 480, fit: "scale-down" })
       .output({ format: "image/webp", quality: 82 });
     const output = result.response();
-    if (!output.ok || !output.body) return new Response(null, { status: 502 });
+    if (!output.ok || !output.body) return new Response(null, { status: 502, headers: { "x-novi-poster-error": "transform-response" } });
     const response = new Response(output.body, { headers: {
       "content-type": "image/webp", "cache-control": "public, max-age=86400, s-maxage=604800",
     } });
-    ctx.waitUntil(cache.put(key.href, response.clone()).catch(() => {}));
+    if (cache) ctx.waitUntil(cache.put(key.href, response.clone()).catch(() => {}));
     return response;
-  } catch {
-    return new Response(null, { status: 502 });
+  } catch (error) {
+    const code = (error as { code?: unknown })?.code;
+    return new Response(null, { status: 502, headers: {
+      "x-novi-poster-error": typeof code === "number" ? stage + "-" + code : stage,
+    } });
   }
 }
 
