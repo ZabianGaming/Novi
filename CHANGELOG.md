@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-04 - Standalone TV poster sizing
+
+- Show full cover art in search results and playlists so titles printed on posters stay visible.
+
 ## 2026-11-04 - Standalone TV search, Home cache, and episodes
 
 - Open search results in a separate view with a Back button.

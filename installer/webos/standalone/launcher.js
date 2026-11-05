@@ -746,6 +746,7 @@
       var art = document.createElement("span");
       var isCategory = Boolean(genre) || index >= 8;
       art.className = isCategory ? "art category-art" : "art";
+      if (view === "search" || view === "playlists") art.classList.add("full-poster");
       art.style.backgroundColor = colors[(index + start + position) % colors.length];
       button.setAttribute("aria-label", item.name);
       var fallback = document.createElement("span");
