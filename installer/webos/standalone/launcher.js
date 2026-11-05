@@ -326,6 +326,32 @@
     catch (error) { return ""; }
   }
 
+  function appendCardImage(card, item) {
+    var original = imageUrl(item.imageUrl);
+    var thumbnail = imageUrl(item.thumbnailUrl);
+    var sources = [];
+    if (thumbnail) sources.push(thumbnail);
+    if (original && original !== thumbnail) {
+      if (/^https:\/\/artworks\.thetvdb\.com\//.test(original)) {
+        if (!thumbnail && /^https:\/\/artworks\.thetvdb\.com\/banners\/posters\/\d+-\d+\.jpg$/.test(original)) {
+          sources.push(original.replace(/\.jpg$/, "_t.jpg"));
+        }
+        sources.push(origin + "/api/v1/tv/poster?src=" + encodeURIComponent(original));
+      }
+      sources.push(original);
+    }
+    if (!sources.length) return;
+    var img = document.createElement("img");
+    img.alt = "";
+    img.loading = "lazy";
+    img.onerror = function () {
+      if (sources.length) img.src = sources.shift();
+      else img.remove();
+    };
+    img.src = sources.shift();
+    card.appendChild(img);
+  }
+
   function pathFor(item) {
     var id = String(item.tvdbId);
     return (item.mediaType === "series" || item.mediaType === "movie") && /^[1-9][0-9]{0,11}$/.test(id) ? "/tv/title/" + item.mediaType + "/" + id : "";
@@ -596,15 +622,7 @@
         card.episode = episode;
         card.className = episode.watched ? "episode-card episode-watched" : "episode-card";
         card.setAttribute("aria-label", "Season " + episode.seasonNumber + ", episode " + episode.episodeNumber + ", " + (episode.name || "Untitled"));
-        var url = imageUrl(episode.imageUrl);
-        if (url) {
-          var thumb = document.createElement("img");
-          thumb.src = url;
-          thumb.alt = "";
-          thumb.loading = "lazy";
-          thumb.onerror = function () { thumb.remove(); };
-          card.appendChild(thumb);
-        }
+        appendCardImage(card, episode);
         var badge = document.createElement("span");
         badge.textContent = "EP " + episode.episodeNumber;
         card.appendChild(badge);
@@ -754,30 +772,7 @@
       fallback.textContent = item.name;
       fallback.setAttribute("aria-hidden", "true");
       art.appendChild(fallback);
-      var url = imageUrl(item.imageUrl);
-      if (url) {
-        var image = document.createElement("img");
-        image.alt = "";
-        image.loading = "lazy";
-        var sources = [];
-        if (view === "home" && !genre) {
-          var thumbnail = imageUrl(item.thumbnailUrl);
-          if (thumbnail && thumbnail !== url) sources.push(thumbnail);
-          if (/^https:\/\/artworks\.thetvdb\.com\//.test(url) && thumbnail !== url) {
-            if (!thumbnail && /^https:\/\/artworks\.thetvdb\.com\/banners\/posters\/\d+-\d+\.jpg$/.test(url)) {
-              sources.push(url.replace(/\.jpg$/, "_t.jpg"));
-            }
-            sources.push(origin + "/api/v1/tv/poster?src=" + encodeURIComponent(url));
-          }
-        }
-        sources.push(url);
-        image.onerror = function () {
-          if (sources.length) image.src = sources.shift();
-          else image.remove();
-        };
-        image.src = sources.shift();
-        art.appendChild(image);
-      }
+      appendCardImage(art, item);
       if (isCategory) {
         var tag = document.createElement("span");
         tag.className = "media-type-tag";

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-04 - Standalone TV card thumbnails
+
+- Load smaller artwork across TV search, playlists, Movies, TV Shows, Watchlist, categories, and episode cards.
+
 ## 2026-11-04 - Standalone TV Home poster downloads
 
 - Use provider thumbnails or cached Cloudflare resizes for Home cards while keeping the original artwork for backdrops.

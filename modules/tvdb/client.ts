@@ -231,7 +231,7 @@ export class TvdbClient {
       const name = translated || record.name;
       if (!Number.isSafeInteger(id) || !name) return [];
       const nativeOverview = record.primary_language === "eng" || !record.primary_language ? record.overview || record.overview_translated?.[0] : null;
-      return [{ tvdbId: id, mediaType: record.type, name, slug: record.slug || null, imageUrl: firstArtwork(record.thumbnail, record.primary_image, record.image, record.image_url), year: record.year || null, releaseDate: recordDate(record, record.type), overview: nativeOverview || null, score: record.score || 0, needsEnglish: Boolean(record.primary_language && record.primary_language !== "eng"), hasEnglishName: Boolean(translated || !record.primary_language || record.primary_language === "eng") }];
+      return [{ tvdbId: id, mediaType: record.type, name, slug: record.slug || null, imageUrl: firstArtwork(record.thumbnail, record.primary_image, record.image, record.image_url), thumbnailUrl: artwork(record.thumbnail), year: record.year || null, releaseDate: recordDate(record, record.type), overview: nativeOverview || null, score: record.score || 0, needsEnglish: Boolean(record.primary_language && record.primary_language !== "eng"), hasEnglishName: Boolean(translated || !record.primary_language || record.primary_language === "eng") }];
     });
   }
 
