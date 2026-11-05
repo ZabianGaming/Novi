@@ -33,14 +33,17 @@ async function tvPoster(url: URL, images: Env["IMAGES"], ctx: ExecutionContext):
   if (!images) return new Response(null, { status: 503 });
   const key = new URL(url.pathname, url.origin);
   key.searchParams.set("src", source);
+  let cache: Cache | undefined;
+  try {
+    cache = await caches.open("novi-tv-posters-v1");
+    const cached = await cache.match(key.href);
+    if (cached) return cached;
+  } catch { /* An unavailable cache must not prevent image delivery. */ }
   let stage = "upstream";
   try {
-    const cache = await caches.open("novi-tv-posters-v1").catch(() => undefined);
-    const cached = await cache?.match(key.href).catch(() => undefined);
-    if (cached) return cached;
-    const original = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(6000) });
+    const original = await fetch(source, { redirect: "manual", signal: AbortSignal.timeout(6000) });
     if (!original.ok || !original.body || !/^image\/(?:jpeg|png|webp)(?:;|$)/i.test(original.headers.get("content-type") || "")) {
-      return new Response(null, { status: 502, headers: { "x-novi-poster-error": "upstream-response" } });
+      return new Response(null, { status: 502, headers: { "x-novi-poster-error": "upstream-" + original.status } });
     }
     stage = "transform";
     const result = await images.input(original.body)
