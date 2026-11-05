@@ -89,7 +89,7 @@ test("standalone saved sign-in distinguishes token rejection from a temporary ou
     const elements = new Map();
     const byId = id => {
       if (!elements.has(id)) elements.set(id, {
-        querySelectorAll: () => [], addEventListener() {}, focus() {}, scrollTo() {},
+        querySelectorAll: () => [], querySelector: () => ({}), setAttribute() {}, addEventListener() {}, focus() {}, scrollTo() {},
         getBoundingClientRect: () => ({ top: 100, bottom: 150 }),
         contains: () => false, closest: () => null, classList: { add() {}, remove() {}, toggle() {} },
       });
@@ -125,7 +125,7 @@ test("standalone saved sign-in distinguishes token rejection from a temporary ou
   }
 });
 
-test("packaged playback resumes in its own dialog, saves progress, and restores focus", async () => {
+test("packaged playback resumes, applies default captions, saves progress, and restores focus", async () => {
   const source = await readFile(new URL("../installer/webos/standalone/player.js", import.meta.url), "utf8");
   const elements = new Map();
   const element = id => {
@@ -136,13 +136,14 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
       showModal() { this.open = true; }, close() { this.open = false; },
       load() {}, play() { this.paused = false; return Promise.resolve(); },
       pause() { this.paused = true; }, removeAttribute() { delete this.src; },
+      appendChild(child) { this.child = child; },
     });
     return elements.get(id);
   };
   const window = { addEventListener() {} };
-  const document = { getElementById: element, addEventListener() {} };
+  const document = { getElementById: element, addEventListener() {}, createElement: () => ({ track: {}, remove() {} }) };
   vm.runInNewContext(source, {
-    window, document, URL, URLSearchParams, AbortController, crypto,
+    window, document, URL, URLSearchParams, AbortController, Blob, crypto,
     localStorage: { getItem: () => "device_" + "a".repeat(32) },
     screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }),
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
@@ -157,10 +158,11 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
     if (op === "resume") return { streamHref: "/watch/11/22" };
     if (op === "resolve") return { sourceId: "source_torbox_11_22", canonicalItemId: "item_movie_tvdb_7" };
     if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test" };
+    if (op === "captions") return { vtt: "WEBVTT\n" };
     return {};
   };
   let restored, completed;
-  const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; });
+  const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; }, () => true);
   const returnTo = {};
   player.open({ tvdbId: 7, mediaType: "movie", name: "Example" }, returnTo);
   await new Promise(resolve => setImmediate(resolve));
@@ -172,6 +174,12 @@ test("packaged playback resumes in its own dialog, saves progress, and restores 
   assert.equal(video.currentTime, 240);
   video.onplaying();
   assert.equal(element("player-spinner").hidden, true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(video.child.track.mode, "showing");
+  element("player-captions").onclick();
+  video.onplaying();
+  assert.equal(video.child.track.mode, "disabled");
+  assert.equal(calls.filter(call => call.op === "captions").length, 1);
   video.currentTime = 1079;
   video.ontimeupdate();
   assert.equal(calls.some(call => call.op === "progress" && call.body), false);

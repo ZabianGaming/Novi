@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  window.createNoviPlayer = function (api, restoreFocus, onCompleted) {
+  window.createNoviPlayer = function (api, restoreFocus, onCompleted, captionsEnabled) {
     function byId(id) { return document.getElementById(id); }
     var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
     var notice = byId("player-notice"), timeline = byId("player-timeline"), toggle = byId("player-toggle");
@@ -296,17 +296,10 @@
       var current = state;
       if (current && current.following) current.following(function () { return active(current); });
     };
-    captions.onclick = function () {
-      var current = state;
-      if (!current || !current.id || current.loadingCaptions) return;
-      if (current.track) {
-        var enabled = current.track.track.mode !== "showing";
-        current.track.track.mode = enabled ? "showing" : "disabled";
-        captions.setAttribute("aria-pressed", String(enabled));
-        return;
-      }
+    function enableCaptions(current, manual) {
+      if (!current.id || current.loadingCaptions) return;
       current.loadingCaptions = true;
-      show("Loading captions...", true);
+      if (manual) show("Loading captions...", true);
       var c = current.context;
       call("captions", null, current, { title: c.name, mediaType: c.mediaType, tvdbId: c.tvdbId, year: c.year,
         imdbId: c.imdbId, season: c.season, episode: c.episode, torrentId: current.torrentId, fileId: current.fileId }).then(function (result) {
@@ -321,9 +314,18 @@
         video.appendChild(track);
         track.track.mode = "showing";
         captions.setAttribute("aria-pressed", "true");
-        show("");
-      }).catch(function () { if (active(current)) show("Captions unavailable."); })
+        if (manual) show("");
+      }).catch(function () { if (manual && active(current)) show("Captions unavailable."); })
         .then(function () { current.loadingCaptions = false; });
+    }
+    captions.onclick = function () {
+      var current = state;
+      if (!current || !current.id || current.loadingCaptions) return;
+      if (current.track) {
+        var enabled = current.track.track.mode !== "showing";
+        current.track.track.mode = enabled ? "showing" : "disabled";
+        captions.setAttribute("aria-pressed", String(enabled));
+      } else enableCaptions(current, true);
     };
     function updateAudio() {
       var tracks = video.audioTracks;
@@ -376,6 +378,7 @@
       if (!state.started) {
         state.started = true;
         call("start", {}, state, { id: state.id }).catch(function () {});
+        if (!state.track && captionsEnabled && captionsEnabled()) enableCaptions(state, false);
       }
       setPlaying(true);
       updateAudio();

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-04 - Standalone TV settings
+
+- Save the default closed caption preference and apply it when playback starts.
+- Add the launch update preference and a disabled manual check while GitHub release checks are pending.
+
 ## 2026-11-04 - Standalone TV card thumbnails
 
 - Load smaller artwork across TV search, playlists, Movies, TV Shows, Watchlist, categories, and episode cards.

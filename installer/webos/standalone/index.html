@@ -28,7 +28,16 @@
   <h1 id="heading" hidden></h1>
   <button id="back-to-genres" class="pill" hidden>Back to categories</button>
   <form id="search" hidden><label>Search titles <input id="query" type="text" inputmode="search" maxlength="120" minlength="2" required></label><button id="submit-search">Search</button></form>
-  <section id="settings" hidden><h2>Account</h2><button id="refresh">Refresh library</button> <button id="signout">Sign out</button></section>
+  <section id="settings" hidden>
+    <h2>Playback</h2>
+    <button id="default-captions" class="tv-setting-toggle" type="button" aria-pressed="false">Closed captions by default <span aria-hidden="true">Off</span></button>
+    <h2>Updates</h2>
+    <button id="auto-update-check" class="tv-setting-toggle" type="button" aria-pressed="false" aria-describedby="update-availability">Check for updates on launch <span aria-hidden="true">Off</span></button>
+    <p id="update-availability">GitHub release checks are coming in a future update.</p>
+    <button id="check-for-updates" type="button" disabled>Check for Updates</button>
+    <h2>Account</h2>
+    <button id="refresh">Refresh library</button> <button id="signout">Sign out</button>
+  </section>
   <div class="status-line"><span id="auth-spinner" class="loading-spinner" aria-hidden="true" hidden></span>
   <p id="status" role="status">Sign in to load your library.</p></div>
   <div id="playlist-list" hidden></div>

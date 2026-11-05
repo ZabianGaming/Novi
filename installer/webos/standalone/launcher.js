@@ -14,6 +14,28 @@
   var backdrops = Object.create(null), summaries = Object.create(null);
   var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0, episodePage = 0;
   var detailRows = [], search = byId("search"), searchBack = byId("back-to-search"), settings = byId("settings");
+  var defaultCaptions = byId("default-captions"), autoUpdateCheck = byId("auto-update-check");
+
+  function bindTvPreference(button, name) {
+    var key = "novi.tv.preference:" + name, enabled = false;
+    try { enabled = window.localStorage.getItem(key) === "on"; }
+    catch (error) { /* Keep the preference in memory when storage is unavailable. */ }
+    function render() {
+      button.setAttribute("aria-pressed", String(enabled));
+      button.querySelector("span").textContent = enabled ? "On" : "Off";
+    }
+    button.onclick = function () {
+      enabled = !enabled;
+      render();
+      try { window.localStorage.setItem(key, enabled ? "on" : "off"); }
+      catch (error) { /* The current launch still uses the selected preference. */ }
+    };
+    render();
+    return function () { return enabled; };
+  }
+
+  var captionsEnabled = bindTvPreference(defaultCaptions, "captions");
+  bindTvPreference(autoUpdateCheck, "update-check");
 
   var storageKey = "novi.tv.auth.v1:" + origin;
   var catalogKey = "novi.tv.home-catalog.v1:" + origin, homeCatalog;
@@ -151,7 +173,7 @@
     if (!card) return;
     card.episode.watched = true;
     updateEpisodeWatched(card);
-  }) : null;
+  }, captionsEnabled) : null;
   var titlePlayback;
 
   function playTitle(item, episode, button, nextEpisode) {
@@ -871,10 +893,14 @@
     remembered = [];
     setRow(0, tabs);
     if (genre) setRow(1, [byId("back-to-genres")]);
-    if (view === "settings") setRow(1, [refresh, signout]);
+    if (view === "settings") {
+      setRow(1, [defaultCaptions]);
+      setRow(2, [autoUpdateCheck]);
+      setRow(3, [refresh, signout]);
+    }
     if (view === "search") setRow(1, resultsPage ? [searchBack] : [byId("query"), byId("submit-search")]);
     byId("back-to-genres").hidden = !genre;
-    focus(resultsPage ? searchBack : view === "search" ? byId("query") : view === "settings" ? refresh : selected);
+    focus(resultsPage ? searchBack : view === "search" ? byId("query") : view === "settings" ? defaultCaptions : selected);
     slots = railNames.map(function (name) {
       var section = document.createElement("section");
       section.hidden = true;
