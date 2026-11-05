@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-04 - Standalone TV release checks
+
+- Check GitHub for a newer standalone IPK from Settings or at launch when enabled.
+
 ## 2026-11-04 - Standalone TV settings
 
 - Save the default closed caption preference and apply it when playback starts.

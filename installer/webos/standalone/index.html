@@ -33,13 +33,14 @@
     <button id="default-captions" class="tv-setting-toggle" type="button" aria-pressed="false">Closed captions by default <span aria-hidden="true">Off</span></button>
     <h2>Updates</h2>
     <button id="auto-update-check" class="tv-setting-toggle" type="button" aria-pressed="false" aria-describedby="update-availability">Check for updates on launch <span aria-hidden="true">Off</span></button>
-    <p id="update-availability">GitHub release checks are coming in a future update.</p>
-    <button id="check-for-updates" type="button" disabled>Check for Updates</button>
+    <p id="update-availability" role="status"></p>
+    <button id="check-for-updates" type="button">Check for Updates</button>
     <h2>Account</h2>
     <button id="refresh">Refresh library</button> <button id="signout">Sign out</button>
   </section>
   <div class="status-line"><span id="auth-spinner" class="loading-spinner" aria-hidden="true" hidden></span>
   <p id="status" role="status">Sign in to load your library.</p></div>
+  <p id="update-notice" role="status" hidden></p>
   <div id="playlist-list" hidden></div>
   <div id="rows"></div>
   <div id="pages" hidden><button id="prev-page">Previous page</button> <button id="next-page">Next page</button></div>

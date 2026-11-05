@@ -35,7 +35,10 @@
   }
 
   var captionsEnabled = bindTvPreference(defaultCaptions, "captions");
-  bindTvPreference(autoUpdateCheck, "update-check");
+  var checkOnLaunch = bindTvPreference(autoUpdateCheck, "update-check");
+  var updateButton = byId("check-for-updates"), updateStatus = byId("update-availability");
+  var updateNotice = byId("update-notice"), launchUpdateChecked = false, updateRequest = null;
+  var installedVersion = window.NOVI_TV_CONFIG.version;
 
   var storageKey = "novi.tv.auth.v1:" + origin;
   var catalogKey = "novi.tv.home-catalog.v1:" + origin, homeCatalog;
@@ -118,6 +121,36 @@
       return (token === session ? refreshSession() : Promise.resolve(session)).then(send);
     });
   }
+
+  function checkForUpdates() {
+    if (!session || !installedVersion || updateRequest) return;
+    var revision = authRevision;
+    updateButton.setAttribute("aria-disabled", "true");
+    updateStatus.textContent = "Checking for updates...";
+    function versionNumber(version) {
+      return version.split(".").reduce(function (value, part) { return value * 10000 + Number(part); }, 0);
+    }
+    updateRequest = authorized("updates").then(function (data) {
+      if (revision !== authRevision) return;
+      var release = data.release;
+      if (release && versionNumber(release.version) > versionNumber(installedVersion)) {
+        updateNotice.textContent = "Novi " + release.version + " is available. Install the IPK from GitHub Releases using webOS Dev Manager.";
+        updateNotice.hidden = view === "settings";
+        updateStatus.textContent = updateNotice.textContent;
+      } else {
+        updateNotice.textContent = "";
+        updateNotice.hidden = true;
+        updateStatus.textContent = release ? "Novi " + installedVersion + " is up to date." : "No TV releases are published yet.";
+      }
+    }).catch(function () {
+      if (revision === authRevision) updateStatus.textContent = "Could not check for updates. Try again later.";
+    }).then(function () {
+      updateRequest = null;
+      updateButton.setAttribute("aria-disabled", "false");
+    });
+  }
+  updateButton.onclick = checkForUpdates;
+  updateStatus.textContent = installedVersion ? "Installed version " + installedVersion : "";
   var railNames = ["Continue Watching", "My Watchlist", "Movies", "TV Shows", "Search results", "New releases", "Browse categories"];
   var session = null, generation = 0, requestController = null;
   var searchState = null;
@@ -316,6 +349,7 @@
   }
 
   function showLogin(message) {
+    updateNotice.hidden = true;
     byId("auth-spinner").hidden = true;
     generation++;
     authRevision++;
@@ -855,6 +889,11 @@
 
   function loadHome(term) {
     if (!session) return;
+    if (!launchUpdateChecked) {
+      launchUpdateChecked = true;
+      if (checkOnLaunch()) checkForUpdates();
+    }
+    updateNotice.hidden = !updateNotice.textContent || view === "settings";
     if (requestController) requestController.abort();
     requestController = new AbortController();
     var signal = requestController.signal, current = ++generation;
@@ -896,7 +935,8 @@
     if (view === "settings") {
       setRow(1, [defaultCaptions]);
       setRow(2, [autoUpdateCheck]);
-      setRow(3, [refresh, signout]);
+      setRow(3, [updateButton]);
+      setRow(4, [refresh, signout]);
     }
     if (view === "search") setRow(1, resultsPage ? [searchBack] : [byId("query"), byId("submit-search")]);
     byId("back-to-genres").hidden = !genre;

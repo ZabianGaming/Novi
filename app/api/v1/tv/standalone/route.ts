@@ -1,4 +1,5 @@
 import { standalonePlayer } from "./player";
+import { latestWebosRelease } from "./updates";
 import { withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
 import { roleForClaims } from "@/modules/accounts/roles";
 import { matchingPlaylists } from "@/app/catalog-search-view";
@@ -74,6 +75,7 @@ async function handle(request: Request, write: boolean) {
       return reply({ detail: "This account does not have access to Novi preview." }, 403);
     }
     const section = query.get("section");
+    if (!write && section === "updates") return reply({ release: await latestWebosRelease() });
     if (section === "player") {
       const email = user.email?.toLowerCase() || "";
       if (!email) return reply({ detail: "Sign in to play this title." }, 401);
