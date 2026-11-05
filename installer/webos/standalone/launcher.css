@@ -97,7 +97,10 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 .episode-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .episode-card span { position: absolute; top: 12px; left: 12px; background: #141d2b; border-radius: 8px; padding: 5px 10px; }
 .episode-card:focus { box-shadow: 0 0 0 3px #f4c55d; }
-#episode-mark { margin: 12px 12px 12px 0; }
+.episode-tile { flex: 0 0 28vw; max-width: 440px; min-width: 0; margin-right: 18px; }
+.episode-tile .episode-card { width: 100%; margin: 0; }
+.episode-tile .pill { margin: 14px 0 0; }
+#back-to-search { margin-bottom: 24px; }
 #action-status:empty { display: none; }
 #playlist-list .rail button { flex: none; white-space: nowrap; }
 

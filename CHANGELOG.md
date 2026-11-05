@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-04 - Standalone TV search, Home cache, and episodes
+
+- Open search results in a separate view with a Back button.
+- Show cached Home discovery rows while refreshing the catalog in the background.
+- Put a watched toggle under each episode and align remote navigation with its episode card.
+
 ## 2026-11-03 - Standalone TV Home row selection
 
 - Return focus and horizontal scroll to the beginning of a Home row when moving up into it.

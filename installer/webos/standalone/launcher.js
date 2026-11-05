@@ -13,9 +13,10 @@
   var sidebarOpen = false, sidebarReturn, previewKey, previewTimer, previewController;
   var backdrops = Object.create(null), summaries = Object.create(null);
   var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0, episodePage = 0;
-  var detailRows = [], search = byId("search"), settings = byId("settings");
+  var detailRows = [], search = byId("search"), searchBack = byId("back-to-search"), settings = byId("settings");
 
   var storageKey = "novi.tv.auth.v1:" + origin;
+  var catalogKey = "novi.tv.home-catalog.v1:" + origin, homeCatalog;
   var refreshToken = null, refreshRequest = null, authRevision = 0;
   var retrySession = byId("retry-session");
 
@@ -149,8 +150,7 @@
     var card = episodeCards.find(function (entry) { return entry.episode.tvdbId === context.episodeTvdbId; });
     if (!card) return;
     card.episode.watched = true;
-    card.classList.add("episode-watched");
-    if (selectedEpisode && selectedEpisode.card === card) selectEpisode(card.episode, card);
+    updateEpisodeWatched(card);
   }) : null;
   var titlePlayback;
 
@@ -198,7 +198,7 @@
           clearPreview();
           window.scrollTo(0, 0);
         }
-        if (searchState && index === 6 && position >= buttons.length - 12) loadSearchPage(searchState);
+        if (searchState && index === 6 && position >= rows[index].length - 12) loadSearchPage(searchState);
 
       };
     });
@@ -207,6 +207,7 @@
   function scrollRailToItem(button, behavior, direction, target, bounds) {
     var rail = button.closest(".rail");
     if (!rail || rail.scrollWidth <= rail.clientWidth) return;
+    button = button.closest(".episode-tile") || button;
     target = target || button.getBoundingClientRect();
     bounds = bounds || rail.getBoundingClientRect();
     var inset = 24;
@@ -303,7 +304,7 @@
     if (detail.open) detail.close();
     setSidebar(false);
     clearPreview();
-    sidebar.hidden = nav.hidden = search.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
+    sidebar.hidden = nav.hidden = search.hidden = searchBack.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
     byId("playlist-list").hidden = true;
     view = "home"; offset = 0; genre = returnGenre = null; byId("back-to-genres").hidden = true; currentTitle = null;
     backdrops = Object.create(null);
@@ -429,12 +430,12 @@
   var saveTitle = byId("save-title"), markTitle = byId("mark-title"), playlistTitle = byId("playlist-title");
   var picker = byId("playlist-picker"), playlistChoice = byId("playlist-choice"), playlistAdd = byId("playlist-add");
   var actionStatus = byId("action-status"), saved = false, watched = false, writing = false;
-  var episodeCards = [], selectedEpisode = null;
-  var episodeMark = byId("episode-mark"), episodePreview = byId("episode-preview"), retryTitle = byId("retry-title");
+  var episodeCards = [], episodeActions = [], selectedEpisode = null;
+  var episodePreview = byId("episode-preview"), retryTitle = byId("retry-title");
 
   function selectEpisode(episode, card) {
     selectedEpisode = { episode: episode, card: card };
-    episodePreview.hidden = episodeMark.hidden = false;
+    episodePreview.hidden = false;
     byId("synopsis").hidden = true;
     byId("episode-name").textContent = episode.name || "Episode " + episode.episodeNumber;
     byId("episode-meta").textContent = [
@@ -444,19 +445,15 @@
       episode.watched ? "Watched" : episode.progress > 0 ? episode.progress + "% watched" : "",
     ].filter(Boolean).join(" \u00b7 ");
     byId("episode-overview").textContent = episode.overview || "";
-    episodeMark.textContent = episode.watched ? "Mark unwatched" : "Mark watched";
   }
 
-  episodeMark.onclick = function () {
-    if (!selectedEpisode) return;
-    var selection = selectedEpisode, episode = selection.episode;
-    writeAction("watched", !episode.watched, { season: episode.seasonNumber, episode: episode.episodeNumber }, function () {
-      episode.watched = !episode.watched;
-      selection.card.classList.toggle("episode-watched", episode.watched);
-      episode.progress = 0;
-      if (selectedEpisode && selectedEpisode.card === selection.card) selectEpisode(episode, selection.card);
-    });
-  };
+  function updateEpisodeWatched(card) {
+    var episode = card.episode, action = card.watchedAction;
+    card.classList.toggle("episode-watched", episode.watched);
+    action.textContent = episode.watched ? "Mark unwatched" : "Mark watched";
+    action.setAttribute("aria-label", action.textContent + ", season " + episode.seasonNumber + ", episode " + episode.episodeNumber);
+    if (selectedEpisode && selectedEpisode.card === card) selectEpisode(episode, card);
+  }
 
   seasonMark.onclick = function () {
     if (seasonMark.disabled || !season.value) return;
@@ -472,7 +469,7 @@
     if (!picker.hidden) detailRows.push([playlistChoice, playlistAdd].filter(function (button) { return !button.disabled; }));
     if (!episodes.hidden) {
       detailRows.push(seasonMark.disabled ? [season] : [season, seasonMark]);
-      if (episodeCards.length) detailRows.push(episodeCards, [episodeMark]);
+      if (episodeCards.length) detailRows.push(episodeCards, episodeActions);
       var pages = [previousEpisodes, nextEpisodes].filter(function (button) { return !button.hidden; });
       if (pages.length) detailRows.push(pages);
     }
@@ -538,13 +535,14 @@
 
   function loadTitle(number, page) {
     var item = currentTitle, revision = ++titleRequest, list = byId("episode-list");
-    if (list.contains(document.activeElement) || document.activeElement === episodeMark || document.activeElement === previousEpisodes || document.activeElement === nextEpisodes) focus(season);
+    if (list.contains(document.activeElement) || document.activeElement === previousEpisodes || document.activeElement === nextEpisodes) focus(season);
     if (document.activeElement === seasonMark) focus(season);
     seasonMark.disabled = true;
     list.textContent = "";
     episodeCards = [];
+    episodeActions = [];
     selectedEpisode = null;
-    episodePreview.hidden = episodeMark.hidden = retryTitle.hidden = true;
+    episodePreview.hidden = retryTitle.hidden = true;
     byId("synopsis").hidden = false;
     previousEpisodes.hidden = nextEpisodes.hidden = true;
     rebuildDetailRows();
@@ -616,8 +614,25 @@
           if (episode.available) playTitle(item, episode, card, episode.next);
           else episodeStatus.textContent = "This episode is unavailable for playback.";
         };
-        list.appendChild(card);
+        var tile = document.createElement("div"), action = document.createElement("button");
+        tile.className = "episode-tile";
+        action.className = "pill";
+        card.watchedAction = action;
+        action.onfocus = card.onfocus;
+        action.onclick = function () {
+          var nextWatched = !episode.watched;
+          writeAction("watched", nextWatched, { season: episode.seasonNumber, episode: episode.episodeNumber }, function () {
+            episode.watched = nextWatched;
+            episode.progress = 0;
+            updateEpisodeWatched(card);
+          });
+        };
+        updateEpisodeWatched(card);
+        tile.appendChild(card);
+        tile.appendChild(action);
+        list.appendChild(tile);
         episodeCards.push(card);
+        episodeActions.push(action);
         if (!initialCard || episode.tvdbId === data.selectedEpisode) initialCard = { episode: episode, card: card };
       });
       list.scrollLeft = 0;
@@ -773,12 +788,47 @@
     if (slot.rail.className === "rail") watchRail(slot.rail);
   }
 
+  function cachedHomeCatalog() {
+    try {
+      if (!homeCatalog) homeCatalog = JSON.parse(window.localStorage.getItem(catalogKey));
+    } catch (error) { /* Storage can be unavailable on the TV. */ }
+    if (homeCatalog && Date.now() - homeCatalog.savedAt < 86400000 && Array.isArray(homeCatalog.rails)) return homeCatalog;
+  }
+
+  function renderHomeCatalog(data, cached) {
+    if (!cached || (!detail.open && !slots[6].rail.contains(document.activeElement) && !slots[6].rail.contains(sidebarReturn) &&
+        JSON.stringify(data.genres) !== JSON.stringify(cached.genres))) {
+      slots[6].rail.textContent = "";
+      slots[6].section.hidden = true;
+      rows[8] = [];
+      if (data.genres && data.genres.length) renderGenres(data.genres);
+    }
+    [["movies", 2], ["shows", 3], ["releases", 5]].forEach(function (entry) {
+      var id = entry[0], index = entry[1], slot = slots[index];
+      var rail = data.rails.find(function (entry) { return entry.id === id; });
+      if (cached) {
+        var old = cached.rails.find(function (entry) { return entry.id === id; });
+        if (detail.open || slot.rail.contains(document.activeElement) || slot.rail.contains(sidebarReturn) ||
+            JSON.stringify(old) === JSON.stringify(rail)) return;
+        clearTimeout(slot.cardTimer);
+        slot.moreCards = null;
+        slot.rail.textContent = "";
+        slot.section.hidden = true;
+        rows[index + 2] = [];
+      }
+      if (rail) renderRail(index, rail.items);
+    });
+  }
+
   function loadHome(term) {
     if (!session) return;
     if (requestController) requestController.abort();
     requestController = new AbortController();
     var signal = requestController.signal, current = ++generation;
     searchState = null;
+    var resultsPage = view === "search" && Boolean(term);
+    var home = view === "home" && !genre;
+    var cached = home ? cachedHomeCatalog() : null;
     var sections = genre ? ["genre"] : view === "watchlist" ? ["watchlist"] : view === "search" ? [] :
       view === "settings" || view === "playlists" ? [] : view === "home" ? ["continue", "discovery"] : ["discovery"];
     var remaining = sections.length, failures = 0, itemCount = 0;
@@ -791,7 +841,8 @@
     login.hidden = byId("pages").hidden = true;
     sidebar.hidden = false;
     nav.hidden = false;
-    search.hidden = view !== "search";
+    search.hidden = view !== "search" || resultsPage;
+    searchBack.hidden = !resultsPage;
     settings.hidden = view !== "settings";
     byId("playlist-list").hidden = view !== "playlists";
     var selected;
@@ -802,17 +853,17 @@
       } else button.removeAttribute("aria-current");
     });
     byId("heading").hidden = view === "home" && !genre;
-    byId("heading").textContent = genre ? genre.name : selected.textContent;
-    status.textContent = remaining ? "Loading your titles..." : "";
+    byId("heading").textContent = resultsPage ? "Search results for " + term : genre ? genre.name : selected.textContent;
+    status.textContent = remaining && !cached ? "Loading your titles..." : "";
     container.textContent = "";
     rows = [];
     remembered = [];
     setRow(0, tabs);
     if (genre) setRow(1, [byId("back-to-genres")]);
     if (view === "settings") setRow(1, [refresh, signout]);
-    if (view === "search") setRow(1, [byId("query"), byId("submit-search")]);
+    if (view === "search") setRow(1, resultsPage ? [searchBack] : [byId("query"), byId("submit-search")]);
     byId("back-to-genres").hidden = !genre;
-    focus(view === "search" ? byId("query") : view === "settings" ? refresh : selected);
+    focus(resultsPage ? searchBack : view === "search" ? byId("query") : view === "settings" ? refresh : selected);
     slots = railNames.map(function (name) {
       var section = document.createElement("section");
       section.hidden = true;
@@ -825,14 +876,28 @@
       container.appendChild(section);
       return { section: section, rail: rail };
     });
+    if (cached) {
+      renderHomeCatalog(cached);
+      itemCount = cached.rails.reduce(function (count, rail) { return count + rail.items.length; }, 0);
+    }
     if (view === "playlists") loadPlaylists(current, signal);
-    if (view === "search" && term) {
+    if (resultsPage) {
       searchState = { term: term, generation: current, signal: signal, next: 0, busy: false };
       loadSearchPage(searchState);
     }
     sections.forEach(function (section) {
       authorized(section + "&view=" + view + "&layout=sidebar&genre=" + encodeURIComponent(genre ? genre.slug : "") + "&offset=" + offset + "&q=" + encodeURIComponent(term || ""), signal).then(function (data) {
         if (current !== generation) return;
+        if (home && section === "discovery") {
+          if (data.notice) { failures++; return; }
+          var catalog = { savedAt: Date.now(), rails: data.rails || [], genres: data.genres };
+          renderHomeCatalog(catalog, cached);
+          homeCatalog = catalog;
+          try { window.localStorage.setItem(catalogKey, JSON.stringify(catalog)); }
+          catch (error) { /* Keep the catalog in memory when storage is unavailable. */ }
+          itemCount += catalog.rails.reduce(function (count, rail) { return count + rail.items.length; }, 0);
+          return;
+        }
         if (Array.isArray(data.genres) && data.genres.length) {
           if (view === "home") renderGenres(data.genres);
           else loadGenreRails(data.genres, current, signal);
@@ -886,9 +951,9 @@
       if (page === 0 && data.playlists && data.playlists.length) renderSearchPlaylists(data.playlists, state);
       status.textContent = rows[6] || rows[2] ? "" : "No results found.";
       var active = document.activeElement;
-      if (page === 0 && !sidebarOpen && search.contains(active)) focus((rows[6] || rows[2] || [])[0], true);
+      if (page === 0 && !sidebarOpen && active === searchBack) focus((rows[6] || rows[2] || [])[0], true);
     }).catch(function () {
-      if (state.generation === generation) status.textContent = page === 0 ? "Search could not load. Submit again to retry." : "More results could not load. Move to another result to retry.";
+      if (state.generation === generation) status.textContent = page === 0 ? "Search could not load. Go back to try again." : "More results could not load. Move to another result to retry.";
     }).then(function () { state.busy = false; });
   }
 
@@ -1062,6 +1127,7 @@
     var term = byId("query").value.trim();
     if (term.length >= 2) loadHome(term);
   };
+  searchBack.onclick = function () { loadHome(); };
   byId("prev-page").onclick = function () { offset = Math.max(0, offset - 30); loadHome(); };
   byId("next-page").onclick = function () { offset += 30; loadHome(); };
   refresh.onclick = function () { view = "home"; offset = 0; loadHome(); };
@@ -1133,10 +1199,15 @@
         if (code === 38 || code === 40) {
           if (code === 38 && group === 1 && event.repeat) return;
           var adjacent = detailRows[group + (code === 38 ? -1 : 1)];
-          if (adjacent) focus(adjacent === episodeCards && selectedEpisode ? selectedEpisode.card : adjacent[0], true);
+          if (adjacent) {
+            var target = adjacent[0];
+            if (adjacent === episodeActions) target = adjacent[position];
+            else if (adjacent === episodeCards && selectedEpisode) target = selectedEpisode.card;
+            focus(target, true);
+          }
         } else {
           var horizontalStep = code === 37 ? -1 : 1;
-          focus(buttons[position + horizontalStep], buttons === episodeCards, horizontalStep);
+          focus(buttons[position + horizontalStep], buttons === episodeCards || buttons === episodeActions, horizontalStep);
         }
       }
       return;
@@ -1167,6 +1238,7 @@
       return;
     }
     if (genre && (code === 461 || code === 27)) { event.preventDefault(); backToGenres(); return; }
+    if (searchState && (code === 461 || code === 27)) { event.preventDefault(); searchBack.click(); return; }
     var query = byId("query");
     if (event.target === query && (code === 39 || code === 13 || (code === 37 && query.selectionStart > 0))) return;
     var activeRow = rows[row];
