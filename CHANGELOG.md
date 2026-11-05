@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-04 - Standalone TV navigation and update recovery
+
+- Restore smooth vertical scrolling and poster focus animation on Home.
+- Isolate update check failures from browsing and explain missing or rejected GitHub release access.
+- Fall back to fresh catalog data when the saved Home catalog cannot render.
+
 ## 2026-11-04 - On-demand standalone TV publishing
 
 - Add a local command to prepare and publish verified standalone IPKs as GitHub prereleases.

@@ -98,6 +98,12 @@ for (const cold of [true, false]) {
     const standaloneConfig = await dispatch(worker, standalone + "?section=config");
     assert.equal(standaloneConfig.status, 200);
     assert.deepEqual(Object.keys(await standaloneConfig.json()).sort(), ["publishableKey", "url"]);
+    const updates = await dispatch(worker, standalone + "?section=updates", {
+      headers: { authorization: `Bearer ${token}`, origin: "null" },
+    });
+    assert.equal(updates.status, 503);
+    assert.equal(updates.headers.get("access-control-allow-origin"), "null");
+    assert.equal((await updates.json()).code, "release_access_missing");
     const standaloneDenied = await dispatch(worker, standalone + "?section=watchlist", { headers: { cookie, origin: "null" } });
     assert.equal(standaloneDenied.status, 401);
     assert.equal(standaloneDenied.headers.get("access-control-allow-origin"), "null");

@@ -9,7 +9,7 @@
   var watch = byId("watch"), back = byId("back"), container = byId("rows");
   var nav = byId("nav"), tabs = Array.prototype.slice.call(nav.querySelectorAll("button"));
   var sidebar = byId("sidebar"), shade = byId("shade"), preview = byId("preview");
-  var homeScrollFrame, homePreviewTimer, instantFocusCards = [];
+  var homeScrollFrame, homePreviewTimer;
   var sidebarOpen = false, sidebarReturn, previewKey, previewTimer, previewController;
   var backdrops = Object.create(null), summaries = Object.create(null);
   var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0, episodePage = 0;
@@ -90,12 +90,6 @@
         storeRefreshToken(data.refresh_token);
       }
       return data.access_token;
-    }).catch(function (error) {
-      if (revision === authRevision && savedSessionRejected(error)) {
-        storeRefreshToken(null);
-        showLogin("Session expired. Sign in again.");
-      }
-      throw error;
     }).then(function (token) {
       refreshRequest = null;
       return token;
@@ -104,6 +98,13 @@
       throw error;
     });
     return refreshRequest;
+  }
+
+  function expireRejectedSession(error, revision) {
+    if (revision !== authRevision || !savedSessionRejected(error)) return false;
+    storeRefreshToken(null);
+    showLogin("Session expired. Sign in again.");
+    return true;
   }
 
   function authorized(section, signal, options, timeoutMs) {
@@ -118,7 +119,10 @@
     }
     return send(token).catch(function (error) {
       if (error.status !== 401 || !refreshToken || revision !== authRevision || (signal && signal.aborted)) throw error;
-      return (token === session ? refreshSession() : Promise.resolve(session)).then(send);
+      return (token === session ? refreshSession() : Promise.resolve(session)).then(send, function (error) {
+        if (section !== "updates" && !(signal && signal.aborted)) expireRejectedSession(error, revision);
+        throw error;
+      });
     });
   }
 
@@ -142,8 +146,12 @@
         updateNotice.hidden = true;
         updateStatus.textContent = release ? "Novi " + installedVersion + " is up to date." : "No TV releases are published yet.";
       }
-    }).catch(function () {
-      if (revision === authRevision) updateStatus.textContent = "Could not check for updates. Try again later.";
+    }).catch(function (error) {
+      if (revision === authRevision) {
+        updateStatus.textContent = error.code === "release_access_missing" ? "GitHub release access is not configured for this server." :
+          error.code === "release_access_rejected" ? "GitHub denied access to the release feed. Check the server's GitHub token." :
+          "Could not check for updates. Try again later.";
+      }
     }).then(function () {
       updateRequest = null;
       updateButton.setAttribute("aria-disabled", "false");
@@ -176,7 +184,10 @@
     }
     return fetch(url, options).then(function (response) {
       if (response.status === 204) return;
-      return response.json().then(function (data) {
+      return response.json().catch(function (error) {
+        if (response.ok) throw error;
+        return null;
+      }).then(function (data) {
         if (!response.ok) {
           var error = new Error("Request failed");
           error.status = response.status;
@@ -282,15 +293,6 @@
 
   function focus(button, smooth, direction, rowStep) {
     if (!button) return;
-    instantFocusCards.forEach(function (card) { card.classList.remove("instant-focus"); });
-    instantFocusCards = [];
-    if (rowStep && view === "home" && !genre && !detail.open) {
-      // Scaling two posters while the whole page moves adds work on webOS.
-      instantFocusCards = [document.activeElement, button].filter(function (element) {
-        return element && element.classList.contains("card");
-      });
-      instantFocusCards.forEach(function (card) { card.classList.add("instant-focus"); });
-    }
     button.focus({ preventScroll: true });
     if (nav.contains(button)) return;
     var behavior = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
@@ -317,7 +319,7 @@
         } else if (active === button && (!rowStep || rect.left < bounds.left || rect.right > bounds.right)) {
           scrollRailToItem(active, "auto", 0, rect, bounds);
         }
-        if (Math.abs(scrollTop - scrollY) > 2) window.scrollTo({ top: scrollTop, behavior: "auto" });
+        if (Math.abs(scrollTop - scrollY) > 2) window.scrollTo({ top: scrollTop, behavior: behavior });
       });
       return;
     }
@@ -859,7 +861,9 @@
     try {
       if (!homeCatalog) homeCatalog = JSON.parse(window.localStorage.getItem(catalogKey));
     } catch (error) { /* Storage can be unavailable on the TV. */ }
-    if (homeCatalog && Date.now() - homeCatalog.savedAt < 86400000 && Array.isArray(homeCatalog.rails)) return homeCatalog;
+    if (homeCatalog && Date.now() - homeCatalog.savedAt < 86400000 && Array.isArray(homeCatalog.rails) &&
+        homeCatalog.rails.every(function (rail) { return rail && Array.isArray(rail.items) && rail.items.every(Boolean); }) &&
+        (!homeCatalog.genres || Array.isArray(homeCatalog.genres) && homeCatalog.genres.every(Boolean))) return homeCatalog;
   }
 
   function renderHomeCatalog(data, cached) {
@@ -954,8 +958,19 @@
       return { section: section, rail: rail };
     });
     if (cached) {
-      renderHomeCatalog(cached);
-      itemCount = cached.rails.reduce(function (count, rail) { return count + rail.items.length; }, 0);
+      try {
+        renderHomeCatalog(cached);
+        itemCount = cached.rails.reduce(function (count, rail) { return count + rail.items.length; }, 0);
+      } catch (error) {
+        homeCatalog = cached = null;
+        slots.forEach(function (slot, index) {
+          slot.rail.textContent = "";
+          slot.section.hidden = true;
+          slot.moreCards = null;
+          rows[index + 2] = [];
+        });
+        status.textContent = "Loading your titles...";
+      }
     }
     if (view === "playlists") loadPlaylists(current, signal);
     if (resultsPage) {
@@ -1231,8 +1246,9 @@
     login.hidden = true;
     byId("auth-spinner").hidden = false;
     status.textContent = "Restoring your session...";
-    refreshSession().then(function () { loadHome(); }, function (error) {
-      if (!refreshToken) return;
+    var revision = authRevision;
+    refreshSession().then(function () { if (revision === authRevision) loadHome(); }, function (error) {
+      if (revision !== authRevision || expireRejectedSession(error, revision)) return;
       var rejected = error.tokenExchange && (error.status === 400 || error.status === 401 || error.status === 403);
       showLogin(rejected ? "Saved sign-in was rejected. Sign in again to replace it." :
         "Could not reach sign-in. Retry the saved session when connected.");

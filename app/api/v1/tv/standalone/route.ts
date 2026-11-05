@@ -1,5 +1,5 @@
 import { standalonePlayer } from "./player";
-import { latestWebosRelease } from "./updates";
+import { latestWebosRelease, ReleaseAccessError } from "./updates";
 import { withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
 import { roleForClaims } from "@/modules/accounts/roles";
 import { matchingPlaylists } from "@/app/catalog-search-view";
@@ -69,6 +69,9 @@ async function handle(request: Request, write: boolean) {
     });
     const { data, error } = await client.auth.getUser(token);
     const user = data?.user;
+    if (error && ![400, 401, 403].includes(error.status ?? 0)) {
+      return reply({ detail: "Novi sign-in is temporarily unavailable. Try again." }, 503);
+    }
     if (error || !user) return reply({ detail: "Sign in to browse Novi." }, 401);
     const access = user.app_metadata;
     if (user.email?.toLowerCase() !== config.ownerEmail && !(access.novi_access === true && access.novi_server_id === config.serverId)) {
@@ -221,6 +224,7 @@ async function handle(request: Request, write: boolean) {
     });
     return reply({ genres: view !== "watchlist" && section === "discovery" && query.get("layout") === "sidebar" ? CATALOG_GENRES.filter(genre => genre.slug !== "adventure").map(({slug, name}) => slug === "action" ? { slug: "action-adventure", name: "Action & Adventure" } : { slug, name }) : undefined, rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
   } catch (error) {
+    if (error instanceof ReleaseAccessError) return reply({ code: error.code, detail: error.message }, 503);
     if (error instanceof PersonalDataError && error.status === 404) return reply({ detail: error.message }, 404);
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);
   }

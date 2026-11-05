@@ -48,7 +48,6 @@ button:focus, a:focus, select:focus, input:focus { outline: 0; box-shadow: 0 0 0
 .card { flex: 0 0 218px; margin-right: 18px; text-align: left; background: transparent; border: 0; padding: 0; position: relative; transition: transform 170ms ease-out; }
 .grid .card { margin: 0; min-width: 0; }
 .card:focus { z-index: 1; background: #141d2b; box-shadow: 0 0 0 3px #f4c55d; transform: scale(1.09); }
-.card.instant-focus { transition: none; }
 @media (prefers-reduced-motion: reduce) {
   .card, #sidebar { transition: none; }
 }
