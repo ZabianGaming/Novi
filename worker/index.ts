@@ -23,6 +23,39 @@ interface ExecutionContext {
   passThroughOnException(): void;
 }
 
+async function tvPoster(url: URL, images: Env["IMAGES"], ctx: ExecutionContext): Promise<Response> {
+  const source = url.searchParams.get("src") || "";
+  // Keep the public endpoint restricted to static TVDB raster artwork.
+  if (!/^https:\/\/artworks\.thetvdb\.com\/(?:[a-z\d_ -]+\/)*[a-z\d_. -]+\.(?:jpe?g|png|webp)$/i.test(source)
+      || source.length > 512 || /(?:^|\/)\.{1,2}(?:\/|$)/.test(source)) {
+    return new Response(null, { status: 400 });
+  }
+  if (!images) return new Response(null, { status: 503 });
+  const key = new URL(url.pathname, url.origin);
+  key.searchParams.set("src", source);
+  try {
+    const cache = await caches.open("novi-tv-posters-v1");
+    const cached = await cache.match(key.href);
+    if (cached) return cached;
+    const original = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(6000) });
+    if (!original.ok || !original.body || !/^image\/(?:jpeg|png|webp)(?:;|$)/i.test(original.headers.get("content-type") || "")) {
+      return new Response(null, { status: 502 });
+    }
+    const result = await images.input(original.body)
+      .transform({ width: 320, height: 480, fit: "scale-down" })
+      .output({ format: "image/webp", quality: 82 });
+    const output = result.response();
+    if (!output.ok || !output.body) return new Response(null, { status: 502 });
+    const response = new Response(output.body, { headers: {
+      "content-type": "image/webp", "cache-control": "public, max-age=86400, s-maxage=604800",
+    } });
+    ctx.waitUntil(cache.put(key.href, response.clone()).catch(() => {}));
+    return response;
+  } catch {
+    return new Response(null, { status: 502 });
+  }
+}
+
 // Image security config. SVG sources with .svg extension auto-skip the
 // optimization endpoint on the client side (served directly, no proxy).
 // To route SVGs through the optimizer (with security headers), set
@@ -44,6 +77,7 @@ const worker = {
     // vinext invokes the worker entry without an Env object.
     if (env) globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: env.DB, MEDIA: env.MEDIA };
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/api/v1/tv/poster") return tvPoster(url, env?.IMAGES, ctx);
     // This token-authenticated entry owns an abortable settings load. Routing it
     // through ordinary bootstrap first could await an unrelated stalled request
     // before its sweep deadline exists. Keep normal proxy/origin/auth routing.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-04 - Standalone TV Home poster downloads
+
+- Use provider thumbnails or cached Cloudflare resizes for Home cards while keeping the original artwork for backdrops.
+
 ## 2026-11-04 - Standalone TV poster sizing
 
 - Show full cover art in search results and playlists so titles printed on posters stay visible.

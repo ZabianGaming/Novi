@@ -759,8 +759,20 @@
         var image = document.createElement("img");
         image.alt = "";
         image.loading = "lazy";
-        image.onerror = function () { image.remove(); };
-        image.src = url;
+        var sources = [];
+        if (view === "home" && !genre) {
+          var thumbnail = imageUrl(item.thumbnailUrl);
+          if (thumbnail && thumbnail !== url) sources.push(thumbnail);
+          if (/^https:\/\/artworks\.thetvdb\.com\//.test(url) && thumbnail !== url) {
+            sources.push(origin + "/api/v1/tv/poster?src=" + encodeURIComponent(url));
+          }
+        }
+        sources.push(url);
+        image.onerror = function () {
+          if (sources.length) image.src = sources.shift();
+          else image.remove();
+        };
+        image.src = sources.shift();
         art.appendChild(image);
       }
       if (isCategory) {

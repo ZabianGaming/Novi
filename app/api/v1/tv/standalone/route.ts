@@ -45,8 +45,8 @@ function savedWatchPath(value: string | null | undefined) {
   }
 }
 function presentation(item: BrowseItem) {
-  const { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress, positionSeconds } = item;
-  return { mediaType, tvdbId, name, year, imageUrl, overview, detail, progress, positionSeconds };
+  const { mediaType, tvdbId, name, year, imageUrl, thumbnailUrl, overview, detail, progress, positionSeconds } = item;
+  return { mediaType, tvdbId, name, year, imageUrl, thumbnailUrl: thumbnailUrl || undefined, overview, detail, progress, positionSeconds };
 }
 export const GET = (request: Request) => handle(request, false);
 export const POST = (request: Request) => handle(request, true);

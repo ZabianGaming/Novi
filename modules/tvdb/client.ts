@@ -22,7 +22,7 @@ interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?:
 interface TranslationRecord { name?: string; overview?: string; language?: string; }
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
 
-export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; searchSignals?: { status?: string | null; officialCollection?: boolean }; }
+export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; thumbnailUrl?: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; searchSignals?: { status?: string | null; officialCollection?: boolean }; }
 export interface EpisodeDetail { runtimeMinutes?: number | null; tvdbId: number; name: string; seasonNumber: number; episodeNumber: number; absoluteNumber: number | null; overview: string | null; imageUrl: string | null; aired: string | null; }
 export interface TitleDetail extends CatalogItem { tmdbId: number | null; imdbId: string | null; runtime: number | null; status: string | null; genres: string[]; seasons: Array<{ seasonNumber: number; episodes: EpisodeDetail[] }>; }
 /** `trendingPool` is the unranked candidate set; callers rank it with the discovery heat score. */
@@ -311,7 +311,7 @@ export class TvdbClient {
 }
 
 function normalizeMany(records: BaseRecord[], mediaType: CatalogItem["mediaType"]) { return records.flatMap((record): CatalogItem[] => record.id && record.name ? [normalize(record, mediaType)] : []); }
-function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: firstArtwork(record.image, record.image_url, record.primary_image, record.thumbnail), year: record.year || record.firstAired?.slice(0, 4) || null, releaseDate: recordDate(record, mediaType), overview: record.overview || null, score: record.score || 0 }; }
+function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: firstArtwork(record.image, record.image_url, record.primary_image, record.thumbnail), thumbnailUrl: artwork(record.thumbnail), year: record.year || record.firstAired?.slice(0, 4) || null, releaseDate: recordDate(record, mediaType), overview: record.overview || null, score: record.score || 0 }; }
 function recordDate(record: BaseRecord & { releases?: Array<{ date?: string }> }, mediaType: CatalogItem["mediaType"]) { const values = mediaType === "series" ? [record.firstAired, record.first_air_time] : [record.first_release, record.firstRelease, ...(record.releases ?? []).map((release) => release.date)]; return values.filter((value): value is string => Boolean(value && /^\d{4}-\d{2}-\d{2}/.test(value))).map((value) => value.slice(0, 10)).sort()[0] ?? null; }
 function upcomingItem(item: CatalogItem) { return isUpcomingRelease(item); }
 function firstArtwork(...values: Array<string | undefined>) { for (const value of values) { const image = artwork(value); if (image) return image; } return null; }

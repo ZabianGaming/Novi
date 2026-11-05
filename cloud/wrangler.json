@@ -8,6 +8,7 @@
   "preview_urls": false,
   "keep_vars": true,
   "assets": { "binding": "ASSETS" },
+  "images": { "binding": "IMAGES" },
   "triggers": { "crons": [] },
   "observability": { "enabled": true, "logs": { "enabled": false, "invocation_logs": false } }
 }
