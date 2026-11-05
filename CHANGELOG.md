@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-04 - On-demand standalone TV publishing
+
+- Add a local command to prepare and publish verified standalone IPKs as GitHub prereleases.
+
 ## 2026-11-04 - Standalone TV release checks
 
 - Check GitHub for a newer standalone IPK from Settings or at launch when enabled.
