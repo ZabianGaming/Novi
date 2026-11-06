@@ -1,0 +1,8 @@
+.page{min-height:100vh;padding:32px 20px;display:flex;align-items:center;justify-content:center;background:#0b101a;color:#f5f6fc}
+.content{width:100%;max-width:460px;font-size:16px;line-height:1.5}
+.content h1{font-size:28px;line-height:1.2;margin:0 0 16px}.content h2{font-size:21px;margin:0 0 6px}.content p{color:#bac4d8;margin:12px 0}
+.content form{display:grid;gap:12px;margin:24px 0}.content label{font-weight:600}.content input{width:100%;min-height:52px;padding:12px 14px;background:#151b2b;border:1px solid #58617a;border-radius:10px;color:inherit;font:inherit;font-size:22px;letter-spacing:.1em}
+.content button,.action{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:12px 20px;background:#e9e7fa;border:1px solid #e9e7fa;border-radius:10px;color:#161828;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.content a{color:#d5c7ff}.content .action{color:#161828}.content button:disabled{opacity:.55;cursor:default}.content input:focus-visible,.content button:focus-visible,.content a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.content .account{padding-bottom:18px;border-bottom:1px solid #30394d}.account span{font-size:14px;overflow-wrap:anywhere}.confirm{padding:16px 0 24px;border-bottom:1px solid #30394d}.code{display:block;font-size:28px;letter-spacing:.12em;margin:16px 0}.actions{display:flex;flex-wrap:wrap;gap:12px}.content .secondary{background:transparent;border-color:#58617a;color:#f5f6fc}.message{padding:12px 0}.content .message{color:#f5f6fc}
+@media(max-width:380px){.page{padding:24px 16px}.actions>*{flex:1}}

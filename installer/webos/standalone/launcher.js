@@ -45,6 +45,19 @@
   var catalogKey = "novi.tv.home-catalog.v1:" + origin + (hosted ? ":" + window.NOVI_TV_CONFIG.accountId : ""), homeCatalog;
   var refreshToken = null, refreshRequest = null, authRevision = 0;
   var retrySession = byId("retry-session");
+  var qrPairing = window.createNoviTvPairing ? window.createNoviTvPairing(byId("tv-pairing"), {
+    origin: origin, target: hosted ? "browser" : "ipk", onChange: updateLoginRows,
+  }) : null;
+  function updateLoginRows() {
+    if (login.hidden) return;
+    var controls = [byId("email"), byId("password"), signin];
+    if (!retrySession.hidden) controls.push(retrySession);
+    if (qrPairing) controls = controls.concat(qrPairing.buttons());
+    setRow(0, controls); rows.length = 1;
+  }
+  window.addEventListener("pagehide", function () { if (qrPairing) qrPairing.hide(); });
+  window.addEventListener("pageshow", function (event) { if (event.persisted && qrPairing && !login.hidden) qrPairing.show(); });
+
 
   function storeRefreshToken(token) {
     refreshToken = token;
@@ -373,13 +386,12 @@
     summaries = Object.create(null);
     document.body.classList.add("signing-in");
     login.hidden = false;
+    byId("login-layout").hidden = false;
     signin.disabled = retrySession.disabled = false;
     retrySession.hidden = !refreshToken;
     status.textContent = message;
-    var controls = [byId("email"), byId("password"), signin];
-    if (refreshToken) controls.push(retrySession);
-    setRow(0, controls);
-    rows.length = 1;
+    updateLoginRows();
+    if (qrPairing) qrPairing.show();
     focus(refreshToken ? retrySession : byId("email"));
   }
 
@@ -899,6 +911,8 @@
 
   function loadHome(term) {
     if (!session) return;
+    if (qrPairing) qrPairing.hide();
+    byId("login-layout").hidden = true;
     if (!launchUpdateChecked) {
       launchUpdateChecked = true;
       if (checkOnLaunch()) checkForUpdates();
@@ -1256,6 +1270,8 @@
   };
 
   function restoreSession() {
+    if (qrPairing) qrPairing.hide();
+    byId("login-layout").hidden = true;
     signin.disabled = retrySession.disabled = true;
     document.body.classList.add("signing-in");
     login.hidden = true;
@@ -1279,6 +1295,7 @@
   login.onsubmit = function (event) {
     event.preventDefault();
     if (signin.disabled) return;
+    if (qrPairing) qrPairing.hide();
     signin.disabled = retrySession.disabled = true;
     byId("auth-spinner").hidden = false;
     status.textContent = "Signing in...";
@@ -1321,6 +1338,11 @@
       return;
     }
     if (!login.hidden) {
+      if ((code === 37 || code === 39) && event.target && event.target.tagName !== "INPUT") {
+        var pairingButtons = qrPairing ? qrPairing.buttons() : [];
+        if (pairingButtons.length) { event.preventDefault(); focus(code === 39 ? pairingButtons[0] : byId("email")); }
+        return;
+      }
       if (code === 38 || code === 40) {
         event.preventDefault();
         focus(rows[0][Math.max(0, Math.min(rows[0].length - 1, column + (code === 38 ? -1 : 1)))]);

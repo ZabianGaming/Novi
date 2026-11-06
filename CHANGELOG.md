@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-05 - TV QR login and phone approval screens
+
+- Share a local QR renderer and cancellable login controller across the IPK and TV website, with password login retained.
+- Add a phone connection page with safe sign-in return, matching-code confirmation, explicit approval, and pending-request cancellation.
+- Pause polling off-screen, stop on expiry/approval, and reject stale phone-account approvals.
+- Build standalone IPK 0.6.18; QR login stays disabled and the migration remains manual until session exchange is ready.
+
+
 ## 2026-11-05 - TV QR sign-in backend foundation
 
 - Add disabled-by-default pairing creation, status, phone approval, and cancellation APIs with separate TV/phone credentials.

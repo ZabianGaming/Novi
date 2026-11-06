@@ -25,7 +25,10 @@ export async function buildWebos(target = "preview") {
   if (target === "standalone") {
     await rm(resolve(stage, "novi-logo.png"), { force: true });
     await copyFile(resolve(source, "standalone/player.js"), resolve(stage, "player.js"));
-    appinfo.version = "0.6.17";
+    for (const name of ["pairing.js", "pairing.css", "THIRD-PARTY-NOTICES.txt"]) await copyFile(resolve(source, "standalone", name), resolve(stage, name));
+    const encoder = "/*\n" + await readFile(resolve(source, "standalone/THIRD-PARTY-NOTICES.txt"), "utf8") + "*/\n" + await readFile(resolve(root, "node_modules/qrcode-generator/dist/qrcode.js"), "utf8");
+    await writeFile(resolve(stage, "qr-generator.js"), encoder);
+    appinfo.version = "0.6.18";
     appinfo.appDescription = "Packaged Novi TV client for Cloudflare preview";
   }
   if (target === "prototype") {
@@ -35,7 +38,7 @@ export async function buildWebos(target = "preview") {
   await writeFile(resolve(stage, "appinfo.json"), JSON.stringify(appinfo, null, 2) + "\n");
   await writeFile(resolve(stage, "config.js"), `window.NOVI_TV_CONFIG = ${JSON.stringify({ origin: config.origin, ...(target === "standalone" ? { version: appinfo.version } : {}) })};\n`);
   const files = (await readdir(stage)).sort();
-  const allowedFiles = ["appinfo.json", "config.js", "icon.png", "index.html", "largeIcon.png", "launcher.css", "launcher.js", ...(target === "standalone" ? ["player.js"] : [])].sort();
+  const allowedFiles = ["appinfo.json", "config.js", "icon.png", "index.html", "largeIcon.png", "launcher.css", "launcher.js", ...(target === "standalone" ? ["player.js", "pairing.js", "pairing.css", "qr-generator.js", "THIRD-PARTY-NOTICES.txt"] : [])].sort();
   if (JSON.stringify(files) !== JSON.stringify(allowedFiles)) throw new Error("Unexpected files in the package staging folder; use a clean dist-webos output folder.");
   const cli = resolve(root, "node_modules/@webos-tools/cli/bin/ares-package.js");
   const packaged = spawnSync(process.execPath, [cli, stage, "--no-minify", "--outdir", output], { cwd: root, stdio: "inherit" });

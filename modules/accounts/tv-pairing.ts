@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 
 export const pairingPollSeconds = 5;
-export type PairingOperation = "start" | "status" | "lookup" | "approve" | "cancel";
+export type PairingOperation = "start" | "status" | "lookup" | "approve" | "decline" | "cancel";
 export interface PairingRecord {
   state: string; expiresAt?: string; retryAfterSeconds?: number;
   target?: string; label?: string;
@@ -57,7 +57,7 @@ export class TvPairingService {
     }
     return this.run(operation, { p_id: id, p_device_hash: this.hash("device", secret) });
   }
-  async phone(operation: "lookup" | "approve", code: unknown, userId: string, peer: string) {
+  async phone(operation: "lookup" | "approve" | "decline", code: unknown, userId: string, peer: string) {
     const normalized = typeof code === "string" ? code.toUpperCase().replace(/[- ]/g, "") : "";
     if (!/^[A-HJ-NP-Z2-9]{8}$/.test(normalized) || !userId) throw new TvPairingError(400, "invalid_pairing", "Enter the code shown on your TV.");
     return this.run(operation, { p_code_hash: this.hash("code", normalized), p_user_id: userId, p_peer_hash: this.hash("peer", peer) });

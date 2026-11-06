@@ -7,7 +7,7 @@ import { requestGuard } from "./modules/security/request-policy";
 // The acquisition tick is called by the loopback media worker, which holds the
 // shared worker token rather than a user session. It authenticates itself in the
 // route handler, so user auth must not intercept it first.
-const PUBLIC_PATHS = ["/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/access", "/api/v1/auth/enroll", "/api/v1/auth/tv-pairing", "/api/v1/acquisition/tick", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
+const PUBLIC_PATHS = ["/tv/connect", "/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/access", "/api/v1/auth/enroll", "/api/v1/auth/tv-pairing", "/api/v1/acquisition/tick", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
 
 export async function proxy(request: NextRequest) {
   const blocked = requestGuard(request); if (blocked) return secure(blocked, request);
@@ -52,7 +52,7 @@ export async function proxy(request: NextRequest) {
 }
 
 function sharedTvAsset(request: NextRequest) {
-  return ["GET", "HEAD"].includes(request.method) && /^\/tv\/assets\/(?:launcher\.css|launcher\.js|player\.js)$/.test(request.nextUrl.pathname);
+  return ["GET", "HEAD"].includes(request.method) && /^\/tv\/assets\/(?:launcher\.(?:css|js)|player\.js|pairing\.(?:css|js)|qr-generator\.js)$/.test(request.nextUrl.pathname);
 }
 
 function secure<T extends Response>(response:T,request:NextRequest){if(!sharedTvAsset(request)&&(request.nextUrl.pathname==="/"||/^\/tv(?:\/|$)/.test(request.nextUrl.pathname)))response.headers.set("cache-control","private, no-store");response.headers.set("x-content-type-options","nosniff");response.headers.set("referrer-policy","same-origin");response.headers.set("permissions-policy","camera=(), microphone=(), geolocation=()");response.headers.set("x-frame-options","SAMEORIGIN");response.headers.set("content-security-policy","frame-ancestors 'self'");response.headers.set("x-novi-request-id",request.headers.get("x-novi-request-id")?.match(/^[A-Za-z0-9._:-]{8,128}$/)?.[0]||crypto.randomUUID());return response}

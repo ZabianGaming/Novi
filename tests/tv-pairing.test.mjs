@@ -73,6 +73,14 @@ test("pairing migration and service enforce scope, expiry, atomic approval and p
       const stored = (await ownerQuery('select approved_user_id from public.novi_tv_pairings where id=$1', [competing.id])).rows[0];
       assert.equal(stored.approved_user_id, results[0].state === 'approved' ? 'owner-A' : 'owner-B');
     });
+    await t.test('phone decline cancels pending codes but cannot revoke an approval', async () => {
+      const declined = await service.start('browser', 'Declined TV', 'decline-peer');
+      assert.equal((await service.phone('decline', declined.code, 'owner-A', 'decline-peer')).state, 'cancelled');
+      assert.equal((await service.phone('approve', declined.code, 'owner-A', 'decline-peer')).state, 'unavailable');
+      const approved = await service.start('ipk', 'Approved TV', 'decline-peer');
+      await service.phone('approve', approved.code, 'owner-A', 'decline-peer');
+      assert.equal((await service.phone('decline', approved.code, 'owner-B', 'decline-other-peer')).state, 'unavailable');
+    });
     await t.test('creation and failed-code limits persist across service instances', async () => {
       for (let i = 0; i < 5; i++) await service.start('ipk', 'Test', 'limited-peer');
       const second = new TvPairingService('preview', 'private-test-key', store);
@@ -106,6 +114,7 @@ test("pairing HTTP transport requires consent and normal phone authentication bu
     method, headers: { origin, 'content-type': 'application/json' }, body: method === 'POST' ? JSON.stringify(body) : undefined,
   }), operation, deps);
   enabled = false;
+  assert.equal((await call('capabilities', {}, 'null', 'GET')).status, 200);
   assert.equal((await call('start', { target: 'ipk', label: 'TV' }, 'null')).status, 503);
   assert.equal(storageCalls.length, 0);
   enabled = true;
@@ -124,8 +133,9 @@ test("pairing HTTP transport requires consent and normal phone authentication bu
   user = null;
   assert.equal((await call('lookup', { code: pairing.code })).status, 401);
   user = { id: 'owner-A' };
-  assert.equal((await call('approve', { code: pairing.code })).status, 400);
-  const approved = await call('approve', { code: pairing.code, userId: 'owner-B', confirm: true });
+  assert.equal((await call('approve', { code: pairing.code, accountId: 'owner-A' })).status, 400);
+  assert.equal((await call('approve', { code: pairing.code, accountId: 'owner-B', confirm: true })).status, 409);
+  const approved = await call('approve', { code: pairing.code, accountId: 'owner-A', userId: 'owner-B', confirm: true });
   assert.equal(approved.status, 200);
   assert.equal(storageCalls.at(-1).p_user_id, 'owner-A', 'caller cannot choose approving account');
   assert.equal(approved.headers.get('access-control-allow-origin'), null);
@@ -142,7 +152,7 @@ test("pairing HTTP transport requires consent and normal phone authentication bu
 });
 
 test("opaque-origin policy exception is limited to the three device-only pairing routes", () => {
-  for (const operation of ['start', 'status', 'cancel', 'approve', 'lookup', 'start/other']) {
+  for (const operation of ['start', 'status', 'cancel', 'approve', 'lookup', 'decline', 'start/other']) {
     const request = new Request('https://novi.test/api/v1/auth/tv-pairing/' + operation, { method: 'POST', headers: { origin: 'null', 'sec-fetch-site': 'cross-site' } });
     const result = requestGuard(request);
     assert.equal(result?.status, ['start', 'status', 'cancel'].includes(operation) ? undefined : 403);

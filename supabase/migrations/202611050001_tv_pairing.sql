@@ -39,10 +39,10 @@ declare
   entry public.novi_tv_pairings; attempts integer; bucket_name text;
 begin
   if p_server_id is null or length(p_server_id) not between 1 and 80
-    or p_operation is null or p_operation not in ('start','status','lookup','approve','cancel') then
+    or p_operation is null or p_operation not in ('start','status','lookup','approve','decline','cancel') then
     return jsonb_build_object('state','invalid');
   end if;
-  if p_operation in ('start','lookup','approve') then
+  if p_operation in ('start','lookup','approve','decline') then
     if p_peer_hash is null or p_peer_hash !~ '^[a-f0-9]{64}$' then return jsonb_build_object('state','invalid'); end if;
     bucket_name := case when p_operation='start' then 'start' else 'approve' end;
     insert into public.novi_tv_pairing_limits as limits(server_id,peer_hash,bucket,window_start,attempts)
@@ -74,7 +74,7 @@ begin
     if not found then return jsonb_build_object('state','collision'); end if;
     return jsonb_build_object('state','pending','expiresAt',entry.expires_at);
   end if;
-  if p_operation in ('lookup','approve') then
+  if p_operation in ('lookup','approve','decline') then
     select * into entry from public.novi_tv_pairings where server_id=p_server_id and code_hash=p_code_hash for update;
   else
     select * into entry from public.novi_tv_pairings where server_id=p_server_id and id=p_id and device_hash=p_device_hash for update;
@@ -89,6 +89,11 @@ begin
       update public.novi_tv_pairings set state='approved',approved_user_id=p_user_id where server_id=p_server_id and id=entry.id;
       entry.state := 'approved';
     elsif entry.state!='approved' or entry.approved_user_id!=p_user_id then return jsonb_build_object('state','unavailable'); end if;
+  elsif p_operation='decline' then
+    if p_user_id is null or length(p_user_id) not between 1 and 128 then return jsonb_build_object('state','invalid'); end if;
+    if entry.state not in ('pending','cancelled') then return jsonb_build_object('state','unavailable'); end if;
+    update public.novi_tv_pairings set state='cancelled',approved_user_id=null where server_id=p_server_id and id=entry.id;
+    entry.state := 'cancelled';
   elsif p_operation='cancel' then
     update public.novi_tv_pairings set state='cancelled',approved_user_id=null where server_id=p_server_id and id=entry.id;
     entry.state := 'cancelled';

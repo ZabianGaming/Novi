@@ -42,3 +42,13 @@ test("TV browsers enter the shared TV app from the homepage and respect Standard
     assert.equal(destination, isTvBrowser(userAgent, mode) ? '/tv' : undefined);
   }
 });
+
+test("phone connection page is not treated as a TV interface", () => {
+  const attributes = {};
+  vm.runInNewContext(tvDisplayBootstrap, {
+    navigator: { userAgent: 'iPhone' }, localStorage: { getItem: () => 'auto' }, location: { pathname: '/tv/connect' },
+    document: { documentElement: { setAttribute: (key, value) => { attributes[key] = value; } } },
+  });
+  assert.equal(attributes['data-novi-tv-interface'], 'false');
+  assert.equal(attributes['data-novi-tv'], 'false');
+});

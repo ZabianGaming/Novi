@@ -12,11 +12,17 @@ export function sharedTvAssets(): Plugin {
     async load(source) {
       if (source !== resolved) return;
       const assets: Record<string, [string, string]> = {};
-      for (const [name, type] of [["launcher.css", "text/css"], ["launcher.js", "text/javascript"], ["player.js", "text/javascript"]]) {
+      for (const [name, type] of [["launcher.css", "text/css"], ["launcher.js", "text/javascript"], ["player.js", "text/javascript"], ["pairing.js", "text/javascript"], ["pairing.css", "text/css"]]) {
         const path = fileURLToPath(new URL("../installer/webos/standalone/" + name, import.meta.url));
         this.addWatchFile(path);
         assets[name] = [await readFile(path, "utf8"), type + "; charset=utf-8"];
       }
+      const qrPath = fileURLToPath(new URL("../node_modules/qrcode-generator/dist/qrcode.js", import.meta.url));
+      this.addWatchFile(qrPath);
+      const licensePath = fileURLToPath(new URL("../installer/webos/standalone/THIRD-PARTY-NOTICES.txt", import.meta.url));
+      this.addWatchFile(licensePath);
+      const encoder = "/*\n" + await readFile(licensePath, "utf8") + "*/\n" + await readFile(qrPath, "utf8");
+      assets["qr-generator.js"] = [encoder, "text/javascript; charset=utf-8"];
       return "export default " + JSON.stringify(assets) + ";";
     },
   };

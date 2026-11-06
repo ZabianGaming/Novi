@@ -97,7 +97,7 @@ for (const cold of [true, false]) {
     assert.match(sharedHtml, /data-view="playlists"/);
     assert.match(sharedHtml, /id="player-video"/);
     assert.doesNotMatch(sharedHtml, /_next\/static\/chunks|access_token|fixture-refresh/);
-    for (const [name, content] of [["launcher.js", "X-Novi-TV-Account"], ["launcher.css", "nav-icon-active"], ["player.js", "createNoviPlayer"]]) {
+    for (const [name, content] of [["launcher.js", "X-Novi-TV-Account"], ["launcher.css", "nav-icon-active"], ["player.js", "createNoviPlayer"], ["pairing.js", "createNoviTvPairing"], ["pairing.css", "tv-pairing"]]) {
       const asset = await dispatch(worker, "https://novi.test/tv/assets/" + name);
       assert.equal(asset.status, 200);
       const body = await asset.text();
@@ -142,6 +142,15 @@ for (const cold of [true, false]) {
     const cookieOnlyWrite = await dispatch(worker, standalone, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ action: "watchlist", value: true, mediaType: "movie", tvdbId: 42 }) });
     assert.equal(cookieOnlyWrite.status, 401);
     await cookieOnlyWrite.arrayBuffer();
+    const phoneConnect = await dispatch(worker, "https://novi.test/tv/connect");
+    assert.equal(phoneConnect.status, 200, "phone page must capture fragment before a login redirect");
+    const phoneHtml = await phoneConnect.text();
+    assert.match(phoneHtml, /Connect your TV/);
+    assert.match(phoneHtml, /Phone sign-in is not available yet/);
+    const pairingCapabilities = await dispatch(worker, "https://novi.test/api/v1/auth/tv-pairing/capabilities", { headers: { origin: "null" } });
+    assert.equal(pairingCapabilities.status, 200);
+    assert.deepEqual(await pairingCapabilities.json(), { enabled: false });
+    assert.equal(pairingCapabilities.headers.get("access-control-allow-origin"), "null");
     const pairingUrl = "https://novi.test/api/v1/auth/tv-pairing/start";
     const pairingPreflight = await dispatch(worker, pairingUrl, { method: "OPTIONS", headers: { origin: "null", "access-control-request-method": "POST", "access-control-request-headers": "content-type" } });
     assert.equal(pairingPreflight.status, 204);

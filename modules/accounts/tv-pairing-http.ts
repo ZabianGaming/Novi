@@ -6,7 +6,7 @@ export interface PairingHttpDependencies {
   user(): Promise<{ id: string } | null>;
 }
 const deviceOperations = new Set(["start", "status", "cancel"]);
-const operations = new Set([...deviceOperations, "lookup", "approve"]);
+const operations = new Set([...deviceOperations, "lookup", "approve", "decline"]);
 
 async function boundedJson(request: Request): Promise<Record<string, unknown>> {
   if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
@@ -38,10 +38,14 @@ export async function handleTvPairing(request: Request, operation: string, depen
   const device = deviceOperations.has(operation);
   const headers: Record<string, string> = { "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
   const origin = request.headers.get("origin");
-  if (device && origin === "null") Object.assign(headers, {
-    "access-control-allow-origin": "null", "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "Content-Type", vary: "Origin",
+  if ((device || operation === "capabilities") && origin === "null") Object.assign(headers, {
+    "access-control-allow-origin": "null", "access-control-allow-methods": operation === "capabilities" ? "GET, OPTIONS" : "POST, OPTIONS", "access-control-allow-headers": "Content-Type", vary: "Origin",
   });
   const reply = (value: unknown, status = 200) => Response.json(value, { status, headers });
+  if (operation === "capabilities") {
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    return request.method === "GET" ? reply({ enabled: dependencies.enabled() }) : reply({ code: "method_not_allowed" }, 405);
+  }
   if (operation === "redeem") return reply({ code: "pairing_exchange_not_ready", detail: "TV session exchange is not available yet." }, 501);
   if (!operations.has(operation)) return reply({ code: "not_found" }, 404);
   if (request.method === "OPTIONS" && device) return new Response(null, { status: 204, headers });
@@ -56,6 +60,7 @@ export async function handleTvPairing(request: Request, operation: string, depen
     const user = device ? null : await dependencies.user();
     if (!device && !user) return reply({ code: "authentication_required", detail: "Sign in to connect your TV." }, 401);
     const body = await boundedJson(request);
+    if (!device && body.accountId !== user!.id) return reply({ code: "pairing_account_changed", detail: "Your account changed. Reload this page before connecting your TV." }, 409);
     const service = dependencies.service();
     // Cloudflare supplies this header; raw addresses are hashed before persistence.
     const peer = (request.headers.get("cf-connecting-ip") || "direct-unknown").slice(0, 64);
@@ -66,7 +71,7 @@ export async function handleTvPairing(request: Request, operation: string, depen
     }
     if (operation === "status" || operation === "cancel") return reply(await service.device(operation, body.id, body.deviceSecret));
     if (operation === "approve" && body.confirm !== true) return reply({ code: "confirmation_required", detail: "Confirm the code shown on your TV." }, 400);
-    return reply(await service.phone(operation as "lookup" | "approve", body.code, user!.id, peer));
+    return reply(await service.phone(operation as "lookup" | "approve" | "decline", body.code, user!.id, peer));
   } catch (error) {
     if (error instanceof TvPairingError) {
       if (error.retryAfterSeconds) headers["retry-after"] = String(error.retryAfterSeconds);
