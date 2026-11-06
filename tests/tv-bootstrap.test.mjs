@@ -30,3 +30,15 @@ test("bootstrap needs no modern JavaScript syntax or delayed app rendering", asy
   assert.ok(layout.indexOf("__html: tvDisplayBootstrap") < layout.indexOf("<body"));
   assert.match(layout, /<html lang="en" suppressHydrationWarning>/);
 });
+
+test("TV browsers enter the shared TV app from the homepage and respect Standard mode", () => {
+  for (const mode of ['auto', 'tv', 'standard']) for (const userAgent of ['Web0S', 'Chrome']) {
+    let destination;
+    vm.runInNewContext(tvDisplayBootstrap, {
+      navigator: { userAgent }, localStorage: { getItem: () => mode },
+      document: { documentElement: { setAttribute() {} } },
+      location: { pathname: '/', replace: path => { destination = path; } },
+    });
+    assert.equal(destination, isTvBrowser(userAgent, mode) ? '/tv' : undefined);
+  }
+});

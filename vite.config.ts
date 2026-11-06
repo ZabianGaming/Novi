@@ -2,6 +2,7 @@ import vinext from "vinext";
 import { defineConfig, loadEnv } from "vite";
 import { sites } from "./build/sites-vite-plugin";
 import { browserCompatibility, legacyCssTargets } from "./build/browser-compat";
+import { sharedTvAssets } from "./build/tv-assets";
 import { cloudBuildEnvDirectory, cloudBuildTarget, cloudWorkerConfig, isolateCloudBuildEnvironment } from "./build/cloud-profile";
 
 const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
@@ -87,6 +88,7 @@ export default defineConfig(async ({ mode }) => {
         : {}),
     },
     plugins: [
+      sharedTvAssets(),
       browserCompatibility(),
       vinext(),
       ...(cloud ? [] : [sites()]),

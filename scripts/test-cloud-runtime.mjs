@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { resolve, join } from "node:path";
 import { Miniflare, Log, LogLevel } from "miniflare";
 import { unstable_getMiniflareWorkerOptions } from "wrangler";
@@ -83,13 +83,40 @@ for (const cold of [true, false]) {
     assert.equal(unsupported.status, 409, await unsupported.clone().text());
     const crossOrigin = await dispatch(worker, "https://novi.test/api/v1/auth/session", { method: "POST", headers: { origin: "https://foreign.test" } });
     assert.equal(crossOrigin.status, 403);
-    for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42", "/tv/design"]) {
+    for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42", "/tv/design", "/tv/app"]) {
       const tv = await dispatch(worker, `https://novi.test${path}`, { redirect: "manual" });
       assert.ok([302, 303, 307, 308].includes(tv.status), `TV pages require normal Novi authentication (received ${tv.status})`);
       assert.equal(new URL(tv.headers.get("location"), "https://novi.test").pathname, "/login");
       assert.match(tv.headers.get("cache-control"), /private.*no-store/);
       await tv.arrayBuffer();
     }
+    const sharedTv = await dispatch(worker, "https://novi.test/tv/app", { headers: { cookie } });
+    assert.equal(sharedTv.status, 200);
+    const sharedHtml = await sharedTv.text();
+    assert.match(sharedHtml, /hosted:true/);
+    assert.match(sharedHtml, /data-view="playlists"/);
+    assert.match(sharedHtml, /id="player-video"/);
+    assert.doesNotMatch(sharedHtml, /_next\/static\/chunks|access_token|fixture-refresh/);
+    for (const [name, content] of [["launcher.js", "X-Novi-TV-Account"], ["launcher.css", "nav-icon-active"], ["player.js", "createNoviPlayer"]]) {
+      const asset = await dispatch(worker, "https://novi.test/tv/assets/" + name);
+      assert.equal(asset.status, 200);
+      const body = await asset.text();
+      assert.ok(body.includes(content), name + " is a plain shared asset: " + asset.headers.get("content-type") + " " + body.slice(0, 160));
+      assert.equal(body, await readFile("installer/webos/standalone/" + name, "utf8"));
+      const unchanged = await dispatch(worker, "https://novi.test/tv/assets/" + name, { headers: { "if-none-match": asset.headers.get("etag") } });
+      assert.equal(unchanged.status, 304);
+      await unchanged.arrayBuffer();
+    }
+    const browserDenied = await dispatch(worker, "https://novi.test/api/v1/tv/browser?section=title");
+    assert.equal(browserDenied.status, 401);
+    assert.equal(browserDenied.headers.get("access-control-allow-origin"), null);
+    const accountChanged = await dispatch(worker, "https://novi.test/api/v1/tv/browser?section=title", { headers: { cookie, "x-novi-tv-account": "other-viewer" } });
+    assert.equal(accountChanged.status, 409);
+    assert.equal((await accountChanged.json()).code, "tv_account_changed");
+    const browserConfig = await dispatch(worker, "https://novi.test/api/v1/tv/browser?section=config", { headers: { cookie, "x-novi-tv-account": user.id } });
+    assert.equal(browserConfig.status, 400);
+    const foreignTv = await dispatch(worker, "https://novi.test/api/v1/tv/browser?section=logout", { method: "POST", headers: { cookie, origin: "https://foreign.test", "x-novi-tv-account": user.id } });
+    assert.equal(foreignTv.status, 403);
     const standalone = "https://novi.test/api/v1/tv/standalone";
     const preflight = await dispatch(worker, standalone, { method: "OPTIONS", headers: { origin: "null", "access-control-request-method": "GET", "access-control-request-headers": "authorization" } });
     assert.equal(preflight.status, 204);

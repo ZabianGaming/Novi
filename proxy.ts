@@ -24,7 +24,7 @@ export async function proxy(request: NextRequest) {
     const result = secure(NextResponse.redirect(login), request); result.headers.set("cache-control", "private, no-store"); return result;
   }
   const downloadHandoff = request.method === "GET" || request.method === "HEAD" ? (/^\/downloads\/[a-f0-9-]{36}\/save$/i.test(request.nextUrl.pathname) || /^\/api\/v1\/downloads\/[a-f0-9-]{36}\/file$/i.test(request.nextUrl.pathname)) && request.nextUrl.searchParams.has("ticket") : false;
-  if (configuration.testMode || offlineAsset || downloadHandoff || (request.nextUrl.pathname === "/api/v1/tv/standalone" && ["GET", "POST", "OPTIONS"].includes(request.method)) || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(cloudRequestGuard(request.nextUrl.pathname) ?? NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
+  if (configuration.testMode || offlineAsset || sharedTvAsset(request) || downloadHandoff || (request.nextUrl.pathname === "/api/v1/tv/standalone" && ["GET", "POST", "OPTIONS"].includes(request.method)) || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(cloudRequestGuard(request.nextUrl.pathname) ?? NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
   let response = NextResponse.next({ request });
   const supabase = createServerClient(configuration.url!, configuration.publishableKey!, {
     cookies: {
@@ -51,7 +51,11 @@ export async function proxy(request: NextRequest) {
   return secure(NextResponse.redirect(login), request);
 }
 
-function secure<T extends Response>(response:T,request:NextRequest){if(request.nextUrl.pathname==="/"||/^\/tv(?:\/|$)/.test(request.nextUrl.pathname))response.headers.set("cache-control","private, no-store");response.headers.set("x-content-type-options","nosniff");response.headers.set("referrer-policy","same-origin");response.headers.set("permissions-policy","camera=(), microphone=(), geolocation=()");response.headers.set("x-frame-options","SAMEORIGIN");response.headers.set("content-security-policy","frame-ancestors 'self'");response.headers.set("x-novi-request-id",request.headers.get("x-novi-request-id")?.match(/^[A-Za-z0-9._:-]{8,128}$/)?.[0]||crypto.randomUUID());return response}
+function sharedTvAsset(request: NextRequest) {
+  return ["GET", "HEAD"].includes(request.method) && /^\/tv\/assets\/(?:launcher\.css|launcher\.js|player\.js)$/.test(request.nextUrl.pathname);
+}
+
+function secure<T extends Response>(response:T,request:NextRequest){if(!sharedTvAsset(request)&&(request.nextUrl.pathname==="/"||/^\/tv(?:\/|$)/.test(request.nextUrl.pathname)))response.headers.set("cache-control","private, no-store");response.headers.set("x-content-type-options","nosniff");response.headers.set("referrer-policy","same-origin");response.headers.set("permissions-policy","camera=(), microphone=(), geolocation=()");response.headers.set("x-frame-options","SAMEORIGIN");response.headers.set("content-security-policy","frame-ancestors 'self'");response.headers.set("x-novi-request-id",request.headers.get("x-novi-request-id")?.match(/^[A-Za-z0-9._:-]{8,128}$/)?.[0]||crypto.randomUUID());return response}
 
 // Brand assets must stay reachable signed-out: the login page itself renders
 // them, and a redirected favicon simply shows no icon.

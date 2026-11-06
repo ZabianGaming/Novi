@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-05 - Shared packaged and browser TV interface
+
+- Serve the packaged TV UI, navigation, artwork cache, episodes, settings, and player on the TV website from one source.
+- Keep website cookie sign-in separate from IPK bearer sessions and protect against cross-site writes and changed accounts.
+- Preserve TV view/search/title links and automatically enter TV Home on detected TV browsers.
+- Revalidate shared UI assets without downloading unchanged files; build standalone IPK 0.6.17.
+
+
 ## 2026-11-05 - Standalone TV white focus and active icons
 
 - Use filled sidebar icons for the current page and focused navigation item.

@@ -3,7 +3,8 @@
 
   function byId(id) { return document.getElementById(id); }
   var origin = window.NOVI_TV_CONFIG.origin;
-  var endpoint = origin + "/api/v1/tv/standalone?section=";
+  var hosted = window.NOVI_TV_CONFIG.hosted === true;
+  var endpoint = origin + (hosted ? "/api/v1/tv/browser?section=" : "/api/v1/tv/standalone?section=");
   var login = byId("login"), status = byId("status"), detail = byId("detail");
   var refresh = byId("refresh"), signout = byId("signout"), signin = byId("signin");
   var watch = byId("watch"), back = byId("back"), container = byId("rows");
@@ -41,7 +42,7 @@
   var installedVersion = window.NOVI_TV_CONFIG.version;
 
   var storageKey = "novi.tv.auth.v1:" + origin;
-  var catalogKey = "novi.tv.home-catalog.v1:" + origin, homeCatalog;
+  var catalogKey = "novi.tv.home-catalog.v1:" + origin + (hosted ? ":" + window.NOVI_TV_CONFIG.accountId : ""), homeCatalog;
   var refreshToken = null, refreshRequest = null, authRevision = 0;
   var retrySession = byId("retry-session");
 
@@ -113,11 +114,14 @@
     function send(accessToken) {
       if (revision !== authRevision || (signal && signal.aborted)) return Promise.reject(new Error("Request cancelled"));
       options.headers = options.headers || {};
-      options.headers.Authorization = "Bearer " + accessToken;
+      if (hosted) options.headers["X-Novi-TV-Account"] = window.NOVI_TV_CONFIG.accountId;
+      else options.headers.Authorization = "Bearer " + accessToken;
       options.signal = signal;
       return request(endpoint + section, options, timeoutMs);
     }
     return send(token).catch(function (error) {
+      if (hosted && error.code === "tv_account_changed") { window.location.reload(); throw error; }
+      if (hosted && (error.status === 401 || error.status === 403)) { window.location.replace("/login?returnTo=" + encodeURIComponent(window.location.pathname + window.location.search)); throw error; }
       if (error.status !== 401 || !refreshToken || revision !== authRevision || (signal && signal.aborted)) throw error;
       return (token === session ? refreshSession() : Promise.resolve(session)).then(send, function (error) {
         if (section !== "updates" && !(signal && signal.aborted)) expireRejectedSession(error, revision);
@@ -167,7 +171,7 @@
 
   function request(url, options, timeoutMs) {
     options = options || {};
-    options.credentials = "omit";
+    options.credentials = hosted && new URL(url, origin).origin === origin ? "same-origin" : "omit";
     options.redirect = "error";
     var controller = new AbortController();
     var upstream = options.signal;
@@ -617,7 +621,7 @@
     });
   };
 
-  function loadTitle(number, page) {
+  function loadTitle(number, page, episodeNumber) {
     var item = currentTitle, revision = ++titleRequest, list = byId("episode-list");
     if (list.contains(document.activeElement) || document.activeElement === previousEpisodes || document.activeElement === nextEpisodes) focus(season);
     if (document.activeElement === seasonMark) focus(season);
@@ -631,7 +635,7 @@
     previousEpisodes.hidden = nextEpisodes.hidden = true;
     rebuildDetailRows();
     episodeStatus.textContent = "Loading episodes...";
-    var section = "title" + titleQuery(item) + "&season=" + number + "&page=" + page + (number === "" ? "&resume=1" : "");
+    var section = "title" + titleQuery(item) + "&season=" + number + "&page=" + page + (number === "" ? "&resume=1" : "") + (episodeNumber ? "&episode=" + episodeNumber : "");
     var titleSignal = requestController.signal;
     function readTitle() { return authorized(section, titleSignal, null, 35000); }
     retryTitle.onclick = function () { actionStatus.textContent = "Loading title details..."; focus(watch); loadTitle(number, page); };
@@ -641,6 +645,8 @@
       return readTitle();
     }).then(function (data) {
       if (!detail.open || revision !== titleRequest) return;
+      if (data.name) { item.name = data.name; byId("title").textContent = data.name; }
+      if (data.imageUrl) item.imageUrl = data.imageUrl;
       if (actionStatus.textContent === "Loading title details...") actionStatus.textContent = "";
       byId("synopsis").textContent = data.overview || item.overview || "";
       byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" \u00b7 ");
@@ -731,7 +737,7 @@
     });
   }
 
-  function openTitle(item, button) {
+  function openTitle(item, button, initialSeason, initialEpisode) {
     var path = pathFor(item);
     if (!path) return;
     currentTitle = item;
@@ -757,7 +763,7 @@
     detail.scrollTop = 0;
     focus(watch);
     backdrop("title-art", item, function () { return detail.open && currentTitle === item; });
-    loadTitle("", 0);
+    loadTitle(initialSeason == null ? "" : initialSeason, 0, initialEpisode);
   }
 
   function closeTitle() {
@@ -938,8 +944,10 @@
     if (genre) setRow(1, [byId("back-to-genres")]);
     if (view === "settings") {
       setRow(1, [defaultCaptions]);
-      setRow(2, [autoUpdateCheck]);
-      setRow(3, [updateButton]);
+      if (!hosted) {
+        setRow(2, [autoUpdateCheck]);
+        setRow(3, [updateButton]);
+      }
       setRow(4, [refresh, signout]);
     }
     if (view === "search") setRow(1, resultsPage ? [searchBack] : [byId("query"), byId("submit-search")]);
@@ -1224,6 +1232,13 @@
   byId("next-page").onclick = function () { offset += 30; loadHome(); };
   refresh.onclick = function () { view = "home"; offset = 0; loadHome(); };
   signout.onclick = function () {
+    if (hosted) {
+      signout.disabled = true;
+      authorized("logout", null, { method: "POST" }).then(function () {
+        window.location.replace("/login?returnTo=%2Ftv");
+      }).catch(function () { signout.disabled = false; status.textContent = "Could not sign out. Try again."; });
+      return;
+    }
     var token = session, savedToken = refreshToken;
     var pending = refreshRequest;
     storeRefreshToken(null);
@@ -1377,8 +1392,29 @@
       focus(rows[nextRow][nextColumn], true, code === 37 ? -1 : code === 39 ? 1 : 0, nextRow - row);
     }
   });
-  try { refreshToken = window.localStorage.getItem(storageKey); }
-  catch (error) { /* Continue with manual sign-in. */ }
-  if (refreshToken) restoreSession();
-  else showLogin("Sign in to load your library.");
+  if (hosted) {
+    // Website sessions stay in the existing Supabase cookies; never persist bearer tokens here.
+    autoUpdateCheck.hidden = updateButton.hidden = true;
+    byId("updates-heading").hidden = true;
+    updateStatus.textContent = "The TV website updates automatically.";
+    session = "browser-session";
+    var parameters = new URLSearchParams(window.location.search || "");
+    var initialView = parameters.get("view");
+    if (["home", "search", "movie", "series", "watchlist", "playlists", "settings"].indexOf(initialView) >= 0) view = initialView;
+    offset = Math.max(0, Math.min(6000, parseInt(parameters.get("offset"), 10) || 0));
+    var initialQuery = (parameters.get("q") || "").slice(0, 120);
+    byId("query").value = initialQuery;
+    loadHome(view === "search" && initialQuery.length >= 2 ? initialQuery : undefined);
+    var initialType = parameters.get("mediaType"), initialId = parameters.get("tvdbId");
+    if ((initialType === "movie" || initialType === "series") && /^[1-9]\d{0,11}$/.test(initialId || "")) {
+      openTitle({ mediaType: initialType, tvdbId: Number(initialId), name: "Loading title..." }, tabs[1],
+        /^\d{1,5}$/.test(parameters.get("season") || "") ? parameters.get("season") : undefined,
+        /^[1-9]\d{0,4}$/.test(parameters.get("episode") || "") ? parameters.get("episode") : undefined);
+    }
+  } else {
+    try { refreshToken = window.localStorage.getItem(storageKey); }
+    catch (error) { /* Continue with manual sign-in. */ }
+    if (refreshToken) restoreSession();
+    else showLogin("Sign in to load your library.");
+  }
 })();

@@ -160,3 +160,13 @@ References checked 2026-11-01:
 - [LG Developer Mode](https://webostv.developer.lge.com/develop/getting-started/developer-mode-app)
 
 The standalone package includes its own player. Playback requires a webOS-compatible stream selected through Novi Cloud.
+
+## Shared hosted TV interface
+
+`/tv` and `/tv/title/:mediaType/:tvdbId` now lead to `/tv/app`, which serves the canonical `installer/webos/standalone/index.html`. The website and IPK use the same `launcher.css`, `launcher.js`, `player.js`, icons, navigation, caches, episode controls and playback overlay. Changes to those files apply to both delivery targets; no manual UI copy is needed. The website has no React hydration or desktop shell around this client. Older React TV components remain for existing supporting screens/design fixtures, rather than being the active browsing UI.
+
+`build/tv-assets.ts` bundles those exact files into an allowlisted asset endpoint. This avoids RSC treating a CSS import in a route as a component. Assets use content ETags and revalidation; HTML and personal API responses are private/no-store. TV detection at the homepage enters `/tv`, honoring the browser's Standard display override.
+
+The website uses normal Novi cookie sign-in, then `/api/v1/tv/browser`. The installed IPK still uses bearer-only `/api/v1/tv/standalone`. Both adapters share `standalone/handler.ts`; browser mutations require a same-origin Origin header and every browser operation verifies the account that bootstrapped the page. A changed account reloads the shell before any mutation. Browser Home catalog keys are account-scoped. The website retains its regular login flow and hides IPK update controls because deployments update its interface automatically.
+
+Validate with `node --test tests/hosted-tv.test.mjs tests/webos-app.test.mjs tests/tv-interface.test.mjs tests/tv-bootstrap.test.mjs`, then cloud build/runtime checks. Real TV acceptance should cover Home, search/public playlists, title links, season changes, playback/progress, sign-out and re-entry. Browser media decoding remains dependent on the TV's supported formats.

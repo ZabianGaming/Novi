@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import vm from "node:vm";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+import { hostedTvDocument } from "../app/tv/hosted-document.ts";
+
+test("hosted TV uses canonical packaged markup without exposing a session token", async () => {
+  const template = await readFile(new URL("../installer/webos/standalone/index.html", import.meta.url), "utf8");
+  const html = hostedTvDocument(template, 'viewer</script>');
+  assert.match(html, /src="\/tv\/assets\/player.js"/);
+  assert.match(html, /src="\/tv\/assets\/launcher.js"/);
+  assert.match(html, /href="\/tv\/assets\/launcher.css"/);
+  assert.match(html, /hosted:true/);
+  assert.doesNotMatch(html, /viewer<\/script>|src="config.js"|access_token/);
+  for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'season-mark']) {
+    assert.ok(html.includes(`id="${id}"`));
+  }
+});
+
+async function handlerHarness() {
+  let currentUser = { id: 'viewer-A', email: 'owner@example.test', app_metadata: {} }, logouts = 0, bearerCalls = 0;
+  const client = { auth: {
+    getUser: async () => ({ data: { user: currentUser }, error: null }),
+    signOut: async () => { logouts++; return { error: null }; },
+  } };
+  const config = { configured: true, url: 'https://auth.example.test', publishableKey: 'public', ownerEmail: 'owner@example.test' };
+  const dependencies = {
+    './player': { standalonePlayer: async (_request, _query, headers) => Response.json({ played: true }, { headers }) },
+    './updates': { ReleaseAccessError: class extends Error {} },
+    '@/modules/accounts/supabase-server': { createSupabaseServerClient: async () => client, withVerifiedNoviAccount: (_client, _user, fn) => fn() },
+    '@/modules/accounts/supabase-config': { getSupabaseAuthConfiguration: () => config },
+    '@/modules/accounts/roles': { roleForClaims: () => 'owner' },
+    '@supabase/supabase-js': { createClient: () => { bearerCalls++; return client; } },
+    '@/modules/accounts/personal-data-cloud': { PersonalDataError: class extends Error {} },
+  };
+  const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const scope = { exports: {}, require: name => dependencies[name] || {}, Response, URL };
+  vm.runInNewContext(code, scope);
+  return { handle: scope.exports.handleTvRequest, setUser: user => { currentUser = user; }, counts: () => ({ logouts, bearerCalls }) };
+}
+
+test("shared TV API keeps cookie and bearer auth separate and fences changed accounts", async () => {
+  const harness = await handlerHarness();
+  const call = (section, browser, headers = {}, write = false) => harness.handle(new Request('https://novi.test/api?section=' + section, {
+    method: write ? 'POST' : 'GET', headers,
+  }), write, browser);
+  let response = await call('player', false, { cookie: 'valid-cookie' });
+  assert.equal(response.status, 401, 'IPK never accepts browser cookies');
+  response = await call('player', false, { authorization: 'Bearer token.jwt.value' });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), 'null');
+  response = await call('player', true, { 'x-novi-tv-account': 'viewer-A' });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('access-control-allow-origin'), null);
+  assert.equal(harness.counts().bearerCalls, 1);
+  response = await call('logout', true, { origin: 'https://novi.test', 'x-novi-tv-account': 'viewer-B' }, true);
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).code, 'tv_account_changed');
+  for (const headers of [{ origin: 'null' }, { origin: 'https://other.test', authorization: 'Bearer anything' }, {}]) {
+    response = await call('logout', true, { ...headers, 'x-novi-tv-account': 'viewer-A' }, true);
+    assert.equal(response.status, 403);
+  }
+  assert.equal(harness.counts().logouts, 0);
+  response = await call('logout', true, { origin: 'https://novi.test', 'x-novi-tv-account': 'viewer-A' }, true);
+  assert.equal(response.status, 200);
+  assert.equal(harness.counts().logouts, 1);
+  for (const section of ['config', 'updates']) {
+    response = await call(section, true, { 'x-novi-tv-account': 'viewer-A' });
+    assert.equal(response.status, 400);
+  }
+  harness.setUser(null);
+  response = await call('player', true, { 'x-novi-tv-account': 'viewer-A' });
+  assert.equal(response.status, 401);
+});
+
+test("hosted client boots with cookies, omits IPK updates and recovers from account changes", async () => {
+  const source = await readFile(new URL('../installer/webos/standalone/launcher.js', import.meta.url), 'utf8');
+  for (const outcome of ['success', 'expired', 'changed']) {
+    const elements = new Map(), requests = [], redirects = [], writes = [];
+    let document;
+    const element = id => {
+      if (!elements.has(id)) elements.set(id, {
+        id, children: [], hidden: false, style: {}, value: '',
+        classList: { add() {}, remove() {}, toggle() {} },
+        getBoundingClientRect: () => ({ top: 100, bottom: 140 }),
+        appendChild(child) { this.children.push(child); return child; },
+        setAttribute(key, value) { this[key] = value; }, removeAttribute(key) { delete this[key]; },
+        getAttribute(key) { return this[key]; },
+        querySelector() { return element('span-' + id); }, querySelectorAll() { return []; },
+        contains(other) { return this.children.includes(other); }, closest() { return null; },
+        focus() { document.activeElement = this; if (this.onfocus) this.onfocus(); },
+        addEventListener() {}, scrollTo() {},
+      });
+      return elements.get(id);
+    };
+    const tabs = ['search', 'home', 'movie', 'series', 'watchlist', 'playlists', 'settings'].map(view => Object.assign(element('nav-' + view), { 'data-view': view, textContent: view }));
+    element('nav').children = tabs;
+    element('nav').querySelectorAll = () => tabs;
+    document = { getElementById: element, createElement: () => element('created-' + elements.size), body: element('body'), activeElement: null };
+    const window = {
+      NOVI_TV_CONFIG: { origin: 'https://novi.test', hosted: true, accountId: 'viewer-A' },
+      location: { search: '?view=settings', pathname: '/tv/app', replace: path => redirects.push(path), reload: () => redirects.push('reload') },
+      localStorage: { getItem: () => null, setItem: (...args) => writes.push(args) },
+      addEventListener() {}, scrollTo() {}, matchMedia: () => ({ matches: false }), innerHeight: 1080, scrollY: 0,
+    };
+    const fetch = async (url, options) => {
+      requests.push({ url, options });
+      return { ok: outcome === 'success', status: outcome === 'success' ? 200 : outcome === 'expired' ? 401 : 409,
+        json: async () => outcome === 'changed' ? { code: 'tv_account_changed' } : {} };
+    };
+    vm.runInNewContext(source, { window, document, fetch, URL, URLSearchParams, AbortController, setTimeout, clearTimeout });
+    assert.equal(element('login').hidden, true);
+    assert.equal(element('check-for-updates').hidden, true);
+    assert.equal(element('auto-update-check').hidden, true);
+    assert.equal(requests.length, 0, 'Settings must not poll or call the IPK config API');
+    element('signout').onclick();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(requests.length, 1);
+    assert.match(requests[0].url, /\/api\/v1\/tv\/browser\?section=logout$/);
+    assert.equal(requests[0].options.credentials, 'same-origin');
+    assert.equal(requests[0].options.headers.Authorization, undefined);
+    assert.equal(requests[0].options.headers['X-Novi-TV-Account'], 'viewer-A');
+    assert.equal(writes.length, 0, 'Browser never persists an IPK bearer token');
+    assert.ok(outcome === 'changed' ? redirects.includes('reload') : redirects.some(path => path.startsWith('/login?returnTo=')));
+  }
+});

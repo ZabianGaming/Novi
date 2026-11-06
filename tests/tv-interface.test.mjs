@@ -63,41 +63,19 @@ test('real TV browsing renders episode-aware continuation without preparing or a
   const listLoading=renderToStaticMarkup(jsx.jsx(progressive.TvProgressiveBrowse,{owner:'viewer-A',view:'watchlist'}));assert.doesNotMatch(listLoading,/Your Watchlist is empty|0 saved/);
 });
 
-test("TV server pages authorize first and render browsing without waiting for section data", async () => {
-  const shell = await load("app/tv/interface-shell.tsx", { "./interface-model": { tvTitleHref }, "./icons": { TvIcon: () => null }, "./artwork": { TvArtwork: () => null } });
-  const controls = await load('app/tv/controls.tsx',{'./icons':{TvIcon:()=>null}});
-  const search = await load('app/tv/search-screen.tsx',{'./controls':controls,'./interface-shell':shell,'./secondary-navigation':{TvSecondaryNavigation:({children})=>children},'./secondary-model':await import('../app/tv/secondary-model.ts'),'./search-navigation':{installSearchKeys(){}}});
-  let user = null, configured = false; const calls = [];
-  const item = { mediaType: "movie", tvdbId: 42, name: "Fixture movie", imageUrl: null, year: "2026", slug: null, releaseDate: null, overview: null, score: 0 };
-  const home = await load("app/tv/page.tsx", {
-    "next/navigation": { redirect: path => { throw new Error(`REDIRECT ${path}`); } },
-    "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
-    "@/modules/watchlist/store": { listWatchlist: async id => { calls.push(["watchlist", id]); return [item]; } },
-    "@/modules/playback/progress-store": { listPlaybackProgress: async id => { calls.push(["progress", id]); return []; } },
-    "@/modules/playback/continue-store": { readContinueDismissals: async id => { calls.push(["dismissals", id]); return {}; } },
-    "@/modules/tvdb/client": { TvdbClient: class { async findTitlesPage(query) { calls.push(["search", query]); return { data: [item], nextOffset: 36 }; } async discover(){ return {trendingPool:[item],newReleases:[item]}; } async getBackdrop(type,id){calls.push(['backdrop',type,id]);return {imageUrl:'https://example.test/backdrop.jpg'};} } },
-    "@/modules/tvdb/config": { getTvdbConfiguration: () => ({ configured }) },
-    "@/modules/discovery/trending": {rankTrending:items=>items}, "@/modules/discovery/household": {householdPlays:async()=>({current:[],previous:[]})},
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) }, "@/modules/persistence": {},
-    "../home-personal-rows": { watchlistCatalogItem: value => [value], resolveContinueWatching: async () => [] },
-    "./interface-shell": shell, "./interface-settings": { TvSettingsScreen: () => jsx.jsx("button", { children: "Sign out" }) },'./search-screen':search,
-    "./interface-model": { tvView, boundedPage, tvTitleHref },
-    "./browse-model": await import('../app/tv/browse-model.ts'),
-    "./browse": { TvBrowse: ({rails,grid,heading}) => jsx.jsxs('section',{children:[jsx.jsx('h1',{children:heading}),...[...(grid?.items || []),...rails.flatMap(rail=>rail.items)].map(item=>jsx.jsx('a',{href:item.href,children:item.name},item.tvdbId))]}) },
-    "./progressive-browse":{TvProgressiveBrowse:({owner,view})=>jsx.jsx('section',{'data-owner':owner,'data-view':view,children:'Loading your titles…'})},
+test("TV entry preserves views and searches in the shared client after authentication", async () => {
+  let user = null;
+  const { hostedTvHref } = await import('../app/tv/hosted-document.ts');
+  const home = await load('app/tv/page.tsx', {
+    'next/navigation': { redirect: path => { throw new Error('REDIRECT ' + path); } },
+    '@/modules/accounts/supabase-server': { getNoviUser: async () => user },
+    './hosted-document': { hostedTvHref },
   });
-  const page = params => home.default({ searchParams: Promise.resolve(params) });
-  await assert.rejects(page({}), /REDIRECT \/login/); assert.deepEqual(calls, []);
-  user = { id: "viewer-A", displayName: "Viewer", role: "member" };
-  let html = renderToStaticMarkup(await page({}));
-  assert.deepEqual(calls, []);
-  assert.match(html, /Loading your titles/); assert.match(html, /TV navigation/);assert.match(html,/data-owner="viewer-A"/); assert.doesNotMatch(html, /DesktopFeatured|CatalogHeader/);
-  calls.length = 0; html = renderToStaticMarkup(await page({ view: "search", q: "fixture" }));
-  assert.deepEqual(calls, [["search", "fixture"]]); assert.match(html, /Next results/);
-  calls.length = 0; await page({ view: "settings" }); assert.deepEqual(calls, []);
-  calls.length = 0; await page({ view: "watchlist" }); assert.deepEqual(calls, []);
-  calls.length = 0; configured = true; await page({view:'movie'});
-  assert.deepEqual(calls,[]);
+  const render = params => home.default({ searchParams: Promise.resolve(params) });
+  await assert.rejects(render({ view: 'search', q: 'Space & Stars' }), /REDIRECT \/login\?returnTo=/);
+  user = { id: 'viewer-A' };
+  await assert.rejects(render({ view: 'search', q: 'Space & Stars' }), /REDIRECT \/tv\/app\?view=search&q=Space\+%26\+Stars/);
+  await assert.rejects(render({ view: 'playlists', token: 'never-forward' }), error => !error.message.includes('never-forward') && error.message.includes('view=playlists'));
 });
 
 test("TV playback controls share one launcher and omit desktop maintenance/download actions", async () => {
@@ -138,41 +116,17 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
   assert.match(failed,/Try playback again/);assert.match(failed,/role="alert"/);assert.doesNotMatch(failed,/private-source/);
 });
 
-test("TV title pages validate identity, scope progress, and bound episode rendering", async () => {
-  const { preferredSeason } = await import("../app/title/episode-season.ts");
-  let user = null; const calls = [];
-  const title = { mediaType: "series", tvdbId: 42, name: "Fixture series", overview:"A long synopsis. ".repeat(50), year: "2026", imageUrl: null, genres: [], runtime: 45, seasons: [{ seasonNumber: 1, episodes: Array.from({ length: 40 }, (_, index) => ({ tvdbId: index + 100, seasonNumber: 1, episodeNumber: index + 1, name: `Episode ${index + 1}`, aired: "2026-01-01" })) }] };
-  const wrapper = ({ children }) => jsx.jsx("div", { children });
-  const screen = await load('app/tv/title-screen.tsx',{
-    '../title-actions':{TitleActions:({variant})=>jsx.jsx('button',{children:`Primary ${variant}`}),EpisodeActions:({target})=>jsx.jsx('button',{'data-test-episode':target.episodeNumber,children:'Play'}),TitlePlaybackProvider:wrapper},
-    '../library-status':{LibraryStatusProvider:wrapper},'./interface-model':{tvTitleHref},'./artwork':{TvArtwork:()=>null},'./controls':{TvStatus:({children})=>jsx.jsx('p',{children})},'./title-navigation':{TvTitleNavigation:wrapper,TvTitleBack:({fallback})=>jsx.jsx('a',{href:fallback,children:'Back'})},
-    './title-model':await import('../app/tv/title-model.ts'),
+test("TV title links enter the shared detail dialog and preserve episode context", async () => {
+  let user = null;
+  const { hostedTvHref } = await import('../app/tv/hosted-document.ts');
+  const page = await load('app/tv/title/[mediaType]/[tvdbId]/page.tsx', {
+    'next/navigation': { redirect: path => { throw new Error('REDIRECT ' + path); }, notFound() { throw new Error('NOT FOUND'); } },
+    '@/modules/accounts/supabase-server': { getNoviUser: async () => user },
+    '../../../hosted-document': { hostedTvHref },
   });
-  const page = await load("app/tv/title/[mediaType]/[tvdbId]/page.tsx", {
-    "next/navigation": { notFound: () => { throw new Error("NOT FOUND"); }, redirect: () => { throw new Error("REDIRECT"); } },
-    "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
-    "@/modules/playback/progress-store": { listPlaybackProgress: async id => { calls.push(["progress", id]); return []; } },
-    "@/modules/tvdb/client": { TvdbClient: class { async getTitle(type, id) { calls.push(["title", type, id]); return title; } async getBackdrop(){return null;} }, TvdbError: class extends Error {} },
-    "../../../../title-actions": { TitleActions: ({ variant }) => jsx.jsx("button", { children: `Primary ${variant}` }), EpisodeActions: ({ target }) => jsx.jsx("button", { "data-test-episode": target.episodeNumber, children: "Play" }), TitlePlaybackProvider: wrapper },
-    "../../../../library-status": { LibraryStatusProvider: wrapper },
-    "../../../../title/episode-season": { preferredSeason },
-    "../../../interface-shell": { TvShell: wrapper },
-    "../../../interface-model": { boundedPage, tvTitleHref },
-    '../../../title-screen':screen,
-    '../../../title-model':await import('../app/tv/title-model.ts'),
-  });
-  const render = (params = { mediaType: "series", tvdbId: "42" }, search = {}) => page.default({ params: Promise.resolve(params), searchParams: Promise.resolve(search) });
-  await assert.rejects(render(), /REDIRECT/); assert.deepEqual(calls, []);
-  user = { id: "viewer-B" }; await assert.rejects(render({ mediaType: "book", tvdbId: "42" }), /NOT FOUND/); assert.deepEqual(calls, []);
-  let html = renderToStaticMarkup(await render());
-  assert.deepEqual(calls, [["title", "series", 42], ["progress", "viewer-B"]]);
-  assert.equal((html.match(/data-test-episode/g) || []).length, 18); assert.match(html, /Primary tv/);assert.doesNotMatch(html,/Read full synopsis|title-synopsis/); assert.match(html, /Next episodes/);
-  html = renderToStaticMarkup(await render(undefined, { season: "1", episode: "40" }));
-  assert.equal((html.match(/data-test-episode/g) || []).length, 4); assert.match(html, /Continue with Episode 40/);
-  html = renderToStaticMarkup(await render(undefined, { page: "999999" }));
-  assert.equal((html.match(/data-test-episode/g) || []).length, 4);
-  title.seasons.push({seasonNumber:0,episodes:[{tvdbId:900,seasonNumber:0,episodeNumber:1,name:'A special',aired:'2026-01-01'}]},{seasonNumber:3,episodes:[]});
-  html=renderToStaticMarkup(await render(undefined,{season:'0'}));
-  assert.match(html,/Specials/);assert.match(html,/S0 E1/);assert.equal((html.match(/data-test-episode/g)||[]).length,1);
-  html=renderToStaticMarkup(await render(undefined,{season:'3'}));assert.match(html,/No episodes are available for this season/);
+  const render = (mediaType = 'series') => page.default({ params: Promise.resolve({ mediaType, tvdbId: '42' }), searchParams: Promise.resolve({ season: '2', episode: '17' }) });
+  await assert.rejects(render(), /REDIRECT \/login/);
+  user = { id: 'viewer-B' };
+  await assert.rejects(render('book'), /NOT FOUND/);
+  await assert.rejects(render(), error => error.message.startsWith('REDIRECT /tv/app?') && error.message.includes('season=2') && error.message.includes('episode=17') && error.message.includes('tvdbId=42'));
 });
