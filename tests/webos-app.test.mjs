@@ -148,6 +148,11 @@ test("IPK QR login verifies both account identities before persisting its own re
       return { ok: true, json: async () => body };
     };
     vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body') }, fetch, URL, AbortController, setTimeout, clearTimeout });
+    pairingOptions.onSignInState(true);
+    assert.equal(byId('login-layout').hidden, true); assert.equal(byId('auth-spinner').hidden, false);
+    assert.equal(byId('status').textContent, 'Logging in…');
+    pairingOptions.onSignInState(false);
+    assert.equal(byId('login-layout').hidden, false); assert.equal(byId('auth-spinner').hidden, true);
     const result = pairingOptions.onSession({ grant: { userId: 'approved-user', tokenHash: 'one-time-hash' } }, () => outcome !== 'cancelled');
     if (outcome === 'success') {
       await result; assert.deepEqual(writes, [['novi.tv.auth.v1:https://preview.example', 'tv-refresh']]);

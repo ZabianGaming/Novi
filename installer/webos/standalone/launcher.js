@@ -47,6 +47,18 @@
   var retrySession = byId("retry-session");
   var qrPairing = window.createNoviTvPairing ? window.createNoviTvPairing(byId("tv-pairing"), {
     origin: origin, target: hosted ? "browser" : "ipk", onChange: updateLoginRows,
+    onSignInState: function (signing) {
+      byId("login-layout").hidden = signing;
+      byId("auth-spinner").hidden = !signing;
+      status.textContent = signing ? "Logging in…" : "";
+      if (signing) {
+        signin.disabled = retrySession.disabled = true;
+        if (document.activeElement && typeof document.activeElement.blur === "function") document.activeElement.blur();
+      } else {
+        signin.disabled = retrySession.disabled = false;
+        updateLoginRows();
+      }
+    },
     onSession: function (data, isCurrent) {
       if (hosted) return data.signedIn ? Promise.resolve() : Promise.reject(new Error("Sign-in incomplete"));
       var grant = data.grant, revision = authRevision;
@@ -1312,6 +1324,7 @@
     event.preventDefault();
     if (signin.disabled) return;
     if (qrPairing && !qrPairing.cancelForPassword()) return;
+    byId("login-layout").hidden = true;
     signin.disabled = retrySession.disabled = true;
     byId("auth-spinner").hidden = false;
     status.textContent = "Signing in...";

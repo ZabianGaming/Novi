@@ -3,15 +3,15 @@
   // Shared by the packaged login and the website's TV login. Device secrets stay in memory.
   window.createNoviTvPairing = function (root, options) {
     var active = false, disposed = false, revision = 0, pair = null, timer, expiryTimer, controller;
-    var cooldown = 0, ready = false, approved = false, exchanging = false, interval = 5;
+    var cooldown = 0, ready = false, approved = false, exchanging = false, signing = false, interval = 5;
     root.innerHTML = '<h2>Sign in with your phone</h2><p>Scan the QR code and sign in. Your TV will connect automatically.</p>' +
       '<img data-pair="image" alt="Scan to connect this TV" hidden><strong data-pair="code" class="tv-pairing-code" hidden></strong>' +
       '<p data-pair="address" class="tv-pairing-address" hidden></p><p data-pair="status" role="status" aria-live="polite"></p>' +
-      '<div class="tv-pairing-actions"><button type="button" data-pair="start" hidden>Get a new code</button>' +
-      '<button type="button" data-pair="cancel" hidden>Cancel phone sign-in</button></div>';
+      '<button type="button" data-pair="start" hidden>Get a new code</button>';
     function field(name) { return root.querySelector('[data-pair="' + name + '"]'); }
     var image = field("image"), code = field("code"), address = field("address"), status = field("status");
-    var start = field("start"), cancel = field("cancel");
+    var start = field("start");
+    function signInState(value) { if (signing === value) return; signing = value; if (options.onSignInState) options.onSignInState(value); }
     function visible() { return active && !disposed && document.visibilityState !== "hidden"; }
     function changed() { if (options.onChange) options.onChange(); }
     function clearTimers() { clearTimeout(timer); clearTimeout(expiryTimer); }
@@ -42,8 +42,9 @@
       if (previous) api("cancel", { id: previous.id, deviceSecret: previous.deviceSecret }).catch(function () {});
     }
     function expired() {
-      invalidate(); pair = null; clearCode(); start.disabled = false; start.hidden = false; cancel.hidden = true;
+      invalidate(); pair = null; clearCode(); start.disabled = false; start.hidden = false;
       start.textContent = "Get a new code"; status.textContent = "This code expired. Get a new code or sign in with your password."; changed();
+      signInState(false);
     }
     function setExpiry() {
       clearTimeout(expiryTimer);
@@ -63,7 +64,8 @@
       api("status", { id: pending.id, deviceSecret: pending.deviceSecret }, controller.signal).then(function (data) {
         if (current !== revision || !visible()) return;
         if (data.state === "approved") {
-          approved = true; clearTimers(); clearCode(); cancel.hidden = true; start.hidden = true;
+          approved = true; clearTimers(); clearCode(); start.hidden = true;
+          signInState(true);
           status.textContent = "Approved on your phone."; changed();
           if (options.onApproved) options.onApproved(pending);
           if (options.onSession) exchange();
@@ -77,7 +79,7 @@
       });
     }
     function exchange() {
-      if (!visible() || !pair || exchanging) return;
+      if (!visible() || !pair || exchanging || !setExpiry()) return;
       exchanging = true;
       if (options.onExchangeBusy) options.onExchangeBusy(true);
       var current = revision, pending = pair;
@@ -107,7 +109,7 @@
       if (!visible() || !ready || pair || start.disabled || Date.now() < cooldown) return;
       var previous = pair; invalidate(); pair = null; approved = false; abandon(previous); clearCode();
       var current = revision; controller = new AbortController();
-      start.disabled = true; cancel.hidden = false; status.textContent = "Creating your sign-in code…"; changed();
+      start.disabled = true; status.textContent = "Creating your sign-in code…"; changed();
       api("start", { target: options.target, label: options.target === "ipk" ? "Novi TV app" : "Novi TV browser" }, controller.signal).then(function (data) {
         if (current !== revision || !visible()) { abandon(data); return; }
         var url = new URL(data.verificationUriComplete), expires = Date.parse(data.expiresAt);
@@ -120,22 +122,17 @@
         image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true }));
         image.hidden = code.hidden = address.hidden = false;
         code.textContent = data.code; address.textContent = "Or open " + options.origin.replace(/^https?:\/\//, "") + "/tv/connect and enter this code.";
-        status.textContent = "Waiting for phone sign-in…";
+        status.textContent = "";
         start.hidden = true; start.disabled = false; changed();
         if (setExpiry()) schedule(interval);
       }).catch(function (error) {
         if (current !== revision || !visible()) return;
-        pair = null; clearCode(); cancel.hidden = true; start.hidden = false; start.textContent = "Try again";
+        pair = null; clearCode(); start.hidden = false; start.textContent = "Try again";
         status.textContent = error.code === "pairing_not_ready" ? "Phone sign-in is unavailable. Use your email and password." : "Could not create a code. Try again or use your password.";
         cooldown = Date.now() + (error.retryAfter || 5) * 1000;
         start.disabled = true; changed();
         timer = setTimeout(function () { if (visible()) { start.disabled = false; changed(); } }, cooldown - Date.now());
       });
-    };
-    cancel.onclick = function () {
-      var previous = pair; invalidate(); pair = null; approved = false; abandon(previous); clearCode();
-      cancel.hidden = true; start.hidden = false; start.disabled = Date.now() < cooldown;
-      start.textContent = "Show QR code"; status.textContent = "Phone sign-in cancelled. You can use your password."; changed();
     };
     function check() {
       var current = revision; controller = new AbortController();
@@ -154,12 +151,12 @@
       else { start.disabled = Date.now() < cooldown; check(); }
     }
     document.addEventListener("visibilitychange", visibility);
-    function hide() { var previous = pair; active = false; invalidate(); pair = null; approved = false; abandon(previous); clearCode(); root.hidden = true; }
+    function hide() { var previous = pair; active = false; invalidate(); pair = null; approved = false; abandon(previous); clearCode(); root.hidden = true; signInState(false); }
     return {
       show: function () { if (disposed || active) return; active = true; invalidate(); if (visible()) check(); },
       hide: hide,
-      cancelForPassword: function () { if (exchanging) return false; hide(); return true; },
-      buttons: function () { return !root.hidden ? [start, cancel].filter(function (button) { return !button.hidden && !button.disabled; }) : []; },
+      cancelForPassword: function () { if (exchanging || signing) return false; hide(); return true; },
+      buttons: function () { return !root.hidden && !start.hidden && !start.disabled ? [start] : []; },
       dispose: function () { hide(); disposed = true; document.removeEventListener("visibilitychange", visibility); },
     };
   };

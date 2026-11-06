@@ -10,7 +10,7 @@ const flush = () => new Promise(resolve => setImmediate(resolve));
 async function harness(enabled = true, extra = {}) {
   const source = await readFile(new URL('../installer/webos/standalone/pairing.js', import.meta.url), 'utf8');
   const fields = new Map(), calls = [], timers = new Map(), listeners = new Map();
-  let now = 1000000, nextTimer = 0, status = 'pending', startFailure = false, approved = 0;
+  let now = 1000000, nextTimer = 0, status = 'pending', startFailure = false, approved = 0, redemption = 'ready';
   class FakeDate extends Date { static now() { return now; } }
   const root = { hidden: true, querySelector(selector) {
     const key = /data-pair="([^"]+)"/.exec(selector)[1];
@@ -29,7 +29,7 @@ async function harness(enabled = true, extra = {}) {
         expiresAt: new Date(now + 300000).toISOString(), verificationUriComplete: 'https://novi.test/tv/connect#code=ABCD-EFGH' });
     }
     if (operation === 'status') return Response.json({ state: status });
-    if (operation === 'redeem') return Response.json({ state: 'ready', grant: { userId: 'approved-user', tokenHash: 'a'.repeat(64) }, signedIn: true });
+    if (operation === 'redeem') return Response.json({ state: redemption, grant: { userId: 'approved-user', tokenHash: 'a'.repeat(64) }, signedIn: true });
     return Response.json({ state: 'cancelled' });
   };
   vm.runInNewContext(source, { window, document, fetch, URL, Date: FakeDate, AbortController, encodeURIComponent,
@@ -38,6 +38,7 @@ async function harness(enabled = true, extra = {}) {
   const controller = window.createNoviTvPairing(root, { origin: 'https://novi.test', target: 'ipk', onApproved: () => approved++, ...extra });
   return { root, calls, fields, controller, timers, listeners,
     setStatus: value => { status = value; }, failStart: () => { startFailure = true; }, approvals: () => approved,
+    setRedemption: value => { redemption = value; },
     async visibility(value) { document.visibilityState = value; listeners.get('visibilitychange')(); await flush(); },
     async advance(milliseconds) {
       const end = now + milliseconds;
@@ -95,6 +96,8 @@ test('TV QR code encodes only the phone URL, polls while visible, and stops on a
   h.controller.show(); await flush();
   assert.equal(h.root.hidden, false);
   assert.equal(h.fields.get('start').hidden, true, 'QR appears without a Show QR code action');
+  assert.equal(h.fields.get('status').textContent, '', 'idle QR has no waiting caption');
+  assert.equal(h.fields.has('cancel'), false, 'QR has no cancel button');
   assert.equal(h.calls.filter(call => call.operation === 'start').length, 1);
   h.controller.show(); await flush();
   assert.equal(h.calls.filter(call => call.operation === 'start').length, 1, 'repeated display must preserve the current QR and polling');
@@ -117,19 +120,31 @@ test('TV QR code encodes only the phone URL, polls while visible, and stops on a
   h.controller.dispose();
 });
 
-test('TV cancellation and expiry remove the code and stop polling; retry honors server backoff', async () => {
+test('leaving TV login cancels the code and stops polling; expiry and retries remain recoverable', async () => {
   const h = await harness(); h.controller.show(); await flush();
   h.fields.get('start').onclick(); await flush();
-  h.fields.get('cancel').onclick(); await flush();
+  h.controller.hide(); await flush();
   assert.ok(h.calls.some(call => call.operation === 'cancel'));
   const count = h.calls.length; await h.advance(60000); assert.equal(h.calls.length, count);
-  h.fields.get('start').onclick(); await flush(); await h.visibility('hidden'); await h.advance(310000); await h.visibility('visible');
+  h.controller.show(); await flush(); await h.visibility('hidden'); await h.advance(310000); await h.visibility('visible');
   assert.equal(h.fields.get('image').hidden, true);
   assert.match(h.fields.get('status').textContent, /expired/);
   h.failStart(); h.fields.get('start').onclick(); await flush();
   assert.equal(h.fields.get('start').disabled, true);
   await h.advance(14000); assert.equal(h.fields.get('start').disabled, true);
   await h.advance(1000); assert.equal(h.fields.get('start').disabled, false);
+  h.controller.dispose();
+});
+
+test('phone approval keeps the login progress view active through retries and restores it on expiry', async () => {
+  const states = [], busy = [];
+  const h = await harness(true, { onSignInState: value => states.push(value), onExchangeBusy: value => busy.push(value), onSession: async () => {} });
+  h.controller.show(); await flush(); h.setRedemption('busy'); h.setStatus('approved'); await h.advance(5000);
+  assert.deepEqual(states, [true]); assert.deepEqual(busy, [true, false]);
+  assert.equal(h.controller.cancelForPassword(), false, 'password login must not replace a pending phone session');
+  await h.advance(5000); assert.deepEqual(states, [true], 'retry does not flash the form again');
+  await h.advance(300000); assert.deepEqual(states, [true, false]);
+  assert.equal(h.fields.get('start').hidden, false); assert.match(h.fields.get('status').textContent, /expired/);
   h.controller.dispose();
 });
 

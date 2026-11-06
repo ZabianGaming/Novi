@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-06 - TV login spacing and progress feedback
+
+- Remove the QR panel's idle waiting caption and cancel button while keeping expiry/error recovery.
+- Separate QR and password columns with explicit margins supported by older webOS engines.
+- Show the login spinner and hide the form while phone session exchange runs; keep progress visible through retries and restore login on failure/expiry.
+- Prepare standalone IPK 0.6.21 with the same login behavior on the TV website.
+
 ## 2026-11-06 - Streamlined TV phone sign-in
 
 - Display the QR code automatically beside the centered TV password form, with a smaller gap, in both TV clients.
