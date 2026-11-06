@@ -173,6 +173,6 @@ body.signing-in .status-line { justify-content: center; }
 #player-timeline::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: #fff; }
 #player-timeline:focus::-webkit-slider-thumb, #player-timeline:hover::-webkit-slider-thumb { transform: scale(1.45); background: #f5f6fc; }
 
-#login-layout { display: flex; align-items: center; justify-content: center; gap: 64px; width: 100%; }
+#login-layout { display: flex; align-items: center; justify-content: center; gap: 48px; width: 100%; max-width: 900px; margin: 0 auto; }
 #login-layout #login { flex: 0 1 440px; }
 @media(max-width: 850px) { #login-layout { flex-direction: column; gap: 24px; } #login-layout #login { flex: auto; } }

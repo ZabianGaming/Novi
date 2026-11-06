@@ -13,7 +13,8 @@ export function rememberPairingCode(view: Pick<CodeView, "sessionStorage">, code
     const storage = view.sessionStorage;
     if (code) storage.setItem(key, JSON.stringify({ code, expiresAt: Date.now() + 300000 }));
     else storage.removeItem(key);
-  } catch { /* Manual code entry still works when session storage is blocked. */ }
+    return true;
+  } catch { return false; /* Manual code entry still works when session storage is blocked. */ }
 }
 export function capturePairingCode(view: CodeView) {
   const fragment = view.location.hash;

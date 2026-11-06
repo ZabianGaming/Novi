@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-06 - Streamlined TV phone sign-in
+
+- Display the QR code automatically beside the centered TV password form, with a smaller gap, in both TV clients.
+- Send scanned phone links directly to login when needed, then connect the TV automatically without code-check or approval screens.
+- Retain manual code entry, expiry/retry/cancel recovery, private TV secrets and stale-account checks; prepare standalone IPK 0.6.20.
+
 ## 2026-11-06 - Independent TV QR login sessions
 
 - Exchange approved phone pairings for separate IPK or TV-browser sessions; never transfer the phone's session token.

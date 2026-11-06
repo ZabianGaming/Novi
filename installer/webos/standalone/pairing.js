@@ -4,10 +4,10 @@
   window.createNoviTvPairing = function (root, options) {
     var active = false, disposed = false, revision = 0, pair = null, timer, expiryTimer, controller;
     var cooldown = 0, ready = false, approved = false, exchanging = false, interval = 5;
-    root.innerHTML = '<h2>Sign in with your phone</h2><p>Scan the QR code, then confirm the matching code on your phone.</p>' +
+    root.innerHTML = '<h2>Sign in with your phone</h2><p>Scan the QR code and sign in. Your TV will connect automatically.</p>' +
       '<img data-pair="image" alt="Scan to connect this TV" hidden><strong data-pair="code" class="tv-pairing-code" hidden></strong>' +
       '<p data-pair="address" class="tv-pairing-address" hidden></p><p data-pair="status" role="status" aria-live="polite"></p>' +
-      '<div class="tv-pairing-actions"><button type="button" data-pair="start">Show QR code</button>' +
+      '<div class="tv-pairing-actions"><button type="button" data-pair="start" hidden>Get a new code</button>' +
       '<button type="button" data-pair="cancel" hidden>Cancel phone sign-in</button></div>';
     function field(name) { return root.querySelector('[data-pair="' + name + '"]'); }
     var image = field("image"), code = field("code"), address = field("address"), status = field("status");
@@ -104,7 +104,7 @@
       }).then(function () { exchanging = false; if (options.onExchangeBusy) options.onExchangeBusy(false); });
     }
     start.onclick = function () {
-      if (!visible() || !ready || start.disabled || Date.now() < cooldown) return;
+      if (!visible() || !ready || pair || start.disabled || Date.now() < cooldown) return;
       var previous = pair; invalidate(); pair = null; approved = false; abandon(previous); clearCode();
       var current = revision; controller = new AbortController();
       start.disabled = true; cancel.hidden = false; status.textContent = "Creating your sign-in code…"; changed();
@@ -142,6 +142,7 @@
       api("capabilities", null, controller.signal).then(function (data) {
         if (current !== revision || !visible()) return;
         ready = data.enabled === true; root.hidden = !ready; changed();
+        if (ready && !pair && !approved && Date.now() >= cooldown) start.onclick();
       }).catch(function () { if (current === revision) { ready = false; root.hidden = true; changed(); } });
     }
     function visibility() {
@@ -155,7 +156,7 @@
     document.addEventListener("visibilitychange", visibility);
     function hide() { var previous = pair; active = false; invalidate(); pair = null; approved = false; abandon(previous); clearCode(); root.hidden = true; }
     return {
-      show: function () { if (disposed) return; active = true; invalidate(); if (visible()) check(); },
+      show: function () { if (disposed || active) return; active = true; invalidate(); if (visible()) check(); },
       hide: hide,
       cancelForPassword: function () { if (exchanging) return false; hide(); return true; },
       buttons: function () { return !root.hidden ? [start, cancel].filter(function (button) { return !button.hidden && !button.disabled; }) : []; },

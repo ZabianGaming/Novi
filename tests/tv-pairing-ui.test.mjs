@@ -94,6 +94,10 @@ test('TV QR code encodes only the phone URL, polls while visible, and stops on a
   const h = await harness();
   h.controller.show(); await flush();
   assert.equal(h.root.hidden, false);
+  assert.equal(h.fields.get('start').hidden, true, 'QR appears without a Show QR code action');
+  assert.equal(h.calls.filter(call => call.operation === 'start').length, 1);
+  h.controller.show(); await flush();
+  assert.equal(h.calls.filter(call => call.operation === 'start').length, 1, 'repeated display must preserve the current QR and polling');
   h.fields.get('start').onclick(); await flush();
   assert.equal(h.fields.get('code').textContent, 'ABCD-EFGH');
   assert.ok(h.fields.get('image').src.startsWith('data:image/svg+xml'));
@@ -145,13 +149,14 @@ test('phone capture removes fragments and restores a short-lived code without pu
   assert.equal(capturePairingCode(view), 'ABCD-EFGH', 'scanned and manual codes still work without storage');
 });
 
-test('phone screen looks up a scanned code and requires an explicit approval or cancellation', async () => {
+test('phone scan redirects straight to login and approves automatically on return, with safe fallbacks', async () => {
   const source = ts.transpileModule(await readFile(new URL('../app/tv/connect/screen.tsx', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const jsx = await import('react/jsx-runtime'), codeHelpers = await import('../app/tv/connect/code.ts');
-  for (const operation of ['approve', 'decline']) {
+  for (const scenario of ['signed-in', 'signed-out', 'login-return', 'disabled', 'storage-blocked', 'no-code', 'account-changed']) {
     const cells = [], cleanups = new Map(), effects = [], calls = [], storage = new Map();
+    const redirects = [];
     let cursor = 0;
     const hooks = {
       useState(initial) { const index = cursor++; if (!(index in cells)) cells[index] = initial; return [cells[index], value => { cells[index] = typeof value === 'function' ? value(cells[index]) : value; }]; },
@@ -163,18 +168,20 @@ test('phone screen looks up a scanned code and requires an explicit approval or 
         }
       },
     };
-    const window = { location: { hash: '#code=ABCD-EFGH', pathname: '/tv/connect', search: '' }, history: { replaceState() {} },
+    const window = { location: { hash: ['login-return', 'no-code'].includes(scenario) ? '' : '#code=ABCD-EFGH', pathname: '/tv/connect', search: '', replace: path => redirects.push(path) }, history: { replaceState() {} },
       sessionStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
     };
+    if (scenario === 'login-return') rememberPairingCode(window, 'ABCD-EFGH');
+    if (scenario === 'storage-blocked') Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('Storage denied'); } });
     const scope = { exports: {}, window, AbortController, setTimeout, clearTimeout, Promise,
       fetch: async (_url, options) => {
         const op = _url.split('/').at(-1); calls.push({ op, body: JSON.parse(options.body) });
-        return Response.json({ state: op === 'approve' ? 'approved' : op === 'decline' ? 'cancelled' : 'pending', label: 'Living room', target: 'ipk', expiresAt: new Date(Date.now() + 300000).toISOString() });
+        return scenario === 'account-changed' ? Response.json({ code: 'pairing_account_changed' }, { status: 409 }) : Response.json({ state: 'approved' });
       },
       require: name => name === 'react' ? hooks : name === 'react/jsx-runtime' ? jsx : name === './code' ? codeHelpers : name === 'next/link' ? { default: () => null } : { default: new Proxy({}, { get: (_target, key) => key }) },
     };
     vm.runInNewContext(source, scope);
-    function render() { cursor = 0; const tree = scope.exports.ConnectTv({ enabled: true, user: { id: 'phone-owner', displayName: 'Test User', email: 'test@example.invalid' } }); while (effects.length) effects.shift()(); return tree; }
+    function render() { cursor = 0; const tree = scope.exports.ConnectTv({ enabled: scenario !== 'disabled', user: ['signed-out', 'storage-blocked'].includes(scenario) ? null : { id: 'phone-owner', displayName: 'Test User', email: 'test@example.invalid' } }); while (effects.length) effects.shift()(); return tree; }
     function find(tree, predicate) {
       if (!tree || typeof tree !== 'object') return null;
       if (Array.isArray(tree)) return tree.map(child => find(child, predicate)).find(Boolean);
@@ -183,13 +190,17 @@ test('phone screen looks up a scanned code and requires an explicit approval or 
     }
     try {
       render(); await flush(); const tree = render();
-      assert.deepEqual(calls.map(call => call.op), ['lookup'], 'scanning must never approve automatically');
-      assert.equal(calls[0].body.accountId, 'phone-owner');
-      const button = find(tree, item => item.type === 'button' && item.props.children === (operation === 'approve' ? 'Connect TV' : 'Cancel'));
-      assert.ok(button); button.props.onClick(); await flush(); render();
-      assert.deepEqual(calls.map(call => call.op), ['lookup', operation]);
-      assert.equal(calls[1].body.confirm, operation === 'approve');
-      assert.equal(storage.size, 0, 'terminal outcomes clear the remembered phone code');
+      if (['signed-in', 'login-return', 'account-changed'].includes(scenario)) {
+        assert.deepEqual(calls.map(call => call.op), ['approve']);
+        assert.equal(calls[0].body.accountId, 'phone-owner'); assert.equal(calls[0].body.confirm, true);
+        assert.equal(calls[0].body.code, 'ABCD-EFGH');
+        if (scenario === 'account-changed') assert.ok(find(tree, item => item.props?.role === 'status' && /account changed/.test(item.props.children)));
+        else assert.equal(storage.size, 0, 'successful automatic connection clears the saved code');
+        await flush(); render(); assert.equal(calls.length, 1, 'rerenders do not repeat approval');
+      } else assert.equal(calls.length, 0);
+      assert.deepEqual(redirects, scenario === 'signed-out' ? ['/login?returnTo=%2Ftv%2Fconnect'] : []);
+      assert.ok(redirects.every(path => !path.includes('ABCD')), 'code never enters the login URL');
+      if (scenario === 'no-code') assert.ok(find(tree, item => item.type === 'form'), 'manual code fallback remains available');
     } finally { for (const cleanup of cleanups.values()) cleanup?.(); }
   }
 });

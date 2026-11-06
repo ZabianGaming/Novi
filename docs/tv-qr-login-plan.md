@@ -1,6 +1,6 @@
 # TV QR sign-in implementation
 
-QR login is a new feature on `codex/tv-qr-login`, separate from the completed TV UI work. Both the IPK and hosted TV client will use it. A phone scans the TV's QR code, signs in on Novi if needed, reviews the TV/code, and explicitly approves. Existing email/password sign-in remains available.
+QR login is a new feature on `codex/tv-qr-login`, separate from the completed TV UI work. Both TV clients display a QR code automatically beside the password form. A phone scans the code, opens login if needed, and automatically connects the requesting TV after authentication. Per the owner's 2026-11-06 request, the phone no longer has separate code-verification or approval screens. Existing email/password sign-in remains available.
 
 ## Phase 1: pairing backend
 
@@ -74,8 +74,16 @@ A crashed preparation is not taken over: after 30 seconds it fails and requires 
 
 ### Manual activation and TV acceptance (pending)
 
+Activation update, 2026-11-06: the owner reports both migrations ran without errors. Preview's `NOVI_TV_PAIRING_ENABLED=true` was enabled in Cloudflare, its existing encryption key was confirmed present, and a live IPK start/cancel probe passed. Production remains unchanged. Full phone/TV exchange and restart acceptance remain pending. The checklist below records the original activation sequence; do not reapply SQL just to test the UI.
+
 1. Review and manually apply **both** `202611050001_tv_pairing.sql` and `202611050002_tv_pairing_exchange.sql`, in that order. These affect the shared database immediately. No live SQL was run during implementation.
 2. Verify the preview Worker's existing Supabase configuration and `NOVI_CONFIG_ENCRYPTION_KEY`; preserve production identity/secrets. Deliberately set `NOVI_TV_PAIRING_ENABLED=true` on **preview only** after schema review. It remains disabled in this delivery.
 3. Install `dist-webos/standalone/org.novi.tv.standalone_0.6.19_all.ipk`. Test phone approval from signed-in and signed-out phones, IPK restart/session restore, cancellation, expiry, and wrong-account rejection. Repeat in the LG browser and verify `/tv/app` opens with the correct account.
 4. Test temporarily losing connectivity during approval/exchange, signing out independently on TV/phone, and upgrading the IPK without losing its saved TV session. A consumed OTP without a saved session should request a new code, never silently issue another session.
 5. Keep the feature disabled in production until this acceptance passes. Roll back availability by setting the feature flag false; do not drop the shared tables as a routine rollback. Do not publish grants/device secrets in diagnostics.
+
+### Streamlined flow, standalone 0.6.20
+
+The shared controller automatically starts one pairing when the enabled login panel appears, with duplicate-start guards and no extra request during rerenders. A signed-out phone remembers the human code in short-lived session storage, removes it from the URL fragment, and navigates directly to `/login?returnTo=%2Ftv%2Fconnect`. On return—or immediately when already signed in—the phone posts approval using the current account identity. Login copy explains that signing in connects the TV automatically. The final phone status confirms that the TV will sign in automatically; no additional confirmation page/action is required.
+
+Manual code entry and a sign-in link remain as fallback when storage is blocked. Failed requests retain a retry path; expired codes cannot approve, and changed phone accounts still fail the server's identity check. Existing device-secret, browser-cookie-binding, one-time grant, MFA, and exchange-fencing protections are unchanged. This intentionally removes the previous human matching-code confirmation, so scanning a QR code for this feature now authorizes connecting that TV with the phone's Novi account.
