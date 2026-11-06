@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-05 - Standalone TV white focus and active icons
+
+- Use filled sidebar icons for the current page and focused navigation item.
+- Replace gold selection accents with a restrained white ring and soft glow.
+- Build standalone IPK 0.6.16 for manual TV testing.
+
 ## 2026-11-04 - Standalone TV navigation and update recovery
 
 - Restore smooth vertical scrolling and poster focus animation on Home.
