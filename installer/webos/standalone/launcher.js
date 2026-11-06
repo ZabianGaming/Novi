@@ -182,6 +182,8 @@
     updateRequest = authorized("updates").then(function (data) {
       if (revision !== authRevision) return;
       var release = data.release;
+      var releasePattern = window.NOVI_TV_CONFIG.releaseChannel === "production" ? /^webos-production-v/ : /^webos-v/;
+      if (release && !releasePattern.test(release.tag || "")) release = null;
       if (release && versionNumber(release.version) > versionNumber(installedVersion)) {
         updateNotice.textContent = "Novi " + release.version + " is available. Install the IPK from GitHub Releases using webOS Dev Manager.";
         updateNotice.hidden = view === "settings";

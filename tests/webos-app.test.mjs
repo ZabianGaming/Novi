@@ -135,8 +135,8 @@ test("IPK QR login verifies both account identities before persisting its own re
         getBoundingClientRect: () => ({ top: 100, bottom: 150 }), classList: { add() {}, remove() {}, toggle() {} } });
       return elements.get(id);
     };
-    let pairingOptions;
-    const window = { NOVI_TV_CONFIG: { origin: 'https://preview.example' },
+    let pairingOptions, updateTag = 'webos-v9.0.0';
+    const window = { NOVI_TV_CONFIG: { origin: 'https://preview.example', version: '0.6.22', releaseChannel: 'production' },
       createNoviTvPairing: (_root, options) => { pairingOptions = options; return { show() {}, hide() {}, buttons: () => [], cancelForPassword: () => true }; },
       localStorage: { getItem: () => null, setItem: (...args) => writes.push(args) },
       addEventListener() {}, innerHeight: 1080, scrollY: 0 };
@@ -144,7 +144,7 @@ test("IPK QR login verifies both account identities before persisting its own re
       calls.push({ url, options });
       const body = url.includes('section=config') ? { url: 'https://auth.example', publishableKey: 'public' } :
         url.endsWith('/verify') ? { user: { id: outcome === 'wrong-auth-user' ? 'other-user' : 'approved-user' }, access_token: 'tv-access', refresh_token: 'tv-refresh' } :
-          { userId: outcome === 'wrong-novi-user' ? 'other-user' : 'approved-user' };
+          url.includes('section=updates') ? { release: { version: '9.0.0', tag: updateTag } } : { userId: outcome === 'wrong-novi-user' ? 'other-user' : 'approved-user' };
       return { ok: true, json: async () => body };
     };
     vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body') }, fetch, URL, AbortController, setTimeout, clearTimeout });
@@ -160,6 +160,11 @@ test("IPK QR login verifies both account identities before persisting its own re
       const verify = calls.find(call => call.url.endsWith('/verify'));
       assert.deepEqual(JSON.parse(verify.options.body), { token_hash: 'one-time-hash', type: 'email' });
       assert.equal(verify.options.credentials, 'omit');
+      byId('check-for-updates').onclick(); await new Promise(resolve => setImmediate(resolve));
+      assert.doesNotMatch(byId('update-availability').textContent, /9\.0\.0 is available/, 'production client ignores an older backend offering preview releases');
+      updateTag = 'webos-production-v9.0.0';
+      byId('check-for-updates').onclick(); await new Promise(resolve => setImmediate(resolve));
+      assert.match(byId('update-availability').textContent, /9\.0\.0 is available/);
     } else { await assert.rejects(result, /Sign-in changed/); assert.equal(writes.length, 0); }
   }
 });

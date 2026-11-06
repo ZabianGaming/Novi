@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildWebos, webosTargets } from "./build-webos.mjs";
 import { assertLocalRelease } from "./deploy-cloud.mjs";
+import { parseWebosReleaseArgs, webosReleasePlan } from "./webos-release-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const repository = "ManneredZebra/Novi";
 const api = `repos/${repository}`;
-const directory = join(root, "dist-webos", "standalone");
 
 function run(command, ...args) {
   const result = spawnSync(command, args, { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
@@ -32,10 +32,10 @@ function assertRevision(branch, sha) {
   if (remote.split(/\s+/)[0] !== sha) throw new Error("Push the selected revision to origin before releasing.");
 }
 
-async function matchingBuild(sha) {
+async function matchingBuild(sha, target, directory) {
   const receipt = await readFile(join(directory, "build-receipt.json"), "utf8").then(JSON.parse, () => null);
-  if (receipt?.sourceRevision !== sha || receipt.sourceDirty !== false || receipt.target !== "standalone" ||
-      receipt.origin !== webosTargets.standalone.origin || receipt.appId !== webosTargets.standalone.id ||
+  if (receipt?.sourceRevision !== sha || receipt.sourceDirty !== false || receipt.target !== target ||
+      receipt.origin !== webosTargets[target].origin || receipt.appId !== webosTargets[target].id ||
       !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(receipt.version) ||
       receipt.filename !== `${receipt.appId}_${receipt.version}_all.ipk`) return null;
   const path = join(directory, receipt.filename);
@@ -55,15 +55,15 @@ function findRelease(tag) {
   return pages.flat().find(release => release.tag_name === tag);
 }
 
-async function publish({ tag, sha, path, receipt, scratch, branch }) {
+async function publish({ tag, sha, path, receipt, scratch, branch, channel, prerelease }) {
   let commit = tagCommit(tag);
   if (commit && commit !== sha) throw new Error(`${tag} already points to another commit. Bump the version.`);
   let release = findRelease(tag);
   if (!release) {
     const notes = join(scratch, "notes.md");
-    await writeFile(notes, `Standalone webOS preview build from commit \`${sha}\`.\n\nIPK SHA-256 \`${receipt.sha256}\`.\n`);
+    await writeFile(notes, `Standalone webOS ${channel} build from commit \`${sha}\`.\n\nIPK SHA-256 \`${receipt.sha256}\`.\n`);
     run("gh", "release", "create", tag, "--repo", repository, "--target", sha,
-      "--title", `Novi webOS ${receipt.version}`, "--draft", "--prerelease", "--notes-file", notes);
+      "--title", `Novi webOS ${channel} ${receipt.version}`, "--draft", `--prerelease=${prerelease}`, "--notes-file", notes);
     release = findRelease(tag);
   }
   if (!release || (!commit && release.target_commitish !== sha)) {
@@ -86,10 +86,10 @@ async function publish({ tag, sha, path, receipt, scratch, branch }) {
       commit = tagCommit(tag);
     }
     if (commit !== sha) throw new Error("GitHub tag does not match the selected commit.");
-    run("gh", "release", "edit", tag, "--repo", repository, "--draft=false", "--prerelease");
+    run("gh", "release", "edit", tag, "--repo", repository, "--draft=false", `--prerelease=${prerelease}`);
   }
   const verified = findRelease(tag);
-  if (!verified || verified.draft || tagCommit(tag) !== sha ||
+  if (!verified || verified.draft || verified.prerelease !== prerelease || tagCommit(tag) !== sha ||
       !verified.assets.some(entry => entry.name === receipt.filename && entry.state === "uploaded" &&
         entry.digest === `sha256:${receipt.sha256}`)) {
     throw new Error("GitHub release verification failed. Inspect the release before retrying.");
@@ -98,35 +98,35 @@ async function publish({ tag, sha, path, receipt, scratch, branch }) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
-  if (args.length !== 1 || !["--dry-run", "--publish"].includes(args[0])) {
-    throw new Error("Usage: npm run release:webos -- --dry-run | --publish");
-  }
+  const { mode, target } = parseWebosReleaseArgs(process.argv.slice(2));
   assertLocalRelease(process.env);
   const remote = run("git", "remote", "get-url", "origin").replace(/\.git$/i, "").toLowerCase();
   if (!["https://github.com/manneredzebra/novi", "git@github.com:manneredzebra/novi", "ssh://git@github.com/manneredzebra/novi"].includes(remote)) {
     throw new Error("The origin remote must point to ManneredZebra/Novi.");
   }
   const branch = run("git", "symbolic-ref", "--short", "HEAD");
+  webosReleasePlan({ target, mode, branch, version: "0.0.0" }); // Reject production publication from a feature branch before writes.
   const sha = run("git", "rev-parse", "HEAD");
   assertRevision(branch, sha);
+  const directory = join(root, "dist-webos", target);
   await mkdir(directory, { recursive: true });
   const lock = join(directory, "release.lock");
   await mkdir(lock).catch(() => { throw new Error("Another webOS release is running or its lock needs review."); });
   try {
-    const build = await matchingBuild(sha) || await buildWebos("standalone");
-    const verified = await matchingBuild(sha);
+    const build = await matchingBuild(sha, target, directory) || await buildWebos(target);
+    const verified = await matchingBuild(sha, target, directory);
     if (!verified || verified.receipt.sha256 !== build.receipt.sha256) {
       throw new Error("The packaged IPK does not match its build receipt.");
     }
     assertRevision(branch, sha);
     const { path, receipt } = verified;
-    const tag = `webos-v${receipt.version}`;
+    const plan = webosReleasePlan({ target, mode, branch, version: receipt.version });
+    const { tag } = plan;
     console.log(`${tag} from ${branch} at ${sha}\nIPK: ${path}\nSHA-256: ${receipt.sha256}`);
-    if (args[0] === "--publish") {
+    if (mode === "--publish") {
       const scratch = await mkdtemp(join(lock, "publish-"));
       try {
-        await publish({ tag, sha, path, receipt, scratch, branch });
+        await publish({ ...plan, tag, sha, path, receipt, scratch, branch });
       } finally {
         await unlink(join(scratch, "notes.md")).catch(() => {});
         await rmdir(scratch);

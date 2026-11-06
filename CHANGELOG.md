@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-06 - Production standalone TV packaging
+
+- Add a production standalone IPK target using the packaged UI/player/QR assets, production Worker URL and stable `org.novi.tv` identity; prepare version 0.6.22.
+- Add explicit production build/release commands, separate preview/production release tags and IPKs, and require `main` for production publication.
+- Keep production update checks separate from preview releases, including when a new IPK contacts an older Worker.
+- Document pre-merge TV acceptance and the later production QR activation; no main merge, production deployment or GitHub release was performed.
+
 ## 2026-11-06 - TV login spacing and progress feedback
 
 - Remove the QR panel's idle waiting caption and cancel button while keeping expiry/error recovery.
