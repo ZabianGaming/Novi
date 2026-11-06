@@ -120,7 +120,7 @@
         image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.createSvgTag({ cellSize: 6, margin: 24, scalable: true }));
         image.hidden = code.hidden = address.hidden = false;
         code.textContent = data.code; address.textContent = "Or open " + options.origin.replace(/^https?:\/\//, "") + "/tv/connect and enter this code.";
-        status.textContent = "Waiting for approval. This code expires in five minutes.";
+        status.textContent = "Waiting for phone sign-in…";
         start.hidden = true; start.disabled = false; changed();
         if (setExpiry()) schedule(interval);
       }).catch(function (error) {

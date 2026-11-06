@@ -28,3 +28,4 @@
 
 .tvLoginColumns{display:flex;align-items:center;justify-content:center;gap:48px;max-width:900px;margin:0 auto}.tvLoginColumns>div:first-child{flex:0 1 440px;min-width:0}.tvLoginColumns>section{flex:0 1 390px}.tvLoginColumns>section[hidden]{display:none}
 @media(max-width:850px){.tvLoginColumns{flex-direction:column;gap:20px}.tvLoginColumns>section{flex:auto}}
+@media(max-height:800px) and (min-width:851px){.tvPage{padding:20px 36px}.tvCard h1{font-size:30px;margin-bottom:8px}.tvCard p{font-size:18px;margin-bottom:12px}.tvForm{margin-top:0}.tvForm label{font-size:20px;margin-bottom:12px}.tvForm input{min-height:52px;margin-top:6px;padding:10px 16px}.tvHelp{margin-top:8px;padding-top:10px}.tvHelp p{font-size:16px}.tvHelp a{font-size:18px;padding:8px 0}}

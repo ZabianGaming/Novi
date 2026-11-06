@@ -3,6 +3,7 @@
 ## 2026-11-06 - Streamlined TV phone sign-in
 
 - Display the QR code automatically beside the centered TV password form, with a smaller gap, in both TV clients.
+- Fit the two-column login layout on 720p screens with a compact QR panel and shorter waiting status.
 - Send scanned phone links directly to login when needed, then connect the TV automatically without code-check or approval screens.
 - Retain manual code entry, expiry/retry/cancel recovery, private TV secrets and stale-account checks; prepare standalone IPK 0.6.20.
 

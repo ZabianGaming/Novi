@@ -9,3 +9,13 @@
 .tv-pairing button { border: 1px solid #58617a; border-radius: 12px; background: #222b40; color: #f5f6fc; font: inherit; padding: 14px 20px; cursor: pointer; }
 .tv-pairing button:disabled { opacity: .55; cursor: default; }
 .tv-pairing button:focus { outline: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.88), 0 0 10px rgba(255,255,255,.16); }
+@media(max-height:800px) {
+  .tv-pairing { font-size: 18px; }
+  .tv-pairing h2 { font-size: 24px; margin-bottom: 8px; }
+  .tv-pairing p { font-size: 18px; line-height: 1.3; margin: 8px 0; }
+  .tv-pairing img { width: 200px; height: 200px; margin: 12px 0; }
+  .tv-pairing-code { font-size: 28px; }
+  .tv-pairing .tv-pairing-address { font-size: 16px; }
+  .tv-pairing-actions { margin-top: 12px; }
+  .tv-pairing button { padding: 10px 16px; }
+}
