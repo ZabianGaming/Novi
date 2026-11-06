@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-05 - TV QR sign-in backend foundation
+
+- Add disabled-by-default pairing creation, status, phone approval, and cancellation APIs with separate TV/phone credentials.
+- Prepare a manual Supabase migration with environment isolation, atomic approval, expiry, persistent rate limits, and restricted grants.
+- Keep session exchange and QR login screens deferred; existing sign-in stays unchanged.
+
+
 ## 2026-11-05 - Shared packaged and browser TV interface
 
 - Serve the packaged TV UI, navigation, artwork cache, episodes, settings, and player on the TV website from one source.

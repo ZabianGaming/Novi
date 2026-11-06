@@ -1,0 +1,77 @@
+import { TvPairingError, type TvPairingService } from "./tv-pairing.ts";
+
+export interface PairingHttpDependencies {
+  enabled(): boolean;
+  service(): TvPairingService;
+  user(): Promise<{ id: string } | null>;
+}
+const deviceOperations = new Set(["start", "status", "cancel"]);
+const operations = new Set([...deviceOperations, "lookup", "approve"]);
+
+async function boundedJson(request: Request): Promise<Record<string, unknown>> {
+  if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get("content-type") || "")) {
+    throw new TvPairingError(415, "invalid_content_type", "Send a JSON request.");
+  }
+  const reader = request.body?.getReader();
+  if (!reader) throw new TvPairingError(400, "invalid_pairing", "Missing TV sign-in request.");
+  let text = "", size = 0;
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      size += chunk.value.byteLength;
+      if (size > 2048) { await reader.cancel(); throw new TvPairingError(413, "pairing_request_too_large", "TV sign-in request is too large."); }
+      text += decoder.decode(chunk.value, { stream: true });
+    }
+    text += decoder.decode();
+    const value = JSON.parse(text);
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error();
+    return value;
+  } catch (error) {
+    if (error instanceof TvPairingError) throw error;
+    throw new TvPairingError(400, "invalid_pairing", "Invalid TV sign-in request.");
+  } finally { reader.releaseLock(); }
+}
+
+export async function handleTvPairing(request: Request, operation: string, dependencies: PairingHttpDependencies) {
+  const device = deviceOperations.has(operation);
+  const headers: Record<string, string> = { "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
+  const origin = request.headers.get("origin");
+  if (device && origin === "null") Object.assign(headers, {
+    "access-control-allow-origin": "null", "access-control-allow-methods": "POST, OPTIONS", "access-control-allow-headers": "Content-Type", vary: "Origin",
+  });
+  const reply = (value: unknown, status = 200) => Response.json(value, { status, headers });
+  if (operation === "redeem") return reply({ code: "pairing_exchange_not_ready", detail: "TV session exchange is not available yet." }, 501);
+  if (!operations.has(operation)) return reply({ code: "not_found" }, 404);
+  if (request.method === "OPTIONS" && device) return new Response(null, { status: 204, headers });
+  if (request.method !== "POST") { headers.allow = device ? "POST, OPTIONS" : "POST"; return reply({ code: "method_not_allowed" }, 405); }
+  // Opaque-origin device requests never use cookie authority. Phone approval always does.
+  if (device ? (origin !== null && origin !== "null" && origin !== new URL(request.url).origin) :
+      (origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site")) {
+    return reply({ code: "origin_not_permitted", detail: "Open Novi on this website to connect your TV." }, 403);
+  }
+  if (!dependencies.enabled()) return reply({ code: "pairing_not_ready", detail: "QR sign-in is not available yet. Use your email and password." }, 503);
+  try {
+    const user = device ? null : await dependencies.user();
+    if (!device && !user) return reply({ code: "authentication_required", detail: "Sign in to connect your TV." }, 401);
+    const body = await boundedJson(request);
+    const service = dependencies.service();
+    // Cloudflare supplies this header; raw addresses are hashed before persistence.
+    const peer = (request.headers.get("cf-connecting-ip") || "direct-unknown").slice(0, 64);
+    if (operation === "start") {
+      const pairing = await service.start(body.target, body.label, peer);
+      const verificationUri = new URL("/tv/connect", request.url).href;
+      return reply({ ...pairing, verificationUri, verificationUriComplete: verificationUri + "#code=" + pairing.code }, 201);
+    }
+    if (operation === "status" || operation === "cancel") return reply(await service.device(operation, body.id, body.deviceSecret));
+    if (operation === "approve" && body.confirm !== true) return reply({ code: "confirmation_required", detail: "Confirm the code shown on your TV." }, 400);
+    return reply(await service.phone(operation as "lookup" | "approve", body.code, user!.id, peer));
+  } catch (error) {
+    if (error instanceof TvPairingError) {
+      if (error.retryAfterSeconds) headers["retry-after"] = String(error.retryAfterSeconds);
+      return reply({ code: error.code, detail: error.message }, error.status);
+    }
+    return reply({ code: "pairing_unavailable", detail: "TV sign-in is temporarily unavailable. Try again." }, 503);
+  }
+}

@@ -142,6 +142,18 @@ for (const cold of [true, false]) {
     const cookieOnlyWrite = await dispatch(worker, standalone, { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ action: "watchlist", value: true, mediaType: "movie", tvdbId: 42 }) });
     assert.equal(cookieOnlyWrite.status, 401);
     await cookieOnlyWrite.arrayBuffer();
+    const pairingUrl = "https://novi.test/api/v1/auth/tv-pairing/start";
+    const pairingPreflight = await dispatch(worker, pairingUrl, { method: "OPTIONS", headers: { origin: "null", "access-control-request-method": "POST", "access-control-request-headers": "content-type" } });
+    assert.equal(pairingPreflight.status, 204);
+    assert.equal(pairingPreflight.headers.get("access-control-allow-origin"), "null");
+    const pairingOutbound = outbound;
+    const pairingDisabled = await dispatch(worker, pairingUrl, { method: "POST", headers: { origin: "null", "sec-fetch-site": "cross-site", "content-type": "application/json" }, body: JSON.stringify({ target: "ipk", label: "TV" }) });
+    assert.equal(pairingDisabled.status, 503);
+    assert.equal((await pairingDisabled.json()).code, "pairing_not_ready");
+    assert.equal(pairingDisabled.headers.get("access-control-allow-origin"), "null");
+    assert.equal(outbound, pairingOutbound, "disabled pairing must not access database or identity providers");
+    const pairingApproval = await dispatch(worker, "https://novi.test/api/v1/auth/tv-pairing/approve", { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: "{}" });
+    assert.equal(pairingApproval.status, 403, "opaque-origin exception never authorizes phone approval");
     const sectionDenied=await dispatch(worker,"https://novi.test/api/v1/tv/browse?section=watchlist");
     assert.equal(sectionDenied.status,401);await sectionDenied.arrayBuffer();
     const playDenied=await dispatch(worker,"https://novi.test/api/v1/tv/play-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mediaType:"movie",tvdbId:42})});
