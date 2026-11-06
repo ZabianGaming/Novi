@@ -13,7 +13,7 @@ Use `npm run build:webos -- standalone` for preview tests. Publishing is an expl
 
 ## Production standalone package
 
-Production and preview are separate installed apps. Production uses `org.novi.tv`, title **Novi**, and `https://novi.kellar-drew.workers.dev`; preview keeps `org.novi.tv.standalone` and its preview Worker. Both package the same local interface/player/QR assets, without embedding credentials. Switching from preview requires a separate sign-in; future production updates keep the production ID and origin unchanged.
+Production and preview are separate installed apps. Production uses `org.novi.tv`, title **Novi**, and **`https://novi.stream`** (the production Worker's custom domain); preview keeps `org.novi.tv.standalone` and its preview Worker. Both package the same local interface/player/QR assets, without embedding credentials. Switching from preview requires a separate sign-in; future production updates keep the production ID and origin unchanged. The 0.6.23 production package changes the initial 0.6.22 Worker-hostname configuration to this custom domain, so anyone who signed into 0.6.22 must sign in once on the new origin. QR phone URLs derive from that same origin and therefore use `https://novi.stream/tv/connect#code=…` after production QR activation. Cloud deployment scripts can continue identifying the Worker through its existing workers.dev endpoint.
 
 | Task | Command |
 | --- | --- |
@@ -27,6 +27,6 @@ Production releases use **`webos-production-vX.Y.Z`** and the matching **`org.no
 
 ### Before merging the QR feature
 
-The production test package is **0.6.22**. Install it alongside preview and test password login, browsing, playback/progress, and reopening the app. The production Worker intentionally remains unchanged until the owner accepts this package and requests the merge. The 2026-11-06 read-only probe confirmed the standalone configuration endpoint returns 200, while the QR capability endpoint returns 401 on the existing production revision. Therefore use password login for this pre-merge test; production QR and channel-aware update checking require the later backend deployment/activation. No GitHub release is needed to install this local test package.
+The current production test package is **0.6.23**. Install it alongside preview and test password login, browsing, playback/progress, and reopening the app. The production Worker intentionally remains unchanged until the owner accepts this package and requests the merge. The 2026-11-06 read-only probes confirmed the standalone configuration endpoint returns 200 on both production hostnames, while the QR capability endpoint returns 401 on the existing production revision. Therefore use password login for this pre-merge test; production QR and channel-aware update checking require the later backend deployment/activation. No GitHub release is needed to install this local test package.
 
 After acceptance: merge/push `main`, run the authorized production cloud release, verify production's existing Supabase/encryption configuration, enable QR login there deliberately, and test production QR sign-in. The SQL migrations already applied to the shared database should not be rerun merely for installation. Publish the production IPK separately when ready. Keep production's own server identity; never copy preview secrets or identity.

@@ -6,10 +6,10 @@ import { createHash } from "node:crypto";
 
 export const webosTargets = {
   standalone: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.standalone", title: "Novi Standalone Preview" },
-  "standalone-production": { origin: "https://novi.kellar-drew.workers.dev", id: "org.novi.tv", title: "Novi" },
+  "standalone-production": { origin: "https://novi.stream", id: "org.novi.tv", title: "Novi" },
   prototype: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.prototype", title: "Novi TV Prototype" },
   preview: { origin: "https://novi-cloud-preview.kellar-drew.workers.dev", id: "org.novi.tv.preview", title: "Novi Preview" },
-  production: { origin: "https://novi.kellar-drew.workers.dev", id: "org.novi.tv", title: "Novi" },
+  production: { origin: "https://novi.stream", id: "org.novi.tv", title: "Novi" },
 };
 export async function buildWebos(target = "preview") {
   if (!Object.hasOwn(webosTargets, target)) throw new Error("Use preview, production, prototype, standalone or standalone-production; custom origins and credentials are not accepted.");
@@ -31,7 +31,7 @@ export async function buildWebos(target = "preview") {
     for (const name of ["pairing.js", "pairing.css", "THIRD-PARTY-NOTICES.txt"]) await copyFile(resolve(source, "standalone", name), resolve(stage, name));
     const encoder = "/*\n" + await readFile(resolve(source, "standalone/THIRD-PARTY-NOTICES.txt"), "utf8") + "*/\n" + await readFile(resolve(root, "node_modules/qrcode-generator/dist/qrcode.js"), "utf8");
     await writeFile(resolve(stage, "qr-generator.js"), encoder);
-    appinfo.version = "0.6.22";
+    appinfo.version = "0.6.23";
     appinfo.appDescription = "Packaged Novi TV client for Cloudflare " + releaseChannel;
   }
   if (target === "prototype") {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-06 - Production TV custom domain
+
+- Point production TV packages at `https://novi.stream`, including their generated phone QR links after production QR activation.
+- Prepare standalone IPK 0.6.23 with the existing production app ID; keep preview URLs and the production Worker deployment unchanged.
+
 ## 2026-11-06 - Production standalone TV packaging
 
 - Add a production standalone IPK target using the packaged UI/player/QR assets, production Worker URL and stable `org.novi.tv` identity; prepare version 0.6.22.

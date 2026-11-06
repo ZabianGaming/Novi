@@ -8,7 +8,7 @@ import { parseWebosReleaseArgs, webosReleasePlan } from '../scripts/webos-releas
 
 test('production standalone packaging has a distinct identity, origin and release namespace', () => {
   const plan = webosReleasePlan({ target: 'standalone-production', mode: '--dry-run', branch: 'codex/tv-qr-login', version: '0.6.22' });
-  assert.equal(plan.origin, 'https://novi.kellar-drew.workers.dev');
+  assert.equal(plan.origin, 'https://novi.stream');
   assert.equal(plan.id, 'org.novi.tv'); assert.equal(plan.tag, 'webos-production-v0.6.22'); assert.equal(plan.prerelease, false);
   assert.notEqual(plan.id, webosTargets.standalone.id); assert.notEqual(plan.origin, webosTargets.standalone.origin);
   assert.throws(() => webosReleasePlan({ target: 'standalone-production', mode: '--publish', branch: 'codex/test', version: '0.6.22' }), /from main/);
