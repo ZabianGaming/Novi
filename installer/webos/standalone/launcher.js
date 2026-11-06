@@ -47,6 +47,22 @@
   var retrySession = byId("retry-session");
   var qrPairing = window.createNoviTvPairing ? window.createNoviTvPairing(byId("tv-pairing"), {
     origin: origin, target: hosted ? "browser" : "ipk", onChange: updateLoginRows,
+    onSession: function (data, isCurrent) {
+      if (hosted) return data.signedIn ? Promise.resolve() : Promise.reject(new Error("Sign-in incomplete"));
+      var grant = data.grant, revision = authRevision;
+      if (!grant || typeof grant.tokenHash !== "string" || !grant.userId) return Promise.reject(new Error("Missing sign-in grant"));
+      return authRequest("verify", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token_hash: grant.tokenHash, type: "email" }),
+      }).then(function (token) {
+        if (!isCurrent() || revision !== authRevision || !token.user || token.user.id !== grant.userId ||
+          !token.access_token || !token.refresh_token) throw new Error("Sign-in changed");
+        return request(endpoint + "identity", { headers: { Authorization: "Bearer " + token.access_token } }).then(function (identity) {
+          if (!isCurrent() || revision !== authRevision || identity.userId !== grant.userId) throw new Error("Sign-in changed");
+          session = token.access_token; storeRefreshToken(token.refresh_token);
+        });
+      });
+    },
+    onSignedIn: function () { if (hosted) window.location.reload(); else loadHome(); },
   }) : null;
   function updateLoginRows() {
     if (login.hidden) return;
@@ -1295,7 +1311,7 @@
   login.onsubmit = function (event) {
     event.preventDefault();
     if (signin.disabled) return;
-    if (qrPairing) qrPairing.hide();
+    if (qrPairing && !qrPairing.cancelForPassword()) return;
     signin.disabled = retrySession.disabled = true;
     byId("auth-spinner").hidden = false;
     status.textContent = "Signing in...";

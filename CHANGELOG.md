@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-06 - Independent TV QR login sessions
+
+- Exchange approved phone pairings for separate IPK or TV-browser sessions; never transfer the phone's session token.
+- Fence single-use issuance, encrypt pending grants, bind browser redemption to its initiating browser, and reject revoked access or MFA-protected accounts.
+- Persist verified IPK sessions with existing token storage and serialize QR/password login to prevent competing sign-ins.
+- Add database, issuer, device lifecycle and authentication checks; prepare standalone IPK 0.6.19.
+- Keep QR login disabled pending manual review/application of both shared-database migrations and LG TV/phone acceptance.
+
 ## 2026-11-05 - TV QR login and phone approval screens
 
 - Share a local QR renderer and cancellable login controller across the IPK and TV website, with password login retained.

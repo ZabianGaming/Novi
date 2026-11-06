@@ -140,10 +140,10 @@ test("pairing HTTP transport requires consent and normal phone authentication bu
   assert.equal(storageCalls.at(-1).p_user_id, 'owner-A', 'caller cannot choose approving account');
   assert.equal(approved.headers.get('access-control-allow-origin'), null);
   const before = storageCalls.length;
-  assert.equal((await call('redeem', { id: pairing.id, deviceSecret: pairing.deviceSecret })).status, 501);
+  assert.equal((await call('redeem', { id: pairing.id, deviceSecret: pairing.deviceSecret })).status, 503);
   assert.equal((await call('start', { label: 'x'.repeat(2100) })).status, 413);
   assert.equal((await call('start', {}, 'null', 'GET')).status, 405);
-  assert.equal(storageCalls.length, before, 'unfinished redemption and bad requests never mutate storage');
+  assert.equal(storageCalls.length, before, 'unconfigured redemption and bad requests never mutate storage');
   const failed = await handleTvPairing(new Request('https://novi.test/api', { method: 'POST', headers: { origin: 'null', 'content-type': 'application/json' }, body: '{"target":"ipk","label":"TV"}' }), 'start', {
     ...deps, service() { throw new Error('private-database-value'); },
   });
@@ -151,10 +151,29 @@ test("pairing HTTP transport requires consent and normal phone authentication bu
   assert.ok(!(await failed.text()).includes('private-database-value'));
 });
 
-test("opaque-origin policy exception is limited to the three device-only pairing routes", () => {
-  for (const operation of ['start', 'status', 'cancel', 'approve', 'lookup', 'decline', 'start/other']) {
+test('browser pairing requires same-origin requests before binding or exchanging credentials', async () => {
+  let bound = 0, redeemed = 0;
+  const service = new TvPairingService('preview', 'private-test-key', async () => ({ state: 'pending', expiresAt: new Date(Date.now() + 300000).toISOString() }));
+  const deps = { enabled: () => true, service: () => service, user: async () => null,
+    bindBrowser: async () => { bound++; }, exchange: async () => { redeemed++; return { signedIn: true }; } };
+  for (const op of ['start', 'redeem', 'ack']) for (const origin of ['null', 'https://foreign.test']) {
+    const response = await handleTvPairing(new Request('https://novi.test/api/v1/auth/tv-pairing/' + op,
+      { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify({ target: 'browser', label: 'TV' }) }), op, deps);
+    assert.equal(response.status, 403);
+  }
+  assert.equal(bound + redeemed, 0);
+  for (const op of ['start', 'redeem']) {
+    const response = await handleTvPairing(new Request('https://novi.test/api/v1/auth/tv-pairing/' + op,
+      { method: 'POST', headers: { origin: 'https://novi.test', 'content-type': 'application/json' }, body: JSON.stringify({ target: 'browser', label: 'TV' }) }), op, deps);
+    assert.equal(response.status, op === 'start' ? 201 : 200);
+  }
+  assert.equal(bound, 1); assert.equal(redeemed, 1);
+});
+
+test("opaque-origin policy exception is limited to device-only pairing routes", () => {
+  for (const operation of ['start', 'status', 'cancel', 'redeem', 'ack', 'approve', 'lookup', 'decline', 'start/other']) {
     const request = new Request('https://novi.test/api/v1/auth/tv-pairing/' + operation, { method: 'POST', headers: { origin: 'null', 'sec-fetch-site': 'cross-site' } });
     const result = requestGuard(request);
-    assert.equal(result?.status, ['start', 'status', 'cancel'].includes(operation) ? undefined : 403);
+    assert.equal(result?.status, ['start', 'status', 'cancel', 'redeem', 'ack'].includes(operation) ? undefined : 403);
   }
 });

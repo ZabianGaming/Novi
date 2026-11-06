@@ -82,6 +82,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       return reply({ code: "tv_account_changed", detail: "Your account changed. Reload Novi." }, 409);
     }
     const section = query.get("section");
+    if (!write && section === "identity") return reply({ userId: user.id });
     if (browser && section === "logout" && write) {
       const { error: logoutError } = await client.auth.signOut({ scope: "local" });
       return logoutError ? reply({ detail: "Could not sign out. Try again." }, 503) : reply({ signedOut: true });

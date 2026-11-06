@@ -14,25 +14,25 @@ export class TvPairingError extends Error {
   }
 }
 
-/** Short-lived approvals only. Phase 3 will add a separately tested session exchange. */
+/** Short-lived approvals; session exchange uses a separate fenced RPC. */
 export class TvPairingService {
   private serverId: string; private secret: string; private store: PairingStore;
   constructor(serverId: string, secret: string, store: PairingStore) {
     this.serverId = serverId; this.secret = secret; this.store = store;
     if (!serverId || secret.length < 8) throw new TvPairingError(503, "pairing_unavailable", "TV sign-in is unavailable.");
   }
-  private hash(kind: string, value: string) {
+  hash(kind: string, value: string) {
     return createHmac("sha256", this.secret).update(JSON.stringify(["novi-tv-pairing-v1", this.serverId, kind, value])).digest("hex");
   }
   private async run(operation: PairingOperation, parameters: Record<string, string | null>) {
     const result = await this.store({ p_server_id: this.serverId, p_operation: operation, ...parameters });
     if (result.state === "limited") throw new TvPairingError(429, "pairing_rate_limited", "Please wait before trying again.", Math.min(300, Math.max(5, result.retryAfterSeconds || 5)));
     if (result.state === "invalid") throw new TvPairingError(400, "invalid_pairing", "Invalid TV sign-in request.");
-    if (!["pending", "approved", "cancelled", "expired", "unavailable", "collision"].includes(result.state)) {
+    if (!["pending", "approved", "preparing", "ready", "verifying", "completed", "failed", "cancelled", "expired", "unavailable", "collision"].includes(result.state)) {
       throw new TvPairingError(503, "pairing_unavailable", "TV sign-in is temporarily unavailable.");
     }
     // Deliberately whitelist output; a future storage field cannot expose account/session data.
-    return { state: result.state, expiresAt: result.expiresAt, target: result.target, label: result.label };
+    return { state: ["preparing", "ready", "verifying"].includes(result.state) ? "approved" : result.state, expiresAt: result.expiresAt, target: result.target, label: result.label };
   }
   async start(target: unknown, label: unknown, peer: string) {
     if ((target !== "ipk" && target !== "browser") || typeof label !== "string" ||

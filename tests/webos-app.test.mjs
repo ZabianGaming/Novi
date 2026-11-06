@@ -125,6 +125,40 @@ test("standalone saved sign-in distinguishes token rejection from a temporary ou
   }
 });
 
+test("IPK QR login verifies both account identities before persisting its own refresh token", async () => {
+  const source = await readFile(new URL('../installer/webos/standalone/launcher.js', import.meta.url), 'utf8');
+  for (const outcome of ['success', 'wrong-auth-user', 'wrong-novi-user', 'cancelled']) {
+    const elements = new Map(), writes = [], calls = [];
+    const byId = id => {
+      if (!elements.has(id)) elements.set(id, { querySelectorAll: () => [], querySelector: () => ({}),
+        setAttribute() {}, addEventListener() {}, focus() {}, scrollTo() {}, contains: () => false, closest: () => null,
+        getBoundingClientRect: () => ({ top: 100, bottom: 150 }), classList: { add() {}, remove() {}, toggle() {} } });
+      return elements.get(id);
+    };
+    let pairingOptions;
+    const window = { NOVI_TV_CONFIG: { origin: 'https://preview.example' },
+      createNoviTvPairing: (_root, options) => { pairingOptions = options; return { show() {}, hide() {}, buttons: () => [], cancelForPassword: () => true }; },
+      localStorage: { getItem: () => null, setItem: (...args) => writes.push(args) },
+      addEventListener() {}, innerHeight: 1080, scrollY: 0 };
+    const fetch = async (url, options) => {
+      calls.push({ url, options });
+      const body = url.includes('section=config') ? { url: 'https://auth.example', publishableKey: 'public' } :
+        url.endsWith('/verify') ? { user: { id: outcome === 'wrong-auth-user' ? 'other-user' : 'approved-user' }, access_token: 'tv-access', refresh_token: 'tv-refresh' } :
+          { userId: outcome === 'wrong-novi-user' ? 'other-user' : 'approved-user' };
+      return { ok: true, json: async () => body };
+    };
+    vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body') }, fetch, URL, AbortController, setTimeout, clearTimeout });
+    const result = pairingOptions.onSession({ grant: { userId: 'approved-user', tokenHash: 'one-time-hash' } }, () => outcome !== 'cancelled');
+    if (outcome === 'success') {
+      await result; assert.deepEqual(writes, [['novi.tv.auth.v1:https://preview.example', 'tv-refresh']]);
+      assert.equal(calls.at(-1).options.headers.Authorization, 'Bearer tv-access');
+      const verify = calls.find(call => call.url.endsWith('/verify'));
+      assert.deepEqual(JSON.parse(verify.options.body), { token_hash: 'one-time-hash', type: 'email' });
+      assert.equal(verify.options.credentials, 'omit');
+    } else { await assert.rejects(result, /Sign-in changed/); assert.equal(writes.length, 0); }
+  }
+});
+
 test("packaged playback resumes, applies default captions, saves progress, and restores focus", async () => {
   const source = await readFile(new URL("../installer/webos/standalone/player.js", import.meta.url), "utf8");
   const elements = new Map();

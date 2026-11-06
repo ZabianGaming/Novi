@@ -27,14 +27,15 @@ All endpoints are under `/api/v1/auth/tv-pairing/`. Requests use POST and JSON (
 | --- | --- | --- |
 | `capabilities` (GET) | No session/storage access | Whether the feature is enabled; disabled TV panels remain hidden |
 | `start` | No session; `target: ipk\|browser`, `label` (1–60 characters) | ID, private device secret, display code, expiry, 5-second interval, verification URL |
-| `status` | ID + device secret | pending/approved/cancelled/expired/unavailable; never account identity or tokens |
-| `cancel` | ID + device secret | Cancel request, including an existing approval |
+| `status` | ID + device secret | pending/approved/completed/failed/cancelled/expired/unavailable; never account identity or tokens |
+| `cancel` | ID + device secret | Cancel before exchange starts; cannot interrupt preparing/ready/verifying/completed |
 | `lookup` | Same-origin phone cookie session + code | TV label/type/state/expiry for the confirmation screen |
 | `approve` | Same-origin phone cookie session + code + `confirm: true` | Atomic approval for the authenticated account; posted account IDs are ignored |
 | `decline` | Same-origin phone cookie session + code | Cancel a pending request; cannot revoke an existing approval |
-| `redeem` | Not implemented in phase 1 | 501 without consuming/mutating an approval |
+| `redeem` | ID + device secret + target; browser also requires its binding cookie and same origin | IPK receives a single-use grant; browser receives session cookies; pending/busy retries do not issue again |
+| `ack` | Same device/target/browser binding | Erase the saved encrypted grant after successful client sign-in |
 
-Only the read-only capability check and `start`, `status`, and `cancel` allow opaque `Origin: null`, without credentialed CORS. The public proxy exemption is not authentication: phone operations independently revalidate the current Supabase user and Novi access. Phone cookies are never used to authorize device operations. Server ID is taken from deployment configuration, never from request JSON.
+The read-only capability check and IPK `start`, `status`, `cancel`, `redeem`, and `ack` allow opaque `Origin: null`, without credentialed CORS. Browser starts/exchanges require same origin and a separate Secure, HttpOnly, SameSite=Strict host-only binding cookie. The public proxy exemption is not authentication: phone operations independently revalidate the current Supabase user and Novi access. Phone cookies never authorize an IPK exchange. Server ID is taken from deployment configuration, never from request JSON.
 
 Creation is limited to five requests per peer per five-minute bucket and 1,000 live requests per server. Lookup/approval share a 30-attempt per-peer five-minute bucket. Peers are HMAC hashed. Existing edge request limits also apply; clients must honor `Retry-After`. Fresh starts remove at most 100 sufficiently expired pairing rows and 100 old limit rows for their server; stale records are always logically expired even if no cleanup runs. This adds no background polling or maintenance job.
 
@@ -55,12 +56,26 @@ QR sign-in remains disabled on hosted preview until session exchange is implemen
 
 ## Phase 3: independent sessions and acceptance
 
-- [ ] Design atomic redemption/issuance with bounded retries, preventing duplicate sessions and unusable consumed approvals after issuance failure.
-- [ ] Revalidate approving account/access and preserve applicable auth/MFA policies at exchange time.
-- [ ] Issue a new TV Supabase session; never copy the phone's refresh token.
-- [ ] IPK: deliver only to the TV holding the private secret and persist via existing TV token storage.
-- [ ] Browser: establish normal same-origin cookie session, bind exchange to its initiating browser and target, and reopen shared TV UI.
-- [ ] Test parallel redemption, stale tabs, target swaps, expiry, replay, cancellation races, service outages and session renewal.
+- [x] Fence issuance atomically with bounded retries; require fresh approval after ambiguous consumption instead of minting again.
+- [x] Revalidate approving account/access and fail closed on verified MFA factors or an unavailable security check.
+- [x] Issue a new TV Supabase session; never copy the phone's refresh token.
+- [x] IPK: deliver only to the TV holding the private secret and persist via existing TV token storage.
+- [x] Browser: establish normal same-origin cookie session, bind exchange to its initiating browser and target, and reopen shared TV UI.
+- [x] Test parallel redemption, stale accounts, target swaps, expiry, replay, cancellation races, outages and existing session renewal behavior locally.
 - [ ] Review/apply the shared-database migration manually, enable preview deliberately, and verify on the LG TV and phone before production.
 
 Validation: `node --test tests/tv-pairing.test.mjs tests/tv-pairing-ui.test.mjs tests/request-security.test.mjs`, TypeScript/ESLint, and cloud build/runtime checks. Tests use local PGlite plus fake requests and do not apply SQL to Supabase.
+
+Phase 3 implementation (2026-11-06) adds `novi_tv_pairing_exchange` and standalone **0.6.19**. A row lock claims an approval once. An isolated admin client rechecks the approving UID, confirmed email, server entitlement, ban status and MFA factors, then generates one single-use email token hash without sending email. AES-256-GCM encrypts this grant with `NOVI_CONFIG_ENCRYPTION_KEY` (at least 32 characters), authenticated against server/pairing/target/UID. Pairing rows never contain plaintext grants or reusable Supabase access/refresh tokens.
+
+Retries can deliver the same persisted IPK grant until expiry/acknowledgement; Supabase verifies it at most once. The IPK checks both the Supabase UID and Novi's authenticated identity endpoint before saving the newly issued refresh token. The website consumes the OTP on the server and stages cookie writes until the returned UID matches. A per-browser secret binds this flow independently of the QR code. QR and password authentication are serialized in the same login screen. Normal browser cookies remain shared between tabs, so signing into a different account in another tab changes that browser's account as usual.
+
+A crashed preparation is not taken over: after 30 seconds it fails and requires a new approved code. A lost browser response is recoverable when matching session cookies reached the browser; an OTP consumed without a delivered session requires fresh approval. This deliberately favors a new phone confirmation over issuing duplicate sessions. Accounts with verified MFA factors cannot use this initial QR implementation. Existing password login remains available; this change does not implement MFA step-up. Expired grants are inaccessible and cleared on exchange; bounded row cleanup still runs on new starts.
+
+### Manual activation and TV acceptance (pending)
+
+1. Review and manually apply **both** `202611050001_tv_pairing.sql` and `202611050002_tv_pairing_exchange.sql`, in that order. These affect the shared database immediately. No live SQL was run during implementation.
+2. Verify the preview Worker's existing Supabase configuration and `NOVI_CONFIG_ENCRYPTION_KEY`; preserve production identity/secrets. Deliberately set `NOVI_TV_PAIRING_ENABLED=true` on **preview only** after schema review. It remains disabled in this delivery.
+3. Install `dist-webos/standalone/org.novi.tv.standalone_0.6.19_all.ipk`. Test phone approval from signed-in and signed-out phones, IPK restart/session restore, cancellation, expiry, and wrong-account rejection. Repeat in the LG browser and verify `/tv/app` opens with the correct account.
+4. Test temporarily losing connectivity during approval/exchange, signing out independently on TV/phone, and upgrading the IPK without losing its saved TV session. A consumed OTP without a saved session should request a new code, never silently issue another session.
+5. Keep the feature disabled in production until this acceptance passes. Roll back availability by setting the feature flag false; do not drop the shared tables as a routine rollback. Do not publish grants/device secrets in diagnostics.

@@ -7,7 +7,7 @@ import ts from "typescript";
 import { capturePairingCode, rememberPairingCode } from "../app/tv/connect/code.ts";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
-async function harness(enabled = true) {
+async function harness(enabled = true, extra = {}) {
   const source = await readFile(new URL('../installer/webos/standalone/pairing.js', import.meta.url), 'utf8');
   const fields = new Map(), calls = [], timers = new Map(), listeners = new Map();
   let now = 1000000, nextTimer = 0, status = 'pending', startFailure = false, approved = 0;
@@ -29,12 +29,13 @@ async function harness(enabled = true) {
         expiresAt: new Date(now + 300000).toISOString(), verificationUriComplete: 'https://novi.test/tv/connect#code=ABCD-EFGH' });
     }
     if (operation === 'status') return Response.json({ state: status });
+    if (operation === 'redeem') return Response.json({ state: 'ready', grant: { userId: 'approved-user', tokenHash: 'a'.repeat(64) }, signedIn: true });
     return Response.json({ state: 'cancelled' });
   };
   vm.runInNewContext(source, { window, document, fetch, URL, Date: FakeDate, AbortController, encodeURIComponent,
     setTimeout(fn, delay) { const id = ++nextTimer; timers.set(id, { fn, at: now + delay }); return id; }, clearTimeout: id => timers.delete(id),
   });
-  const controller = window.createNoviTvPairing(root, { origin: 'https://novi.test', target: 'ipk', onApproved: () => approved++ });
+  const controller = window.createNoviTvPairing(root, { origin: 'https://novi.test', target: 'ipk', onApproved: () => approved++, ...extra });
   return { root, calls, fields, controller, timers, listeners,
     setStatus: value => { status = value; }, failStart: () => { startFailure = true; }, approvals: () => approved,
     async visibility(value) { document.visibilityState = value; listeners.get('visibilitychange')(); await flush(); },
@@ -49,6 +50,35 @@ async function harness(enabled = true) {
     },
   };
 }
+
+test('approved TV exchanges once, commits before completion, acknowledges without cancelling, and browser sends cookies', async () => {
+  let saved = 0, signedIn = 0;
+  const h = await harness(true, { target: 'browser', onSession: async (data, current) => {
+    assert.equal(data.grant.userId, 'approved-user'); assert.equal(current(), true); saved++;
+  }, onSignedIn: () => { assert.equal(saved, 1); signedIn++; } });
+  h.controller.show(); await flush(); h.fields.get('start').onclick(); await flush();
+  h.setStatus('approved'); await h.advance(5000); await flush();
+  assert.equal(signedIn, 1); assert.equal(h.root.hidden, true);
+  assert.equal(h.calls.filter(c => c.operation === 'redeem').length, 1);
+  assert.equal(h.calls.filter(c => c.operation === 'ack').length, 1);
+  assert.ok(h.calls.every(c => c.options.credentials === 'same-origin'));
+  h.controller.hide(); await h.advance(60000);
+  assert.equal(h.calls.filter(c => c.operation === 'cancel').length, 0);
+});
+
+test('a cancelled login cannot commit a late sign-in result, and consumed OTP errors require new approval', async () => {
+  let finish, currentCheck, completed = 0;
+  const h = await harness(true, { onSession: (_data, current) => { currentCheck = current; return new Promise(resolve => { finish = resolve; }); }, onSignedIn: () => completed++ });
+  h.controller.show(); await flush(); h.fields.get('start').onclick(); await flush(); h.setStatus('approved'); await h.advance(5000);
+  assert.equal(h.controller.cancelForPassword(), false, 'password sign-in cannot race an active exchange');
+  h.controller.hide(); assert.equal(currentCheck(), false); finish(); await flush();
+  assert.equal(completed, 0); assert.equal(h.calls.filter(c => c.operation === 'ack').length, 0);
+  const failed = await harness(true, { onSession: async () => { throw new Error('OTP consumed'); } });
+  failed.controller.show(); await flush(); failed.fields.get('start').onclick(); await flush(); failed.setStatus('approved'); await failed.advance(5000);
+  assert.match(failed.fields.get('status').textContent, /Get a new code/);
+  assert.equal(failed.fields.get('start').hidden, false);
+  await failed.advance(60000); assert.equal(failed.calls.filter(c => c.operation === 'redeem').length, 1);
+});
 
 test('TV pairing stays hidden when disabled and does not create requests in the background', async () => {
   const h = await harness(false);

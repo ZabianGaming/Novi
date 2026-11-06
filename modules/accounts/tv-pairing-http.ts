@@ -4,8 +4,10 @@ export interface PairingHttpDependencies {
   enabled(): boolean;
   service(): TvPairingService;
   user(): Promise<{ id: string } | null>;
+  bindBrowser?(pairing: { id: string; deviceSecret: string }): Promise<void>;
+  exchange?(body: Record<string, unknown>, ack: boolean): Promise<unknown>;
 }
-const deviceOperations = new Set(["start", "status", "cancel"]);
+const deviceOperations = new Set(["start", "status", "cancel", "redeem", "ack"]);
 const operations = new Set([...deviceOperations, "lookup", "approve", "decline"]);
 
 async function boundedJson(request: Request): Promise<Record<string, unknown>> {
@@ -46,7 +48,6 @@ export async function handleTvPairing(request: Request, operation: string, depen
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     return request.method === "GET" ? reply({ enabled: dependencies.enabled() }) : reply({ code: "method_not_allowed" }, 405);
   }
-  if (operation === "redeem") return reply({ code: "pairing_exchange_not_ready", detail: "TV session exchange is not available yet." }, 501);
   if (!operations.has(operation)) return reply({ code: "not_found" }, 404);
   if (request.method === "OPTIONS" && device) return new Response(null, { status: 204, headers });
   if (request.method !== "POST") { headers.allow = device ? "POST, OPTIONS" : "POST"; return reply({ code: "method_not_allowed" }, 405); }
@@ -60,14 +61,27 @@ export async function handleTvPairing(request: Request, operation: string, depen
     const user = device ? null : await dependencies.user();
     if (!device && !user) return reply({ code: "authentication_required", detail: "Sign in to connect your TV." }, 401);
     const body = await boundedJson(request);
+    if ((operation === "start" || operation === "redeem" || operation === "ack") && body.target === "browser" &&
+        (origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site")) {
+      return reply({ code: "origin_not_permitted" }, 403);
+    }
     if (!device && body.accountId !== user!.id) return reply({ code: "pairing_account_changed", detail: "Your account changed. Reload this page before connecting your TV." }, 409);
     const service = dependencies.service();
     // Cloudflare supplies this header; raw addresses are hashed before persistence.
     const peer = (request.headers.get("cf-connecting-ip") || "direct-unknown").slice(0, 64);
     if (operation === "start") {
+      if (body.target === "browser" && await dependencies.user()) return reply({ code: "pairing_account_changed" }, 409);
       const pairing = await service.start(body.target, body.label, peer);
+      if (body.target === "browser") {
+        if (!dependencies.bindBrowser) throw new TvPairingError(503, "pairing_unavailable", "Phone sign-in is unavailable.");
+        await dependencies.bindBrowser(pairing);
+      }
       const verificationUri = new URL("/tv/connect", request.url).href;
       return reply({ ...pairing, verificationUri, verificationUriComplete: verificationUri + "#code=" + pairing.code }, 201);
+    }
+    if (operation === "redeem" || operation === "ack") {
+      if (!dependencies.exchange) throw new TvPairingError(503, "pairing_unavailable", "Phone sign-in is unavailable.");
+      return reply(await dependencies.exchange(body, operation === "ack"));
     }
     if (operation === "status" || operation === "cancel") return reply(await service.device(operation, body.id, body.deviceSecret));
     if (operation === "approve" && body.confirm !== true) return reply({ code: "confirmation_required", detail: "Confirm the code shown on your TV." }, 400);

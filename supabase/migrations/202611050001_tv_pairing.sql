@@ -95,6 +95,7 @@ begin
     update public.novi_tv_pairings set state='cancelled',approved_user_id=null where server_id=p_server_id and id=entry.id;
     entry.state := 'cancelled';
   elsif p_operation='cancel' then
+    if entry.state in ('preparing','ready','verifying','completed') then return jsonb_build_object('state','unavailable'); end if;
     update public.novi_tv_pairings set state='cancelled',approved_user_id=null where server_id=p_server_id and id=entry.id;
     entry.state := 'cancelled';
   elsif p_operation='status' then

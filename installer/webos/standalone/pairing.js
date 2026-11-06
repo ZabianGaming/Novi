@@ -3,7 +3,7 @@
   // Shared by the packaged login and the website's TV login. Device secrets stay in memory.
   window.createNoviTvPairing = function (root, options) {
     var active = false, disposed = false, revision = 0, pair = null, timer, expiryTimer, controller;
-    var cooldown = 0, ready = false, approved = false, interval = 5;
+    var cooldown = 0, ready = false, approved = false, exchanging = false, interval = 5;
     root.innerHTML = '<h2>Sign in with your phone</h2><p>Scan the QR code, then confirm the matching code on your phone.</p>' +
       '<img data-pair="image" alt="Scan to connect this TV" hidden><strong data-pair="code" class="tv-pairing-code" hidden></strong>' +
       '<p data-pair="address" class="tv-pairing-address" hidden></p><p data-pair="status" role="status" aria-live="polite"></p>' +
@@ -25,7 +25,7 @@
       var local = new AbortController(), timeout = setTimeout(function () { local.abort(); }, 18000);
       function abort() { local.abort(); }
       if (signal) { if (signal.aborted) abort(); else signal.addEventListener("abort", abort); }
-      var input = { method: body ? "POST" : "GET", credentials: "omit", cache: "no-store", redirect: "error", signal: local.signal };
+      var input = { method: body ? "POST" : "GET", credentials: options.target === "browser" ? "same-origin" : "omit", cache: "no-store", redirect: "error", signal: local.signal };
       if (body) { input.headers = { "Content-Type": "application/json" }; input.body = JSON.stringify(body); }
       return fetch(options.origin + "/api/v1/auth/tv-pairing/" + operation, input).then(function (response) {
         return response.json().then(function (data) {
@@ -57,6 +57,7 @@
     }
     function poll() {
       if (!visible() || !pair || !setExpiry()) return;
+      if (approved && options.onSession) { exchange(); return; }
       var current = revision, pending = pair;
       controller = new AbortController();
       api("status", { id: pending.id, deviceSecret: pending.deviceSecret }, controller.signal).then(function (data) {
@@ -65,14 +66,42 @@
           approved = true; clearTimers(); clearCode(); cancel.hidden = true; start.hidden = true;
           status.textContent = "Approved on your phone."; changed();
           if (options.onApproved) options.onApproved(pending);
+          if (options.onSession) exchange();
         } else if (data.state === "pending") schedule(interval);
-        else if (data.state === "expired" || data.state === "unavailable" || data.state === "cancelled") expired();
+        else if (data.state === "expired" || data.state === "unavailable" || data.state === "cancelled" || data.state === "failed" || data.state === "completed") expired();
         else throw new Error("Unexpected state");
       }).catch(function (error) {
         if (current !== revision || !visible()) return;
         status.textContent = "Connection interrupted. Waiting to try again…";
         schedule(error.retryAfter || 10);
       });
+    }
+    function exchange() {
+      if (!visible() || !pair || exchanging) return;
+      exchanging = true;
+      if (options.onExchangeBusy) options.onExchangeBusy(true);
+      var current = revision, pending = pair;
+      function currentRequest() { return active && !disposed && current === revision && pair === pending && Date.now() < Date.parse(pending.expiresAt); }
+      controller = new AbortController();
+      status.textContent = "Signing in to this TV…"; changed();
+      api("redeem", { id: pending.id, deviceSecret: pending.deviceSecret, target: options.target }, controller.signal).then(function (data) {
+        if (!currentRequest()) return;
+        if (data.state === "pending" || data.state === "busy") { schedule(5); return; }
+        // Supabase consumes an OTP once. A failed verification cannot mint a replacement.
+        return Promise.resolve(options.onSession(data, currentRequest)).catch(function () {
+          var error = new Error("Could not save TV sign-in"); error.status = 409; throw error;
+        }).then(function () {
+          if (!currentRequest()) return;
+          pair = null; active = false; invalidate(); clearCode(); root.hidden = true;
+          api("ack", { id: pending.id, deviceSecret: pending.deviceSecret, target: options.target }).catch(function () {});
+          if (options.onSignedIn) options.onSignedIn();
+        });
+      }).catch(function (error) {
+        if (!currentRequest()) return;
+        if (error.status && error.status < 500 && error.status !== 429) {
+          expired(); status.textContent = "Could not complete sign-in. Get a new code or use your password.";
+        } else { status.textContent = "Connection interrupted. Retrying sign-in…"; schedule(error.retryAfter || 10); }
+      }).then(function () { exchanging = false; if (options.onExchangeBusy) options.onExchangeBusy(false); });
     }
     start.onclick = function () {
       if (!visible() || !ready || start.disabled || Date.now() < cooldown) return;
@@ -117,8 +146,9 @@
     }
     function visibility() {
       if (!active || disposed) return;
-      if (!visible()) { invalidate(); return; }
-      if (approved) return;
+      // Let an already-started exchange save its session while the TV is backgrounded.
+      if (!visible()) { if (!exchanging) invalidate(); return; }
+      if (approved) { if (options.onSession && !exchanging && pair && setExpiry()) schedule(interval); return; }
       if (pair) { if (setExpiry()) schedule(interval); }
       else { start.disabled = Date.now() < cooldown; check(); }
     }
@@ -127,6 +157,7 @@
     return {
       show: function () { if (disposed) return; active = true; invalidate(); if (visible()) check(); },
       hide: hide,
+      cancelForPassword: function () { if (exchanging) return false; hide(); return true; },
       buttons: function () { return !root.hidden ? [start, cancel].filter(function (button) { return !button.hidden && !button.disabled; }) : []; },
       dispose: function () { hide(); disposed = true; document.removeEventListener("visibilitychange", visibility); },
     };
