@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-06 - TV episode navigation
+
+- Show the entire selected season in one episode rail. Keep the focused episode beneath the season selector, including at the end of the rail.
+- Match the per-episode watched controls to the title action buttons and retain saved-position playback when opening an episode.
+
 ## 2026-11-06 - TV playback fixes
 
 - Keep episode completion pending until saved, retry failed completion writes, and record playback at the 90% watched threshold or on end.

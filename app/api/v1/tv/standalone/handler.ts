@@ -206,6 +206,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const selectedIndex = initialEpisode ? episodes.findIndex(episode => episode.tvdbId === initialEpisode.tvdbId) : -1;
       const page = selectedIndex >= 0 ? Math.floor(selectedIndex / 18) :
         Math.min(Math.max(0, Math.ceil(episodes.length / 18) - 1), Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
+      const fullSeason = query.get("fullSeason") === "1";
       return reply({
         name: title.name, imageUrl: title.imageUrl, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
         seasons, season: season?.seasonNumber, page, canMarkSeason: episodes.length > 0 && episodes.length <= 500,
@@ -216,12 +217,12 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
         resumeNext: describeEpisode(resumeEpisode && nextEpisode.get(resumeEpisode.tvdbId)),
         playback: { imdbId: title.imdbId, isAnime: title.genres.some(genre => genre.toLowerCase() === "anime") }, saved: Boolean(checked(saved)), watched,
         canMark: type === "movie" || (allEpisodes.length > 0 && allEpisodes.length <= 500),
-        episodes: episodes.slice(page * 18, (page + 1) * 18).map(episode => {
+        episodes: (fullSeason ? episodes : episodes.slice(page * 18, (page + 1) * 18)).map(episode => {
           const progress = records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`);
           return { ...episode, next: describeEpisode(nextEpisode.get(episode.tvdbId)), watched: progress?.completed === true, available: !isUpcomingRelease({ releaseDate: episode.aired }),
             progress: progress?.durationSeconds > 0 ? Math.min(100, Math.round(100 * progress.positionSeconds / progress.durationSeconds)) : null };
         }),
-        hasNext: episodes.length > (page + 1) * 18,
+        hasNext: !fullSeason && episodes.length > (page + 1) * 18,
       });
     }
     if (section !== "continue" && section !== "watchlist" && section !== "discovery") return reply({ detail: "Unknown section." }, 400);
