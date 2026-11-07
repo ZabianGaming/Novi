@@ -1,4 +1,4 @@
-import { getTvdbConfiguration } from "./config";
+import { getTvdbConfiguration } from "./config.ts";
 
 interface CacheEntry<T = unknown> { value: T; freshUntil: number; staleUntil: number; touchedAt: number; }
 interface CachePolicy { freshSeconds: number; staleSeconds: number; }

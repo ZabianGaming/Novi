@@ -1,0 +1,167 @@
+import { mkdir } from "node:fs/promises";
+import { dirname } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
+import { parseArgs } from "node:util";
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
+import { getIndexerConfigurations } from "../modules/indexers/config.ts";
+import { nativeIndexerDefaults } from "../modules/indexers/native.ts";
+import { searchConfiguredIndexers } from "../modules/indexers/search.ts";
+import { playbackQualityId } from "../modules/profiles/playback-quality.ts";
+import { TorBoxClient } from "../modules/torbox/client.ts";
+import { TvdbClient } from "../modules/tvdb/client.ts";
+import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
+import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Curation failed.");
+  process.exitCode = 1;
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean" }, db: { type: "string", default: ".novi/torrent-curation.sqlite" },
+      preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
+      "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
+    },
+  });
+  const [command] = positionals;
+  if (values.help || !command) {
+    console.log("Usage: npm run curate:torrents -- <scan|report> [--db PATH]\n"
+      + "Scan options: --preset compact|standard|cinema --per-type 500 --max-titles N --retry --skip-user-playlists");
+    return;
+  }
+  if (positionals.length !== 1 || !["scan", "report"].includes(command)) throw new Error("Choose scan or report.");
+  if (command === "report") {
+    const db = new DatabaseSync(values.db, { readOnly: true });
+    try {
+      const run = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='run'").get().value);
+      const targets = db.prepare("SELECT media_type AS mediaType, tvdb_id AS tvdbId, status, result FROM targets ORDER BY position").all()
+        .map(({ result, ...row }) => ({ ...row, result: result ? JSON.parse(result) : null }));
+      console.log(JSON.stringify({ ...run, targets }, null, 2));
+    } finally { db.close(); }
+    return;
+  }
+
+  const preset = playbackQualityId(values.preset === "standard" ? "balanced" : values.preset ?? "balanced");
+  if (!preset) throw new Error("Choose compact, standard, or cinema.");
+  const perType = integer(values["per-type"] ?? "500", 0, 5000);
+  const maxTitles = integer(values["max-titles"] ?? "1000000", 1, 1000000);
+  const tvdb = new TvdbClient();
+  const torbox = process.env.TORBOX_API_KEY?.trim() ? new TorBoxClient() : null;
+  const { url, secretKey } = getSupabaseAuthConfiguration();
+  const configured = getIndexerConfigurations().filter(provider => provider.protocol === "torznab");
+  const native = nativeIndexerDefaults.filter(provider => provider.id !== "audiobookbay");
+  await mkdir(dirname(values.db), { recursive: true });
+  const db = new DatabaseSync(values.db);
+  try {
+    db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+      + "CREATE TABLE IF NOT EXISTS targets (position INTEGER PRIMARY KEY, media_type TEXT NOT NULL, tvdb_id INTEGER NOT NULL,"
+      + " status TEXT NOT NULL DEFAULT 'pending', result TEXT);");
+    const existing = db.prepare("SELECT value FROM settings WHERE key='run'").get();
+    const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10) };
+    if (existing && values.preset && preset !== run.preset) throw new Error("Use a new database to change the preset.");
+    if (!existing) {
+      const playlists = values["skip-user-playlists"] ? [] : await playlistTitles(url, secretKey);
+      const movieTitles = await popular(tvdb, "movie", perType, run.asOf);
+      const seriesTitles = await popular(tvdb, "series", perType, run.asOf);
+      const queue = targetQueue([...playlists, ...starters.flatMap(playlist => playlist.items), ...movieTitles, ...seriesTitles]);
+      const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id) VALUES (?, ?, ?)");
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("INSERT INTO settings VALUES ('run', ?)").run(JSON.stringify(run));
+        queue.forEach(({ mediaType, tvdbId }, index) => insert.run(index, mediaType, tvdbId));
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    }
+
+    const pending = db.prepare("SELECT * FROM targets WHERE status='pending' OR (? AND status IN ('partial','failed')) ORDER BY position LIMIT ?")
+      .all(Number(Boolean(values.retry)), maxTitles);
+    const save = db.prepare("UPDATE targets SET status=?, result=? WHERE position=?");
+    let lastSearch = 0;
+    const search = async (query, context) => {
+      await delay(Math.max(0, 1000 - (Date.now() - lastSearch)));
+      lastSearch = Date.now();
+      return searchConfiguredIndexers(query, context, [configured, native]);
+    };
+    const cachedMetadata = async (hashes, files) => {
+      if (!torbox || !hashes.length) return new Map();
+      try { return await torbox.cachedMetadata(hashes, files); }
+      catch (error) {
+        if (error.status !== 429) throw error;
+        await delay(60_000);
+        return torbox.cachedMetadata(hashes, files);
+      }
+    };
+    const collections = new Map();
+    async function findCollections(title) {
+      const lists = (await tvdb.movieCollections(title.tvdbId)).filter(list => list.isOfficial);
+      const results = [];
+      for (const { id, name } of lists) {
+        if (!collections.has(id)) {
+          const members = [];
+          for (const memberId of await tvdb.movieCollectionIds(id)) members.push(await tvdb.getTitle("movie", memberId));
+          collections.set(id, { name, members });
+        }
+        results.push(collections.get(id));
+      }
+      return results;
+    }
+    for (const row of pending) {
+      const label = row.media_type + ":" + row.tvdb_id;
+      try {
+        const title = await tvdb.getTitle(row.media_type, row.tvdb_id);
+        const result = await scanTitle(title, { ...run, search, cachedMetadata, findCollections });
+        const status = result.missing || result.providerFailures ? "partial" : "done";
+        save.run(status, JSON.stringify(result), row.position);
+        console.log(label + " " + status + " (" + result.selections.length + " picks, " + result.missing + " missing)");
+      } catch (error) {
+        save.run("failed", row.result, row.position);
+        console.error(label + " failed (" + (error.code || error.name || "error") + ")");
+      }
+    }
+  } finally { db.close(); }
+}
+
+async function popular(tvdb, mediaType, count, asOf) {
+  const results = new Map();
+  for (let page = 0; page < 100 && results.size < count; page++) {
+    const titles = await tvdb.popularTitles(mediaType, page);
+    if (!titles.length) break;
+    for (const title of titles) {
+      if (!title.releaseDate || title.releaseDate <= asOf) results.set(title.tvdbId, title);
+    }
+  }
+  return [...results.values()].slice(0, count);
+}
+
+async function playlistTitles(url, secretKey) {
+  if (!url || !secretKey) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY for user playlists, or pass --skip-user-playlists.");
+  const supabase = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const items = [];
+  const pageSize = 250;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from("novi_playlist_items").select("media_type,media_id")
+      .in("media_type", ["movie", "series"]).order("playlist_id").order("media_type").order("media_id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error("Could not read Supabase playlist titles (" + error.code + ").");
+    items.push(...data.map(({ media_type, media_id }) => ({ mediaType: media_type, mediaId: media_id })));
+    if (data.length < pageSize) return items;
+  }
+}
+
+function integer(value, min, max) {
+  const number = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(number) || number < min || number > max) {
+    throw new Error("Expected an integer between " + min + " and " + max + ".");
+  }
+  return number;
+}

@@ -1,8 +1,7 @@
-import { IndexerClient, IndexerClientError } from "./client";
-import { resolveIndexerConfigurations } from "./store";
-import { resolveNativeIndexers } from "./store";
-import { searchNativeIndexer, type NativeSearchInput, type NativeIndexer } from "./native";
-import type { NormalizedIndexerResult, IndexerConfiguration } from "./types";
+import { IndexerClient, IndexerClientError } from "./client.ts";
+import { resolveIndexerConfigurations, resolveNativeIndexers } from "./store.ts";
+import { searchNativeIndexer, type NativeSearchInput, type NativeIndexer } from "./native.ts";
+import type { NormalizedIndexerResult, IndexerConfiguration } from "./types.ts";
 
 export interface FederatedSearchResponse {
   results: NormalizedIndexerResult[];

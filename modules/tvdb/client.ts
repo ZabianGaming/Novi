@@ -1,5 +1,5 @@
-import { getTvdbConfiguration } from "./config";
-import { cachedTvdbValue } from "./cache";
+import { getTvdbConfiguration } from "./config.ts";
+import { cachedTvdbValue } from "./cache.ts";
 import { CATALOG_GENRES, findGenre, genreFilterPath, type CatalogGenre } from "./genres.ts";
 import { fallbackVariants, hyphenVariants, queryVariants } from "../discovery/search-query.ts";
 import { hasExactMatch, rankResults } from "../discovery/search-rank.ts";
@@ -36,6 +36,12 @@ let tokenCache: { value: string; expiresAt: number; credentialScope: string } | 
 export class TvdbClient {
   private readonly fetcher: typeof fetch;
   constructor(fetcher: typeof fetch = fetch) { this.fetcher = fetcher; }
+
+  async popularTitles(mediaType: CatalogItem["mediaType"], page: number): Promise<CatalogItem[]> {
+    const resource = mediaType === "movie" ? "movies" : "series";
+    const records = await this.get<BaseRecord[]>(`${resource}/filter?country=usa&lang=eng&sort=score&sortType=desc&page=${page}`);
+    return normalizeMany(records, mediaType);
+  }
 
   async getBackdrop(mediaType: "movie" | "series", id: number) {
     const [record, types] = await Promise.all([

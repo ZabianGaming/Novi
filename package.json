@@ -26,6 +26,7 @@
     "test:matching:live": "node --env-file-if-exists=.env --env-file-if-exists=.env.local --test tests/live-matching.simulation.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
+    "curate:torrents": "node --experimental-transform-types --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/curate-torrents.mjs",
     "deploy:cloud": "node scripts/deploy-cloud.mjs"
   },
   "dependencies": {

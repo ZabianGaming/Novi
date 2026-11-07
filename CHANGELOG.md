@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-07 - Local torrent curation
+
+- Add a resumable local scan that combines popular TVDB titles with Novi playlist titles and ranks magnet candidates with a selected size preset.
+- Verify TV and movie pack coverage using TorBox file lists when available and save picks and coverage gaps to a local SQLite report.
+
 ## 2026-11-06 - iPad browsing
 
 - Add an iPad header with search and profile access, and six bottom tabs for Home, Movies, TV Shows, My Watchlist, Playlists, and My Profile.
