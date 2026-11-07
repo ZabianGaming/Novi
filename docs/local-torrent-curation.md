@@ -67,5 +67,20 @@ episode and current preset. Novi checks TorBox cache, file identity, and
 playback fit before submission. The regular search still handles cache misses,
 unsuitable files, and lookup failures. Under the default Standard settings,
 a higher-scoring cached live result with one verified video can update an
-existing movie or episode pick. Pack upgrades come from local scans. Bulk cache
-submission remains a separate future operation.
+existing movie or episode pick. Pack upgrades come from local scans.
+
+## Warm the TorBox cache
+
+Use the same TorBox account as Novi. The local command checks current cache
+availability, account downloads, and queued torrents, and deduplicates packs by
+info hash. It reads picks from the selected scan database.
+
+```powershell
+npm run curate:torrents -- cache --db .novi/curation-pilot.sqlite --limit 2
+npm run curate:torrents -- cache --db .novi/curation-pilot.sqlite --limit 2 --submit
+```
+
+The first command previews the batch. The second submits eligible picks to
+TorBox. The default limit is five and the maximum is 25 per run. Check TorBox
+for download progress. Acceptance means TorBox received the request, and
+readiness depends on the download completing.

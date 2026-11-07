@@ -129,6 +129,23 @@ export class TorBoxClient {
     throw new TorBoxClientError("The TorBox account listing is too large to verify completely.", 502, "torbox_listing_incomplete");
   }
 
+  async queuedTorrentHashes(): Promise<Set<string>> {
+    const hashes = new Set<string>();
+    const limit = 1000;
+    for (let offset = 0; offset < 20_000; offset += limit) {
+      const { data } = await this.call("queued/getqueued?type=torrent&bypass_cache=true&limit=" + limit + "&offset=" + offset, { method: "GET" });
+      if (!Array.isArray(data) || data.length > limit) break;
+      for (const item of data) {
+        if (typeof item?.hash !== "string" || !/^[a-f0-9]{40}$/i.test(item.hash)) {
+          throw new TorBoxClientError("TorBox returned a queued torrent without a valid hash.", 502, "torbox_listing_incomplete");
+        }
+        hashes.add(item.hash.toLowerCase());
+      }
+      if (data.length < limit) return hashes;
+    }
+    throw new TorBoxClientError("TorBox's torrent queue could not be verified completely.", 502, "torbox_listing_incomplete");
+  }
+
   /** Provider enforces shared AirLock quota atomically, including web/Usenet saves. */
   async setAirlocked(torrentId: number, airlocked: boolean): Promise<TorBoxDownload & { airlockPending?: boolean }> {
     if (!Number.isSafeInteger(torrentId) || torrentId < 1 || typeof airlocked !== "boolean") throw new TorBoxClientError("Invalid AirLock request.", 400, "invalid_airlock");

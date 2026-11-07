@@ -7,6 +7,7 @@
 - Publish reviewed picks to Supabase with shared magnets, coverage-aware pack upgrades, and preset protection.
 - Check verified saved releases before live playback search and promote better verified individual releases under the default Standard settings.
 - Round fractional indexer byte counts when publishing picks to Supabase.
+- Add an opt-in local command to preview and submit uncached picks to TorBox in small batches.
 
 ## 2026-11-06 - iPad browsing
 

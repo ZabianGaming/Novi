@@ -14,6 +14,7 @@ import { TvdbClient } from "../modules/tvdb/client.ts";
 import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
 import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
 import { publishRows } from "./torrent-curation-publish.mjs";
+import { cachePicks } from "./torrent-curation-cache.mjs";
 import { policyConnection } from "../modules/settings/cloud-policy-store.ts";
 
 try {
@@ -31,16 +32,23 @@ async function main() {
       preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
       "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" },
+      submit: { type: "boolean" }, limit: { type: "string" },
     },
   });
   const [command] = positionals;
   if (values.help || !command) {
-    console.log("Usage: npm run curate:torrents -- <scan|report|publish> [--db PATH]\n"
+    console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache> [--db PATH]\n"
       + "Scan options: --preset compact|standard|cinema --per-type 500 --max-titles N --retry --upgrade --skip-user-playlists\n"
-      + "Publish options: --replace-preset");
+      + "Publish options: --replace-preset\n"
+      + "Cache options: --limit 5 --submit");
     return;
   }
-  if (positionals.length !== 1 || !["scan", "report", "publish"].includes(command)) throw new Error("Choose scan, report, or publish.");
+  if (positionals.length !== 1 || !["scan", "report", "publish", "cache"].includes(command)) throw new Error("Choose scan, report, publish, or cache.");
+  if (command === "cache") {
+    if (!process.env.TORBOX_API_KEY?.trim()) throw new Error("Set TORBOX_API_KEY before checking the TorBox cache.");
+    await cachePicks(values.db, new TorBoxClient(), { submit: values.submit, limit: integer(values.limit ?? "5", 1, 25) });
+    return;
+  }
   if (command === "publish") {
     await publish(values.db, Boolean(values["replace-preset"]));
     return;
