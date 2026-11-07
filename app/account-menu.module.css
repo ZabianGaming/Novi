@@ -11,7 +11,7 @@
 .dropdown .logout{width:100%;margin-top:4px;border:0;border-top:1px solid rgba(var(--brand-tint),.15);background:transparent;color:inherit;font-family:inherit;text-align:left;cursor:pointer}
 .dropdown .logout:disabled{opacity:.65;cursor:wait}
 .error{margin:4px 12px;font-size:.8rem;line-height:1.4;color:var(--foreground)}
-@media(max-width:720px){.trigger{padding:0;min-width:32px}.trigger>b,.trigger>svg{display:none}.trigger>span{width:32px;height:32px;font-size:.82rem}.dropdown{top:calc(100% + 6px);max-width:calc(100vw - 28px)}}
+@media(max-width:720px){.trigger{padding:0;min-width:32px}.trigger>b,.trigger>svg{display:none}.trigger>span{width:32px;height:32px;font-size:.82rem}.dropdown{top:calc(100% + 6px);max-width:calc(100vw - 28px);max-height:calc(100dvh - var(--novi-header-height) - 12px);overflow-y:auto}}
 .trigger>b{max-width:150px;overflow:hidden;text-overflow:ellipsis}.trigger>span{flex-shrink:0}
 :global(html[data-novi-tv="true"]) .dropdown{min-width:260px}
 :global(html[data-novi-tv="true"]) .dropdown a,:global(html[data-novi-tv="true"]) .dropdown button{min-height:52px;font-size:20px}
