@@ -114,3 +114,13 @@ branch and run Cloud checks. The manual trigger runs all three jobs on that bran
 normal feature pushes still do not trigger it. Require all three jobs to succeed
 for the exact revision being reviewed. Rerunning an old failed main run tests its
 old code, so it cannot validate a fix committed on a new branch.
+
+Cloud checks pin Ubuntu 24.04 to avoid unreviewed runner-image upgrades. Media
+tests reuse FFmpeg/FFprobe when present; fallback installation has a five-minute
+step limit and bounded network retries. Inspect this step separately from test
+execution when a run is unusually slow. For example, run 42152015240 spent
+25 minutes downloading Ubuntu packages, while all 1,308 application tests passed
+in about three minutes. Its failure was a separate stale TV-shell assertion in
+the cloud runtime job. TV entry checks must allow both HTTP and React-streamed
+redirects and validate the shared `/tv/app` shell rather than transient fallback
+copy.
