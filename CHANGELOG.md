@@ -1,5 +1,60 @@
 # Changelog
 
+## 2026-11-06 - Production QR login rollout
+
+- Record owner acceptance of the preview QR flow and authorize merging the TV QR feature into main for production activation.
+- Keep the existing production Supabase configuration, encryption key and server identity; use the already-applied shared database migrations.
+- Existing production standalone IPK 0.6.23 discovers QR login once the production backend and feature flag are live; no replacement IPK or GitHub release is required for activation.
+
+## 2026-11-06 - Production TV custom domain
+
+- Point production TV packages at `https://novi.stream`, including their generated phone QR links after production QR activation.
+- Prepare standalone IPK 0.6.23 with the existing production app ID; keep preview URLs and the production Worker deployment unchanged.
+
+## 2026-11-06 - Production standalone TV packaging
+
+- Add a production standalone IPK target using the packaged UI/player/QR assets, production Worker URL and stable `org.novi.tv` identity; prepare version 0.6.22.
+- Add explicit production build/release commands, separate preview/production release tags and IPKs, and require `main` for production publication.
+- Keep production update checks separate from preview releases, including when a new IPK contacts an older Worker.
+- Document pre-merge TV acceptance and the later production QR activation; no main merge, production deployment or GitHub release was performed.
+
+## 2026-11-06 - TV login spacing and progress feedback
+
+- Remove the QR panel's idle waiting caption and cancel button while keeping expiry/error recovery.
+- Separate QR and password columns with explicit margins supported by older webOS engines.
+- Show the login spinner and hide the form while phone session exchange runs; keep progress visible through retries and restore login on failure/expiry.
+- Prepare standalone IPK 0.6.21 with the same login behavior on the TV website.
+
+## 2026-11-06 - Streamlined TV phone sign-in
+
+- Display the QR code automatically beside the centered TV password form, with a smaller gap, in both TV clients.
+- Fit the two-column login layout on 720p screens with a compact QR panel and shorter waiting status.
+- Send scanned phone links directly to login when needed, then connect the TV automatically without code-check or approval screens.
+- Retain manual code entry, expiry/retry/cancel recovery, private TV secrets and stale-account checks; prepare standalone IPK 0.6.20.
+
+## 2026-11-06 - Independent TV QR login sessions
+
+- Exchange approved phone pairings for separate IPK or TV-browser sessions; never transfer the phone's session token.
+- Fence single-use issuance, encrypt pending grants, bind browser redemption to its initiating browser, and reject revoked access or MFA-protected accounts.
+- Persist verified IPK sessions with existing token storage and serialize QR/password login to prevent competing sign-ins.
+- Add database, issuer, device lifecycle and authentication checks; prepare standalone IPK 0.6.19.
+- Keep QR login disabled pending manual review/application of both shared-database migrations and LG TV/phone acceptance.
+
+## 2026-11-05 - TV QR login and phone approval screens
+
+- Share a local QR renderer and cancellable login controller across the IPK and TV website, with password login retained.
+- Add a phone connection page with safe sign-in return, matching-code confirmation, explicit approval, and pending-request cancellation.
+- Pause polling off-screen, stop on expiry/approval, and reject stale phone-account approvals.
+- Build standalone IPK 0.6.18; QR login stays disabled and the migration remains manual until session exchange is ready.
+
+
+## 2026-11-05 - TV QR sign-in backend foundation
+
+- Add disabled-by-default pairing creation, status, phone approval, and cancellation APIs with separate TV/phone credentials.
+- Prepare a manual Supabase migration with environment isolation, atomic approval, expiry, persistent rate limits, and restricted grants.
+- Keep session exchange and QR login screens deferred; existing sign-in stays unchanged.
+
+
 ## 2026-11-05 - Shared packaged and browser TV interface
 
 - Serve the packaged TV UI, navigation, artwork cache, episodes, settings, and player on the TV website from one source.

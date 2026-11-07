@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Novi Standalone Preview</title><link rel="stylesheet" href="launcher.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Novi Standalone Preview</title><link rel="stylesheet" href="launcher.css"><link rel="stylesheet" href="pairing.css"></head>
 <body>
 <header id="sidebar" hidden><img class="sidebar-logo" src="icon.png" alt="Novi"><nav id="nav" aria-label="TV navigation" hidden>
 <button data-view="search" aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Search</span></button>
@@ -17,13 +17,13 @@
   <div class="preview-copy"><h1 id="preview-name"></h1><p id="preview-meta"></p><p id="preview-overview" class="overview"></p></div>
 </section>
 <main>
-  <form id="login">
+  <div id="login-layout"><form id="login">
     <h1>Sign in to Novi</h1>
     <label>Email <input id="email" type="email" autocomplete="username" required></label>
     <label>Password <input id="password" type="password" autocomplete="current-password" required></label>
     <button id="signin">Sign in</button>
     <button id="retry-session" type="button" hidden>Retry saved sign-in</button>
-  </form>
+  </form><section id="tv-pairing" class="tv-pairing" hidden></section></div>
   <button id="back-to-search" class="pill" hidden>Back</button>
   <h1 id="heading" hidden></h1>
   <button id="back-to-genres" class="pill" hidden>Back to categories</button>
@@ -92,5 +92,7 @@
   </section>
 </dialog>
 <script src="player.js"></script>
+<script src="qr-generator.js"></script>
+<script src="pairing.js"></script>
 <script src="launcher.js"></script>
 </body></html>

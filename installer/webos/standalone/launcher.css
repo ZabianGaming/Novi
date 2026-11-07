@@ -172,3 +172,8 @@ body.signing-in .status-line { justify-content: center; }
 #player-timeline::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: #778198; background: linear-gradient(to right,var(--seek-color,#82acff) var(--seek-progress,0%),var(--seek-rest,#778198) var(--seek-progress,0%)); }
 #player-timeline::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -5px; border-radius: 50%; background: #fff; }
 #player-timeline:focus::-webkit-slider-thumb, #player-timeline:hover::-webkit-slider-thumb { transform: scale(1.45); background: #f5f6fc; }
+
+#login-layout { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 926px; margin: 0 auto; }
+#login-layout #login { flex: 0 1 440px; }
+#login-layout .tv-pairing { margin-left: 72px; }
+@media(max-width: 850px) { #login-layout { flex-direction: column; } #login-layout #login { flex: auto; } #login-layout .tv-pairing { margin: 24px 0 0; } }

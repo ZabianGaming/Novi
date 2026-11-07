@@ -1,7 +1,6 @@
 const repository = "ManneredZebra/Novi";
-const tagPattern = /^webos-v(\d{1,4}\.\d{1,4}\.\d{1,4})$/;
 
-type Release = { tag_name: string; draft: boolean; assets: { name: string; state: string }[] };
+type Release = { tag_name: string; draft: boolean; prerelease?: boolean; assets: { name: string; state: string }[] };
 
 export class ReleaseAccessError extends Error {
   constructor(readonly code: "release_access_missing" | "release_access_rejected") {
@@ -10,6 +9,9 @@ export class ReleaseAccessError extends Error {
 }
 
 export async function latestWebosRelease() {
+  const production = process.env.NOVI_DEPLOYMENT_ENVIRONMENT === "production";
+  const tagPattern = production ? /^webos-production-v(\d{1,4}\.\d{1,4}\.\d{1,4})$/ : /^webos-v(\d{1,4}\.\d{1,4}\.\d{1,4})$/;
+  const appId = production ? "org.novi.tv" : "org.novi.tv.standalone";
   const token = process.env.NOVI_TV_RELEASES_TOKEN?.trim();
   if (!token) throw new ReleaseAccessError("release_access_missing");
   const response = await fetch(`https://api.github.com/repos/${repository}/releases?per_page=100`, {
@@ -28,8 +30,8 @@ export async function latestWebosRelease() {
   let latest: { version: string; tag: string } | null = null;
   for (const release of releases) {
     const version = tagPattern.exec(release.tag_name)?.[1];
-    if (!version || release.draft || !release.assets.some(asset =>
-      asset.state === "uploaded" && asset.name === `org.novi.tv.standalone_${version}_all.ipk`)) continue;
+    if (!version || release.draft || (production && release.prerelease) || !release.assets.some(asset =>
+      asset.state === "uploaded" && asset.name === `${appId}_${version}_all.ipk`)) continue;
     if (!latest || versionNumber(version) > versionNumber(latest.version)) {
       latest = { version, tag: release.tag_name };
     }
