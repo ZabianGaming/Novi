@@ -55,7 +55,8 @@ export async function scanTitle(title, { preset, search, cachedMetadata, asOf, f
   function choose(release, scope, episodes = []) {
     if (!release) return false;
     const { hash, magnet, title, size, seeders, cached, score } = release;
-    selections.push({ hash, magnet, title, size, seeders, cached, score, scope, episodes: episodes.map(episodeKey) });
+    selections.push({ hash, magnet, title, size, seeders, cached, score, scope, episodes: episodes.map(episodeKey),
+      coverage: episodes.map(episode => episode.seasonNumber * 10000 + episode.episodeNumber) });
     return true;
   }
 

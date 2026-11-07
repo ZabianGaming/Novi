@@ -13,6 +13,8 @@ import { TorBoxClient } from "../modules/torbox/client.ts";
 import { TvdbClient } from "../modules/tvdb/client.ts";
 import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
 import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
+import { publishRows } from "./torrent-curation-publish.mjs";
+import { policyConnection } from "../modules/settings/cloud-policy-store.ts";
 
 try {
   await main();
@@ -28,15 +30,21 @@ async function main() {
       help: { type: "boolean" }, db: { type: "string", default: ".novi/torrent-curation.sqlite" },
       preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
       "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
+      upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" },
     },
   });
   const [command] = positionals;
   if (values.help || !command) {
-    console.log("Usage: npm run curate:torrents -- <scan|report> [--db PATH]\n"
-      + "Scan options: --preset compact|standard|cinema --per-type 500 --max-titles N --retry --skip-user-playlists");
+    console.log("Usage: npm run curate:torrents -- <scan|report|publish> [--db PATH]\n"
+      + "Scan options: --preset compact|standard|cinema --per-type 500 --max-titles N --retry --upgrade --skip-user-playlists\n"
+      + "Publish options: --replace-preset");
     return;
   }
-  if (positionals.length !== 1 || !["scan", "report"].includes(command)) throw new Error("Choose scan or report.");
+  if (positionals.length !== 1 || !["scan", "report", "publish"].includes(command)) throw new Error("Choose scan, report, or publish.");
+  if (command === "publish") {
+    await publish(values.db, Boolean(values["replace-preset"]));
+    return;
+  }
   if (command === "report") {
     const db = new DatabaseSync(values.db, { readOnly: true });
     try {
@@ -64,6 +72,7 @@ async function main() {
       + "CREATE TABLE IF NOT EXISTS targets (position INTEGER PRIMARY KEY, media_type TEXT NOT NULL, tvdb_id INTEGER NOT NULL,"
       + " status TEXT NOT NULL DEFAULT 'pending', result TEXT);");
     const existing = db.prepare("SELECT value FROM settings WHERE key='run'").get();
+    if (values.upgrade && !existing) throw new Error("Run an initial scan before upgrading.");
     const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10) };
     if (existing && values.preset && preset !== run.preset) throw new Error("Use a new database to change the preset.");
     if (!existing) {
@@ -83,6 +92,17 @@ async function main() {
       }
     }
 
+    if (values.upgrade) {
+      run.scanThrough = new Date().toISOString().slice(0, 10);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("UPDATE settings SET value=? WHERE key='run'").run(JSON.stringify(run));
+        db.exec("UPDATE targets SET status='pending' WHERE media_type='series'; COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    }
     const pending = db.prepare("SELECT * FROM targets WHERE status='pending' OR (? AND status IN ('partial','failed')) ORDER BY position LIMIT ?")
       .all(Number(Boolean(values.retry)), maxTitles);
     const save = db.prepare("UPDATE targets SET status=?, result=? WHERE position=?");
@@ -119,7 +139,8 @@ async function main() {
       const label = row.media_type + ":" + row.tvdb_id;
       try {
         const title = await tvdb.getTitle(row.media_type, row.tvdb_id);
-        const result = await scanTitle(title, { ...run, search, cachedMetadata, findCollections });
+        const asOf = run.scanThrough ?? run.asOf;
+        const result = { ...await scanTitle(title, { ...run, asOf, search, cachedMetadata, findCollections }), asOf };
         const status = result.missing || result.providerFailures ? "partial" : "done";
         save.run(status, JSON.stringify(result), row.position);
         console.log(label + " " + status + " (" + result.selections.length + " picks, " + result.missing + " missing)");
@@ -129,6 +150,33 @@ async function main() {
       }
     }
   } finally { db.close(); }
+}
+
+async function publish(path, replacePreset) {
+  const { client, serverId } = policyConnection();
+  const db = new DatabaseSync(path, { readOnly: true });
+  let rows, skipped;
+  try {
+    db.exec("BEGIN");
+    const run = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='run'").get().value);
+    const targets = db.prepare("SELECT * FROM targets WHERE status IN ('done','partial') AND result IS NOT NULL ORDER BY position").all();
+    skipped = 0;
+    rows = targets.flatMap(target => {
+      const result = JSON.parse(target.result);
+      skipped += target.media_type === "series" ? result.selections.filter(pick => !pick.coverage?.length).length : 0;
+      return publishRows(target, result, run);
+    });
+  } finally { db.close(); }
+  let changed = 0;
+  for (let offset = 0; offset < rows.length; offset += 50) {
+    const { data, error } = await client.rpc("novi_publish_curated_torrents", {
+      p_server_id: serverId, p_picks: rows.slice(offset, offset + 50), p_replace_preset: replacePreset,
+    });
+    if (error) throw new Error("Publish stopped after " + offset + " rows (" + error.code + "). Re-run to resume safely.");
+    changed += data;
+  }
+  console.log("Server " + serverId + ": " + changed + " changes across " + rows.length + " proposed picks.");
+  if (skipped) console.log("Skipped " + skipped + " legacy TV picks. Run scan --upgrade to record their episode coverage.");
 }
 
 async function popular(tvdb, mediaType, count, asOf) {

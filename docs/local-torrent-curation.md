@@ -1,6 +1,6 @@
 # Local torrent curation
 
-The first implementation scans locally and records proposed picks. Use Node 22
+The scanner runs locally and records proposed picks. Use Node 22
 or newer and install Novi's dependencies. Set `TVDB_API_KEY` in the local
 environment or `.env.local`. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` for
 the project that holds the user playlists. The scanner reads only media IDs
@@ -36,6 +36,36 @@ TorBox's cached file metadata.
 
 The default SQLite database is `.novi/torrent-curation.sqlite`. Treat the
 database and JSON report as private because they contain magnets and playlist
-title IDs. This phase only reads provider and playlist data. Supabase publishing,
-scheduled upgrade scans, optional cache submission, and playback lookup are
-subsequent implementation phases.
+title IDs.
+
+## Publish and upgrade
+
+Apply `supabase/migrations/202611070001_torrent_curation.sql` manually after
+review. Preview and production share a Supabase project. Set `NOVI_SERVER_ID`
+to the exact server you intend to publish to. Publishing uses the same
+Supabase URL and secret as playlist reading.
+
+```powershell
+npm run curate:torrents -- report
+npm run curate:torrents -- publish
+npm run curate:torrents -- scan --upgrade --max-titles 10
+npm run curate:torrents -- scan
+npm run curate:torrents -- publish
+```
+
+Review the report before publishing. The publisher processes successful and
+partial scan results in retryable batches. A shared pack uses one magnet per
+server. A verified season or show pack retires only the narrower selections it
+fully covers. Existing picks use their original preset unless you explicitly
+pass `publish --replace-preset`. A scan with missing results leaves published
+picks available. Earlier snapshots contain TVDB episode IDs without season and
+episode coordinates. Run `scan --upgrade` to make those TV picks publishable.
+Use `--upgrade` once to start a new TV pass, then resume with `scan`.
+
+Supabase-backed playback consults the saved pick for the requested title or
+episode and current preset. Novi checks TorBox cache, file identity, and
+playback fit before submission. The regular search still handles cache misses,
+unsuitable files, and lookup failures. Under the default Standard settings,
+a higher-scoring cached live result with one verified video can update an
+existing movie or episode pick. Pack upgrades come from local scans. Bulk cache
+submission remains a separate future operation.

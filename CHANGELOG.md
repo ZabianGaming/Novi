@@ -4,6 +4,8 @@
 
 - Add a resumable local scan that combines popular TVDB titles with Novi playlist titles and ranks magnet candidates with a selected size preset.
 - Verify TV and movie pack coverage using TorBox file lists when available and save picks and coverage gaps to a local SQLite report.
+- Publish reviewed picks to Supabase with shared magnets, coverage-aware pack upgrades, and preset protection.
+- Check verified saved releases before live playback search and promote better verified individual releases under the default Standard settings.
 
 ## 2026-11-06 - iPad browsing
 
