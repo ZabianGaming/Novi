@@ -48,8 +48,10 @@ test("curation publishes atomically, deduplicates magnets, and upgrades only cov
     assert.equal(await lookup(10001), undefined);
     await assert.rejects(publish([release("e", { tvdb_id: 2 }), release("f", { coverage: [20001] })]), /Invalid episode coverage/);
     assert.equal((await db.query("select hash from public.novi_curated_torrents")).rows.length, 1);
-    const movie = release("f", { media_type: "movie", tvdb_id: 7, scope: 0, coverage: [] });
-    assert.equal(await publish([movie, { ...movie, tvdb_id: 8 }]), 2);
+    const movie = { ...release("f"), scope: "movie", size: 1417339207.68, collectionMembers: [7, 8] };
+    const rows = publishRows({ media_type: "movie", tvdb_id: 7 }, { selections: [movie] }, { preset: "balanced", asOf: day });
+    assert.equal(await publish(rows), 2);
+    assert.equal(Number((await db.query("select size from public.novi_curated_torrents where hash = $1", [movie.hash])).rows[0].size), 1417339208);
     assert.equal((await db.query("select hash from public.novi_curated_torrents")).rows.length, 2);
     await db.exec("reset role; set role authenticated;");
     await assert.rejects(lookup(10001), /permission denied/);
