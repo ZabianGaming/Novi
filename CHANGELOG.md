@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-06 - Production QR login rollout
+
+- Record owner acceptance of the preview QR flow and authorize merging the TV QR feature into main for production activation.
+- Keep the existing production Supabase configuration, encryption key and server identity; use the already-applied shared database migrations.
+- Existing production standalone IPK 0.6.23 discovers QR login once the production backend and feature flag are live; no replacement IPK or GitHub release is required for activation.
+
 ## 2026-11-06 - Production TV custom domain
 
 - Point production TV packages at `https://novi.stream`, including their generated phone QR links after production QR activation.
