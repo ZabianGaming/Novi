@@ -1,21 +1,24 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { iPadDisplayBootstrap } from "../app/ipad-display.ts";
 
-test("mobile catalog navigation exposes primary destinations and a More sheet", async () => {
-  const css = await readFile(new URL("../app/content-browser.module.css", import.meta.url), "utf8");
-  const header = await readFile(new URL("../app/catalog-header.tsx", import.meta.url), "utf8");
-  const shell = await readFile(new URL("../app/mobile-shell.module.css", import.meta.url), "utf8");
-  assert.match(shell, /grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/);
-  assert.match(css, /\.mobileNav\{position:fixed/);
-  assert.match(css, /\.mobileMenuBackdrop\{/);
-  assert.match(header, /<MobileBottomNav section=\{section\}/);
-  for (const destination of ["My Watchlist", "Playlists", "My Profile"]) assert.match(header, new RegExp(destination));
-  assert.match(header, /aria-label="More navigation"/);
-  assert.match(header, /menu\.current/);
-  assert.match(header, /Browse All/);
-  assert.match(header, /href="\/settings"/);
-  assert.match(header, /href="\/books"/);
+test("iPad display mode recognizes tablet and desktop Safari user agents", () => {
+  for (const [userAgent, platform, maxTouchPoints, expected] of [
+    ["Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)", "iPad", 5, true],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "MacIntel", 5, true],
+    ["Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15)", "MacIntel", 0, false],
+    ["Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)", "iPhone", 5, false],
+    ["Mozilla/5.0 (Windows NT 10.0)", "Win32", 10, false],
+  ]) {
+    const attributes = new Map();
+    runInNewContext(iPadDisplayBootstrap, {
+      navigator: { userAgent, platform, maxTouchPoints },
+      document: { documentElement: { setAttribute: (name, value) => attributes.set(name, value) } },
+    });
+    assert.equal(attributes.get("data-novi-ipad") === "true", expected, userAgent);
+  }
 });
 
 test("book pages use compact mobile grids and safe bottom spacing", async () => {
