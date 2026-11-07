@@ -121,6 +121,9 @@ function normalizeItem(indexer: IndexerConfiguration, item: XmlRecord): Normaliz
     seeders: number(attrs.get("seeders")?.[0]),
     peers: number(attrs.get("peers")?.[0]),
     grabs: number(attrs.get("grabs")?.[0]),
+    ...((attrs.has("language") || attrs.has("audiolanguage") || attrs.has("audio_language")) ? {
+      languageTags: [...(attrs.get("language") ?? []), ...(attrs.get("audiolanguage") ?? []), ...(attrs.get("audio_language") ?? [])],
+    } : {}),
     ...(sourceUrl ? { sourceUrl } : {}),
   }];
 }

@@ -10,7 +10,7 @@ const input = { title: "Example", year: "2020", mediaType: "movie", query: "Exam
 const candidate = (id, gb, resolution = "1080p") => ({ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: id, title: `Example.2020.${resolution}.WEB-DL.H264.AAC.mp4`, size: gb * 1e9, sourceUrl: `magnet:?xt=urn:btih:${id.repeat(40)}`, categories: [2000], seeders: 20, peers: null, grabs: null, publishedAt: null });
 
 test("default Balanced streaming targets one decimal GB per hour", () => {
-  assert.deepEqual(normalizeStreamingProfile(null), { preset: "balanced", gbPerHour: 1, hdrPreference: "auto" });
+  assert.deepEqual(normalizeStreamingProfile(null), { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" });
   assert.equal(streamingTargetBytes(DEFAULT_STREAMING_PROFILE, { runtimeMinutes: 180 }), 3e9);
   assert.equal(streamingTargetBytes(DEFAULT_STREAMING_PROFILE, { runtimeMinutes: 60, mediaType: "series" }), 1e9);
 });
@@ -50,8 +50,20 @@ test("malformed preferences fall back safely; API validation rejects them", () =
 
 test("old resolution selections map to named profiles without losing advanced preferences",()=>{
   for(const [legacy,preset] of [["720p","compact"],["1080p","balanced"],["2160p","cinema"]]) {
-    assert.deepEqual(normalizeStreamingProfile({preset:legacy,gbPerHour:2.5,hdrPreference:"sdr"}),{preset,gbPerHour:2.5,hdrPreference:"sdr"});
+    assert.deepEqual(normalizeStreamingProfile({preset:legacy,gbPerHour:2.5,hdrPreference:"sdr"}),{preset,gbPerHour:2.5,hdrPreference:"sdr",releaseLanguage:"english"});
   }
+});
+
+test("English-only rejects foreign release tags before ranking without treating the movie title or subtitles as audio", () => {
+  const request = { ...input, title: "French Exit", query: "French Exit 2020" };
+  const eligible = { ...candidate("a", 8, "720p"), title: "French.Exit.2020.720p.WEB-DL.French.Subs" };
+  const tagged = ["FRENCH", "DUAL_AUDIO_RUS", "[EN+JP]"].map((tag, index) => ({
+    ...candidate(String(index + 1), 3, "2160p"), title: `French.Exit.2020.2160p.WEB-DL.${tag}`, seeders: 999,
+  }));
+  const indexed = { ...candidate("b", 3), title: "French.Exit.2020.1080p.WEB-DL", languageTags: ["en", "es"] };
+  assert.deepEqual(rankEligibleReleases([...tagged, indexed, eligible], request, profile), [eligible]);
+  const anyLanguage = normalizeStreamingProfile({ ...DEFAULT_STREAMING_PROFILE, releaseLanguage: "any" });
+  assert.deepEqual(rankEligibleReleases([indexed], request, { ...profile, streaming: anyLanguage }), [indexed]);
 });
 
 test("system weights change real release ranking for a user's selected profile",()=>{

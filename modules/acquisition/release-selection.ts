@@ -20,6 +20,7 @@ export interface ReleaseSelectionInput extends HdrContext {
   episode?: number | null;
   absoluteEpisode?: number | null;
   isAnime?: boolean;
+  episodeName?: string | null;
   minimumAudioTier?: number;
   runtimeMinutes?: number | null;
   seasonEpisodeCount?: number | null;
@@ -34,17 +35,18 @@ export function rankEligibleReleases(candidates: NormalizedIndexerResult[], inpu
   const unsafeIdentities = new Set(candidates.filter((item) => hasUnsafePayloadMarker(item.title)).map((item) => payloadStem(item.title)));
   const eligible = candidates.filter((item) => item.protocol !== "newznab"
     && Boolean(item.sourceUrl)
+    && isRelevantRelease(item, input, profile.streaming?.releaseLanguage)
     && (!profile.streaming || !input.hdrCapabilities || acceptsHdrRelease(item.title, profile.streaming.hdrPreference, input.hdrCapabilities))
-    && isRelevantRelease(item, input)
     && !unsafeIdentities.has(payloadStem(item.title))
     && !matchesRejectedDownload(item, rejectedDownloads)
     && (!input.minimumAudioTier || animeAudioTier(item.title) >= input.minimumAudioTier));
   return rankBrowserCandidates(eligible, profile, input);
 }
 
-export function isRelevantRelease(candidate: NormalizedIndexerResult, input: ReleaseSelectionInput) {
+export function isRelevantRelease(candidate: NormalizedIndexerResult, input: ReleaseSelectionInput, language?: NonNullable<SearchProfile["streaming"]>["releaseLanguage"]) {
+  if (!acceptsPlaybackLanguage(candidate.title, input.isAnime, language, input.title, input.episodeName)) return false;
+  if (language === "english" && candidate.languageTags?.some(tag => !acceptsPlaybackLanguage(`[${tag}]`, false, language))) return false;
   if (!hasPlausibleMediaIntent(candidate.title, input.title, input.mediaType, input.year, candidate.providerId)) return false;
-  if (!acceptsPlaybackLanguage(candidate.title, input.isAnime)) return false;
   if (!evaluateIndexerRelease(candidate.title, input, candidate.categories, candidate.providerId).accepted) return false;
   if (input.mediaType !== "series") return true;
   const scope = input.query.match(/\bS(\d{1,3})(?:E(\d{1,4}))?\b/i);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-06 - Streaming release language
+
+- Add an account-level release language preference. English only is the default and excludes recognized non-English release and audio tags before torrent ranking.
+- Apply the same preference to cached downloads, selected video filenames, and previously used torrent sources when resuming.
+
 ## 2026-11-06 - TV episode navigation
 
 - Show the entire selected season in one episode rail. Keep the focused episode beneath the season selector, including at the end of the rail.

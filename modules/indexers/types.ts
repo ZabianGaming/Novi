@@ -37,6 +37,7 @@ export interface NormalizedIndexerResult {
   seeders: number | null;
   peers: number | null;
   grabs: number | null;
+  languageTags?: string[];
   /** Server-only acquisition reference. API routes must remove this field. */
   sourceUrl?: string;
 }
