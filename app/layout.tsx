@@ -8,6 +8,7 @@ import { ConnectionStatus } from "./connection-status";
 import { DeviceRegistration } from "./device-registration";
 import { OfflineBridge } from "./offline-bridge";
 import { tvDisplayBootstrap } from "./tv/bootstrap";
+import { iPadDisplayBootstrap } from "./ipad-display";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -43,14 +44,14 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           when toggled off. Only explicitly marked brand assets and media action colors are protected. */}
       <head>
         {/* Set the browser-local display mode before the first body paint. */}
-        <script dangerouslySetInnerHTML={{ __html: tvDisplayBootstrap }} />
+        <script dangerouslySetInnerHTML={{ __html: tvDisplayBootstrap + iPadDisplayBootstrap }} />
         {/* A separate, untransformed sheet is required for the extension exclusion. */}
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" className="stylus" href="/media-action-colors.css" />
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" className="stylus" href="/brand-colors.css" />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}>{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider></body>
+      <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}>{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider><p className="ipadPortraitPrompt" role="status">Rotate your iPad to portrait to browse Novi.</p></body>
     </html>
   );
 }

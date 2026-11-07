@@ -3,7 +3,7 @@
 @media(max-width:720px){:global([data-episode-play-icon]){display:grid!important;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:32px;height:32px!important;border:1.5px solid white;border-radius:50%;place-items:center;background:rgba(0,0,0,.5);font-size:0!important}:global([data-episode-play-icon] svg){width:18px;height:18px}:global([data-episode-thumbnail]:disabled [data-episode-play-icon]){display:none!important}.panel[data-panel=episodes] :global([data-episode-play]){display:none}.panel[data-panel=episodes] :global([data-episode-actions]){grid-template-columns:44px 44px}.panel[data-panel=episodes] :global([data-episode-actions]>span:first-child){display:none}}
 @media(min-width:721px){.panels>.aboutPanel{display:none!important}}
 @media(max-width:720px){
-  .page :global(header){display:none}.topbar{position:absolute;z-index:10;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:linear-gradient(rgba(4,10,18,.55),transparent)}.topbar>a,.topbar>button{display:grid;place-items:center;width:40px;height:44px;border:0;background:transparent;color:white;cursor:pointer}.page .hero{padding:240px 16px 8px;background-position:center top;background-size:100% auto}.page .hero h1{font-size:1.65rem;line-height:1.2;letter-spacing:-.025em;margin-bottom:10px}.page .hero .genres,.page .hero .overview{display:none}.page .hero .metadata{font-size:.73rem}.page .hero .metadata>span:nth-child(3){display:none}.page .hero :global([data-restart]){display:none}.page :global(#title-management:not([open])){display:none}.page .hero :global([data-title-status]){font-size:.7rem;margin-top:8px}
+  .page :global([data-catalog-header]){display:none}.topbar{position:absolute;z-index:10;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:8px 14px;background:linear-gradient(rgba(4,10,18,.55),transparent)}.topbar>a{display:grid;place-items:center;width:40px;height:44px;border:0;background:transparent;color:white;cursor:pointer}.page .hero{padding:240px 16px 8px;background-position:center top;background-size:100% auto}.page .hero h1{font-size:1.65rem;line-height:1.2;letter-spacing:-.025em;margin-bottom:10px}.page .hero .genres,.page .hero .overview{display:none}.page .hero .metadata{font-size:.73rem}.page .hero .metadata>span:nth-child(3){display:none}.page .hero :global([data-restart]){display:none}.page :global(#title-management:not([open])){display:none}.page .hero :global([data-title-status]){font-size:.7rem;margin-top:8px}
   .panels{padding:0 16px 24px}.aboutPanel{display:block}.aboutPanel h2{font-size:1.05rem;margin:18px 0 12px}.aboutPanel p{font-size:.88rem;line-height:1.65;color:var(--text-secondary)}.panel[data-panel=episodes]>section{padding:8px 0 20px}.panel[data-panel=episodes] :global([data-episode-heading]){display:none}.panel[data-panel=episodes] :global([data-episode-card]){padding:14px 0;border:0;border-bottom:1px solid rgba(var(--brand-tint),.2);border-radius:0;background:transparent;grid-template-columns:100px minmax(0,1fr) 94px;gap:10px;align-items:start}
   .panel[data-panel=episodes] :global([data-episode-thumbnail]){grid-column:1;grid-row:1;aspect-ratio:16/9;border-radius:6px;align-self:start}
   .panel[data-panel=episodes] :global([data-episode-play-icon]){width:34px;height:34px!important;color:#fff}
@@ -28,4 +28,30 @@
 @media(max-width:359px){
   .panel[data-panel=episodes] :global([data-episode-card]){grid-template-columns:84px minmax(0,1fr);gap:10px}
   .panel[data-panel=episodes] :global([data-episode-actions]){grid-column:1/-1;grid-row:3;justify-content:end}
+}
+
+/* iPad keeps the regular title hero and uses the compact episode controls. */
+@media(min-width:721px){
+  :global(html[data-novi-ipad]:not([data-novi-tv="true"])) .panel[data-panel=episodes] {
+    :global([data-episode-card]){grid-template-columns:clamp(112px,18vw,176px) minmax(0,1fr) 96px;gap:10px 16px;align-items:start;padding:14px 0;border:0;border-bottom:1px solid rgba(var(--brand-tint),.2);border-radius:0;background:transparent}
+    :global([data-episode-card]:target){border-color:var(--brand-bright)}
+    :global([data-episode-thumbnail]){grid-column:1;grid-row:1}
+    :global([data-episode-play-icon]){display:grid!important;position:absolute;inset:50% auto auto 50%;transform:translate(-50%,-50%);width:40px;height:40px;border:2px solid white;border-radius:50%;place-items:center;background:rgba(0,0,0,.55);color:white}
+    :global([data-episode-thumbnail]:disabled [data-episode-play-icon]){display:none!important}
+    :global([data-episode-copy]){display:contents}
+    :global([data-episode-heading-copy]){grid-column:2;grid-row:1;display:flex;flex-direction:column;align-self:center;min-width:0;overflow-wrap:anywhere}
+    :global([data-episode-heading-copy]) h3{order:-1;margin:0 0 4px}
+    :global([data-episode-number]){display:inline}
+    :global([data-episode-copy]>p){grid-column:1/-1;grid-row:2;margin:0;font-size:.9rem;color:var(--text-secondary);-webkit-line-clamp:3}
+    :global([data-episode-actions]){grid-column:3;grid-row:1;grid-template-columns:44px 44px;align-self:start;margin:0;min-width:0}
+    :global([data-episode-actions]) button{min-height:44px;padding:6px;overflow-wrap:anywhere}
+    :global([data-episode-play]),:global([data-download-label]),:global([data-episode-watched-label]){display:none}
+    :global([data-episode-download]){grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
+    :global([data-episode-actions]>button[aria-pressed]){grid-column:2;grid-row:1}
+    :global([data-restart]),:global([data-episode-cancel]),:global([data-episode-actions]>small){grid-column:1/-1;overflow-wrap:anywhere}
+  }
+}
+@media(max-width:720px){
+  :global(html[data-novi-ipad]:not([data-novi-tv="true"])) .page :global([data-catalog-header]){display:flex}
+  :global(html[data-novi-ipad]:not([data-novi-tv="true"])) .topbar{display:none}
 }

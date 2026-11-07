@@ -1,7 +1,5 @@
-.more,.pageTitle{display:none}
-.moreDialog{color:var(--text-primary)}
+.pageTitle,.header .ipadProfile,.footer.footer .ipadTab,.accountMenu .phoneLink{display:none}
 @media(max-width:720px){.header>a[aria-label="Novi home"] svg{width:28px!important;height:28px!important;flex:none}.header>a[aria-label="Novi home"]{gap:8px;font-size:.9rem;letter-spacing:.26em}.footer.footer a{font-size:.75rem}}
-@media(max-width:720px){.moreDialog>section{padding-bottom:calc(108px + env(safe-area-inset-bottom))!important}}
 :global([data-card-year]){display:none}
 @media(max-width:720px){
   :global([data-media-rail]:not([data-home-media-rail])){grid-auto-columns:112px!important;gap:12px!important;padding-inline:0!important;scroll-snap-type:x proximity}
@@ -31,8 +29,27 @@
 }
 @media(max-width:720px){
   :global(:root){--mobile-accent:#dfcd72;--text-primary:#f5f6fb;--surface-0:#080f1c;--surface-1:#101928;--surface-2:#182438;--surface-3:#22314a}
-  .header.header{height:var(--novi-header-height);padding:0 14px;gap:8px;background:rgba(7,14,25,.97);border-bottom:1px solid rgba(var(--brand-tint),.12)}.header>a[aria-label="Novi home"]{margin-right:auto}.header>a[aria-label="Novi home"] svg{width:118px;height:29px}.header>button,.header>a[aria-label="Search catalog"]{width:40px;height:40px;min-width:40px;padding:0;display:grid;place-items:center;border:1px solid rgba(var(--brand-tint),.16);border-radius:50%;background:transparent}.header>button span,.header>a[aria-label="Search catalog"] span{display:none}.header>a[aria-label$=" account"]{padding:0;background:transparent;border:0;min-width:32px}.header>a[aria-label$=" account"]>span{width:32px;height:32px;border-radius:6px;font-size:.82rem}.header .more{display:grid;border:0;border-radius:4px;width:32px;min-width:32px}.header:has(.pageTitle)>a[aria-label="Novi home"],.header:has(.pageTitle)>a[aria-label$=" account"]{display:none}.pageTitle{display:flex;align-items:center;gap:10px;margin-right:auto}.pageTitle>a{display:grid;place-items:center;min-width:32px;min-height:44px}.pageTitle strong{font-size:.94rem}
-  .footer.footer{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;min-height:90px;padding:8px 8px calc(18px + env(safe-area-inset-bottom));background:rgba(9,17,30,.98);border-top:1px solid rgba(var(--brand-tint),.15)}.footer.footer a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;border-radius:0;padding:8px 0;font-size:.68rem;line-height:1.25;color:var(--text-muted);background:transparent}.footer.footer a svg{width:24px;height:24px}.footer.footer a[aria-current=page]{color:#f4f4f5;background:transparent}.footer.footer a[aria-current=page]::after{content:"";position:absolute;left:15%;right:15%;bottom:0;height:2px;border-radius:2px;background:var(--mobile-accent)}
-  .moreDialog.moreDialog{inset:auto 0 0;margin:0;width:100%;height:auto;max-width:none;max-height:85dvh;padding:0;border:1px solid rgba(var(--brand-tint),.18);border-radius:12px 12px 0 0;background:var(--surface-1);outline:none;overflow:auto}.moreDialog:not([open]){display:none}.moreDialog::backdrop{background:rgba(0,0,0,.6)}.moreDialog>section{width:100%;max-width:none;padding:16px 18px;border:0;border-radius:0;background:transparent}.moreDialog a{display:flex;align-items:center;gap:12px;min-height:44px;font-size:.84rem}.moreDialog a svg{width:19px;color:var(--brand-soft)}
+  .header.header{height:var(--novi-header-height);padding:0 14px;gap:8px;background:rgba(7,14,25,.97);border-bottom:1px solid rgba(var(--brand-tint),.12)}.header>a[aria-label="Novi home"]{margin-right:auto}.header>a[aria-label="Novi home"] svg{width:118px;height:29px}.header>button,.header>a[aria-label="Search catalog"]{width:40px;height:40px;min-width:40px;padding:0;display:grid;place-items:center;border:1px solid rgba(var(--brand-tint),.16);border-radius:50%;background:transparent}.header>button span,.header>a[aria-label="Search catalog"] span{display:none}.header>a[aria-label$=" account"]{padding:0;background:transparent;border:0;min-width:32px}.header>a[aria-label$=" account"]>span{width:32px;height:32px;border-radius:6px;font-size:.82rem}.header:has(.pageTitle)>a[aria-label="Novi home"]{display:none}.pageTitle{display:flex;align-items:center;gap:10px;margin-right:auto}.pageTitle>a{display:grid;place-items:center;min-width:32px;min-height:44px}.pageTitle strong{font-size:.94rem}
+  .footer.footer{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));min-height:90px;padding:8px 8px calc(18px + env(safe-area-inset-bottom))}
+  :global(html:not([data-novi-ipad]):not([data-novi-tv="true"])) .accountMenu .phoneLink{display:flex}
 }
-:global(html[data-novi-tv="true"]) .more,:global(html[data-novi-tv="true"]) .pageTitle,:global(html[data-novi-tv="true"]) .footer{display:none!important}
+:global(html[data-novi-tv="true"]) .pageTitle,:global(html[data-novi-tv="true"]) .footer{display:none!important}
+
+.footer.footer{position:fixed;inset:auto 0 0;z-index:40;gap:0;background:rgba(9,17,30,.98);border-top:1px solid rgba(var(--brand-tint),.15)}
+.footer.footer a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:64px;border-radius:0;padding:8px 0;font-size:.68rem;line-height:1.25;color:var(--text-muted);background:transparent}.footer.footer a svg{width:24px;height:24px}.footer.footer a[aria-current=page]{color:#f4f4f5;background:transparent}.footer.footer a[aria-current=page]::after{content:"";position:absolute;left:15%;right:15%;bottom:0;height:2px;border-radius:2px;background:var(--mobile-accent,#dfcd72)}
+
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .header.header{gap:12px;padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .header.header>a[aria-label="Novi home"]{display:inline-flex;font-size:1.25rem}
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .desktopNav,
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .pageTitle,
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .accountMenu,
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .header>a[aria-label="Search catalog"] span,
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .header>button[aria-label="Search catalog"] span{display:none}
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .header .ipadProfile,
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .header>a[aria-label="Search catalog"],
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .header>button[aria-label="Search catalog"]{display:grid;place-items:center;width:44px;height:44px;padding:0}
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .footer.footer{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));min-height:var(--ipad-nav-height);padding:0 8px env(safe-area-inset-bottom)}
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .footer.footer .ipadTab{display:flex}
+:global(html[data-novi-ipad]:not([data-novi-tv="true"])) .footer.footer a{min-height:63px;text-align:center;font-size:clamp(.63rem,1.6vw,.8rem)}
+:global(html[data-novi-ipad]) .footer.footer .phoneHome,
+:global(html:not([data-novi-ipad])) .footer.footer .ipadHome{display:none}

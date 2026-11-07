@@ -88,7 +88,7 @@ export function PlaybackLauncherProvider({ children, onClosed }: { children: Rea
 
   return <LauncherContext.Provider value={{ launch, cancel: close }}>
     {children}
-    {active ? <dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} className={styles.playbackDialog}>
+    {active ? <dialog data-novi-playback ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} className={styles.playbackDialog}>
       <NoviPlayer {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} onClose={close} onPreparationState={preparationState} />
     </dialog> : null}
   </LauncherContext.Provider>;

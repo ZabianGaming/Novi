@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
@@ -29,6 +30,10 @@ export default async function AccountPage() {
     <div className={mobile.mobileOnly}><div className={mobile.identity}><span className={mobile.avatar}>{(Array.from(user.displayName)[0] || "").toUpperCase()}</span><div className={mobile.identityCopy}><strong>{user.displayName}</strong><small>{user.email} · {user.role}</small></div><a href="#display-name">Edit name</a></div></div>
     <DisplayNameSettings userId={user.id} initialName={user.displayName} />
     <nav className={`${mobile.menu} ${styles.profileLinks}`} aria-label="Profile settings">{links.map((link) => <a key={link.label} href={link.href}><MobileIcon name={link.icon} />{link.label}<MobileIcon name="chevron" /></a>)}</nav>
+    <nav className={styles.ipadCatalogLinks} aria-label="More catalog sections">
+      <Link href="/books"><MobileIcon name="book" />Books</Link>
+      <Link href="/browse"><MobileIcon name="list" />Browse All</Link>
+    </nav>
     <ProfileSettingsPanel label={auth.configured ? "Account & Access" : "Manage Profiles"}><div className={styles.panel}>{auth.configured && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} manageAccounts={false} /> : <AccountSettings />}</div></ProfileSettingsPanel>
   </section></main>;
 }
