@@ -51,7 +51,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" className="stylus" href="/brand-colors.css" />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}>{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider><p className="ipadPortraitPrompt" role="status">Rotate your iPad to portrait to browse Novi.</p></body>
+      <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}>{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider></body>
     </html>
   );
 }

@@ -3,7 +3,7 @@
 ## 2026-11-06 - iPad browsing
 
 - Add an iPad header with search and profile access, and six bottom tabs for Home, Movies, TV Shows, My Watchlist, Playlists, and My Profile.
-- Keep browsing in portrait with a rotate prompt in landscape. Playback can still rotate.
+- Allow iPad browsing and playback in both portrait and landscape.
 - Use episode thumbnails for playback and compact download and watched controls, with descriptions beneath the row.
 - Remove the phone overflow buttons and keep navigation in the account menu and title options on the title page.
 
