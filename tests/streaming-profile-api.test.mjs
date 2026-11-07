@@ -53,12 +53,12 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const { default: worker } = await import("../dist/server/index.js?streaming-profiles");
     const request = (id, path, method = "GET", body, storedSession) => worker.fetch(new Request(`http://localhost${path}`, { method, headers: { "content-type": "application/json", ...(id ? { cookie: `sb-fixture-auth-token=base64-${storedSession ?? encode(session(id))}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     assert.equal((await request(null, "/api/v1/profiles/streaming")).status, 401);
-    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "balanced", gbPerHour: 1, hdrPreference: "auto" });
+    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" });
     const body = { tvdbId: 1, title: "Example", year: "2020", mediaType: "movie", scope: "title", query: "Example 2020", runtimeMinutes: 60, phase: "torbox" };
     const existing = await request(ids[0], "/api/v1/acquisition/watch", "POST", body);
     assert.equal(existing.status, 200); assert.match((await existing.json()).streamHref, /\/watch\/2\/1/);
     users.get(ids[0]).user_metadata.novi_streaming_profile={preset:"720p",gbPerHour:1.5,hdrPreference:"sdr"};
-    assert.deepEqual((await (await request(ids[0],"/api/v1/profiles/streaming")).json()).profile,{preset:"compact",gbPerHour:1.5,hdrPreference:"sdr"});
+    assert.deepEqual((await (await request(ids[0],"/api/v1/profiles/streaming")).json()).profile,{preset:"compact",gbPerHour:1.5,hdrPreference:"sdr",releaseLanguage:"english"});
     delete users.get(ids[0]).user_metadata.novi_streaming_profile;
     const definitions=await (await request(ids[1],"/api/v1/profiles/search")).json();
     assert.deepEqual(definitions.profiles.map(row=>row.id),["compact","balanced","cinema"]);
@@ -100,9 +100,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(users.get(ids[0]).user_metadata.display_name, "Member");
     assert.equal(users.get(ids[0]).user_metadata.novi_streaming_profile.qualityWeights,undefined);
     assert.equal(users.get(ids[1]).user_metadata.novi_streaming_profile, undefined);
-    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "cinema", gbPerHour: 4, hdrPreference: "auto" });
-    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming", "GET", undefined, otherDeviceSession)).json()).profile, { preset: "cinema", gbPerHour: 4, hdrPreference: "auto" });
-    assert.deepEqual((await (await request(ids[1], "/api/v1/profiles/streaming")).json()).profile, { preset: "balanced", gbPerHour: 1, hdrPreference: "auto" });
+    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "cinema", gbPerHour: 4, hdrPreference: "auto", releaseLanguage: "english" });
+    assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming", "GET", undefined, otherDeviceSession)).json()).profile, { preset: "cinema", gbPerHour: 4, hdrPreference: "auto", releaseLanguage: "english" });
+    assert.deepEqual((await (await request(ids[1], "/api/v1/profiles/streaming")).json()).profile, { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" });
     releases = [release(2, 1e9), release(3, 4e9, "2160p")];
     assert.match((await (await request(ids[0], "/api/v1/acquisition/watch", "POST", body)).json()).streamHref, /\/watch\/3\/1/);
     assert.match((await (await request(ids[1], "/api/v1/acquisition/watch", "POST", body)).json()).streamHref, /\/watch\/2\/1/);
@@ -142,7 +142,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const preferencesPage = await request(ids[1], "/account/settings");
     assert.equal(preferencesPage.status, 200); assert.match(await preferencesPage.text(), /User Settings/);
 
-    const hdrProfile = { preset: "cinema", gbPerHour: 4, hdrPreference: "hdr" };
+    const hdrProfile = { preset: "cinema", gbPerHour: 4, hdrPreference: "hdr", releaseLanguage: "english" };
     assert.equal((await request(ids[0], "/api/v1/profiles/streaming", "PUT", hdrProfile)).status, 200);
     assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, hdrProfile);
     assert.equal(users.get(ids[1]).user_metadata.novi_streaming_profile, undefined);
