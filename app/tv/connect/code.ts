@@ -3,6 +3,16 @@ export function normalizePairingCode(value: string) {
   const raw = value.toUpperCase().replace(/[- ]/g, "");
   return /^[A-HJ-NP-Z2-9]{8}$/.test(raw) ? raw.slice(0, 4) + "-" + raw.slice(4) : "";
 }
+/** Fragments survive a login round trip without putting the code in HTTP URLs. */
+export function pairingLoginHref(code: string) {
+  const normalized = normalizePairingCode(code);
+  return "/login?returnTo=%2Ftv%2Fconnect" + (normalized ? "#tv-code=" + normalized : "");
+}
+export function pairingLoginReturnTo(view: { location: { hash: string } }, returnTo: string) {
+  if (returnTo !== "/tv/connect") return returnTo;
+  const code = normalizePairingCode(new URLSearchParams(view.location.hash.slice(1)).get("tv-code") || "");
+  return code ? "/tv/connect#code=" + code : returnTo;
+}
 interface CodeView {
   location: { hash: string; pathname: string; search: string };
   history: { replaceState(data: unknown, unused: string, url: string): void };

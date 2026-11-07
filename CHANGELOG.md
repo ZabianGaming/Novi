@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-06 - Preserve scanned TV code through mobile login
+
+- Carry the scanned human code through phone authentication in URL fragments so mobile session-storage loss no longer requires manual code entry.
+- Restore the code on the connection page and continue automatic approval after successful login; retain normal login destinations and existing expiry/account checks.
+- Keep codes out of HTTP query strings and leave TV device secrets/session credentials unchanged; no IPK update is required.
+
 ## 2026-11-06 - Production QR login rollout
 
 - Record owner acceptance of the preview QR flow and authorize merging the TV QR feature into main for production activation.

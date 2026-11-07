@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { capturePairingCode, normalizePairingCode, rememberPairingCode } from "./code";
+import { capturePairingCode, normalizePairingCode, rememberPairingCode, pairingLoginHref } from "./code";
 import styles from "./screen.module.css";
 
 interface User { id: string; displayName: string; email: string; }
@@ -55,7 +55,7 @@ export function ConnectTv({ enabled, user }: { enabled: boolean; user: User | nu
       const captured = capturePairingCode(window); setCode(captured);
       if (!enabled || !captured) return;
       if (accountId) void requestRef.current?.(captured);
-      else if (rememberPairingCode(window, captured)) window.location.replace("/login?returnTo=%2Ftv%2Fconnect");
+      else { rememberPairingCode(window, captured); window.location.replace(pairingLoginHref(captured)); }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- This is a request counter, not a DOM-node ref.
     return () => { disposed = true; revision.current++; locked.current = false; controller.current?.abort(); };
@@ -69,12 +69,12 @@ export function ConnectTv({ enabled, user }: { enabled: boolean; user: User | nu
       {!finished && !busy && <form onSubmit={submit}>
         <label htmlFor="pairing-code">TV sign-in code</label>
         <input id="pairing-code" value={code} maxLength={12} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="ABCD-EFGH" onChange={event => { setCode(event.target.value.toUpperCase()); setMessage(""); }} />
-        {user ? <button type="submit">Connect TV</button> : <a className={styles.action} href="/login?returnTo=%2Ftv%2Fconnect" onClick={prepareSignIn}>Sign in to connect TV</a>}
+        {user ? <button type="submit">Connect TV</button> : <a className={styles.action} href={pairingLoginHref(code)} onClick={prepareSignIn}>Sign in to connect TV</a>}
       </form>}
       {user && !finished && <p className={styles.account}>Connecting as {user.displayName}<br/><span>{user.email}</span></p>}
       {message && <p role="status" className={styles.message}>{message}</p>}
       {!user && !finished && <p>After signing in, your code will be restored in this browser. You can also enter the code from your TV.</p>}
-      {finished ? <Link href="/" prefetch={false}>Open Novi</Link> : <a href="/login?returnTo=%2Ftv%2Fconnect" onClick={prepareSignIn}>{user ? "Use a different account" : "Sign in"}</a>}
+      {finished ? <Link href="/" prefetch={false}>Open Novi</Link> : <a href={pairingLoginHref(code)} onClick={prepareSignIn}>{user ? "Use a different account" : "Sign in"}</a>}
     </>}
   </section></main>;
 }
