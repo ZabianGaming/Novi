@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-06 - TV category browsing
+
+- Load more titles near the end of category rows opened from Home and in the Movies and TV Shows tabs. Append new cards without resetting scroll or focus.
+
 ## 2026-11-06 - Streaming release language
 
 - Add an account-level release language preference. English only is the default and excludes recognized non-English release and audio tags before torrent ranking.

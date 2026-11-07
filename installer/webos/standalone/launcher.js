@@ -302,6 +302,7 @@
             if (slots[index - 2] === slot && slot.rail.contains(document.activeElement)) slot.moreCards();
           }, 100);
         }
+        if (slot && slot.rail.loadMore && position >= rows[index].length - 4) slot.rail.loadMore();
         if (button.mediaItem) {
           clearTimeout(homePreviewTimer);
           if (view === "home" && !preview.hidden) {
@@ -842,7 +843,10 @@
         if (frame !== null) return;
         frame = window.requestAnimationFrame(function () {
           frame = null;
-          if (document.body.contains(rail)) updateRailEdge(rail);
+          if (!document.body.contains(rail)) return;
+          updateRailEdge(rail);
+          var remaining = rail.scrollWidth - rail.clientWidth - rail.scrollLeft;
+          if (rail.loadMore && rail.scrollLeft > 0 && remaining <= rail.clientWidth / 2) rail.loadMore();
         });
       };
     }
@@ -913,7 +917,7 @@
     slot.rail.appendChild(fragment);
     setRow(index + 2, buttons, append);
     slot.section.hidden = false;
-    if (slot.rail.className === "rail") watchRail(slot.rail);
+    if (slot.rail.classList.contains("rail")) watchRail(slot.rail);
   }
 
   function cachedHomeCatalog() {
@@ -1015,7 +1019,7 @@
       heading.textContent = name;
       section.appendChild(heading);
       var rail = document.createElement("div");
-      rail.className = genre || view === "watchlist" || view === "search" || view === "playlists" ? "grid" : "rail";
+      rail.className = view === "watchlist" || view === "search" || view === "playlists" ? "grid" : "rail";
       section.appendChild(rail);
       container.appendChild(section);
       return { section: section, rail: rail };
@@ -1060,8 +1064,11 @@
         (data.rails || []).forEach(function (rail) {
           var index = ["continue", "watchlist", "movies", "shows", "search", "releases"].indexOf(rail.id);
           if (rail.id === "trending") index = view === "series" ? 3 : 2;
-          if (genre) slots[4].section.firstChild.textContent = "Movies and TV Shows";
-          if (index !== -1) { renderRail(index, rail.items); itemCount += rail.items.length; }
+          if (genre && index === 4) {
+            slots[4].section.firstChild.textContent = "Movies and TV Shows";
+            startGenreRail(4, genre.slug, view, data, signal);
+          } else if (index !== -1) renderRail(index, rail.items);
+          if (index !== -1) itemCount += rail.items.length;
         });
         if (data.grid) {
           renderRail(1, data.grid.items);
@@ -1145,12 +1152,45 @@
       Promise.all(genres.slice(offset, offset + 3).map(function (category, index) {
         return authorized("genre&view=" + view + "&genre=" + encodeURIComponent(category.slug), signal).then(function (data) {
           if (current !== generation || signal.aborted || !data.rails || !data.rails[0]) return;
-          renderRail(start + offset + index, data.rails[0].items);
+          startGenreRail(start + offset + index, category.slug, view, data, signal);
           if (!sidebarOpen && nav.contains(document.activeElement)) focus(firstContent());
         }).catch(function () {});
       })).then(function () { loadBatch(offset + 3); });
     }
     loadBatch(0);
+  }
+
+  function startGenreRail(index, slug, genreView, initial, signal) {
+    var slot = slots[index], seen = new Set(), cursor, busy = false;
+    var section = "genre&view=" + genreView + "&genre=" + encodeURIComponent(slug);
+    function append(data) {
+      var items = (data.rails && data.rails[0] ? data.rails[0].items : []).filter(function (item) {
+        var key = item.mediaType + ":" + item.tvdbId;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      cursor = typeof data.nextCursor === "string" && data.nextCursor !== cursor ? data.nextCursor : null;
+      if (items.length) {
+        var hadItems = Boolean(rows[index + 2] && rows[index + 2].length);
+        mountRailCards(index, slot, items, hadItems);
+        if (!hadItems && genre && !sidebarOpen && document.activeElement === byId("back-to-genres")) focus(rows[index + 2][0], true);
+        if (genre && status.textContent === "No titles found.") status.textContent = "";
+      }
+      return items.length;
+    }
+    function loadMore() {
+      if (busy || !cursor || signal.aborted || slots[index] !== slot) return;
+      busy = true;
+      authorized(section + "&cursor=" + encodeURIComponent(cursor), signal).then(function (data) {
+        if (signal.aborted || slots[index] !== slot) return;
+        var added = append(data);
+        busy = false;
+        if (!added && cursor) loadMore();
+      }).catch(function () { busy = false; });
+    }
+    slot.rail.loadMore = loadMore;
+    if (!append(initial) && cursor) loadMore();
   }
 
   function renderGenres(genres) {
@@ -1454,6 +1494,9 @@
     event.preventDefault();
     if (nextRow !== row || nextColumn !== column) {
       focus(rows[nextRow][nextColumn], true, code === 37 ? -1 : code === 39 ? 1 : 0, nextRow - row);
+    } else if (code === 39) {
+      var currentRail = activeRow[column].closest(".rail");
+      if (currentRail && currentRail.loadMore) currentRail.loadMore();
     }
   });
   if (hosted) {

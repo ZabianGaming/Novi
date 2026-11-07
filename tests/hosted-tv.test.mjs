@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
 import { hostedTvDocument } from "../app/tv/hosted-document.ts";
+import * as genres from "../modules/tvdb/genres.ts";
 
 test("hosted TV uses canonical packaged markup without exposing a session token", async () => {
   const template = await readFile(new URL("../installer/webos/standalone/index.html", import.meta.url), "utf8");
@@ -16,6 +17,30 @@ test("hosted TV uses canonical packaged markup without exposing a session token"
   for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'season-mark']) {
     assert.ok(html.includes(`id="${id}"`));
   }
+});
+
+test("TV genre pages exhaust the current sorted pool before advancing the provider page", async () => {
+  const source = await readFile(new URL("../modules/tvdb/client.ts", import.meta.url), "utf8");
+  const scope = { exports: {}, fetch, require: name => name === "./genres.ts" ? genres : {} };
+  vm.runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, scope);
+  const client = new scope.exports.TvdbClient();
+  const record = id => ({ id, name: "Movie " + id, image: "https://artworks.thetvdb.com/poster.jpg", score: id });
+  client.get = async path => {
+    assert.match(path, /^movies\/filter\?/);
+    const page = Number(new URL(path, "https://fixture.test").searchParams.get("page"));
+    return page === 0 ? [record(1), record(2), record(3)] : page === 1 ? [record(4)] : [];
+  };
+  const first = await client.browseTvGenrePage(["action"], "movie", 0, 0, 2);
+  assert.equal(Array.from(first.items, item => item.tvdbId).join(","), "3,2");
+  assert.equal(first.nextCursor, "0:2");
+  const tail = await client.browseTvGenrePage(["action"], "movie", 0, 2, 2);
+  assert.equal(tail.items[0].tvdbId, 1);
+  assert.equal(tail.nextCursor, "1:0");
+  const next = await client.browseTvGenrePage(["action"], "movie", 1, 0, 2);
+  assert.equal(next.items[0].tvdbId, 4);
+  assert.equal((await client.browseTvGenrePage(["action"], "movie", 2, 0, 2)).nextCursor, null);
 });
 
 async function handlerHarness() {

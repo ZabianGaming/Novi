@@ -134,8 +134,13 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const genre = findGenre(combined ? "action" : query.get("genre"));
       if (!genre) return reply({ detail: "Unknown genre." }, 400);
       const view = query.get("view");
-      const items = await new TvdbClient().browseGenres(combined ? ["action", "adventure"] : [genre.slug], view === "movie" || view === "series" ? view : "all", 0, view === "movie" || view === "series" ? 12 : 36);
-      return reply({ rails: [{ id: "search", title: combined ? "Action & Adventure" : genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
+      const cursor = /^(\d|1[01]):(\d{1,4})$/.exec(query.get("cursor") ?? "0:0");
+      if (!cursor) return reply({ detail: "Invalid genre page." }, 400);
+      const type = view === "movie" || view === "series" ? view : "all";
+      const { items, nextCursor } = await new TvdbClient().browseTvGenrePage(
+        combined ? ["action", "adventure"] : [genre.slug], type, Number(cursor[1]), Number(cursor[2]), type === "all" ? 36 : 12,
+      );
+      return reply({ nextCursor, rails: [{ id: "search", title: combined ? "Action & Adventure" : genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
     }
     if (section === "search") {
       const term = (query.get("q") || "").trim().slice(0, 120);
