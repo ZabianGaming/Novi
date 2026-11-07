@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-06 - TV playback fixes
+
+- Keep episode completion pending until saved, retry failed completion writes, and record playback at the 90% watched threshold or on end.
+- Preserve the playback position when replacing or renewing a stream and offer Start from beginning in playback settings.
+- Update the timeline and elapsed time as the viewer seeks, and let caption notices fade with the controls during playback.
+- Prepare standalone webOS 0.6.24.
+
 ## 2026-11-06 - Repair cloud CI checks and bound media dependency setup
 
 - Replace obsolete TV loading-text assertions with checks for the authenticated redirect and canonical packaged TV shell in compiled Worker tests.

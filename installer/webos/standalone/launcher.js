@@ -260,7 +260,9 @@
 
   var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) { focus(button); }, function (context) {
     if (!currentTitle || currentTitle.tvdbId !== context.tvdbId || context.mediaType !== "series") return;
-    var card = episodeCards.find(function (entry) { return entry.episode.tvdbId === context.episodeTvdbId; });
+    var card = episodeCards.find(function (entry) {
+      return entry.episode.seasonNumber === context.season && entry.episode.episodeNumber === context.episode;
+    });
     if (!card) return;
     card.episode.watched = true;
     updateEpisodeWatched(card);
