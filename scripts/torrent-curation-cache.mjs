@@ -1,7 +1,44 @@
 import { DatabaseSync } from "node:sqlite";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 
-export async function cachePicks(path, client, { submit, limit, log = console.log }) {
+export const CACHE_HOURLY_LIMIT = 50;
+const HOUR_MS = 60 * 60 * 1000;
+
+export function openCacheBudget(path, accountScope, now = Date.now) {
+  const db = new DatabaseSync(path);
+  try {
+    db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS attempts (account_scope TEXT NOT NULL, hash TEXT NOT NULL, stamp INTEGER NOT NULL);"
+      + "CREATE INDEX IF NOT EXISTS attempts_window ON attempts(account_scope, stamp);");
+    const prune = db.prepare("DELETE FROM attempts WHERE stamp <= ?");
+    const used = db.prepare("SELECT count(*) AS count, min(stamp) AS oldest FROM attempts WHERE account_scope=?");
+    const recent = db.prepare("SELECT 1 FROM attempts WHERE account_scope=? AND hash=? LIMIT 1");
+    const insert = db.prepare("INSERT INTO attempts VALUES (?, ?, ?)");
+    return {
+      reserve(hash) {
+        db.exec("BEGIN IMMEDIATE");
+        try {
+          const stamp = now();
+          prune.run(stamp - HOUR_MS);
+          const { count, oldest } = used.get(accountScope);
+          const reservation = count >= CACHE_HOURLY_LIMIT ? { retryAt: oldest + HOUR_MS }
+            : recent.get(accountScope, hash) ? { alreadyAttempted: true } : {};
+          if (!reservation.retryAt && !reservation.alreadyAttempted) insert.run(accountScope, hash, stamp);
+          db.exec("COMMIT");
+          return reservation;
+        } catch (error) {
+          db.exec("ROLLBACK");
+          throw error;
+        }
+      },
+      close: () => db.close(),
+    };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+export async function cachePicks(path, client, { submit, limit, budget, log = console.log }) {
   const picks = new Map();
   const db = new DatabaseSync(path, { readOnly: true });
   try {
@@ -28,8 +65,15 @@ export async function cachePicks(path, client, { submit, limit, log = console.lo
     log("Preview only. Pass --submit to send up to " + limit + " picks to TorBox.");
     return;
   }
-  let submitted = 0;
-  for (const pick of batch) {
+  let submitted = 0, recentlyAttempted = 0;
+  for (const pick of eligible) {
+    if (submitted >= limit) break;
+    const reservation = budget.reserve(pick.hash);
+    if (reservation.retryAt) {
+      log("Hourly cache budget reached. Try again after " + new Date(reservation.retryAt).toISOString() + ".");
+      break;
+    }
+    if (reservation.alreadyAttempted) { recentlyAttempted++; continue; }
     let job;
     try { job = await client.createTorrent(pick.magnet, false); }
     catch (error) {
@@ -40,5 +84,6 @@ export async function cachePicks(path, client, { submit, limit, log = console.lo
     submitted++;
     log("Accepted: " + JSON.stringify(pick.title) + (/^\d+$/.test(job.jobId ?? "") ? " (job " + job.jobId + ")" : ""));
   }
+  if (recentlyAttempted) log(recentlyAttempted + " skipped because this tool already attempted them within the last hour.");
   log(submitted + " accepted by TorBox. Check the account for download progress.");
 }

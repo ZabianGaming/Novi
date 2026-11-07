@@ -102,3 +102,10 @@ The first command previews the batch. The second submits eligible picks to
 TorBox. The default limit is five and the maximum is 25 per run. Check TorBox
 for download progress. Acceptance means TorBox received the request, and
 readiness depends on the download completing.
+
+The tool counts up to 50 submission attempts per rolling hour per TorBox API
+key, across runs and scan databases in this checkout. The counter lives in
+`.novi/torbox-cache-budget.sqlite` and includes failed attempts. If the tool
+reaches its budget, it prints when to retry. Rerun the command to continue.
+TorBox also counts uncached requests sent by playback or other tools using the
+same key. The command stops if TorBox returns a rate-limit error.
