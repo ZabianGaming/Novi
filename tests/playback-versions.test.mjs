@@ -80,6 +80,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     "./version-success.ts": { playbackDeviceKey, successfulVersions },
     "./version-store": { readVersions, saveVersions, versionItemKey, versionAccountScope: async () => scope },
     "./preparation-cache": { PreparationCache }, "./cache-priority": { findCachedRelease },
+    "./curated-torrents.ts": { lookupCuratedTorrent: async () => null },
     "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },

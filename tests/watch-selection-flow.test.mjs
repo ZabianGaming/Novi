@@ -17,13 +17,16 @@ const hash = "a".repeat(40);
 const input = { title: "Example", year: "2020", tvdbId: 1, mediaType: "movie", query: "Example 2020", scope: "title", directOnly: true, streamingProfile: { preset: "balanced" }, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } };
 const ready = { id: 1, hash, name: "Example.2020.480p.x264", ready: true, cached: true, files: [{ id: 0, name: "Example.2020.480p.x264.mp4", size: 1e8, mediaType: "video/mp4", streamable: true }] };
 
-function fixture(downloads, cached = true, rejectedHashes = []) {
+function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles) {
   const counts = { account: 0, searches: 0, cache: 0, creates: 0, policy: 0 };
   const stages = [];
   const dependencies = {
     "../deployment/profile.ts": { deploymentMode: () => "cloud" },
     "../runtime": { getRuntimeBindings: () => ({}) },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => false },
+    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles) },
+    "./curated-torrents.ts": { lookupCuratedTorrent: async () => curatedFiles ? {
+      hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
+    } : null },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ id: "balanced", quality: 70, efficientSize: 60 }) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => { counts.policy++; return { preferConservativeFormats: false }; } },
     "./version-store": { versionItemKey: () => rejectedHashes.length ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })) },
@@ -44,6 +47,7 @@ function fixture(downloads, cached = true, rejectedHashes = []) {
       async supportsWebStreaming() { return false; }
       async listDownloads() { counts.account++; return downloads; }
       async cachedHashes(hashes) { counts.cache++; return new Set(cached ? hashes : []); }
+      async cachedFiles() { return new Map([[hash, curatedFiles]]); }
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
@@ -51,6 +55,15 @@ function fixture(downloads, cached = true, rejectedHashes = []) {
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return { counts, stages, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
+
+test("a verified curated file skips live search while a wrong file falls back", async () => {
+  const verified = fixture([], true, [], ready.files);
+  assert.equal((await verified.start()).detail, "Preparing a saved TorBox release.");
+  assert.equal(verified.counts.searches, 0);
+  const wrong = fixture([], true, [], [{ ...ready.files[0], name: "Different.Movie.2020.720p.x264.mp4" }]);
+  assert.equal((await wrong.start()).detail, "Using a cached TorBox release: Example.2020.720p.x264. Preparing playback…");
+  assert.equal(wrong.counts.searches, 1);
+});
 
 test("a playable account copy starts immediately even outside the soft size/quality target", async () => {
   const f = fixture([ready]);
