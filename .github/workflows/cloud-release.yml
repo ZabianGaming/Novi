@@ -17,7 +17,7 @@ permissions:
 jobs:
   checks:
     name: Application checks
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -32,9 +32,14 @@ jobs:
       - name: Check deployment scripts
         run: npx eslint scripts/cloud-artifact.mjs scripts/cloud-secrets.mjs scripts/cloud-release.mjs scripts/deploy-cloud.mjs scripts/check-cloud-deployment.mjs scripts/smoke-cloud-release.mjs scripts/test-cloud-runtime.mjs tests/cloud-build-profile.test.mjs tests/cloud-release.test.mjs
       - name: Install media test dependencies
+        timeout-minutes: 5
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes ffmpeg
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+            sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install --yes --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Build and test application
         id: application_tests
         shell: bash
@@ -50,7 +55,7 @@ jobs:
 
   cloud:
     name: Cloud artifact (${{ matrix.target }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false

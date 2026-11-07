@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-06 - Repair cloud CI checks and bound media dependency setup
+
+- Replace obsolete TV loading-text assertions with checks for the authenticated redirect and canonical packaged TV shell in compiled Worker tests.
+- Pin cloud checks to Ubuntu 24.04, reuse installed FFmpeg/FFprobe, and bound fallback package installation to five minutes with network timeouts.
+- Diagnose the 0183a5f run: cloud runtime assertion failure was independent of the 25-minute Ubuntu mirror download; all 1,308 application tests passed.
+
 ## 2026-11-06 - Preserve scanned TV code through mobile login
 
 - Carry the scanned human code through phone authentication in URL fragments so mobile session-storage loss no longer requires manual code entry.

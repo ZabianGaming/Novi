@@ -172,9 +172,25 @@ for (const cold of [true, false]) {
     const changedAccount=await dispatch(worker,"https://novi.test/api/v1/tv/browse?section=watchlist&expectedUserId=another-viewer",{headers:{cookie}});
     assert.equal(changedAccount.status,409);assert.match(changedAccount.headers.get("cache-control"),/private.*no-store/);await changedAccount.arrayBuffer();
     for(const path of ["/tv","/tv?view=movie","/tv?view=watchlist"]){
-      const shell=await dispatch(worker,`https://novi.test${path}`,{headers:{cookie}});
+      const entry = await dispatch(worker, `https://novi.test${path}`, { headers: { cookie }, redirect: "manual" });
+      const destination = new URL("/tv/app" + new URL(path, "https://novi.test").search, "https://novi.test");
+      // React may flush its Suspense fallback before redirecting. In that case
+      // Next returns a 200 with an inline redirect rather than an HTTP 307.
+      if (entry.status === 307) {
+        const location = new URL(entry.headers.get("location"), "https://novi.test");
+        assert.equal(location.pathname + location.search, destination.pathname + destination.search);
+        await entry.arrayBuffer();
+      } else {
+        assert.equal(entry.status, 200);
+        assert.ok((await entry.text()).includes(destination.pathname + destination.search), "streamed TV entry must redirect to the shared shell");
+      }
+      const shell=await dispatch(worker, destination.href, {headers:{cookie}});
       assert.equal(shell.status,200,await shell.clone().text());
-      const html=await shell.text();assert.match(html,/TV navigation/);assert.match(html,/Loading your titles/);
+      const html = await shell.text();
+      assert.match(html, /aria-label="TV navigation"/);
+      assert.match(html, /id="rows"/);
+      assert.match(html, /src="\/tv\/assets\/launcher.js"/);
+      assert.match(html, /hosted:true/);
       // The intercepted egress rejects catalog, personal-data and media calls:
       // authenticated SSR must return the shell without waiting for those reads.
     }
