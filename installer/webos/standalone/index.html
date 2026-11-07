@@ -51,7 +51,7 @@
   <button id="save-title" disabled>Add to Watchlist</button><button id="playlist-title">Add to Playlist</button><button id="mark-title" disabled>Mark watched</button></div>
   <div id="playlist-picker" hidden><label>Playlist <select id="playlist-choice"></select></label><button id="playlist-add" disabled>Add title</button></div>
   <p id="action-status" role="status"></p><button id="retry-title" class="pill" hidden>Retry title details</button></div></section>
-  <section id="episodes" hidden><h2>Episodes</h2><div class="season-select"><select id="season" aria-label="Season"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><button id="season-mark" disabled>Mark season as watched</button><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div><button id="prev-episodes" hidden>Previous episodes</button> <button id="next-episodes" hidden>Next episodes</button></section>
+  <section id="episodes" hidden><h2>Episodes</h2><div class="season-select"><select id="season" aria-label="Season"></select><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><button id="season-mark" disabled>Mark season as watched</button><p id="episode-status" role="status"></p><div id="episode-list" class="rail"></div></section>
 </dialog>
 <script src="config.js"></script>
 <dialog id="player" aria-labelledby="player-title">
@@ -75,6 +75,7 @@
         <strong>Playback settings</strong>
         <p id="player-info"></p>
         <button id="player-audio" hidden>Audio</button>
+        <button id="player-restart">Start from beginning</button>
         <button id="player-menu-close">Done</button>
       </section>
       <input id="player-timeline" type="range" aria-label="Playback position" min="0" max="1" step="1">

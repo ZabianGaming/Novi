@@ -1,16 +1,21 @@
 import { dynamicRangeFit, HDR_PREFERENCES, type HdrContext, type HdrPreference, type DynamicRange } from "./dynamic-range.ts";
 import { PLAYBACK_QUALITY_PROFILES,playbackQualityId,type PlaybackQualityId,type PlaybackQualityWeights } from "./playback-quality.ts";
 export const STREAMING_PRESETS = PLAYBACK_QUALITY_PROFILES;
-export interface StreamingProfile { preset: PlaybackQualityId; gbPerHour: number; hdrPreference?: HdrPreference; }
+export type ReleaseLanguagePreference = "english" | "any";
+export interface StreamingProfile { preset: PlaybackQualityId; gbPerHour: number; hdrPreference?: HdrPreference; releaseLanguage?: ReleaseLanguagePreference; }
 type LegacyStreamingProfile = Omit<StreamingProfile,"preset"> & {preset:"720p"|"1080p"|"2160p"};
-export const DEFAULT_STREAMING_PROFILE: StreamingProfile = { preset: "balanced", gbPerHour: 1, hdrPreference: "auto" };
+export const DEFAULT_STREAMING_PROFILE: StreamingProfile = { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" };
 export function validStreamingProfile(value: unknown): value is StreamingProfile | LegacyStreamingProfile {
   if (!value || typeof value !== "object") return false;
   const profile = value as StreamingProfile;
-  return (profile.hdrPreference === undefined || HDR_PREFERENCES.includes(profile.hdrPreference)) && playbackQualityId(profile.preset)!==null && typeof profile.gbPerHour === "number" && Number.isFinite(profile.gbPerHour) && profile.gbPerHour >= 0.25 && profile.gbPerHour <= 10;
+  return (profile.releaseLanguage === undefined || profile.releaseLanguage === "english" || profile.releaseLanguage === "any") &&
+    (profile.hdrPreference === undefined || HDR_PREFERENCES.includes(profile.hdrPreference)) && playbackQualityId(profile.preset)!==null && typeof profile.gbPerHour === "number" && Number.isFinite(profile.gbPerHour) && profile.gbPerHour >= 0.25 && profile.gbPerHour <= 10;
 }
 export function normalizeStreamingProfile(value: unknown): StreamingProfile {
-  return validStreamingProfile(value) ? { preset: playbackQualityId(value.preset)!, gbPerHour: value.gbPerHour, hdrPreference: value.hdrPreference ?? "auto" } : { ...DEFAULT_STREAMING_PROFILE };
+  return validStreamingProfile(value) ? {
+    preset: playbackQualityId(value.preset)!, gbPerHour: value.gbPerHour,
+    hdrPreference: value.hdrPreference ?? "auto", releaseLanguage: value.releaseLanguage ?? "english",
+  } : { ...DEFAULT_STREAMING_PROFILE };
 }
 
 export interface StreamingContext extends HdrContext { qualityWeights?:PlaybackQualityWeights; dynamicRange?: DynamicRange; runtimeMinutes?: number | null; mediaType?: "series" | "movie"; seasonEpisodeCount?: number | null; episode?: number | null; individualFile?: boolean; }

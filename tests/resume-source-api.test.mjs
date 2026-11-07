@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 import { directFormatAllowed } from '../modules/acquisition/direct-format.ts';
+import { acceptsPlaybackLanguage } from '../modules/acquisition/release-language.ts';
 import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
 
 function compile(path, dependencies = {}) {
@@ -26,7 +27,8 @@ function fixture(overrides={}) {
   const route=compile('../app/api/v1/playback/resume/route.ts',{
     '@/modules/acquisition/watch-trace':{createWatchTrace:(input,options)=>createWatchTrace(input,{...options,write:async record=>{traces.push(record);}})},
     '@/modules/acquisition/service':{preferredAirlockWatch:async()=>state.airlock??null},
-    '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({})},
+    '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({releaseLanguage:state.releaseLanguage ?? 'any'})},
+    '@/modules/acquisition/release-language':{acceptsPlaybackLanguage},
     '@/modules/media-sources/transient-registration':{registerTorboxPlaybackSource:async(db,value)=>{calls.push(['register',value.torrentId,value.fileId]);}},
     '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{},cloudPlaybackEnabled:()=>true},
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
@@ -61,6 +63,14 @@ test('resume skips a known unsupported HEVC copy for direct playback without rej
  const values={device:{profile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}},download:{id:25,ready:true,name:"Example.HEVC",files:[{id:2,streamable:true,name:"Example.x265.mp4"}]}};
  assert.equal((await(await fixture(values).request()).json()).state,'missing');
  assert.equal((await(await fixture({...values,directStreaming:false}).request()).json()).state,'ready','Novi conversion remains eligible');
+});
+test('English-only resume skips a foreign-tagged saved file', async () => {
+  const download = { id: 25, ready: true, name: "Example.1080p.WEB-DL", files: [
+    { id: 2, streamable: true, name: "Example.1080p.WEB-DL.FRENCH.mp4" },
+  ] };
+  const options = { download, directStreaming: false };
+  assert.equal((await (await fixture({ ...options, releaseLanguage: "english" }).request()).json()).state, "missing");
+  assert.equal((await (await fixture({ ...options, releaseLanguage: "any" }).request()).json()).positionSeconds, 85);
 });
 test('completed, cross-title, cross-episode and arbitrary stored URLs cannot resume',async()=>{
  for(const mutate of [s=>s.completed=true,s=>s.playbackHref='https://evil.test/video',s=>s.playbackHref='/watch/25/2?tvdbId=11&mediaType=movie&name=Other',s=>{Object.assign(s,{key:'series:10:s1:e2',mediaType:'series',seasonNumber:1,episodeNumber:2,playbackHref:'/watch/25/2?tvdbId=10&mediaType=series&name=Example&season=1&episode=3'});}]){

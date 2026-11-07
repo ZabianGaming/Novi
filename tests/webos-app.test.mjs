@@ -172,16 +172,21 @@ test("IPK QR login verifies both account identities before persisting its own re
 test("packaged playback resumes, applies default captions, saves progress, and restores focus", async () => {
   const source = await readFile(new URL("../installer/webos/standalone/player.js", import.meta.url), "utf8");
   const elements = new Map();
+  const timers = new Map();
+  let timerId = 0;
   const element = id => {
-    if (!elements.has(id)) elements.set(id, {
-      hidden: false, paused: true, currentTime: 0, duration: 1200, style: { setProperty() {} },
-      classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-      focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
-      showModal() { this.open = true; }, close() { this.open = false; },
-      load() {}, play() { this.paused = false; return Promise.resolve(); },
-      pause() { this.paused = true; }, removeAttribute() { delete this.src; },
-      appendChild(child) { this.child = child; },
-    });
+    if (!elements.has(id)) {
+      const classes = new Set();
+      elements.set(id, {
+        hidden: false, paused: true, currentTime: 0, duration: 1200, style: { setProperty() {} },
+        classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle() {}, contains: name => classes.has(name) },
+        focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
+        showModal() { this.open = true; }, close() { this.open = false; },
+        load() {}, play() { this.paused = false; return Promise.resolve(); },
+        pause() { this.paused = true; }, removeAttribute() { delete this.src; },
+        appendChild(child) { this.child = child; },
+      });
+    }
     return elements.get(id);
   };
   const window = { addEventListener() {} };
@@ -190,25 +195,36 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     window, document, URL, URLSearchParams, AbortController, Blob, crypto,
     localStorage: { getItem: () => "device_" + "a".repeat(32) },
     screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }),
-    setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {},
+    setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
+    clearTimeout: id => timers.delete(id), setInterval: () => 1, clearInterval() {},
   });
   const calls = [];
+  const key = "series:7:s1:e2";
+  let rejectCaptions = false, rejectCompletion = true;
   const api = async (op, body) => {
     calls.push({ op, body });
     if (op === "progress" && !body) return {
-      userId: "account", resumeStates: [{ key: "movie:7", generation: 2 }],
-      items: [{ key: "movie:7", positionSeconds: 240, resumeGeneration: 2 }],
+      userId: "account", resumeStates: [{ key, generation: 2 }],
+      items: [{ key, positionSeconds: 240, resumeGeneration: 2 }],
     };
+    if (op === "progress" && body?.completed && rejectCompletion) {
+      rejectCompletion = false;
+      throw new Error("Temporary write failure");
+    }
     if (op === "resume") return { streamHref: "/watch/11/22" };
+    if (op === "acquire") return { streamHref: "/watch/33/44" };
     if (op === "resolve") return { sourceId: "source_torbox_11_22", canonicalItemId: "item_movie_tvdb_7" };
     if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test" };
-    if (op === "captions") return { vtt: "WEBVTT\n" };
+    if (op === "captions") {
+      if (rejectCaptions) throw new Error("No captions");
+      return { vtt: "WEBVTT\n" };
+    }
     return {};
   };
   let restored, completed;
   const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; }, () => true);
   const returnTo = {};
-  player.open({ tvdbId: 7, mediaType: "movie", name: "Example" }, returnTo);
+  player.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2 }, returnTo);
   await new Promise(resolve => setImmediate(resolve));
   const video = element("player-video");
   assert.equal(element("player").open, true);
@@ -224,9 +240,42 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.onplaying();
   assert.equal(video.child.track.mode, "disabled");
   assert.equal(calls.filter(call => call.op === "captions").length, 1);
+  const timeline = element("player-timeline");
+  let mediaTime = 240;
+  Object.defineProperty(video, "currentTime", { configurable: true, get: () => mediaTime, set() {} });
+  timeline.value = "330";
+  timeline.oninput();
+  video.ontimeupdate();
+  assert.equal(timeline.value, 330);
+  assert.equal(element("player-time").textContent, "5:30 / 20:00");
+  mediaTime = 330;
+  Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: mediaTime });
+  video.onseeked();
+  video.error = { code: 3 };
+  video.currentTime = 0;
+  rejectCaptions = true;
+  element("player-replace").onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(call => call.op === "delivery").at(-1).body.startPositionSeconds, 330);
+  video.error = null;
+  video.onloadedmetadata();
+  video.onplaying();
+  await new Promise(resolve => setImmediate(resolve));
+  element("player-captions").onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(element("player-notice").textContent, "Captions unavailable.");
+  [...timers.values()].find(timer => timer.ms === 3500).fn();
+  assert.equal(element("player-controls").classList.contains("controls-hidden"), true);
+  video.paused = true;
+  video.onpause();
+  assert.equal(element("player-controls").classList.contains("controls-hidden"), false);
+  assert.equal([...timers.values()].some(timer => timer.ms === 3500), false);
+  element("player-restart").onclick();
+  assert.equal(video.currentTime, 0);
+  assert.equal(element("player-time").textContent, "0:00 / 20:00");
   video.currentTime = 1079;
   video.ontimeupdate();
-  assert.equal(calls.some(call => call.op === "progress" && call.body), false);
+  assert.equal(calls.some(call => call.op === "progress" && call.body?.completed), false);
   video.currentTime = 1080;
   video.ontimeupdate();
   video.ontimeupdate();
@@ -236,12 +285,15 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(player.keydown({ keyCode: 461, preventDefault() {} }), true);
   assert.equal(element("player").open, false);
   assert.equal(restored, returnTo);
-  const saved = calls.find(call => call.op === "progress" && call.body).body;
+  const completions = calls.filter(call => call.op === "progress" && call.body?.completed);
+  const saved = completions[0].body;
+  assert.equal(saved.key, key);
   assert.equal(saved.expectedUserId, "account");
   assert.equal(saved.resumeGeneration, 2);
   assert.equal(saved.positionSeconds, 1080);
   assert.equal(saved.completed, true);
-  assert.equal(calls.filter(call => call.op === "progress" && call.body).length, 1);
-  assert.match(saved.playbackHref, /^\/watch\/11\/22\?/);
+  assert.equal(completions.length, 2);
+  assert.deepEqual(completions[1].body, saved);
+  assert.match(saved.playbackHref, /^\/watch\/33\/44\?/);
   assert.equal(calls.at(-1).op, "stop");
 });

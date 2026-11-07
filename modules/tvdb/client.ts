@@ -93,12 +93,29 @@ export class TvdbClient {
 
   /** One page of the categories a viewer picked, annotated with which of them each title belongs to. */
   async browseGenres(slugs: string[], mediaType: "all" | "series" | "movie", offset = 0, limit = 36): Promise<GenreCatalogItem[]> {
-    const genres = slugs.map((slug) => findGenre(slug)).filter((genre): genre is CatalogGenre => Boolean(genre)).slice(0, MAX_BROWSE_GENRES);
-    if (!genres.length) return [];
-    const mediaTypes: Array<CatalogItem["mediaType"]> = mediaType === "all" ? ["series", "movie"] : [mediaType];
     const start = Math.max(0, Math.trunc(offset));
-    const page = Math.floor(start / PROVIDER_PAGE_SIZE);
-    const pools = await Promise.all(genres.flatMap((genre) => mediaTypes.map(async (type) => ({ genre, type, records: await this.records(genreFilterPath(genre, type, page)) }))));
+    const { items } = await this.genrePool(slugs, mediaType, Math.floor(start / PROVIDER_PAGE_SIZE), path => this.records(path));
+    const within = start % PROVIDER_PAGE_SIZE;
+    return items.slice(within, within + Math.max(0, limit));
+  }
+
+  async browseTvGenrePage(slugs: string[], mediaType: "all" | "series" | "movie", page: number, start: number, limit: number) {
+    const { items, hasRecords } = await this.genrePool(slugs, mediaType, page, async path => {
+      try { return await this.get<BaseRecord[]>(path); }
+      catch (error) {
+        if (error instanceof TvdbError && error.status === 404) return [];
+        throw error;
+      }
+    });
+    const end = start + limit;
+    const nextCursor = end < items.length ? `${page}:${end}` : hasRecords && page < 11 ? `${page + 1}:0` : null;
+    return { items: items.slice(start, end), nextCursor };
+  }
+
+  private async genrePool(slugs: string[], mediaType: "all" | "series" | "movie", page: number, read: (path: string) => Promise<BaseRecord[]>) {
+    const genres = slugs.map((slug) => findGenre(slug)).filter((genre): genre is CatalogGenre => Boolean(genre)).slice(0, MAX_BROWSE_GENRES);
+    const mediaTypes: Array<CatalogItem["mediaType"]> = mediaType === "all" ? ["series", "movie"] : [mediaType];
+    const pools = await Promise.all(genres.flatMap((genre) => mediaTypes.map(async (type) => ({ genre, type, records: await read(genreFilterPath(genre, type, page)) }))));
     const merged = new Map<string, GenreCatalogItem>();
     for (const { genre, type, records } of pools) {
       for (const item of normalizeMany(records, type)) {
@@ -109,8 +126,8 @@ export class TvdbClient {
         merged.set(key, { ...item, genres: [genre.name] });
       }
     }
-    const within = start % PROVIDER_PAGE_SIZE;
-    return [...merged.values()].sort((left, right) => right.genres.length - left.genres.length || right.score - left.score).slice(within, within + Math.max(0, limit));
+    const items = [...merged.values()].sort((left, right) => right.genres.length - left.genres.length || right.score - left.score);
+    return { items, hasRecords: pools.some(pool => pool.records.length > 0) };
   }
 
   listGenres() { return CATALOG_GENRES; }

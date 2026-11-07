@@ -17,7 +17,7 @@ export async function PUT(request: Request) {
   const client = await createSupabaseServerClient();
   if (!client || !await getNoviUser(client)) return reply({ detail: "Sign in to update your streaming profile." }, 401);
   let value: unknown; try { value = await request.json(); } catch { return reply({ detail: "A streaming profile is required." }, 400); }
-  if (!validStreamingProfile(value)) return reply({ detail: "Choose a quality preset, Auto/SDR/HDR preference, and a size target between 0.25 and 10 GB/hour." }, 400);
+  if (!validStreamingProfile(value)) return reply({ detail: "Choose a quality preset, dynamic range and language preference, and a size target between 0.25 and 10 GB/hour." }, 400);
   const saved = await client.auth.updateUser({ data: { novi_streaming_profile: normalizeStreamingProfile(value) } });
   if (saved.error) return reply({ detail: "Could not save your streaming profile. Try again." }, 503);
   const refreshed = await client.auth.refreshSession();

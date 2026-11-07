@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-06 - TV category browsing
+
+- Load more titles near the end of category rows opened from Home and in the Movies and TV Shows tabs. Append new cards without resetting scroll or focus.
+
+## 2026-11-06 - Streaming release language
+
+- Add an account-level release language preference. English only is the default and excludes recognized non-English release and audio tags before torrent ranking.
+- Apply the same preference to cached downloads, selected video filenames, and previously used torrent sources when resuming.
+
+## 2026-11-06 - TV episode navigation
+
+- Show the entire selected season in one episode rail. Keep the focused episode beneath the season selector, including at the end of the rail.
+- Match the per-episode watched controls to the title action buttons and retain saved-position playback when opening an episode.
+
+## 2026-11-06 - TV playback fixes
+
+- Keep episode completion pending until saved, retry failed completion writes, and record playback at the 90% watched threshold or on end.
+- Preserve the playback position when replacing or renewing a stream and offer Start from beginning in playback settings.
+- Update the timeline and elapsed time as the viewer seeks, and let caption notices fade with the controls during playback.
+- Prepare standalone webOS 0.6.24.
+
 ## 2026-11-06 - Repair cloud CI checks and bound media dependency setup
 
 - Replace obsolete TV loading-text assertions with checks for the authenticated redirect and canonical packaged TV shell in compiled Worker tests.

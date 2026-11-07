@@ -15,6 +15,7 @@ import { directFormatAllowed } from "@/modules/acquisition/direct-format";
 import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 import { preferredAirlockWatch } from "@/modules/acquisition/service";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
+import { acceptsPlaybackLanguage } from "@/modules/acquisition/release-language";
 import { registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
 import { createWatchTrace } from "@/modules/acquisition/watch-trace";
 
@@ -56,13 +57,14 @@ export async function POST(request: Request) {
     const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : target.assetId;
     const registered = providerKey ? await sourceByProviderKey(database, provider, providerKey) : null;
     if (registered?.item_id !== expectedItem) return missing();
+    const streamingProfile = await readAccountStreamingProfile(user.id);
     const protectedCopy = await preferredAirlockWatch({
       tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
       season: saved.seasonNumber, episode: saved.episodeNumber,
       absoluteEpisode: context.absoluteEpisode, episodeName: context.episodeName, isAnime: context.isAnime,
       scope: "resume", query: saved.name, userId: user.id, deviceId: device.id, deviceProfile: device.profile,
       directOnly: (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,
-      streamingProfile: await readAccountStreamingProfile(user.id),
+      streamingProfile,
       hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs) },
     });
     const protectedTarget = protectedCopy?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
@@ -73,11 +75,14 @@ export async function POST(request: Request) {
       if (!integer(torrentId, 1) || !integer(fileId, 0)) return missing();
       const download = await new TorBoxClient().getDownload(torrentId);
       if (!download) return missing();
+      const acceptsLanguage = (name: string) => acceptsPlaybackLanguage(name, context.isAnime, streamingProfile.releaseLanguage, saved.name, context.episodeName);
+      if (!acceptsLanguage(download.name)) return missing();
       const scope = await versionAccountScope();
       if (scope && download.hash && (await readVersions(database, scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return missing();
       if (!download.ready) return Response.json({ state: "preparing", jobId: String(download.id), detail: "TorBox is still preparing your previously watched file." }, { headers });
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return missing();
       const file = download.files.find(file => file.id === fileId)!;
+      if (!acceptsLanguage(file.name)) return missing();
       if ((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return missing();
       if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });

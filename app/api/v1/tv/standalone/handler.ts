@@ -134,8 +134,13 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const genre = findGenre(combined ? "action" : query.get("genre"));
       if (!genre) return reply({ detail: "Unknown genre." }, 400);
       const view = query.get("view");
-      const items = await new TvdbClient().browseGenres(combined ? ["action", "adventure"] : [genre.slug], view === "movie" || view === "series" ? view : "all", 0, view === "movie" || view === "series" ? 12 : 36);
-      return reply({ rails: [{ id: "search", title: combined ? "Action & Adventure" : genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
+      const cursor = /^(\d|1[01]):(\d{1,4})$/.exec(query.get("cursor") ?? "0:0");
+      if (!cursor) return reply({ detail: "Invalid genre page." }, 400);
+      const type = view === "movie" || view === "series" ? view : "all";
+      const { items, nextCursor } = await new TvdbClient().browseTvGenrePage(
+        combined ? ["action", "adventure"] : [genre.slug], type, Number(cursor[1]), Number(cursor[2]), type === "all" ? 36 : 12,
+      );
+      return reply({ nextCursor, rails: [{ id: "search", title: combined ? "Action & Adventure" : genre.name, items: items.map(item => presentation({ ...item, href: "" })) }] });
     }
     if (section === "search") {
       const term = (query.get("q") || "").trim().slice(0, 120);
@@ -206,6 +211,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const selectedIndex = initialEpisode ? episodes.findIndex(episode => episode.tvdbId === initialEpisode.tvdbId) : -1;
       const page = selectedIndex >= 0 ? Math.floor(selectedIndex / 18) :
         Math.min(Math.max(0, Math.ceil(episodes.length / 18) - 1), Math.max(0, Number.parseInt(query.get("page") || "0", 10) || 0));
+      const fullSeason = query.get("fullSeason") === "1";
       return reply({
         name: title.name, imageUrl: title.imageUrl, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
         seasons, season: season?.seasonNumber, page, canMarkSeason: episodes.length > 0 && episodes.length <= 500,
@@ -216,12 +222,12 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
         resumeNext: describeEpisode(resumeEpisode && nextEpisode.get(resumeEpisode.tvdbId)),
         playback: { imdbId: title.imdbId, isAnime: title.genres.some(genre => genre.toLowerCase() === "anime") }, saved: Boolean(checked(saved)), watched,
         canMark: type === "movie" || (allEpisodes.length > 0 && allEpisodes.length <= 500),
-        episodes: episodes.slice(page * 18, (page + 1) * 18).map(episode => {
+        episodes: (fullSeason ? episodes : episodes.slice(page * 18, (page + 1) * 18)).map(episode => {
           const progress = records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`);
           return { ...episode, next: describeEpisode(nextEpisode.get(episode.tvdbId)), watched: progress?.completed === true, available: !isUpcomingRelease({ releaseDate: episode.aired }),
             progress: progress?.durationSeconds > 0 ? Math.min(100, Math.round(100 * progress.positionSeconds / progress.durationSeconds)) : null };
         }),
-        hasNext: episodes.length > (page + 1) * 18,
+        hasNext: !fullSeason && episodes.length > (page + 1) * 18,
       });
     }
     if (section !== "continue" && section !== "watchlist" && section !== "discovery") return reply({ detail: "Unknown section." }, 400);
