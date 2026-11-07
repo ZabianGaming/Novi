@@ -69,6 +69,24 @@ unsuitable files, and lookup failures. Under the default Standard settings,
 a higher-scoring cached live result with one verified video can update an
 existing movie or episode pick. Pack upgrades come from local scans.
 
+## Reuse existing TorBox files
+
+Review and manually apply
+`supabase/migrations/202611070002_torbox_file_references.sql` to enable saved
+TorBox file references. They are scoped to the Novi server and the TorBox
+credential used to verify them.
+
+Run `publish` with `TORBOX_API_KEY` and `TVDB_API_KEY` configured to backfill
+references for ready account downloads that match published picks. You can
+repeat it after cache warming completes. Movie collections and TV packs share
+one torrent ID and get a separate verified file ID for each matching movie or
+episode. Only files with an unambiguous match are backfilled.
+
+Novi also records the reference when it finds a playable account copy. On
+later requests it checks that torrent directly and rematches the file if
+necessary. If the reference is missing or no longer usable, Novi uses its
+existing account and magnet search flow.
+
 ## Warm the TorBox cache
 
 Use the same TorBox account as Novi. The local command checks current cache

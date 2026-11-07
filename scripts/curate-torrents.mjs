@@ -15,6 +15,7 @@ import starters from "../modules/playlists/starter-collections.json" with { type
 import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
 import { publishRows } from "./torrent-curation-publish.mjs";
 import { cachePicks } from "./torrent-curation-cache.mjs";
+import { syncFileReferences } from "./torrent-curation-references.mjs";
 import { policyConnection } from "../modules/settings/cloud-policy-store.ts";
 
 try {
@@ -185,6 +186,10 @@ async function publish(path, replacePreset) {
   }
   console.log("Server " + serverId + ": " + changed + " changes across " + rows.length + " proposed picks.");
   if (skipped) console.log("Skipped " + skipped + " legacy TV picks. Run scan --upgrade to record their episode coverage.");
+  if (process.env.TORBOX_API_KEY?.trim()) {
+    const count = await syncFileReferences(client, serverId, new TorBoxClient(), new TvdbClient());
+    console.log(count + " verified TorBox file references eligible for backfill.");
+  }
 }
 
 async function popular(tvdb, mediaType, count, asOf) {

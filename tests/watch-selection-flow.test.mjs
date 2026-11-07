@@ -17,9 +17,10 @@ const hash = "a".repeat(40);
 const input = { title: "Example", year: "2020", tvdbId: 1, mediaType: "movie", query: "Example 2020", scope: "title", directOnly: true, streamingProfile: { preset: "balanced" }, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } };
 const ready = { id: 1, hash, name: "Example.2020.480p.x264", ready: true, cached: true, files: [{ id: 0, name: "Example.2020.480p.x264.mp4", size: 1e8, mediaType: "video/mp4", streamable: true }] };
 
-function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles) {
+function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, reference) {
   const counts = { account: 0, searches: 0, cache: 0, creates: 0, policy: 0 };
   const stages = [];
+  const stored = [];
   const dependencies = {
     "../deployment/profile.ts": { deploymentMode: () => "cloud" },
     "../runtime": { getRuntimeBindings: () => ({}) },
@@ -27,6 +28,10 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles) {
     "./curated-torrents.ts": { lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null },
+    "./torbox-file-references.ts": {
+      readTorBoxFileReference: async () => reference,
+      rememberTorBoxFile: async (_input, value) => stored.push(value),
+    },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ id: "balanced", quality: 70, efficientSize: 60 }) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => { counts.policy++; return { preferConservativeFormats: false }; } },
     "./version-store": { versionItemKey: () => rejectedHashes.length ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })) },
@@ -46,6 +51,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles) {
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
       async supportsWebStreaming() { return false; }
       async listDownloads() { counts.account++; return downloads; }
+      async getDownload(id) { return downloads.find(download => download.id === id) ?? null; }
       async cachedHashes(hashes) { counts.cache++; return new Set(cached ? hashes : []); }
       async cachedFiles() { return new Map([[hash, curatedFiles]]); }
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
@@ -53,8 +59,26 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles) {
   };
   const context = { exports: {}, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
+
+test("saved TorBox references bypass account listing, repair file IDs, and fall back when the torrent is gone", async () => {
+  const valid = fixture([ready], true, [], undefined, { hash, torrent_id: 1, file_id: 0 });
+  assert.equal((await valid.start()).streamHref, "/watch/1/0");
+  assert.equal((await valid.inspect()).streamHref, "/watch/1/0");
+  assert.equal(valid.counts.account, 0);
+  assert.equal(valid.stored.length, 0);
+
+  const changedFile = fixture([ready], true, [], undefined, { hash, torrent_id: 1, file_id: 4 });
+  assert.equal((await changedFile.start()).streamHref, "/watch/1/0");
+  assert.equal(changedFile.counts.account, 0);
+  assert.equal(changedFile.stored[0].file_id, 0);
+
+  const removed = fixture([ready], true, [], undefined, { hash, torrent_id: 9, file_id: 0 });
+  assert.equal((await removed.start()).streamHref, "/watch/1/0");
+  assert.equal(removed.counts.account, 1);
+  assert.equal(removed.stored[0].torrent_id, 1);
+});
 
 test("a verified curated file skips live search while a wrong file falls back", async () => {
   const verified = fixture([], true, [], ready.files);

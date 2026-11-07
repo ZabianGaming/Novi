@@ -8,6 +8,7 @@
 - Check verified saved releases before live playback search and promote better verified individual releases under the default Standard settings.
 - Round fractional indexer byte counts when publishing picks to Supabase.
 - Add an opt-in local command to preview and submit uncached picks to TorBox in small batches.
+- Save verified TorBox torrent and file IDs per account so repeat playback can skip the full Downloads list, and backfill those IDs when publishing curated picks.
 
 ## 2026-11-06 - iPad browsing
 
