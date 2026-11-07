@@ -4,7 +4,7 @@ import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import qrcode from "qrcode-generator";
 import ts from "typescript";
-import { capturePairingCode, rememberPairingCode } from "../app/tv/connect/code.ts";
+import { capturePairingCode, rememberPairingCode, pairingLoginHref, pairingLoginReturnTo } from "../app/tv/connect/code.ts";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 async function harness(enabled = true, extra = {}) {
@@ -148,7 +148,7 @@ test('phone approval keeps the login progress view active through retries and re
   h.controller.dispose();
 });
 
-test('phone capture removes fragments and restores a short-lived code without putting it in a login URL', () => {
+test('phone capture removes scanned fragments and restores a short-lived code', () => {
   const values = new Map(), replaced = [];
   const view = { location: { hash: '#code=abcd-efgh', pathname: '/tv/connect', search: '' },
     history: { replaceState: (_data, _unused, path) => replaced.push(path) },
@@ -162,6 +162,54 @@ test('phone capture removes fragments and restores a short-lived code without pu
   view.location.hash = '#code=ABCD-EFGH';
   Object.defineProperty(view, 'sessionStorage', { get() { throw new Error('Storage denied'); } });
   assert.equal(capturePairingCode(view), 'ABCD-EFGH', 'scanned and manual codes still work without storage');
+});
+
+test('phone login fragment preserves the scanned code across unavailable or cleared session storage', () => {
+  for (const mode of ['blocked', 'cleared']) {
+    const storage = new Map();
+    const view = { location: { hash: '#code=abcd-efgh', pathname: '/tv/connect', search: '' }, history: { replaceState() {} },
+      sessionStorage: { getItem: name => storage.get(name), setItem: (name, value) => { if (mode === 'blocked') throw new Error('Storage denied'); storage.set(name, value); }, removeItem: name => storage.delete(name) } };
+    const code = capturePairingCode(view);
+    const login = new URL(pairingLoginHref(code), 'https://novi.stream');
+    assert.equal(login.search, '?returnTo=%2Ftv%2Fconnect');
+    assert.equal(login.hash, '#tv-code=ABCD-EFGH');
+    storage.clear();
+    const destination = pairingLoginReturnTo({ location: { hash: login.hash } }, '/tv/connect');
+    assert.equal(destination, '/tv/connect#code=ABCD-EFGH');
+    view.location.hash = new URL(destination, login).hash;
+    assert.equal(capturePairingCode(view), 'ABCD-EFGH');
+  }
+  assert.equal(pairingLoginHref('invalid'), '/login?returnTo=%2Ftv%2Fconnect');
+  assert.equal(pairingLoginReturnTo({ location: { hash: '#tv-code=ABCD-EFGH&returnTo=https://foreign.invalid' } }, '/account'), '/account');
+  assert.equal(pairingLoginReturnTo({ location: { hash: '#tv-code=invalid' } }, '/tv/connect'), '/tv/connect');
+});
+
+test('successful phone password login restores its code in the return fragment without depending on storage', async () => {
+  const source = ts.transpileModule(await readFile(new URL('../app/login/login-client.tsx', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const jsx = await import('react/jsx-runtime');
+  const codeHelpers = await import('../app/tv/connect/code.ts');
+  for (const scenario of ['phone', 'normal', 'failure']) {
+    const redirects = [], calls = [];
+    const window = { location: { hash: '#tv-code=ABCD-EFGH', replace: path => redirects.push(['replace', path]), assign: path => redirects.push(['assign', path]) } };
+    Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('Storage unavailable'); } });
+    const dependencies = {
+      react: { useState: initial => [initial, () => {}], useRef: initial => ({ current: initial }), useEffect() {} },
+      'react/jsx-runtime': jsx,
+      '@supabase/ssr': { createBrowserClient: () => ({ auth: { signInWithPassword: async () => { calls.push('password'); return { error: scenario === 'failure' ? new Error('Fixture failure') : null }; } } }) },
+      '@/modules/accounts/complete-sign-in': { completeNoviSignIn: async () => { calls.push('access'); }, NoviSignInError: class extends Error {} },
+      '../tv/connect/code': codeHelpers, '../tv/controls': {}, '../tv/secondary-model': {}, './tv-pairing-panel': {}, './login.module.css': { default: {} },
+    };
+    const scope = { exports: {}, window, FormData: class { get(name) { return name === 'email' ? 'test@example.invalid' : 'fixture-password'; } },
+      require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
+    vm.runInNewContext(source, scope);
+    const tree = scope.exports.LoginClient({ configured: true, url: 'https://auth.invalid', publishableKey: 'fixture', returnTo: scenario === 'normal' ? '/account' : '/tv/connect', error: null });
+    const form = tree.props.children[0];
+    await form.props.onSubmit({ preventDefault() {}, currentTarget: {} });
+    assert.deepEqual(redirects, scenario === 'failure' ? [] : scenario === 'normal' ? [['assign', '/account']] : [['replace', '/tv/connect#code=ABCD-EFGH']]);
+    assert.deepEqual(calls, scenario === 'failure' ? ['password'] : ['password', 'access']);
+  }
 });
 
 test('phone scan redirects straight to login and approves automatically on return, with safe fallbacks', async () => {
@@ -213,8 +261,8 @@ test('phone scan redirects straight to login and approves automatically on retur
         else assert.equal(storage.size, 0, 'successful automatic connection clears the saved code');
         await flush(); render(); assert.equal(calls.length, 1, 'rerenders do not repeat approval');
       } else assert.equal(calls.length, 0);
-      assert.deepEqual(redirects, scenario === 'signed-out' ? ['/login?returnTo=%2Ftv%2Fconnect'] : []);
-      assert.ok(redirects.every(path => !path.includes('ABCD')), 'code never enters the login URL');
+      assert.deepEqual(redirects, ['signed-out', 'storage-blocked'].includes(scenario) ? ['/login?returnTo=%2Ftv%2Fconnect#tv-code=ABCD-EFGH'] : []);
+      assert.ok(redirects.every(path => !new URL(path, 'https://novi.stream').search.includes('ABCD')), 'code never enters an HTTP query');
       if (scenario === 'no-code') assert.ok(find(tree, item => item.type === 'form'), 'manual code fallback remains available');
     } finally { for (const cleanup of cleanups.values()) cleanup?.(); }
   }

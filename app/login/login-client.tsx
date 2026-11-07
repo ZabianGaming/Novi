@@ -6,6 +6,7 @@ import { TvButton, TvStatus } from "../tv/controls";
 import { fullSiteDestinations } from "../tv/secondary-model";
 import styles from "./login.module.css";
 import { TvPairingPanel } from "./tv-pairing-panel";
+import { pairingLoginReturnTo } from "../tv/connect/code";
 
 export function LoginClient({ configured, url, publishableKey, returnTo, error, tv=false, pairingEnabled=false }: { configured: boolean; url: string | null; publishableKey: string | null; returnTo: string; error: string | null; tv?:boolean; pairingEnabled?:boolean }) {
   const [message, setMessage] = useState(error ? "The sign-in link could not be completed. Ask the server owner for a new invitation." : "");
@@ -32,7 +33,9 @@ export function LoginClient({ configured, url, publishableKey, returnTo, error, 
       const { error: signInError } = await client.auth.signInWithPassword({ email: String(form.get("email") || "").trim(), password: String(form.get("password") || "") });
       if (signInError) { setMessage(tv ? "Could not sign in. Check your email and password, then try again." : signInError.message); setWorking(false);lock.current=false; return; }
       await completeNoviSignIn(client);
-      window.location.assign(returnTo);
+      const destination = pairingLoginReturnTo(window, returnTo);
+      if (destination !== returnTo) window.location.replace(destination);
+      else window.location.assign(returnTo);
     } catch (failure) { const blocked=failure instanceof NoviSignInError && failure.status===403;setAccessBlocked(blocked);setMessage(tv && blocked ? "Confirm your email, or ask the server owner to check your account access." : failure instanceof Error ? failure.message : "Novi could not reach the sign-in service. Try again."); setWorking(false);lock.current=false; }
   }
 
