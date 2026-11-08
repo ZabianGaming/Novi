@@ -27,6 +27,7 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate",
     "curate:torrents": "node --experimental-transform-types --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/curate-torrents.mjs",
+    "build:curation-desktop": "node scripts/build-curation-desktop.mjs",
     "deploy:cloud": "node scripts/deploy-cloud.mjs"
   },
   "dependencies": {
@@ -57,6 +58,7 @@
     "concurrently": "^9.2.1",
     "cross-env": "^10.1.0",
     "drizzle-kit": "0.31.10",
+    "esbuild": "0.28.0",
     "eslint": "9.39.4",
     "eslint-plugin-jsx-a11y": "6.10.2",
     "eslint-plugin-react": "7.37.5",

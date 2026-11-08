@@ -33,6 +33,7 @@ async function main() {
       help: { type: "boolean" }, db: { type: "string", default: ".novi/torrent-curation.sqlite" },
       preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
       "top-movies": { type: "string" },
+      movies: { type: "string" }, shows: { type: "string" }, "include-playlists": { type: "boolean" },
       "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" },
       submit: { type: "boolean" }, limit: { type: "string" },
@@ -42,7 +43,7 @@ async function main() {
   const [command] = positionals;
   if (values.help || !command) {
     console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache> [--db PATH]\n"
-      + "Scan options: --preset compact|standard|cinema --per-type 500 --top-movies N --max-titles N --retry --upgrade --skip-user-playlists\n"
+      + "Scan options: --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
       + "Publish options: --target dev|production (required), --replace-preset\n"
       + "Cache options: --limit 5 --submit");
     return;
@@ -80,6 +81,10 @@ async function main() {
   if (!preset) throw new Error("Choose compact, standard, or cinema.");
   const perType = integer(values["per-type"] ?? "500", 0, 5000);
   const topMovies = values["top-movies"] === undefined ? null : integer(values["top-movies"], 1, 5000);
+  const customCounts = values.movies !== undefined || values.shows !== undefined;
+  if (customCounts && (topMovies !== null || values["per-type"] !== undefined || values.upgrade)) throw new Error("Use --movies and --shows separately from other queue options.");
+  const counts = customCounts ? { movies: integer(values.movies ?? "0", 0, 5000), shows: integer(values.shows ?? "0", 0, 5000) } : null;
+  if (counts && !counts.movies && !counts.shows) throw new Error("Choose at least one movie or TV show.");
   if (topMovies !== null && (values["per-type"] !== undefined || values.upgrade)) throw new Error("--top-movies cannot be combined with --per-type or --upgrade.");
   const maxTitles = integer(values["max-titles"] ?? "1000000", 1, 1000000);
   const tvdb = new TvdbClient();
@@ -97,14 +102,21 @@ async function main() {
     if (existing && topMovies !== null && JSON.parse(existing.value).topMovies !== topMovies) {
       throw new Error("Use a new database to start a different top-movies scan.");
     }
+    if (existing && counts) {
+      const saved = JSON.parse(existing.value);
+      if (saved.counts?.movies !== counts.movies || saved.counts?.shows !== counts.shows
+        || Boolean(saved.includePlaylists) !== Boolean(values["include-playlists"])) throw new Error("Use a new database to change the scan queue.");
+    }
     if (values.upgrade && !existing) throw new Error("Run an initial scan before upgrading.");
-    const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10), ...(topMovies !== null ? { topMovies } : {}) };
+    const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10),
+      ...(topMovies !== null ? { topMovies } : {}), ...(counts ? { counts, includePlaylists: Boolean(values["include-playlists"]) } : {}) };
     if (existing && values.preset && preset !== run.preset) throw new Error("Use a new database to change the preset.");
     if (!existing) {
-      const playlists = topMovies !== null || values["skip-user-playlists"] ? [] : await playlistTitles(url, secretKey);
-      const movieTitles = await popular(tvdb, "movie", topMovies ?? perType, run.asOf);
-      const seriesTitles = topMovies === null ? await popular(tvdb, "series", perType, run.asOf) : [];
-      const starterTitles = topMovies === null ? starters.flatMap(playlist => playlist.items) : [];
+      const includePlaylists = topMovies === null && (!counts || values["include-playlists"]);
+      const playlists = !includePlaylists || values["skip-user-playlists"] ? [] : await playlistTitles(url, secretKey);
+      const movieTitles = await popular(tvdb, "movie", topMovies ?? counts?.movies ?? perType, run.asOf);
+      const seriesTitles = topMovies === null ? await popular(tvdb, "series", counts?.shows ?? perType, run.asOf) : [];
+      const starterTitles = includePlaylists ? starters.flatMap(playlist => playlist.items) : [];
       const queue = targetQueue([...playlists, ...starterTitles, ...movieTitles, ...seriesTitles]);
       const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id) VALUES (?, ?, ?)");
       db.exec("BEGIN IMMEDIATE");
@@ -131,6 +143,7 @@ async function main() {
     }
     const pending = db.prepare("SELECT * FROM targets WHERE status='pending' OR (? AND status IN ('partial','failed')) ORDER BY position LIMIT ?")
       .all(Number(Boolean(values.retry)), maxTitles);
+    console.log("Scanning " + pending.length + " title" + (pending.length === 1 ? "" : "s") + ".");
     const save = db.prepare("UPDATE targets SET status=?, result=? WHERE position=?");
     let lastSearch = 0;
     const search = async (query, context) => {
@@ -182,7 +195,8 @@ async function publish(path, target, replacePreset) {
   const { url, secretKey } = getSupabaseAuthConfiguration();
   if (!url || !secretKey) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY before publishing.");
   let previewProfile;
-  try { previewProfile = JSON.parse(await readFile(new URL("../.novi/cloud-shared-preview-secrets.json", import.meta.url), "utf8")); }
+  const profilePath = process.env.NOVI_CURATION_PROFILE_PATH || new URL("../.novi/cloud-shared-preview-secrets.json", import.meta.url);
+  try { previewProfile = JSON.parse(await readFile(profilePath, "utf8")); }
   catch (error) { if (error.code !== "ENOENT") throw new Error("The local preview profile could not be read."); }
   const serverId = resolvePublishServer(target, url, process.env, previewProfile);
   const client = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });

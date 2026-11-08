@@ -17,6 +17,7 @@
 - Check verified file sizes against each movie's runtime and preset before choosing a collection pack.
 - Add an administrator delete action for saved magnets and all selections sharing the link.
 - Require an explicit dev or production target when publishing curated links and TorBox file references.
+- Add a standalone Windows curation app with movie and TV queues, scan progress, and optional publishing.
 
 ## 2026-11-06 - iPad browsing
 

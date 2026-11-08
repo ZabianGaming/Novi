@@ -1,5 +1,28 @@
 # Local torrent curation
 
+## Windows app
+
+Open **Novi Curation.exe** from `outputs/curation-desktop`. It includes its
+scanner and Node runtime. Choose your Novi `.env.local` file if the app does
+not find it automatically. The file supplies TVDB and optional TorBox
+credentials, plus Supabase credentials for publishing. Publish targets use the
+existing preview deployment profile beside the configuration directory, or
+`NOVI_CURATION_DEV_SERVER_ID` and `NOVI_PRODUCTION_SERVER_ID` in the environment file.
+
+Select **Dev / preview** or **Production**, set movie and TV show counts, and
+choose a size preset. Zero skips that type. **Include playlist titles** adds
+playlist entries to the popularity queue. **Publish automatically after scan**
+is optional. You can also use **Publish last scan** after reviewing the run.
+Production publishing asks for confirmation. **Stop** retains completed work.
+**Resume / retry last** reopens the last scan for the selected environment and
+also retries failed or partial titles.
+
+Scan databases and the selected configuration file path are kept in
+`%LOCALAPPDATA%\Novi Curation`. The executable contains no credentials. To
+rebuild it, use Windows x64 with Node 22 and Rust, install the npm dependencies
+and fetch the locked Cargo dependencies once, then run
+`npm run build:curation-desktop`.
+
 The scanner runs locally and records proposed picks. Use Node 22
 or newer and install Novi's dependencies. Set `TVDB_API_KEY` in the local
 environment or `.env.local`. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` for
