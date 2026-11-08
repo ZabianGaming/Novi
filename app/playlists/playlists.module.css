@@ -30,3 +30,8 @@
 @media(max-width:720px){.publicLibrary{display:block}.collectionList .publicRow{min-height:80px;padding:13px 10px}.publicRow .playlistCopy>span{font-size:.9rem}.publicRow .playlistCopy small{font-size:.76rem}}
 
 .publicGroup{display:grid;gap:8px}.publicGroup h2{font-size:.85rem;margin:8px 0 0;color:var(--text-secondary)}.publicGroup p{margin:0}
+
+.publicTabs{display:flex;gap:8px;margin-bottom:18px}
+.publicTabs button{min-height:44px;padding:0 16px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-1);color:var(--text-secondary);font:inherit;cursor:pointer}
+.publicTabs button[aria-selected=true]{border-color:var(--brand);background:var(--surface-3);color:var(--foreground);font-weight:650}
+.publicTabs button:focus-visible{outline:2px solid var(--brand-bright);outline-offset:2px}

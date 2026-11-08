@@ -192,3 +192,6 @@ body.signing-in .status-line { justify-content: center; }
 #shuffle-season svg { width: 24px; height: 24px; }
 #related-movies { margin-top: 28px; }
 #related-movies section { position: relative; margin-bottom: 24px; }
+
+.playlist-type-tabs { display: flex; margin-bottom: 18px; }
+.playlist-type-tabs button[aria-pressed="true"] { background: #293b5b; border-color: #a1b8de; }

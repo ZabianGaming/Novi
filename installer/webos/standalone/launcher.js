@@ -1399,11 +1399,43 @@
     var list = byId("playlist-list");
     list.textContent = "";
     status.textContent = "Loading playlists...";
+    var typeTabs = document.createElement("div"), curatedGroups = {};
+    typeTabs.className = "playlist-type-tabs title-actions";
+    typeTabs.setAttribute("role", "group");
+    typeTabs.setAttribute("aria-label", "Public playlist type");
+    list.appendChild(typeTabs);
+    var typeButtons = ["movie", "series"].map(function (kind) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = kind === "movie" ? "Movies" : "TV Shows";
+      button.setAttribute("aria-controls", "tv-playlists-" + kind);
+      button.setAttribute("aria-pressed", String(kind === publicPlaylistKind));
+      button.onclick = function () {
+        if (kind === publicPlaylistKind) return;
+        publicPlaylistKind = kind;
+        playlistRevision++;
+        var slot = slots[4];
+        slot.section.hidden = true;
+        slot.rail.textContent = "";
+        if (slot.pages) slot.pages.remove();
+        rows[6] = rows[9] = [];
+        status.textContent = "";
+        typeButtons.forEach(function (tab) { tab.setAttribute("aria-pressed", String(tab === button)); });
+        ["movie", "series"].forEach(function (key) { curatedGroups[key].section.hidden = key !== kind; });
+        var group = curatedGroups[kind];
+        setRow(2, group.buttons);
+        if (!group.started) group.load();
+        else watchRail(group.rail);
+      };
+      typeTabs.appendChild(button);
+      return button;
+    });
+    setRow(1, typeButtons);
     var sources = [
-      { name: "My playlists", list: "playlists", item: "playlist" },
-      { name: "Public movie playlists", list: "public-playlists&kind=movie", item: "public-playlist" },
-      { name: "Public TV show playlists", list: "public-playlists&kind=series", item: "public-playlist" },
-      { name: "Community playlists", list: "public-playlists&kind=community", item: "public-playlist" },
+      { name: "Public movie playlists", list: "public-playlists&kind=movie", item: "public-playlist", kind: "movie", row: 2 },
+      { name: "Public TV show playlists", list: "public-playlists&kind=series", item: "public-playlist", kind: "series", row: 2 },
+      { name: "My playlists", list: "playlists", item: "playlist", row: 3 },
+      { name: "Community playlists", list: "public-playlists&kind=community", item: "public-playlist", row: 4 },
     ];
     function readGroup(source) {
       return authorized(source.list, signal).catch(function (error) {
@@ -1413,7 +1445,7 @@
         });
       });
     }
-    Promise.all(sources.map(function (source, index) {
+    Promise.all(sources.map(function (source) {
       var section = document.createElement("section");
       var heading = document.createElement("h2"), rail = document.createElement("div");
       heading.textContent = source.name;
@@ -1421,7 +1453,22 @@
       section.appendChild(heading);
       section.appendChild(rail);
       list.appendChild(section);
+      var group = { section: section, rail: rail, buttons: [], load: loadGroup, started: false };
+      if (source.kind) {
+        section.id = "tv-playlists-" + source.kind;
+        section.hidden = source.kind !== publicPlaylistKind;
+        curatedGroups[source.kind] = group;
+      }
+      function updateGroup(buttons) {
+        group.buttons = buttons;
+        if (!section.hidden) {
+          setRow(source.row, buttons);
+          watchRail(rail);
+        }
+      }
       function loadGroup(retry) {
+        group.started = true;
+        if (!retry) rail.textContent = "Loading playlists...";
         return readGroup(source).then(function (data) {
           if (current !== generation || signal.aborted) return;
           var restore = retry && document.activeElement === retry;
@@ -1433,9 +1480,8 @@
             rail.appendChild(button);
             return button;
           });
-          setRow(index + 1, buttons);
           if (!buttons.length) rail.textContent = "No playlists yet.";
-          watchRail(rail);
+          updateGroup(buttons);
           if (restore) focus(buttons[0] || firstContent() || nav.querySelector('[aria-current="page"]'));
         }).catch(function (error) {
           if (current !== generation || signal.aborted) return;
@@ -1454,10 +1500,10 @@
             loadGroup(button);
           };
           rail.appendChild(button);
-          setRow(index + 1, [button]);
+          updateGroup([button]);
         });
       }
-      return loadGroup();
+      if (!section.hidden) return loadGroup();
     })).then(function () {
       if (current !== generation) return;
       status.textContent = "";
@@ -1494,7 +1540,7 @@
       if (restore) focus(rows[index + 2][0] || button, true);
     }).catch(function () { if (current === generation && selection === playlistRevision) status.textContent = "Playlist could not load."; });
   }
-  var playlistRevision = 0;
+  var playlistRevision = 0, publicPlaylistKind = "movie";
   tabs.forEach(function (button) {
     button.onpointerenter = function () { if (!sidebarOpen) { sidebarReturn = document.activeElement; setSidebar(true); } };
     button.onclick = function () { genre = returnGenre = null; view = button.getAttribute("data-view"); offset = 0; loadHome(); };

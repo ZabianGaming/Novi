@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-08 - Public playlist tabs
+
+- Add Movies and TV Shows tabs to public playlist browsing on the website and TV, with search links opening the matching tab.
+
 ## 2026-11-08 - Curated TV franchise playlists
 
 - Add verified series and regional editions from the franchise master list to Public TV Show Playlists.

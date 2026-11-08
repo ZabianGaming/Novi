@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { UserAccount } from "@/modules/accounts/model";
 import type { PlaylistSummary, PlaylistItem, PublicPlaylistKind } from "@/modules/playlists/store";
 import { CatalogHeader } from "../catalog-header";
@@ -11,17 +11,16 @@ import { PlaylistTransferButton } from "./transfer-button";
 import { PlaylistButton } from "./playlist-button";
 import { PublicPlaylistBanner } from "./public-playlist-banner";
 
-const publicGroups: { kind: PublicPlaylistKind; label: string }[] = [
-  { kind: "movie", label: "Movie playlists" },
-  { kind: "series", label: "TV show playlists" },
-  { kind: "community", label: "Community playlists" },
-];
+type CuratedKind = Exclude<PublicPlaylistKind, "community">;
+const publicTabs = [{ kind: "movie", label: "Movies" }, { kind: "series", label: "TV Shows" }] as const;
 
 type Edit = { kind: "create" } | { kind: "rename" | "delete"; playlist: PlaylistSummary };
 
 export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId=null }: { account: UserAccount; publicBrowse?:boolean; initialSelectedId?:string|null }) {
   const endpoint=publicBrowse ? "/api/v1/playlists/public" : "/api/v1/playlists";
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]); const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [publicKind, setPublicKind] = useState<CuratedKind>("movie");
+  const openedLink = useRef<string | null>(null);
   const [items, setItems] = useState<PlaylistItem[]>([]); const [loading, setLoading] = useState(true); const [loadingItems, setLoadingItems] = useState(true);
   const [error, setError] = useState(""); const [itemError, setItemError] = useState(""); const [retry, setRetry] = useState(0);
   const [edit, setEdit] = useState<Edit | null>(null); const [name, setName] = useState(""); const [busy, setBusy] = useState(false); const [editError, setEditError] = useState("");
@@ -30,8 +29,21 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
   useEffect(() => {
     const controller = new AbortController();
     void playlistRequest<{ playlists: PlaylistSummary[] }>(endpoint, { signal: controller.signal }).then((value) => {
-      setPlaylists(value.playlists); setSelectedId((current) => value.playlists.some((playlist) => playlist.id === current) ? current : initialSelectedId ? value.playlists.find(playlist => playlist.id === initialSelectedId)?.id ?? null : window.matchMedia("(max-width:720px)").matches ? null : value.playlists[0]?.id ?? null);
-      if (initialSelectedId && !value.playlists.some(playlist => playlist.id === initialSelectedId)) setError("This public playlist is no longer available.");
+      if (controller.signal.aborted) return;
+      const linked = value.playlists.find(playlist => playlist.id === initialSelectedId);
+      const openLink = initialSelectedId !== null && initialSelectedId !== openedLink.current;
+      if (openLink && linked) {
+        openedLink.current = linked.id;
+        if (linked.publicKind === "series" || linked.publicKind === "movie") setPublicKind(linked.publicKind);
+      }
+      setPlaylists(value.playlists);
+      const selectFirst = !openedLink.current && !window.matchMedia("(max-width:720px)").matches;
+      setSelectedId((current) => {
+        if (openLink) return linked?.id ?? null;
+        if (value.playlists.some(playlist => playlist.id === current)) return current;
+        return selectFirst ? value.playlists[0]?.id ?? null : null;
+      });
+      if (openLink && !linked) setError("This public playlist is no longer available.");
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Playlists could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
@@ -40,13 +52,18 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
   useEffect(() => {
     if (!selectedId) return; const controller = new AbortController();
     void playlistRequest<{ playlist: PlaylistSummary; items: PlaylistItem[] }>(`${endpoint}/${selectedId}`, { signal: controller.signal })
-      .then((value) => setItems(value.items)).catch((failure) => { if (!controller.signal.aborted) setItemError(failure instanceof Error ? failure.message : "The playlist could not be loaded."); })
+      .then((value) => { if (!controller.signal.aborted) setItems(value.items); }).catch((failure) => { if (!controller.signal.aborted) setItemError(failure instanceof Error ? failure.message : "The playlist could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoadingItems(false); });
     return () => controller.abort();
   }, [selectedId, retry,endpoint]);
 
   function openEditor(value: Edit) { setEditError(""); setName(value.kind === "create" ? "" : value.playlist.name); setEdit(value); }
   function selectPlaylist(id: string | null) { if (id !== selectedId) { setItems([]); setItemError(""); setLoadingItems(id !== null); setSelectedId(id); } }
+  function selectPublicKind(kind: CuratedKind) {
+    if (kind === publicKind) return;
+    setPublicKind(kind);
+    selectPlaylist(window.matchMedia("(max-width:720px)").matches ? null : playlists.find(playlist => playlist.publicKind === kind)?.id ?? null);
+  }
   function retryLoad() { setLoading(true); setError(""); setItems([]); setItemError(""); setLoadingItems(selectedId !== null); setRetry((value) => value + 1); }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!edit || busy) return; setBusy(true); setEditError("");
@@ -94,15 +111,30 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
     <CatalogHeader section="playlists" account={account} mobileTitle={publicBrowse?"Public Playlists":"Playlists"} />
     <div className={styles.pageHeading}><div><h1>{publicBrowse?"Public Playlists":"Playlists"}</h1><p>{publicBrowse?"Explore collections and save an independent copy to your profile.":"Keep movies and series together in your own collections."}</p></div>{!publicBrowse?<button className={styles.primaryButton} type="button" aria-label="New playlist" disabled={loading || busy} onClick={() => openEditor({ kind: "create" })}><MobileIcon name="plus" /><span>New playlist</span></button>:null}</div>
     <div className={styles.browseBar}><a className={styles.secondaryButton} href={publicBrowse?"/playlists":"/playlists/public"}>{publicBrowse?"My playlists":"Browse Public Playlists"}</a>{publicBrowse?<p>Copies do not sync with their source. Adding titles does not download media.</p>:null}</div>
+    {publicBrowse && !loading && !error && playlists.length > 0 ? <div className={styles.publicTabs} role="tablist" aria-label="Public playlist type">
+      {publicTabs.map(({ kind, label }) => <button key={kind} id={`public-tab-${kind}`} type="button" role="tab" aria-selected={publicKind === kind} aria-controls={`public-panel-${kind}`} tabIndex={publicKind === kind ? 0 : -1} onClick={() => selectPublicKind(kind)} onKeyDown={(event) => {
+        const next = event.key === "Home" ? "movie" : event.key === "End" ? "series" :
+          event.key === "ArrowLeft" || event.key === "ArrowRight" ? kind === "movie" ? "series" : "movie" : null;
+        if (!next) return;
+        event.preventDefault();
+        selectPublicKind(next);
+        document.getElementById(`public-tab-${next}`)?.focus();
+      }}>{label}</button>)}
+    </div> : null}
     {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={retryLoad}>Retry</button></div> : loading ? <p className={styles.muted} role="status">Loading playlists…</p> : !playlists.length ? <div className={styles.empty}><h2>{publicBrowse?"No public playlists yet":"No playlists yet"}</h2><p>{publicBrowse?"Users can share their playlists here by making them public.":"Create a playlist here, browse public collections, or use Add to playlist on a title."}</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={`${styles.library} ${publicBrowse ? styles.publicLibrary : ""}`} data-selected={Boolean(selectedId)}>
       <nav className={styles.collectionList} aria-label={publicBrowse ? "Public playlists" : "Your playlists"}>
-        {publicBrowse ? publicGroups.map(({ kind, label }) => {
-          const group = playlists.filter(playlist => playlist.publicKind === kind);
-          return <section className={styles.publicGroup} key={kind} aria-labelledby={`public-group-${kind}`}>
-            <h2 id={`public-group-${kind}`}>{label}</h2>
-            {group.length ? group.map(renderPlaylist) : <p className={styles.muted}>No playlists yet.</p>}
-          </section>;
-        }) : playlists.map(renderPlaylist)}
+        {publicBrowse ? <>
+          {publicTabs.map(({ kind }) => {
+            const group = publicKind === kind ? playlists.filter(playlist => playlist.publicKind === kind) : [];
+            return <div key={kind} id={`public-panel-${kind}`} role="tabpanel" aria-labelledby={`public-tab-${kind}`} hidden={publicKind !== kind}>
+              <div className={styles.publicGroup}>{group.length ? group.map(renderPlaylist) : <p className={styles.muted}>No playlists yet.</p>}</div>
+            </div>;
+          })}
+          <section className={styles.publicGroup} aria-labelledby="community-playlists">
+            <h2 id="community-playlists">Community playlists</h2>
+            {playlists.filter(playlist => playlist.publicKind === "community").map(renderPlaylist)}
+          </section>
+        </> : playlists.map(renderPlaylist)}
       </nav>
       {selectedId ? <section className={styles.collection} aria-busy={loadingItems} aria-labelledby="playlist-heading">
         <button className={styles.mobileBack} type="button" onClick={() => setSelectedId(null)}><MobileIcon name="back" />All playlists</button>
