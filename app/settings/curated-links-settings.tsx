@@ -28,7 +28,7 @@ export function CuratedLinksSettings() {
   const [version, setVersion] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState<string>();
+  const [busy, setBusy] = useState<{ hash: string; action: "refresh" | "delete" }>();
 
   useEffect(() => {
     if (pane !== "curated-links") return;
@@ -51,7 +51,7 @@ export function CuratedLinksSettings() {
   }, [pane, query, type, sort, page, version]);
 
   async function refresh(group: LinkGroup) {
-    setBusy(group.hash);
+    setBusy({ hash: group.hash, action: "refresh" });
     setNotice("");
     try {
       const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" },
@@ -62,6 +62,24 @@ export function CuratedLinksSettings() {
         : result.count === 1 ? "Saved a replacement link." : `Updated ${result.count} saved selections.`);
       setVersion(value => value + 1);
     } catch (error) { setNotice(error instanceof Error ? error.message : "The replacement search failed."); }
+    finally { setBusy(undefined); }
+  }
+
+  async function remove(group: LinkGroup) {
+    const count = group.members.length;
+    const coverage = count === 1 ? "one saved selection" : `${count} saved selections`;
+    if (!window.confirm(`Delete “${group.title}” from Saved links? This removes ${coverage}.`)) return;
+    setBusy({ hash: group.hash, action: "delete" });
+    setNotice("");
+    try {
+      const params = new URLSearchParams({ group: group.hash, count: String(count) });
+      const response = await fetch(endpoint + "?" + params, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail);
+      setNotice(`Deleted the link and ${result.count === 1 ? "its saved selection" : `all ${result.count} saved selections`}.`);
+      setList(previous => previous && { total: previous.total - 1, groups: previous.groups.filter(item => item.hash !== group.hash) });
+      setVersion(value => value + 1);
+    } catch (error) { setNotice(error instanceof Error ? error.message : "The saved link could not be deleted."); }
     finally { setBusy(undefined); }
   }
 
@@ -78,7 +96,9 @@ export function CuratedLinksSettings() {
     <div className={styles.list} aria-busy={loading}>
       {loading && <p role="status">Loading saved links…</p>}
       {!loading && !loadError && list?.total === 0 && <p>{query || type !== "all" ? "No links match these filters." : "No saved links yet. Publish a local scan to populate this list."}</p>}
-      {list?.groups.map(group => <LinkRow key={group.hash} group={group} busy={busy} refresh={() => void refresh(group)} />)}
+      {list?.groups.map(group => <LinkRow key={group.hash} group={group} disabled={Boolean(busy)}
+        action={busy?.hash === group.hash ? busy.action : undefined}
+        refresh={() => void refresh(group)} remove={() => void remove(group)} />)}
     </div>
     {list && list.total > 0 && <nav className={styles.pages} aria-label="Saved link pages">
       <span>{page * 25 + 1}–{Math.min((page + 1) * 25, list.total)} of {list.total} links</span>
@@ -88,7 +108,9 @@ export function CuratedLinksSettings() {
   </section>;
 }
 
-function LinkRow({ group, busy, refresh }: { group: LinkGroup; busy?: string; refresh: () => void }) {
+function LinkRow({ group, disabled, action, refresh, remove }: {
+  group: LinkGroup; disabled: boolean; action?: "refresh" | "delete"; refresh: () => void; remove: () => void;
+}) {
   const [details, setDetails] = useState<Record<string, MemberDetail>>();
   const [fileTotal, setFileTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
@@ -119,7 +141,15 @@ function LinkRow({ group, busy, refresh }: { group: LinkGroup; busy?: string; re
       <div><h3>{group.title}</h3><p>{[movies ? `${movies} ${movies === 1 ? "movie" : "movies"}` : "", episodes ? `${episodes} ${episodes === 1 ? "episode" : "episodes"}` : "", ...presets].filter(Boolean).join(" · ")}</p></div>
       <div className={styles.metrics}><span>{formatSize(fileTotal ?? group.size)}
         {fileTotal != null ? " · TorBox file total" : group.size != null ? " · reported" : ""}</span><time dateTime={group.saved}>{group.saved}</time></div>
-      <button type="button" disabled={Boolean(busy)} onClick={refresh}>{busy === group.hash ? "Searching…" : "Fetch new link"}</button>
+      <div className={styles.actions}>
+        <button type="button" disabled={disabled} onClick={refresh}>{action === "refresh" ? "Searching…" : "Fetch new link"}</button>
+        <button type="button" className={styles.deleteButton} disabled={disabled} onClick={remove}
+          aria-label={action === "delete" ? "Deleting saved link" : `Delete saved link for ${group.title}`} title="Delete saved link">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 6h18M8 6V4h8v2M5 6l1 14h12l1-14M10 10v6m4-6v6" />
+          </svg>
+        </button>
+      </div>
     </div>
     <details onToggle={event => { if (event.currentTarget.open) void loadDetails(); }}>
       <summary>{group.members.length === 1 ? "View saved coverage" : `View ${group.members.length} grouped selections`}</summary>

@@ -1,6 +1,6 @@
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { curatedLinkDetails, CuratedLinkError, listCuratedLinks, refreshCuratedLink } from "@/modules/acquisition/curated-link-dashboard";
+import { curatedLinkDetails, CuratedLinkError, deleteCuratedLink, listCuratedLinks, refreshCuratedLink } from "@/modules/acquisition/curated-link-dashboard";
 import { PLAYBACK_QUALITY_PROFILES } from "@/modules/profiles/playback-quality";
 
 const headers = { "cache-control": "private, no-store" };
@@ -31,6 +31,17 @@ export async function POST(request: Request) {
     const preset = PLAYBACK_QUALITY_PROFILES.find(profile => profile.id === body?.preset)?.id;
     if (!validHash(body?.hash) || (body.preset != null && !preset)) throw new CuratedLinkError("Invalid saved link or size preset.", 400);
     return refreshCuratedLink(body.hash, preset);
+  });
+}
+
+export async function DELETE(request: Request) {
+  return admin(async () => {
+    const query = new URL(request.url).searchParams;
+    const hash = query.get("group"), count = Number(query.get("count"));
+    if (!validHash(hash) || !Number.isSafeInteger(count) || count < 1 || count > 2147483647) {
+      throw new CuratedLinkError("Invalid saved link or coverage count.", 400);
+    }
+    return deleteCuratedLink(hash, count);
   });
 }
 

@@ -131,3 +131,9 @@ replacement must cover the saved scope. Novi saves the replacement only after
 it finds a pick for every affected selection. The old hash is excluded from
 future picks and playback for that coverage. This action searches one group
 at a time and supports up to 25 saved selections per group.
+
+Review and apply `supabase/migrations/202611070004_delete_curated_link.sql`
+to enable the trash button beside **Fetch new link**. The confirmation shows
+how many selections share the magnet. Deletion removes the saved magnet and
+its selections from the current Novi server. Use a fresh local scan to
+rebuild those picks.

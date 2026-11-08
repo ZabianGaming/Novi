@@ -15,6 +15,7 @@
 - Show individual movie file sizes inside saved link groups when TorBox provides file metadata.
 - Distinguish the saved torrent size estimate from the verified TorBox file total when inspecting a group.
 - Check verified file sizes against each movie's runtime and preset before choosing a collection pack.
+- Add an administrator delete action for saved magnets and all selections sharing the link.
 
 ## 2026-11-06 - iPad browsing
 

@@ -42,3 +42,26 @@ test("saved links group by hash and replace a movie pack atomically with separat
     await assert.rejects(list(), /permission denied/);
   } finally { await db.close(); }
 });
+
+test("deleting a saved magnet removes its group only after the expected coverage matches", async () => {
+  const db = new PGlite();
+  try {
+    await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+    for (const name of ["202611070001_torrent_curation", "202611070004_delete_curated_link", "202611070004_delete_curated_link"]) {
+      await db.exec(await readFile(new URL("../supabase/migrations/" + name + ".sql", import.meta.url), "utf8"));
+    }
+    await db.exec("set role service_role");
+    const publish = (server, rows) => db.query("select novi_publish_curated_torrents($1,$2)", [server, JSON.stringify(rows)]);
+    const remove = count => db.query("select novi_delete_curated_link('preview',$1,$2) as removed", [hash("a"), count]);
+    await publish("preview", [pick(1, "a"), pick(2, "a"), pick(3, "b")]);
+    await publish("production", [pick(1, "a")]);
+    await assert.rejects(remove(1), /coverage changed/);
+    assert.equal((await remove(2)).rows[0].removed, 2);
+    assert.deepEqual((await db.query("select server_id,hash from novi_curated_torrents order by server_id")).rows, [
+      { server_id: "preview", hash: hash("b") }, { server_id: "production", hash: hash("a") },
+    ]);
+    await publish("preview", [pick(1, "a")]);
+    await db.exec("reset role; set role authenticated");
+    await assert.rejects(remove(1), /permission denied/);
+  } finally { await db.close(); }
+});

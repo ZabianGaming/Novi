@@ -35,6 +35,16 @@ export async function listCuratedLinks(search: string, type: string, sort: strin
   return data;
 }
 
+export async function deleteCuratedLink(hash: string, expectedCount: number) {
+  const { client, serverId } = policyConnection();
+  const { data, error } = await client.rpc("novi_delete_curated_link", {
+    p_server_id: serverId, p_hash: hash, p_expected_count: expectedCount,
+  });
+  if (error?.code === "40001") throw new CuratedLinkError("The saved link changed. Reload the list and try again.", 409);
+  if (error) throw new CuratedLinkError("The saved link could not be deleted. Check that the delete migration is applied.");
+  return { count: data };
+}
+
 const detailPageSize = 16;
 const movieVideo = /\.(?:mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
 const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;

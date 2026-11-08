@@ -20,6 +20,9 @@
 .members li{padding-block:4px;overflow-wrap:anywhere}
 .fileSize{display:inline-block;margin-inline-start:10px;color:var(--foreground);font-variant-numeric:tabular-nums;white-space:nowrap}
 .row button:disabled,.pages button:disabled{opacity:.5;cursor:not-allowed}
+.actions{display:flex;align-items:center;gap:8px}
+.row .deleteButton{display:grid;place-items:center;min-width:44px;padding:8px;border-color:#b32739;background:#b32739;color:#fff}
+.row .deleteButton:hover:not(:disabled){border-color:#951d2e;background:#951d2e}
 .pages{margin-top:14px}
 .pages span{margin-right:auto}
 @media(max-width:620px){.summary>div:first-child{flex-basis:100%}.metrics{margin-right:auto}.filters label{flex:1 1 135px}.row button,.pages button{min-height:44px}}
