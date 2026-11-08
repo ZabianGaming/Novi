@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-08 - Curated TV franchise playlists
+
+- Add verified series and regional editions from the franchise master list to Public TV Show Playlists.
+- Browse TV show playlists alphabetically in their own section alongside separate movie and community sections.
+
 ## 2026-11-08 - Public TV show playlist infrastructure
 
 - Store curated TV show playlists separately from movie collections and browse them in distinct sections on the web and TV.

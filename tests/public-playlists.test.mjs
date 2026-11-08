@@ -8,9 +8,23 @@ import {browsePublicPlaylists,readPublicPlaylist,transferPlaylist} from '../modu
 import {matchingPlaylists} from '../app/catalog-search-view.ts';
 import {playlistBanner} from '../modules/playlists/banner.ts';
 
-test('curated TV playlists start empty and browse independently of movies and community', async () => {
+test('curated TV playlists browse independently of movies and community and open through public search', async () => {
   const unavailableCommunity = async () => { throw new Error('Community storage unavailable'); };
-  assert.deepEqual(await browsePublicPlaylists('viewer', unavailableCommunity, 'series'), []);
+  const series = await browsePublicPlaylists('viewer', unavailableCommunity, 'series');
+  assert.ok(series.length > 0);
+  assert.equal(new Set(series.map(row => row.id)).size, series.length);
+  assert.ok(series.every(row => row.publicKind === 'series' && row.curated && row.itemCount >= 2));
+  for (const row of series) {
+    const { items } = await readPublicPlaylist('viewer', row.id, unavailableCommunity);
+    assert.equal(items.length, row.itemCount);
+    assert.equal(new Set(items.map(item => item.mediaId)).size, items.length, row.name);
+    assert.ok(items.every(item => item.mediaType === 'series' && /^[1-9]\d*$/.test(item.mediaId)), row.name);
+  }
+  const [traitors] = matchingPlaylists('Traitors', series);
+  assert.equal(traitors?.id, 'collection_series_the_traitors');
+  const { items } = await readPublicPlaylist('viewer', traitors.id, unavailableCommunity);
+  assert.ok(items.some(item => item.mediaId === '428163'));
+  assert.ok(items.some(item => item.mediaId === '420543'));
   const movies = await browsePublicPlaylists('viewer', unavailableCommunity, 'movie');
   assert.ok(movies.length > 0);
   assert.ok(movies.every(playlist => playlist.publicKind === 'movie' && playlist.curated));

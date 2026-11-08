@@ -13,7 +13,8 @@ function movieSummary(row:(typeof collections)[number]) {
 export async function browsePublicPlaylists(userId:string, list = listCommunityPlaylists, kind?: PublicPlaylistKind): Promise<PlaylistSummary[]> {
   if (!userId) throw new PlaylistError(401,"Sign in to browse public playlists.");
   const movies = !kind || kind === "movie" ? collections.map(movieSummary) : [];
-  const series = !kind || kind === "series" ? starterSeriesCollections.map(row => starterSummary(row, "series", row.bannerUrl)) : [];
+  const series = !kind || kind === "series" ? starterSeriesCollections.map(row => starterSummary(row, "series", row.bannerUrl))
+    .sort((a, b) => a.name.localeCompare(b.name, "en")) : [];
   const community = !kind || kind === "community" ? await list(userId) : [];
   return [...movies, ...series, ...community.map(playlist => ({ ...playlist, publicKind: "community" as const }))];
 }
