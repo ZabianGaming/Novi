@@ -47,23 +47,26 @@ title IDs.
 ## Publish and upgrade
 
 Apply `supabase/migrations/202611070001_torrent_curation.sql` manually after
-review. Preview and production share a Supabase project. Set `NOVI_SERVER_ID`
-to the exact server you intend to publish to. Publishing uses the same
-Supabase URL and secret as playlist reading.
+review. Preview and production share a Supabase project. Publish with
+`--target dev` for preview or `--target production` for the main site.
+The tool uses the server IDs in the checkout's local preview deployment
+profile. If that file is unavailable, set `NOVI_CURATION_DEV_SERVER_ID` and
+`NOVI_PRODUCTION_SERVER_ID` to the two distinct server IDs. Publishing uses
+the same Supabase URL and secret as playlist reading.
 
 ```powershell
 npm run curate:torrents -- report
-npm run curate:torrents -- publish
+npm run curate:torrents -- publish --target dev
 npm run curate:torrents -- scan --upgrade --max-titles 10
 npm run curate:torrents -- scan
-npm run curate:torrents -- publish
+npm run curate:torrents -- publish --target dev
 ```
 
 Review the report before publishing. The publisher processes successful and
 partial scan results in retryable batches. A shared pack uses one magnet per
 server. A verified season or show pack retires only the narrower selections it
 fully covers. Existing picks use their original preset unless you explicitly
-pass `publish --replace-preset`. A scan with missing results leaves published
+pass `publish --target dev --replace-preset`. A scan with missing results leaves published
 picks available. Earlier snapshots contain TVDB episode IDs without season and
 episode coordinates. Run `scan --upgrade` to make those TV picks publishable.
 Use `--upgrade` once to start a new TV pass, then resume with `scan`.

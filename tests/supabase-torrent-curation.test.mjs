@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { publishRows } from "../scripts/torrent-curation-publish.mjs";
+import { publishRows, resolvePublishServer } from "../scripts/torrent-curation-publish.mjs";
 
 const day = "2026-11-07";
 const hash = digit => digit.repeat(40);
@@ -65,4 +65,17 @@ test("publish expands a movie collection and skips legacy TV picks without coord
   const result = { selections: [pick] };
   assert.deepEqual(publishRows({ media_type: "movie", tvdb_id: 9 }, result, run).map(row => row.tvdb_id), [9, 10]);
   assert.deepEqual(publishRows({ media_type: "series", tvdb_id: 9 }, { selections: [{ ...pick, coverage: undefined }] }, run), []);
+});
+
+test("publishing targets are explicit and distinct even when the local server ID points to production", () => {
+  const url = "https://example.supabase.co";
+  const profile = { SUPABASE_URL: url, NOVI_SERVER_ID: "preview", NOVI_PRODUCTION_SERVER_ID: "production" };
+  const environment = { NOVI_SERVER_ID: "production" };
+  assert.equal(resolvePublishServer("dev", url, environment, profile), "preview");
+  assert.equal(resolvePublishServer("production", url, environment, profile), "production");
+  assert.throws(() => resolvePublishServer(undefined, url, environment, profile), /Choose --target/);
+  assert.throws(() => resolvePublishServer("dev", "https://other.supabase.co", environment, profile), /does not match/);
+  assert.throws(() => resolvePublishServer("dev", url, { ...environment, NOVI_CURATION_DEV_SERVER_ID: "other" }, profile), /conflict/);
+  assert.throws(() => resolvePublishServer("dev", url, { NOVI_CURATION_DEV_SERVER_ID: "same", NOVI_PRODUCTION_SERVER_ID: "same" }), /distinct/);
+  assert.equal(resolvePublishServer("dev", url, { NOVI_CURATION_DEV_SERVER_ID: "dev", NOVI_PRODUCTION_SERVER_ID: "production" }), "dev");
 });

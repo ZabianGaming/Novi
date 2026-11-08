@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -14,11 +14,10 @@ import { TorBoxClient } from "../modules/torbox/client.ts";
 import { TvdbClient } from "../modules/tvdb/client.ts";
 import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
 import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
-import { publishRows } from "./torrent-curation-publish.mjs";
+import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mjs";
 import { cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
 import { versionAccountScope } from "../modules/acquisition/version-store.ts";
 import { syncFileReferences } from "./torrent-curation-references.mjs";
-import { policyConnection } from "../modules/settings/cloud-policy-store.ts";
 
 try {
   await main();
@@ -37,17 +36,19 @@ async function main() {
       "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" },
       submit: { type: "boolean" }, limit: { type: "string" },
+      target: { type: "string" },
     },
   });
   const [command] = positionals;
   if (values.help || !command) {
     console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache> [--db PATH]\n"
       + "Scan options: --preset compact|standard|cinema --per-type 500 --top-movies N --max-titles N --retry --upgrade --skip-user-playlists\n"
-      + "Publish options: --replace-preset\n"
+      + "Publish options: --target dev|production (required), --replace-preset\n"
       + "Cache options: --limit 5 --submit");
     return;
   }
   if (positionals.length !== 1 || !["scan", "report", "publish", "cache"].includes(command)) throw new Error("Choose scan, report, publish, or cache.");
+  if (values.target !== undefined && command !== "publish") throw new Error("--target applies to publish.");
   if (command === "cache") {
     const accountScope = await versionAccountScope();
     if (!accountScope) throw new Error("Set TORBOX_API_KEY before checking the TorBox cache.");
@@ -60,7 +61,8 @@ async function main() {
     return;
   }
   if (command === "publish") {
-    await publish(values.db, Boolean(values["replace-preset"]));
+    if (!["dev", "production"].includes(values.target)) throw new Error("Choose --target dev or --target production.");
+    await publish(values.db, values.target, Boolean(values["replace-preset"]));
     return;
   }
   if (command === "report") {
@@ -176,8 +178,15 @@ async function main() {
   } finally { db.close(); }
 }
 
-async function publish(path, replacePreset) {
-  const { client, serverId } = policyConnection();
+async function publish(path, target, replacePreset) {
+  const { url, secretKey } = getSupabaseAuthConfiguration();
+  if (!url || !secretKey) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY before publishing.");
+  let previewProfile;
+  try { previewProfile = JSON.parse(await readFile(new URL("../.novi/cloud-shared-preview-secrets.json", import.meta.url), "utf8")); }
+  catch (error) { if (error.code !== "ENOENT") throw new Error("The local preview profile could not be read."); }
+  const serverId = resolvePublishServer(target, url, process.env, previewProfile);
+  const client = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  console.log("Publishing to " + target + " (" + serverId + ").");
   const db = new DatabaseSync(path, { readOnly: true });
   let rows, skipped;
   try {

@@ -1,5 +1,21 @@
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 
+export function resolvePublishServer(target, supabaseUrl, environment, previewProfile) {
+  if (!["dev", "production"].includes(target)) throw new Error("Choose --target dev or --target production.");
+  if (previewProfile && new URL(previewProfile.SUPABASE_URL).origin !== supabaseUrl) {
+    throw new Error("The configured Supabase project does not match the local preview profile.");
+  }
+  const dev = environment.NOVI_CURATION_DEV_SERVER_ID?.trim() || previewProfile?.NOVI_SERVER_ID;
+  const production = environment.NOVI_PRODUCTION_SERVER_ID?.trim() || previewProfile?.NOVI_PRODUCTION_SERVER_ID;
+  if (!dev || !production || dev === production || ![dev, production].every(id => /^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$/.test(id))) {
+    throw new Error("Configure distinct dev and production server IDs using the preview profile or NOVI_CURATION_DEV_SERVER_ID and NOVI_PRODUCTION_SERVER_ID.");
+  }
+  if (previewProfile && (dev !== previewProfile.NOVI_SERVER_ID || production !== previewProfile.NOVI_PRODUCTION_SERVER_ID)) {
+    throw new Error("Publishing server IDs conflict with the local preview profile.");
+  }
+  return target === "dev" ? dev : production;
+}
+
 export function publishRows(target, result, run) {
   const rows = [];
   for (const pick of result.selections) {

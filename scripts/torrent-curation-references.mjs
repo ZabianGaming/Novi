@@ -54,6 +54,6 @@ export async function syncFileReferences(client, serverId, torbox, tvdb) {
     if (data.length < pageSize) break;
   }
   const refs = await collectFileReferences(picks, downloads, id => tvdb.getTitle("movie", id));
-  await writeTorBoxFileReferences(refs, true);
+  await writeTorBoxFileReferences(refs, { preserveExisting: true, connection: { client, serverId } });
   return refs.length;
 }

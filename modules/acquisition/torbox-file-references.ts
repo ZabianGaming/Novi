@@ -21,11 +21,12 @@ export async function readTorBoxFileReference(input: Target): Promise<TorBoxFile
   } catch { return null; }
 }
 
-export async function writeTorBoxFileReferences(rows: TorBoxFileReferenceRow[], preserveExisting = false) {
+export async function writeTorBoxFileReferences(rows: TorBoxFileReferenceRow[],
+  { preserveExisting = false, connection }: { preserveExisting?: boolean; connection?: ReturnType<typeof policyConnection> } = {}) {
   if (!rows.length) return;
   const account = await versionAccountScope();
   if (!account) throw new Error("Set TORBOX_API_KEY before saving file references.");
-  const { client, serverId } = policyConnection();
+  const { client, serverId } = connection ?? policyConnection();
   for (let offset = 0; offset < rows.length; offset += 100) {
     const batch = rows.slice(offset, offset + 100).map(row => ({ ...row, server_id: serverId, account_scope: account }));
     const { error } = await client.from("novi_torbox_file_references").upsert(batch, {
