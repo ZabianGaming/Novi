@@ -1,7 +1,7 @@
 import { standalonePlayer } from "./player";
 import { latestWebosRelease, ReleaseAccessError } from "./updates";
 import { createSupabaseServerClient, withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
-import { roleForClaims } from "@/modules/accounts/roles";
+import { isAdmin, roleForClaims } from "@/modules/accounts/roles";
 import { matchingPlaylists } from "@/app/catalog-search-view";
 import { browsePublicPlaylists, readPublicPlaylist } from "@/modules/playlists/public";
 import { cloudPublicPlaylist, cloudPublicPlaylists } from "@/modules/playlists/public-cloud";
@@ -217,6 +217,8 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
         seasons, season: season?.seasonNumber, page, canMarkSeason: episodes.length > 0 && episodes.length <= 500,
         seasonWatched: episodes.length > 0 && episodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true),
         selectedEpisode: initialEpisode?.tvdbId, continueHref, resumeEpisode: describeEpisode(resumeEpisode),
+        canStartOver: Boolean(resumeRecord && !resumeRecord.completed && resumeRecord.positionSeconds > 0),
+        canSaveInCloud: isAdmin({ role: roleForClaims(user.email?.toLowerCase() || "", access, config.ownerEmail) }),
         firstEpisode: describeEpisode(firstEpisode),
         firstNext: describeEpisode(firstEpisode && nextEpisode.get(firstEpisode.tvdbId)),
         resumeNext: describeEpisode(resumeEpisode && nextEpisode.get(resumeEpisode.tvdbId)),

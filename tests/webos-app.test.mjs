@@ -7,6 +7,8 @@ import { isInstalledWebos, installedWebosBack, installWebosLifecycle } from "../
 import { tvDisplayBootstrap } from "../app/tv/bootstrap.ts";
 import { buildWebos } from "../scripts/build-webos.mjs";
 import { registerOfflineWorker } from "../app/offline-worker-registration.ts";
+import { validProgress } from "../modules/playback/progress-record.ts";
+import { resumablePlayback } from "../modules/playback/progress-policy.ts";
 
 test("restricted optional webview APIs cannot crash login startup", async () => {
   const denied = () => { throw new DOMException("Denied", "SecurityError"); };
@@ -296,4 +298,22 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.deepEqual(completions[1].body, saved);
   assert.match(saved.playbackHref, /^\/watch\/33\/44\?/);
   assert.equal(calls.at(-1).op, "stop");
+
+  player.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2, startOver: true }, returnTo);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(call => call.op === "delivery").at(-1).body.startPositionSeconds, 0);
+  video.currentTime = 0;
+  video.onloadedmetadata();
+  video.onplaying();
+  video.currentTime = 23;
+  video.ontimeupdate();
+  Object.defineProperty(video, "currentTime", { configurable: true, get: () => 23, set() {} });
+  timeline.value = "330";
+  timeline.oninput();
+  player.keydown({ keyCode: 461, preventDefault() {} });
+  const checkpoint = calls.filter(call => call.op === "progress" && call.body).at(-1).body;
+  assert.equal(checkpoint.positionSeconds, 23);
+  assert.equal(checkpoint.explicitCheckpoint, true);
+  assert.equal(resumablePlayback(validProgress(checkpoint)), true);
+  assert.equal(resumablePlayback(validProgress({ ...checkpoint, explicitCheckpoint: false })), false);
 });

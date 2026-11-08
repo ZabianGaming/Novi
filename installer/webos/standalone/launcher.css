@@ -87,8 +87,15 @@ dialog #back { margin-bottom: 24px; }
 .title-actions { display: flex; flex-wrap: wrap; align-items: center; }
 .title-actions button { margin: 5px 10px 5px 0; border-radius: 999px; }
 #detail .copy { width: 84%; max-width: 1420px; }
-#playlist-picker { margin-top: 16px; }
-#playlist-picker label { display: inline-block; margin-right: 12px; }
+#playlist-picker { top: 0; right: 0; bottom: 0; left: 0; margin: auto; width: 85vw; max-width: 560px; height: fit-content; max-height: 75vh; padding: 28px; border: 1px solid #414d65; border-radius: 18px; background: #141d2b; }
+#playlist-picker::backdrop { background: rgba(0,0,0,.65); }
+#playlist-picker::after { display: none; }
+#playlist-choices { display: grid; gap: 10px; margin-bottom: 16px; }
+#playlist-choices button { text-align: left; overflow-wrap: anywhere; }
+#tv-search-query { overflow-wrap: anywhere; max-width: 760px; padding: 12px 16px; border: 1px solid #414d65; border-radius: 10px; background: #151b2b; }
+#tv-search-keyboard { margin-top: 16px; }
+.tv-search-keys { display: flex; flex-wrap: wrap; }
+.tv-search-keys button { min-width: 48px; margin: 4px; padding: 8px 12px; }
 #playlist-list button { margin: 0 12px 12px 0; }
 button[aria-pressed="true"] { border-color: #c4b5ff; }
 button:disabled { opacity: .55; }

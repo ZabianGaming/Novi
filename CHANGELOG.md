@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-08 - TV playback exit and title actions
+
+- Save the last confirmed playback position on exit, including short viewing sessions and exits during a seek.
+- Add Start over and Save in cloud to TV title details, alongside watched, bookmark, and playlist controls. Use an account playlist dialog that supports remote navigation.
+- Add a TV search keyboard that moves focus to Search when pressing Up from its top row.
+
 ## 2026-11-08 - Saved links checks
 
 - Fix TypeScript errors in the Saved links dashboard, its API request, and the torrent scanner options used for replacement searches.
