@@ -21,6 +21,14 @@ Production publishing asks for confirmation. **Stop** retains completed work.
 **Resume / retry last** reopens the last scan for the selected environment and
 also retries failed or partial titles.
 
+**Add cached picks to TorBox** imports saved picks that TorBox already has
+cached. **Queue uncached picks (50/hour)** is a separate option. Both apply when
+publishing. Cached imports use TorBox's cached-only mode and have their own
+pacing. Uncached attempts share the rolling budget used by the CLI when the
+app is configured from the same Novi checkout. Publishing saves torrent and
+file IDs once the account download and matching file can be verified. If a
+download is still processing, use **Publish last scan** again when it is ready.
+
 Scan databases and the selected configuration file path are kept in
 `%LOCALAPPDATA%\Novi Curation`. The executable contains no credentials. To
 rebuild it, use Windows x64 with Node 22 and Rust, install the npm dependencies

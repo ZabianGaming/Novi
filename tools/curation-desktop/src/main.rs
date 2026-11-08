@@ -174,6 +174,8 @@ struct Job {
     run: Run,
     scan: bool,
     publish: bool,
+    add_cached: bool,
+    queue_uncached: bool,
     retry: bool,
 }
 impl Job {
@@ -192,10 +194,16 @@ impl Job {
         let mut command = runtime.command();
         command
             .current_dir(&self.data)
-            .env("NOVI_CURATION_PROFILE_PATH", profile)
+            .env("NOVI_CURATION_PROFILE_PATH", &profile)
             .arg("--env-file")
             .arg(&self.config)
             .arg(&scanner);
+        if profile.is_file() {
+            command.env(
+                "NOVI_CURATION_CACHE_BUDGET_PATH",
+                profile.with_file_name("torbox-cache-budget.sqlite"),
+            );
+        }
         if self.scan {
             let mut scan = runtime.command();
             scan.current_dir(&self.data)
@@ -222,6 +230,12 @@ impl Job {
                 .arg(self.target.name())
                 .arg("--db")
                 .arg(&database);
+            if self.add_cached {
+                command.arg("--add-cached");
+            }
+            if self.queue_uncached {
+                command.arg("--queue-uncached");
+            }
             run_child(&mut command, stop, events)?;
         }
         Ok(())

@@ -15,7 +15,7 @@ import { TvdbClient } from "../modules/tvdb/client.ts";
 import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
 import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
 import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mjs";
-import { cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
+import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
 import { versionAccountScope } from "../modules/acquisition/version-store.ts";
 import { syncFileReferences } from "./torrent-curation-references.mjs";
 
@@ -38,32 +38,35 @@ async function main() {
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" },
       submit: { type: "boolean" }, limit: { type: "string" },
       target: { type: "string" },
+      "add-cached": { type: "boolean" }, "queue-uncached": { type: "boolean" },
     },
   });
   const [command] = positionals;
   if (values.help || !command) {
     console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache> [--db PATH]\n"
       + "Scan options: --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
-      + "Publish options: --target dev|production (required), --replace-preset\n"
+      + "Publish options: --target dev|production (required), --replace-preset, --add-cached, --queue-uncached\n"
       + "Cache options: --limit 5 --submit");
     return;
   }
   if (positionals.length !== 1 || !["scan", "report", "publish", "cache"].includes(command)) throw new Error("Choose scan, report, publish, or cache.");
-  if (values.target !== undefined && command !== "publish") throw new Error("--target applies to publish.");
+  if (command !== "publish" && (values.target !== undefined || values["add-cached"] || values["queue-uncached"])) {
+    throw new Error("--target, --add-cached and --queue-uncached apply to publish.");
+  }
   if (command === "cache") {
     const accountScope = await versionAccountScope();
     if (!accountScope) throw new Error("Set TORBOX_API_KEY before checking the TorBox cache.");
     const limit = integer(values.limit ?? "5", 1, 25);
-    const budgetPath = fileURLToPath(new URL("../.novi/torbox-cache-budget.sqlite", import.meta.url));
-    if (values.submit) await mkdir(dirname(budgetPath), { recursive: true });
-    const budget = values.submit ? openCacheBudget(budgetPath, accountScope) : null;
+    const budget = values.submit ? await cacheBudget(accountScope) : null;
     try { await cachePicks(values.db, new TorBoxClient(), { submit: values.submit, limit, budget }); }
     finally { budget?.close(); }
     return;
   }
   if (command === "publish") {
     if (!["dev", "production"].includes(values.target)) throw new Error("Choose --target dev or --target production.");
-    await publish(values.db, values.target, Boolean(values["replace-preset"]));
+    await publish(values.db, values.target, {
+      replacePreset: Boolean(values["replace-preset"]), addCached: Boolean(values["add-cached"]), queueUncached: Boolean(values["queue-uncached"]),
+    });
     return;
   }
   if (command === "report") {
@@ -191,9 +194,17 @@ async function main() {
   } finally { db.close(); }
 }
 
-async function publish(path, target, replacePreset) {
+async function cacheBudget(accountScope) {
+  const path = process.env.NOVI_CURATION_CACHE_BUDGET_PATH || fileURLToPath(new URL("../.novi/torbox-cache-budget.sqlite", import.meta.url));
+  await mkdir(dirname(path), { recursive: true });
+  return openCacheBudget(path, accountScope);
+}
+
+async function publish(path, target, { replacePreset, addCached, queueUncached }) {
   const { url, secretKey } = getSupabaseAuthConfiguration();
   if (!url || !secretKey) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY before publishing.");
+  const accountScope = await versionAccountScope();
+  if ((addCached || queueUncached) && !accountScope) throw new Error("Set TORBOX_API_KEY before submitting picks.");
   let previewProfile;
   const profilePath = process.env.NOVI_CURATION_PROFILE_PATH || new URL("../.novi/cloud-shared-preview-secrets.json", import.meta.url);
   try { previewProfile = JSON.parse(await readFile(profilePath, "utf8")); }
@@ -224,8 +235,18 @@ async function publish(path, target, replacePreset) {
   }
   console.log("Server " + serverId + ": " + changed + " changes across " + rows.length + " proposed picks.");
   if (skipped) console.log("Skipped " + skipped + " legacy TV picks. Run scan --upgrade to record their episode coverage.");
-  if (process.env.TORBOX_API_KEY?.trim()) {
-    const count = await syncFileReferences(client, serverId, new TorBoxClient(), new TvdbClient());
+  if (accountScope) {
+    const torbox = new TorBoxClient();
+    const transfer = addCached || queueUncached ? async (activePicks, accountDownloads, onAccepted) => {
+      const proposedHashes = new Set(rows.map(row => row.hash));
+      const allowedHashes = new Set(activePicks.map(row => row.hash).filter(hash => proposedHashes.has(hash)));
+      const budget = queueUncached ? await cacheBudget(accountScope) : null;
+      try {
+        await cachePicks(path, torbox, { submit: true, limit: CACHE_HOURLY_LIMIT, budget,
+          addCached, queueUncached, allowedHashes, accountDownloads, onAccepted });
+      } finally { budget?.close(); }
+    } : undefined;
+    const count = await syncFileReferences(client, serverId, torbox, new TvdbClient(), transfer);
     console.log(count + " verified TorBox file references eligible for backfill.");
   }
 }

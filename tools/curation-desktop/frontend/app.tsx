@@ -53,6 +53,8 @@ function App() {
     const [preset, setPreset] = useState("standard");
     const [playlists, setPlaylists] = useState(false);
     const [auto, setAuto] = useState(false);
+    const [addCached, setAddCached] = useState(false);
+    const [queueUncached, setQueueUncached] = useState(false);
     const log = useRef<HTMLTextAreaElement>(null);
 
     useEffect(() => {
@@ -66,7 +68,10 @@ function App() {
 
     const hasLast = production ? state.productionLast : state.devLast;
     const canRun = Boolean(state.config) && !state.busy;
-    const run = (action: "start" | "resume" | "publish") => send({ type: "run", action, production, movies, shows, preset, playlists, auto });
+    const run = (action: "start" | "resume" | "publish") => send({
+        type: "run", action, production, movies, shows, preset, playlists, auto,
+        add_cached: addCached, queue_uncached: queueUncached,
+    });
     const themeLabel = state.dark ? "Switch to light mode" : "Switch to dark mode";
 
     return <main className="workspace">
@@ -103,7 +108,10 @@ function App() {
                 <div className="options">
                     <Checkbox isSelected={playlists} onChange={setPlaylists} isDisabled={state.busy}>Include playlist titles</Checkbox>
                     <Checkbox isSelected={auto} onChange={setAuto} isDisabled={state.busy}>Publish automatically after scan</Checkbox>
+                    <Checkbox isSelected={addCached} onChange={setAddCached} isDisabled={state.busy}>Add cached picks to TorBox</Checkbox>
+                    <Checkbox isSelected={queueUncached} onChange={setQueueUncached} isDisabled={state.busy}>Queue uncached picks (50/hour)</Checkbox>
                 </div>
+                <p className="field-hint">TorBox options apply when publishing.</p>
             </div>
             <div className="actions">
                 <Button variant="primary" onPress={() => run("start")} isDisabled={!canRun}>Start new scan</Button>

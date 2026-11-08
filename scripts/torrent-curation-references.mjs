@@ -1,4 +1,5 @@
 import { matchesEpisodeFile } from "../modules/acquisition/episode-scope.ts";
+import { setTimeout as delay } from "node:timers/promises";
 import { evaluateReleaseIdentity } from "../modules/acquisition/release-identity.ts";
 import { acceptsPlaybackLanguage } from "../modules/acquisition/release-language.ts";
 import { versionItemKey } from "../modules/acquisition/version-store.ts";
@@ -42,7 +43,7 @@ export async function collectFileReferences(picks, downloads, getMovie) {
   return [...references.values()];
 }
 
-export async function syncFileReferences(client, serverId, torbox, tvdb) {
+export async function syncFileReferences(client, serverId, torbox, tvdb, transferPicks) {
   const downloads = await torbox.listDownloads();
   const picks = [];
   const pageSize = 500;
@@ -53,7 +54,22 @@ export async function syncFileReferences(client, serverId, torbox, tvdb) {
     picks.push(...data);
     if (data.length < pageSize) break;
   }
-  const refs = await collectFileReferences(picks, downloads, id => tvdb.getTitle("movie", id));
-  await writeTorBoxFileReferences(refs, { preserveExisting: true, connection: { client, serverId } });
-  return refs.length;
+  const added = [];
+  if (transferPicks) {
+    const accepted = [];
+    try { await transferPicks(picks, downloads, receipt => accepted.push(receipt)); }
+    catch (error) { console.error("TorBox transfer incomplete. " + error.message); process.exitCode = 1; }
+    for (const [index, { id, hash }] of accepted.entries()) {
+      if (index) await delay(250);
+      const download = await torbox.getDownload(id).catch(() => null);
+      if (download?.ready && download.hash === hash) added.push(download);
+    }
+  }
+  const getMovie = id => tvdb.getTitle("movie", id);
+  const addedRefs = await collectFileReferences(picks, added, getMovie);
+  const storedRefs = await collectFileReferences(picks, downloads, getMovie);
+  const connection = { client, serverId };
+  await writeTorBoxFileReferences(addedRefs, { connection });
+  await writeTorBoxFileReferences(storedRefs, { preserveExisting: true, connection });
+  return new Set([...addedRefs, ...storedRefs].map(row => row.item_key)).size;
 }

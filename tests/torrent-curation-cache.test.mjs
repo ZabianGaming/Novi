@@ -40,6 +40,18 @@ test("cache preview never submits and real batches skip cached, active, queued a
     assert.deepEqual(submitted, [pick("d").magnet]);
     client.createTorrent = async () => { throw Object.assign(new Error("provider detail"), { status: 429 }); };
     await assert.rejects(cachePicks(path, client, { submit: true, limit: 2, budget, log: () => {} }), /stopped after 0 accepted \(HTTP 429\)/);
+    const transfers = [], reservations = [], accepted = [];
+    client.cachedHashes = async () => new Set([pick("a").hash]);
+    client.createTorrent = async (magnet, cachedOnly) => { transfers.push([magnet, cachedOnly]); return { jobId: "34" }; };
+    await cachePicks(path, client, {
+      submit: true, limit: 1, addCached: true, queueUncached: true,
+      allowedHashes: new Set([pick("a").hash, pick("d").hash, pick("e").hash]),
+      budget: { reserve: hash => { reservations.push(hash); return {}; } },
+      onAccepted: receipt => accepted.push(receipt), log: () => {},
+    });
+    assert.deepEqual(transfers, [[pick("a").magnet, true], [pick("d").magnet, false]]);
+    assert.deepEqual(reservations, [pick("d").hash]);
+    assert.deepEqual(accepted, [{ hash: pick("a").hash, id: 34 }, { hash: pick("d").hash, id: 34 }]);
   } finally { budget.close(); rmSync(dir, { recursive: true, force: true }); }
 });
 

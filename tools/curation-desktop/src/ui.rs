@@ -63,8 +63,16 @@ enum Request {
         shows: String,
         preset: String,
         playlists: bool,
-        auto: bool,
+        #[serde(flatten)]
+        publishing: Publishing,
     },
+}
+
+#[derive(Deserialize)]
+struct Publishing {
+    auto: bool,
+    add_cached: bool,
+    queue_uncached: bool,
 }
 
 struct App {
@@ -140,7 +148,7 @@ impl App {
         action: Action,
         target: Target,
         queue: Result<Queue, &'static str>,
-        auto: bool,
+        publishing: Publishing,
     ) {
         if self.events.is_some() {
             return;
@@ -149,7 +157,7 @@ impl App {
             self.status = "Choose a valid Novi environment file.".into();
             return;
         };
-        let publish = matches!(action, Action::Publish) || auto;
+        let publish = matches!(action, Action::Publish) || publishing.auto;
         let run = if matches!(action, Action::Start) {
             match queue {
                 Ok(queue) => Run {
@@ -208,6 +216,8 @@ impl App {
                 run,
                 scan,
                 publish,
+                add_cached: publishing.add_cached,
+                queue_uncached: publishing.queue_uncached,
                 retry: matches!(action, Action::Resume),
             },
             stop,
@@ -391,7 +401,7 @@ pub fn run(data: PathBuf) {
                         shows,
                         preset,
                         playlists,
-                        auto,
+                        publishing,
                     } => {
                         let preset = match preset.as_str() {
                             "compact" => "compact",
@@ -408,7 +418,7 @@ pub fn run(data: PathBuf) {
                             action,
                             target,
                             Queue::new(&movies, &shows, preset, playlists),
-                            auto,
+                            publishing,
                         );
                     }
                 }

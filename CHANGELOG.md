@@ -19,6 +19,7 @@
 - Require an explicit dev or production target when publishing curated links and TorBox file references.
 - Add a standalone Windows curation app with movie and TV queues, scan progress, and optional publishing.
 - Redesign the Windows curation app with Untitled UI React patterns and a persistent theme that defaults to dark.
+- Let the curation app add cached picks and queue uncached picks during publishing, then save verified TorBox file references.
 
 ## 2026-11-06 - iPad browsing
 

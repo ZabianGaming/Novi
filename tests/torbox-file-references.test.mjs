@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { collectFileReferences } from "../scripts/torrent-curation-references.mjs";
+import { collectFileReferences, syncFileReferences } from "../scripts/torrent-curation-references.mjs";
 
 test("backfill uses the real account IDs and maps each pack file to its own title", async () => {
   const movieHash = "a".repeat(40), seriesHash = "b".repeat(40);
@@ -20,6 +20,41 @@ test("backfill uses the real account IDs and maps each pack file to its own titl
     ["item_movie_tvdb_1", 51, 0], ["item_movie_tvdb_2", 51, 1],
     ["item_series_tvdb_3_s1_e1", 72, 0], ["item_series_tvdb_3_s1_e2", 72, 1],
   ]);
+});
+
+test("publish backfill verifies newly returned account IDs before updating the selected server", async () => {
+  const previousKey = process.env.TORBOX_API_KEY;
+  process.env.TORBOX_API_KEY = "fixture-account";
+  const hash = "a".repeat(40), other = "b".repeat(40);
+  const writes = [];
+  const query = {
+    select: () => query, eq: () => query, order: () => query,
+    range: async () => ({ data: [{ media_type: "movie", tvdb_id: 1, hash }] }),
+    upsert: (rows, options) => {
+      writes.push({ rows, options });
+      return { abortSignal: async () => ({ error: null }) };
+    },
+  };
+  const torbox = {
+    listDownloads: async () => [],
+    getDownload: async id => ({
+      id, ready: true, hash, files: [{ id: 3, name: "First.Film.2020.mkv", streamable: true }],
+    }),
+  };
+  try {
+    const count = await syncFileReferences({ from: () => query }, "preview", torbox,
+      { getTitle: async () => ({ name: "First Film", year: "2020" }) }, async (_picks, _downloads, accepted) => {
+        accepted({ id: 73, hash: other });
+        accepted({ id: 74, hash });
+      });
+    assert.equal(count, 1);
+    assert.equal(writes.length, 1);
+    assert.equal(writes[0].options.ignoreDuplicates, false);
+    assert.deepEqual(writes[0].rows.map(row => [row.server_id, row.torrent_id, row.file_id]), [["preview", 74, 3]]);
+  } finally {
+    if (previousKey === undefined) delete process.env.TORBOX_API_KEY;
+    else process.env.TORBOX_API_KEY = previousKey;
+  }
 });
 
 test("reference migration separates server and account and protects browser roles", async () => {

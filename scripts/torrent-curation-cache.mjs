@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 
 export const CACHE_HOURLY_LIMIT = 50;
@@ -38,7 +39,10 @@ export function openCacheBudget(path, accountScope, now = Date.now) {
   }
 }
 
-export async function cachePicks(path, client, { submit, limit, budget, log = console.log }) {
+export async function cachePicks(path, client, {
+  submit, limit, budget, addCached = false, queueUncached = true, allowedHashes, accountDownloads,
+  onAccepted = () => {}, log = console.log,
+}) {
   const picks = new Map();
   const db = new DatabaseSync(path, { readOnly: true });
   try {
@@ -46,42 +50,52 @@ export async function cachePicks(path, client, { submit, limit, budget, log = co
       for (const pick of JSON.parse(result).selections) {
         const hash = magnetInfoHash(pick.magnet);
         if (!hash || hash !== pick.hash) throw new Error("Scan result has an invalid magnet.");
-        if (!picks.has(hash)) picks.set(hash, pick);
+        if ((!allowedHashes || allowedHashes.has(hash)) && !picks.has(hash)) picks.set(hash, pick);
       }
     }
   } finally { db.close(); }
   if (!picks.size) { log("No picks in this scan."); return; }
 
   const [cached, downloads, queued] = await Promise.all([
-    client.cachedHashes([...picks.keys()]), client.listDownloads(), client.queuedTorrentHashes(),
+    client.cachedHashes([...picks.keys()]), accountDownloads ?? client.listDownloads(), client.queuedTorrentHashes(),
   ]);
   const existing = new Set([...queued, ...downloads.flatMap(download => download.hash ? [download.hash.toLowerCase()] : [])]);
-  const eligible = [...picks.values()].filter(pick => !cached.has(pick.hash) && !existing.has(pick.hash));
-  const batch = eligible.slice(0, limit);
-  log(picks.size + " unique picks, " + cached.size + " cached, " + (picks.size - cached.size - eligible.length)
+  const missing = [...picks.values()].filter(pick => !existing.has(pick.hash));
+  const cachedPicks = missing.filter(pick => cached.has(pick.hash));
+  const uncachedPicks = missing.filter(pick => !cached.has(pick.hash));
+  const eligible = [...(addCached ? cachedPicks : []), ...(queueUncached ? uncachedPicks : [])];
+  log(picks.size + " unique picks, " + cached.size + " cached, " + (picks.size - missing.length)
     + " already in your account or queue, " + eligible.length + " eligible.");
   if (!submit) {
-    for (const pick of batch) log("Would submit: " + JSON.stringify(pick.title));
+    for (const pick of eligible.slice(0, limit)) log("Would submit: " + JSON.stringify(pick.title));
     log("Preview only. Pass --submit to send up to " + limit + " picks to TorBox.");
     return;
   }
-  let submitted = 0, recentlyAttempted = 0;
+  let submitted = 0, uncachedAttempts = 0, recentlyAttempted = 0;
   for (const pick of eligible) {
-    if (submitted >= limit) break;
-    const reservation = budget.reserve(pick.hash);
-    if (reservation.retryAt) {
-      log("Hourly cache budget reached. Try again after " + new Date(reservation.retryAt).toISOString() + ".");
-      break;
+    const cachedOnly = cached.has(pick.hash);
+    if (cachedOnly) {
+      if (submitted) await delay(250);
+    } else {
+      if (uncachedAttempts >= limit) break;
+      const reservation = budget.reserve(pick.hash);
+      if (reservation.retryAt) {
+        log("Hourly cache budget reached. Try again after " + new Date(reservation.retryAt).toISOString() + ".");
+        break;
+      }
+      if (reservation.alreadyAttempted) { recentlyAttempted++; continue; }
+      uncachedAttempts++;
     }
-    if (reservation.alreadyAttempted) { recentlyAttempted++; continue; }
     let job;
-    try { job = await client.createTorrent(pick.magnet, false); }
+    try { job = await client.createTorrent(pick.magnet, cachedOnly); }
     catch (error) {
       const status = Number.isInteger(error?.status) ? " (HTTP " + error.status + ")" : "";
       throw new Error("TorBox submission stopped after " + submitted + " accepted" + status
         + ". Check the account queue before rerunning.");
     }
     submitted++;
+    const id = Number(job.jobId);
+    if (Number.isSafeInteger(id) && id > 0) onAccepted({ hash: pick.hash, id });
     log("Accepted: " + JSON.stringify(pick.title) + (/^\d+$/.test(job.jobId ?? "") ? " (job " + job.jobId + ")" : ""));
   }
   if (recentlyAttempted) log(recentlyAttempted + " skipped because this tool already attempted them within the last hour.");
