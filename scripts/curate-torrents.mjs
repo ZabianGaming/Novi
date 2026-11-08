@@ -136,13 +136,13 @@ async function main() {
       lastSearch = Date.now();
       return searchConfiguredIndexers(query, context, [configured, native]);
     };
-    const cachedMetadata = async (hashes, files) => {
+    const cachedFiles = async (hashes, files) => {
       if (!torbox || !hashes.length) return new Map();
-      try { return await torbox.cachedMetadata(hashes, files); }
+      try { return await torbox.cachedFiles(hashes, files); }
       catch (error) {
         if (error.status !== 429) throw error;
         await delay(60_000);
-        return torbox.cachedMetadata(hashes, files);
+        return torbox.cachedFiles(hashes, files);
       }
     };
     const collections = new Map();
@@ -164,7 +164,7 @@ async function main() {
       try {
         const title = await tvdb.getTitle(row.media_type, row.tvdb_id);
         const asOf = run.scanThrough ?? run.asOf;
-        const result = { ...await scanTitle(title, { ...run, asOf, search, cachedMetadata, findCollections }), asOf };
+        const result = { ...await scanTitle(title, { ...run, asOf, search, cachedFiles, findCollections }), asOf };
         const status = result.missing || result.providerFailures ? "partial" : "done";
         save.run(status, JSON.stringify(result), row.position);
         console.log(label + " " + status + " (" + result.selections.length + " picks, " + result.missing + " missing)");

@@ -102,7 +102,7 @@ export async function refreshCuratedLink(hash: string, preset?: PlaybackQualityI
       const response = await searchConfiguredIndexers(query, context);
       return { ...response, results: response.results.filter(item => !excluded.has(magnetInfoHash(item.sourceUrl ?? "") ?? "")) };
     },
-    cachedMetadata: (hashes: string[], files: boolean) => torbox.cachedMetadata(hashes.slice(0, 60), files),
+    cachedFiles: (hashes: string[], files: boolean) => torbox.cachedFiles(hashes.slice(0, 60), files),
   };
   const titleFor = (pick: SavedPick) => titles.get(pick.media_type + ":" + pick.tvdb_id)!;
   let bundle: Awaited<ReturnType<typeof scanTitle>>["selections"][number] | undefined;

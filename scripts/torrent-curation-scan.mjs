@@ -4,6 +4,7 @@ import { candidateScore } from "../modules/acquisition/playback-profile.ts";
 import { hasUnsafePayloadMarker } from "../modules/acquisition/release-match.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { PLAYBACK_QUALITY_PROFILES } from "../modules/profiles/playback-quality.ts";
+import { nearStreamingTarget } from "../modules/profiles/streaming-profile.ts";
 import { isUpcomingRelease } from "../modules/tvdb/release.ts";
 
 const VIDEO = /\.(?:mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mpg|mpeg)$/i;
@@ -22,7 +23,7 @@ export function targetQueue(items) {
   return [...targets.values()];
 }
 
-export async function scanTitle(title, { preset, search, cachedMetadata, asOf, findCollections = async () => [],
+export async function scanTitle(title, { preset, search, cachedFiles, asOf, findCollections = async () => [],
   requireFullCollection = false, onlyScope = null }) {
   const settings = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const profile = { ...settings, streaming: { preset, gbPerHour: settings.gbPerHour, releaseLanguage: "english" } };
@@ -43,7 +44,7 @@ export async function scanTitle(title, { preset, search, cachedMetadata, asOf, f
       }
     }
     const hashes = [...byHash.keys()];
-    const cached = await cachedMetadata(hashes, minutes > 0 && scope.episode == null);
+    const cached = await cachedFiles(hashes, minutes > 0 && scope.episode == null);
     return [...byHash].filter(([hash, release]) => cached.has(hash) || (release.seeders ?? 0) >= 3)
       .map(([hash, release]) => ({
         hash, magnet: release.sourceUrl, title: release.title, size: release.size, seeders: release.seeders,
@@ -71,20 +72,32 @@ export async function scanTitle(title, { preset, search, cachedMetadata, asOf, f
     for (const collection of await findCollections(title)) {
       const members = collection.members.filter(member => !isUpcomingRelease(member, new Date(asOf)));
       if (members.length < 2) continue;
-      const packs = await candidates(collection.name, {}, (release, context) =>
+      const candidatesForPack = await candidates(collection.name, {}, (release, context) =>
         isRelevantRelease(release, { ...context, title: collection.name, year: null, imdbId: null }, "english")
         || relevant(release, context), members.reduce((total, member) => total + (member.runtime || 120), 0));
-      for (const pack of packs) {
-        const verified = new Set();
-        for (const file of pack.files.filter(file => VIDEO.test(file) && !SAMPLE.test(file))) {
-          const name = file.split(/[\\/]/).at(-1).replace(VIDEO, "");
+      const eligible = [];
+      for (const pack of candidatesForPack) {
+        const verified = new Map();
+        for (const file of pack.files.filter(file => VIDEO.test(file.name) && !SAMPLE.test(file.name))) {
+          const name = file.name.split(/[\\/]/).at(-1).replace(VIDEO, "");
           const matches = members.filter(member => relevant({ title: name, categories: [] },
             { title: member.name, year: member.year, query: member.name, mediaType: "movie" }));
-          if (matches.length === 1) verified.add(matches[0].tvdbId);
+          if (matches.length !== 1 || !Number.isSafeInteger(file.size) || file.size <= 0) continue;
+          const member = matches[0];
+          const context = { mediaType: "movie", individualFile: true, runtimeMinutes: member.runtime || 120 };
+          if (!nearStreamingTarget(name, file.size, profile.streaming, context)) continue;
+          const score = candidateScore({ ...pack, title: name, size: file.size }, profile, null, context);
+          verified.set(member.tvdbId, Math.max(verified.get(member.tvdbId) ?? 0, score));
         }
         if (verified.size < 2 || !verified.has(title.tvdbId) || (requireFullCollection && verified.size !== members.length)) continue;
-        choose(pack, "movie");
-        selections[0].collectionMembers = [...verified];
+        const total = pack.files.every(file => Number.isSafeInteger(file.size) && file.size > 0)
+          ? pack.files.reduce((sum, file) => sum + file.size, 0) : null;
+        const score = [...verified.values()].reduce((sum, value) => sum + value, 0) / verified.size + 60;
+        eligible.push({ ...pack, size: total, score, members: [...verified.keys()] });
+      }
+      const pack = eligible.sort((a, b) => b.members.length - a.members.length || b.score - a.score || a.hash.localeCompare(b.hash))[0];
+      if (choose(pack, "movie")) {
+        selections[0].collectionMembers = pack.members;
         return { selections, missing: 0, providerFailures };
       }
     }
@@ -100,8 +113,8 @@ export async function scanTitle(title, { preset, search, cachedMetadata, asOf, f
   const all = seasons.flatMap(season => season.episodes);
   if (!all.length) return { selections, missing: 0, providerFailures };
   const covers = (release, episodes) => episodes.every(episode => release.files.some(file =>
-    VIDEO.test(file) && !SAMPLE.test(file)
-      && matchesEpisodeFile(file, episode.seasonNumber, episode.episodeNumber, null)));
+    VIDEO.test(file.name) && !SAMPLE.test(file.name)
+      && matchesEpisodeFile(file.name, episode.seasonNumber, episode.episodeNumber, null)));
   const searchShow = onlyScope === 0 || (onlyScope === null && seasons.length > 1);
   const packs = searchShow ? await candidates(title.name + " Complete", {}, packRelevant, runtime(all)) : [];
   if (searchShow && choose(packs.find(release => covers(release, all)), "show", all)) {

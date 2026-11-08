@@ -177,10 +177,6 @@ export class TorBoxClient {
     return new Set((await this.cachedFiles(hashes, false)).keys());
   }
 
-  async cachedMetadata(hashes: string[], listFiles = true): Promise<Map<string, string[]>> {
-    return new Map([...await this.cachedFiles(hashes, listFiles)].map(([hash, files]) => [hash, files.map(file => file.name)]));
-  }
-
   async cachedFiles(hashes: string[], listFiles = true): Promise<Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>> {
     const unique = [...new Set(hashes.map((hash) => hash.toLowerCase()))].filter((hash) => /^[a-f0-9]{40}$/.test(hash));
     const cached = new Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>();

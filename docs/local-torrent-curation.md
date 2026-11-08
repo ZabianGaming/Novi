@@ -24,6 +24,9 @@ by default. `--per-type` adjusts the popularity quota for a new queue.
 Use `--top-movies 50` with a new database for the 50 most popular movies
 without playlist or TV targets. Verified movie packs may also cover other
 movies in the same collection when published.
+Movie pack selection checks the actual cached files against each movie's
+runtime and chosen preset. If the requested movie falls outside the preset
+or its size is unavailable, the scanner searches for a standalone release.
 `--max-titles` limits the number processed per invocation. Run the same
 command again to continue from the last completed title. `--retry` also
 retries targets with provider failures or missing selections. Use a different
