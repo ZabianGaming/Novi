@@ -109,3 +109,19 @@ key, across runs and scan databases in this checkout. The counter lives in
 reaches its budget, it prints when to retry. Rerun the command to continue.
 TorBox also counts uncached requests sent by playback or other tools using the
 same key. The command stops if TorBox returns a rate-limit error.
+
+## Manage picks in System Settings
+
+Review and manually apply
+\`supabase/migrations/202611070003_curated_link_dashboard.sql\`. In Novi, open
+**System Settings → Library → Saved links** as an administrator. Search by
+release name or TVDB ID, filter by media type, and sort by size, date, or name.
+Expand a release to view the titles and TV coverage it serves.
+
+**Fetch new link** searches configured indexers with the saved size preset or
+the replacement preset you select. For a movie group, it first tries to find
+one release covering every member, then tries individual movies. For TV, the
+replacement must cover the saved scope. Novi saves the replacement only after
+it finds a pick for every affected selection. The old hash is excluded from
+future picks and playback for that coverage. This action searches one group
+at a time and supports up to 25 saved selections per group.

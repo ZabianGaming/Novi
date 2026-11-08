@@ -22,6 +22,7 @@ import { SearchProfileSettings } from "./search-profile-settings";
 import { RuntimeSettings } from "./runtime-settings";
 import { hydrateRuntimeConfiguration } from "@/modules/settings/runtime-configuration";
 import { OperationsSettings } from "./operations-settings";
+import { CuratedLinksSettings } from "./curated-links-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,7 @@ export default async function SettingsPage() {
     <main className={styles.page}>
       <CatalogHeader section="settings" account={{ id: user!.id, displayName: user!.displayName, role: user!.role, createdAt: "" }} mobileTitle="System Settings" />
       <SettingsWorkspace>
+      <SettingsPanel id="curated-links"><CuratedLinksSettings /></SettingsPanel>
       {isAdmin(user) ? <SettingsPanel id="setup"><section className={styles.section} id="setup"><div className={styles.heading}><div><h2>Connections & API Keys</h2></div><span>Enter provider and account values here instead of maintaining them in an environment file. Saved settings override matching environment values.</span></div><RuntimeSettings /></section></SettingsPanel> : null}
       <SettingsPanel id="accounts"><section className={styles.section} id="accounts"><div className={styles.heading}><div><h2>{auth.configured ? "Supabase accounts" : "Local profiles"}</h2></div><span>{auth.configured ? "Users enroll once with this server’s code, then use email and password on every device. Owners can review access and send setup emails." : "Configure Supabase to synchronize secure accounts and progress across devices."}</span></div>{auth.configured && user && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} /> : <AccountSettings />}</section></SettingsPanel>
       {isAdmin(user) ? <SettingsPanel id="profiles"><section className={styles.section} id="profiles"><div className={styles.heading}><div><h2>Playback quality</h2></div><span>Adjust the quality and size weights used to rank playback quality.</span></div><SearchProfileSettings /></section></SettingsPanel> : null}

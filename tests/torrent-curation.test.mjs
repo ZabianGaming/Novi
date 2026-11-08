@@ -65,4 +65,14 @@ test("a collection magnet lists only verified movie members", async () => {
   ] }];
   const result = await scanTitle(movie, dependencies);
   assert.deepEqual(result.selections[0]?.collectionMembers, [1, 2]);
+  const complete = await scanTitle(movie, { ...dependencies, requireFullCollection: true });
+  assert.deepEqual(complete.selections, [], "dashboard refresh requires a pack covering every member");
+});
+
+test("a targeted episode refresh does not search the show or season", async () => {
+  const dependencies = fixture({ "Example Show S02E01": [release("Example.Show.S02E01.1080p", "b")] }, {});
+  const title = { ...series, seasons: [series.seasons[1]] };
+  const result = await scanTitle(title, { ...dependencies, onlyScope: 20001 });
+  assert.deepEqual(dependencies.searched, ["Example Show S02E01"]);
+  assert.deepEqual(result.selections[0].coverage, [20001]);
 });

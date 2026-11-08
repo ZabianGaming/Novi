@@ -22,7 +22,8 @@ export function targetQueue(items) {
   return [...targets.values()];
 }
 
-export async function scanTitle(title, { preset, search, cachedMetadata, asOf, findCollections = async () => [] }) {
+export async function scanTitle(title, { preset, search, cachedMetadata, asOf, findCollections = async () => [],
+  requireFullCollection = false, onlyScope = null }) {
   const settings = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const profile = { ...settings, streaming: { preset, gbPerHour: settings.gbPerHour, releaseLanguage: "english" } };
   const input = { title: title.name, year: title.year, mediaType: title.mediaType, imdbId: title.imdbId };
@@ -81,12 +82,13 @@ export async function scanTitle(title, { preset, search, cachedMetadata, asOf, f
             { title: member.name, year: member.year, query: member.name, mediaType: "movie" }));
           if (matches.length === 1) verified.add(matches[0].tvdbId);
         }
-        if (verified.size < 2 || !verified.has(title.tvdbId)) continue;
+        if (verified.size < 2 || !verified.has(title.tvdbId) || (requireFullCollection && verified.size !== members.length)) continue;
         choose(pack, "movie");
         selections[0].collectionMembers = [...verified];
         return { selections, missing: 0, providerFailures };
       }
     }
+    if (requireFullCollection) return { selections, missing: 1, providerFailures };
     const picks = await candidates(baseQuery, {}, relevant, title.runtime || 120);
     choose(picks[0], "movie");
     return { selections, missing: selections.length ? 0 : 1, providerFailures };
@@ -100,16 +102,20 @@ export async function scanTitle(title, { preset, search, cachedMetadata, asOf, f
   const covers = (release, episodes) => episodes.every(episode => release.files.some(file =>
     VIDEO.test(file) && !SAMPLE.test(file)
       && matchesEpisodeFile(file, episode.seasonNumber, episode.episodeNumber, null)));
-  const packs = seasons.length > 1 ? await candidates(title.name + " Complete", {}, packRelevant, runtime(all)) : [];
-  if (seasons.length > 1 && choose(packs.find(release => covers(release, all)), "show", all)) {
+  const searchShow = onlyScope === 0 || (onlyScope === null && seasons.length > 1);
+  const packs = searchShow ? await candidates(title.name + " Complete", {}, packRelevant, runtime(all)) : [];
+  if (searchShow && choose(packs.find(release => covers(release, all)), "show", all)) {
     return { selections, missing: 0, providerFailures };
   }
+  if (onlyScope === 0) return { selections, missing: all.length, providerFailures };
   let missing = 0;
   for (const season of seasons) {
     const seasonNumber = season.seasonNumber;
     const marker = "S" + String(seasonNumber).padStart(2, "0");
-    const seasonPicks = await candidates(title.name + " " + marker, { season: seasonNumber }, packRelevant, runtime(season.episodes));
+    const seasonPicks = onlyScope === null || onlyScope % 10000 === 0
+      ? await candidates(title.name + " " + marker, { season: seasonNumber }, packRelevant, runtime(season.episodes)) : [];
     if (choose([...seasonPicks, ...packs].find(release => covers(release, season.episodes)), "season:" + seasonNumber, season.episodes)) continue;
+    if (onlyScope !== null && onlyScope % 10000 === 0) { missing += season.episodes.length; continue; }
     for (const episode of season.episodes) {
       const ep = episode.episodeNumber;
       const episodePicks = await candidates(title.name + " " + marker + "E" + String(ep).padStart(2, "0"),

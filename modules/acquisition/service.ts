@@ -42,7 +42,7 @@ import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 import { listKeptRetentionPolicies } from "../library/retention.ts";
-import { lookupCuratedTorrent, promoteCuratedTorrent, type CuratedTorrent } from "./curated-torrents.ts";
+import { lookupCuratedTorrent, promoteCuratedTorrent, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
 import { readTorBoxFileReference, rememberTorBoxFile } from "./torbox-file-references.ts";
 
 export interface AcquisitionInput extends HdrContext { successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
@@ -770,7 +770,11 @@ async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInpu
   const qualityWeights=await getPlaybackQuality(databaseBinding(),streamingProfile.preset);
   const { preferConservativeFormats } = await loadPlaybackSettings(databaseBinding() ?? undefined);
   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
-  const rejectedVersionHashes = item && scope ? (await readVersions(databaseBinding(), scope, item)).filter(row => row.rejected).map(row => row.hash) : [];
+  const [rejectedVersions, replaced] = await Promise.all([
+    item && scope ? readVersions(databaseBinding(), scope, item) : [],
+    typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" ? replacedCuratedHashes(input) : [],
+  ]);
+  const rejectedVersionHashes = [...new Set([...replaced, ...rejectedVersions.filter(row => row.rejected).map(row => row.hash)])];
   const successfulVersionHashes = item && scope && input.deviceId && input.deviceProfile && !input.download ? await successfulVersions(databaseBinding(), scope, item, await playbackDeviceKey(input.deviceId, input.deviceProfile)) : [];
   const providerStreaming = Boolean(input.directOnly && !input.download && await new TorBoxClient().supportsWebStreaming().catch(() => false));
   return {...input, providerStreaming, successfulVersionHashes, rejectedVersionHashes, preferConservativeFormats, streamingProfile,qualityWeights};

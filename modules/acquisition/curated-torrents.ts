@@ -4,6 +4,19 @@ import { magnetInfoHash } from "./torrent-hash.ts";
 export interface CuratedTorrent { hash: string; magnet: string; title: string; size: number | null; scope: number }
 interface CuratedTarget { tvdbId: number; mediaType: "movie" | "series"; season?: number | null; episode?: number | null }
 
+export async function replacedCuratedHashes(input: CuratedTarget): Promise<string[]> {
+  const { season, episode } = input;
+  if (input.mediaType === "series" && (season == null || episode == null)) return [];
+  try {
+    const { client, serverId } = policyConnection();
+    let query = client.from("novi_replaced_curated_torrents").select("hash")
+      .eq("server_id", serverId).eq("media_type", input.mediaType).eq("tvdb_id", input.tvdbId);
+    if (season != null && episode != null && input.mediaType === "series") query = query.contains("coverage", [season * 10000 + episode]);
+    const { data, error } = await query.abortSignal(AbortSignal.timeout(1500));
+    return error ? [] : (data ?? []).map(row => row.hash);
+  } catch { return []; }
+}
+
 export async function lookupCuratedTorrent(input: CuratedTarget, preset: string): Promise<CuratedTorrent | null> {
   if (process.env.NOVI_POLICY_STORE !== "supabase" || !Number.isInteger(input.tvdbId) || input.tvdbId < 1) return null;
   const { season, episode } = input;
