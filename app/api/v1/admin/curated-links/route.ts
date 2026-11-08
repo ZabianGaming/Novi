@@ -1,6 +1,6 @@
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { curatedLinkNames, CuratedLinkError, listCuratedLinks, refreshCuratedLink } from "@/modules/acquisition/curated-link-dashboard";
+import { curatedLinkDetails, CuratedLinkError, listCuratedLinks, refreshCuratedLink } from "@/modules/acquisition/curated-link-dashboard";
 import { PLAYBACK_QUALITY_PROFILES } from "@/modules/profiles/playback-quality";
 
 const headers = { "cache-control": "private, no-store" };
@@ -11,8 +11,9 @@ export async function GET(request: Request) {
     const query = new URL(request.url).searchParams;
     const hash = query.get("group");
     if (hash !== null) {
-      if (!validHash(hash)) throw new CuratedLinkError("Invalid saved link.", 400);
-      return { names: await curatedLinkNames(hash) };
+      const offset = Number(query.get("offset") ?? 0);
+      if (!validHash(hash) || !Number.isInteger(offset) || offset < 0 || offset > 10000) throw new CuratedLinkError("Invalid saved link.", 400);
+      return curatedLinkDetails(hash, offset);
     }
     const page = Number(query.get("page") ?? 0);
     const type = query.get("type") ?? "all", sort = query.get("sort") ?? "newest";

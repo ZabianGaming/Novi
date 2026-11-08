@@ -7,8 +7,11 @@ import styles from "./curated-links.module.css";
 
 interface Member { type: "movie" | "series"; id: number; scope: number; episodes: number; preset: string }
 interface LinkGroup { hash: string; title: string; size: number | null; saved: string; members: Member[] }
+interface MemberDetail { name: string; files: Array<{ name: string; size: number | null }> }
 const endpoint = "/api/v1/admin/curated-links";
 const presetNames: Record<string, string> = { compact: "Compact", balanced: "Standard", cinema: "Cinema" };
+const formatSize = (size: number | null) => size == null ? "Size unavailable" : size >= 1e9
+  ? `${(size / 1e9).toFixed(2)} GB` : `${Math.round(size / 1e6)} MB`;
 
 export function CuratedLinksSettings() {
   const pane = useSettingsPane();
@@ -83,33 +86,51 @@ export function CuratedLinksSettings() {
 }
 
 function LinkRow({ group, busy, refresh }: { group: LinkGroup; busy?: string; refresh: () => void }) {
-  const [names, setNames] = useState<Record<string, string>>();
+  const [details, setDetails] = useState<Record<string, MemberDetail>>();
   const [loading, setLoading] = useState(false);
+  const [detailError, setDetailError] = useState(false);
   const movies = group.members.filter(member => member.type === "movie").length;
   const episodes = group.members.reduce((count, member) => count + member.episodes, 0);
   const presets = [...new Set(group.members.map(member => presetNames[member.preset] ?? member.preset))];
-  async function loadNames() {
-    if (names || loading) return;
+  async function loadDetails() {
+    if ((details && !detailError) || loading) return;
     setLoading(true);
+    setDetailError(false);
     try {
-      const response = await fetch(endpoint + "?" + new URLSearchParams({ group: group.hash }));
-      if (response.ok) setNames((await response.json()).names);
-    } catch { /* Keep the TVDB IDs available when metadata is offline. */ }
+      let offset: number | null = 0;
+      while (offset !== null && offset < group.members.length) {
+        const params = new URLSearchParams({ group: group.hash, offset: String(offset) });
+        const response = await fetch(endpoint + "?" + params);
+        if (!response.ok) throw new Error();
+        const page: { details: Record<string, MemberDetail>; nextOffset: number | null } = await response.json();
+        setDetails(previous => ({ ...previous, ...page.details }));
+        offset = page.nextOffset;
+      }
+    } catch { setDetailError(true); }
     finally { setLoading(false); }
   }
   return <article className={styles.row}>
     <div className={styles.summary}>
       <div><h3>{group.title}</h3><p>{[movies ? `${movies} ${movies === 1 ? "movie" : "movies"}` : "", episodes ? `${episodes} ${episodes === 1 ? "episode" : "episodes"}` : "", ...presets].filter(Boolean).join(" · ")}</p></div>
-      <div className={styles.metrics}><span>{group.size == null ? "Unknown size" : group.size >= 1e9 ? `${(group.size / 1e9).toFixed(2)} GB` : `${Math.round(group.size / 1e6)} MB`}</span><time dateTime={group.saved}>{group.saved}</time></div>
+      <div className={styles.metrics}><span>{formatSize(group.size)}</span><time dateTime={group.saved}>{group.saved}</time></div>
       <button type="button" disabled={Boolean(busy)} onClick={refresh}>{busy === group.hash ? "Searching…" : "Fetch new link"}</button>
     </div>
-    <details onToggle={event => { if (event.currentTarget.open) void loadNames(); }}>
+    <details onToggle={event => { if (event.currentTarget.open) void loadDetails(); }}>
       <summary>{group.members.length === 1 ? "View saved coverage" : `View ${group.members.length} grouped selections`}</summary>
-      <ul>{group.members.map(member => <li key={`${member.type}:${member.id}:${member.scope}`}>
-        {names?.[`${member.type}:${member.id}`] ?? `${member.type === "movie" ? "Movie" : "Show"} · TVDB ${member.id}`}
+      {loading && <p role="status">Loading file details…</p>}
+      {detailError && <p role="alert">Some file details could not be loaded. <button type="button" onClick={() => void loadDetails()}>Retry</button></p>}
+      <ul className={styles.members}>{group.members.map(member => {
+        const detail = details?.[`${member.type}:${member.id}`];
+        const files = detail?.files ?? [];
+        return <li key={`${member.type}:${member.id}:${member.scope}`}>
+        {detail?.name ?? `${member.type === "movie" ? "Movie" : "Show"} · TVDB ${member.id}`}
         {member.type === "series" && ` · ${member.scope === 0 ? "Show pack" : member.scope % 10000 === 0
           ? `Season ${member.scope / 10000}` : `Season ${Math.floor(member.scope / 10000)}, episode ${member.scope % 10000}`}`}
-      </li>)}</ul>
+        {member.type === "movie" && (files.length > 1 ? <ul>{files.map((file, index) =>
+          <li key={`${file.name}:${index}`}>{file.name} <span className={styles.fileSize}>{formatSize(file.size)}</span></li>)}</ul>
+          : (detail || !loading) && <span className={styles.fileSize}>{formatSize(files[0]?.size ?? null)}</span>)}
+      </li>;
+      })}</ul>
     </details>
   </article>;
 }

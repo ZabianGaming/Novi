@@ -1,7 +1,7 @@
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { searchConfiguredIndexers } from "../indexers/search.ts";
 import { magnetInfoHash } from "./torrent-hash.ts";
-import { parseReleaseIdentity } from "./release-identity.ts";
+import { evaluateReleaseIdentity, parseReleaseIdentity } from "./release-identity.ts";
 import { TorBoxClient } from "../torbox/client.ts";
 import { TvdbClient, type TitleDetail } from "../tvdb/client.ts";
 import { scanTitle } from "../../scripts/torrent-curation-scan.mjs";
@@ -35,19 +35,45 @@ export async function listCuratedLinks(search: string, type: string, sort: strin
   return data;
 }
 
-export async function curatedLinkNames(hash: string) {
-  const picks = await group(policyConnection(), hash);
+const detailPageSize = 16;
+const movieVideo = /\.(?:mkv|mp4|m4v|webm|avi|mov|ts|m2ts|mpg|mpeg)$/i;
+const extras = /(?:^|[/\\ ._-])(?:sample|trailer|featurette|extras?|behind[ ._-]+the[ ._-]+scenes)(?:[/\\ ._-]|$)/i;
+
+export function movieFilesForTitle(files: Array<{ name: string; size: number | null; mediaType: string | null }>,
+  movie: Pick<TitleDetail, "name" | "year">) {
+  return files.flatMap(file => {
+    const basename = file.name.split(/[\\/]/).at(-1)!;
+    if ((!movieVideo.test(basename) && !file.mediaType?.startsWith("video/")) || extras.test(file.name)) return [];
+    const name = basename.replace(movieVideo, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
+    return evaluateReleaseIdentity(name, { title: movie.name, year: movie.year, mediaType: "movie" }).accepted
+      ? [{ name: basename, size: file.size }] : [];
+  });
+}
+
+export async function curatedLinkDetails(hash: string, offset: number) {
+  const { client, serverId } = policyConnection();
+  const { data, error } = await client.from("novi_curated_torrent_picks").select("media_type,tvdb_id")
+    .eq("server_id", serverId).eq("hash", hash).order("media_type").order("tvdb_id").order("scope")
+    .range(offset, offset + detailPageSize - 1);
+  if (error) throw new CuratedLinkError("Saved coverage is unavailable.");
+  if (!data?.length && offset === 0) throw new CuratedLinkError("This saved link no longer exists. Reload the list.", 404);
+  const picks = data as Array<Pick<SavedPick, "media_type" | "tvdb_id">>;
   const tvdb = new TvdbClient();
   const unique = new Map(picks.map(pick => [pick.media_type + ":" + pick.tvdb_id, pick]));
-  const result: Record<string, string> = {};
+  const result: Record<string, { name: string; files: ReturnType<typeof movieFilesForTitle> }> = {};
+  const files = picks.some(pick => pick.media_type === "movie")
+    ? (await new TorBoxClient().cachedFiles([hash]).catch(() => null))?.get(hash) ?? [] : [];
   const entries = [...unique];
-  for (let offset = 0; offset < entries.length; offset += 4) {
-    await Promise.all(entries.slice(offset, offset + 4).map(async ([key, pick]) => {
-      try { result[key] = (await tvdb.getTitle(pick.media_type, pick.tvdb_id)).name; }
+  for (let index = 0; index < entries.length; index += 2) {
+    await Promise.all(entries.slice(index, index + 2).map(async ([key, pick]) => {
+      try {
+        const title = await tvdb.getTitle(pick.media_type, pick.tvdb_id);
+        result[key] = { name: title.name, files: pick.media_type === "movie" ? movieFilesForTitle(files, title) : [] };
+      }
       catch { /* The TVDB ID still identifies this saved title. */ }
     }));
   }
-  return result;
+  return { details: result, nextOffset: picks.length === detailPageSize ? offset + detailPageSize : null };
 }
 
 export async function refreshCuratedLink(hash: string, preset?: PlaybackQualityId) {
