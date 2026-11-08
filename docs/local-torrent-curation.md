@@ -3,7 +3,11 @@
 ## Windows app
 
 Open **Novi Curation.exe** from `outputs/curation-desktop`. It includes its
-scanner and Node runtime. Choose your Novi `.env.local` file if the app does
+scanner and Node runtime. The React interface uses the Microsoft Edge
+WebView2 Runtime and opens in dark mode by default. Use the theme button to
+switch themes. The app remembers your choice.
+
+Choose your Novi `.env.local` file if the app does
 not find it automatically. The file supplies TVDB and optional TorBox
 credentials, plus Supabase credentials for publishing. Publish targets use the
 existing preview deployment profile beside the configuration directory, or
