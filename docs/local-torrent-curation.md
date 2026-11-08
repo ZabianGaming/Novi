@@ -21,6 +21,9 @@ npm run curate:torrents -- scan --retry --max-titles 10
 The first scan snapshots the queue and cutoff date. The queue includes
 playlist titles followed by up to 500 popular movies and 500 popular shows
 by default. `--per-type` adjusts the popularity quota for a new queue.
+Use `--top-movies 50` with a new database for the 50 most popular movies
+without playlist or TV targets. Verified movie packs may also cover other
+movies in the same collection when published.
 `--max-titles` limits the number processed per invocation. Run the same
 command again to continue from the last completed title. `--retry` also
 retries targets with provider failures or missing selections. Use a different

@@ -11,6 +11,7 @@
 - Limit local cache warming to 50 submission attempts per rolling hour per TorBox API key across scan databases.
 - Save verified TorBox torrent and file IDs per account so repeat playback can skip the full Downloads list, and backfill those IDs when publishing curated picks.
 - Add a Saved links dashboard to System Settings with search, sorting, grouped coverage, and replacement searches for individual releases and movie packs.
+- Add a movie-only popularity scan that skips playlist and TV targets.
 
 ## 2026-11-06 - iPad browsing
 

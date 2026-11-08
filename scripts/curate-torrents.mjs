@@ -33,6 +33,7 @@ async function main() {
     options: {
       help: { type: "boolean" }, db: { type: "string", default: ".novi/torrent-curation.sqlite" },
       preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
+      "top-movies": { type: "string" },
       "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
       upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" },
       submit: { type: "boolean" }, limit: { type: "string" },
@@ -41,7 +42,7 @@ async function main() {
   const [command] = positionals;
   if (values.help || !command) {
     console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache> [--db PATH]\n"
-      + "Scan options: --preset compact|standard|cinema --per-type 500 --max-titles N --retry --upgrade --skip-user-playlists\n"
+      + "Scan options: --preset compact|standard|cinema --per-type 500 --top-movies N --max-titles N --retry --upgrade --skip-user-playlists\n"
       + "Publish options: --replace-preset\n"
       + "Cache options: --limit 5 --submit");
     return;
@@ -76,6 +77,8 @@ async function main() {
   const preset = playbackQualityId(values.preset === "standard" ? "balanced" : values.preset ?? "balanced");
   if (!preset) throw new Error("Choose compact, standard, or cinema.");
   const perType = integer(values["per-type"] ?? "500", 0, 5000);
+  const topMovies = values["top-movies"] === undefined ? null : integer(values["top-movies"], 1, 5000);
+  if (topMovies !== null && (values["per-type"] !== undefined || values.upgrade)) throw new Error("--top-movies cannot be combined with --per-type or --upgrade.");
   const maxTitles = integer(values["max-titles"] ?? "1000000", 1, 1000000);
   const tvdb = new TvdbClient();
   const torbox = process.env.TORBOX_API_KEY?.trim() ? new TorBoxClient() : null;
@@ -89,14 +92,18 @@ async function main() {
       + "CREATE TABLE IF NOT EXISTS targets (position INTEGER PRIMARY KEY, media_type TEXT NOT NULL, tvdb_id INTEGER NOT NULL,"
       + " status TEXT NOT NULL DEFAULT 'pending', result TEXT);");
     const existing = db.prepare("SELECT value FROM settings WHERE key='run'").get();
+    if (existing && topMovies !== null && JSON.parse(existing.value).topMovies !== topMovies) {
+      throw new Error("Use a new database to start a different top-movies scan.");
+    }
     if (values.upgrade && !existing) throw new Error("Run an initial scan before upgrading.");
-    const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10) };
+    const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10), ...(topMovies !== null ? { topMovies } : {}) };
     if (existing && values.preset && preset !== run.preset) throw new Error("Use a new database to change the preset.");
     if (!existing) {
-      const playlists = values["skip-user-playlists"] ? [] : await playlistTitles(url, secretKey);
-      const movieTitles = await popular(tvdb, "movie", perType, run.asOf);
-      const seriesTitles = await popular(tvdb, "series", perType, run.asOf);
-      const queue = targetQueue([...playlists, ...starters.flatMap(playlist => playlist.items), ...movieTitles, ...seriesTitles]);
+      const playlists = topMovies !== null || values["skip-user-playlists"] ? [] : await playlistTitles(url, secretKey);
+      const movieTitles = await popular(tvdb, "movie", topMovies ?? perType, run.asOf);
+      const seriesTitles = topMovies === null ? await popular(tvdb, "series", perType, run.asOf) : [];
+      const starterTitles = topMovies === null ? starters.flatMap(playlist => playlist.items) : [];
+      const queue = targetQueue([...playlists, ...starterTitles, ...movieTitles, ...seriesTitles]);
       const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id) VALUES (?, ?, ?)");
       db.exec("BEGIN IMMEDIATE");
       try {
