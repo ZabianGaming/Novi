@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-08 - Watchlist bookmark
+
+- Show the same gold bookmark used on media details beside saved titles in the watchlist.
+
 ## 2026-11-08 - Public playlist tabs
 
 - Add Movies and TV Shows tabs to public playlist browsing on the website and TV, with search links opening the matching tab.
