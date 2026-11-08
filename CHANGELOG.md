@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-08 - Saved links checks
+
+- Fix TypeScript errors in the Saved links dashboard, its API request, and the torrent scanner options used for replacement searches.
+
 ## 2026-11-07 - Local torrent curation
 
 - Add a resumable local scan that combines popular TVDB titles with Novi playlist titles and ranks magnet candidates with a selected size preset.

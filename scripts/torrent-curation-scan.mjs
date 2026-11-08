@@ -11,6 +11,9 @@ const VIDEO = /\.(?:mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mpg|mpeg)$/i;
 const SAMPLE = /(?:^|[\\/ ._-])sample(?:[\\/ ._-]|$)/i;
 const episodeKey = episode => episode.tvdbId;
 
+/** @typedef {import("../modules/tvdb/client.ts").TitleDetail} TitleDetail */
+/** @typedef {(title: TitleDetail) => Promise<Array<{ name: string; members: TitleDetail[] }>>} FindCollections */
+
 export function targetQueue(items) {
   const targets = new Map();
   for (const item of items) {
@@ -23,8 +26,9 @@ export function targetQueue(items) {
   return [...targets.values()];
 }
 
-export async function scanTitle(title, { preset, search, cachedFiles, asOf, findCollections = async () => [],
-  requireFullCollection = false, onlyScope = null }) {
+export async function scanTitle(title, { preset, search, cachedFiles, asOf,
+  findCollections = /** @type {FindCollections} */ (async () => []),
+  requireFullCollection = false, onlyScope = /** @type {number | null} */ (null) }) {
   const settings = PLAYBACK_QUALITY_PROFILES.find(entry => entry.id === preset);
   const profile = { ...settings, streaming: { preset, gbPerHour: settings.gbPerHour, releaseLanguage: "english" } };
   const input = { title: title.name, year: title.year, mediaType: title.mediaType, imdbId: title.imdbId };

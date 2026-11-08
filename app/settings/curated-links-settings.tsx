@@ -7,6 +7,8 @@ import styles from "./curated-links.module.css";
 
 interface Member { type: "movie" | "series"; id: number; scope: number; episodes: number; preset: string }
 interface LinkGroup { hash: string; title: string; size: number | null; saved: string; members: Member[] }
+interface LinkList { groups: LinkGroup[]; total: number }
+interface LinkMutation { count: number; grouped?: boolean }
 interface MemberDetail { name: string; files: Array<{ name: string; size: number | null }> }
 const endpoint = "/api/v1/admin/curated-links";
 const presetNames: Record<string, string> = { compact: "Compact", balanced: "Standard", cinema: "Cinema" };
@@ -23,7 +25,7 @@ export function CuratedLinksSettings() {
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(0);
   const [preset, setPreset] = useState("");
-  const [list, setList] = useState<{ groups: LinkGroup[]; total: number }>();
+  const [list, setList] = useState<LinkList>();
   const [loading, setLoading] = useState(false);
   const [version, setVersion] = useState(0);
   const [loadError, setLoadError] = useState("");
@@ -39,7 +41,7 @@ export function CuratedLinksSettings() {
       try {
         const params = new URLSearchParams({ q: query, type, sort, page: String(page) });
         const response = await fetch(endpoint + "?" + params, { signal: controller.signal });
-        const result = await response.json();
+        const result = await response.json() as LinkList & { detail?: string };
         if (!response.ok) throw new Error(result.detail);
         if (page > 0 && result.total <= page * 25) setPage(Math.max(0, Math.ceil(result.total / 25) - 1));
         else setList(result);
@@ -56,7 +58,7 @@ export function CuratedLinksSettings() {
     try {
       const response = await fetch(endpoint, { method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ hash: group.hash, preset: preset || null }) });
-      const result = await response.json();
+      const result = await response.json() as LinkMutation & { detail?: string };
       if (!response.ok) throw new Error(result.detail);
       setNotice(result.grouped ? "Saved a replacement link for the full movie group."
         : result.count === 1 ? "Saved a replacement link." : `Updated ${result.count} saved selections.`);
@@ -74,7 +76,7 @@ export function CuratedLinksSettings() {
     try {
       const params = new URLSearchParams({ group: group.hash, count: String(count) });
       const response = await fetch(endpoint + "?" + params, { method: "DELETE" });
-      const result = await response.json();
+      const result = await response.json() as LinkMutation & { detail?: string };
       if (!response.ok) throw new Error(result.detail);
       setNotice(`Deleted the link and ${result.count === 1 ? "its saved selection" : `all ${result.count} saved selections`}.`);
       setList(previous => previous && { total: previous.total - 1, groups: previous.groups.filter(item => item.hash !== group.hash) });

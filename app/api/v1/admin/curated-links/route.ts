@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   return admin(async () => {
-    const body = await request.json().catch(() => null);
+    const body = await request.json().catch(() => null) as { hash?: unknown; preset?: unknown } | null;
     const preset = PLAYBACK_QUALITY_PROFILES.find(profile => profile.id === body?.preset)?.id;
     if (!validHash(body?.hash) || (body.preset != null && !preset)) throw new CuratedLinkError("Invalid saved link or size preset.", 400);
     return refreshCuratedLink(body.hash, preset);
