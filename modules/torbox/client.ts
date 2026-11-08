@@ -129,6 +129,23 @@ export class TorBoxClient {
     throw new TorBoxClientError("The TorBox account listing is too large to verify completely.", 502, "torbox_listing_incomplete");
   }
 
+  async queuedTorrentHashes(): Promise<Set<string>> {
+    const hashes = new Set<string>();
+    const limit = 1000;
+    for (let offset = 0; offset < 20_000; offset += limit) {
+      const { data } = await this.call("queued/getqueued?type=torrent&bypass_cache=true&limit=" + limit + "&offset=" + offset, { method: "GET" });
+      if (!Array.isArray(data) || data.length > limit) break;
+      for (const item of data) {
+        if (typeof item?.hash !== "string" || !/^[a-f0-9]{40}$/i.test(item.hash)) {
+          throw new TorBoxClientError("TorBox returned a queued torrent without a valid hash.", 502, "torbox_listing_incomplete");
+        }
+        hashes.add(item.hash.toLowerCase());
+      }
+      if (data.length < limit) return hashes;
+    }
+    throw new TorBoxClientError("TorBox's torrent queue could not be verified completely.", 502, "torbox_listing_incomplete");
+  }
+
   /** Provider enforces shared AirLock quota atomically, including web/Usenet saves. */
   async setAirlocked(torrentId: number, airlocked: boolean): Promise<TorBoxDownload & { airlockPending?: boolean }> {
     if (!Number.isSafeInteger(torrentId) || torrentId < 1 || typeof airlocked !== "boolean") throw new TorBoxClientError("Invalid AirLock request.", 400, "invalid_airlock");
@@ -157,15 +174,27 @@ export class TorBoxClient {
 
   /** Check provider cache without adding anything to the account. */
   async cachedHashes(hashes: string[]): Promise<Set<string>> {
+    return new Set((await this.cachedFiles(hashes, false)).keys());
+  }
+
+  async cachedFiles(hashes: string[], listFiles = true): Promise<Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>> {
     const unique = [...new Set(hashes.map((hash) => hash.toLowerCase()))].filter((hash) => /^[a-f0-9]{40}$/.test(hash));
-    const cached = new Set<string>();
-    for (let offset = 0; offset < unique.length; offset += 100) {
-      const batch = unique.slice(offset, offset + 100);
-      const query = new URLSearchParams({ hash: batch.join(","), format: "object", list_files: "false" });
-      const payload = await this.call(`torrents/checkcached?${query}`, { method: "GET" });
+    const cached = new Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>();
+    const batchSize = listFiles ? 10 : 100;
+    for (let offset = 0; offset < unique.length; offset += batchSize) {
+      const batch = unique.slice(offset, offset + batchSize);
+      const query = new URLSearchParams({ hash: batch.join(","), format: "object", list_files: String(listFiles) });
+      const payload = await this.call(`torrents/checkcached?${query}`, { method: "GET" }, listFiles ? MAX_TORRENT_METADATA_BYTES : MAX_JSON_BYTES);
       if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) throw new TorBoxClientError("TorBox returned an invalid cache response.", 502, "torbox_invalid_cache_response");
       for (const [hash, entry] of Object.entries(payload.data)) {
-        if (entry && typeof entry === "object" && batch.includes(hash.toLowerCase())) cached.add(hash.toLowerCase());
+        if (!entry || typeof entry !== "object" || !batch.includes(hash.toLowerCase())) continue;
+        const files = (entry as TorBoxTorrentRecord).files;
+        cached.set(hash.toLowerCase(), listFiles && Array.isArray(files)
+          ? files.flatMap(file => file && typeof file.name === "string" && !file.infected ? [{
+            name: file.name, size: typeof file.size === "number" && file.size > 0 ? file.size : null,
+            mediaType: typeof file.mimetype === "string" ? file.mimetype : null,
+          }] : [])
+          : []);
       }
     }
     return cached;

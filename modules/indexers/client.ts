@@ -1,5 +1,5 @@
 import { XMLParser } from "fast-xml-parser";
-import { assertSafeIndexerUrl, IndexerPolicyError } from "./network-policy";
+import { assertSafeIndexerUrl, IndexerPolicyError } from "./network-policy.ts";
 import type { IndexerConfiguration, NormalizedIndexerResult } from "./types";
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "", parseTagValue: false });

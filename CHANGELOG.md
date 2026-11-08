@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-07 - Local torrent curation
+
+- Add a resumable local scan that combines popular TVDB titles with Novi playlist titles and ranks magnet candidates with a selected size preset.
+- Verify TV and movie pack coverage using TorBox file lists when available and save picks and coverage gaps to a local SQLite report.
+- Publish reviewed picks to Supabase with shared magnets, coverage-aware pack upgrades, and preset protection.
+- Check verified saved releases before live playback search and promote better verified individual releases under the default Standard settings.
+- Round fractional indexer byte counts when publishing picks to Supabase.
+- Add an opt-in local command to preview and submit uncached picks to TorBox in small batches.
+- Limit local cache warming to 50 submission attempts per rolling hour per TorBox API key across scan databases.
+- Save verified TorBox torrent and file IDs per account so repeat playback can skip the full Downloads list, and backfill those IDs when publishing curated picks.
+- Add a Saved links dashboard to System Settings with search, sorting, grouped coverage, and replacement searches for individual releases and movie packs.
+- Add a movie-only popularity scan that skips playlist and TV targets.
+- Show individual movie file sizes inside saved link groups when TorBox provides file metadata.
+- Distinguish the saved torrent size estimate from the verified TorBox file total when inspecting a group.
+- Check verified file sizes against each movie's runtime and preset before choosing a collection pack.
+- Add an administrator delete action for saved magnets and all selections sharing the link.
+- Require an explicit dev or production target when publishing curated links and TorBox file references.
+- Add a standalone Windows curation app with movie and TV queues, scan progress, and optional publishing.
+- Redesign the Windows curation app with Untitled UI React patterns and a persistent theme that defaults to dark.
+- Let the curation app add cached picks and queue uncached picks during publishing, then save verified TorBox file references.
+
 ## 2026-11-06 - iPad browsing
 
 - Add an iPad header with search and profile access, and six bottom tabs for Home, Movies, TV Shows, My Watchlist, Playlists, and My Profile.

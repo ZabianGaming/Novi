@@ -1,0 +1,177 @@
+# Local torrent curation
+
+## Windows app
+
+Open **Novi Curation.exe** from `outputs/curation-desktop`. It includes its
+scanner and Node runtime. The React interface uses the Microsoft Edge
+WebView2 Runtime and opens in dark mode by default. Use the theme button to
+switch themes. The app remembers your choice.
+
+Choose your Novi `.env.local` file if the app does
+not find it automatically. The file supplies TVDB and optional TorBox
+credentials, plus Supabase credentials for publishing. Publish targets use the
+existing preview deployment profile beside the configuration directory, or
+`NOVI_CURATION_DEV_SERVER_ID` and `NOVI_PRODUCTION_SERVER_ID` in the environment file.
+
+Select **Dev / preview** or **Production**, set movie and TV show counts, and
+choose a size preset. Zero skips that type. **Include playlist titles** adds
+playlist entries to the popularity queue. **Publish automatically after scan**
+is optional. You can also use **Publish last scan** after reviewing the run.
+Production publishing asks for confirmation. **Stop** retains completed work.
+**Resume / retry last** reopens the last scan for the selected environment and
+also retries failed or partial titles.
+
+**Add cached picks to TorBox** imports saved picks that TorBox already has
+cached. **Queue uncached picks (50/hour)** is a separate option. Both apply when
+publishing. Cached imports use TorBox's cached-only mode and have their own
+pacing. Uncached attempts share the rolling budget used by the CLI when the
+app is configured from the same Novi checkout. Publishing saves torrent and
+file IDs once the account download and matching file can be verified. If a
+download is still processing, use **Publish last scan** again when it is ready.
+
+Scan databases and the selected configuration file path are kept in
+`%LOCALAPPDATA%\Novi Curation`. The executable contains no credentials. To
+rebuild it, use Windows x64 with Node 22 and Rust, install the npm dependencies
+and fetch the locked Cargo dependencies once, then run
+`npm run build:curation-desktop`.
+
+The scanner runs locally and records proposed picks. Use Node 22
+or newer and install Novi's dependencies. Set `TVDB_API_KEY` in the local
+environment or `.env.local`. Set `SUPABASE_URL` and `SUPABASE_SECRET_KEY` for
+the project that holds the user playlists. The scanner reads only media IDs
+and types from that project's playlist items. Use `--skip-user-playlists` for
+a run with only the built-in public playlists and TVDB popularity.
+
+`TORBOX_API_KEY` enables read-only cache and file-list checks. This is needed
+to verify packs. The scanner also uses the built-in video indexers and any
+enabled Torznab connectors in local `NOVI_INDEXERS_JSON`.
+
+```powershell
+npm run curate:torrents -- scan --preset standard --max-titles 10
+npm run curate:torrents -- report
+npm run curate:torrents -- scan
+npm run curate:torrents -- scan --retry --max-titles 10
+```
+
+The first scan snapshots the queue and cutoff date. The queue includes
+playlist titles followed by up to 500 popular movies and 500 popular shows
+by default. `--per-type` adjusts the popularity quota for a new queue.
+Use `--top-movies 50` with a new database for the 50 most popular movies
+without playlist or TV targets. Verified movie packs may also cover other
+movies in the same collection when published.
+Movie pack selection checks the actual cached files against each movie's
+runtime and chosen preset. If the requested movie falls outside the preset
+or its size is unavailable, the scanner searches for a standalone release.
+`--max-titles` limits the number processed per invocation. Run the same
+command again to continue from the last completed title. `--retry` also
+retries targets with provider failures or missing selections. Use a different
+`--db` path for a fresh snapshot or a different preset.
+
+Standard maps to Novi's Balanced preset. Compact and Cinema are also available.
+The scanner prefers a verified show pack, then a verified season pack, then
+episode matches. A show pack's coverage applies to the aired episodes in the
+snapshot. Movie packs list the collection members verified in the file list.
+Uncached standalone candidates need at least three reported seeders. The
+current scan accepts indexer results with a v1 magnet and verifies packs with
+TorBox's cached file metadata.
+
+The default SQLite database is `.novi/torrent-curation.sqlite`. Treat the
+database and JSON report as private because they contain magnets and playlist
+title IDs.
+
+## Publish and upgrade
+
+Apply `supabase/migrations/202611070001_torrent_curation.sql` manually after
+review. Preview and production share a Supabase project. Publish with
+`--target dev` for preview or `--target production` for the main site.
+The tool uses the server IDs in the checkout's local preview deployment
+profile. If that file is unavailable, set `NOVI_CURATION_DEV_SERVER_ID` and
+`NOVI_PRODUCTION_SERVER_ID` to the two distinct server IDs. Publishing uses
+the same Supabase URL and secret as playlist reading.
+
+```powershell
+npm run curate:torrents -- report
+npm run curate:torrents -- publish --target dev
+npm run curate:torrents -- scan --upgrade --max-titles 10
+npm run curate:torrents -- scan
+npm run curate:torrents -- publish --target dev
+```
+
+Review the report before publishing. The publisher processes successful and
+partial scan results in retryable batches. A shared pack uses one magnet per
+server. A verified season or show pack retires only the narrower selections it
+fully covers. Existing picks use their original preset unless you explicitly
+pass `publish --target dev --replace-preset`. A scan with missing results leaves published
+picks available. Earlier snapshots contain TVDB episode IDs without season and
+episode coordinates. Run `scan --upgrade` to make those TV picks publishable.
+Use `--upgrade` once to start a new TV pass, then resume with `scan`.
+
+Supabase-backed playback consults the saved pick for the requested title or
+episode and current preset. Novi checks TorBox cache, file identity, and
+playback fit before submission. The regular search still handles cache misses,
+unsuitable files, and lookup failures. Under the default Standard settings,
+a higher-scoring cached live result with one verified video can update an
+existing movie or episode pick. Pack upgrades come from local scans.
+
+## Reuse existing TorBox files
+
+Review and manually apply
+`supabase/migrations/202611070002_torbox_file_references.sql` to enable saved
+TorBox file references. They are scoped to the Novi server and the TorBox
+credential used to verify them.
+
+Run `publish` with `TORBOX_API_KEY` and `TVDB_API_KEY` configured to backfill
+references for ready account downloads that match published picks. You can
+repeat it after cache warming completes. Movie collections and TV packs share
+one torrent ID and get a separate verified file ID for each matching movie or
+episode. Only files with an unambiguous match are backfilled.
+
+Novi also records the reference when it finds a playable account copy. On
+later requests it checks that torrent directly and rematches the file if
+necessary. If the reference is missing or no longer usable, Novi uses its
+existing account and magnet search flow.
+
+## Warm the TorBox cache
+
+Use the same TorBox account as Novi. The local command checks current cache
+availability, account downloads, and queued torrents, and deduplicates packs by
+info hash. It reads picks from the selected scan database.
+
+```powershell
+npm run curate:torrents -- cache --db .novi/curation-pilot.sqlite --limit 2
+npm run curate:torrents -- cache --db .novi/curation-pilot.sqlite --limit 2 --submit
+```
+
+The first command previews the batch. The second submits eligible picks to
+TorBox. The default limit is five and the maximum is 25 per run. Check TorBox
+for download progress. Acceptance means TorBox received the request, and
+readiness depends on the download completing.
+
+The tool counts up to 50 submission attempts per rolling hour per TorBox API
+key, across runs and scan databases in this checkout. The counter lives in
+`.novi/torbox-cache-budget.sqlite` and includes failed attempts. If the tool
+reaches its budget, it prints when to retry. Rerun the command to continue.
+TorBox also counts uncached requests sent by playback or other tools using the
+same key. The command stops if TorBox returns a rate-limit error.
+
+## Manage picks in System Settings
+
+Review and manually apply
+\`supabase/migrations/202611070003_curated_link_dashboard.sql\`. In Novi, open
+**System Settings → Library → Saved links** as an administrator. Search by
+release name or TVDB ID, filter by media type, and sort by size, date, or name.
+Expand a release to view the titles and TV coverage it serves.
+
+**Fetch new link** searches configured indexers with the saved size preset or
+the replacement preset you select. For a movie group, it first tries to find
+one release covering every member, then tries individual movies. For TV, the
+replacement must cover the saved scope. Novi saves the replacement only after
+it finds a pick for every affected selection. The old hash is excluded from
+future picks and playback for that coverage. This action searches one group
+at a time and supports up to 25 saved selections per group.
+
+Review and apply `supabase/migrations/202611070004_delete_curated_link.sql`
+to enable the trash button beside **Fetch new link**. The confirmation shows
+how many selections share the magnet. Deletion removes the saved magnet and
+its selections from the current Novi server. Use a fresh local scan to
+rebuild those picks.
