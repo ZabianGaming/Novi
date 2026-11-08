@@ -13,6 +13,7 @@
 - Add a Saved links dashboard to System Settings with search, sorting, grouped coverage, and replacement searches for individual releases and movie packs.
 - Add a movie-only popularity scan that skips playlist and TV targets.
 - Show individual movie file sizes inside saved link groups when TorBox provides file metadata.
+- Distinguish the saved torrent size estimate from the verified TorBox file total when inspecting a group.
 
 ## 2026-11-06 - iPad browsing
 

@@ -63,6 +63,8 @@ export async function curatedLinkDetails(hash: string, offset: number) {
   const result: Record<string, { name: string; files: ReturnType<typeof movieFilesForTitle> }> = {};
   const files = picks.some(pick => pick.media_type === "movie")
     ? (await new TorBoxClient().cachedFiles([hash]).catch(() => null))?.get(hash) ?? [] : [];
+  const fileTotal = files.length && files.every(file => Number.isSafeInteger(file.size) && file.size! > 0)
+    ? files.reduce((sum, file) => sum + file.size!, 0) : null;
   const entries = [...unique];
   for (let index = 0; index < entries.length; index += 2) {
     await Promise.all(entries.slice(index, index + 2).map(async ([key, pick]) => {
@@ -73,7 +75,7 @@ export async function curatedLinkDetails(hash: string, offset: number) {
       catch { /* The TVDB ID still identifies this saved title. */ }
     }));
   }
-  return { details: result, nextOffset: picks.length === detailPageSize ? offset + detailPageSize : null };
+  return { details: result, fileTotal, nextOffset: picks.length === detailPageSize ? offset + detailPageSize : null };
 }
 
 export async function refreshCuratedLink(hash: string, preset?: PlaybackQualityId) {

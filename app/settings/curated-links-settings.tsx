@@ -10,8 +10,11 @@ interface LinkGroup { hash: string; title: string; size: number | null; saved: s
 interface MemberDetail { name: string; files: Array<{ name: string; size: number | null }> }
 const endpoint = "/api/v1/admin/curated-links";
 const presetNames: Record<string, string> = { compact: "Compact", balanced: "Standard", cinema: "Cinema" };
-const formatSize = (size: number | null) => size == null ? "Size unavailable" : size >= 1e9
-  ? `${(size / 1e9).toFixed(2)} GB` : `${Math.round(size / 1e6)} MB`;
+const formatSize = (size: number | null) => {
+  if (size == null) return "Size unavailable";
+  if (size >= 1e12) return `${(size / 1e12).toFixed(2)} TB`;
+  return size >= 1e9 ? `${(size / 1e9).toFixed(2)} GB` : `${Math.round(size / 1e6)} MB`;
+};
 
 export function CuratedLinksSettings() {
   const pane = useSettingsPane();
@@ -87,6 +90,7 @@ export function CuratedLinksSettings() {
 
 function LinkRow({ group, busy, refresh }: { group: LinkGroup; busy?: string; refresh: () => void }) {
   const [details, setDetails] = useState<Record<string, MemberDetail>>();
+  const [fileTotal, setFileTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
   const movies = group.members.filter(member => member.type === "movie").length;
@@ -102,8 +106,9 @@ function LinkRow({ group, busy, refresh }: { group: LinkGroup; busy?: string; re
         const params = new URLSearchParams({ group: group.hash, offset: String(offset) });
         const response = await fetch(endpoint + "?" + params);
         if (!response.ok) throw new Error();
-        const page: { details: Record<string, MemberDetail>; nextOffset: number | null } = await response.json();
+        const page: { details: Record<string, MemberDetail>; fileTotal: number | null; nextOffset: number | null } = await response.json();
         setDetails(previous => ({ ...previous, ...page.details }));
+        if (page.fileTotal != null) setFileTotal(page.fileTotal);
         offset = page.nextOffset;
       }
     } catch { setDetailError(true); }
@@ -112,13 +117,16 @@ function LinkRow({ group, busy, refresh }: { group: LinkGroup; busy?: string; re
   return <article className={styles.row}>
     <div className={styles.summary}>
       <div><h3>{group.title}</h3><p>{[movies ? `${movies} ${movies === 1 ? "movie" : "movies"}` : "", episodes ? `${episodes} ${episodes === 1 ? "episode" : "episodes"}` : "", ...presets].filter(Boolean).join(" · ")}</p></div>
-      <div className={styles.metrics}><span>{formatSize(group.size)}</span><time dateTime={group.saved}>{group.saved}</time></div>
+      <div className={styles.metrics}><span>{formatSize(fileTotal ?? group.size)}
+        {fileTotal != null ? " · TorBox file total" : group.size != null ? " · reported" : ""}</span><time dateTime={group.saved}>{group.saved}</time></div>
       <button type="button" disabled={Boolean(busy)} onClick={refresh}>{busy === group.hash ? "Searching…" : "Fetch new link"}</button>
     </div>
     <details onToggle={event => { if (event.currentTarget.open) void loadDetails(); }}>
       <summary>{group.members.length === 1 ? "View saved coverage" : `View ${group.members.length} grouped selections`}</summary>
       {loading && <p role="status">Loading file details…</p>}
       {detailError && <p role="alert">Some file details could not be loaded. <button type="button" onClick={() => void loadDetails()}>Retry</button></p>}
+      {fileTotal != null && group.size != null && fileTotal !== group.size &&
+        <p>Saved size estimate: {formatSize(group.size)}. Size sorting uses this estimate.</p>}
       <ul className={styles.members}>{group.members.map(member => {
         const detail = details?.[`${member.type}:${member.id}`];
         const files = detail?.files ?? [];
