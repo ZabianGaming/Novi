@@ -187,3 +187,8 @@ body.signing-in .status-line { justify-content: center; }
 #login-layout #login { flex: 0 1 440px; }
 #login-layout .tv-pairing { margin-left: 72px; }
 @media(max-width: 850px) { #login-layout { flex-direction: column; } #login-layout #login { flex: auto; } #login-layout .tv-pairing { margin: 24px 0 0; } }
+
+#shuffle-season { display: inline-flex; vertical-align: middle; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0; margin: 0 10px; }
+#shuffle-season svg { width: 24px; height: 24px; }
+#related-movies { margin-top: 28px; }
+#related-movies section { position: relative; margin-bottom: 24px; }

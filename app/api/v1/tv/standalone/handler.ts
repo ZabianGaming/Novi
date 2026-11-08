@@ -18,6 +18,7 @@ import { validProgress } from "@/modules/playback/progress-record";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
 import type { BrowseItem } from "@/app/tv/browse-model";
+import { loadRelatedMovies } from "@/modules/discovery/load-related-movies";
 
 export const packagedHeaders = {
   "access-control-allow-origin": "null",
@@ -155,6 +156,11 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
         playlists: matchingPlaylists(term, playlists).map(({ id, name }) => ({ id, name })),
         nextOffset: page.nextOffset,
       });
+    }
+    if (section === "related-movies") {
+      const id = query.get("tvdbId") || "";
+      if (!/^[1-9]\d{0,11}$/.test(id)) return reply({ detail: "Invalid movie." }, 400);
+      return reply(await loadRelatedMovies(new TvdbClient(), Number(id)));
     }
     if (section === "title" || section === "artwork" || section === "summary" || section === "next-episode") {
       const type = query.get("mediaType");

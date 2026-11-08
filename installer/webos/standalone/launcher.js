@@ -426,6 +426,8 @@
     closePlaylistPicker();
     if (cloudRequest) cloudRequest.abort();
     cloudRequest = null;
+    resetRelatedMovies();
+    movieTrail = [];
     if (detail.open) detail.close();
     setSidebar(false);
     clearPreview();
@@ -574,6 +576,8 @@
     focus(sidebarReturn && !nav.contains(sidebarReturn) && document.body.contains(sidebarReturn) ? sidebarReturn : firstContent());
   }
   shade.onclick = closeSidebar;
+  var shuffleSeason = byId("shuffle-season"), relatedMovies = byId("related-movies");
+  var relatedRows = [], movieTrail = [], relatedRequest;
   var seasonMark = byId("season-mark"), season = byId("season"), episodeStatus = byId("episode-status"), episodes = byId("episodes");
   var episodeList = byId("episode-list");
 
@@ -625,9 +629,10 @@
     detailRows = [[back], [watch, restartTitle, markTitle, saveTitle, playlistTitle, cloudTitle].filter(function (button) { return !button.disabled && !button.hidden; })];
     if (!retryTitle.hidden) detailRows.push([retryTitle]);
     if (!episodes.hidden) {
-      detailRows.push(seasonMark.disabled ? [season] : [season, seasonMark]);
+      detailRows.push([season, shuffleSeason, seasonMark].filter(function (button) { return !button.disabled; }));
       if (episodeCards.length) detailRows.push(episodeCards, episodeActions);
     }
+    detailRows = detailRows.concat(relatedRows);
   }
 
   function writeAction(action, value, extra, onSaved, feedback) {
@@ -753,8 +758,9 @@
   function loadTitle(number, episodeNumber) {
     var item = currentTitle, revision = ++titleRequest, list = episodeList;
     if (list.contains(document.activeElement)) focus(season);
-    if (document.activeElement === seasonMark) focus(season);
-    seasonMark.disabled = true;
+    if (document.activeElement === seasonMark || document.activeElement === shuffleSeason) focus(season);
+    seasonMark.disabled = shuffleSeason.disabled = true;
+    shuffleSeason.onclick = null;
     list.textContent = "";
     episodeCards = [];
     episodeActions = [];
@@ -847,6 +853,15 @@
         episodeActions.push(action);
         if (!initialCard || episode.tvdbId === data.selectedEpisode) initialCard = { episode: episode, card: card };
       });
+      var playableCards = episodeCards.filter(function (card) { return card.episode.available; });
+      shuffleSeason.disabled = !playableCards.length;
+      shuffleSeason.onclick = function () {
+        if (!playableCards.length) return;
+        var card = playableCards[Math.floor(Math.random() * playableCards.length)];
+        selectEpisode(card.episode, card);
+        alignEpisode(card.parentElement, "auto");
+        playTitle(item, card.episode, shuffleSeason, card.episode.next);
+      };
       list.scrollLeft = 0;
       if (initialCard) {
         selectEpisode(initialCard.episode, initialCard.card);
@@ -865,11 +880,79 @@
     });
   }
 
-  function openTitle(item, button, initialSeason, initialEpisode) {
+  function resetRelatedMovies() {
+    if (relatedRequest) relatedRequest.abort();
+    relatedRequest = null;
+    relatedMovies.textContent = "";
+    relatedMovies.hidden = true;
+    relatedRows = [];
+  }
+
+  function showRelatedMovies(item, restore) {
+    var controller = new AbortController();
+    relatedRequest = controller;
+    relatedMovies.hidden = false;
+    relatedMovies.textContent = "Finding related movies...";
+    authorized("related-movies" + titleQuery(item), controller.signal, null, 35000).then(function (data) {
+      if (controller.signal.aborted || !detail.open || currentTitle !== item) return;
+      relatedMovies.textContent = "";
+      var restoredCard;
+      function renderRelatedRail(key, heading, items, message) {
+        var section = document.createElement("section"), title = document.createElement("h2");
+        title.textContent = heading;
+        section.appendChild(title);
+        var rail = document.createElement("div");
+        rail.className = "rail";
+        var buttons = items.map(function (movie, index) {
+          var card = posterButton(movie, index, "art full-poster");
+          card.onclick = function () {
+            movieTrail.push({ item: item, row: key, tvdbId: movie.tvdbId });
+            openTitle(movie);
+          };
+          if (restore && restore.row === key && restore.tvdbId === movie.tvdbId) restoredCard = card;
+          rail.appendChild(card);
+          return card;
+        });
+        if (buttons.length) {
+          section.appendChild(rail);
+          relatedRows.push(buttons);
+        }
+        if (message) {
+          var status = document.createElement("p");
+          status.textContent = message;
+          section.appendChild(status);
+        }
+        relatedMovies.appendChild(section);
+        if (buttons.length) watchRail(rail);
+      }
+      if (data.collection.length || data.collectionUnavailable) {
+        renderRelatedRail("collection", "More in this collection", data.collection, data.collectionUnavailable ? "Some collection movies could not load." : "");
+      }
+      renderRelatedRail("recommendations", "Recommended movies", data.recommendations,
+        data.recommendations.length ? "" : data.recommendationsUnavailable ? "Recommendations could not load." : "No recommendations are available for this movie yet.");
+      if (data.recommendationSource === "tmdb") {
+        var credits = document.createElement("p");
+        credits.textContent = "This product uses the TMDB API but is not endorsed or certified by TMDB.";
+        relatedMovies.appendChild(credits);
+      }
+      rebuildDetailRows();
+      if (restoredCard && document.activeElement === watch) focus(restoredCard);
+    }).catch(function () {
+      if (!controller.signal.aborted && detail.open && currentTitle === item) {
+        relatedMovies.textContent = "Related movies could not load.";
+      }
+    });
+  }
+
+  function openTitle(item, button, initialSeason, initialEpisode, restoreRelated) {
     var path = pathFor(item);
     if (!path) return;
+    if (!detail.open) {
+      movieTrail = [];
+      returnFocus = button;
+    }
+    resetRelatedMovies();
     currentTitle = item;
-    returnFocus = button;
     byId("title").textContent = item.name;
     byId("title-meta").textContent = item.year || "";
     byId("synopsis").textContent = item.overview || item.detail || "";
@@ -887,17 +970,24 @@
     saveTitle.disabled = markTitle.disabled = true;
     actionStatus.textContent = "Loading title details...";
     rebuildDetailRows();
-    detail.showModal();
+    if (!detail.open) detail.showModal();
     detail.scrollTop = 0;
     focus(watch);
     backdrop("title-art", item, function () { return detail.open && currentTitle === item; });
     loadTitle(initialSeason == null ? "" : initialSeason, initialEpisode);
+    if (item.mediaType === "movie") showRelatedMovies(item, restoreRelated);
   }
 
   function closeTitle() {
     closePlaylistPicker();
     if (cloudRequest) cloudRequest.abort();
     cloudRequest = null;
+    if (movieTrail.length) {
+      var parent = movieTrail.pop();
+      openTitle(parent.item, null, null, null, parent);
+      return;
+    }
+    resetRelatedMovies();
     titleRequest++;
     currentTitle = null;
     detail.close();
@@ -953,32 +1043,38 @@
     mountRailCards(index, slot, cards, append);
   }
 
+  function posterButton(item, index, artClass) {
+    var button = document.createElement("button"), art = document.createElement("span");
+    button.className = "card";
+    button.mediaItem = item;
+    button.setAttribute("aria-label", item.name);
+    art.className = artClass;
+    art.style.backgroundColor = colors[index % colors.length];
+    var fallback = document.createElement("span");
+    fallback.className = "poster-label";
+    fallback.textContent = item.name;
+    fallback.setAttribute("aria-hidden", "true");
+    art.appendChild(fallback);
+    appendCardImage(art, item);
+    button.appendChild(art);
+    return button;
+  }
+
   function mountRailCards(index, slot, items, append) {
     var fragment = document.createDocumentFragment();
     var start = append ? (rows[index + 2] || []).length : 0;
     var buttons = items.map(function (item, position) {
-      var button = document.createElement("button");
-      button.className = "card";
-      button.mediaItem = item;
-      var art = document.createElement("span");
       var isCategory = Boolean(genre) || index >= 8;
-      art.className = isCategory ? "art category-art" : "art";
-      if (view === "search" || view === "playlists") art.classList.add("full-poster");
-      art.style.backgroundColor = colors[(index + start + position) % colors.length];
-      button.setAttribute("aria-label", item.name);
-      var fallback = document.createElement("span");
-      fallback.className = "poster-label";
-      fallback.textContent = item.name;
-      fallback.setAttribute("aria-hidden", "true");
-      art.appendChild(fallback);
-      appendCardImage(art, item);
+      var artClass = isCategory ? "art category-art" : "art";
+      if (view === "search" || view === "playlists") artClass += " full-poster";
+      var button = posterButton(item, index + start + position, artClass);
+      var art = button.firstElementChild;
       if (isCategory) {
         var tag = document.createElement("span");
         tag.className = "media-type-tag";
         tag.textContent = item.mediaType === "movie" ? "Movie" : "Series";
         art.appendChild(tag);
       }
-      button.appendChild(art);
       if (index === 0 && typeof item.progress === "number") {
         var track = document.createElement("span"), progress = document.createElement("span");
         track.className = "progress-track";
@@ -1540,7 +1636,7 @@
           }
         } else {
           var horizontalStep = code === 37 ? -1 : 1;
-          focus(buttons[position + horizontalStep], buttons === episodeCards || buttons === episodeActions, horizontalStep);
+          focus(buttons[position + horizontalStep], buttons === episodeCards || buttons === episodeActions || relatedRows.indexOf(buttons) >= 0, horizontalStep);
         }
       }
       return;

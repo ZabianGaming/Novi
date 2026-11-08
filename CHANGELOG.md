@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-08 - Movie discovery and season shuffle
+
+- Show collection movies and recommendations on TV movie details using the same sources as the website.
+- Add a Shuffle season control to series details on the website and TV, with normal episode resume behavior.
+
 ## 2026-11-08 - TV playback exit and title actions
 
 - Save the last confirmed playback position on exit, including short viewing sessions and exits during a seek.
