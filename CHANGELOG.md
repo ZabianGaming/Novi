@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-08 - Public TV show playlist infrastructure
+
+- Store curated TV show playlists separately from movie collections and browse them in distinct sections on the web and TV.
+- Include TV show collections in public playlist search and reuse the existing detail and copy flows. The new catalog starts empty.
+
 ## 2026-11-08 - Movie discovery and season shuffle
 
 - Show collection movies and recommendations on TV movie details using the same sources as the website.

@@ -105,8 +105,10 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       return reply({ playlists });
     }
     if (section === "public-playlists") {
-      const playlists = await browsePublicPlaylists(user.id, owner => cloudPublicPlaylists(owner, client));
-      return reply({ playlists: playlists.map(({ id, name }) => ({ id, name })) });
+      const kind = query.get("kind");
+      if (kind !== null && kind !== "movie" && kind !== "series" && kind !== "community") return reply({ detail: "Invalid playlist kind." }, 400);
+      const playlists = await browsePublicPlaylists(user.id, owner => cloudPublicPlaylists(owner, client), kind ?? undefined);
+      return reply({ playlists: playlists.map(({ id, name, publicKind }) => ({ id, name, publicKind })) });
     }
     if (section === "public-playlist") {
       const id = query.get("id") || "";
@@ -153,7 +155,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       ]);
       return reply({
         rails: [{ id: "search", title: "Search results", items: page.data.map(item => presentation({ ...item, href: "" })) }],
-        playlists: matchingPlaylists(term, playlists).map(({ id, name }) => ({ id, name })),
+        playlists: matchingPlaylists(term, playlists).map(({ id, name, publicKind }) => ({ id, name, publicKind })),
         nextOffset: page.nextOffset,
       });
     }

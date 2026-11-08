@@ -1304,6 +1304,9 @@
     setRow(2, playlists.map(function (playlist) {
       var button = document.createElement("button");
       button.textContent = playlist.name;
+      if (playlist.publicKind === "series" || playlist.publicKind === "movie") {
+        button.textContent += playlist.publicKind === "series" ? " (TV shows)" : " (Movies)";
+      }
       button.onclick = function () { openPlaylistPage("public-playlist", playlist, 0, button, button, state.generation, state.signal, 1); };
       slot.rail.appendChild(button);
       return button;
@@ -1398,7 +1401,9 @@
     status.textContent = "Loading playlists...";
     var sources = [
       { name: "My playlists", list: "playlists", item: "playlist" },
-      { name: "Public playlists", list: "public-playlists", item: "public-playlist" },
+      { name: "Public movie playlists", list: "public-playlists&kind=movie", item: "public-playlist" },
+      { name: "Public TV show playlists", list: "public-playlists&kind=series", item: "public-playlist" },
+      { name: "Community playlists", list: "public-playlists&kind=community", item: "public-playlist" },
     ];
     function readGroup(source) {
       return authorized(source.list, signal).catch(function (error) {

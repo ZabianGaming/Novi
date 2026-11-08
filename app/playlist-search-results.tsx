@@ -9,7 +9,7 @@ export function PlaylistSearchResults({ playlists, onSelect }: { playlists: Play
     <a key={playlist.id} href={`/playlists/public?playlist=${encodeURIComponent(playlist.id)}`} onClick={onSelect}>
       <PublicPlaylistBanner playlist={playlist} />
       <MobileIcon name="list" />
-      <span><strong>{playlist.name}</strong><small>Public playlist · {playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></span>
+      <span><strong>{playlist.name}</strong><small>{playlist.publicKind === "series" ? "TV show playlist" : playlist.publicKind === "movie" ? "Movie playlist" : "Public playlist"} · {playlist.itemCount} {playlist.itemCount === 1 ? "title" : "titles"}</small></span>
       <MobileIcon name="chevron" />
     </a>
   )}</div>;
