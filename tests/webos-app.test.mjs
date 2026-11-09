@@ -230,8 +230,9 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     }
     return {};
   };
-  let restored, completed;
-  const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; }, () => true);
+  let restored, completed, closedProgress;
+  const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; }, () => true,
+    (_context, position, duration, finished) => { closedProgress = { position, duration, finished }; });
   const returnTo = {};
   player.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2 }, returnTo);
   await new Promise(resolve => setImmediate(resolve));
@@ -330,6 +331,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   timeline.value = "330";
   timeline.oninput();
   player.keydown({ keyCode: 461, preventDefault() {} });
+  assert.deepEqual(closedProgress, { position: 24, duration: 1200, finished: false });
   const checkpoint = calls.filter(call => call.op === "progress" && call.body).at(-1).body;
   assert.equal(checkpoint.positionSeconds, 24);
   assert.equal(checkpoint.explicitCheckpoint, true);

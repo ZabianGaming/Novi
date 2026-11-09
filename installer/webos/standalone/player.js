@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  window.createNoviPlayer = function (api, restoreFocus, onCompleted, captionsEnabled, onCheckpoint) {
+  window.createNoviPlayer = function (api, restoreFocus, onCompleted, captionsEnabled, onCloseProgress) {
     function byId(id) { return document.getElementById(id); }
     var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
     var notice = byId("player-notice"), timeline = byId("player-timeline"), toggle = byId("player-toggle");
@@ -162,7 +162,6 @@
     }
     function save(current, ended, exiting) {
       if (!current || !current.href || !current.started || !current.owner || current.completed) return;
-      if (exiting) current.exiting = true;
       if (current.completionPending) return;
       samplePosition(current);
       var duration = playbackDuration(current);
@@ -171,10 +170,7 @@
       if (!completed && position <= 0) return;
       var key = progressKey(current.owner, current.key);
       var queued = pendingProgress[key];
-      if (!completed && current.savedPosition === position && !queued) {
-        if (exiting && onCheckpoint && current.checkpointConfirmed) onCheckpoint(current.context);
-        return;
-      }
+      if (!completed && current.savedPosition === position && !queued) return;
       current.completionPending = completed;
       if (completed) current.completionAttempt = Date.now();
       var context = current.context;
@@ -191,7 +187,6 @@
           watchedAt: new Date(current.savedAt).toISOString(), resumeGeneration: current.generation, expectedUserId: current.owner,
         };
         current.savedPosition = position;
-        current.checkpointConfirmed = false;
         if (completed) current.completionRecord = record;
         pendingProgress[key] = record;
         persistProgress();
@@ -206,9 +201,6 @@
         if (completed) {
           current.completed = true;
           if (currentGeneration && onCompleted) onCompleted(context);
-        } else if (currentGeneration && current.savedAt === Date.parse(record.watchedAt) && !current.checkpointConfirmed) {
-          current.checkpointConfirmed = true;
-          if (current.exiting && onCheckpoint) onCheckpoint(context);
         }
       }).catch(function () { /* The outbox retries an unsent checkpoint. */ })
         .then(function () { if (completed) current.completionPending = false; });
@@ -242,11 +234,17 @@
       if (!state) return;
       var previous = state;
       save(previous, video.ended, true);
+      var duration = playbackDuration(previous);
+      var position = previous.position || 0;
+      var completed = Boolean(previous.completed || previous.completionRecord || video.ended);
       state = null;
       previous.controller.abort();
       resetMedia(previous);
       clearTimeout(hideTimer);
       panel.close();
+      if (previous.started && (position > 0 || completed) && onCloseProgress) {
+        onCloseProgress(previous.context, position, duration, completed, previous.completed);
+      }
       restoreFocus(previous.returnTo);
     }
     function streamUrl(value) {

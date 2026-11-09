@@ -226,6 +226,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
         seasonWatched: episodes.length > 0 && episodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true),
         selectedEpisode: initialEpisode?.tvdbId, continueHref, resumeEpisode: describeEpisode(resumeEpisode),
         canStartOver: Boolean(resumeRecord && !resumeRecord.completed && resumeRecord.positionSeconds > 0),
+        resumePositionSeconds: resumeRecord && !resumeRecord.completed ? resumeRecord.positionSeconds : null,
         canSaveInCloud: isAdmin({ role: roleForClaims(user.email?.toLowerCase() || "", access, config.ownerEmail) }),
         firstEpisode: describeEpisode(firstEpisode),
         firstNext: describeEpisode(firstEpisode && nextEpisode.get(firstEpisode.tvdbId)),

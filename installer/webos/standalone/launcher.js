@@ -275,25 +275,56 @@
   document.addEventListener("visibilitychange", retryVisibleProgress);
   document.addEventListener("webkitvisibilitychange", retryVisibleProgress);
 
-  var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) { focus(button); }, function (context) {
-    if (!currentTitle || currentTitle.tvdbId !== context.tvdbId || context.mediaType !== "series") return;
-    var card = episodeCards.find(function (entry) {
+  var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) {
+    focus(button && document.body.contains(button) ? button : detail.open ? watch : null);
+  }, function (context) {
+    if (!detail.open || !currentTitle || currentTitle.tvdbId !== context.tvdbId || currentTitle.mediaType !== context.mediaType) return;
+    var card = context.mediaType === "series" && episodeCards.find(function (entry) {
       return entry.episode.seasonNumber === context.season && entry.episode.episodeNumber === context.episode;
     });
-    if (!card) return;
-    card.episode.watched = true;
-    updateEpisodeWatched(card);
-  }, captionsEnabled, function (context) {
+    if (card) {
+      card.episode.watched = true;
+      updateEpisodeWatched(card);
+    }
+    if (!byId("player").open) loadTitle("");
+  }, captionsEnabled, function (context, position, duration, completed, completionSaved) {
     var item = currentTitle;
     if (!detail.open || !item || item.tvdbId !== context.tvdbId || item.mediaType !== context.mediaType) return;
     var episode = context.mediaType === "series" ? {
       tvdbId: context.episodeTvdbId, seasonNumber: context.season, episodeNumber: context.episode,
       name: context.episodeName, runtimeMinutes: context.runtimeMinutes, absoluteNumber: context.absoluteEpisode,
     } : null;
+    if (completed) {
+      closedTitleProgress = null;
+      showTitleProgress(0);
+      setTitlePlaybackActions(item, episode, context.nextEpisode, false, false);
+      rebuildDetailRows();
+      if (completionSaved) loadTitle("");
+      return;
+    }
+    closedTitleProgress = { episode: episode, next: context.nextEpisode, position: position };
+    showTitleProgress(position, episode);
+    var card = episode && episodeCards.find(function (entry) {
+      return entry.episode.seasonNumber === episode.seasonNumber && entry.episode.episodeNumber === episode.episodeNumber;
+    });
+    if (card) {
+      card.episode.watched = false;
+      card.episode.progress = duration > 0 ? Math.min(99, Math.max(1, Math.round(position / duration * 100))) : null;
+      selectEpisode(card.episode, card);
+      updateEpisodeWatched(card);
+    }
     setTitlePlaybackActions(item, episode, context.nextEpisode, true, true);
     rebuildDetailRows();
   }) : null;
-  var titlePlayback;
+  var titlePlayback, closedTitleProgress;
+  function watchedTimeLabel(position) {
+    return position > 0 ? position < 60 ? "Under 1 min watched" : Math.floor(position / 60) + " min watched" : "";
+  }
+  function showTitleProgress(position, episode) {
+    var progress = byId("title-progress"), label = watchedTimeLabel(position);
+    progress.textContent = label && episode ? "S" + episode.seasonNumber + " E" + episode.episodeNumber + " \u00b7 " + label : label;
+    progress.hidden = !label;
+  }
 
   function playbackContext(item, episode) {
     return {
@@ -531,8 +562,7 @@
     if (!key) return;
     byId("preview-name").textContent = item.name;
     var detail = item.detail && !/^\d+% watched$/.test(item.detail) ? item.detail : "";
-    var watchedTime = item.positionSeconds > 0
-      ? (item.positionSeconds < 60 ? "Under 1 min watched" : Math.floor(item.positionSeconds / 60) + " min watched") : "";
+    var watchedTime = watchedTimeLabel(item.positionSeconds);
     byId("preview-meta").textContent = [item.year, detail || (item.mediaType === "movie" ? "Movie" : "TV Show"), watchedTime].filter(Boolean).join(" \u00b7 ");
     byId("preview-overview").textContent = item.overview || summaries[key] || "";
     if (key === previewKey) return;
@@ -606,6 +636,26 @@
   var episodeCards = [], episodeActions = [], selectedEpisode = null;
   var episodePreview = byId("episode-preview"), retryTitle = byId("retry-title");
 
+  var seasonOptions = byId("season-options");
+
+  function closeSeasonOptions(restore) {
+    seasonOptions.hidden = true;
+    season.setAttribute("aria-expanded", "false");
+    if (restore) focus(season);
+  }
+
+  season.onclick = function () {
+    if (!seasonOptions.hidden) { closeSeasonOptions(true); return; }
+    if (!seasonOptions.children.length) return;
+    seasonOptions.hidden = false;
+    season.setAttribute("aria-expanded", "true");
+    (seasonOptions.querySelector('[aria-current="true"]') || seasonOptions.firstElementChild).focus();
+  };
+
+  seasonOptions.addEventListener("focusout", function (event) {
+    if (event.relatedTarget && !seasonOptions.contains(event.relatedTarget)) closeSeasonOptions(false);
+  });
+
   function alignEpisode(tile, behavior) {
     var left = tile.getBoundingClientRect().left - episodeList.getBoundingClientRect().left;
     var inset = parseFloat(window.getComputedStyle(episodeList).paddingLeft) || 0;
@@ -665,6 +715,14 @@
       body: JSON.stringify(body),
     }).then(function () {
       if (!detail.open || currentTitle !== item || revision !== titleRequest) return;
+      if (action === "watched" && closedTitleProgress) {
+        var resumeEpisode = closedTitleProgress.episode;
+        if (extra.season == null || resumeEpisode && extra.season === resumeEpisode.seasonNumber &&
+            (extra.episode == null || extra.episode === resumeEpisode.episodeNumber)) {
+          closedTitleProgress = null;
+          showTitleProgress(0);
+        }
+      }
       feedback.textContent = "";
       onSaved();
     }).catch(function (error) {
@@ -788,6 +846,7 @@
 
   function loadTitle(number, episodeNumber) {
     var item = currentTitle, revision = ++titleRequest, list = episodeList;
+    closeSeasonOptions(false);
     if (list.contains(document.activeElement)) focus(season);
     if (document.activeElement === seasonMark || document.activeElement === shuffleSeason) focus(season);
     seasonMark.disabled = shuffleSeason.disabled = true;
@@ -818,10 +877,11 @@
       byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" \u00b7 ");
       titlePlayback = data.playback || {};
       titlePlayback.runtime = data.runtime;
-      var startEpisode = data.resumeEpisode || data.firstEpisode;
-      var nextEpisode = data.resumeEpisode ? data.resumeNext : data.firstNext;
+      var startEpisode = closedTitleProgress ? closedTitleProgress.episode : data.resumeEpisode || data.firstEpisode;
+      var nextEpisode = closedTitleProgress ? closedTitleProgress.next : data.resumeEpisode ? data.resumeNext : data.firstNext;
+      showTitleProgress(closedTitleProgress ? closedTitleProgress.position : data.resumePositionSeconds, startEpisode);
       var playable = item.mediaType === "movie" || Boolean(startEpisode);
-      setTitlePlaybackActions(item, startEpisode, nextEpisode, Boolean(data.continueHref), data.canStartOver);
+      setTitlePlaybackActions(item, startEpisode, nextEpisode, Boolean(closedTitleProgress || data.continueHref), Boolean(closedTitleProgress || data.canStartOver));
       cloudTitle.hidden = !playable || !data.canSaveInCloud;
       cloudTitle.onclick = function () { saveInCloud(item, selectedEpisode && selectedEpisode.episode.available ? selectedEpisode.episode : startEpisode); };
       saved = data.saved === true;
@@ -834,14 +894,20 @@
       markTitle.setAttribute("aria-pressed", String(watched));
       if (!data.seasons || !data.seasons.length) { rebuildDetailRows(); return; }
       episodes.hidden = false;
-      season.textContent = "";
+      season.value = String(data.season);
+      byId("season-label").textContent = data.season === 0 ? "Specials" : "Season " + data.season;
+      seasonOptions.textContent = "";
       data.seasons.forEach(function (number) {
-        var option = document.createElement("option");
-        option.value = number;
+        var option = document.createElement("button");
+        option.type = "button";
         option.textContent = number === 0 ? "Specials" : "Season " + number;
-        season.appendChild(option);
+        if (number === data.season) option.setAttribute("aria-current", "true");
+        option.onclick = function () {
+          closeSeasonOptions(true);
+          if (number !== data.season) loadTitle(number);
+        };
+        seasonOptions.appendChild(option);
       });
-      season.value = data.season;
       seasonMark.disabled = !data.canMarkSeason || data.seasonWatched;
       seasonMark.textContent = data.seasonWatched ? "Season watched" : "Mark season as watched";
       var initialCard;
@@ -990,7 +1056,8 @@
     episodes.hidden = retryTitle.hidden = episodePreview.hidden = true;
     byId("synopsis").hidden = false;
     labelTitleAction(watch, "Play on Novi");
-    titlePlayback = null;
+    titlePlayback = closedTitleProgress = null;
+    showTitleProgress(item.positionSeconds, initialEpisode != null ? { seasonNumber: initialSeason, episodeNumber: initialEpisode } : null);
     watch.href = "#";
     watch.setAttribute("aria-disabled", item.mediaType === "series" ? "true" : "false");
     watch.onclick = function (event) {
@@ -1010,6 +1077,7 @@
   }
 
   function closeTitle() {
+    if (!seasonOptions.hidden) { closeSeasonOptions(true); return; }
     closePlaylistPicker();
     if (cloudRequest) cloudRequest.abort();
     cloudRequest = null;
@@ -1026,7 +1094,7 @@
   }
   back.onclick = closeTitle;
   detail.addEventListener("cancel", function (event) { event.preventDefault(); closeTitle(); });
-  season.onchange = function () { loadTitle(season.value); };
+
 
   function updateRailEdge(rail) {
     var more = rail.id === "episode-list" ?
@@ -1216,11 +1284,10 @@
       setRow(4, [refresh, signout]);
     }
     if (view === "search") {
-      if (!resultsPage && useTvKeyboard) prepareSearchKeyboard();
-      setRow(1, resultsPage ? [searchBack] : useTvKeyboard ? [byId("submit-search")] : [byId("query"), byId("submit-search")]);
+      setRow(1, resultsPage ? [searchBack] : [byId("query"), byId("submit-search")]);
     }
     byId("back-to-genres").hidden = !genre;
-    focus(resultsPage ? searchBack : view === "search" ? (useTvKeyboard ? tvSearchKeys[0][0] : byId("query")) : view === "settings" ? defaultCaptions : selected);
+    focus(resultsPage ? searchBack : view === "search" ? byId("query") : view === "settings" ? defaultCaptions : selected);
     slots = railNames.map(function (name) {
       var section = document.createElement("section");
       section.hidden = true;
@@ -1577,37 +1644,6 @@
     button.onpointerenter = function () { if (!sidebarOpen) { sidebarReturn = document.activeElement; setSidebar(true); } };
     button.onclick = function () { genre = returnGenre = null; view = button.getAttribute("data-view"); offset = 0; loadHome(); };
   });
-  var useTvKeyboard = !hosted || typeof navigator !== "undefined" && /web[o0]s|netcast/i.test(navigator.userAgent || "");
-  var tvSearchKeys = [];
-  function updateSearchQuery(key) {
-    var input = byId("query");
-    if (key === "Delete") input.value = Array.from(input.value).slice(0, -1).join("");
-    else input.value = (input.value + key).slice(0, 120);
-    byId("tv-search-query").textContent = input.value || "Enter a title";
-  }
-  function prepareSearchKeyboard() {
-    byId("search-input-label").hidden = true;
-    byId("query").required = false;
-    byId("tv-search-query").hidden = false;
-    byId("tv-search-keyboard").hidden = false;
-    updateSearchQuery("");
-    if (tvSearchKeys.length) return;
-    tvSearchKeys = ["1234567890", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"].map(function (keys) { return keys.split(""); })
-      .concat([[" ", "-", "'", "Delete"]]).map(function (keys, rowIndex) {
-        var line = document.createElement("div");
-        line.className = "tv-search-keys";
-        byId("tv-search-keyboard").appendChild(line);
-        return keys.map(function (key, columnIndex) {
-          var button = document.createElement("button");
-          button.type = "button";
-          button.textContent = key === " " ? "Space" : key;
-          button.searchKey = { row: rowIndex, column: columnIndex };
-          button.onclick = function () { updateSearchQuery(key); };
-          line.appendChild(button);
-          return button;
-        });
-      });
-  }
   search.onsubmit = function (event) {
     event.preventDefault();
     var term = byId("query").value.trim();
@@ -1700,10 +1736,25 @@
       return;
     }
     if (detail.open) {
-      if (code === 461 || code === 27) { event.preventDefault(); closeTitle(); }
-      if (code === 13 && event.target === window && document.activeElement.tagName !== "SELECT") {
+      if (!seasonOptions.hidden) {
+        if (code === 461 || code === 27) { event.preventDefault(); closeSeasonOptions(true); }
+        else if (code >= 37 && code <= 40) {
+          event.preventDefault();
+          if (code === 38 || code === 40) {
+            var options = Array.prototype.slice.call(seasonOptions.children);
+            var nextOption = options.indexOf(document.activeElement) + (code === 38 ? -1 : 1);
+            options[Math.max(0, Math.min(options.length - 1, nextOption))].focus();
+          }
+        } else if (code === 13 && event.target !== document.activeElement) {
+          event.preventDefault();
+          document.activeElement.click();
+        }
+        return;
+      }
+      if (code === 461 || code === 27) { event.preventDefault(); closeTitle(); return; }
+      if (code === 13 && event.target === window) {
         event.preventDefault(); document.activeElement.click();
-      } else if (code >= 37 && code <= 40 && !(event.target && event.target.tagName === "SELECT" && (code === 37 || code === 39))) {
+      } else if (code >= 37 && code <= 40) {
         var group = detailRows.findIndex(function (buttons) { return buttons.indexOf(document.activeElement) >= 0; });
         if (group < 0) return;
         var buttons = detailRows[group], position = buttons.indexOf(document.activeElement);
@@ -1757,35 +1808,6 @@
     if (genre && (code === 461 || code === 27)) { event.preventDefault(); backToGenres(); return; }
     if (searchState && (code === 461 || code === 27)) { event.preventDefault(); searchBack.click(); return; }
     var query = byId("query");
-    if (view === "search" && !searchState && useTvKeyboard) {
-      var searchButton = byId("submit-search"), searchKey = document.activeElement.searchKey;
-      if (searchKey && (code >= 37 && code <= 40)) {
-        event.preventDefault();
-        var keyRow = searchKey.row + (code === 38 ? -1 : code === 40 ? 1 : 0);
-        if (keyRow < 0) focus(searchButton);
-        else if (keyRow < tvSearchKeys.length) {
-          var keyColumn = searchKey.column + (code === 37 ? -1 : code === 39 ? 1 : 0);
-          if (keyColumn < 0) openSidebar();
-          else tvSearchKeys[keyRow][Math.min(keyColumn, tvSearchKeys[keyRow].length - 1)].focus();
-        }
-        return;
-      }
-      if (document.activeElement === searchButton && code === 40) {
-        event.preventDefault(); tvSearchKeys[0][0].focus(); return;
-      }
-      if (searchKey && code === 13) {
-        event.preventDefault(); document.activeElement.click(); return;
-      }
-      if ((searchKey || document.activeElement === searchButton) && !event.ctrlKey && !event.altKey && !event.metaKey &&
-          (event.key === "Backspace" || event.key && event.key.length === 1)) {
-        event.preventDefault(); updateSearchQuery(event.key === "Backspace" ? "Delete" : event.key); return;
-      }
-    }
-    if (code === 38 && view === "search" && !searchState && document.activeElement === query && !event.isComposing) {
-      event.preventDefault();
-      focus(byId("submit-search"));
-      return;
-    }
     if (event.target === query && (code === 39 || code === 13 || (code === 37 && query.selectionStart > 0))) return;
     var activeRow = rows[row];
     if (!activeRow || !activeRow.length) return;

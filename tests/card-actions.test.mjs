@@ -35,7 +35,9 @@ test("dismissal suppresses movie resumes and generated next episodes without cha
   const detail = { tvdbId: 2, name: "Series", genres: [], seasons: [{ episodes: [{ seasonNumber: 1, episodeNumber: 1, tvdbId: 21 }, { seasonNumber: 1, episodeNumber: 2, tvdbId: 22 }] }] };
   const history = [movie, series], snapshot = JSON.stringify(history);
   const resolve = dismissals => resolveContinueWatching(history, [], async type => type === "series" ? detail : null, async () => new Set(), dismissals);
-  assert.equal((await resolve({})).length, 2);
+  const continuing = await resolve({});
+  assert.equal(continuing.length, 2);
+  assert.equal(continuing.find(item => item.mediaType === "series").target.episodeNumber, 2);
   assert.equal((await resolve({ "movie:1": "2026-10-27T12:00:00Z", "series:2": "2026-10-27T12:00:00Z" })).length, 0);
   assert.equal(JSON.stringify(history), snapshot, "positions, completion and watched time are not mutated");
   movie.watchedAt = "2026-10-27T13:00:00Z";

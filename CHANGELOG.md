@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-08 - TV details progress and input
+
+- Show time watched and refresh Continue Watching and Start Over when closing the TV player.
+- Restore standard search input and let the remote move between season controls until the season picker is opened.
+
 ## 2026-11-08 - TV action icons and playback checkpoints
 
 - Use icon controls with focus labels on TV title details, including Add to Watchlist.
