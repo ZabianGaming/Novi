@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-08 - webOS preview 0.6.25
+
+- Package the current TV branch for preview testing, including playback exit fixes, title actions, season shuffle, movie recommendations, and public playlist tabs.
+
 ## 2026-11-08 - Watchlist bookmark
 
 - Show the same gold bookmark used on media details beside saved titles in the watchlist.
