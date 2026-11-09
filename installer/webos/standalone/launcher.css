@@ -21,7 +21,7 @@ main { max-width: 1920px; margin: auto; padding: 32px 48px 0; }
 #sidebar:not([hidden]) ~ main { padding-left: 142px; }
 #preview { position: fixed; top: 0; left: 104px; right: 0; height: 38vh; z-index: 2; overflow: hidden; background: #080c13; pointer-events: none; }
 #preview img { position: absolute; top: 0; right: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
-#preview::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(90deg, rgba(8,12,19,.96), rgba(8,12,19,.79) 40%, rgba(8,12,19,.12) 90%), linear-gradient(0deg, #080c13, transparent 56%); }
+#preview::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(90deg, rgba(8,12,19,.96), rgba(8,12,19,.79) 40%, rgba(8,12,19,.12) 90%), linear-gradient(0deg, #080c13, transparent 46%); }
 .preview-copy { position: relative; z-index: 1; padding: 4vh 38px 0; max-width: 61%; }
 .preview-copy h1 { margin: 0 0 12px; font-size: clamp(32px, 4.4vh, 54px); }
 .preview-copy p { margin: 0 0 8px; font-size: clamp(16px, 2.2vh, 24px); }
@@ -116,7 +116,9 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 /* Leave room for the final episode to reach the same leading position. */
 #episode-list:not(:empty)::after { content: ""; flex: 0 0 calc(100% - 28vw - 18px); min-width: calc(100% - 458px); }
 .episode-watch-action { margin: 14px 0 0; border-radius: 999px; }
-#back-to-search { margin-bottom: 24px; }
+#back-to-search { position: fixed; top: 4vh; left: 142px; z-index: 3; }
+.search-results .preview-copy { padding-top: calc(4vh + 68px); }
+.search-results:not(.has-preview) #heading { padding-top: calc(4vh + 36px); }
 #action-status:empty { display: none; }
 #playlist-list .rail button { flex: none; white-space: nowrap; }
 

@@ -371,11 +371,6 @@
             homePreviewTimer = setTimeout(function () { showPreview(button.mediaItem); }, 120);
           } else showPreview(button.mediaItem);
         }
-        else if (view === "search" && index >= 2 && !nav.contains(button)) clearPreview();
-        if (view === "search" && index === 1) {
-          clearPreview();
-          window.scrollTo(0, 0);
-        }
         if (searchState && index === 6 && position >= rows[index].length - 12) loadSearchPage(searchState);
 
       };
@@ -406,6 +401,7 @@
   function focus(button, smooth, direction, rowStep) {
     if (!button) return;
     button.focus({ preventScroll: true });
+    if (button === searchBack) return;
     if (nav.contains(button)) return;
     var behavior = smooth && !window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto";
     var rail = button.closest(".rail");
@@ -481,6 +477,7 @@
     closePlaylistPage(false);
     setSidebar(false);
     clearPreview();
+    document.body.classList.remove("search-results");
     sidebar.hidden = nav.hidden = search.hidden = searchBack.hidden = recentSearches.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
     byId("playlist-list").hidden = true;
     view = "home"; offset = 0; genre = returnGenre = null; byId("back-to-genres").hidden = true; currentTitle = null;
@@ -1287,6 +1284,7 @@
     nav.hidden = false;
     search.hidden = view !== "search" || resultsPage;
     searchBack.hidden = !resultsPage;
+    document.body.classList.toggle("search-results", resultsPage);
     recentSearches.hidden = true;
     settings.hidden = view !== "settings";
     byId("playlist-list").hidden = view !== "playlists";
@@ -1950,6 +1948,9 @@
       var target = column + (code === 38 ? -columns : columns);
       if (target >= 0 && target < activeRow.length) {
         event.preventDefault(); focus(activeRow[target], true); return;
+      }
+      if (searchState && code === 38) {
+        event.preventDefault(); focus(searchBack); return;
       }
     }
     if (code === 37) nextColumn = column - 1;

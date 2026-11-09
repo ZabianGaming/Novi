@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-08 - TV search preview
+
+- Keep Back above the search preview and retain the selected title and wallpaper when Back receives focus.
+- Move the wallpaper fade ten percentage points closer to the bottom.
+
 ## 2026-11-08 - TV resume and recent searches
 
 - Wait for the video element to confirm the saved position before starting resumed playback.
