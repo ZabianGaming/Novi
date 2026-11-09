@@ -124,13 +124,25 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     if (section === "playlist") {
       const id = query.get("id") || "";
       if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return reply({ detail: "Invalid playlist." }, 400);
-      const playlist = checked(await client.from("novi_playlists").select("name,novi_playlist_items(record)").eq("user_id", user.id).eq("id", id).maybeSingle());
+      const playlist = checked(await client.from("novi_playlists").select("name,novi_playlist_items(record)").eq("user_id", user.id).eq("id", id)
+        .order("added_at", { referencedTable: "novi_playlist_items", ascending: false })
+        .order("media_type", { referencedTable: "novi_playlist_items" })
+        .order("media_id", { referencedTable: "novi_playlist_items" }).maybeSingle());
       if (!playlist) return reply({ detail: "Playlist not found." }, 404);
-      const items = playlist.novi_playlist_items.slice(0, 36).map(({ record }) => ({
+      const entries = playlist.novi_playlist_items;
+      const page = Math.max(0, Math.min(Math.ceil(entries.length / 36) - 1, Number.parseInt(query.get("page") || "0", 10) || 0));
+      const items = entries.slice(page * 36, (page + 1) * 36).map(({ record }) => ({
         mediaType: record.mediaType, tvdbId: Number(record.mediaId), name: record.title,
         imageUrl: record.imageUrl, overview: record.overview, year: record.year,
       }));
-      return reply({ rails: [{ id: "search", title: playlist.name, items }] });
+      return reply({ rails: [{ id: "search", title: playlist.name, items }], page, hasNext: (page + 1) * 36 < entries.length });
+    }
+    if (section === "discovery-page") {
+      const rail = query.get("rail");
+      const cursor = /^(\d|1[01]):(\d{1,4})$/.exec(query.get("cursor") ?? "0:0");
+      if (!cursor || (rail !== "movies" && rail !== "shows" && rail !== "releases")) return reply({ detail: "Invalid discovery page." }, 400);
+      const { items, nextCursor } = await new TvdbClient().browseTvDiscoveryPage(rail, Number(cursor[1]), Number(cursor[2]));
+      return reply({ nextCursor, rails: [{ id: rail, items: items.map(item => presentation({ ...item, href: "" })) }] });
     }
     if (section === "genre") {
       const combined = query.get("genre") === "action-adventure";
@@ -270,10 +282,12 @@ async function updateLibrary(request: Request, client: SupabaseClient, owner: st
   const id = body?.tvdbId;
   const action = body?.action;
   if ((type !== "movie" && type !== "series") || typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > 999999999999 ||
-      (action !== "watchlist" && action !== "playlist" && action !== "watched") || typeof body?.value !== "boolean") {
+      (action !== "watchlist" && action !== "playlist" && action !== "create-playlist" && action !== "watched") || typeof body?.value !== "boolean") {
     return reply({ detail: "Invalid library action." }, 400);
   }
   const mediaId = String(id);
+  const playlistName = typeof body.playlistName === "string" ? body.playlistName.trim() : "";
+  if (action === "create-playlist" && (!body.value || !playlistName || playlistName.length > 120)) return reply({ detail: "Enter a playlist name of 1–120 characters." }, 400);
   const tvdb = new TvdbClient();
   const title = await tvdb.getTitle(type, id);
   const stamp = new Date().toISOString();
@@ -285,6 +299,8 @@ async function updateLibrary(request: Request, client: SupabaseClient, owner: st
     } else {
       checked(await client.from("novi_watchlist").delete().eq("user_id", owner).eq("media_type", type).eq("media_id", mediaId));
     }
+  } else if (action === "create-playlist") {
+    checked(await client.rpc("novi_import_playlist", { p_items: [item], p_target_id: null, p_name: playlistName }));
   } else if (action === "playlist") {
     if (typeof body.playlistId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.playlistId)) return reply({ detail: "Invalid playlist." }, 400);
     const found = checked(await client.rpc("novi_set_playlist_item", { p_playlist_id: body.playlistId, p_item: item, p_remove: !body.value }));

@@ -438,14 +438,15 @@
     var target = button.getBoundingClientRect();
     if (rail && rail.id !== "episode-list") scrollRailToItem(button, "auto");
 
-    var dialogActive = detail.open && detail.contains(button);
-    var scroller = dialogActive ? detail : window;
-    var viewport = dialogActive ? detail.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    var activeDialog = detail.open && detail.contains(button) ? detail : playlistPage.open && playlistPage.contains(button) ? playlistPage : null;
+    var dialogActive = Boolean(activeDialog);
+    var scroller = activeDialog || window;
+    var viewport = dialogActive ? activeDialog.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
     var top = viewport.top + (dialogActive ? 24 : preview.hidden ? 24 : preview.offsetHeight + 12);
     var bottom = viewport.bottom - Math.round(window.innerHeight * 0.15);
     var hero = button.closest(".hero");
     var heroTop = hero ? hero.getBoundingClientRect().top : top;
-    var position = dialogActive ? detail.scrollTop : window.scrollY;
+    var position = dialogActive ? activeDialog.scrollTop : window.scrollY;
     var delta = 0;
     if (!dialogActive && rail && button.mediaItem) {
       delta = (target.top + target.bottom) / 2 - window.innerHeight * 0.63;
@@ -477,6 +478,7 @@
     resetRelatedMovies();
     movieTrail = [];
     if (detail.open) detail.close();
+    closePlaylistPage(false);
     setSidebar(false);
     clearPreview();
     sidebar.hidden = nav.hidden = search.hidden = searchBack.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
@@ -748,6 +750,25 @@
     picker.close();
     if (detail.open) focus(playlistTitle);
   }
+  var playlistNew = byId("playlist-new"), playlistForm = byId("playlist-new-form");
+  var playlistName = byId("playlist-name"), playlistCreate = byId("playlist-create");
+  function showPlaylistForm(show) {
+    playlistForm.hidden = !show;
+    playlistChoices.hidden = playlistNew.hidden = show;
+    (show ? playlistName : playlistNew).focus();
+  }
+  playlistNew.onclick = function () {
+    if (!writing) { playlistStatus.textContent = ""; showPlaylistForm(true); }
+  };
+  playlistForm.onsubmit = function (event) {
+    event.preventDefault();
+    var name = playlistName.value.trim(), signal = pickerRequest && pickerRequest.signal;
+    if (!name || !signal || signal.aborted) return;
+    writeAction("create-playlist", true, { playlistName: name }, function () {
+      if (!signal.aborted) closePlaylistPicker();
+      actionStatus.textContent = "Added to " + name + ".";
+    }, playlistStatus);
+  };
   playlistCancel.onclick = closePlaylistPicker;
   picker.addEventListener("cancel", function (event) { event.preventDefault(); closePlaylistPicker(); });
   playlistTitle.onclick = function () {
@@ -755,9 +776,12 @@
     pickerRequest = new AbortController();
     var signal = pickerRequest.signal;
     playlistChoices.textContent = "";
+    playlistForm.reset();
+    playlistForm.hidden = true;
+    playlistChoices.hidden = playlistNew.hidden = false;
     playlistStatus.textContent = "Loading your playlists...";
     picker.showModal();
-    playlistCancel.focus();
+    playlistNew.focus();
     authorized("playlists", signal).then(function (data) {
       if (signal.aborted) return;
       (data.playlists || []).forEach(function (playlist) {
@@ -772,9 +796,10 @@
         };
         playlistChoices.appendChild(option);
       });
-      playlistStatus.textContent = playlistChoices.firstElementChild ? "" : "Create a playlist in Novi first.";
-      if (playlistChoices.firstElementChild) playlistChoices.firstElementChild.focus();
-    }).catch(function () { if (!signal.aborted) playlistStatus.textContent = "Playlists could not load. Close and reopen to retry."; });
+      if (!playlistForm.hidden || writing) return;
+      playlistStatus.textContent = playlistChoices.firstElementChild ? "" : "No playlists yet.";
+      if (playlistChoices.firstElementChild && document.activeElement === playlistNew) playlistChoices.firstElementChild.focus();
+    }).catch(function () { if (!signal.aborted && playlistForm.hidden) playlistStatus.textContent = "Playlists could not load. Close and reopen to retry."; });
   };
 
   function saveInCloud(item, episode) {
@@ -1202,7 +1227,7 @@
         (!homeCatalog.genres || Array.isArray(homeCatalog.genres) && homeCatalog.genres.every(Boolean))) return homeCatalog;
   }
 
-  function renderHomeCatalog(data, cached) {
+  function renderHomeCatalog(data, cached, signal) {
     if (!cached || (!detail.open && !slots[6].rail.contains(document.activeElement) && !slots[6].rail.contains(sidebarReturn) &&
         JSON.stringify(data.genres) !== JSON.stringify(cached.genres))) {
       slots[6].rail.textContent = "";
@@ -1219,11 +1244,15 @@
             JSON.stringify(old) === JSON.stringify(rail)) return;
         clearTimeout(slot.cardTimer);
         slot.moreCards = null;
+        slot.rail.loadMore = null;
         slot.rail.textContent = "";
         slot.section.hidden = true;
         rows[index + 2] = [];
       }
-      if (rail) renderRail(index, rail.items);
+      if (rail) {
+        renderRail(index, rail.items);
+        startPagedRail(index, "discovery-page&rail=" + id, { nextCursor: "0:0" }, signal, rail.items);
+      }
     });
   }
 
@@ -1302,7 +1331,7 @@
     });
     if (cached) {
       try {
-        renderHomeCatalog(cached);
+        renderHomeCatalog(cached, null, signal);
         itemCount = cached.rails.reduce(function (count, rail) { return count + rail.items.length; }, 0);
       } catch (error) {
         homeCatalog = cached = null;
@@ -1326,7 +1355,7 @@
         if (home && section === "discovery") {
           if (data.notice) { failures++; return; }
           var catalog = { savedAt: Date.now(), rails: data.rails || [], genres: data.genres };
-          renderHomeCatalog(catalog, cached);
+          renderHomeCatalog(catalog, cached, signal);
           homeCatalog = catalog;
           try { window.localStorage.setItem(catalogKey, JSON.stringify(catalog)); }
           catch (error) { /* Keep the catalog in memory when storage is unavailable. */ }
@@ -1406,7 +1435,7 @@
       if (playlist.publicKind === "series" || playlist.publicKind === "movie") {
         button.textContent += playlist.publicKind === "series" ? " (TV shows)" : " (Movies)";
       }
-      button.onclick = function () { openPlaylistPage("public-playlist", playlist, 0, button, button, state.generation, state.signal, 1); };
+      button.onclick = function () { openPlaylistPage("public-playlist", playlist, button); };
       slot.rail.appendChild(button);
       return button;
     }));
@@ -1440,8 +1469,12 @@
   }
 
   function startGenreRail(index, slug, genreView, initial, signal) {
+    startPagedRail(index, "genre&view=" + genreView + "&genre=" + encodeURIComponent(slug), initial, signal);
+  }
+
+  function startPagedRail(index, section, initial, signal, mountedItems) {
     var slot = slots[index], seen = new Set(), cursor, busy = false;
-    var section = "genre&view=" + genreView + "&genre=" + encodeURIComponent(slug);
+    if (mountedItems) mountedItems.forEach(function (item) { seen.add(item.mediaType + ":" + item.tvdbId); });
     function append(data) {
       var items = (data.rails && data.rails[0] ? data.rails[0].items : []).filter(function (item) {
         var key = item.mediaType + ":" + item.tvdbId;
@@ -1459,17 +1492,17 @@
       return items.length;
     }
     function loadMore() {
-      if (busy || !cursor || signal.aborted || slots[index] !== slot) return;
+      if (busy || !cursor || slot.moreCards || signal.aborted || slots[index] !== slot) return;
       busy = true;
       authorized(section + "&cursor=" + encodeURIComponent(cursor), signal).then(function (data) {
-        if (signal.aborted || slots[index] !== slot) return;
+        if (signal.aborted || slots[index] !== slot || slot.rail.loadMore !== loadMore) return;
         var added = append(data);
         busy = false;
         if (!added && cursor) loadMore();
       }).catch(function () { busy = false; });
     }
     slot.rail.loadMore = loadMore;
-    if (!append(initial) && cursor) loadMore();
+    if (!append(initial) && cursor && (!mountedItems || !mountedItems.length)) loadMore();
   }
 
   function renderGenres(genres) {
@@ -1512,12 +1545,6 @@
       button.onclick = function () {
         if (kind === publicPlaylistKind) return;
         publicPlaylistKind = kind;
-        playlistRevision++;
-        var slot = slots[4];
-        slot.section.hidden = true;
-        slot.rail.textContent = "";
-        if (slot.pages) slot.pages.remove();
-        rows[6] = rows[9] = [];
         status.textContent = "";
         typeButtons.forEach(function (tab) { tab.setAttribute("aria-pressed", String(tab === button)); });
         ["movie", "series"].forEach(function (key) { curatedGroups[key].section.hidden = key !== kind; });
@@ -1575,7 +1602,7 @@
           var buttons = data.playlists.map(function (playlist) {
             var button = document.createElement("button");
             button.textContent = playlist.name;
-            button.onclick = function () { openPlaylistPage(source.item, playlist, 0, button, button, current, signal, 4); };
+            button.onclick = function () { openPlaylistPage(source.item, playlist, button); };
             rail.appendChild(button);
             return button;
           });
@@ -1609,37 +1636,87 @@
       if (!sidebarOpen && nav.contains(document.activeElement)) focus(firstContent());
     });
   }
-  function openPlaylistPage(source, playlist, page, from, button, current, signal, index) {
-    var selection = ++playlistRevision;
-    status.textContent = "Loading titles...";
-    authorized(source + "&id=" + encodeURIComponent(playlist.id) + "&page=" + page, signal).then(function (result) {
-      if (current !== generation || selection !== playlistRevision) return;
-      var titles = result.rails[0], slot = slots[index], restore = document.activeElement === from;
-      var pagesRow = index === 1 ? 4 : 9;
-      slot.rail.textContent = "";
-      if (slot.pages) slot.pages.remove();
-      rows[index + 2] = [];
-      rows[pagesRow] = [];
-      slot.section.firstChild.textContent = titles.title;
-      renderRail(index, titles.items);
-      var pageButtons = [];
-      slot.pages = document.createElement("div");
+  var playlistPage = byId("playlist-page"), playlistPageBack = byId("playlist-page-back");
+  var playlistPageGrid = byId("playlist-page-grid"), playlistPageControls = byId("playlist-page-controls");
+  var playlistPageStatus = byId("playlist-page-status"), activePlaylistPage;
+  var publicPlaylistKind = "movie";
+
+  function closePlaylistPage(restore) {
+    if (!activePlaylistPage) return;
+    if (activePlaylistPage.request) activePlaylistPage.request.abort();
+    var opener = activePlaylistPage.opener;
+    activePlaylistPage = null;
+    playlistPage.close();
+    if (restore && document.body.contains(opener)) opener.focus({ preventScroll: true });
+  }
+  playlistPageBack.onclick = function () { closePlaylistPage(true); };
+  playlistPage.addEventListener("cancel", function (event) { event.preventDefault(); closePlaylistPage(true); });
+
+  function openPlaylistPage(source, playlist, opener) {
+    if (activePlaylistPage) return;
+    activePlaylistPage = { source: source, playlist: playlist, opener: opener };
+    byId("playlist-page-title").textContent = playlist.name;
+    playlistPage.showModal();
+    loadPlaylistPage(0);
+  }
+
+  function loadPlaylistPage(page) {
+    var state = activePlaylistPage;
+    if (state.request) state.request.abort();
+    var controller = new AbortController();
+    state.request = controller;
+    playlistPageGrid.textContent = playlistPageControls.textContent = "";
+    playlistPageStatus.textContent = "Loading titles...";
+    playlistPage.scrollTop = 0;
+    playlistPageBack.focus();
+    authorized(state.source + "&id=" + encodeURIComponent(state.playlist.id) + "&page=" + page, controller.signal).then(function (result) {
+      if (controller.signal.aborted) return;
+      var titles = result.rails[0];
+      byId("playlist-page-title").textContent = titles.title;
+      titles.items.forEach(function (item, index) {
+        var card = posterButton(item, index, "art full-poster");
+        card.onclick = function () { openTitle(item, card); };
+        playlistPageGrid.appendChild(card);
+      });
       function pageButton(label, nextPage) {
-        var control = document.createElement("button");
-        control.textContent = label;
-        control.onclick = function () { openPlaylistPage(source, playlist, nextPage, control, button, current, signal, index); };
-        slot.pages.appendChild(control);
-        pageButtons.push(control);
+        var button = document.createElement("button");
+        button.type = "button";
+        button.textContent = label;
+        button.onclick = function () { loadPlaylistPage(nextPage); };
+        playlistPageControls.appendChild(button);
       }
       if (result.page > 0) pageButton("Previous titles", result.page - 1);
       if (result.hasNext) pageButton("More titles", result.page + 1);
-      slot.section.appendChild(slot.pages);
-      if (pageButtons.length) setRow(pagesRow, pageButtons);
-      status.textContent = titles.items.length ? "" : "This playlist is empty.";
-      if (restore) focus(rows[index + 2][0] || button, true);
-    }).catch(function () { if (current === generation && selection === playlistRevision) status.textContent = "Playlist could not load."; });
+      playlistPageStatus.textContent = titles.items.length ? "" : "This playlist is empty.";
+    }).catch(function () {
+      if (controller.signal.aborted) return;
+      playlistPageStatus.textContent = "Playlist could not load.";
+      var retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "Retry";
+      retry.onclick = function () { loadPlaylistPage(page); };
+      playlistPageControls.appendChild(retry);
+    });
   }
-  var playlistRevision = 0, publicPlaylistKind = "movie";
+
+  function movePlaylistPageFocus(code) {
+    var active = document.activeElement;
+    var cards = Array.prototype.slice.call(playlistPageGrid.children);
+    var controls = Array.prototype.slice.call(playlistPageControls.children);
+    var columnCount = window.innerWidth < 1500 ? 5 : 6;
+    var card = cards.indexOf(active), control = controls.indexOf(active), next;
+    if (active === playlistPageBack && code === 40) next = cards[0] || controls[0];
+    else if (card >= 0) {
+      if (code === 38) next = cards[card - columnCount] || playlistPageBack;
+      if (code === 40) next = cards[card + columnCount] || controls[0];
+      if (code === 37 && card % columnCount !== 0) next = cards[card - 1];
+      if (code === 39 && card % columnCount !== columnCount - 1) next = cards[card + 1];
+    } else if (control >= 0) {
+      if (code === 38) next = cards[cards.length - 1] || playlistPageBack;
+      if (code === 37 || code === 39) next = controls[control + (code === 37 ? -1 : 1)];
+    }
+    if (next) focus(next, true);
+  }
   tabs.forEach(function (button) {
     button.onpointerenter = function () { if (!sidebarOpen) { sidebarReturn = document.activeElement; setSidebar(true); } };
     button.onclick = function () { genre = returnGenre = null; view = button.getAttribute("data-view"); offset = 0; loadHome(); };
@@ -1723,10 +1800,14 @@
     if (player && player.keydown(event)) return;
     var code = event.keyCode || event.which;
     if (picker.open) {
-      if (code === 461 || code === 27) { event.preventDefault(); closePlaylistPicker(); }
-      else if (code >= 37 && code <= 40) {
+      if (code === 461 || code === 27) {
         event.preventDefault();
-        var choices = Array.prototype.slice.call(playlistChoices.children).concat(playlistCancel);
+        if (playlistForm.hidden) closePlaylistPicker(); else showPlaylistForm(false);
+      } else if (code >= 37 && code <= 40) {
+        if (document.activeElement === playlistName && (code === 37 || code === 39)) return;
+        event.preventDefault();
+        var choices = playlistForm.hidden ? Array.prototype.slice.call(playlistChoices.children).concat(playlistNew, playlistCancel) :
+          [playlistName, playlistCreate, playlistCancel];
         var position = choices.indexOf(document.activeElement);
         choices[Math.max(0, Math.min(choices.length - 1, position + (code === 37 || code === 38 ? -1 : 1)))].focus();
       } else if (code === 13 && event.target !== document.activeElement) {
@@ -1773,6 +1854,12 @@
           focus(buttons[position + horizontalStep], buttons === episodeCards || buttons === episodeActions || relatedRows.indexOf(buttons) >= 0, horizontalStep);
         }
       }
+      return;
+    }
+    if (playlistPage.open) {
+      if (code === 461 || code === 27 || code === 413) { event.preventDefault(); closePlaylistPage(true); }
+      else if (code >= 37 && code <= 40) { event.preventDefault(); movePlaylistPageFocus(code); }
+      else if (code === 13 && event.target !== document.activeElement) { event.preventDefault(); document.activeElement.click(); }
       return;
     }
     if (!login.hidden) {

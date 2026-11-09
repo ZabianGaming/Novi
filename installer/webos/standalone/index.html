@@ -48,6 +48,13 @@
   <div id="rows"></div>
   <div id="pages" hidden><button id="prev-page">Previous page</button> <button id="next-page">Next page</button></div>
 </main>
+<dialog id="playlist-page" aria-labelledby="playlist-page-title">
+  <button id="playlist-page-back" type="button">← Back</button>
+  <h1 id="playlist-page-title"></h1>
+  <p id="playlist-page-status" role="status"></p>
+  <div id="playlist-page-grid" class="grid"></div>
+  <div id="playlist-page-controls"></div>
+</dialog>
 <dialog id="detail" aria-labelledby="title">
   <button id="back">← Back</button>
   <section class="hero"><img id="title-art" alt="" hidden><div class="copy"><h1 id="title"></h1><p id="title-meta"></p><p id="title-progress" hidden></p><p id="synopsis" class="overview"></p><div id="episode-preview" hidden><h3 id="episode-name"></h3><p id="episode-meta"></p><p id="episode-overview" class="overview"></p></div><div class="title-actions">
@@ -65,6 +72,11 @@
   <h2 id="playlist-picker-heading">Add to playlist</h2>
   <p id="playlist-picker-status" role="status"></p>
   <div id="playlist-choices"></div>
+  <button id="playlist-new" type="button">New playlist</button>
+  <form id="playlist-new-form" hidden>
+    <label>Playlist name <input id="playlist-name" type="text" maxlength="120" required></label>
+    <button id="playlist-create" type="submit">Create and add</button>
+  </form>
   <button id="playlist-cancel" type="button">Close</button>
 </dialog>
 <script src="config.js"></script>

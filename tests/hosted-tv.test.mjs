@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import ts from "typescript";
 import { hostedTvDocument } from "../app/tv/hosted-document.ts";
 import * as genres from "../modules/tvdb/genres.ts";
+import * as release from "../modules/tvdb/release.ts";
 
 test("hosted TV uses canonical packaged markup without exposing a session token", async () => {
   const template = await readFile(new URL("../installer/webos/standalone/index.html", import.meta.url), "utf8");
@@ -14,14 +15,14 @@ test("hosted TV uses canonical packaged markup without exposing a session token"
   assert.match(html, /href="\/tv\/assets\/launcher.css"/);
   assert.match(html, /hosted:true/);
   assert.doesNotMatch(html, /viewer<\/script>|src="config.js"|access_token/);
-  for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'season-mark']) {
+  for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'season-mark', 'playlist-page-back', 'playlist-new-form']) {
     assert.ok(html.includes(`id="${id}"`));
   }
 });
 
 test("TV genre pages exhaust the current sorted pool before advancing the provider page", async () => {
   const source = await readFile(new URL("../modules/tvdb/client.ts", import.meta.url), "utf8");
-  const scope = { exports: {}, fetch, require: name => name === "./genres.ts" ? genres : {} };
+  const scope = { exports: {}, fetch, require: name => name === "./genres.ts" ? genres : name === "./release.ts" ? release : {} };
   vm.runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, scope);
@@ -41,11 +42,31 @@ test("TV genre pages exhaust the current sorted pool before advancing the provid
   const next = await client.browseTvGenrePage(["action"], "movie", 1, 0, 2);
   assert.equal(next.items[0].tvdbId, 4);
   assert.equal((await client.browseTvGenrePage(["action"], "movie", 2, 0, 2)).nextCursor, null);
+  client.get = async path => {
+    const url = new URL(path, "https://fixture.test");
+    if (url.searchParams.get("year")) {
+      assert.ok(["/movies/filter", "/series/filter"].includes(url.pathname));
+      const year = new Date().getUTCFullYear();
+      return [
+        { ...record(url.pathname === "/movies/filter" ? 1 : 2), firstAired: `${year}-01-01`, first_release: `${year}-01-01` },
+        { ...record(3), firstAired: `${year + 1}-01-01`, first_release: `${year + 1}-01-01` },
+      ];
+    }
+    assert.equal(url.pathname, "/movies/filter");
+    return Number(url.searchParams.get("page")) === 0 ? Array.from({ length: 14 }, (_, index) => record(index + 1)) : [];
+  };
+  const discovery = await client.browseTvDiscoveryPage("movies", 0, 0);
+  assert.equal(discovery.items.length, 12);
+  assert.equal(discovery.nextCursor, "0:12");
+  assert.equal((await client.browseTvDiscoveryPage("movies", 0, 12)).items[0].tvdbId, 13);
+  assert.equal((await client.browseTvDiscoveryPage("movies", 1, 0)).nextCursor, null);
+  assert.deepEqual(Array.from((await client.browseTvDiscoveryPage("releases", 0, 0)).items.slice(0, 2), item => item.mediaType), ["movie", "series"]);
 });
 
 async function handlerHarness() {
   let currentUser = { id: 'viewer-A', email: 'owner@example.test', app_metadata: {} }, logouts = 0, bearerCalls = 0;
-  const client = { auth: {
+  const writes = [];
+  const client = { rpc: async (name, body) => { writes.push({ name, body }); return { data: { id: "playlist_fixture", addedCount: 1 } }; }, auth: {
     getUser: async () => ({ data: { user: currentUser }, error: null }),
     signOut: async () => { logouts++; return { error: null }; },
   } };
@@ -57,15 +78,32 @@ async function handlerHarness() {
     '@/modules/accounts/supabase-config': { getSupabaseAuthConfiguration: () => config },
     '@/modules/accounts/roles': { roleForClaims: () => 'owner' },
     '@supabase/supabase-js': { createClient: () => { bearerCalls++; return client; } },
-    '@/modules/accounts/personal-data-cloud': { PersonalDataError: class extends Error {} },
+    '@/modules/accounts/personal-data-cloud': { PersonalDataError: class extends Error {}, checked: ({ data }) => data },
+    '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026" }; } } },
   };
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const scope = { exports: {}, require: name => dependencies[name] || {}, Response, URL };
   vm.runInNewContext(code, scope);
-  return { handle: scope.exports.handleTvRequest, setUser: user => { currentUser = user; }, counts: () => ({ logouts, bearerCalls }) };
+  return { handle: scope.exports.handleTvRequest, setUser: user => { currentUser = user; }, counts: () => ({ logouts, bearerCalls }), writes };
 }
+
+test("TV creates a playlist and adds its first title in one authenticated RPC", async () => {
+  const harness = await handlerHarness();
+  const create = playlistName => harness.handle(new Request("https://novi.test/api?section=action", {
+    method: "POST", headers: { authorization: "Bearer preview", "content-type": "application/json" },
+    body: JSON.stringify({ action: "create-playlist", value: true, playlistName, mediaType: "movie", tvdbId: 42 }),
+  }), true);
+  assert.equal((await create("  ")).status, 400);
+  assert.equal(harness.writes.length, 0);
+  assert.equal((await create("  Family night  ")).status, 200);
+  assert.equal(harness.writes.length, 1);
+  assert.equal(harness.writes[0].name, "novi_import_playlist");
+  assert.equal(harness.writes[0].body.p_name, "Family night");
+  assert.equal(harness.writes[0].body.p_target_id, null);
+  assert.equal(harness.writes[0].body.p_items[0].mediaId, "42");
+});
 
 test("shared TV API keeps cookie and bearer auth separate and fences changed accounts", async () => {
   const harness = await handlerHarness();
@@ -124,7 +162,7 @@ test("hosted client boots with cookies, omits IPK updates and recovers from acco
     const tabs = ['search', 'home', 'movie', 'series', 'watchlist', 'playlists', 'settings'].map(view => Object.assign(element('nav-' + view), { 'data-view': view, textContent: view }));
     element('nav').children = tabs;
     element('nav').querySelectorAll = () => tabs;
-    document = { getElementById: element, createElement: () => element('created-' + elements.size), body: element('body'), activeElement: null };
+    document = { getElementById: element, createElement: () => element('created-' + elements.size), body: element('body'), activeElement: null, addEventListener() {} };
     const window = {
       NOVI_TV_CONFIG: { origin: 'https://novi.test', hosted: true, accountId: 'viewer-A' },
       location: { search: '?view=settings', pathname: '/tv/app', replace: path => redirects.push(path), reload: () => redirects.push('reload') },

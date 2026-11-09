@@ -202,3 +202,10 @@ body.signing-in .status-line { justify-content: center; }
 #season-options { position: absolute; top: 100%; left: 0; z-index: 3; min-width: 100%; max-height: 32vh; overflow-y: auto; padding: 6px; background: #151d2e; border: 1px solid #515c72; border-radius: 12px; }
 #season-options button { display: block; width: 100%; text-align: left; white-space: nowrap; }
 #season-options button[aria-current="true"] { color: #ffd66b; }
+
+#playlist-new-form { margin: 12px 0; }
+#playlist-new-form label { display: block; margin-bottom: 12px; }
+#playlist-new-form input { display: block; width: 100%; margin-top: 6px; }
+#playlist-page-back { margin-bottom: 18px; }
+#playlist-page-controls { margin-top: 24px; }
+#playlist-page-controls button + button { margin-left: 12px; }

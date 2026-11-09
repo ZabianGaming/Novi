@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-08 - TV playlist pages and expandable Home rows
+
+- Create a playlist and add the current title directly from the TV playlist picker.
+- Open playlists in a dedicated view with Back navigation and preserve the previous browsing position.
+- Load more movies, shows, and releases near the end of their Home rows. Prepare webOS preview 0.6.27.
+
 ## 2026-11-08 - TV details progress and input
 
 - Show time watched and refresh Continue Watching and Start Over when closing the TV player.

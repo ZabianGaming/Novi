@@ -43,6 +43,30 @@ export class TvdbClient {
     return normalizeMany(records, mediaType);
   }
 
+  async browseTvDiscoveryPage(rail: "movies" | "shows" | "releases", page: number, start: number) {
+    const year = new Date().getUTCFullYear();
+    const types: CatalogItem["mediaType"][] = rail === "releases" ? ["movie", "series"] : [rail === "movies" ? "movie" : "series"];
+    const pools = await Promise.all(types.map(async type => {
+      const resource = type === "movie" ? "movies" : "series";
+      const recent = rail === "releases" ? `&year=${year}` : "";
+      try {
+        return normalizeMany(await this.get<BaseRecord[]>(`${resource}/filter?country=usa&lang=eng&sort=score&sortType=desc&page=${page}${recent}`), type);
+      } catch (error) {
+        if (error instanceof TvdbError && error.status === 404) return [];
+        throw error;
+      }
+    }));
+    const candidates = pools.length === 2 ? interleave(pools[0], pools[1]) : pools[0];
+    const items = candidates.filter(item => item.imageUrl && !upcomingItem(item) &&
+      (rail !== "releases" || item.year === String(year) || item.releaseDate?.startsWith(`${year}-`)));
+    const end = start + 12;
+    const slice = items.slice(start, end);
+    const pageItems = rail === "releases" ? (await Promise.all(slice.map(async item =>
+      item.releaseDate || item.mediaType === "series" ? item : { ...item, releaseDate: await this.movieReleaseDate(item.tvdbId) },
+    ))).filter(item => item.releaseDate?.startsWith(`${year}-`) && !upcomingItem(item)) : slice;
+    return { items: pageItems, nextCursor: end < items.length ? `${page}:${end}` : candidates.length && page < 11 ? `${page + 1}:0` : null };
+  }
+
   async getBackdrop(mediaType: "movie" | "series", id: number) {
     const [record, types] = await Promise.all([
       this.get<{ artworks?: TvdbArtwork[] }>(`${mediaType === "movie" ? "movies" : "series"}/${id}/extended`),
