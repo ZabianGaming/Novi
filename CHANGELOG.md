@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-08 - TV action icons and playback checkpoints
+
+- Use icon controls with focus labels on TV title details, including Add to Watchlist.
+- Save TV playback checkpoints every ten seconds and on exit or suspension. Retry unacknowledged progress and completion under the original account.
+- Prepare standalone webOS preview 0.6.26.
+
 ## 2026-11-08 - webOS preview 0.6.25
 
 - Package the current TV branch for preview testing, including playback exit fixes, title actions, season shuffle, movie recommendations, and public playlist tabs.

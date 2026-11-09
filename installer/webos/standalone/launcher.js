@@ -247,16 +247,33 @@
     }).then(function (data) { cleanup(); return data; }, function (error) { cleanup(); throw error; });
   }
 
-  function playerRequest(operation, body, signal, query) {
+  function playerRequest(operation, body, signal, query, keepalive) {
     var parameters = new URLSearchParams();
     Object.keys(query || {}).forEach(function (key) {
       if (query[key] != null) parameters.set(key, String(query[key]));
     });
     var options = body == null ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
-    if ((operation === "progress" && body || operation === "stop") && typeof Request !== "undefined" && "keepalive" in Request.prototype) options.keepalive = true;
+    if ((keepalive || operation === "stop") && typeof Request !== "undefined" && "keepalive" in Request.prototype) options.keepalive = true;
     return authorized("player&op=" + operation + "&" + parameters.toString(), signal, options,
       operation === "acquire" ? 65000 : 35000);
   }
+
+  var progressSyncing = false;
+  function retryTvProgress() {
+    if (!session || !player || !player.hasPendingProgress() || progressSyncing) return;
+    var revision = authRevision;
+    progressSyncing = true;
+    authorized("identity").then(function (identity) {
+      if (revision === authRevision) return player.syncProgress(identity.userId);
+    }).catch(function () {}).then(function () { progressSyncing = false; });
+  }
+  window.addEventListener("online", retryTvProgress);
+  window.addEventListener("pageshow", retryTvProgress);
+  function retryVisibleProgress() {
+    if (!document.hidden && !document.webkitHidden) retryTvProgress();
+  }
+  document.addEventListener("visibilitychange", retryVisibleProgress);
+  document.addEventListener("webkitvisibilitychange", retryVisibleProgress);
 
   var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) { focus(button); }, function (context) {
     if (!currentTitle || currentTitle.tvdbId !== context.tvdbId || context.mediaType !== "series") return;
@@ -659,7 +676,7 @@
   saveTitle.onclick = function () {
     writeAction("watchlist", !saved, {}, function () {
       saved = !saved;
-      saveTitle.textContent = saved ? "Remove bookmark" : "Bookmark";
+      labelTitleAction(saveTitle, saved ? "Remove from Watchlist" : "Add to Watchlist");
       saveTitle.setAttribute("aria-pressed", String(saved));
     });
   };
@@ -739,9 +756,23 @@
     }).then(function () { if (cloudRequest === controller) cloudRequest = null; });
   }
 
+  var titleActionLabel = byId("title-action-label");
+  function showTitleActionLabel(button) {
+    titleActionLabel.textContent = button ? button.getAttribute("aria-label") : "";
+  }
+  function labelTitleAction(button, label) {
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    if (document.activeElement === button) showTitleActionLabel(button);
+  }
+  Array.prototype.forEach.call(detail.querySelectorAll(".title-icon-action"), function (button) {
+    button.addEventListener("focus", function () { showTitleActionLabel(button); });
+    button.addEventListener("blur", function () { showTitleActionLabel(null); });
+  });
+
   function setTitlePlaybackActions(item, episode, nextEpisode, continuing, canStartOver) {
     var playable = item.mediaType === "movie" || Boolean(episode);
-    watch.textContent = continuing ? "\u25b6 Continue Watching" : "\u25b6 Play on Novi";
+    labelTitleAction(watch, continuing ? "Continue Watching" : "Play on Novi");
     watch.setAttribute("aria-disabled", String(!playable));
     watch.onclick = function (event) {
       event.preventDefault();
@@ -797,9 +828,9 @@
       watched = data.watched === true;
       saveTitle.disabled = false;
       markTitle.disabled = !data.canMark;
-      saveTitle.textContent = saved ? "Remove bookmark" : "Bookmark";
+      labelTitleAction(saveTitle, saved ? "Remove from Watchlist" : "Add to Watchlist");
       saveTitle.setAttribute("aria-pressed", String(saved));
-      markTitle.textContent = watched ? "Mark unwatched" : "Mark watched";
+      labelTitleAction(markTitle, watched ? "Mark as unwatched" : "Mark as watched");
       markTitle.setAttribute("aria-pressed", String(watched));
       if (!data.seasons || !data.seasons.length) { rebuildDetailRows(); return; }
       episodes.hidden = false;
@@ -958,7 +989,7 @@
     byId("synopsis").textContent = item.overview || item.detail || "";
     episodes.hidden = retryTitle.hidden = episodePreview.hidden = true;
     byId("synopsis").hidden = false;
-    watch.textContent = "\u25b6 Play on Novi";
+    labelTitleAction(watch, "Play on Novi");
     titlePlayback = null;
     watch.href = "#";
     watch.setAttribute("aria-disabled", item.mediaType === "series" ? "true" : "false");
@@ -1130,6 +1161,7 @@
 
   function loadHome(term) {
     if (!session) return;
+    retryTvProgress();
     if (qrPairing) qrPairing.hide();
     byId("login-layout").hidden = true;
     if (!launchUpdateChecked) {

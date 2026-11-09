@@ -9,7 +9,54 @@
     var settings = byId("player-settings"), menu = byId("player-menu"), menuClose = byId("player-menu-close");
     var rewind = byId("player-rewind"), forward = byId("player-forward"), restart = byId("player-restart");
     var captions = byId("player-captions"), audio = byId("player-audio"), state, hideTimer, device;
-    var pendingProgress = Object.create(null);
+    var queueStorage = "novi.tv.progress-outbox.v1";
+    var pendingProgress = Object.create(null), sendingProgress = Object.create(null);
+    try {
+      var storedProgress = JSON.parse(localStorage.getItem(queueStorage) || "[]");
+      if (Array.isArray(storedProgress)) storedProgress.slice(0, 24).forEach(function (record) {
+        if (record && typeof record.expectedUserId === "string" && typeof record.key === "string" && Number.isFinite(Date.parse(record.watchedAt))) {
+          pendingProgress[progressKey(record.expectedUserId, record.key)] = record;
+        }
+      });
+    } catch (error) { /* Continue with an in-memory queue when storage is unavailable. */ }
+
+    function progressKey(owner, key) { return owner + ":" + key; }
+    function persistProgress() {
+      var keys = Object.keys(pendingProgress).sort(function (a, b) {
+        return String(pendingProgress[b].watchedAt).localeCompare(String(pendingProgress[a].watchedAt));
+      });
+      keys.slice(24).forEach(function (key) { delete pendingProgress[key]; });
+      try { localStorage.setItem(queueStorage, JSON.stringify(keys.slice(0, 24).map(function (key) { return pendingProgress[key]; }))); }
+      catch (error) { /* Live checkpoints still work. */ }
+    }
+    function sendProgress(record, keepalive) {
+      var key = progressKey(record.expectedUserId, record.key);
+      var previous = sendingProgress[key];
+      if (previous && previous.record === record && (!keepalive || previous.keepalive)) return previous.request;
+      var request = api("progress", record, null, null, keepalive).then(function (result) {
+        if (!result || result.state !== "saved") throw new Error("Progress was not acknowledged.");
+        return result;
+      }).then(function (result) {
+        if (pendingProgress[key] === record) { delete pendingProgress[key]; persistProgress(); }
+        return result;
+      }, function (error) {
+        // Invalid or oversized payloads cannot succeed on replay. Retain transient failures.
+        if ((error.status === 400 || error.status === 413) && pendingProgress[key] === record) {
+          delete pendingProgress[key]; persistProgress();
+        }
+        throw error;
+      });
+      sendingProgress[key] = { record: record, request: request, keepalive: keepalive };
+      function cleanup() { if (sendingProgress[key] && sendingProgress[key].request === request) delete sendingProgress[key]; }
+      request.then(cleanup, cleanup);
+      return request;
+    }
+    function syncProgress(owner) {
+      return Promise.all(Object.keys(pendingProgress).map(function (key) {
+        var record = pendingProgress[key];
+        if (record.expectedUserId === owner) return sendProgress(record, false).catch(function () {});
+      }));
+    }
 
     function getDevice() {
       if (device) return device;
@@ -110,59 +157,66 @@
       return current.position || 0;
     }
     function samplePosition(current) {
-      if (current && current.pendingPosition == null && current.seekTarget == null && !video.error &&
+      if (current && current.pendingPosition == null && current.seekTarget == null && !video.seeking && !video.error &&
           Number.isFinite(video.currentTime) && video.currentTime >= 0) current.position = video.currentTime;
     }
     function save(current, ended, exiting) {
-      if (!current || !current.href || !current.started) return;
+      if (!current || !current.href || !current.started || !current.owner || current.completed) return;
       if (exiting) current.exiting = true;
-      if (current.completed || current.completionPending) return;
-      if (!exiting && !ended && (current.pendingPosition != null || current.seekTarget != null) && !current.completionRecord) return;
+      if (current.completionPending) return;
       samplePosition(current);
       var duration = playbackDuration(current);
       var position = ended && duration > 0 ? duration : current.position || 0;
       var completed = !!current.completionRecord || ended || duration > 0 && position / duration >= 0.9;
-      if (!completed && (position <= 0 || !exiting && position < 60 || current.savedPosition === position)) return;
+      if (!completed && position <= 0) return;
+      var key = progressKey(current.owner, current.key);
+      var queued = pendingProgress[key];
+      if (!completed && current.savedPosition === position && !queued) {
+        if (exiting && onCheckpoint && current.checkpointConfirmed) onCheckpoint(current.context);
+        return;
+      }
       current.completionPending = completed;
       if (completed) current.completionAttempt = Date.now();
       var context = current.context;
-      current.savedPosition = position;
-      current.savedAt = Math.max(Date.now(), (current.savedAt || 0) + 1);
-      var record = current.completionRecord || {
-        key: current.key, tvdbId: context.tvdbId, mediaType: context.mediaType, name: context.name,
-        year: context.year, imdbId: context.imdbId, imageUrl: context.imageUrl,
-        seasonNumber: context.season, episodeNumber: context.episode, episodeTvdbId: context.episodeTvdbId,
-        episodeName: context.episodeName, playbackHref: current.href, positionSeconds: position,
-        durationSeconds: duration, completed: completed,
-        watchedAt: new Date(current.savedAt).toISOString(), resumeGeneration: current.generation, expectedUserId: current.owner,
-      };
-      if (exiting && !completed) record.explicitCheckpoint = true;
-      if (completed) current.completionRecord = record;
-      pendingProgress[current.key] = record;
-      function write() { return call("progress", record); }
-      var request = write().catch(function (error) {
-        if ((completed || current.exiting) && (!error.status || error.status >= 500)) return write();
+      var record = current.completionRecord;
+      if (!record && !completed && current.savedPosition === position && queued && !queued.completed) record = queued;
+      if (!record) {
+        current.savedAt = Math.max(Date.now(), (current.savedAt || 0) + 1, queued ? Date.parse(queued.watchedAt) + 1 : 0);
+        record = {
+          key: current.key, tvdbId: context.tvdbId, mediaType: context.mediaType, name: context.name,
+          year: context.year, imdbId: context.imdbId, imageUrl: context.imageUrl,
+          seasonNumber: context.season, episodeNumber: context.episode, episodeTvdbId: context.episodeTvdbId,
+          episodeName: context.episodeName, playbackHref: current.href, positionSeconds: position,
+          durationSeconds: duration, completed: completed, explicitCheckpoint: !completed,
+          watchedAt: new Date(current.savedAt).toISOString(), resumeGeneration: current.generation, expectedUserId: current.owner,
+        };
+        current.savedPosition = position;
+        current.checkpointConfirmed = false;
+        if (completed) current.completionRecord = record;
+        pendingProgress[key] = record;
+        persistProgress();
+      }
+      function write() { return sendProgress(record, Boolean(exiting || completed)); }
+      write().catch(function (error) {
+        if ((completed || exiting) && pendingProgress[key] === record && (!error.status || error.status >= 500)) return write();
         throw error;
-      });
-      request.then(function (result) {
-        var fence = result && (result.resumeStates || []).find(function (item) { return item.key === current.key; });
+      }).then(function (result) {
+        var fence = (result.resumeStates || []).find(function (item) { return item.key === current.key; });
         var currentGeneration = !fence || fence.generation === current.generation;
         if (completed) {
           current.completed = true;
           if (currentGeneration && onCompleted) onCompleted(context);
+        } else if (currentGeneration && current.savedAt === Date.parse(record.watchedAt) && !current.checkpointConfirmed) {
+          current.checkpointConfirmed = true;
+          if (current.exiting && onCheckpoint) onCheckpoint(context);
         }
-        if (!completed && current.exiting && currentGeneration && result && result.state === "saved" && onCheckpoint &&
-            pendingProgress[current.key] === record) onCheckpoint(context);
-      }).catch(function () {
-        if (current.savedPosition === position) current.savedPosition = null;
-      }).then(function () {
-        if (pendingProgress[current.key] === record) delete pendingProgress[current.key];
-        if (completed) current.completionPending = false;
-      });
+      }).catch(function () { /* The outbox retries an unsent checkpoint. */ })
+        .then(function () { if (completed) current.completionPending = false; });
     }
     function heartbeat(current) {
       if (!current || !current.id || !current.started) return;
-      call("heartbeat", { sequence: ++current.sequence, positionSeconds: video.currentTime || 0, paused: video.paused },
+      samplePosition(current);
+      call("heartbeat", { sequence: ++current.sequence, positionSeconds: current.position || 0, paused: video.paused },
         current, { id: current.id }).catch(function () {});
     }
     function resetMedia(current) {
@@ -277,10 +331,10 @@
       var input = acquisitionInput(c, profile, current.excluded);
       show("Finding a playable version...", true);
       return call("register", profile, current).then(function () {
-        pending = pendingProgress[current.key];
         return call("progress", null, current);
       }).then(function (history) {
         current.owner = history.userId;
+        pending = pendingProgress[progressKey(current.owner, current.key)];
         var fence = (history.resumeStates || []).find(function (item) { return item.key === current.key; });
         current.generation = fence ? fence.generation : 0;
         var saved = (history.items || []).find(function (item) { return item.key === current.key; });
@@ -314,7 +368,11 @@
           current.duration = delivery.durationSeconds;
           setStream(current, delivery.streamUrl, position || 0, false);
           renew(current, delivery.refreshAfterSeconds);
-          current.heartbeat = setInterval(function () { heartbeat(current); save(current, false); }, 10000);
+          current.heartbeat = setInterval(function () {
+            if (!active(current) || document.hidden || document.webkitHidden) return;
+            heartbeat(current);
+            save(current, video.ended);
+          }, 10000);
           show("Starting playback...", true);
         });
       }).catch(function (error) {
@@ -487,10 +545,17 @@
     video.onwaiting = function () { if (state && !video.paused && !video.error) show("Buffering...", true); };
     video.onended = function () { save(state, true); show("Playback finished."); };
     video.onerror = function () { if (state && video.getAttribute("src")) show("This version could not play. Try a new version."); };
-    document.addEventListener("visibilitychange", function () {
-      if (state && document.hidden) { save(state, video.ended, true); video.pause(); }
+    function visibilityChanged() {
+      if (state && (document.hidden || document.webkitHidden)) { save(state, video.ended, true); video.pause(); }
+    }
+    document.addEventListener("visibilitychange", visibilityChanged);
+    document.addEventListener("webkitvisibilitychange", visibilityChanged);
+    window.addEventListener("pagehide", function (event) {
+      if (!state) return;
+      save(state, video.ended, true);
+      video.pause();
+      if (!event.persisted) stopSession(state.id);
     });
-    window.addEventListener("pagehide", function () { if (state) { save(state, video.ended, true); stopSession(state.id); } });
 
     function keydown(event) {
       if (!state) return false;
@@ -529,6 +594,9 @@
       } else if (code === 13 && event.target !== selected && selected && selected.click) { selected.click(); event.preventDefault(); }
       return true;
     }
-    return { open: open, keydown: keydown, findCloudCopy: findCloudCopy };
+    return {
+      open: open, keydown: keydown, findCloudCopy: findCloudCopy, syncProgress: syncProgress,
+      hasPendingProgress: function () { return Object.keys(pendingProgress).length > 0; },
+    };
   };
 })();

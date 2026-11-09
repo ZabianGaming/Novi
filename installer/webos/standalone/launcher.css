@@ -195,3 +195,9 @@ body.signing-in .status-line { justify-content: center; }
 
 .playlist-type-tabs { display: flex; margin-bottom: 18px; }
 .playlist-type-tabs button[aria-pressed="true"] { background: #293b5b; border-color: #a1b8de; }
+
+#detail .title-icon-action { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; margin: 5px 10px 5px 0; border-radius: 50%; }
+#detail .title-icon-action svg { width: 26px; height: 26px; }
+#detail #save-title[aria-pressed="true"] { color: #ffd66b; }
+#detail #save-title[aria-pressed="true"] svg { fill: currentColor; }
+#title-action-label { min-height: 1.4em; margin: 4px 0 0; }

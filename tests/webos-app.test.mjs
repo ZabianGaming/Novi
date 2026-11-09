@@ -103,7 +103,7 @@ test("standalone saved sign-in distinguishes token rejection from a temporary ou
       localStorage: { getItem: () => "saved", removeItem: () => { removed = true; } },
       addEventListener() {}, innerHeight: 1080, scrollY: 0,
     };
-    const document = { getElementById: byId, body: byId("body") };
+    const document = { getElementById: byId, body: byId("body"), addEventListener() {} };
     const fetch = async (url, options) => {
       if (url.includes("section=config")) return { ok: true, json: async () => ({ url: "https://auth.example", publishableKey: "public" }) };
       attempts++;
@@ -149,7 +149,7 @@ test("IPK QR login verifies both account identities before persisting its own re
           url.includes('section=updates') ? { release: { version: '9.0.0', tag: updateTag } } : { userId: outcome === 'wrong-novi-user' ? 'other-user' : 'approved-user' };
       return { ok: true, json: async () => body };
     };
-    vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body') }, fetch, URL, AbortController, setTimeout, clearTimeout });
+    vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body'), addEventListener() {} }, fetch, URL, AbortController, setTimeout, clearTimeout });
     pairingOptions.onSignInState(true);
     assert.equal(byId('login-layout').hidden, true); assert.equal(byId('auth-spinner').hidden, false);
     assert.equal(byId('status').textContent, 'Logging in…');
@@ -191,20 +191,23 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     }
     return elements.get(id);
   };
-  const window = { addEventListener() {} };
-  const document = { getElementById: element, addEventListener() {}, createElement: () => ({ track: {}, remove() {} }) };
-  vm.runInNewContext(source, {
+  const lifecycle = {}, storage = new Map();
+  let tick;
+  const window = { addEventListener(name, callback) { lifecycle[name] = callback; } };
+  const document = { getElementById: element, addEventListener(name, callback) { lifecycle[name] = callback; }, createElement: () => ({ track: {}, remove() {} }) };
+  const sandbox = {
     window, document, URL, URLSearchParams, AbortController, Blob, crypto,
-    localStorage: { getItem: () => "device_" + "a".repeat(32) },
+    localStorage: { getItem: key => storage.get(key) ?? (key === "novi.tv.playback-device" ? "device_" + "a".repeat(32) : null), setItem: (key, value) => storage.set(key, value) },
     screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }),
     setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
-    clearTimeout: id => timers.delete(id), setInterval: () => 1, clearInterval() {},
-  });
+    clearTimeout: id => timers.delete(id), setInterval(fn, ms) { assert.equal(ms, 10000); tick = fn; return 1; }, clearInterval() {},
+  };
+  vm.runInNewContext(source, sandbox);
   const calls = [];
   const key = "series:7:s1:e2";
-  let rejectCaptions = false, rejectCompletion = true;
-  const api = async (op, body) => {
-    calls.push({ op, body });
+  let rejectCaptions = false, rejectCompletion = true, offline = false;
+  const api = async (op, body, _signal, _query, keepalive) => {
+    calls.push({ op, body, keepalive });
     if (op === "progress" && !body) return {
       userId: "account", resumeStates: [{ key, generation: 2 }],
       items: [{ key, positionSeconds: 240, resumeGeneration: 2 }],
@@ -212,6 +215,10 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (op === "progress" && body?.completed && rejectCompletion) {
       rejectCompletion = false;
       throw new Error("Temporary write failure");
+    }
+    if (op === "progress" && body) {
+      if (offline) throw new Error("Offline");
+      return { state: "saved" };
     }
     if (op === "resume") return { streamHref: "/watch/11/22" };
     if (op === "acquire") return { streamHref: "/watch/33/44" };
@@ -307,13 +314,51 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.onplaying();
   video.currentTime = 23;
   video.ontimeupdate();
-  Object.defineProperty(video, "currentTime", { configurable: true, get: () => 23, set() {} });
+  tick();
+  const periodic = calls.filter(call => call.op === "progress" && call.body).at(-1);
+  assert.equal(periodic.body.positionSeconds, 23);
+  assert.equal(periodic.body.explicitCheckpoint, true);
+  assert.equal(periodic.keepalive, false);
+  await new Promise(resolve => setImmediate(resolve));
+  offline = true;
+  video.currentTime = 24;
+  document.webkitHidden = true;
+  lifecycle.webkitvisibilitychange();
+  assert.equal(video.paused, true);
+  assert.equal(calls.filter(call => call.op === "progress" && call.body).at(-1).keepalive, true);
+  Object.defineProperty(video, "currentTime", { configurable: true, get: () => 24, set() {} });
   timeline.value = "330";
   timeline.oninput();
   player.keydown({ keyCode: 461, preventDefault() {} });
   const checkpoint = calls.filter(call => call.op === "progress" && call.body).at(-1).body;
-  assert.equal(checkpoint.positionSeconds, 23);
+  assert.equal(checkpoint.positionSeconds, 24);
   assert.equal(checkpoint.explicitCheckpoint, true);
   assert.equal(resumablePlayback(validProgress(checkpoint)), true);
   assert.equal(resumablePlayback(validProgress({ ...checkpoint, explicitCheckpoint: false })), false);
+  await new Promise(resolve => setImmediate(resolve));
+  offline = false;
+  const relaunched = window.createNoviPlayer(api, () => {});
+  assert.equal(relaunched.hasPendingProgress(), true);
+  const before = calls.length;
+  await relaunched.syncProgress("another-account");
+  assert.equal(calls.length, before);
+  await relaunched.syncProgress("account");
+  assert.equal(calls.at(-1).body.positionSeconds, 24);
+  assert.equal(relaunched.hasPendingProgress(), false);
+
+  document.webkitHidden = false;
+  Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 0 });
+  relaunched.open({ tvdbId: 8, mediaType: "movie", name: "Movie" }, returnTo);
+  await new Promise(resolve => setImmediate(resolve));
+  video.onloadedmetadata();
+  video.onplaying();
+  video.currentTime = 17;
+  lifecycle.pagehide({ persisted: false });
+  assert.equal(calls.filter(call => call.op === "progress" && call.body).at(-1).body.positionSeconds, 17);
+  video.currentTime = 19;
+  element("player-close").onclick();
+  const closed = calls.filter(call => call.op === "progress" && call.body).at(-1);
+  assert.equal(closed.body.key, "movie:8");
+  assert.equal(closed.body.positionSeconds, 19);
+  assert.equal(closed.keepalive, true);
 });

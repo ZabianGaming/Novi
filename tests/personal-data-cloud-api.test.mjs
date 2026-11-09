@@ -59,7 +59,10 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     const signedOut=await worker.fetch(new Request('http://localhost/api/v1/search-history'),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});assert.equal(signedOut.status,401);
     response = await request('/api/v1/playlists?mediaType=movie&mediaId=123'); assert.equal(response.status,200);
     const lists = await response.json(); assert.equal(lists.playlists[0].containsItem,true);
-    response=await request('/api/v1/playlists/public');assert.equal(response.status,200);assert.equal((await response.json()).playlists.length,42);
+    response=await request('/api/v1/playlists/public');assert.equal(response.status,200);
+    const publicPlaylists=(await response.json()).playlists;
+    assert.ok(publicPlaylists.some(playlist=>playlist.publicKind==='movie'));
+    assert.ok(publicPlaylists.some(playlist=>playlist.id==='collection_series_the_traitors'&&playlist.publicKind==='series'));
     response=await request('/api/v1/playlists/playlist_33333333-3333-4333-8333-333333333333/transfer',{source:'public'},'POST');assert.equal(response.status,201,await response.clone().text());assert.equal((await response.json()).addedCount,1);
     assert.ok(calls.some(call=>call.url.pathname.endsWith('/novi_import_playlist')&&call.body.p_items[0].mediaId==='123'&&call.body.p_target_id===null));
     const item = {key:'movie:123',tvdbId:123,mediaType:'movie',name:'Movie',year:null,positionSeconds:75,durationSeconds:300,completed:false,watchedAt:'2026-10-13T00:00:00.000Z'};
@@ -71,6 +74,24 @@ test('personal-data APIs use the authenticated JWT, never the admin key or local
     assert.equal(calls.filter(call=>call.url.pathname.endsWith('/novi_save_progress')).length,savesBeforePreview);
     response = await request('/api/v1/playback/progress/bulk',{items:[item],removedKeys:[],expectedUserId:userId}); assert.equal(response.status,200,await response.clone().text());
     assert.equal(calls.findLast(call=>call.url.pathname.endsWith('/novi_save_progress')).body.items[0].key,item.key);
+    const tvProgress = body => worker.fetch(new Request('http://localhost/api/v1/tv/standalone?section=player&op=progress',{
+      method:'POST',headers:{authorization:`Bearer ${token}`,origin:'null','content-type':'application/json'},body:JSON.stringify(body),
+    }),{ASSETS:{fetch:async()=>new Response('',{status:404})}},{waitUntil(){},passThroughOnException(){}});
+    for (const checkpoint of [
+      {...item, playbackHref:'/watch/11/22', positionSeconds:12, explicitCheckpoint:true},
+      {...item, playbackHref:'/watch/11/22', positionSeconds:300, completed:true},
+    ]) {
+      response=await tvProgress({...checkpoint,expectedUserId:userId});
+      assert.equal(response.status,200,await response.clone().text());
+      assert.equal(response.headers.get('access-control-allow-origin'),'null');
+      assert.equal((await response.json()).state,'saved');
+      const saved=calls.findLast(call=>call.url.pathname.endsWith('/novi_save_progress')).body.items[0];
+      assert.equal(saved.positionSeconds,checkpoint.positionSeconds);
+      assert.equal(saved.completed,checkpoint.completed);
+      assert.equal(saved.explicitCheckpoint,checkpoint.explicitCheckpoint);
+    }
+    response=await tvProgress({...item,expectedUserId:'different-account'});
+    assert.equal(response.status,409);
     for(const path of ['/api/v1/audiobooks/progress?bookId=OL123W','/api/v1/audiobooks/follows','/api/v1/audiobooks/bookmarks?bookId=OL123W']) assert.equal((await request(path)).status,200,path);
     const listening={bookId:'OL123W',title:'Book',author:'Author',coverUrl:null,assetId:'local-file',chapterIndex:2,positionSeconds:40,totalPositionSeconds:240,durationSeconds:1000,playbackRate:1.5,completed:false,updatedAt:'2026-10-13T00:00:00Z',expectedUserId:userId};
     response=await request('/api/v1/audiobooks/progress',listening);assert.equal(response.status,200,await response.clone().text());
