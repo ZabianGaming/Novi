@@ -4,6 +4,7 @@
 
 - Keep Back above the search preview and retain the selected title and wallpaper when Back receives focus.
 - Move the wallpaper fade ten percentage points closer to the bottom.
+- Package standalone webOS preview 0.6.29.
 
 ## 2026-11-08 - TV resume and recent searches
 
