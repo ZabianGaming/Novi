@@ -116,7 +116,7 @@
       }
     }
     function seek(position) {
-      if (!state || !Number.isFinite(position) || !Number.isFinite(video.duration) || video.duration <= 0) return;
+      if (!state || state.pendingPosition > 0 || !Number.isFinite(position) || !Number.isFinite(video.duration) || video.duration <= 0) return;
       var target = Math.max(0, Math.min(video.duration, position));
       try {
         video.currentTime = target;
@@ -213,6 +213,7 @@
     }
     function resetMedia(current) {
       clearTimeout(current.watchdog);
+      clearTimeout(current.resumeTimer);
       clearTimeout(current.renewal);
       clearInterval(current.heartbeat);
       video.pause();
@@ -253,14 +254,20 @@
       return url.href;
     }
     function setStream(current, source, position, paused) {
+      clearTimeout(current.resumeTimer);
       current.pendingPosition = position;
       current.seekTarget = null;
       current.stayPaused = paused;
+      current.streamReady = current.resumeFailed = false;
+      video.preload = position > 0 ? "auto" : "metadata";
       video.src = streamUrl(source);
       video.load();
       clearTimeout(current.watchdog);
       current.watchdog = setTimeout(function () {
-        if (active(current)) show("Playback is taking too long. Try a new version.");
+        if (!active(current)) return;
+        current.resumeFailed = true;
+        clearTimeout(current.resumeTimer);
+        show(current.pendingPosition > 0 ? "Could not reach the saved position. Try a new version or Start over." : "Playback is taking too long. Try a new version.");
       }, 25000);
     }
     function renew(current, seconds) {
@@ -406,6 +413,7 @@
     panel.onfocusin = reveal;
     toggle.onclick = function () {
       if (!state || !video.src) return;
+      if (state.pendingPosition > 0) { tryResume(state); return; }
       if (video.paused) video.play().catch(function () { show("Playback could not start. Try a new version."); });
       else video.pause();
     };
@@ -479,7 +487,14 @@
     }
     settings.onclick = function () { setMenu(menu.hidden); };
     menuClose.onclick = function () { setMenu(false); };
-    restart.onclick = function () { seek(0); setMenu(false); };
+    restart.onclick = function () {
+      if (state && state.pendingPosition > 0) {
+        state.stayPaused = false;
+        startStream(state);
+        seek(0);
+      } else seek(0);
+      setMenu(false);
+    };
     audio.onclick = function () {
       var tracks = video.audioTracks;
       if (!tracks || tracks.length < 2) return;
@@ -488,26 +503,36 @@
       for (index = 0; index < tracks.length; index++) tracks[index].enabled = index === (selected + 1) % tracks.length;
       updateAudio();
     };
-    function applyResumePosition() {
-      var position = state.pendingPosition;
-      if (position > 0 && (!Number.isFinite(video.duration) || video.duration <= 0)) return;
-      state.pendingPosition = null;
-      if (position > 0) seek(Math.min(position, Math.max(0, video.duration - 1)));
-      else samplePosition(state);
-    }
-    video.ondurationchange = function () {
-      if (state && state.pendingPosition != null && video.readyState >= 1) applyResumePosition();
-      updateTimeline();
-    };
-    video.onloadedmetadata = function () {
-      if (!state) return;
-      clearTimeout(state.watchdog);
-      applyResumePosition();
+    function startStream(current) {
+      if (current.streamReady) return;
+      current.streamReady = true;
+      current.pendingPosition = null;
+      clearTimeout(current.watchdog);
+      clearTimeout(current.resumeTimer);
+      samplePosition(current);
       updateTimeline();
       updateAudio();
-      if (state.stayPaused) show("");
-      else video.play().catch(function () { show("Press Play to start."); });
+      if (current.stayPaused || document.hidden || document.webkitHidden) show("");
+      else video.play().catch(function () { if (active(current)) show("Press Play to start."); });
+    }
+    function tryResume(current) {
+      if (!active(current) || current.streamReady || current.resumeFailed || !(current.pendingPosition > 0)) return;
+      clearTimeout(current.resumeTimer);
+      if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.seeking) {
+        var target = Math.min(current.pendingPosition, Math.max(0, video.duration - 1));
+        if (Math.abs(video.currentTime - target) <= 0.25) { startStream(current); return; }
+        try { video.currentTime = target; } catch (error) { /* Retry after the stream becomes seekable. */ }
+      }
+      current.resumeTimer = setTimeout(function () { tryResume(current); }, 400);
+    }
+    video.ondurationchange = updateTimeline;
+    video.onloadedmetadata = function () {
+      if (!state) return;
+      updateTimeline();
+      if (state.pendingPosition > 0) tryResume(state);
+      else startStream(state);
     };
+    video.oncanplay = function () { if (state) tryResume(state); };
     video.ontimeupdate = function () {
       samplePosition(state);
       updateTimeline();
@@ -517,6 +542,7 @@
     };
     video.onseeked = function () {
       if (!state || video.seeking) return;
+      if (state.pendingPosition > 0) { tryResume(state); return; }
       state.seekTarget = null;
       samplePosition(state);
       updateTimeline();
@@ -524,6 +550,7 @@
     };
     video.onplaying = function () {
       if (!state) return;
+      if (state.pendingPosition > 0) { video.pause(); tryResume(state); return; }
       if (!state.started) {
         state.started = true;
         call("start", {}, state, { id: state.id }).catch(function () {});

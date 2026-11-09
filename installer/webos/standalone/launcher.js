@@ -14,7 +14,7 @@
   var sidebarOpen = false, sidebarReturn, previewKey, previewTimer, previewController;
   var backdrops = Object.create(null), summaries = Object.create(null);
   var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0;
-  var detailRows = [], search = byId("search"), searchBack = byId("back-to-search"), settings = byId("settings");
+  var detailRows = [], search = byId("search"), searchBack = byId("back-to-search"), recentSearches = byId("recent-searches"), settings = byId("settings");
   var defaultCaptions = byId("default-captions"), autoUpdateCheck = byId("auto-update-check");
 
   function bindTvPreference(button, name) {
@@ -481,7 +481,7 @@
     closePlaylistPage(false);
     setSidebar(false);
     clearPreview();
-    sidebar.hidden = nav.hidden = search.hidden = searchBack.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
+    sidebar.hidden = nav.hidden = search.hidden = searchBack.hidden = recentSearches.hidden = settings.hidden = byId("heading").hidden = byId("pages").hidden = true;
     byId("playlist-list").hidden = true;
     view = "home"; offset = 0; genre = returnGenre = null; byId("back-to-genres").hidden = true; currentTitle = null;
     backdrops = Object.create(null);
@@ -1287,6 +1287,7 @@
     nav.hidden = false;
     search.hidden = view !== "search" || resultsPage;
     searchBack.hidden = !resultsPage;
+    recentSearches.hidden = true;
     settings.hidden = view !== "settings";
     byId("playlist-list").hidden = view !== "playlists";
     var selected;
@@ -1345,6 +1346,23 @@
       }
     }
     if (view === "playlists") loadPlaylists(current, signal);
+    if (view === "search" && !resultsPage) {
+      Promise.resolve(recentSearchWrite).then(function () { return authorized("search-history", signal); }).then(function (data) {
+        if (signal.aborted || current !== generation) return;
+        var list = byId("recent-search-buttons");
+        list.textContent = "";
+        var buttons = (data.queries || []).map(function (term) {
+          var button = document.createElement("button");
+          button.type = "button";
+          button.textContent = term;
+          button.onclick = function () { submitTvSearch(term); };
+          list.appendChild(button);
+          return button;
+        });
+        recentSearches.hidden = !buttons.length;
+        setRow(2, buttons);
+      }).catch(function () { /* Search remains available without history. */ });
+    }
     if (resultsPage) {
       searchState = { term: term, generation: current, signal: signal, next: 0, busy: false };
       loadSearchPage(searchState);
@@ -1721,11 +1739,19 @@
     button.onpointerenter = function () { if (!sidebarOpen) { sidebarReturn = document.activeElement; setSidebar(true); } };
     button.onclick = function () { genre = returnGenre = null; view = button.getAttribute("data-view"); offset = 0; loadHome(); };
   });
+  var recentSearchWrite;
+  function submitTvSearch(term) {
+    term = term.trim();
+    if (term.length < 2) { status.textContent = "Enter at least two characters to search."; return; }
+    byId("query").value = term;
+    recentSearchWrite = authorized("search-history", null, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: term }),
+    }).catch(function () {});
+    loadHome(term);
+  }
   search.onsubmit = function (event) {
     event.preventDefault();
-    var term = byId("query").value.trim();
-    if (term.length >= 2) loadHome(term);
-    else status.textContent = "Enter at least two characters to search.";
+    submitTvSearch(byId("query").value);
   };
   searchBack.onclick = function () { loadHome(); };
   byId("prev-page").onclick = function () { offset = Math.max(0, offset - 30); loadHome(); };
@@ -1895,7 +1921,15 @@
     if (genre && (code === 461 || code === 27)) { event.preventDefault(); backToGenres(); return; }
     if (searchState && (code === 461 || code === 27)) { event.preventDefault(); searchBack.click(); return; }
     var query = byId("query");
-    if (event.target === query && (code === 39 || code === 13 || (code === 37 && query.selectionStart > 0))) return;
+    if (document.activeElement === query) {
+      if (event.isComposing || code === 13 || (code === 37 && query.selectionStart > 0)) return;
+      if (code === 39) {
+        if (query.selectionEnd < query.value.length || query.selectionStart !== query.selectionEnd) return;
+        event.preventDefault();
+        focus(byId("submit-search"));
+        return;
+      }
+    }
     var activeRow = rows[row];
     if (!activeRow || !activeRow.length) return;
     var slot = slots[row - 2];

@@ -1,6 +1,7 @@
 import { standalonePlayer } from "./player";
 import { latestWebosRelease, ReleaseAccessError } from "./updates";
 import { createSupabaseServerClient, withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
+import { listRecentSearches, updateRecentSearch } from "@/modules/accounts/recent-searches";
 import { isAdmin, roleForClaims } from "@/modules/accounts/roles";
 import { matchingPlaylists } from "@/app/catalog-search-view";
 import { browsePublicPlaylists, readPublicPlaylist } from "@/modules/playlists/public";
@@ -92,12 +93,19 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       return reply({ detail: "This operation is only available in the installed TV app." }, 400);
     }
     if (!write && section === "updates") return reply({ release: await latestWebosRelease() });
-    if (section === "player") {
+    if (section === "player" || section === "search-history") {
       const email = user.email?.toLowerCase() || "";
       if (!email) return reply({ detail: "Sign in to play this title." }, 401);
       return await withVerifiedNoviAccount(client, {
         id: user.id, email, displayName: email.split("@")[0], role: roleForClaims(email, access, config.ownerEmail),
-      }, () => standalonePlayer(request, query, headers));
+      }, async () => {
+        if (section === "player") return standalonePlayer(request, query, headers);
+        if (!write) return reply({ queries: await listRecentSearches(user.id) });
+        const input = await request.json().catch(() => null) as { query?: unknown } | null;
+        const term = typeof input?.query === "string" ? input.query.trim() : "";
+        if (term.length < 2 || term.length > 120) return reply({ detail: "Enter a search of 2–120 characters." }, 400);
+        return reply({ queries: await updateRecentSearch(user.id, term, false) });
+      });
     }
     if (write) return await updateLibrary(request, client, user.id, headers);
     if (section === "playlists") {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-08 - TV resume and recent searches
+
+- Wait for the video element to confirm the saved position before starting resumed playback.
+- Show account-based recent searches on TV and support remote navigation from the search field to Search and history.
+- Prepare standalone webOS preview 0.6.28.
+
 ## 2026-11-08 - TV playlist pages and expandable Home rows
 
 - Create a playlist and add the current title directly from the TV playlist picker.

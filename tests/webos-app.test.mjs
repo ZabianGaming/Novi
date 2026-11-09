@@ -180,7 +180,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (!elements.has(id)) {
       const classes = new Set();
       elements.set(id, {
-        hidden: false, paused: true, currentTime: 0, duration: 1200, style: { setProperty() {} },
+        hidden: false, paused: true, currentTime: 0, duration: 1200, readyState: 2, style: { setProperty() {} },
         classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle() {}, contains: name => classes.has(name) },
         focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
         showModal() { this.open = true; }, close() { this.open = false; },
@@ -240,8 +240,20 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(element("player").open, true);
   assert.equal(video.src, "https://media.example/stream");
   assert.equal(element("player-spinner").hidden, false);
+  let resumeClock = 0, ignoreResume = true;
+  Object.defineProperty(video, "currentTime", {
+    configurable: true, get: () => resumeClock,
+    set: value => { if (!ignoreResume) resumeClock = value; },
+  });
   video.onloadedmetadata();
+  assert.equal(video.currentTime, 0);
+  assert.equal(video.paused, true, "an ignored early seek must not start playback at zero");
+  ignoreResume = false;
+  video.oncanplay();
   assert.equal(video.currentTime, 240);
+  assert.equal(video.paused, true, "assigning the resume time does not confirm playback");
+  video.onseeked();
+  assert.equal(video.paused, false);
   video.onplaying();
   assert.equal(element("player-spinner").hidden, true);
   await new Promise(resolve => setImmediate(resolve));
@@ -269,6 +281,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(calls.filter(call => call.op === "delivery").at(-1).body.startPositionSeconds, 330);
   video.error = null;
   video.onloadedmetadata();
+  video.onseeked();
   video.onplaying();
   await new Promise(resolve => setImmediate(resolve));
   element("player-captions").onclick();

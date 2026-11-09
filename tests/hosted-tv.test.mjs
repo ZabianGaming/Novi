@@ -15,7 +15,7 @@ test("hosted TV uses canonical packaged markup without exposing a session token"
   assert.match(html, /href="\/tv\/assets\/launcher.css"/);
   assert.match(html, /hosted:true/);
   assert.doesNotMatch(html, /viewer<\/script>|src="config.js"|access_token/);
-  for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'season-mark', 'playlist-page-back', 'playlist-new-form']) {
+  for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'recent-searches', 'season-mark', 'playlist-page-back', 'playlist-new-form']) {
     assert.ok(html.includes(`id="${id}"`));
   }
 });
@@ -65,7 +65,7 @@ test("TV genre pages exhaust the current sorted pool before advancing the provid
 
 async function handlerHarness() {
   let currentUser = { id: 'viewer-A', email: 'owner@example.test', app_metadata: {} }, logouts = 0, bearerCalls = 0;
-  const writes = [];
+  const writes = [], searches = new Map();
   const client = { rpc: async (name, body) => { writes.push({ name, body }); return { data: { id: "playlist_fixture", addedCount: 1 } }; }, auth: {
     getUser: async () => ({ data: { user: currentUser }, error: null }),
     signOut: async () => { logouts++; return { error: null }; },
@@ -79,6 +79,10 @@ async function handlerHarness() {
     '@/modules/accounts/roles': { roleForClaims: () => 'owner' },
     '@supabase/supabase-js': { createClient: () => { bearerCalls++; return client; } },
     '@/modules/accounts/personal-data-cloud': { PersonalDataError: class extends Error {}, checked: ({ data }) => data },
+    '@/modules/accounts/recent-searches': {
+      listRecentSearches: async owner => searches.get(owner) || [],
+      updateRecentSearch: async (owner, term) => { searches.set(owner, [term]); return searches.get(owner); },
+    },
     '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026" }; } } },
   };
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
@@ -88,6 +92,21 @@ async function handlerHarness() {
   vm.runInNewContext(code, scope);
   return { handle: scope.exports.handleTvRequest, setUser: user => { currentUser = user; }, counts: () => ({ logouts, bearerCalls }), writes };
 }
+
+test("TV history reads and writes the verified account's recent searches", async () => {
+  const harness = await handlerHarness();
+  const history = (term, browser = false) => harness.handle(new Request("https://novi.test/api?section=search-history", {
+    method: term === undefined ? "GET" : "POST",
+    headers: browser ? { "X-Novi-TV-Account": "viewer-A", origin: "https://novi.test" } : { authorization: "Bearer preview" },
+    body: term === undefined ? undefined : JSON.stringify({ query: term }),
+  }), term !== undefined, browser);
+  assert.equal((await history(" ")).status, 400);
+  assert.deepEqual(await (await history("  Traitors  ")).json(), { queries: ["Traitors"] });
+  assert.deepEqual(await (await history(undefined, true)).json(), { queries: ["Traitors"] });
+  harness.setUser({ id: "viewer-B", email: "owner@example.test", app_metadata: {} });
+  assert.deepEqual(await (await history()).json(), { queries: [] });
+  assert.equal((await history("Wrong account", true)).status, 409);
+});
 
 test("TV creates a playlist and adds its first title in one authenticated RPC", async () => {
   const harness = await handlerHarness();
