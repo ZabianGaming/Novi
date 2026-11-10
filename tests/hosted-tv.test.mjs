@@ -63,11 +63,12 @@ test("TV genre pages exhaust the current sorted pool before advancing the provid
   assert.deepEqual(Array.from((await client.browseTvDiscoveryPage("releases", 0, 0)).items.slice(0, 2), item => item.mediaType), ["movie", "series"]);
 });
 
-async function handlerHarness() {
+async function handlerHarness(seasons = []) {
   let currentUser = { id: 'viewer-A', email: 'owner@example.test', app_metadata: {} }, logouts = 0, bearerCalls = 0;
   const writes = [], searches = new Map();
   const client = { rpc: async (name, body) => { writes.push({ name, body }); return { data: { id: "playlist_fixture", addedCount: 1 } }; }, auth: {
     getUser: async () => ({ data: { user: currentUser }, error: null }),
+    updateUser: async ({ data }) => { currentUser.user_metadata = { ...currentUser.user_metadata, ...data }; return { error: null }; },
     signOut: async () => { logouts++; return { error: null }; },
   } };
   const config = { configured: true, url: 'https://auth.example.test', publishableKey: 'public', ownerEmail: 'owner@example.test' };
@@ -83,7 +84,8 @@ async function handlerHarness() {
       listRecentSearches: async owner => searches.get(owner) || [],
       updateRecentSearch: async (owner, term) => { searches.set(owner, [term]); return searches.get(owner); },
     },
-    '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026" }; } } },
+    '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026", seasons }; } } },
+    '@/modules/tvdb/release': release,
   };
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -92,6 +94,37 @@ async function handlerHarness() {
   vm.runInNewContext(code, scope);
   return { handle: scope.exports.handleTvRequest, setUser: user => { currentUser = user; }, counts: () => ({ logouts, bearerCalls }), writes };
 }
+
+test("TV next episode follows season order and waits for the immediate episode to air", async () => {
+  const episode = (tvdbId, seasonNumber, episodeNumber, aired) => ({ tvdbId, seasonNumber, episodeNumber, aired });
+  const harness = await handlerHarness([
+    { seasonNumber: 2, episodes: [episode(3, 2, 3, "2020-01-01"), episode(1, 2, 1, "2020-01-01"), episode(2, 2, 2, "2099-01-01")] },
+    { seasonNumber: 1, episodes: [episode(10, 1, 10, "2020-01-01")] },
+    { seasonNumber: 3, episodes: [episode(4, 3, 1, null)] },
+  ]);
+  const next = async id => (await (await harness.handle(new Request(
+    "https://novi.test/api?section=next-episode&mediaType=series&tvdbId=42&episodeId=" + id,
+    { headers: { authorization: "Bearer preview" } },
+  ), false)).json()).next;
+  assert.equal((await next(10)).tvdbId, 1);
+  assert.equal(await next(1), undefined);
+  assert.equal(await next(3), undefined);
+});
+
+test("TV episode autoplay defaults on and saves to the verified account", async () => {
+  const harness = await handlerHarness();
+  const setting = enabled => harness.handle(new Request("https://novi.test/api?section=episode-autoplay", {
+    method: enabled === undefined ? "GET" : "POST",
+    headers: { authorization: "Bearer preview" },
+    body: enabled === undefined ? undefined : JSON.stringify({ enabled }),
+  }), enabled !== undefined);
+  assert.equal((await (await setting()).json()).enabled, true);
+  assert.equal((await setting("false")).status, 400);
+  assert.equal((await setting(false)).status, 200);
+  assert.equal((await (await setting()).json()).enabled, false);
+  harness.setUser({ id: "viewer-B", email: "owner@example.test", app_metadata: {} });
+  assert.equal((await (await setting()).json()).enabled, true);
+});
 
 test("TV history reads and writes the verified account's recent searches", async () => {
   const harness = await handlerHarness();
@@ -197,14 +230,15 @@ test("hosted client boots with cookies, omits IPK updates and recovers from acco
     assert.equal(element('login').hidden, true);
     assert.equal(element('check-for-updates').hidden, true);
     assert.equal(element('auto-update-check').hidden, true);
-    assert.equal(requests.length, 0, 'Settings must not poll or call the IPK config API');
+    assert.equal(requests.length, 1, 'Settings reads the account preference once');
+    assert.match(requests[0].url, /\/api\/v1\/tv\/browser\?section=episode-autoplay$/);
     element('signout').onclick();
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(requests.length, 1);
-    assert.match(requests[0].url, /\/api\/v1\/tv\/browser\?section=logout$/);
-    assert.equal(requests[0].options.credentials, 'same-origin');
-    assert.equal(requests[0].options.headers.Authorization, undefined);
-    assert.equal(requests[0].options.headers['X-Novi-TV-Account'], 'viewer-A');
+    assert.equal(requests.length, 2);
+    assert.match(requests[1].url, /\/api\/v1\/tv\/browser\?section=logout$/);
+    assert.equal(requests[1].options.credentials, 'same-origin');
+    assert.equal(requests[1].options.headers.Authorization, undefined);
+    assert.equal(requests[1].options.headers['X-Novi-TV-Account'], 'viewer-A');
     assert.equal(writes.length, 0, 'Browser never persists an IPK bearer token');
     assert.ok(outcome === 'changed' ? redirects.includes('reload') : redirects.some(path => path.startsWith('/login?returnTo=')));
   }

@@ -93,6 +93,13 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       return reply({ detail: "This operation is only available in the installed TV app." }, 400);
     }
     if (!write && section === "updates") return reply({ release: await latestWebosRelease() });
+    if (section === "episode-autoplay") {
+      if (!write) return reply({ enabled: user.user_metadata?.novi_episode_autoplay !== false });
+      const input = await request.json().catch(() => null) as { enabled?: unknown } | null;
+      if (typeof input?.enabled !== "boolean") return reply({ detail: "Choose whether to autoplay episodes." }, 400);
+      const { error: saveError } = await client.auth.updateUser({ data: { novi_episode_autoplay: input.enabled } });
+      return saveError ? reply({ detail: "Could not save autoplay. Try again." }, 503) : reply({ enabled: input.enabled });
+    }
     if (section === "player" || section === "search-history") {
       const email = user.email?.toLowerCase() || "";
       if (!email) return reply({ detail: "Sign in to play this title." }, 401);
@@ -196,9 +203,15 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const title = await tvdb.getTitle(type, Number(id));
       if (section === "summary") return reply({ overview: title.overview });
       const orderedSeasons = [...title.seasons].sort((a, b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity));
-      const playable = orderedSeasons.flatMap(entry => [...entry.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber))
-        .filter(episode => !isUpcomingRelease({ releaseDate: episode.aired }));
-      const nextEpisode = new Map(playable.map((episode, index) => [episode.tvdbId, playable[index + 1]]));
+      const orderedEpisodes = orderedSeasons.flatMap(entry => [...entry.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber));
+      const playable = orderedEpisodes.filter(episode => !isUpcomingRelease({ releaseDate: episode.aired }));
+      const nextEpisode = new Map(orderedEpisodes.map((episode, index) => {
+        const next = orderedEpisodes[index + 1];
+        const follows = next && (next.seasonNumber === episode.seasonNumber ||
+          (next.seasonNumber === episode.seasonNumber + 1 && next.episodeNumber === 1));
+        return [episode.tvdbId, follows && next.aired && /^\d{4}-\d{2}-\d{2}$/.test(next.aired) &&
+          !isUpcomingRelease({ releaseDate: next.aired }) ? next : undefined] as const;
+      }));
       const describeEpisode = (episode: typeof playable[number] | undefined) => episode && ({
         tvdbId: episode.tvdbId, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber,
         name: episode.name, absoluteNumber: episode.absoluteNumber, runtimeMinutes: episode.runtimeMinutes,
@@ -242,6 +255,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const fullSeason = query.get("fullSeason") === "1";
       return reply({
         name: title.name, imageUrl: title.imageUrl, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
+        episodeAutoplay: user.user_metadata?.novi_episode_autoplay !== false,
         seasons, season: season?.seasonNumber, page, canMarkSeason: episodes.length > 0 && episodes.length <= 500,
         seasonWatched: episodes.length > 0 && episodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true),
         selectedEpisode: initialEpisode?.tvdbId, continueHref, resumeEpisode: describeEpisode(resumeEpisode),

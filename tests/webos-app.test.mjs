@@ -176,6 +176,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   const elements = new Map();
   const timers = new Map();
   let timerId = 0;
+  let now = Date.now();
   const element = id => {
     if (!elements.has(id)) {
       const classes = new Set();
@@ -197,6 +198,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   const document = { getElementById: element, addEventListener(name, callback) { lifecycle[name] = callback; }, createElement: () => ({ track: {}, remove() {} }) };
   const sandbox = {
     window, document, URL, URLSearchParams, AbortController, Blob, crypto,
+    Date: class extends Date { static now() { return now; } },
     localStorage: { getItem: key => storage.get(key) ?? (key === "novi.tv.playback-device" ? "device_" + "a".repeat(32) : null), setItem: (key, value) => storage.set(key, value) },
     screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }),
     setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
@@ -376,4 +378,37 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(closed.body.key, "movie:8");
   assert.equal(closed.body.positionSeconds, 19);
   assert.equal(closed.keepalive, true);
+
+  let advanced = 0;
+  const next = element("player-next");
+  const openEpisode = episodeAutoplay => {
+    video.ended = false;
+    relaunched.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2,
+      nextEpisode: { seasonNumber: 2, episodeNumber: 1 }, episodeAutoplay }, returnTo, () => { advanced++; });
+    assert.equal(next.hidden, true);
+    video.ended = true;
+    video.onended();
+  };
+  openEpisode(true);
+  assert.equal(next.textContent, "Next Episode: S2 E1 (10s)");
+  const cancelledTimer = timerId;
+  relaunched.keydown({ keyCode: 65 });
+  assert.equal(timers.has(cancelledTimer), false);
+  assert.equal(next.textContent, "Next Episode: S2 E1");
+  assert.equal(advanced, 0);
+  next.onclick();
+  next.onclick();
+  assert.equal(advanced, 1);
+
+  openEpisode(false);
+  assert.equal(next.textContent, "Next Episode: S2 E1");
+  next.onclick();
+  assert.equal(advanced, 2);
+
+  openEpisode(undefined);
+  now += 10000;
+  timers.get(timerId).fn();
+  assert.equal(advanced, 3);
+  element("player-close").onclick();
+  assert.equal(next.hidden, true);
 });

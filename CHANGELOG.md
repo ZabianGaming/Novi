@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-10 - TV next episode
+
+- Offer the next released episode when TV playback ends, including across seasons, with a cancellable 10-second autoplay countdown.
+- Store the default-on autoplay preference per account and keep the manual next-episode button available when autoplay is off.
+
 ## 2026-11-09 - TV Home headings and playlist artwork
 
 - Keep Home category headings visible when moving between rows with the remote.

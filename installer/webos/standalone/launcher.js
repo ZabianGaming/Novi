@@ -16,6 +16,32 @@
   var view = "home", offset = 0, genre = null, returnGenre = null, currentTitle, titleRequest = 0;
   var detailRows = [], search = byId("search"), searchBack = byId("back-to-search"), recentSearches = byId("recent-searches"), settings = byId("settings");
   var defaultCaptions = byId("default-captions"), autoUpdateCheck = byId("auto-update-check");
+  var episodeAutoplay = byId("episode-autoplay"), autoplayStatus = byId("episode-autoplay-status");
+  var autoplayEnabled, autoplayRequest;
+  function updateEpisodeAutoplay(method) {
+    if (autoplayRequest) return;
+    var revision = authRevision;
+    var options = method === "POST" ? {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ enabled: !autoplayEnabled }),
+    } : undefined;
+    episodeAutoplay.setAttribute("aria-disabled", "true");
+    autoplayStatus.textContent = options ? "Saving…" : "Loading autoplay setting…";
+    autoplayRequest = authorized("episode-autoplay", null, options).then(function (data) {
+      if (revision !== authRevision) return;
+      autoplayEnabled = data.enabled;
+      episodeAutoplay.setAttribute("aria-pressed", String(autoplayEnabled));
+      episodeAutoplay.querySelector("span").textContent = autoplayEnabled ? "On" : "Off";
+      autoplayStatus.textContent = "";
+    }).catch(function () {
+      if (revision === authRevision) autoplayStatus.textContent = "Autoplay setting unavailable. Select to retry.";
+    }).then(function () {
+      if (revision !== authRevision) return;
+      autoplayRequest = null;
+      episodeAutoplay.removeAttribute("aria-disabled");
+    });
+  }
+  episodeAutoplay.onclick = function () { updateEpisodeAutoplay(autoplayEnabled === undefined ? "GET" : "POST"); };
 
   function bindTvPreference(button, name) {
     var key = "novi.tv.preference:" + name, enabled = false;
@@ -341,6 +367,7 @@
     var context = playbackContext(item, episode);
     context.startOver = startOver === true;
     context.nextEpisode = nextEpisode;
+    context.episodeAutoplay = titlePlayback && titlePlayback.episodeAutoplay !== false;
     player.open(context, button, nextEpisode ? function (isCurrent) {
       authorized("next-episode" + titleQuery(item) + "&episodeId=" + nextEpisode.tvdbId, requestController.signal)
         .catch(function () { return {}; }).then(function (data) {
@@ -466,6 +493,9 @@
     byId("auth-spinner").hidden = true;
     generation++;
     authRevision++;
+    autoplayEnabled = autoplayRequest = undefined;
+    episodeAutoplay.setAttribute("aria-pressed", "true");
+    episodeAutoplay.querySelector("span").textContent = "On";
     if (requestController) requestController.abort();
     requestController = null;
     session = null;
@@ -900,6 +930,7 @@
       byId("synopsis").textContent = data.overview || item.overview || "";
       byId("title-meta").textContent = [data.year, data.runtime ? data.runtime + " min" : "", (data.genres || []).slice(0, 3).join(", ")].filter(Boolean).join(" \u00b7 ");
       titlePlayback = data.playback || {};
+      titlePlayback.episodeAutoplay = data.episodeAutoplay;
       titlePlayback.runtime = data.runtime;
       var startEpisode = closedTitleProgress ? closedTitleProgress.episode : data.resumeEpisode || data.firstEpisode;
       var nextEpisode = closedTitleProgress ? closedTitleProgress.next : data.resumeEpisode ? data.resumeNext : data.firstNext;
@@ -1307,11 +1338,13 @@
     if (genre) setRow(1, [byId("back-to-genres")]);
     if (view === "settings") {
       setRow(1, [defaultCaptions]);
+      setRow(2, [episodeAutoplay]);
+      updateEpisodeAutoplay("GET");
       if (!hosted) {
-        setRow(2, [autoUpdateCheck]);
-        setRow(3, [updateButton]);
+        setRow(3, [autoUpdateCheck]);
+        setRow(4, [updateButton]);
       }
-      setRow(4, [refresh, signout]);
+      setRow(5, [refresh, signout]);
     }
     if (view === "search") {
       setRow(1, resultsPage ? [searchBack] : [byId("query"), byId("submit-search")]);

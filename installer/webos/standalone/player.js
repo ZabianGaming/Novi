@@ -212,6 +212,8 @@
         current, { id: current.id }).catch(function () {});
     }
     function resetMedia(current) {
+      cancelNextCountdown(current);
+      next.hidden = true;
       clearTimeout(current.watchdog);
       clearTimeout(current.resumeTimer);
       clearTimeout(current.renewal);
@@ -399,7 +401,7 @@
         resume: resume,
       };
       byId("player-title").textContent = context.episodeName ? context.name + " \u00b7 " + context.episodeName : context.name;
-      next.hidden = !following;
+      next.hidden = true;
       menu.hidden = true;
       if (!panel.open) panel.showModal();
       updateTimeline();
@@ -409,6 +411,7 @@
 
     closeButton.onclick = close;
     panel.addEventListener("cancel", function (event) { event.preventDefault(); close(); });
+    panel.addEventListener("pointerdown", function () { cancelNextCountdown(state); });
     panel.onpointermove = reveal;
     panel.onfocusin = reveal;
     toggle.onclick = function () {
@@ -431,10 +434,43 @@
         position: state.started ? playbackPosition(state) : state.pendingPosition,
       }, excluded);
     };
-    next.onclick = function () {
-      var current = state;
-      if (current && current.following) current.following(function () { return active(current); });
-    };
+    function cancelNextCountdown(current) {
+      if (!current || !current.nextTimer) return;
+      clearTimeout(current.nextTimer);
+      current.nextTimer = null;
+      next.textContent = current.nextLabel;
+    }
+    function playNext(current) {
+      if (!current || next.hidden || !video.ended || current.advancing) return;
+      cancelNextCountdown(current);
+      current.advancing = true;
+      current.following(function () { return active(current) && video.ended; });
+    }
+    function offerNext(current) {
+      var episode = current.context.nextEpisode;
+      if (!current.following || !episode || !next.hidden) return;
+      current.nextLabel = "Next Episode: S" + episode.seasonNumber + " E" + episode.episodeNumber;
+      current.advancing = false;
+      next.textContent = current.nextLabel;
+      next.hidden = false;
+      setMenu(false);
+      next.focus();
+      if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
+      current.nextOffered = true;
+      var deadline = Date.now() + 10000;
+      function tick() {
+        if (!active(current) || !video.ended || document.hidden || document.webkitHidden) {
+          cancelNextCountdown(current);
+          return;
+        }
+        var remaining = deadline - Date.now();
+        if (remaining <= 0) { playNext(current); return; }
+        next.textContent = current.nextLabel + " (" + Math.ceil(remaining / 1000) + "s)";
+        current.nextTimer = setTimeout(tick, remaining % 1000 || 1000);
+      }
+      tick();
+    }
+    next.onclick = function () { playNext(state); };
     function enableCaptions(current, manual) {
       if (!current.id || current.loadingCaptions) return;
       current.loadingCaptions = true;
@@ -542,6 +578,11 @@
     };
     video.onseeked = function () {
       if (!state || video.seeking) return;
+      if (!video.ended && !next.hidden) {
+        cancelNextCountdown(state);
+        if (document.activeElement === next) toggle.focus();
+        next.hidden = true;
+      }
       if (state.pendingPosition > 0) { tryResume(state); return; }
       state.seekTarget = null;
       samplePosition(state);
@@ -550,6 +591,9 @@
     };
     video.onplaying = function () {
       if (!state) return;
+      cancelNextCountdown(state);
+      if (!next.hidden && document.activeElement === next) toggle.focus();
+      next.hidden = true;
       if (state.pendingPosition > 0) { video.pause(); tryResume(state); return; }
       if (!state.started) {
         state.started = true;
@@ -568,15 +612,25 @@
       reveal();
     };
     video.onwaiting = function () { if (state && !video.paused && !video.error) show("Buffering...", true); };
-    video.onended = function () { save(state, true); show("Playback finished."); };
+    video.onended = function () {
+      if (!state) return;
+      save(state, true);
+      show("Playback finished.");
+      offerNext(state);
+    };
     video.onerror = function () { if (state && video.getAttribute("src")) show("This version could not play. Try a new version."); };
     function visibilityChanged() {
-      if (state && (document.hidden || document.webkitHidden)) { save(state, video.ended, true); video.pause(); }
+      if (state && (document.hidden || document.webkitHidden)) {
+        cancelNextCountdown(state);
+        save(state, video.ended, true);
+        video.pause();
+      }
     }
     document.addEventListener("visibilitychange", visibilityChanged);
     document.addEventListener("webkitvisibilitychange", visibilityChanged);
     window.addEventListener("pagehide", function (event) {
       if (!state) return;
+      cancelNextCountdown(state);
       save(state, video.ended, true);
       video.pause();
       if (!event.persisted) stopSession(state.id);
@@ -584,6 +638,7 @@
 
     function keydown(event) {
       if (!state) return false;
+      cancelNextCountdown(state);
       var code = event.keyCode || event.which, selected = document.activeElement;
       var hidden = controls.classList.contains("controls-hidden");
       reveal();
