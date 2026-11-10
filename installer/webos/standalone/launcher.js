@@ -418,7 +418,9 @@
         var bounds = rail.getBoundingClientRect();
         var top = preview.hidden ? 24 : preview.offsetHeight + 12;
         var bottom = window.innerHeight - Math.round(window.innerHeight * 0.15);
-        var delta = rect.top < top ? rect.top - top : Math.max(0, rect.bottom - bottom);
+        var heading = rail.previousElementSibling;
+        var rowTop = heading ? heading.getBoundingClientRect().top : rect.top;
+        var delta = rowTop < top ? rowTop - top : Math.max(0, rect.bottom - bottom);
         var scrollY = window.scrollY;
         var scrollTop = Math.max(0, scrollY + delta);
         // A remembered card normally remains visible in its own rail.
@@ -1671,6 +1673,7 @@
   function openPlaylistPage(source, playlist, opener) {
     if (activePlaylistPage) return;
     activePlaylistPage = { source: source, playlist: playlist, opener: opener };
+    image("playlist-page-art", null);
     byId("playlist-page-title").textContent = playlist.name;
     playlistPage.showModal();
     loadPlaylistPage(0);
@@ -1689,6 +1692,14 @@
       if (controller.signal.aborted) return;
       var titles = result.rails[0];
       byId("playlist-page-title").textContent = titles.title;
+      if (state.source === "public-playlist" && result.page === 0) {
+        var featured = titles.items.find(pathFor);
+        if (featured) {
+          authorized("artwork" + titleQuery(featured), controller.signal).then(function (art) {
+            if (!controller.signal.aborted) image("playlist-page-art", art.imageUrl);
+          }).catch(function () {});
+        }
+      }
       titles.items.forEach(function (item, index) {
         var card = posterButton(item, index, "art full-poster");
         card.onclick = function () { openTitle(item, card); };

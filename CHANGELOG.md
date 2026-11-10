@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-09 - TV Home headings and playlist artwork
+
+- Keep Home category headings visible when moving between rows with the remote.
+- Show a backdrop from the first title with a valid TVDB ID when opening a public playlist.
+- Package standalone webOS preview and production 0.6.30.
+
 ## 2026-11-08 - TV search preview
 
 - Keep Back above the search preview and retain the selected title and wallpaper when Back receives focus.

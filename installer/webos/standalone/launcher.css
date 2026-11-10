@@ -208,6 +208,10 @@ body.signing-in .status-line { justify-content: center; }
 #playlist-new-form { margin: 12px 0; }
 #playlist-new-form label { display: block; margin-bottom: 12px; }
 #playlist-new-form input { display: block; width: 100%; margin-top: 6px; }
+#playlist-page { isolation: isolate; }
+.playlist-wallpaper { position: absolute; z-index: -1; top: 0; left: 0; right: 0; height: 48vh; pointer-events: none; }
+.playlist-wallpaper img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.playlist-wallpaper::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,12,19,.9), rgba(8,12,19,.24)), linear-gradient(0deg, #080c13, transparent 65%); }
 #playlist-page-back { margin-bottom: 18px; }
 #playlist-page-controls { margin-top: 24px; }
 #playlist-page-controls button + button { margin-left: 12px; }
