@@ -4,6 +4,7 @@
 
 - Offer the next released episode when TV playback ends, including across seasons, with a cancellable 10-second autoplay countdown.
 - Store the default-on autoplay preference per account and keep the manual next-episode button available when autoplay is off.
+- Package standalone webOS preview 0.6.31.
 
 ## 2026-11-09 - TV Home headings and playlist artwork
 
