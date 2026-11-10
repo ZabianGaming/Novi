@@ -379,37 +379,57 @@ test("packaged playback resumes, applies default captions, saves progress, and r
 
   let advanced = 0;
   const next = element("player-next");
-  const openEpisode = episodeAutoplay => {
+  const openEpisode = async episodeAutoplay => {
     video.ended = false;
-    relaunched.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2,
+    video.currentTime = 0;
+    relaunched.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2, startOver: true,
       nextEpisode: { seasonNumber: 2, episodeNumber: 1 }, episodeAutoplay }, returnTo, () => { advanced++; });
+    await new Promise(resolve => setImmediate(resolve));
+    video.onloadedmetadata();
+    video.onplaying();
+    video.paused = false;
+    video.currentTime = 1189;
+    video.ontimeupdate();
     assert.equal(next.hidden, true);
-    video.ended = true;
-    video.onended();
+    video.currentTime = 1190;
+    video.ontimeupdate();
   };
-  openEpisode(true);
+  await openEpisode(true);
   assert.equal(next.textContent, "Next Episode: S2 E1");
   assert.equal(document.activeElement, next);
   assert.equal(next.classList.contains("counting-down"), true);
-  const cancelledTimer = timerId;
   relaunched.keydown({ keyCode: 65 });
-  assert.equal(timers.has(cancelledTimer), false);
   assert.equal(next.classList.contains("counting-down"), false);
   assert.equal(next.textContent, "Next Episode: S2 E1");
   assert.equal(advanced, 0);
+  video.currentTime = 1200;
+  video.ended = true;
+  video.onended();
+  assert.equal(advanced, 0, "Cancelled countdown does not advance at the end");
   relaunched.keydown({ keyCode: 13, target: next, preventDefault() {} });
   next.onclick();
   assert.equal(advanced, 1);
 
-  openEpisode(false);
+  await openEpisode(false);
   assert.equal(next.textContent, "Next Episode: S2 E1");
   assert.equal(next.classList.contains("counting-down"), false);
   next.onclick();
   assert.equal(advanced, 2);
 
-  openEpisode(undefined);
-  assert.equal(timers.get(timerId).ms, 10000);
-  timers.get(timerId).fn();
+  await openEpisode(undefined);
+  video.currentTime = 1195;
+  video.ontimeupdate();
+  assert.equal(next.classList.contains("counting-down"), true);
+  assert.equal(advanced, 2, "The next episode waits for playback to end");
+  video.paused = true;
+  video.onpause();
+  assert.equal(advanced, 2);
+  video.paused = false;
+  video.onplaying();
+  assert.equal(next.hidden, false, "Buffer recovery keeps the prompt visible");
+  video.currentTime = 1200;
+  video.ended = true;
+  video.onended();
   assert.equal(advanced, 3);
   element("player-close").onclick();
   assert.equal(next.hidden, true);

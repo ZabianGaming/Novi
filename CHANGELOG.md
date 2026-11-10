@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-10 - TV next episode timing
+
+- Show Next Episode during the final ten seconds and tie its fill to playback progress so buffering and pauses do not advance autoplay.
+- Start the next episode when the current episode ends unless the countdown was cancelled.
+
 ## 2026-11-10 - TV next episode countdown display
 
 - Put Next Episode above the lower-right playback controls and show autoplay progress as a white fill across the button. Focus the button when it appears.

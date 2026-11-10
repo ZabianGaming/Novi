@@ -162,11 +162,7 @@ body.signing-in main::after { display: none; }
 #player-timeline { width: 100%; margin: 0 0 16px; padding: 0; accent-color: #f5f6fc; }
 #player-time { white-space: nowrap; }
 #player-next { position: absolute; right: 48px; bottom: 144px; padding: 12px 22px; border-radius: 6px; border-color: transparent; color: #111; background: linear-gradient(#fff, #fff) no-repeat left center / 0% 100% #b5b5b5; font-weight: 700; }
-#player-next.counting-down { animation: next-episode-fill var(--next-countdown-duration) linear forwards; }
-@keyframes next-episode-fill { to { background-size: 100% 100%; } }
-@media (prefers-reduced-motion: reduce) {
-  #player-next.counting-down { animation-timing-function: steps(10, end); }
-}
+#player-next.counting-down { background-size: var(--next-fill, 0%) 100%; }
 @media (prefers-reduced-motion: reduce) { #player-controls { transition: none; } }
 #player-menu { position: absolute; right: 48px; bottom: 100%; padding: 20px; border: 1px solid #414d65; border-radius: 14px; background: #141d2b; }
 #player-menu p { margin: 8px 0 14px; }

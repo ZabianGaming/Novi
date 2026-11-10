@@ -435,16 +435,15 @@
       }, excluded);
     };
     function cancelNextCountdown(current) {
-      if (!current || !current.nextTimer) return;
-      clearTimeout(current.nextTimer);
-      current.nextTimer = null;
+      if (!current || !current.nextCountdown) return;
+      current.nextCountdown = false;
       next.classList.remove("counting-down");
     }
     function playNext(current) {
-      if (!current || next.hidden || !video.ended || current.advancing) return;
+      if (!current || next.hidden || current.advancing) return;
       cancelNextCountdown(current);
       current.advancing = true;
-      current.following(function () { return active(current) && video.ended; });
+      current.following(function () { return active(current); });
     }
     function offerNext(current) {
       var episode = current.context.nextEpisode;
@@ -457,17 +456,26 @@
       next.focus();
       if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
       current.nextOffered = true;
-      var duration = 10000;
-      next.style.setProperty("--next-countdown-duration", duration + "ms");
+      current.nextCountdown = true;
       next.classList.add("counting-down");
-      current.nextTimer = setTimeout(function () {
-        if (!active(current) || !video.ended || document.hidden || document.webkitHidden) {
-          cancelNextCountdown(current);
-          return;
-        }
-        current.nextTimer = null;
-        playNext(current);
-      }, duration);
+    }
+    function updateNextCountdown() {
+      if (!state || !state.started || state.pendingPosition > 0 || video.seeking ||
+          !Number.isFinite(video.duration) || video.duration <= 0) return;
+      var remaining = video.duration - video.currentTime;
+      if (remaining > 10) {
+        cancelNextCountdown(state);
+        if (document.activeElement === next) toggle.focus();
+        next.hidden = true;
+        return;
+      }
+      if (!video.paused || video.ended) offerNext(state);
+      if (!state.nextCountdown) return;
+      next.style.setProperty("--next-fill", Math.max(0, Math.min(100, (10 - remaining) * 10)) + "%");
+      if (video.ended && !document.hidden && !document.webkitHidden) {
+        state.nextCountdown = false;
+        playNext(state);
+      }
     }
     next.onclick = function () { playNext(state); };
     function enableCaptions(current, manual) {
@@ -571,28 +579,22 @@
     video.ontimeupdate = function () {
       samplePosition(state);
       updateTimeline();
+      updateNextCountdown();
       if (!state || state.completed || state.completionPending || Date.now() - (state.completionAttempt || 0) < 3000) return;
       var duration = playbackDuration(state);
       if (state.completionRecord || duration > 0 && state.position / duration >= 0.9) save(state, false);
     };
     video.onseeked = function () {
       if (!state || video.seeking) return;
-      if (!video.ended && !next.hidden) {
-        cancelNextCountdown(state);
-        if (document.activeElement === next) toggle.focus();
-        next.hidden = true;
-      }
       if (state.pendingPosition > 0) { tryResume(state); return; }
       state.seekTarget = null;
       samplePosition(state);
       updateTimeline();
+      updateNextCountdown();
       save(state, video.ended);
     };
     video.onplaying = function () {
       if (!state) return;
-      cancelNextCountdown(state);
-      if (!next.hidden && document.activeElement === next) toggle.focus();
-      next.hidden = true;
       if (state.pendingPosition > 0) { video.pause(); tryResume(state); return; }
       if (!state.started) {
         state.started = true;
@@ -600,6 +602,7 @@
         if (!state.track && captionsEnabled && captionsEnabled()) enableCaptions(state, false);
       }
       setPlaying(true);
+      updateNextCountdown();
       updateAudio();
       show("");
     };
@@ -615,7 +618,7 @@
       if (!state) return;
       save(state, true);
       show("Playback finished.");
-      offerNext(state);
+      updateNextCountdown();
     };
     video.onerror = function () { if (state && video.getAttribute("src")) show("This version could not play. Try a new version."); };
     function visibilityChanged() {
