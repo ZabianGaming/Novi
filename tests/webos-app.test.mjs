@@ -176,14 +176,13 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   const elements = new Map();
   const timers = new Map();
   let timerId = 0;
-  let now = Date.now();
   const element = id => {
     if (!elements.has(id)) {
       const classes = new Set();
       elements.set(id, {
         hidden: false, paused: true, currentTime: 0, duration: 1200, readyState: 2, style: { setProperty() {} },
         classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle() {}, contains: name => classes.has(name) },
-        focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
+        focus() { document.activeElement = this; }, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
         showModal() { this.open = true; }, close() { this.open = false; },
         load() {}, play() { this.paused = false; return Promise.resolve(); },
         pause() { this.paused = true; }, removeAttribute() { delete this.src; },
@@ -198,7 +197,6 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   const document = { getElementById: element, addEventListener(name, callback) { lifecycle[name] = callback; }, createElement: () => ({ track: {}, remove() {} }) };
   const sandbox = {
     window, document, URL, URLSearchParams, AbortController, Blob, crypto,
-    Date: class extends Date { static now() { return now; } },
     localStorage: { getItem: key => storage.get(key) ?? (key === "novi.tv.playback-device" ? "device_" + "a".repeat(32) : null), setItem: (key, value) => storage.set(key, value) },
     screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }),
     setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
@@ -390,23 +388,27 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     video.onended();
   };
   openEpisode(true);
-  assert.equal(next.textContent, "Next Episode: S2 E1 (10s)");
+  assert.equal(next.textContent, "Next Episode: S2 E1");
+  assert.equal(document.activeElement, next);
+  assert.equal(next.classList.contains("counting-down"), true);
   const cancelledTimer = timerId;
   relaunched.keydown({ keyCode: 65 });
   assert.equal(timers.has(cancelledTimer), false);
+  assert.equal(next.classList.contains("counting-down"), false);
   assert.equal(next.textContent, "Next Episode: S2 E1");
   assert.equal(advanced, 0);
-  next.onclick();
+  relaunched.keydown({ keyCode: 13, target: next, preventDefault() {} });
   next.onclick();
   assert.equal(advanced, 1);
 
   openEpisode(false);
   assert.equal(next.textContent, "Next Episode: S2 E1");
+  assert.equal(next.classList.contains("counting-down"), false);
   next.onclick();
   assert.equal(advanced, 2);
 
   openEpisode(undefined);
-  now += 10000;
+  assert.equal(timers.get(timerId).ms, 10000);
   timers.get(timerId).fn();
   assert.equal(advanced, 3);
   element("player-close").onclick();

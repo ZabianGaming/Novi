@@ -438,7 +438,7 @@
       if (!current || !current.nextTimer) return;
       clearTimeout(current.nextTimer);
       current.nextTimer = null;
-      next.textContent = current.nextLabel;
+      next.classList.remove("counting-down");
     }
     function playNext(current) {
       if (!current || next.hidden || !video.ended || current.advancing) return;
@@ -449,26 +449,25 @@
     function offerNext(current) {
       var episode = current.context.nextEpisode;
       if (!current.following || !episode || !next.hidden) return;
-      current.nextLabel = "Next Episode: S" + episode.seasonNumber + " E" + episode.episodeNumber;
       current.advancing = false;
-      next.textContent = current.nextLabel;
+      next.textContent = "Next Episode: S" + episode.seasonNumber + " E" + episode.episodeNumber;
+      next.classList.remove("counting-down");
       next.hidden = false;
       setMenu(false);
       next.focus();
       if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
       current.nextOffered = true;
-      var deadline = Date.now() + 10000;
-      function tick() {
+      var duration = 10000;
+      next.style.setProperty("--next-countdown-duration", duration + "ms");
+      next.classList.add("counting-down");
+      current.nextTimer = setTimeout(function () {
         if (!active(current) || !video.ended || document.hidden || document.webkitHidden) {
           cancelNextCountdown(current);
           return;
         }
-        var remaining = deadline - Date.now();
-        if (remaining <= 0) { playNext(current); return; }
-        next.textContent = current.nextLabel + " (" + Math.ceil(remaining / 1000) + "s)";
-        current.nextTimer = setTimeout(tick, remaining % 1000 || 1000);
-      }
-      tick();
+        current.nextTimer = null;
+        playNext(current);
+      }, duration);
     }
     next.onclick = function () { playNext(state); };
     function enableCaptions(current, manual) {
@@ -651,6 +650,7 @@
         }
         event.preventDefault();
       } else if (code === 461 || code === 27 || code === 413) { close(); event.preventDefault(); }
+      else if (code === 13 && selected === next && !next.hidden) { playNext(state); event.preventDefault(); }
       else if (code === 415 || code === 19 || code === 179 || (code === 13 && hidden)) {
         if (code === 415 && video.paused || code === 19 && !video.paused || code === 179 || code === 13) toggle.click();
         event.preventDefault();
@@ -658,7 +658,7 @@
         seekBy(code === 412 || code === 37 ? -15 : 15);
         event.preventDefault();
       } else if (code >= 37 && code <= 40) {
-        var groups = [[replace, closeButton], [rewind, toggle, forward], [timeline], [captions, settings, next]].map(function (group) {
+        var groups = [[replace, closeButton], [rewind, toggle, forward], [next], [timeline], [captions, settings]].map(function (group) {
           return group.filter(function (button) { return !button.hidden && !button.disabled; });
         }).filter(function (group) { return group.length; });
         var groupIndex = groups.findIndex(function (group) { return group.indexOf(selected) >= 0; });

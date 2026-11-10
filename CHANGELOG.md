@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-10 - TV next episode countdown display
+
+- Put Next Episode above the lower-right playback controls and show autoplay progress as a white fill across the button. Focus the button when it appears.
+
 ## 2026-11-10 - TV next episode
 
 - Offer the next released episode when TV playback ends, including across seasons, with a cancellable 10-second autoplay countdown.
