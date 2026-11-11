@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Template: scripts/build-tizen.mjs fills the placeholder values per target. -->
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="{{WIDGET_ID}}" version="{{VERSION}}" viewmodes="maximized">
+    <tizen:application id="{{APP_ID}}" package="{{PACKAGE_ID}}" required_version="5.5"/>
+    <tizen:profile name="tv-samsung"/>
+    <name>{{TITLE}}</name>
+    <description>{{DESCRIPTION}}</description>
+    <author>Novi</author>
+    <content src="index.html"/>
+    <icon src="icon.png"/>
+    <feature name="http://tizen.org/feature/screen.size.all"/>
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <!-- Artwork and stream hosts vary by provider, so network access is not origin-restricted. -->
+    <access origin="*" subdomains="true"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>

@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  // Back: LG (461), Samsung Tizen (10009) and Escape for browsers.
+  function isBack(code) { return code === 461 || code === 10009 || code === 27; }
+
   window.createNoviPlayer = function (api, restoreFocus, onCompleted, captionsEnabled, onCloseProgress) {
     function byId(id) { return document.getElementById(id); }
     var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
@@ -71,7 +74,7 @@
         return Object.keys(types).filter(function (name) { return !!video.canPlayType(types[name]); });
       }
       device = {
-        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.5", platform: "webOS",
+        id: id, name: "Novi TV", client: "Novi Standalone", clientVersion: "0.6.5", platform: (window.NOVI_TV_CONFIG || {}).platform === "tizen" ? "Tizen" : "webOS",
         profile: {
           profileVersion: 4, maxStreamingBitRate: 40000000, maxStaticBitRate: 100000000,
           maxWidth: Math.max(1280, screen.width), maxHeight: Math.max(720, screen.height),
@@ -644,18 +647,18 @@
       var code = event.keyCode || event.which, selected = document.activeElement;
       var hidden = controls.classList.contains("controls-hidden");
       reveal();
-      if (!menu.hidden && (code === 461 || code === 27 || code >= 37 && code <= 40)) {
-        if (code === 461 || code === 27) setMenu(false);
+      if (!menu.hidden && (isBack(code) || code >= 37 && code <= 40)) {
+        if (isBack(code)) setMenu(false);
         else {
           var menuButtons = audio.hidden ? [restart, menuClose] : [audio, restart, menuClose];
           var menuIndex = menuButtons.indexOf(selected) + (code === 37 || code === 38 ? -1 : 1);
           menuButtons[Math.max(0, Math.min(menuButtons.length - 1, menuIndex))].focus();
         }
         event.preventDefault();
-      } else if (code === 461 || code === 27 || code === 413) { close(); event.preventDefault(); }
+      } else if (isBack(code) || code === 413) { close(); event.preventDefault(); }
       else if (code === 13 && selected === next && !next.hidden) { playNext(state); event.preventDefault(); }
-      else if (code === 415 || code === 19 || code === 179 || (code === 13 && hidden)) {
-        if (code === 415 && video.paused || code === 19 && !video.paused || code === 179 || code === 13) toggle.click();
+      else if (code === 415 || code === 19 || code === 179 || code === 10252 || (code === 13 && hidden)) {
+        if (code === 415 && video.paused || code === 19 && !video.paused || code === 179 || code === 10252 || code === 13) toggle.click();
         event.preventDefault();
       } else if (code === 412 || code === 417 || (selected === timeline || hidden) && (code === 37 || code === 39)) {
         seekBy(code === 412 || code === 37 ? -15 : 15);

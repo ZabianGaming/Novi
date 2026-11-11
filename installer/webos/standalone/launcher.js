@@ -2,8 +2,11 @@
   "use strict";
 
   function byId(id) { return document.getElementById(id); }
+  // Back: LG (461), Samsung Tizen (10009) and Escape for browsers.
+  function isBack(code) { return code === 461 || code === 10009 || code === 27; }
   var origin = window.NOVI_TV_CONFIG.origin;
   var hosted = window.NOVI_TV_CONFIG.hosted === true;
+  var tizen = window.NOVI_TV_CONFIG.platform === "tizen";
   var endpoint = origin + (hosted ? "/api/v1/tv/browser?section=" : "/api/v1/tv/standalone?section=");
   var login = byId("login"), status = byId("status"), detail = byId("detail");
   var refresh = byId("refresh"), signout = byId("signout"), signin = byId("signin");
@@ -198,7 +201,7 @@
   }
 
   function checkForUpdates() {
-    if (!session || !installedVersion || updateRequest) return;
+    if (!session || !installedVersion || updateRequest || tizen) return;
     var revision = authRevision;
     updateButton.setAttribute("aria-disabled", "true");
     updateStatus.textContent = "Checking for updates...";
@@ -1868,7 +1871,7 @@
     if (player && player.keydown(event)) return;
     var code = event.keyCode || event.which;
     if (picker.open) {
-      if (code === 461 || code === 27) {
+      if (isBack(code)) {
         event.preventDefault();
         if (playlistForm.hidden) closePlaylistPicker(); else showPlaylistForm(false);
       } else if (code >= 37 && code <= 40) {
@@ -1886,7 +1889,7 @@
     }
     if (detail.open) {
       if (!seasonOptions.hidden) {
-        if (code === 461 || code === 27) { event.preventDefault(); closeSeasonOptions(true); }
+        if (isBack(code)) { event.preventDefault(); closeSeasonOptions(true); }
         else if (code >= 37 && code <= 40) {
           event.preventDefault();
           if (code === 38 || code === 40) {
@@ -1900,7 +1903,7 @@
         }
         return;
       }
-      if (code === 461 || code === 27) { event.preventDefault(); closeTitle(); return; }
+      if (isBack(code)) { event.preventDefault(); closeTitle(); return; }
       if (code === 13 && event.target === window) {
         event.preventDefault(); document.activeElement.click();
       } else if (code >= 37 && code <= 40) {
@@ -1925,7 +1928,7 @@
       return;
     }
     if (playlistPage.open) {
-      if (code === 461 || code === 27 || code === 413) { event.preventDefault(); closePlaylistPage(true); }
+      if (isBack(code) || code === 413) { event.preventDefault(); closePlaylistPage(true); }
       else if (code >= 37 && code <= 40) { event.preventDefault(); movePlaylistPageFocus(code); }
       else if (code === 13 && event.target !== document.activeElement) { event.preventDefault(); document.activeElement.click(); }
       return;
@@ -1948,7 +1951,7 @@
         event.preventDefault();
         if (!sidebarOpen) openSidebar();
         else focus(tabs[Math.max(0, Math.min(tabs.length - 1, column + (code === 38 ? -1 : 1)))]);
-      } else if (code === 39 || code === 461 || code === 27) {
+      } else if (code === 39 || isBack(code)) {
         event.preventDefault();
         closeSidebar();
       } else if (code === 37) {
@@ -1960,8 +1963,8 @@
       }
       return;
     }
-    if (genre && (code === 461 || code === 27)) { event.preventDefault(); backToGenres(); return; }
-    if (searchState && (code === 461 || code === 27)) { event.preventDefault(); searchBack.click(); return; }
+    if (genre && (isBack(code))) { event.preventDefault(); backToGenres(); return; }
+    if (searchState && (isBack(code))) { event.preventDefault(); searchBack.click(); return; }
     var query = byId("query");
     if (document.activeElement === query) {
       if (event.isComposing || code === 13 || (code === 37 && query.selectionStart > 0)) return;
@@ -2021,6 +2024,12 @@
       if (currentRail && currentRail.loadMore) currentRail.loadMore();
     }
   });
+  if (tizen) {
+    // The release checker reads LG IPK releases; Samsung packages are installed from Tizen Studio.
+    autoUpdateCheck.hidden = updateButton.hidden = true;
+    byId("updates-heading").hidden = true;
+    updateStatus.textContent = "Installed version " + installedVersion + ". Install updates with Tizen Studio.";
+  }
   if (hosted) {
     // Website sessions stay in the existing Supabase cookies; never persist bearer tokens here.
     autoUpdateCheck.hidden = updateButton.hidden = true;
