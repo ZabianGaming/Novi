@@ -9,7 +9,7 @@
 .content{padding-top:calc(var(--novi-header-height) + 46px)}
 .streaming{margin-top:32px;scroll-margin-top:calc(var(--novi-header-height) + 20px)}.streaming h2{font-size:1.3rem;margin:0 0 8px}.streaming p{margin:0 0 18px;color:var(--text-secondary);font-size:.9rem;line-height:1.5}.streaming form{display:grid;gap:18px}.streaming label{display:grid;gap:8px;font-size:.9rem;font-weight:600}.streaming input,.streaming select{width:min(100%,360px);min-height:44px;padding:10px 12px;border:1px solid rgba(var(--brand-tint),.25);border-radius:6px;background:var(--surface-1);color:var(--foreground);font:inherit}.streaming small{font-weight:400;color:var(--text-secondary);line-height:1.5}.streamingActions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.streamingActions button{min-height:44px;padding:10px 16px;border:1px solid rgba(var(--brand-tint),.3);border-radius:6px;background:var(--surface-2);color:var(--foreground);font:inherit;cursor:pointer}.streamingActions button:not(:disabled):hover{background:var(--surface-3)}.streamingActions button:disabled{opacity:.55;cursor:default}.streamingActions span{font-size:.85rem;color:var(--text-secondary)}.streaming :is(button,input,select):focus-visible{outline:2px solid var(--brand-bright);outline-offset:3px}
 .streamingHint{display:block;margin-top:8px}
-.settingsHeading h1{font-size:1.9rem;line-height:1.2;margin:0 0 10px}.settingsHeading p{margin:0;color:var(--text-secondary);font-size:.9rem;line-height:1.5}.profileLinks{margin-top:28px}.streaming input:disabled{opacity:.65}
+.settingsHeading h1{font-size:1.9rem;line-height:1.2;margin:0 0 10px}.settingsHeading p{margin:0;color:var(--text-secondary);font-size:.9rem;line-height:1.5}.streaming input:disabled{opacity:.65}
 .content h1{overflow-wrap:anywhere}@media(max-width:720px){.settingsHeading h1{display:none}}
 .deviceList{list-style:none;margin:0;padding:0}.deviceList li{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid rgba(var(--brand-tint),.18)}.deviceList li>div{display:grid;gap:5px;min-width:0}.deviceList strong{overflow-wrap:anywhere}.deviceList span,.deviceList small{color:var(--text-secondary);font-size:.85rem}.deviceList button{flex-shrink:0;min-height:42px;padding:8px 14px;border:1px solid rgba(var(--brand-tint),.3);border-radius:6px;background:var(--surface-2);color:var(--foreground);font:inherit;cursor:pointer}.deviceList button:hover:not(:disabled){background:var(--surface-3);border-color:var(--brand)}.deviceList button:disabled{opacity:.55;cursor:default}
 
@@ -17,3 +17,16 @@
 .ipadCatalogLinks{display:none}
 :global(html[data-novi-ipad]:not([data-novi-tv="true"])) .ipadCatalogLinks{display:flex;flex-wrap:wrap;gap:8px 20px;margin-block:12px}
 .ipadCatalogLinks a{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+
+.profileNavigation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px;margin-top:28px}
+.profileGroup{min-width:0}.profileGroup h2{margin:0 0 8px;font-size:1rem;font-weight:650}
+.profileGroup a{display:flex;align-items:center;min-height:70px;padding:12px 0;border-bottom:1px solid rgba(var(--brand-tint),.16);color:var(--foreground);text-decoration:none;border-radius:3px}
+.profileGroup a>svg{flex:none;width:22px;height:22px;margin-right:12px;color:var(--brand-soft)}
+.profileGroup a>svg:last-child{width:16px;height:16px;margin:0 0 0 12px;color:var(--text-muted)}
+.profileGroup a>span{display:grid;gap:4px;flex:1;min-width:0}.profileGroup strong{font-size:.9rem;font-weight:600;line-height:1.35}.profileGroup small{font-size:.8rem;line-height:1.4;color:var(--text-secondary)}
+.profileGroup a:hover{background:var(--surface-1)}.profileGroup a:focus-visible{outline:2px solid var(--brand-bright);outline-offset:4px}
+@media(max-width:600px){.profileNavigation{grid-template-columns:1fr;gap:24px}.profileGroup a{min-height:64px}}
+:global(html[data-novi-tv="true"]) .profileGroup h2{font-size:22px}
+:global(html[data-novi-tv="true"]) .profileGroup strong{font-size:20px}
+:global(html[data-novi-tv="true"]) .profileGroup small{font-size:17px}
+:global(html[data-novi-tv="true"]) .profileGroup a{min-height:80px}

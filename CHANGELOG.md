@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-11 - Simplify profile shortcuts (#10)
+
+- Remove duplicated Downloads, User Settings, System Settings and Account & Access
+  shortcuts from My Profile; retain the account menu destinations and the existing
+  account/access panel below.
+- Group remaining links into Playback and Activity with concise descriptions,
+  flat divided rows, responsive columns and readable TV focus targets. Preserve
+  iPad catalog shortcuts, display-name editing and local profile management.
+
 ## 2026-11-11 - Always-readable titles on landscape cards (#11)
 
 - Show the media name in the footer beside the type/year or resume detail on

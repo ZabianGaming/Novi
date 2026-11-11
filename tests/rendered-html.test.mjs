@@ -778,7 +778,12 @@ test("separates profile identity from user streaming settings", async () => {
   assert.equal(profile.status, 200);
   const profileDocument = parseHtml(await profile.text());
   assert.ok(profileDocument.querySelector('#display-name-input'));
-  assert.ok(profileDocument.querySelector('a[href="/account/settings"]'));
+  const shortcuts = profileDocument.querySelector('nav[aria-label="Profile shortcuts"]');
+  assert.ok(shortcuts);
+  assert.deepEqual(shortcuts.querySelectorAll('h2').map(heading => heading.textContent), ["Playback", "Activity"]);
+  assert.deepEqual(shortcuts.querySelectorAll('a').map(link => link.getAttribute('href')), ["/#continue-watching", "/offline.html", "/account/history", "/account/statistics"]);
+  for (const href of ["/downloads", "/account/settings", "/settings", "#profile-settings"]) assert.equal(shortcuts.querySelector(`a[href="${href}"]`), null);
+  assert.ok(profileDocument.querySelector('#profile-settings'), "profile management remains below the shortcuts");
   assert.equal(profileDocument.querySelector('#streaming-settings'), null);
   const settings = await request("/account/settings");
   assert.equal(settings.status, 200);
