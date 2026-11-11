@@ -24,6 +24,12 @@ test("playlist matches require a contiguous phrase and cap the inline results at
   assert.deepEqual(matchingPlaylists("iron-man", rows).map(row => row.name), ["Iron Man", "Iron Man Movies"]);
 });
 
+test("TV franchise playlists appear in public search alongside movie collections", () => {
+  const series = { id: "collection_series_example", name: "The Example Franchise", isPublic: true, publicKind: "series" };
+  const movie = { id: "collection_example", name: "Example Movies", isPublic: true, publicKind: "movie" };
+  assert.deepEqual(matchingPlaylists("example", [series, movie]), [movie, series]);
+});
+
 test("mobile completions use actual matching names, deduplicate spellings and cap the list", () => {
   assert.deepEqual(catalogCompletions("spider", ["Spider", "Spider-Man", "spider man", "Dune", "Spider-Verse", "Spider Noir", "Spider Woman", "Spider Extra"]), ["spider", "Spider-Man", "Spider-Verse", "Spider Noir", "Spider Woman"]);
   assert.deepEqual(catalogCompletions("leon", ["Léon", "Leon: The Professional", "Alien"]), ["leon", "Leon: The Professional"]);

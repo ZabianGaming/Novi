@@ -1,7 +1,8 @@
 import { standalonePlayer } from "./player";
 import { latestWebosRelease, ReleaseAccessError } from "./updates";
 import { createSupabaseServerClient, withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
-import { roleForClaims } from "@/modules/accounts/roles";
+import { listRecentSearches, updateRecentSearch } from "@/modules/accounts/recent-searches";
+import { isAdmin, roleForClaims } from "@/modules/accounts/roles";
 import { matchingPlaylists } from "@/app/catalog-search-view";
 import { browsePublicPlaylists, readPublicPlaylist } from "@/modules/playlists/public";
 import { cloudPublicPlaylist, cloudPublicPlaylists } from "@/modules/playlists/public-cloud";
@@ -18,6 +19,7 @@ import { validProgress } from "@/modules/playback/progress-record";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
 import type { BrowseItem } from "@/app/tv/browse-model";
+import { loadRelatedMovies } from "@/modules/discovery/load-related-movies";
 
 export const packagedHeaders = {
   "access-control-allow-origin": "null",
@@ -91,12 +93,26 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       return reply({ detail: "This operation is only available in the installed TV app." }, 400);
     }
     if (!write && section === "updates") return reply({ release: await latestWebosRelease() });
-    if (section === "player") {
+    if (section === "episode-autoplay") {
+      if (!write) return reply({ enabled: user.user_metadata?.novi_episode_autoplay !== false });
+      const input = await request.json().catch(() => null) as { enabled?: unknown } | null;
+      if (typeof input?.enabled !== "boolean") return reply({ detail: "Choose whether to autoplay episodes." }, 400);
+      const { error: saveError } = await client.auth.updateUser({ data: { novi_episode_autoplay: input.enabled } });
+      return saveError ? reply({ detail: "Could not save autoplay. Try again." }, 503) : reply({ enabled: input.enabled });
+    }
+    if (section === "player" || section === "search-history") {
       const email = user.email?.toLowerCase() || "";
       if (!email) return reply({ detail: "Sign in to play this title." }, 401);
       return await withVerifiedNoviAccount(client, {
         id: user.id, email, displayName: email.split("@")[0], role: roleForClaims(email, access, config.ownerEmail),
-      }, () => standalonePlayer(request, query, headers));
+      }, async () => {
+        if (section === "player") return standalonePlayer(request, query, headers);
+        if (!write) return reply({ queries: await listRecentSearches(user.id) });
+        const input = await request.json().catch(() => null) as { query?: unknown } | null;
+        const term = typeof input?.query === "string" ? input.query.trim() : "";
+        if (term.length < 2 || term.length > 120) return reply({ detail: "Enter a search of 2–120 characters." }, 400);
+        return reply({ queries: await updateRecentSearch(user.id, term, false) });
+      });
     }
     if (write) return await updateLibrary(request, client, user.id, headers);
     if (section === "playlists") {
@@ -104,8 +120,10 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       return reply({ playlists });
     }
     if (section === "public-playlists") {
-      const playlists = await browsePublicPlaylists(user.id, owner => cloudPublicPlaylists(owner, client));
-      return reply({ playlists: playlists.map(({ id, name }) => ({ id, name })) });
+      const kind = query.get("kind");
+      if (kind !== null && kind !== "movie" && kind !== "series" && kind !== "community") return reply({ detail: "Invalid playlist kind." }, 400);
+      const playlists = await browsePublicPlaylists(user.id, owner => cloudPublicPlaylists(owner, client), kind ?? undefined);
+      return reply({ playlists: playlists.map(({ id, name, publicKind }) => ({ id, name, publicKind })) });
     }
     if (section === "public-playlist") {
       const id = query.get("id") || "";
@@ -121,13 +139,25 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     if (section === "playlist") {
       const id = query.get("id") || "";
       if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) return reply({ detail: "Invalid playlist." }, 400);
-      const playlist = checked(await client.from("novi_playlists").select("name,novi_playlist_items(record)").eq("user_id", user.id).eq("id", id).maybeSingle());
+      const playlist = checked(await client.from("novi_playlists").select("name,novi_playlist_items(record)").eq("user_id", user.id).eq("id", id)
+        .order("added_at", { referencedTable: "novi_playlist_items", ascending: false })
+        .order("media_type", { referencedTable: "novi_playlist_items" })
+        .order("media_id", { referencedTable: "novi_playlist_items" }).maybeSingle());
       if (!playlist) return reply({ detail: "Playlist not found." }, 404);
-      const items = playlist.novi_playlist_items.slice(0, 36).map(({ record }) => ({
+      const entries = playlist.novi_playlist_items;
+      const page = Math.max(0, Math.min(Math.ceil(entries.length / 36) - 1, Number.parseInt(query.get("page") || "0", 10) || 0));
+      const items = entries.slice(page * 36, (page + 1) * 36).map(({ record }) => ({
         mediaType: record.mediaType, tvdbId: Number(record.mediaId), name: record.title,
         imageUrl: record.imageUrl, overview: record.overview, year: record.year,
       }));
-      return reply({ rails: [{ id: "search", title: playlist.name, items }] });
+      return reply({ rails: [{ id: "search", title: playlist.name, items }], page, hasNext: (page + 1) * 36 < entries.length });
+    }
+    if (section === "discovery-page") {
+      const rail = query.get("rail");
+      const cursor = /^(\d|1[01]):(\d{1,4})$/.exec(query.get("cursor") ?? "0:0");
+      if (!cursor || (rail !== "movies" && rail !== "shows" && rail !== "releases")) return reply({ detail: "Invalid discovery page." }, 400);
+      const { items, nextCursor } = await new TvdbClient().browseTvDiscoveryPage(rail, Number(cursor[1]), Number(cursor[2]));
+      return reply({ nextCursor, rails: [{ id: rail, items: items.map(item => presentation({ ...item, href: "" })) }] });
     }
     if (section === "genre") {
       const combined = query.get("genre") === "action-adventure";
@@ -152,9 +182,14 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       ]);
       return reply({
         rails: [{ id: "search", title: "Search results", items: page.data.map(item => presentation({ ...item, href: "" })) }],
-        playlists: matchingPlaylists(term, playlists).map(({ id, name }) => ({ id, name })),
+        playlists: matchingPlaylists(term, playlists).map(({ id, name, publicKind }) => ({ id, name, publicKind })),
         nextOffset: page.nextOffset,
       });
+    }
+    if (section === "related-movies") {
+      const id = query.get("tvdbId") || "";
+      if (!/^[1-9]\d{0,11}$/.test(id)) return reply({ detail: "Invalid movie." }, 400);
+      return reply(await loadRelatedMovies(new TvdbClient(), Number(id)));
     }
     if (section === "title" || section === "artwork" || section === "summary" || section === "next-episode") {
       const type = query.get("mediaType");
@@ -168,9 +203,15 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const title = await tvdb.getTitle(type, Number(id));
       if (section === "summary") return reply({ overview: title.overview });
       const orderedSeasons = [...title.seasons].sort((a, b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity));
-      const playable = orderedSeasons.flatMap(entry => [...entry.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber))
-        .filter(episode => !isUpcomingRelease({ releaseDate: episode.aired }));
-      const nextEpisode = new Map(playable.map((episode, index) => [episode.tvdbId, playable[index + 1]]));
+      const orderedEpisodes = orderedSeasons.flatMap(entry => [...entry.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber));
+      const playable = orderedEpisodes.filter(episode => !isUpcomingRelease({ releaseDate: episode.aired }));
+      const nextEpisode = new Map(orderedEpisodes.map((episode, index) => {
+        const next = orderedEpisodes[index + 1];
+        const follows = next && (next.seasonNumber === episode.seasonNumber ||
+          (next.seasonNumber === episode.seasonNumber + 1 && next.episodeNumber === 1));
+        return [episode.tvdbId, follows && next.aired && /^\d{4}-\d{2}-\d{2}$/.test(next.aired) &&
+          !isUpcomingRelease({ releaseDate: next.aired }) ? next : undefined] as const;
+      }));
       const describeEpisode = (episode: typeof playable[number] | undefined) => episode && ({
         tvdbId: episode.tvdbId, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber,
         name: episode.name, absoluteNumber: episode.absoluteNumber, runtimeMinutes: episode.runtimeMinutes,
@@ -214,9 +255,13 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const fullSeason = query.get("fullSeason") === "1";
       return reply({
         name: title.name, imageUrl: title.imageUrl, year: title.year, overview: title.overview, runtime: title.runtime, genres: title.genres,
+        episodeAutoplay: user.user_metadata?.novi_episode_autoplay !== false,
         seasons, season: season?.seasonNumber, page, canMarkSeason: episodes.length > 0 && episodes.length <= 500,
         seasonWatched: episodes.length > 0 && episodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true),
         selectedEpisode: initialEpisode?.tvdbId, continueHref, resumeEpisode: describeEpisode(resumeEpisode),
+        canStartOver: Boolean(resumeRecord && !resumeRecord.completed && resumeRecord.positionSeconds > 0),
+        resumePositionSeconds: resumeRecord && !resumeRecord.completed ? resumeRecord.positionSeconds : null,
+        canSaveInCloud: isAdmin({ role: roleForClaims(user.email?.toLowerCase() || "", access, config.ownerEmail) }),
         firstEpisode: describeEpisode(firstEpisode),
         firstNext: describeEpisode(firstEpisode && nextEpisode.get(firstEpisode.tvdbId)),
         resumeNext: describeEpisode(resumeEpisode && nextEpisode.get(resumeEpisode.tvdbId)),
@@ -259,10 +304,12 @@ async function updateLibrary(request: Request, client: SupabaseClient, owner: st
   const id = body?.tvdbId;
   const action = body?.action;
   if ((type !== "movie" && type !== "series") || typeof id !== "number" || !Number.isSafeInteger(id) || id < 1 || id > 999999999999 ||
-      (action !== "watchlist" && action !== "playlist" && action !== "watched") || typeof body?.value !== "boolean") {
+      (action !== "watchlist" && action !== "playlist" && action !== "create-playlist" && action !== "watched") || typeof body?.value !== "boolean") {
     return reply({ detail: "Invalid library action." }, 400);
   }
   const mediaId = String(id);
+  const playlistName = typeof body.playlistName === "string" ? body.playlistName.trim() : "";
+  if (action === "create-playlist" && (!body.value || !playlistName || playlistName.length > 120)) return reply({ detail: "Enter a playlist name of 1–120 characters." }, 400);
   const tvdb = new TvdbClient();
   const title = await tvdb.getTitle(type, id);
   const stamp = new Date().toISOString();
@@ -274,6 +321,8 @@ async function updateLibrary(request: Request, client: SupabaseClient, owner: st
     } else {
       checked(await client.from("novi_watchlist").delete().eq("user_id", owner).eq("media_type", type).eq("media_id", mediaId));
     }
+  } else if (action === "create-playlist") {
+    checked(await client.rpc("novi_import_playlist", { p_items: [item], p_target_id: null, p_name: playlistName }));
   } else if (action === "playlist") {
     if (typeof body.playlistId !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(body.playlistId)) return reply({ detail: "Invalid playlist." }, 400);
     const found = checked(await client.rpc("novi_set_playlist_item", { p_playlist_id: body.playlistId, p_item: item, p_remove: !body.value }));

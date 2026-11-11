@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { UserAccount } from "@/modules/accounts/model";
 import type { WatchlistItem } from "@/modules/watchlist/store";
 import { CatalogHeader } from "../catalog-header";
-import { MobileIcon } from "../mobile-icon";
+import { MobileIcon, WatchlistBookmarkIcon } from "../mobile-icon";
 import styles from "../mobile.module.css";
 
 export function WatchlistView({ account }: { account: UserAccount }) {
@@ -20,7 +20,7 @@ export function WatchlistView({ account }: { account: UserAccount }) {
     {error ? <p className={styles.message} role="alert">{error}</p> : null}
     {loading ? <p className={styles.message} role="status">Loading watchlist…</p> : !shown.length ? <p className={styles.message}>Save a title with Add to watchlist and find it here.</p> : <div className={styles.list}>{shown.map((item) => <article className={styles.item} key={`${item.mediaType}:${item.mediaId}`}>
       <a className={styles.itemLink} href={item.mediaType === "book" ? `/books/${encodeURIComponent(item.mediaId)}` : `/title/${item.mediaType}/${encodeURIComponent(item.mediaId)}`}><div className={styles.thumbnail}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <MobileIcon name={item.mediaType === "book" ? "book" : "play"} />}</div><div className={styles.itemCopy}><strong>{item.title}</strong><small>{item.year || "Year unknown"} · {item.mediaType === "series" ? "TV series" : item.mediaType === "book" ? "Book" : "Movie"}</small></div></a>
-      <button className={styles.rowAction} type="button" aria-label={`Remove ${item.title} from watchlist`} disabled={Boolean(busy)} onClick={() => void remove(item)}><MobileIcon name="heart" /></button>
+      <button className={`${styles.rowAction} ${styles.savedWatchlistAction}`} type="button" aria-label={`Remove ${item.title} from watchlist`} disabled={Boolean(busy)} onClick={() => void remove(item)}><WatchlistBookmarkIcon saved /></button>
     </article>)}</div>}
   </main>;
 }

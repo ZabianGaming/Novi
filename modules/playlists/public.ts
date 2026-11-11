@@ -1,19 +1,31 @@
 import collections from "./starter-collections.json" with {type:"json"};
 import banners from "./starter-banners.json" with {type:"json"};
-import { getCommunityPlaylist, getPlaylist, importPlaylistItems, listCommunityPlaylists, PlaylistError, validateIdentity, type PlaylistItem, type PlaylistSummary } from "./store.ts";
+import { starterSeriesCollections } from "./starter-series-collections.ts";
+import { getCommunityPlaylist, getPlaylist, importPlaylistItems, listCommunityPlaylists, PlaylistError, validateIdentity, type PlaylistItem, type PlaylistSummary, type PublicPlaylistKind } from "./store.ts";
 
 const stamp="2026-10-16T00:00:00.000Z";
-function starterSummary(row:(typeof collections)[number]):PlaylistSummary {
-  return {id:row.id,name:row.name,description:row.description,bannerUrl:(banners as Record<string,{imageUrl:string}>)[row.id]?.imageUrl,itemCount:row.items.length,containsItem:false,isPublic:true,curated:true,createdAt:stamp,updatedAt:stamp};
+function starterSummary(row: {id:string;name:string;description:string;items:readonly unknown[]}, publicKind: "movie" | "series", bannerUrl?:string):PlaylistSummary {
+  return {id:row.id,name:row.name,description:row.description,bannerUrl,itemCount:row.items.length,containsItem:false,isPublic:true,curated:true,publicKind,createdAt:stamp,updatedAt:stamp};
 }
-export async function browsePublicPlaylists(userId:string, list = listCommunityPlaylists) {
-  return [...collections.map(starterSummary),...await list(userId)];
+function movieSummary(row:(typeof collections)[number]) {
+  return starterSummary(row, "movie", (banners as Record<string,{imageUrl:string}>)[row.id]?.imageUrl);
+}
+export async function browsePublicPlaylists(userId:string, list = listCommunityPlaylists, kind?: PublicPlaylistKind): Promise<PlaylistSummary[]> {
+  if (!userId) throw new PlaylistError(401,"Sign in to browse public playlists.");
+  const movies = !kind || kind === "movie" ? collections.map(movieSummary) : [];
+  const series = !kind || kind === "series" ? starterSeriesCollections.map(row => starterSummary(row, "series", row.bannerUrl))
+    .sort((a, b) => a.name.localeCompare(b.name, "en")) : [];
+  const community = !kind || kind === "community" ? await list(userId) : [];
+  return [...movies, ...series, ...community.map(playlist => ({ ...playlist, publicKind: "community" as const }))];
 }
 export async function readPublicPlaylist(userId:string,id:string, read = getCommunityPlaylist):Promise<{playlist:PlaylistSummary;items:PlaylistItem[]}> {
   if (!userId) throw new PlaylistError(401,"Sign in to browse public playlists.");
   const row=collections.find(row=>row.id===id);
-  if (row) return {playlist:starterSummary(row),items:row.items.map(item=>({...item,mediaType:"movie",overview:null,addedAt:stamp}))};
-  return read(userId,id);
+  if (row) return {playlist:movieSummary(row),items:row.items.map(item=>({...item,mediaType:"movie",overview:null,addedAt:stamp}))};
+  const series = starterSeriesCollections.find(collection => collection.id === id);
+  if (series) return {playlist:starterSummary(series, "series", series.bannerUrl),items:series.items.map(item=>({...item,mediaType:"series",addedAt:stamp}))};
+  const result = await read(userId,id);
+  return { ...result, playlist: { ...result.playlist, publicKind: "community" } };
 }
 export async function transferPlaylist(userId:string,sourceId:string,value:Record<string,unknown>) {
   if (value.source !== "public" && value.source !== "mine") throw new PlaylistError(400,"Choose a public or personal source playlist.");

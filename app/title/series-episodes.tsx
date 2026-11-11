@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { TitleDetail } from "@/modules/tvdb/client";
 import type { ActionTitle } from "../acquisition-client";
-import { EpisodeActions } from "../title-actions";
+import { EpisodeActions, ShuffleSeason } from "../title-actions";
 import { RetentionControls } from "../retention-controls";
 import { SeasonWatchedToggle } from "../season-actions";
 import { readPlaybackHistory, subscribePlaybackHistory } from "../playback-history";
@@ -16,6 +16,7 @@ export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode
   const manuallySelected = useRef(false);
   const sorted = [...seasons].sort((a, b) => a.seasonNumber === 0 ? 1 : b.seasonNumber === 0 ? -1 : a.seasonNumber - b.seasonNumber);
   const season = seasons.find((entry) => entry.seasonNumber === seasonNumber);
+  const targets = season ? season.episodes.map((episode) => ({ kind: "episode" as const, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired })) : [];
   useEffect(() => {
     const update = () => { if (!manuallySelected.current) setSeasonNumber(preferredSeason(seasons.map((entry) => entry.seasonNumber), selectedSeason, title.tvdbId, readPlaybackHistory())); };
     update(); return subscribePlaybackHistory(update);
@@ -26,7 +27,7 @@ export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode
     {season ? <>
       <div className={styles.seasonPicker}>
         <div><label htmlFor={`season-picker-${title.tvdbId}`}>Season</label><select id={`season-picker-${title.tvdbId}`} value={seasonNumber ?? ""} onChange={(event) => { manuallySelected.current = true; setSeasonNumber(Number(event.target.value)); }}>{sorted.map((entry) => <option key={entry.seasonNumber} value={entry.seasonNumber}>{entry.seasonNumber === 0 ? "Specials" : `Season ${entry.seasonNumber}`}</option>)}</select></div>
-        <div className={styles.seasonSummary}><span>{season.episodes.length} episodes</span><SeasonWatchedToggle title={title} onToggle={() => { manuallySelected.current = true; }} episodes={season.episodes.map((episode) => ({ kind: "episode" as const, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired }))} /></div>
+        <div className={styles.seasonSummary}><span>{season.episodes.length} episodes</span><SeasonWatchedToggle title={title} onToggle={() => { manuallySelected.current = true; }} episodes={targets} /><ShuffleSeason title={title} episodes={targets} /></div>
       </div>
       <div className={styles.episodeList}>{[...season.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber).map((episode) => <article data-episode-card className={styles.episode} id={`episode-s${episode.seasonNumber}-e${episode.episodeNumber}`} key={episode.tvdbId} aria-label={selectedSeason === episode.seasonNumber && selectedEpisode === episode.episodeNumber ? `Continue with ${episode.name}` : undefined}>
         <EpisodeThumbnail image={episode.imageUrl} name={episode.name} number={episode.episodeNumber} />

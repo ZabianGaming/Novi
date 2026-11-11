@@ -125,6 +125,11 @@ test("pairing HTTP transport requires consent and normal phone authentication bu
   assert.equal(start.status, 201);
   assert.equal(start.headers.get('access-control-allow-origin'), 'null');
   assert.equal(start.headers.get('access-control-allow-credentials'), null);
+  // Samsung Tizen packages send Origin: file:// and are treated like LG's opaque origin.
+  const tizenStart = await call('start', { target: 'ipk', label: 'TV' }, 'file://');
+  assert.equal(tizenStart.status, 201);
+  assert.equal(tizenStart.headers.get('access-control-allow-origin'), 'file://');
+  assert.equal((await call('approve', {}, 'file://')).status, 403);
   assert.match(start.headers.get('cache-control'), /no-store/);
   assert.equal(userCalls, 0);
   const pairing = await start.json();
@@ -171,8 +176,9 @@ test('browser pairing requires same-origin requests before binding or exchanging
 });
 
 test("opaque-origin policy exception is limited to device-only pairing routes", () => {
-  for (const operation of ['start', 'status', 'cancel', 'redeem', 'ack', 'approve', 'lookup', 'decline', 'start/other']) {
-    const request = new Request('https://novi.test/api/v1/auth/tv-pairing/' + operation, { method: 'POST', headers: { origin: 'null', 'sec-fetch-site': 'cross-site' } });
+  // "null" is LG webOS; "file://" is Samsung Tizen.
+  for (const origin of ['null', 'file://']) for (const operation of ['start', 'status', 'cancel', 'redeem', 'ack', 'approve', 'lookup', 'decline', 'start/other']) {
+    const request = new Request('https://novi.test/api/v1/auth/tv-pairing/' + operation, { method: 'POST', headers: { origin, 'sec-fetch-site': 'cross-site' } });
     const result = requestGuard(request);
     assert.equal(result?.status, ['start', 'status', 'cancel', 'redeem', 'ack'].includes(operation) ? undefined : 403);
   }

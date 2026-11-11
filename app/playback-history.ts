@@ -32,6 +32,7 @@ export interface PlaybackHistoryItem extends PlaybackContext {
   positionSeconds: number;
   durationSeconds: number;
   completed: boolean;
+  explicitCheckpoint?: boolean;
   watchedAt: string;
 }
 

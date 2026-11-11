@@ -7,6 +7,8 @@ import { isInstalledWebos, installedWebosBack, installWebosLifecycle } from "../
 import { tvDisplayBootstrap } from "../app/tv/bootstrap.ts";
 import { buildWebos } from "../scripts/build-webos.mjs";
 import { registerOfflineWorker } from "../app/offline-worker-registration.ts";
+import { validProgress } from "../modules/playback/progress-record.ts";
+import { resumablePlayback } from "../modules/playback/progress-policy.ts";
 
 test("restricted optional webview APIs cannot crash login startup", async () => {
   const denied = () => { throw new DOMException("Denied", "SecurityError"); };
@@ -101,7 +103,7 @@ test("standalone saved sign-in distinguishes token rejection from a temporary ou
       localStorage: { getItem: () => "saved", removeItem: () => { removed = true; } },
       addEventListener() {}, innerHeight: 1080, scrollY: 0,
     };
-    const document = { getElementById: byId, body: byId("body") };
+    const document = { getElementById: byId, body: byId("body"), addEventListener() {} };
     const fetch = async (url, options) => {
       if (url.includes("section=config")) return { ok: true, json: async () => ({ url: "https://auth.example", publishableKey: "public" }) };
       attempts++;
@@ -147,7 +149,7 @@ test("IPK QR login verifies both account identities before persisting its own re
           url.includes('section=updates') ? { release: { version: '9.0.0', tag: updateTag } } : { userId: outcome === 'wrong-novi-user' ? 'other-user' : 'approved-user' };
       return { ok: true, json: async () => body };
     };
-    vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body') }, fetch, URL, AbortController, setTimeout, clearTimeout });
+    vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body'), addEventListener() {} }, fetch, URL, AbortController, setTimeout, clearTimeout });
     pairingOptions.onSignInState(true);
     assert.equal(byId('login-layout').hidden, true); assert.equal(byId('auth-spinner').hidden, false);
     assert.equal(byId('status').textContent, 'Logging in…');
@@ -178,9 +180,9 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (!elements.has(id)) {
       const classes = new Set();
       elements.set(id, {
-        hidden: false, paused: true, currentTime: 0, duration: 1200, style: { setProperty() {} },
+        hidden: false, paused: true, currentTime: 0, duration: 1200, readyState: 2, style: { setProperty() {} },
         classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle() {}, contains: name => classes.has(name) },
-        focus() {}, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
+        focus() { document.activeElement = this; }, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
         showModal() { this.open = true; }, close() { this.open = false; },
         load() {}, play() { this.paused = false; return Promise.resolve(); },
         pause() { this.paused = true; }, removeAttribute() { delete this.src; },
@@ -189,20 +191,23 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     }
     return elements.get(id);
   };
-  const window = { addEventListener() {} };
-  const document = { getElementById: element, addEventListener() {}, createElement: () => ({ track: {}, remove() {} }) };
-  vm.runInNewContext(source, {
+  const lifecycle = {}, storage = new Map();
+  let tick;
+  const window = { addEventListener(name, callback) { lifecycle[name] = callback; } };
+  const document = { getElementById: element, addEventListener(name, callback) { lifecycle[name] = callback; }, createElement: () => ({ track: {}, remove() {} }) };
+  const sandbox = {
     window, document, URL, URLSearchParams, AbortController, Blob, crypto,
-    localStorage: { getItem: () => "device_" + "a".repeat(32) },
+    localStorage: { getItem: key => storage.get(key) ?? (key === "novi.tv.playback-device" ? "device_" + "a".repeat(32) : null), setItem: (key, value) => storage.set(key, value) },
     screen: { width: 1920, height: 1080 }, matchMedia: () => ({ matches: false }),
     setTimeout(fn, ms) { timers.set(++timerId, { fn, ms }); return timerId; },
-    clearTimeout: id => timers.delete(id), setInterval: () => 1, clearInterval() {},
-  });
+    clearTimeout: id => timers.delete(id), setInterval(fn, ms) { assert.equal(ms, 10000); tick = fn; return 1; }, clearInterval() {},
+  };
+  vm.runInNewContext(source, sandbox);
   const calls = [];
   const key = "series:7:s1:e2";
-  let rejectCaptions = false, rejectCompletion = true;
-  const api = async (op, body) => {
-    calls.push({ op, body });
+  let rejectCaptions = false, rejectCompletion = true, offline = false;
+  const api = async (op, body, _signal, _query, keepalive) => {
+    calls.push({ op, body, keepalive });
     if (op === "progress" && !body) return {
       userId: "account", resumeStates: [{ key, generation: 2 }],
       items: [{ key, positionSeconds: 240, resumeGeneration: 2 }],
@@ -210,6 +215,10 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (op === "progress" && body?.completed && rejectCompletion) {
       rejectCompletion = false;
       throw new Error("Temporary write failure");
+    }
+    if (op === "progress" && body) {
+      if (offline) throw new Error("Offline");
+      return { state: "saved" };
     }
     if (op === "resume") return { streamHref: "/watch/11/22" };
     if (op === "acquire") return { streamHref: "/watch/33/44" };
@@ -221,8 +230,9 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     }
     return {};
   };
-  let restored, completed;
-  const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; }, () => true);
+  let restored, completed, closedProgress;
+  const player = window.createNoviPlayer(api, button => { restored = button; }, context => { completed = context; }, () => true,
+    (_context, position, duration, finished) => { closedProgress = { position, duration, finished }; });
   const returnTo = {};
   player.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2 }, returnTo);
   await new Promise(resolve => setImmediate(resolve));
@@ -230,8 +240,20 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(element("player").open, true);
   assert.equal(video.src, "https://media.example/stream");
   assert.equal(element("player-spinner").hidden, false);
+  let resumeClock = 0, ignoreResume = true;
+  Object.defineProperty(video, "currentTime", {
+    configurable: true, get: () => resumeClock,
+    set: value => { if (!ignoreResume) resumeClock = value; },
+  });
   video.onloadedmetadata();
+  assert.equal(video.currentTime, 0);
+  assert.equal(video.paused, true, "an ignored early seek must not start playback at zero");
+  ignoreResume = false;
+  video.oncanplay();
   assert.equal(video.currentTime, 240);
+  assert.equal(video.paused, true, "assigning the resume time does not confirm playback");
+  video.onseeked();
+  assert.equal(video.paused, false);
   video.onplaying();
   assert.equal(element("player-spinner").hidden, true);
   await new Promise(resolve => setImmediate(resolve));
@@ -259,6 +281,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(calls.filter(call => call.op === "delivery").at(-1).body.startPositionSeconds, 330);
   video.error = null;
   video.onloadedmetadata();
+  video.onseeked();
   video.onplaying();
   await new Promise(resolve => setImmediate(resolve));
   element("player-captions").onclick();
@@ -296,4 +319,118 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.deepEqual(completions[1].body, saved);
   assert.match(saved.playbackHref, /^\/watch\/33\/44\?/);
   assert.equal(calls.at(-1).op, "stop");
+
+  player.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2, startOver: true }, returnTo);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(call => call.op === "delivery").at(-1).body.startPositionSeconds, 0);
+  video.currentTime = 0;
+  video.onloadedmetadata();
+  video.onplaying();
+  video.currentTime = 23;
+  video.ontimeupdate();
+  tick();
+  const periodic = calls.filter(call => call.op === "progress" && call.body).at(-1);
+  assert.equal(periodic.body.positionSeconds, 23);
+  assert.equal(periodic.body.explicitCheckpoint, true);
+  assert.equal(periodic.keepalive, false);
+  await new Promise(resolve => setImmediate(resolve));
+  offline = true;
+  video.currentTime = 24;
+  document.webkitHidden = true;
+  lifecycle.webkitvisibilitychange();
+  assert.equal(video.paused, true);
+  assert.equal(calls.filter(call => call.op === "progress" && call.body).at(-1).keepalive, true);
+  Object.defineProperty(video, "currentTime", { configurable: true, get: () => 24, set() {} });
+  timeline.value = "330";
+  timeline.oninput();
+  player.keydown({ keyCode: 461, preventDefault() {} });
+  assert.deepEqual(closedProgress, { position: 24, duration: 1200, finished: false });
+  const checkpoint = calls.filter(call => call.op === "progress" && call.body).at(-1).body;
+  assert.equal(checkpoint.positionSeconds, 24);
+  assert.equal(checkpoint.explicitCheckpoint, true);
+  assert.equal(resumablePlayback(validProgress(checkpoint)), true);
+  assert.equal(resumablePlayback(validProgress({ ...checkpoint, explicitCheckpoint: false })), false);
+  await new Promise(resolve => setImmediate(resolve));
+  offline = false;
+  const relaunched = window.createNoviPlayer(api, () => {});
+  assert.equal(relaunched.hasPendingProgress(), true);
+  const before = calls.length;
+  await relaunched.syncProgress("another-account");
+  assert.equal(calls.length, before);
+  await relaunched.syncProgress("account");
+  assert.equal(calls.at(-1).body.positionSeconds, 24);
+  assert.equal(relaunched.hasPendingProgress(), false);
+
+  document.webkitHidden = false;
+  Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: 0 });
+  relaunched.open({ tvdbId: 8, mediaType: "movie", name: "Movie" }, returnTo);
+  await new Promise(resolve => setImmediate(resolve));
+  video.onloadedmetadata();
+  video.onplaying();
+  video.currentTime = 17;
+  lifecycle.pagehide({ persisted: false });
+  assert.equal(calls.filter(call => call.op === "progress" && call.body).at(-1).body.positionSeconds, 17);
+  video.currentTime = 19;
+  element("player-close").onclick();
+  const closed = calls.filter(call => call.op === "progress" && call.body).at(-1);
+  assert.equal(closed.body.key, "movie:8");
+  assert.equal(closed.body.positionSeconds, 19);
+  assert.equal(closed.keepalive, true);
+
+  let advanced = 0;
+  const next = element("player-next");
+  const openEpisode = async episodeAutoplay => {
+    video.ended = false;
+    video.currentTime = 0;
+    relaunched.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2, startOver: true,
+      nextEpisode: { seasonNumber: 2, episodeNumber: 1 }, episodeAutoplay }, returnTo, () => { advanced++; });
+    await new Promise(resolve => setImmediate(resolve));
+    video.onloadedmetadata();
+    video.onplaying();
+    video.paused = false;
+    video.currentTime = 1189;
+    video.ontimeupdate();
+    assert.equal(next.hidden, true);
+    video.currentTime = 1190;
+    video.ontimeupdate();
+  };
+  await openEpisode(true);
+  assert.equal(next.textContent, "Next Episode: S2 E1");
+  assert.equal(document.activeElement, next);
+  assert.equal(next.classList.contains("counting-down"), true);
+  relaunched.keydown({ keyCode: 65 });
+  assert.equal(next.classList.contains("counting-down"), false);
+  assert.equal(next.textContent, "Next Episode: S2 E1");
+  assert.equal(advanced, 0);
+  video.currentTime = 1200;
+  video.ended = true;
+  video.onended();
+  assert.equal(advanced, 0, "Cancelled countdown does not advance at the end");
+  relaunched.keydown({ keyCode: 13, target: next, preventDefault() {} });
+  next.onclick();
+  assert.equal(advanced, 1);
+
+  await openEpisode(false);
+  assert.equal(next.textContent, "Next Episode: S2 E1");
+  assert.equal(next.classList.contains("counting-down"), false);
+  next.onclick();
+  assert.equal(advanced, 2);
+
+  await openEpisode(undefined);
+  video.currentTime = 1195;
+  video.ontimeupdate();
+  assert.equal(next.classList.contains("counting-down"), true);
+  assert.equal(advanced, 2, "The next episode waits for playback to end");
+  video.paused = true;
+  video.onpause();
+  assert.equal(advanced, 2);
+  video.paused = false;
+  video.onplaying();
+  assert.equal(next.hidden, false, "Buffer recovery keeps the prompt visible");
+  video.currentTime = 1200;
+  video.ended = true;
+  video.onended();
+  assert.equal(advanced, 3);
+  element("player-close").onclick();
+  assert.equal(next.hidden, true);
 });

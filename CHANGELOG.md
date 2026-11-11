@@ -1,5 +1,105 @@
 # Changelog
 
+## 2026-11-11 - TV release validation
+
+- Update the compiled playlist API test to account for both movie and TV public collections.
+
+## 2026-11-10 - Samsung Tizen app
+
+- Add a Samsung Tizen package of the shared standalone TV client: `installer/tizen/` (widget config, icon, key/exit adapter) and `npm run build:tizen`, `build:tizen:production` and `install:tizen`.
+- Accept Samsung Back (10009) and Play/Pause (10252) in the shared client and player, report the device platform as Tizen, and hide the LG IPK update checker on Tizen.
+- Accept the Samsung app's `Origin: file://` for device-only QR pairing, as LG's opaque `null` already was, so Tizen can create sign-in codes.
+- Keep the hidden update controls out of Tizen's Settings remote navigation so Down reaches Refresh library and Sign out.
+- Default the Samsung build and install to the production package (`NoviTVProd.Novi`, novi.stream); preview is `build:tizen:preview`. Package Samsung production 0.1.0. See `docs/samsung-tizen-app.md`.
+
+## 2026-11-10 - Smooth TV next episode fill
+
+- Interpolate the countdown fill between playback updates for smoother motion, respecting reduced-motion preferences.
+
+## 2026-11-10 - TV next episode timing
+
+- Show Next Episode during the final ten seconds and tie its fill to playback progress so buffering and pauses do not advance autoplay.
+- Start the next episode when the current episode ends unless the countdown was cancelled.
+- Package standalone webOS preview 0.6.32.
+
+## 2026-11-10 - TV next episode countdown display
+
+- Put Next Episode above the lower-right playback controls and show autoplay progress as a white fill across the button. Focus the button when it appears.
+
+## 2026-11-10 - TV next episode
+
+- Offer the next released episode when TV playback ends, including across seasons, with a cancellable 10-second autoplay countdown.
+- Store the default-on autoplay preference per account and keep the manual next-episode button available when autoplay is off.
+- Package standalone webOS preview 0.6.31.
+
+## 2026-11-09 - TV Home headings and playlist artwork
+
+- Keep Home category headings visible when moving between rows with the remote.
+- Show a backdrop from the first title with a valid TVDB ID when opening a public playlist.
+- Package standalone webOS preview and production 0.6.30.
+
+## 2026-11-08 - TV search preview
+
+- Keep Back above the search preview and retain the selected title and wallpaper when Back receives focus.
+- Move the wallpaper fade ten percentage points closer to the bottom.
+- Package standalone webOS preview 0.6.29.
+
+## 2026-11-08 - TV resume and recent searches
+
+- Wait for the video element to confirm the saved position before starting resumed playback.
+- Show account-based recent searches on TV and support remote navigation from the search field to Search and history.
+- Prepare standalone webOS preview 0.6.28.
+
+## 2026-11-08 - TV playlist pages and expandable Home rows
+
+- Create a playlist and add the current title directly from the TV playlist picker.
+- Open playlists in a dedicated view with Back navigation and preserve the previous browsing position.
+- Load more movies, shows, and releases near the end of their Home rows. Prepare webOS preview 0.6.27.
+
+## 2026-11-08 - TV details progress and input
+
+- Show time watched and refresh Continue Watching and Start Over when closing the TV player.
+- Restore standard search input and let the remote move between season controls until the season picker is opened.
+
+## 2026-11-08 - TV action icons and playback checkpoints
+
+- Use icon controls with focus labels on TV title details, including Add to Watchlist.
+- Save TV playback checkpoints every ten seconds and on exit or suspension. Retry unacknowledged progress and completion under the original account.
+- Prepare standalone webOS preview 0.6.26.
+
+## 2026-11-08 - webOS preview 0.6.25
+
+- Package the current TV branch for preview testing, including playback exit fixes, title actions, season shuffle, movie recommendations, and public playlist tabs.
+
+## 2026-11-08 - Watchlist bookmark
+
+- Show the same gold bookmark used on media details beside saved titles in the watchlist.
+
+## 2026-11-08 - Public playlist tabs
+
+- Add Movies and TV Shows tabs to public playlist browsing on the website and TV, with search links opening the matching tab.
+
+## 2026-11-08 - Curated TV franchise playlists
+
+- Add verified series and regional editions from the franchise master list to Public TV Show Playlists.
+- Browse TV show playlists alphabetically in their own section alongside separate movie and community sections.
+
+## 2026-11-08 - Public TV show playlist infrastructure
+
+- Store curated TV show playlists separately from movie collections and browse them in distinct sections on the web and TV.
+- Include TV show collections in public playlist search and reuse the existing detail and copy flows. The new catalog starts empty.
+
+## 2026-11-08 - Movie discovery and season shuffle
+
+- Show collection movies and recommendations on TV movie details using the same sources as the website.
+- Add a Shuffle season control to series details on the website and TV, with normal episode resume behavior.
+
+## 2026-11-08 - TV playback exit and title actions
+
+- Save the last confirmed playback position on exit, including short viewing sessions and exits during a seek.
+- Add Start over and Save in cloud to TV title details, alongside watched, bookmark, and playlist controls. Use an account playlist dialog that supports remote navigation.
+- Add a TV search keyboard that moves focus to Search when pressing Up from its top row.
+
 ## 2026-11-08 - Saved links checks
 
 - Fix TypeScript errors in the Saved links dashboard, its API request, and the torrent scanner options used for replacement searches.

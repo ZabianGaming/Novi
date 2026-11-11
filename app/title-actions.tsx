@@ -111,6 +111,42 @@ export function EpisodeActions({ title, target, variant = "standard" }: { title:
   return <PlaybackLauncherProvider><EpisodeActionsContent title={title} target={target} variant={variant} /></PlaybackLauncherProvider>;
 }
 
+export function ShuffleSeason({ title, episodes }: { title: ActionTitle; episodes: EpisodeActionTarget[] }) {
+  return <PlaybackLauncherProvider><ShuffleSeasonButton title={title} episodes={episodes} /></PlaybackLauncherProvider>;
+}
+
+function ShuffleSeasonButton({ title, episodes }: { title: ActionTitle; episodes: EpisodeActionTarget[] }) {
+  const launchPlayback = usePlaybackLauncher();
+  const entries = useLibraryEntries();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const playable = episodes.filter(episode => !episodeIsUpcoming(title, episode) ||
+    entryFor(entries, episode.seasonNumber, episode.episodeNumber)?.state === "stored");
+
+  async function shuffle() {
+    if (busy || !playable.length || !launchPlayback) return;
+    const episode = playable[Math.floor(Math.random() * playable.length)];
+    const context = contextFor(title, episode);
+    setBusy(true);
+    setMessage(null);
+    try {
+      await launchPlayback.launch(context, async (update, signal) =>
+        playbackHref(await acquireWatch(title, episode, update, signal, { resume: true, directOnly: true }), context, { resume: true }), setMessage);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not play an episode.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    <div className={actionStyles.icons}><button className={actionStyles.iconButton} type="button" aria-label="Shuffle season" title="Shuffle season" aria-busy={busy} disabled={busy || !playable.length} onClick={() => void shuffle()}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.3 0 2.4-.8 3.4-2m5.2-8c1-1.2 2.1-2 3.4-2h3m-4-4 4 4-4 4" /></svg>
+    </button></div>
+    {message ? <p className={styles.episodeMessage} role="status">{message}</p> : null}
+  </>;
+}
+
 function EpisodeActionsContent({ title, target, variant }: { title: ActionTitle; target: EpisodeActionTarget; variant: "standard" | "tv" }) {
   const launchPlayback = usePlaybackLauncher();
   const { history, loaded } = usePlaybackHistory();

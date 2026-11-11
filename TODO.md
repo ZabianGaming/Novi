@@ -44,3 +44,26 @@ approved by this list.
   recovery without weakening media matching or device isolation. See the
   [implementation plan](docs/torbox-transcoding-fallback-plan.md). No runtime
   changes or live conversion experiment are included in the planning revision.
+
+## Samsung Tizen app
+
+Found on the owner's QN75Q70A (Tizen 6.0) on 2026-11-11 with the production
+package `NoviTVProd.Novi`. See [the Samsung app notes](docs/samsung-tizen-app.md).
+
+- [ ] **QR sign-in cannot create a code (fixed on `claude/samsung-tizen-app`,
+  needs a production release).** Tizen apps send `Origin: file://`; LG sends
+  `null`. The request guard and pairing handler accepted only `null`, so
+  `POST /api/v1/auth/tv-pairing/start` returned 403 `cross_site_request_blocked`.
+  Both now treat `file://` as the same opaque, cookie-free packaged-app origin.
+  Verify QR sign-in on the TV after production is deployed.
+
+- [ ] **Related movies show "Related movies could not load." (release ordering,
+  not Tizen).** The packaged client calls `section=related-movies`, added on
+  `codex/tv-detail-actions` (`c94d9b9`). Production runs `main`, which does not
+  have it yet, so it answers 400 `Unknown section.`. This resolves when the branch
+  is merged and production is deployed. Consider having the client hide the
+  section, rather than show an error, when a server predates a feature.
+
+- [ ] **Finish TV acceptance** in `docs/samsung-tizen-app.md`: browsing, Back
+  through every layer to exit, playback with the Play/Pause key, FF/RW and Stop,
+  captions and audio tracks, Next Episode, and resume across devices.

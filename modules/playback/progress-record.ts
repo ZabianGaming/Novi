@@ -20,7 +20,11 @@ export function validProgress(value: unknown) {
   const imageUrl = safeHttps(item.imageUrl); const positionSeconds = finite(item.positionSeconds); const durationSeconds = finite(item.durationSeconds);
   if (!key || key !== expectedKey || !name || !watchedAt || positionSeconds === null || durationSeconds === null) return null;
   if(item.resumeGeneration!==undefined&&(!Number.isSafeInteger(item.resumeGeneration)||Number(item.resumeGeneration)<0))return null;
-  return { key, tvdbId: tvdbId!, mediaType: mediaType!, name, year: text(item.year, 10), imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, seasonNumber: integer(item.seasonNumber, 0), episodeNumber: integer(item.episodeNumber, 0), episodeTvdbId: integer(item.episodeTvdbId, 1), episodeName: text(item.episodeName, 240), imageUrl, playbackHref, positionSeconds: Math.min(positionSeconds, durationSeconds || positionSeconds), durationSeconds, completed: item.completed === true, watchedAt,...(item.resumeGeneration!==undefined?{resumeGeneration:Number(item.resumeGeneration)}:{}) };
+  const explicitCheckpoint = item.explicitCheckpoint === true && Boolean(playbackHref) && positionSeconds > 0;
+  return { key, tvdbId: tvdbId!, mediaType: mediaType!, name, year: text(item.year, 10), imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, seasonNumber: integer(item.seasonNumber, 0), episodeNumber: integer(item.episodeNumber, 0), episodeTvdbId: integer(item.episodeTvdbId, 1), episodeName: text(item.episodeName, 240), imageUrl, playbackHref, positionSeconds: Math.min(positionSeconds, durationSeconds || positionSeconds), durationSeconds, completed: item.completed === true, watchedAt,
+    ...(explicitCheckpoint ? { explicitCheckpoint: true } : {}),
+    ...(item.resumeGeneration !== undefined ? { resumeGeneration: Number(item.resumeGeneration) } : {}),
+  };
 }
 function integer(value: unknown, minimum: number) { return typeof value === "number" && Number.isSafeInteger(value) && value >= minimum ? value : null; }
 function finite(value: unknown) { return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null; }
