@@ -5,6 +5,7 @@
 - Add a Samsung Tizen package of the shared standalone TV client: `installer/tizen/` (widget config, icon, key/exit adapter) and `npm run build:tizen`, `build:tizen:production` and `install:tizen`.
 - Accept Samsung Back (10009) and Play/Pause (10252) in the shared client and player, report the device platform as Tizen, and hide the LG IPK update checker on Tizen.
 - Accept the Samsung app's `Origin: file://` for device-only QR pairing, as LG's opaque `null` already was, so Tizen can create sign-in codes.
+- Keep the hidden update controls out of Tizen's Settings remote navigation so Down reaches Refresh library and Sign out.
 - Default the Samsung build and install to the production package (`NoviTVProd.Novi`, novi.stream); preview is `build:tizen:preview`. Package Samsung production 0.1.0. See `docs/samsung-tizen-app.md`.
 
 ## 2026-11-10 - Smooth TV next episode fill

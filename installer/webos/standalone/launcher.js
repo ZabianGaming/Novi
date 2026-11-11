@@ -1343,7 +1343,8 @@
       setRow(1, [defaultCaptions]);
       setRow(2, [episodeAutoplay]);
       updateEpisodeAutoplay("GET");
-      if (!hosted) {
+      // Update controls are hidden on the website and on Tizen; hidden buttons cannot take focus.
+      if (!hosted && !tizen) {
         setRow(3, [autoUpdateCheck]);
         setRow(4, [updateButton]);
       }

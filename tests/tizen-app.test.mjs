@@ -68,3 +68,10 @@ test("Tizen package stages only allowlisted shared client files", async () => {
     assert.match(html, new RegExp(`<title>${config.title}</title>`));
   }
 });
+
+test("Tizen settings keep hidden update controls out of remote navigation", async () => {
+  // Hidden buttons cannot take focus; leaving them in a row strands Down before Sign out.
+  const launcher = await readFile(new URL("../installer/webos/standalone/launcher.js", import.meta.url), "utf8");
+  assert.match(launcher, /if \(!hosted && !tizen\) \{\s*setRow\(3, \[autoUpdateCheck\]\);\s*setRow\(4, \[updateButton\]\);/);
+  assert.match(launcher, /if \(tizen\) \{\s*\/\/[^\n]*\n\s*autoUpdateCheck\.hidden = updateButton\.hidden = true;/);
+});
