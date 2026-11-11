@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-11 - TV release validation
+
+- Update the compiled playlist API test to account for both movie and TV public collections.
+
 ## 2026-11-10 - Samsung Tizen app
 
 - Add a Samsung Tizen package of the shared standalone TV client: `installer/tizen/` (widget config, icon, key/exit adapter) and `npm run build:tizen`, `build:tizen:production` and `install:tizen`.

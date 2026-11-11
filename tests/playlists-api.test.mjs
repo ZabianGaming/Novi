@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { createPlaylist, addPlaylistItem, setPlaylistPublic } from "../modules/playlists/store.ts";
+import movieCollections from "../modules/playlists/starter-collections.json" with { type: "json" };
+import { starterSeriesCollections } from "../modules/playlists/starter-series-collections.ts";
 
 test("compiled playlist routes scope the actor, validate input, and render navigation", async () => {
   const root = await mkdtemp(join(tmpdir(), "novi-playlist-api-")); const database = createLocalD1(join(root, "test.sqlite3"));
@@ -30,7 +32,10 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     assert.equal((await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id})).status,404);
     await addPlaylistItem("another-user",foreign.id,{...item,mediaId:"202",title:"Public movie"});
     await setPlaylistPublic("another-user",foreign.id,true);
-    const publicRows=await (await request("/api/v1/playlists/public")).json(); assert.equal(publicRows.playlists.length,42);
+    const publicRows=await (await request("/api/v1/playlists/public")).json();
+    assert.equal(publicRows.playlists.length, movieCollections.length + starterSeriesCollections.length + 1);
+    assert.equal(publicRows.playlists.filter(row => row.publicKind === "movie").length, movieCollections.length);
+    assert.equal(publicRows.playlists.filter(row => row.publicKind === "series").length, starterSeriesCollections.length);
     const starter=publicRows.playlists.find(row=>row.id==='collection_pokemon');assert.match(starter.bannerUrl,/^https:\/\/artworks\.thetvdb\.com\//);
     const banner=await (await request('/api/v1/playlists/public/collection_pokemon/banner')).json();assert.equal(banner.bannerUrl,starter.bannerUrl);
     assert.equal((await request(`/api/v1/playlists/${foreign.id}`,"PATCH",{isPublic:false})).status,404);
