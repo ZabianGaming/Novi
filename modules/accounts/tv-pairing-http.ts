@@ -40,8 +40,10 @@ export async function handleTvPairing(request: Request, operation: string, depen
   const device = deviceOperations.has(operation);
   const headers: Record<string, string> = { "cache-control": "private, no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff" };
   const origin = request.headers.get("origin");
-  if ((device || operation === "capabilities") && origin === "null") Object.assign(headers, {
-    "access-control-allow-origin": "null", "access-control-allow-methods": operation === "capabilities" ? "GET, OPTIONS" : "POST, OPTIONS", "access-control-allow-headers": "Content-Type", vary: "Origin",
+  // Packaged TV apps send an opaque origin: "null" on LG webOS, "file://" on Samsung Tizen.
+  const packaged = origin === "null" || origin === "file://";
+  if ((device || operation === "capabilities") && packaged) Object.assign(headers, {
+    "access-control-allow-origin": origin!, "access-control-allow-methods": operation === "capabilities" ? "GET, OPTIONS" : "POST, OPTIONS", "access-control-allow-headers": "Content-Type", vary: "Origin",
   });
   const reply = (value: unknown, status = 200) => Response.json(value, { status, headers });
   if (operation === "capabilities") {
@@ -52,7 +54,7 @@ export async function handleTvPairing(request: Request, operation: string, depen
   if (request.method === "OPTIONS" && device) return new Response(null, { status: 204, headers });
   if (request.method !== "POST") { headers.allow = device ? "POST, OPTIONS" : "POST"; return reply({ code: "method_not_allowed" }, 405); }
   // Opaque-origin device requests never use cookie authority. Phone approval always does.
-  if (device ? (origin !== null && origin !== "null" && origin !== new URL(request.url).origin) :
+  if (device ? (origin !== null && !packaged && origin !== new URL(request.url).origin) :
       (origin !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site")) {
     return reply({ code: "origin_not_permitted", detail: "Open Novi on this website to connect your TV." }, 403);
   }
