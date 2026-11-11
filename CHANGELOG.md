@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-11 - Always-readable titles on landscape cards (#11)
+
+- Show the media name in the footer beside the type/year or resume detail on
+  every landscape card, including artwork whose text metadata is inaccurate.
+- Move plain-text fallback titles off the image; keep branded artwork and clear
+  logos intact. Truncate long footer text without widening cards and retain
+  readable TV sizing, accessible link names and Continue Watching progress.
+
 ## 2026-11-11 - TV release validation
 
 - Update the compiled playlist API test to account for both movie and TV public collections.

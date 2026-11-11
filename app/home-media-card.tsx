@@ -20,9 +20,8 @@ export function HomeMediaCard({ item, href, detail, progress, target }: {
   const thumbnail = image === art?.imageUrl && art?.thumbnailUrl && !broken.includes(art.thumbnailUrl) ? art.thumbnailUrl : null;
   const landscape = Boolean(art && (image === art.imageUrl || image === art.fallbackImageUrl));
   const brandedCandidate = Boolean(art?.includesTitle && image === art.imageUrl);
-  const branded = Boolean(brandedCandidate && image && loaded.includes(image));
   const logo = landscape && !brandedCandidate && art?.logoUrl && !broken.includes(art.logoUrl) ? art.logoUrl : null;
-  const titled = branded || Boolean(logo && loaded.includes(logo) && image && loaded.includes(image));
+  const logoReady = Boolean(logo && loaded.includes(logo) && image && loaded.includes(image));
   const failed = (url: string) => setBroken(current => current.includes(url) ? current : [...current, url]);
   const ready = (url: string) => setLoaded(current => current.includes(url) ? current : [...current, url]);
 
@@ -53,10 +52,9 @@ export function HomeMediaCard({ item, href, detail, progress, target }: {
           {thumbnail ? <source media="(max-width: 720px)" srcSet={thumbnail} /> : null}
           <img src={image} alt="" loading="lazy" decoding="async" className={landscape ? styles.landscape : styles.posterFallback} onLoad={() => ready(image)} onError={event => failed(thumbnail && event.currentTarget.currentSrc === thumbnail ? thumbnail : image)} />
         </picture> : null}
-        {logo ? <img key={logo} src={logo} alt="" loading="lazy" decoding="async" className={styles.titleLogo} data-ready={titled} onLoad={() => ready(logo)} onError={() => failed(logo)} /> : null}
-        <div className={`${styles.caption} ${titled ? styles.brandedCaption : ""}`}><h3 className={titled ? styles.accessibleTitle : undefined}>{item.name}</h3></div>
+        {logo ? <img key={logo} src={logo} alt="" loading="lazy" decoding="async" className={styles.titleLogo} data-ready={logoReady} onLoad={() => ready(logo)} onError={() => failed(logo)} /> : null}
       </div>
-      <div data-home-card-details className={styles.details}><p>{summary}</p>
+      <div data-home-card-details className={styles.details}><div className={styles.detailsText}><h3 title={item.name}>{item.name}</h3><p title={summary}>{summary}</p></div>
         {progress != null ? <div className={styles.progress} role="progressbar" aria-label={`${item.name}: watched`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: `${progress}%` }} /></div> : null}
       </div>
     </a>
