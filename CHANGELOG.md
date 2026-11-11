@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-11 - Organized, automatically saved User Settings (#13)
+
+- Align setting descriptions and controls in responsive columns across Streaming,
+  Continue Watching and Display sections. Save streaming/resume changes as they
+  are applied, with saving feedback and retry actions on failure. Custom resume
+  durations validate and save on blur or Enter; never write during initial load.
+- Remove the separate Target Size field and surface Dynamic Range directly.
+  Streaming updates use the chosen quality preset’s size target rather than
+  retaining a conflicting custom override. Browser display mode remains local.
+- Show devices in a bounded, scrollable table with sticky headings and preserve
+  revocation, empty/loading/error states and account-scoped API behavior.
+
 ## 2026-11-11 - Simplify profile shortcuts (#10)
 
 - Remove duplicated Downloads, User Settings, System Settings and Account & Access

@@ -6,7 +6,7 @@ import { refreshTvBrowse } from "./tv/home-cache";
 import { installTvRemote } from "./tv/remote";
 import { installedWebosBack, installWebosLifecycle, isInstalledWebos } from "./tv/webos";
 import { isTvInterface } from "./tv/interface-model";
-import styles from "./account/account.module.css";
+import styles from "./account/user-settings.module.css";
 import { TvExitPrompt } from "./tv/recovery-screen";
 import { tvModeEvent } from "./tv/mode";
 
@@ -51,11 +51,10 @@ export function TvDisplaySettings() {
     try { localStorage.setItem(displayModeKey, next); setMessage("Display preference saved for this browser."); window.dispatchEvent(new Event(displayModeEvent)); }
     catch { setMessage("This browser could not save the preference. Automatic TV detection remains active."); }
   }
-  return <section className={styles.streaming} aria-labelledby="tv-display-heading">
+  return <section className={styles.section} aria-labelledby="tv-display-heading">
     <h2 id="tv-display-heading">Display and remote</h2>
-    <p>TV layout uses compact media rows, larger navigation buttons and arrow-key focus. This preference applies only to this browser.</p>
-    <label>Display mode<select value={mode} onChange={event => change(event.target.value)}><option value="auto">Automatic</option><option value="tv">TV</option><option value="standard">Standard</option></select></label>
-    <p>On TV, use arrows to move, OK to select, and Back to close an open menu or player when the browser delivers that key. Small pointer movements still count as a click; longer drags remain unchanged.</p>
+    <p>Choose the layout for this browser. This device-specific preference saves automatically here.</p>
+    <div className={styles.rows}><div className={styles.row}><div className={styles.copy}><label htmlFor="tv-display-mode">Display mode</label><p id="tv-display-help">TV layout uses larger navigation buttons and arrow-key focus. Use OK to select and Back to close menus when supported by the browser.</p></div><div className={styles.control}><select id="tv-display-mode" aria-describedby="tv-display-help" value={mode} onChange={event => change(event.target.value)}><option value="auto">Automatic</option><option value="tv">TV</option><option value="standard">Standard</option></select></div></div></div>
     {message ? <p role="status">{message}</p> : null}
   </section>;
 }
