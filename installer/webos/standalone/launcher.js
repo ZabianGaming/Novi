@@ -1997,9 +1997,8 @@
       if (target >= 0 && target < activeRow.length) {
         event.preventDefault(); focus(activeRow[target], true); return;
       }
-      if (searchState && code === 38) {
-        event.preventDefault(); focus(searchBack); return;
-      }
+      // From the top results row, Up visits any rows above the grid (such as
+      // public playlist matches) before reaching Back.
     }
     if (code === 37) nextColumn = column - 1;
     else if (code === 39) nextColumn = Math.min(activeRow.length - 1, column + 1);

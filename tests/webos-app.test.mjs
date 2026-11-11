@@ -434,3 +434,13 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   element("player-close").onclick();
   assert.equal(next.hidden, true);
 });
+
+test("TV search Up from the top result row visits public playlists before Back", async () => {
+  const source = await readFile(new URL("../installer/webos/standalone/launcher.js", import.meta.url), "utf8");
+  const gridUp = source.slice(source.indexOf("if (grid && (code === 38 || code === 40))"), source.indexOf("if (code === 37) nextColumn = column - 1;"));
+  assert.ok(gridUp.length > 0, "grid vertical navigation block is present");
+  // Leaving the grid upward must fall through to the nearest non-empty row (playlists, then Back).
+  assert.doesNotMatch(gridUp, /focus\(searchBack\)/);
+  assert.match(source, /for \(var index = row \+ step; index > 0 && index < rows\.length; index \+= step\)/);
+  assert.match(source, /setRow\(2, playlists\.map/);
+});
