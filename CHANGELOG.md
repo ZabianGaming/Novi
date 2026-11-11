@@ -4,6 +4,7 @@
 
 - Show Next Episode during the final ten seconds and tie its fill to playback progress so buffering and pauses do not advance autoplay.
 - Start the next episode when the current episode ends unless the countdown was cancelled.
+- Package standalone webOS preview 0.6.32.
 
 ## 2026-11-10 - TV next episode countdown display
 
