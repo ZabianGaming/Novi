@@ -1,5 +1,34 @@
 # Changelog
 
+## 2026-11-11 - Organized, automatically saved User Settings (#13)
+
+- Align setting descriptions and controls in responsive columns across Streaming,
+  Continue Watching and Display sections. Save streaming/resume changes as they
+  are applied, with saving feedback and retry actions on failure. Custom resume
+  durations validate and save on blur or Enter; never write during initial load.
+- Remove the separate Target Size field and surface Dynamic Range directly.
+  Streaming updates use the chosen quality preset’s size target rather than
+  retaining a conflicting custom override. Browser display mode remains local.
+- Show devices in a bounded, scrollable table with sticky headings and preserve
+  revocation, empty/loading/error states and account-scoped API behavior.
+
+## 2026-11-11 - Simplify profile shortcuts (#10)
+
+- Remove duplicated Downloads, User Settings, System Settings and Account & Access
+  shortcuts from My Profile; retain the account menu destinations and the existing
+  account/access panel below.
+- Group remaining links into Playback and Activity with concise descriptions,
+  flat divided rows, responsive columns and readable TV focus targets. Preserve
+  iPad catalog shortcuts, display-name editing and local profile management.
+
+## 2026-11-11 - Always-readable titles on landscape cards (#11)
+
+- Show the media name in the footer beside the type/year or resume detail on
+  every landscape card, including artwork whose text metadata is inaccurate.
+- Move plain-text fallback titles off the image; keep branded artwork and clear
+  logos intact. Truncate long footer text without widening cards and retain
+  readable TV sizing, accessible link names and Continue Watching progress.
+
 ## 2026-11-11 - TV release validation
 
 - Update the compiled playlist API test to account for both movie and TV public collections.

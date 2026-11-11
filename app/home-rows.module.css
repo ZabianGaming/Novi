@@ -15,22 +15,19 @@
 .artwork::after{content:"";position:absolute;left:0;right:0;bottom:0;height:30%;background:linear-gradient(transparent,#050609);pointer-events:none}
 .landscape{object-fit:cover}
 .posterFallback{object-fit:contain}
-.caption{position:absolute;z-index:1;bottom:0;left:0;right:0;padding:30px 12px 7px;background:linear-gradient(transparent,rgba(5,6,9,.85) 65%,#050609)}
-.caption h3{margin:0;font-size:.92rem;font-weight:700;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;text-shadow:0 1px 3px #000}
 .details{position:relative;min-height:28px;box-sizing:border-box;padding:4px 12px 6px;background:#050609}
 .card[data-has-progress] .details{min-height:35px;padding-bottom:13px}
-.details p{margin:0;font-size:.69rem;line-height:1.35;color:#e1e4ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.brandedCaption{padding:0;background:none}
-.caption .accessibleTitle{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.detailsText{display:flex;align-items:baseline;gap:8px;min-width:0}.detailsText h3{flex:1;min-width:0;margin:0;font-size:.76rem;font-weight:650;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.details p{flex:0 1 auto;max-width:55%;min-width:0;margin:0;font-size:.69rem;line-height:1.35;color:#e1e4ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .artwork .titleLogo{z-index:1;top:auto;bottom:12px;left:12px;width:65%;height:42%;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 1px 3px #000);opacity:0}
 .artwork .titleLogo[data-ready="true"]{opacity:1}
 @media(min-width:721px){.card>[data-tv-card-actions]{top:6px;bottom:auto;right:6px;opacity:0;pointer-events:none;transition:opacity .15s ease}.card:hover>[data-tv-card-actions],.card:focus-within>[data-tv-card-actions]{opacity:1;pointer-events:auto}.card>[data-tv-card-actions]>button{width:28px;height:28px;padding:4px;border-radius:5px;background:rgba(7,10,22,.8)}.card>[data-tv-card-actions]>button svg{width:18px;height:18px}}
 .progress{position:absolute;left:12px;right:12px;bottom:5px;height:3px;background:#626771;border-radius:2px;overflow:hidden}
 .progress span{display:block;height:100%;background:#e53935}
-@media(max-width:720px){.rows [data-catalog-row]{padding:12px 0 6px!important}.rows [data-catalog-row] [data-row-heading]{margin-bottom:0!important}.rows .rail,.continueRail{grid-auto-columns:76vw;gap:10px}.details{padding-right:12px}.progress{right:12px}.caption h3{font-size:.9rem}.rows [data-row-heading] h2{font-size:1.05rem}}
+@media(max-width:720px){.rows [data-catalog-row]{padding:12px 0 6px!important}.rows [data-catalog-row] [data-row-heading]{margin-bottom:0!important}.rows .rail,.continueRail{grid-auto-columns:76vw;gap:10px}.details{padding-right:12px}.progress{right:12px}.detailsText h3{font-size:.8rem}.rows [data-row-heading] h2{font-size:1.05rem}}
 :global(html[data-novi-tv="true"]) .rows [data-row-heading] h2{font-size:26px}
 :global(html[data-novi-tv="true"]) .rows .rail,:global(html[data-novi-tv="true"]) .continueRail{grid-auto-columns:322px;gap:16px;padding-top:8px;padding-bottom:16px}
-:global(html[data-novi-tv="true"]) .caption h3{font-size:21px}
+:global(html[data-novi-tv="true"]) .detailsText h3{font-size:18px}
 :global(html[data-novi-tv="true"]) .details{min-height:32px}
 :global(html[data-novi-tv="true"]) .card[data-has-progress] .details{min-height:40px}
 :global(html[data-novi-tv="true"]) .details p{font-size:16px}
