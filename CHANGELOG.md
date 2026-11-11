@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-11 - Title More options menu and TV search playlist focus (#6, #8)
+
+- Move Shuffle season from the season picker into a new More options (⋯) menu
+  beside the series title's watchlist, watched, download and playlist icons.
+  The menu shuffles the season selected in the episode list (or the next-up
+  season) and, for multi-season shows, all regular seasons. Keyboard, Escape
+  and TV Back close it and return focus; it leaves room for other actions.
+- In the TV app's search results, pressing Up from the top row of titles now
+  selects the Public playlists row before Back, instead of skipping it.
+  Hosted TV picks this up with the Worker release; installed LG/Samsung apps
+  need a repackaged build.
+
 ## 2026-11-11 - Organized, automatically saved User Settings (#13)
 
 - Align setting descriptions and controls in responsive columns across Streaming,

@@ -4,7 +4,8 @@ import { DownloadButton } from "./downloads/download-button";
 import { PlaybackVersionMaintenance } from "./playback-version-maintenance";
 import { AirlockControls } from "./airlock-controls";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useSeasonSelection } from "./title/season-selection";
 import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackHistoryItem } from "./playback-history";
 import { acquireWatch, prepareWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
 import { RetentionControls } from "./retention-controls";
@@ -95,6 +96,7 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
       {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <DownloadButton iconOnly className={actionStyles.iconButton} title={title} target={watchTarget} /> : null}
       <PlaylistButton iconOnly className={actionStyles.iconButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, overview: title.overview ?? null }} />
       {canManageRetention && !unreleasedMovie ? <AirlockControls compact title={title} target={watchTarget} episodes={episodes} /> : null}
+      {title.mediaType === "series" && episodes.length > 0 ? <TitleMoreOptions title={title} episodes={episodes} fallbackSeason={watchTarget.kind === "episode" ? watchTarget.seasonNumber : null} onMessage={setMessage} /> : null}
       </div>
     </div>
     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
@@ -111,40 +113,67 @@ export function EpisodeActions({ title, target, variant = "standard" }: { title:
   return <PlaybackLauncherProvider><EpisodeActionsContent title={title} target={target} variant={variant} /></PlaybackLauncherProvider>;
 }
 
-export function ShuffleSeason({ title, episodes }: { title: ActionTitle; episodes: EpisodeActionTarget[] }) {
-  return <PlaybackLauncherProvider><ShuffleSeasonButton title={title} episodes={episodes} /></PlaybackLauncherProvider>;
-}
+function ShuffleIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.3 0 2.4-.8 3.4-2m5.2-8c1-1.2 2.1-2 3.4-2h3m-4-4 4 4-4 4" /></svg>; }
 
-function ShuffleSeasonButton({ title, episodes }: { title: ActionTitle; episodes: EpisodeActionTarget[] }) {
+/** Series-only overflow menu beside the title icons; a home for less frequent actions. */
+function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage }: { title: ActionTitle; episodes: EpisodeActionTarget[]; fallbackSeason: number | null; onMessage: (message: string | null) => void }) {
   const launchPlayback = usePlaybackLauncher();
   const entries = useLibraryEntries();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const playable = episodes.filter(episode => !episodeIsUpcoming(title, episode) ||
-    entryFor(entries, episode.seasonNumber, episode.episodeNumber)?.state === "stored");
+  const selected = useSeasonSelection()?.seasonNumber ?? null;
+  const id = useId();
+  const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
+  const playable = (episode: EpisodeActionTarget) => !episodeIsUpcoming(title, episode) || entryFor(entries, episode.seasonNumber, episode.episodeNumber)?.state === "stored";
+  const seasons = [...new Set(episodes.map(episode => episode.seasonNumber))];
+  const season = selected !== null && seasons.includes(selected) ? selected : fallbackSeason !== null && seasons.includes(fallbackSeason) ? fallbackSeason : seasons.filter(number => number > 0).sort((a, b) => a - b)[0] ?? seasons[0] ?? null;
+  const seasonEpisodes = episodes.filter(episode => episode.seasonNumber === season && playable(episode));
+  // Specials are excluded from a whole-series shuffle; they remain available by choosing that season.
+  const seriesEpisodes = episodes.filter(episode => episode.seasonNumber > 0 && playable(episode));
+  const seasonLabel = season === 0 ? "specials" : `season ${season}`;
 
-  async function shuffle() {
-    if (busy || !playable.length || !launchPlayback) return;
-    const episode = playable[Math.floor(Math.random() * playable.length)];
+  const close = useCallback((focus = false) => { setOpen(false); if (focus) trigger.current?.focus(); }, []);
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLButtonElement>('[role="menuitem"]:not(:disabled)')?.focus();
+    const outside = (event: PointerEvent) => { if (!menu.current?.contains(event.target as Node) && !trigger.current?.contains(event.target as Node)) close(); };
+    const escape = (event: globalThis.KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); close(true); } };
+    window.addEventListener("pointerdown", outside); window.addEventListener("keydown", escape);
+    return () => { window.removeEventListener("pointerdown", outside); window.removeEventListener("keydown", escape); };
+  }, [open, close]);
+
+  function keys(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Tab") { close(); return; }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const items = [...(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+    const current = items.indexOf(document.activeElement as HTMLButtonElement);
+    const index = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[index]?.focus();
+  }
+  async function shuffle(pool: EpisodeActionTarget[]) {
+    if (busy || !pool.length || !launchPlayback) return;
+    close(true);
+    const episode = pool[Math.floor(Math.random() * pool.length)];
     const context = contextFor(title, episode);
-    setBusy(true);
-    setMessage(null);
+    setBusy(true); onMessage(null);
     try {
       await launchPlayback.launch(context, async (update, signal) =>
-        playbackHref(await acquireWatch(title, episode, update, signal, { resume: true, directOnly: true }), context, { resume: true }), setMessage);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not play an episode.");
-    } finally {
-      setBusy(false);
-    }
+        playbackHref(await acquireWatch(title, episode, update, signal, { resume: true, directOnly: true }), context, { resume: true }), onMessage);
+    } catch (error) { onMessage(error instanceof Error ? error.message : "Could not play an episode."); }
+    finally { setBusy(false); }
   }
 
-  return <>
-    <div className={actionStyles.icons}><button className={actionStyles.iconButton} type="button" aria-label="Shuffle season" title="Shuffle season" aria-busy={busy} disabled={busy || !playable.length} onClick={() => void shuffle()}>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.3 0 2.4-.8 3.4-2m5.2-8c1-1.2 2.1-2 3.4-2h3m-4-4 4 4-4 4" /></svg>
-    </button></div>
-    {message ? <p className={styles.episodeMessage} role="status">{message}</p> : null}
-  </>;
+  return <div className={actionStyles.moreHost}>
+    <button ref={trigger} className={actionStyles.iconButton} data-title-icon="more" type="button" aria-label="More options" title="More options" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-busy={busy}
+      onClick={() => setOpen(value => !value)} onKeyDown={event => { if (event.key === "ArrowDown" && !open) { event.preventDefault(); setOpen(true); } }}>
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9" /><circle cx="12" cy="12" r="1.9" /><circle cx="19" cy="12" r="1.9" /></svg>
+    </button>
+    {open ? <div ref={menu} id={id} role="menu" tabIndex={-1} aria-label={`More options for ${title.name}`} className={actionStyles.moreMenu} onKeyDown={keys}
+      onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node) && !trigger.current?.contains(event.relatedTarget as Node)) close(); }}>
+      {season !== null ? <button role="menuitem" type="button" className={actionStyles.moreItem} data-title-menu="shuffle-season" disabled={busy || !seasonEpisodes.length} onClick={() => void shuffle(seasonEpisodes)}><ShuffleIcon /><span>Shuffle {seasonLabel}</span></button> : null}
+      {seasons.filter(number => number > 0).length > 1 ? <button role="menuitem" type="button" className={actionStyles.moreItem} data-title-menu="shuffle-series" disabled={busy || !seriesEpisodes.length} onClick={() => void shuffle(seriesEpisodes)}><ShuffleIcon /><span>Shuffle all seasons</span></button> : null}
+    </div> : null}
+  </div>;
 }
 
 function EpisodeActionsContent({ title, target, variant }: { title: ActionTitle; target: EpisodeActionTarget; variant: "standard" | "tv" }) {

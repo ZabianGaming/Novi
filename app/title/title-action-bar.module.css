@@ -14,7 +14,12 @@
 .icons [data-novi-download-action]{position:relative;flex:none}
 .icons [data-novi-download-action]>small{position:absolute;z-index:5;top:100%;right:0;width:230px;padding:10px;border-radius:6px;background:var(--surface-1);color:var(--text-primary)}
 .airlockHost{display:inline-flex}
-.airlockDialog{box-sizing:border-box;width:calc(100% - 32px);max-width:440px;max-height:85vh;padding:20px;border:1px solid rgba(var(--brand-tint),.3);border-radius:10px;background:var(--surface-1,#111827);color:var(--foreground);overflow:auto}
+.moreHost{position:relative;display:inline-flex}
+.moreMenu{position:absolute;z-index:20;top:calc(100% + 6px);right:0;width:max-content;min-width:210px;max-width:calc(100vw - 32px);box-sizing:border-box;padding:5px;border:1px solid rgba(var(--brand-tint),.3);border-radius:9px;background:var(--surface-1,#111320);color:var(--foreground,#f5f6fb);box-shadow:0 12px 35px rgba(0,0,0,.5);font-size:.85rem}
+.moreItem{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:9px 12px 9px 10px;border:0;border-radius:5px;background:transparent;color:inherit;font:inherit;text-align:left;line-height:1.35;white-space:nowrap;cursor:pointer}
+.moreItem svg{flex:none;width:18px;height:18px}
+.moreItem:hover:not(:disabled),.moreItem:focus-visible{background:var(--surface-3,#272a3c);outline:none;color:var(--brand-bright,#d4d7ff)}
+.moreItem:disabled{opacity:.5;cursor:default}.airlockDialog{box-sizing:border-box;width:calc(100% - 32px);max-width:440px;max-height:85vh;padding:20px;border:1px solid rgba(var(--brand-tint),.3);border-radius:10px;background:var(--surface-1,#111827);color:var(--foreground);overflow:auto}
 .airlockDialog::backdrop{background:rgba(0,0,0,.65)}
 .dialogHeading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
 .dialogHeading h2{margin:0;font-size:1.1rem}
@@ -24,4 +29,5 @@
 :global(html[data-novi-tv="true"]) .iconButton svg{width:26px;height:26px}
 :global(html[data-novi-tv="true"]) .primary [data-novi-action]{min-height:52px;font-size:18px}
 :global(html[data-novi-tv="true"]) .airlockDialog{max-width:560px;font-size:20px}
+:global(html[data-novi-tv="true"]) .moreItem{min-height:52px;font-size:20px}
 :global(html[data-novi-tv="true"]) .airlockDialog button,:global(html[data-novi-tv="true"]) .airlockDialog select{min-height:48px;font-size:18px}

@@ -374,6 +374,10 @@ test("renders series and episode metadata from English TVDB translations", async
     const seasonPicker = html.match(/<select[^>]*id="season-picker-101"[\s\S]*?<\/select>/)?.[0] || "";
     assert.ok(seasonPicker.indexOf("Season 1") < seasonPicker.indexOf("Season 3"));
     assert.ok(seasonPicker.indexOf("Season 3") < seasonPicker.indexOf("Specials"));
+    // Shuffle lives in the title toolbar's More options menu, not beside the season picker.
+    const toolbar = html.slice(html.indexOf("data-novi-media-actions"), html.indexOf('id="title-management"'));
+    assert.match(toolbar, /data-title-icon="more"[^>]*aria-label="More options"[^>]*aria-haspopup="menu"/);
+    assert.doesNotMatch(html, /aria-label="Shuffle season"/);
     assert.doesNotMatch(html, /Nombre no inglés|Episodio extranjero|Sin traducir/);
     const metadataResponse = await request("/api/v1/metadata/tvdb/title?mediaType=series&tvdbId=101", "application/json");
     assert.equal(metadataResponse.status, 200);
