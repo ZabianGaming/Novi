@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-10 - Smooth TV next episode fill
+
+- Interpolate the countdown fill between playback updates for smoother motion, respecting reduced-motion preferences.
+
 ## 2026-11-10 - TV next episode timing
 
 - Show Next Episode during the final ten seconds and tie its fill to playback progress so buffering and pauses do not advance autoplay.
