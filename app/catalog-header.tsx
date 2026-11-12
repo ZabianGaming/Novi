@@ -7,6 +7,7 @@ import { PROFILE_UPDATED_EVENT, PROFILE_UPDATED_STORAGE_KEY } from "@/modules/ac
 import type { UserAccount } from "@/modules/accounts/model";
 import { NoviWordmark } from "./novi-mark";
 import { MobileIcon } from "./mobile-icon";
+import { AppLink } from "./app-link";
 import styles from "./content-browser.module.css";
 import shell from "./mobile-shell.module.css";
 import accountMenu from "./account-menu.module.css";
@@ -76,30 +77,30 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
 
   return <>
     <header data-catalog-header className={`${styles.header} ${shell.header}`}>
-      <a className={styles.brand} href="/" aria-label="Novi home"><NoviWordmark size={31} id="novi-header" /></a>
-      {mobileTitle ? <div className={shell.pageTitle}><a href="/" aria-label="Back to home"><MobileIcon name="back" /></a><strong role="heading" aria-level={1}>{mobileTitle}</strong></div> : null}
+      <AppLink className={styles.brand} href="/" aria-label="Novi home"><NoviWordmark size={31} id="novi-header" /></AppLink>
+      {mobileTitle ? <div className={shell.pageTitle}><AppLink href="/" aria-label="Back to home"><MobileIcon name="back" /></AppLink><strong role="heading" aria-level={1}>{mobileTitle}</strong></div> : null}
       <nav className={`${styles.nav} ${shell.desktopNav}`} aria-label="Catalog navigation">
-        <a href="/" aria-current={section === "home" ? "page" : undefined}>Home</a>
-        <a href="/?tab=series" aria-current={section === "series" ? "page" : undefined}>TV Shows</a>
-        <a href="/?tab=movie" aria-current={section === "movie" ? "page" : undefined}>Movies</a>
-        <a href="/books" aria-current={section === "books" ? "page" : undefined}>Books</a>
-        <a href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}>My Watchlist</a>
-        <a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}>Playlists</a>
-        <a href="/browse" aria-current={section === "browse" ? "page" : undefined}>Browse</a>
+        <AppLink href="/" aria-current={section === "home" ? "page" : undefined}>Home</AppLink>
+        <AppLink href="/?tab=series" aria-current={section === "series" ? "page" : undefined}>TV Shows</AppLink>
+        <AppLink href="/?tab=movie" aria-current={section === "movie" ? "page" : undefined}>Movies</AppLink>
+        <AppLink href="/books" aria-current={section === "books" ? "page" : undefined}>Books</AppLink>
+        <AppLink href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}>My Watchlist</AppLink>
+        <AppLink href="/playlists" aria-current={section === "playlists" ? "page" : undefined}>Playlists</AppLink>
+        <AppLink href="/browse" aria-current={section === "browse" ? "page" : undefined}>Browse</AppLink>
       </nav>
-      {onSearch ? <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></button> : <a className={styles.searchButton} href={section === "books" ? "/books#book-search" : "/?search=1"} aria-disabled={searchDisabled || undefined} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></a>}
-      <a className={`${styles.profile} ${shell.ipadProfile}`} href="/account" aria-label="My Profile" title={viewer.displayName}><span aria-hidden="true">{(Array.from(viewer.displayName)[0] || "").toUpperCase()}</span></a>
+      {onSearch ? <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></button> : <AppLink className={styles.searchButton} href={section === "books" ? "/books#book-search" : "/?search=1"} aria-disabled={searchDisabled || undefined} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></AppLink>}
+      <AppLink className={`${styles.profile} ${shell.ipadProfile}`} href="/account" aria-label="My Profile" title={viewer.displayName}><span aria-hidden="true">{(Array.from(viewer.displayName)[0] || "").toUpperCase()}</span></AppLink>
       <div className={`${accountMenu.container} ${shell.accountMenu}`} ref={accountContainer}>
         <button ref={accountTrigger} className={`${styles.profile} ${accountMenu.trigger}`} type="button" aria-label={`${viewer.displayName} account options`} aria-expanded={accountOpen} aria-controls={accountMenuId} onClick={() => setAccountOpen(!accountOpen)}><span>{(Array.from(viewer.displayName)[0] || "").toUpperCase()}</span><b title={viewer.displayName}>{viewer.displayName}</b><MobileIcon name="chevron" /></button>
         {accountOpen ? <nav data-tv-focus-scope id={accountMenuId} className={accountMenu.dropdown} aria-label="Account options">
-          <a className={shell.phoneLink} href="/?tab=movie"><MobileIcon name="movie" />Movies</a>
-          <a className={shell.phoneLink} href="/?tab=series"><MobileIcon name="tv" />TV Shows</a>
-          <a className={shell.phoneLink} href="/books"><MobileIcon name="book" />Books</a>
-          <a className={shell.phoneLink} href="/browse"><MobileIcon name="list" />Browse All</a>
-          <a href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</a>
-          <a href="/account/settings" aria-current={section === "user-settings" ? "page" : undefined}><MobileIcon name="settings" />User Settings</a>
-          <a href="/downloads"><MobileIcon name="download" />My Downloads</a>
-          {admin ? <a href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />System Settings</a> : null}
+          <AppLink className={shell.phoneLink} href="/?tab=movie"><MobileIcon name="movie" />Movies</AppLink>
+          <AppLink className={shell.phoneLink} href="/?tab=series"><MobileIcon name="tv" />TV Shows</AppLink>
+          <AppLink className={shell.phoneLink} href="/books"><MobileIcon name="book" />Books</AppLink>
+          <AppLink className={shell.phoneLink} href="/browse"><MobileIcon name="list" />Browse All</AppLink>
+          <AppLink href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</AppLink>
+          <AppLink href="/account/settings" aria-current={section === "user-settings" ? "page" : undefined}><MobileIcon name="settings" />User Settings</AppLink>
+          <AppLink href="/downloads"><MobileIcon name="download" />My Downloads</AppLink>
+          {admin ? <AppLink href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />System Settings</AppLink> : null}
           <button className={accountMenu.logout} type="button" onClick={() => void logout()} disabled={loggingOut}><MobileIcon name="logout" />{loggingOut ? "Logging out…" : "Logout"}</button>
           {logoutError ? <p className={accountMenu.error} role="alert">{logoutError}</p> : null}
         </nav> : null}
@@ -111,12 +112,12 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
 
 export function MobileBottomNav({ section }: { section: CatalogSection }) {
   return <nav className={`${styles.mobileNav} ${shell.footer}`} aria-label="Mobile navigation">
-      <a href="/" className={shell.phoneHome} aria-current={["home","series","movie","books","browse"].includes(section) ? "page" : undefined}><MobileIcon name="home" /><span>Home</span></a>
-      <a href="/" className={shell.ipadHome} aria-current={["home","books","browse"].includes(section) ? "page" : undefined}><MobileIcon name="home" /><span>Home</span></a>
-      <a className={shell.ipadTab} href="/?tab=movie" aria-current={section === "movie" ? "page" : undefined}><MobileIcon name="movie" /><span>Movies</span></a>
-      <a className={shell.ipadTab} href="/?tab=series" aria-current={section === "series" ? "page" : undefined}><MobileIcon name="tv" /><span>TV Shows</span></a>
-      <a href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}><MobileIcon name="heart" /><span>My Watchlist</span></a>
-      <a href="/playlists" aria-current={section === "playlists" ? "page" : undefined}><MobileIcon name="list" /><span>Playlists</span></a>
-      <a href="/account" aria-current={["account","user-settings","settings"].includes(section) ? "page" : undefined}><MobileIcon name="user" /><span>My Profile</span></a>
+      <AppLink href="/" className={shell.phoneHome} aria-current={["home","series","movie","books","browse"].includes(section) ? "page" : undefined}><MobileIcon name="home" /><span>Home</span></AppLink>
+      <AppLink href="/" className={shell.ipadHome} aria-current={["home","books","browse"].includes(section) ? "page" : undefined}><MobileIcon name="home" /><span>Home</span></AppLink>
+      <AppLink className={shell.ipadTab} href="/?tab=movie" aria-current={section === "movie" ? "page" : undefined}><MobileIcon name="movie" /><span>Movies</span></AppLink>
+      <AppLink className={shell.ipadTab} href="/?tab=series" aria-current={section === "series" ? "page" : undefined}><MobileIcon name="tv" /><span>TV Shows</span></AppLink>
+      <AppLink href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}><MobileIcon name="heart" /><span>My Watchlist</span></AppLink>
+      <AppLink href="/playlists" aria-current={section === "playlists" ? "page" : undefined}><MobileIcon name="list" /><span>Playlists</span></AppLink>
+      <AppLink href="/account" aria-current={["account","user-settings","settings"].includes(section) ? "page" : undefined}><MobileIcon name="user" /><span>My Profile</span></AppLink>
     </nav>;
 }

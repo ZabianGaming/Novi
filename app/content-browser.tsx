@@ -9,6 +9,7 @@ import { DEFAULT_ACCOUNT, type UserAccount } from "@/modules/accounts/model";
 import { getActiveAccount } from "@/modules/accounts/client";
 import { NoviMark } from "./novi-mark";
 import { CatalogHeader } from "./catalog-header";
+import { AppLink } from "./app-link";
 import { CatalogSearch } from "./catalog-search";
 import { MobileCatalog } from "./mobile-catalog";
 import { MobileFeatured } from "./mobile-featured";
@@ -153,7 +154,7 @@ function ContinueRail({ items, account, landscape = false }: { items: ContinueIt
 
 function ContinueCard({ item }: { item: ContinueItem }) {
   const body = <><div className={styles.continueImage}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}<i>{item.mediaType === "series" ? "Series" : "Movie"}</i>{item.progress !== null ? <em><b style={{ width: `${item.progress}%` }} /></em> : null}</div><div className={styles.continueCopy}><span>{item.label}</span><h3>{item.name}</h3><p>{item.detail}</p></div></>;
-  return <article data-continue-card className={styles.continueCard}><a href={continueDetailsHref(item)} aria-label={`View details for ${item.name}: ${item.label}`}>{body}</a><CardQuickActions item={{ ...item, releaseDate: item.title.releaseDate ?? null, overview: null, slug: null, score: 0 }} target={item.target} /></article>;
+  return <article data-continue-card className={styles.continueCard}><AppLink href={continueDetailsHref(item)} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }} aria-label={`View details for ${item.name}: ${item.label}`}>{body}</AppLink><CardQuickActions item={{ ...item, releaseDate: item.title.releaseDate ?? null, overview: null, slug: null, score: 0 }} target={item.target} /></article>;
 }
 
 function continueDetailsHref(item: ContinueItem) {

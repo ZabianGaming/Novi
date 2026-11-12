@@ -11,6 +11,7 @@ import { MobileIcon } from "./mobile-icon";
 import ui from "./catalog-search.module.css";
 import type { PlaylistSummary } from "@/modules/playlists/store";
 import { PlaylistSearchResults } from "./playlist-search-results";
+import { AppLink } from "./app-link";
 
 interface Props {
   query: string; items: CatalogItem[]; playlists: PlaylistSummary[]; popularTitles: CatalogItem[]; history: SearchHistoryState;
@@ -30,13 +31,13 @@ export function MobileSearch({ query, items, playlists, popularTitles, history, 
         {history.loading || history.pending || history.message ? <div className={ui.historyStatus} aria-live="polite">{history.loading ? "Loading recent searches…" : history.pending ? "Updating recent searches…" : history.message}{history.message && !history.pending && !history.loading ? <button type="button" onClick={onReload}>Retry</button> : null}</div> : null}
       </section>
       {popular.length ? <section aria-labelledby="search-popular"><div className={ui.sectionHeading}><h2 id="search-popular">Popular titles</h2><button type="button" aria-expanded={expandedPopular} onClick={() => setExpandedPopular(!expandedPopular)}>{expandedPopular ? "Show less" : "See all"}<MobileIcon name="chevron" /></button></div>
-        <div className={expandedPopular ? ui.popularGrid : ui.popularRail}>{popular.map(item => <a className={ui.popularTile} href={titleHref(item)} key={cardKey(item)} onClick={() => onRemember(item.name)}><SearchPoster item={item} /><strong>{item.name}</strong><small>{item.year || "Year unknown"} · {item.mediaType === "movie" ? "Movie" : "TV Show"}</small></a>)}</div>
+        <div className={expandedPopular ? ui.popularGrid : ui.popularRail}>{popular.map(item => <AppLink className={ui.popularTile} href={titleHref(item)} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }} key={cardKey(item)} onClick={() => onRemember(item.name)}><SearchPoster item={item} /><strong>{item.name}</strong><small>{item.year || "Year unknown"} · {item.mediaType === "movie" ? "Movie" : "TV Show"}</small></AppLink>)}</div>
       </section> : null}
     </> : !fullResults ? <>
       <ul className={ui.completions} aria-label="Search suggestions">{completions.map(name => <li key={name}><button type="button" onClick={() => onSubmit(name)}><MobileIcon name="search" /><span>{name}</span><span className={ui.completionArrow} aria-hidden="true">↖</span></button></li>)}</ul>
       <div className={ui.sectionHeading}><h2>Top results</h2>{items.length || playlists.length ? <button type="button" onClick={onShowAll}>See all<MobileIcon name="chevron" /></button> : null}</div>
       <PlaylistSearchResults playlists={playlists} onSelect={() => onRemember(query)} />
-      {searching && !items.length ? <SearchSkeleton rows /> : <div className={ui.topResults}>{items.slice(0, 4).map(item => <a href={titleHref(item)} key={cardKey(item)} onClick={() => onRemember(query)}><SearchPoster item={item} /><span><strong>{item.name}</strong><small>{item.year || "Year unknown"} · {item.mediaType === "movie" ? "Movie" : "TV Show"}</small></span><MobileIcon name="chevron" /></a>)}</div>}
+      {searching && !items.length ? <SearchSkeleton rows /> : <div className={ui.topResults}>{items.slice(0, 4).map(item => <AppLink href={titleHref(item)} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }} key={cardKey(item)} onClick={() => onRemember(query)}><SearchPoster item={item} /><span><strong>{item.name}</strong><small>{item.year || "Year unknown"} · {item.mediaType === "movie" ? "Movie" : "TV Show"}</small></span><MobileIcon name="chevron" /></AppLink>)}</div>}
     </> : <>
       <div className={ui.sectionHeading}><h2>Results <span aria-label={`${items.length} results loaded`}>({items.length}{hasMore ? "+" : ""})</span></h2><label className={ui.sortMenu}><MobileIcon name="sort" /><span>Sort By</span><select aria-label="Sort By" value={sort} onChange={event => onSort(event.target.value as SearchSort)}><option value="relevance">Relevance</option><option value="release-desc">Newest first</option><option value="release-asc">Oldest first</option></select></label></div>
       <PlaylistSearchResults playlists={playlists} onSelect={() => onRemember(query)} />

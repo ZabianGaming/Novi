@@ -25,6 +25,14 @@ test("cancelled, modified, new-tab, download, external and API links do not", ()
   assert.equal(startsPageLoad(tap, link("/api/v1/files/1/download"), here), false);
 });
 
+test("in-app links count even though Link cancels the click itself", () => {
+  const handled = { ...tap, defaultPrevented: true };
+  assert.equal(startsPageLoad(handled, link("/title/movie/5", { appLink: true }), here), true);
+  assert.equal(startsPageLoad(handled, link("/?tab=movie", { appLink: true }), here), false, "same page");
+  assert.equal(startsPageLoad({ ...handled, metaKey: true }, link("/title/movie/5", { appLink: true }), here), false);
+  assert.equal(startsPageLoad(handled, link("/title/movie/5"), here), false, "plain links honour cancellation");
+});
+
 test("fragment-only links scroll instead of loading", () => {
   assert.equal(startsPageLoad(tap, link("https://novi.stream/?tab=movie#trending"), here), false);
   assert.equal(startsPageLoad(tap, link("#top"), here), false);

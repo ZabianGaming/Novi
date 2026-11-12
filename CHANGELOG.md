@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-12 - In-app navigation with instant title previews
+
+- Open titles, Home/Movies/TV Shows tabs, Watchlist, Playlists and the header,
+  account menu and bottom navigation in-app instead of as full page loads. The
+  destination's skeleton appears right away and fills in as the server
+  streams, with no white flash. A shared `AppLink` wraps vinext's Link with
+  prefetching off (catalog pages hold dozens of links; the skeleton streams
+  within one round trip) and keeps full page loads in TV display mode.
+- Show the tapped card's poster, name, year and type on the title skeleton.
+  Cards hand this over in memory, with a sessionStorage copy for full loads.
+- Keep the top progress bar for in-app links until the URL changes.
+- Reset page state when only parameters change (Home tabs, title to title).
+- Drop vinext's `_rsc` parameter from sign-in `returnTo` redirects so an
+  expired session during in-app navigation returns to the normal page.
+- Validated with TypeScript, ESLint and the full build and test suite (1,405
+  tests), including a client-navigation streaming test.
+
 ## 2026-11-12 - Skeleton screens while pages load
 
 - Stream a placeholder for title pages and for Home, Movies and TV Shows as

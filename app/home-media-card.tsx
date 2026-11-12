@@ -6,6 +6,7 @@ import type { RequestTarget } from "./acquisition-client";
 import { CardQuickActions } from "./card-quick-actions";
 import { loadHomeArtwork, readHomeArtwork, subscribeHomeArtwork, type HomeArtwork } from "./home-artwork-client";
 import styles from "./home-rows.module.css";
+import { AppLink } from "./app-link";
 
 export function HomeMediaCard({ item, href, detail, progress, target }: {
   item: CatalogItem; href?: string; detail?: string; progress?: number | null; target?: RequestTarget;
@@ -46,7 +47,7 @@ export function HomeMediaCard({ item, href, detail, progress, target }: {
   const type = item.mediaType === "series" ? "TV Show" : "Movie";
   const summary = [type, detail || item.year].filter(Boolean).join(" · ");
   return <article ref={card} data-home-media-card data-has-progress={progress != null ? "" : undefined} className={styles.card}>
-    <a href={href || `/title/${item.mediaType}/${item.tvdbId}`} aria-label={`View details for ${item.name}: ${summary}`}>
+    <AppLink href={href || `/title/${item.mediaType}/${item.tvdbId}`} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }} aria-label={`View details for ${item.name}: ${summary}`}>
       <div className={styles.artwork}>
         {image ? <picture key={image}>
           {thumbnail ? <source media="(max-width: 720px)" srcSet={thumbnail} /> : null}
@@ -57,7 +58,7 @@ export function HomeMediaCard({ item, href, detail, progress, target }: {
       <div data-home-card-details className={styles.details}><div className={styles.detailsText}><h3 title={item.name}>{item.name}</h3><p title={summary}>{summary}</p></div>
         {progress != null ? <div className={styles.progress} role="progressbar" aria-label={`${item.name}: watched`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(progress)}><span style={{ width: `${progress}%` }} /></div> : null}
       </div>
-    </a>
+    </AppLink>
     <CardQuickActions item={item} target={target} />
   </article>;
 }

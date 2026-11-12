@@ -2,11 +2,13 @@
 /* eslint-disable @next/next/no-html-link-for-pages */
 
 import { usePathname, useSearchParams } from "next/navigation";
+import { useSyncExternalStore } from "react";
 import { MobileBottomNav, type CatalogSection } from "./catalog-header";
 import { NoviWordmark } from "./novi-mark";
 import browser from "./content-browser.module.css";
 import shell from "./mobile-shell.module.css";
 import styles from "./page-skeleton.module.css";
+import { readTitlePreview, subscribeTitlePreview } from "./title-preview";
 
 /**
  * Placeholders streamed while a page's server data loads (route loading.tsx
@@ -50,19 +52,22 @@ export function CatalogSkeleton() {
 }
 
 export function TitleSkeleton() {
-  const mediaType = usePathname()?.split("/")[2];
+  const pathname = usePathname();
+  const mediaType = pathname?.split("/")[2];
   const section: CatalogSection = mediaType === "movie" ? "movie" : "series";
+  // The tapped card's name and artwork, when it was opened from a card.
+  const preview = useSyncExternalStore(subscribeTitlePreview, () => readTitlePreview(pathname), () => null);
+  const image = preview?.imageUrl ? `url("${preview.imageUrl.replace(/["\\]/g, "")}")` : undefined;
   return <div className={`${styles.page} ${styles.title}`} aria-busy="true" data-page-skeleton="title">
     <Status label="Loading title…" />
     <SkeletonHeader />
     <div className={styles.titleBar} aria-hidden="true"><Bone className={styles.back} /></div>
     <section className={styles.hero} aria-hidden="true">
-      <Bone className={styles.backdrop} />
+      {image ? <span className={`${styles.backdrop} ${styles.backdropImage}`} style={{ backgroundImage: image }} aria-hidden="true" /> : <Bone className={styles.backdrop} />}
       <div className={styles.heroContent}>
-        <Bone className={styles.poster} />
+        {preview?.imageUrl ? <img className={`${styles.poster} ${styles.posterImage}`} src={preview.imageUrl} alt="" /> : <Bone className={styles.poster} />}
         <div className={styles.copy}>
-          <Bone className={styles.heading} />
-          <Bone className={styles.meta} />
+          {preview ? <><p className={styles.previewName}>{preview.name}</p><p className={styles.previewMeta}>{[preview.year, preview.mediaType === "series" ? "TV series" : "Movie"].filter(Boolean).join(" · ")}</p></> : <><Bone className={styles.heading} /><Bone className={styles.meta} /></>}
           <div className={styles.chips}><Bone className={styles.chip} /><Bone className={styles.chip} /><Bone className={styles.chip} /></div>
           <div className={styles.overview}><Bone className={styles.line} /><Bone className={styles.line} /><Bone className={`${styles.line} ${styles.short}`} /></div>
           <div className={styles.actions}><Bone className={styles.primary} /><Bone className={styles.secondary} /></div>

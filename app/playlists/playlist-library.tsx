@@ -11,6 +11,7 @@ import { MobileIcon } from "../mobile-icon";
 import { PlaylistTransferButton } from "./transfer-button";
 import { PlaylistButton } from "./playlist-button";
 import { PublicPlaylistBanner } from "./public-playlist-banner";
+import { AppLink } from "../app-link";
 
 type CuratedKind = Exclude<PublicPlaylistKind, "community">;
 const publicTabs = [{ kind: "movie", label: "Movies" }, { kind: "series", label: "TV Shows" }] as const;
@@ -143,7 +144,7 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
         {selected?<div className={styles.collectionTools}>{selected.description?<p>{selected.description}</p>:null}<div className={styles.bulkActions}>{publicBrowse?<PlaylistTransferButton key={`copy-${selected.id}`} playlist={selected} source="public" copy/>:null}<PlaylistTransferButton key={`merge-${selected.id}`} playlist={selected} source={publicBrowse?"public":"mine"} onSaved={savedCollection}/></div>{!publicBrowse?<label className={styles.visibility} htmlFor="playlist-public" aria-label="Public playlist"><input id="playlist-public" type="checkbox" checked={Boolean(selected.isPublic)} disabled={busy} onChange={()=>void changeVisibility()}/><span><strong>Public playlist</strong><small>Let signed-in Novi users browse these titles and save their own copies.</small></span></label>:null}</div>:null}
         {itemError ? <p className={styles.error} role="alert">{itemError} <button className={styles.textButton} type="button" onClick={retryLoad}>Retry</button></p> : null}
         {loadingItems ? <ListSkeleton label="Loading titles…" rows={4} /> : !items.length && !itemError ? <div className={styles.empty}><p>This playlist is empty. Open a title and choose Add to playlist to save it here.</p><a className={styles.secondaryButton} href="/browse">Browse titles</a></div> : <div className={styles.titleGrid}>{items.map((item) => <article className={styles.titleCard} key={`${item.mediaType}:${item.mediaId}`}>
-          <a href={`/title/${item.mediaType}/${item.mediaId}`}><div className={styles.poster}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.title.slice(0, 1)}</span>}</div><h3>{item.title}</h3><p>{item.mediaType === "series" ? "TV series" : "Movie"}{item.year ? ` · ${item.year}` : ""}</p></a>
+          <AppLink href={`/title/${item.mediaType}/${item.mediaId}`} preview={{ name: item.title, imageUrl: item.imageUrl, year: item.year ? String(item.year) : null, mediaType: item.mediaType }}><div className={styles.poster}>{item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.title.slice(0, 1)}</span>}</div><h3>{item.title}</h3><p>{item.mediaType === "series" ? "TV series" : "Movie"}{item.year ? ` · ${item.year}` : ""}</p></AppLink>
           <div className={styles.itemActions}><PlaylistButton item={item} className={styles.textButton}/>{!publicBrowse?<button className={styles.textButton} type="button" disabled={busy} onClick={() => void remove(item)} aria-label={`Remove ${item.title} from ${selected?.name}`}>Remove</button>:null}</div>
         </article>)}</div>}
       </section> : null}

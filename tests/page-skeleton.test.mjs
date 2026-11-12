@@ -35,7 +35,7 @@ async function withWorker(gatedPath, body) {
   };
   try {
     const { default: worker } = await import(`../dist/server/index.js?skeleton=${Date.now()}`);
-    const request = (path) => worker.fetch(new Request(`http://localhost${path}`), { DB: db, ASSETS: { fetch: async () => new Response("", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    const request = (path, headers) => worker.fetch(new Request(`http://localhost${path}`, { headers }), { DB: db, ASSETS: { fetch: async () => new Response("", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     await body(request, () => open());
   } finally {
     open();
@@ -54,6 +54,23 @@ test("title pages stream the skeleton before TheTVDB answers, then fill in", asy
     assert.match(early, /data-page-skeleton="title"/, "skeleton was not streamed while TheTVDB was pending");
     assert.doesNotMatch(early, /Streamed Fixture/);
     assert.match(early, /aria-label="Mobile navigation"/);
+    release();
+    assert.match(early + await readRest(reader), /Streamed Fixture/);
+  });
+});
+
+test("in-app navigation streams the title skeleton before TheTVDB answers", async () => {
+  const busting = await import("../node_modules/vinext/dist/server/app-rsc-cache-busting.js");
+  await withWorker((url) => url.includes("/movies/98777/"), async (request, release) => {
+    const headers = busting.createRscRequestHeaders();
+    const url = await busting.createRscRequestUrl("/title/movie/98777", headers);
+    const response = await request(url, headers);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("content-type") || "", /^text\/x-component/);
+    const reader = response.body.getReader();
+    const early = await readUntil(reader, "TitleSkeleton");
+    assert.match(early, /TitleSkeleton/, "loading boundary was not streamed for client navigation");
+    assert.doesNotMatch(early, /Streamed Fixture/);
     release();
     assert.match(early + await readRest(reader), /Streamed Fixture/);
   });

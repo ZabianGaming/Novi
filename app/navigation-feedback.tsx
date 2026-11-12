@@ -7,9 +7,10 @@ const PENDING = "data-novi-navigating";
 const TIMEOUT_MS = 15_000;
 
 /**
- * Pages load as full documents, so Safari otherwise shows no cue between a tap
- * and the next page. Press the tapped link and show a top progress bar until
- * this page is replaced, restored from the back cache, or the load gives up.
+ * Safari otherwise shows no cue between a tap and the next page. Press the
+ * tapped link and show a top progress bar until the page is replaced (or, for
+ * in-app links, the URL changes and the destination's skeleton shows), the
+ * page is restored from the back cache, or the load gives up.
  */
 export function NavigationFeedback() {
   useEffect(() => {
@@ -17,8 +18,9 @@ export function NavigationFeedback() {
     if (root.getAttribute("data-novi-tv") === "true") return;
     let link: HTMLAnchorElement | null = null;
     let timer: number | undefined;
+    let watch: number | undefined;
     const clear = () => {
-      window.clearTimeout(timer);
+      window.clearTimeout(timer); window.clearInterval(watch);
       link?.removeAttribute(PENDING); link = null;
       root.removeAttribute(PENDING);
     };
@@ -27,12 +29,15 @@ export function NavigationFeedback() {
       if (!(anchor instanceof HTMLAnchorElement)) return;
       // Let React and other handlers run first; they may cancel the navigation.
       window.setTimeout(() => {
-        if (!startsPageLoad(event, { href: anchor.href, target: anchor.target, hasDownload: anchor.hasAttribute("download") }, window.location.href)) return;
+        const appLink = anchor.hasAttribute("data-app-link");
+        const from = window.location.href;
+        if (!startsPageLoad(event, { href: anchor.href, target: anchor.target, hasDownload: anchor.hasAttribute("download"), appLink }, from)) return;
         clear();
         link = anchor;
         anchor.setAttribute(PENDING, "");
         root.setAttribute(PENDING, "");
         timer = window.setTimeout(clear, TIMEOUT_MS);
+        if (appLink) watch = window.setInterval(() => { if (window.location.href !== from) clear(); }, 100);
       }, 0);
     };
     const shown = (event: PageTransitionEvent) => { if (event.persisted) clear(); };
