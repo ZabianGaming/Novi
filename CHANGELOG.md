@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-12 - Tap feedback while pages load
+
+- Show a slim progress bar at the top of the screen and dim and press the
+  tapped link as soon as a same-tab page load starts, so taps register
+  visibly during the second before the next page appears. Cancelled,
+  modified, new-tab, download, external, API and fragment links are
+  ignored; the cue clears when the page is restored from the back cache or
+  after 15 seconds. Hidden on TV; reduced motion shows a static bar.
+- Validated with TypeScript, scoped ESLint and the full build and test suite
+  (1,395 tests).
+
 ## 2026-11-11 - iOS and iPadOS touch fixes (#4, #5)
 
 - Keep the iPad bottom navigation on Home, Movies and TV Shows. Home's

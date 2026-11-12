@@ -54,3 +54,11 @@ html[data-novi-ipad]:not([data-novi-tv="true"]) body:has([data-catalog-header]) 
 html[data-novi-ipad]:not([data-novi-tv="true"]) [role="dialog"][aria-label="Search catalog"] {
   padding-bottom: calc(var(--ipad-nav-height) + 16px);
 }
+
+/* Tap feedback while the next page loads (navigation-feedback.tsx). */
+.noviNavigationProgress{position:fixed;top:env(safe-area-inset-top,0px);left:0;right:0;z-index:2000;height:3px;pointer-events:none;opacity:0;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--brand),var(--brand-bright));box-shadow:0 0 10px rgba(var(--brand-tint),.7);transition:opacity .2s ease}
+html[data-novi-navigating] .noviNavigationProgress{opacity:1;animation:noviNavigationProgress 8s cubic-bezier(.1,.7,.2,1) forwards}
+@keyframes noviNavigationProgress{0%{transform:scaleX(0)}15%{transform:scaleX(.35)}100%{transform:scaleX(.92)}}
+a[data-novi-navigating]{opacity:.7;transform:scale(.97);transition:opacity .12s ease,transform .12s ease}
+html[data-novi-tv="true"] .noviNavigationProgress{display:none}
+@media(prefers-reduced-motion:reduce){html[data-novi-navigating] .noviNavigationProgress{animation:none;transform:scaleX(.6)}a[data-novi-navigating]{transform:none}}
