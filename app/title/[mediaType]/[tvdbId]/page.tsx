@@ -28,11 +28,14 @@ export default async function TitlePage({ params, searchParams }: Props) {
   if (!Number.isSafeInteger(tvdbId) || tvdbId < 1) notFound();
 
   const client = new TvdbClient();
+  // Start the independent lookups together; the title decides 404 first.
+  const userLookup = getNoviUser();
+  const backdropLookup = client.getBackdrop(mediaType, tvdbId).catch(() => null);
+  userLookup.catch(() => undefined);
   let title;
   try { title = await client.getTitle(mediaType, tvdbId); }
   catch (error) { if (error instanceof TvdbError && error.status === 404) notFound(); throw error; }
-  const user = await getNoviUser();
-  const backdrop = await client.getBackdrop(mediaType, tvdbId).catch(() => null);
+  const [user, backdrop] = await Promise.all([userLookup, backdropLookup]);
   const canManageRetention = isAdmin(user);
   const continuation = await searchParams;
   const selectedSeason = continuation?.season && /^\d+$/.test(continuation.season) ? Number(continuation.season) : null;

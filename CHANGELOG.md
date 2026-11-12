@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-12 - Skeleton screens while pages load
+
+- Stream a placeholder for title pages and for Home, Movies and TV Shows as
+  soon as a page is requested, then fill it in when TheTVDB and account data
+  arrive. Placeholders mirror each layout on phone, iPad and desktop, keep the
+  bottom navigation in place, announce loading to screen readers and stop
+  shimmering under reduced motion.
+- Move the home page into an `app/(catalog)` route group so its placeholder
+  does not apply to login, settings or other pages. URLs are unchanged.
+- Replace the "Loading…" text in Watchlist and Playlists with skeleton rows.
+- Load the title, signed-in user and backdrop in parallel on title pages.
+  Unknown and invalid titles still return 404.
+- Validated with TypeScript, scoped ESLint and the full build and test suite
+  (1,398 tests), including streaming tests that hold TheTVDB responses and
+  confirm the placeholder reaches the browser first.
+
 ## 2026-11-12 - Tap feedback while pages load
 
 - Show a slim progress bar at the top of the screen and dim and press the
