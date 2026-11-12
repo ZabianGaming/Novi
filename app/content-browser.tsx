@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
 import type { CatalogGenre } from "@/modules/tvdb/genres";
 import type { TrendingItem } from "@/modules/discovery/trending";
@@ -41,6 +41,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
   const [searchOpen, setSearchOpen] = useState(initialSearchOpen);
   const [watchlist, setWatchlist] = useState<CatalogItem[]>(() => (initialWatchlist ?? []).flatMap(watchlistCatalogItem));
 
+  const week = useWeekLabel();
   const visibleTrending = useMemo(() => trending[view] ?? [], [trending, view]);
   const visibleNew = useMemo(() => filterView(newReleases, view), [newReleases, view]);
   const visibleUpcoming = useMemo(() => filterView(upcoming, view), [upcoming, view]);
@@ -113,7 +114,7 @@ export function ContentBrowser({ configured, unavailable, trending, newReleases,
       {visibleContinue.length ? <ContinueRail items={visibleContinue} account={account} landscape={view === "home"} /> : null}
       {visibleWatchlist.length ? <section data-catalog-row className={styles.railSection} id="watchlist" aria-labelledby="watchlist-title"><div data-row-heading className={styles.railHeading}><div><h2 id="watchlist-title">{view === "series" ? "My TV Watchlist" : view === "movie" ? "My Movie Watchlist" : "My Watchlist"}</h2><p>Titles you starred to save for later</p></div>{visibleWatchlist.length ? <span>{visibleWatchlist.length} titles</span> : null}</div><CardRail landscape={view === "home"} items={visibleWatchlist} label="watchlist titles" /></section> : null}
       <section data-catalog-row className={styles.railSection} id="trending" aria-labelledby="trending-title">
-        <div data-row-heading className={styles.railHeading}><div><h2 id="trending-title">{view === "series" ? "Trending TV shows" : view === "movie" ? "Trending movies" : "Trending this week"}</h2><p>Ranked by rating, how new it is, and what this household is watching</p></div><span>Week of {weekLabel()}</span></div>
+        <div data-row-heading className={styles.railHeading}><div><h2 id="trending-title">{view === "series" ? "Trending TV shows" : view === "movie" ? "Trending movies" : "Trending this week"}</h2><p>Ranked by rating, how new it is, and what this household is watching</p></div>{week ? <span>Week of {week}</span> : null}</div>
         <CardRail landscape={view === "home"} items={visibleTrending} label="trending titles" />
       </section>
       {view !== "home" ? <CategoryRail genres={genres} view={view} /> : null}
@@ -161,4 +162,8 @@ function continueDetailsHref(item: ContinueItem) {
 }
 
 function filterView(items: CatalogItem[], view: CatalogView) { return view === "home" ? items : items.filter((item) => item.mediaType === view); }
+// The label uses the viewer's local date and locale, which can differ from the
+// server's; render it only on the client so hydration cannot mismatch.
+function useWeekLabel() { return useSyncExternalStore(noSubscription, weekLabel, () => null); }
+function noSubscription() { return () => undefined; }
 function weekLabel() { return new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" }); }

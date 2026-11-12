@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-11 - iOS and iPadOS touch fixes (#4, #5)
+
+- Keep the iPad bottom navigation on Home, Movies and TV Shows. Home's
+  "Week of" label used the viewer's local date, so it could differ from the
+  server's and fail hydration; React 19 then re-rendered the document and
+  stripped the iPad flag from `<html>`, leaving the desktop top bar. The label
+  now renders only on the client, and the layout restores any display
+  attributes (iPad/TV flags) that a root re-render removes.
+- Apply card hover outlines, lift effects and hover-revealed quick actions
+  only to fine pointers. Touch screens no longer leave a border on a card
+  after a tap or drag, and iPad quick actions stay visible, so iOS no longer
+  spends the first tap revealing them instead of opening the title.
+- Show Recently searched above Popular titles in search on phones, iPad and
+  desktop.
+- Validated with TypeScript, scoped ESLint and the full build and test suite
+  (1,391 tests).
+
 ## 2026-11-11 - Playback source maintenance in Settings and accurate file resolution (#9)
 
 - Remove the Title options dropdown and its nested Playback source maintenance
