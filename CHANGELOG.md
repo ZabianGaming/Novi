@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-12 - Centred title details on phones
+
+- Centre the title, year/type/runtime row and actions under the artwork on
+  phone-width title pages. Enlarge the title, size the play button to at most
+  280 px instead of the full width, and centre the icon row. The title
+  skeleton matches. iPad and desktop layouts are unchanged.
+- Checked at iPhone size in a browser against a local production build; full
+  build and test suite pass (1,407 tests).
+
 ## 2026-11-12 - Fix in-app navigation never starting
 
 - Taps on cards and navigation links stayed on the current page while the

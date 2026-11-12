@@ -49,3 +49,9 @@ test("recent searches appear above popular titles", async () => {
   const search = await read("app/catalog-search.tsx");
   assert.ok(search.indexOf("<h2>Recently searched</h2>") < search.indexOf("<h2>Popular titles</h2>"));
 });
+
+test("phone title details centre the title, facts and actions", async () => {
+  const css = await read("app/title/mobile-details.module.css");
+  const phone = css.slice(css.lastIndexOf("@media(max-width:720px){"));
+  for (const rule of [".page .hero h1{font-size:2rem;text-align:center}", ".page .hero .metadata{justify-content:center}", '[data-novi-action="play"]){flex:0 1 auto;width:min(100%,280px);justify-content:center}', ".page .hero :global([data-novi-title-toolbar])>div:last-child{justify-content:center}"]) assert.ok(phone.includes(rule), rule);
+});

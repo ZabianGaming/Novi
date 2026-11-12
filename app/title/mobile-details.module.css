@@ -55,3 +55,13 @@
   :global(html[data-novi-ipad]:not([data-novi-tv="true"])) .page :global([data-catalog-header]){display:flex}
   :global(html[data-novi-ipad]:not([data-novi-tv="true"])) .topbar{display:none}
 }
+/* Phone details: title, facts and actions centred under the artwork. */
+@media(max-width:720px){
+  .page .hero h1{font-size:2rem;text-align:center}
+  .page .hero .metadata{justify-content:center}
+  .page .hero :global([data-title-status]){justify-content:center;text-align:center}
+  .page .hero :global([data-novi-title-toolbar]){flex-direction:column;align-items:center}
+  .page .hero :global([data-novi-title-toolbar])>div:first-child{justify-content:center;width:100%;margin:4px 0 14px}
+  .page .hero :global([data-novi-title-toolbar])>div:first-child>:global([data-novi-action="play"]){flex:0 1 auto;width:min(100%,280px);justify-content:center}
+  .page .hero :global([data-novi-title-toolbar])>div:last-child{justify-content:center}
+}
