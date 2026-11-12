@@ -32,11 +32,28 @@ test("title previews are keyed by title path and survive a full page load", asyn
   } finally { delete globalThis.window; }
 });
 
-test("AppLink navigates in-app without prefetch and keeps full loads on TV", async () => {
+test("AppLink navigates with the app router, not vinext's broken Link, and keeps full loads on TV", async () => {
   const link = await read("app/app-link.tsx");
-  assert.match(link, /<Link ref=\{ref\} href=\{href\} prefetch=\{false\} onClick=\{click\} \{\.\.\.rest\} data-app-link=""/);
-  assert.match(link, /getAttribute\("data-novi-tv"\) === "true"[\s\S]*window\.location\.assign\(href\)/);
-  assert.match(link, /if \(preview\) rememberTitlePreview\(href, preview\)/);
+  assert.ok(!link.includes('from "next/link"'), "vinext Link reads a renamed export in production builds and never navigates");
+  assert.ok(link.includes("const router = useRouter();"));
+  assert.ok(link.includes('event.preventDefault();\n    if (document.documentElement.getAttribute("data-novi-tv") === "true") window.location.assign(href);\n    else router.push(href);') || link.includes('event.preventDefault();\r\n    if (document.documentElement.getAttribute("data-novi-tv") === "true") window.location.assign(href);\r\n    else router.push(href);'));
+  assert.ok(link.includes('<a ref={ref} href={href} onClick={click} {...rest} data-app-link="">{children}</a>'));
+  assert.ok(link.includes("if (preview) rememberTitlePreview(href, preview)"));
+  for (const file of ["app/account/page.tsx", "app/credits/page.tsx", "app/login/page.tsx", "app/account/setup/page.tsx"]) assert.ok(!(await read(file)).includes('from "next/link"'), file);
+});
+
+test("only plain same-origin left clicks become in-app navigation", async () => {
+  const { handlesInApp } = await import("../app/app-link-model.ts");
+  const click = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, defaultPrevented: false };
+  const anchor = (target = "", download = false) => ({ target, hasAttribute: (name) => name === "download" && download });
+  const at = { origin: "https://novi.stream", href: "https://novi.stream/" };
+  assert.equal(handlesInApp(click, anchor(), "/title/movie/5", at), true);
+  assert.equal(handlesInApp(click, anchor("_self"), "/watchlist", at), true);
+  for (const key of ["metaKey", "ctrlKey", "shiftKey", "altKey", "defaultPrevented"]) assert.equal(handlesInApp({ ...click, [key]: true }, anchor(), "/watchlist", at), false, key);
+  assert.equal(handlesInApp({ ...click, button: 1 }, anchor(), "/watchlist", at), false);
+  assert.equal(handlesInApp(click, anchor("_blank"), "/watchlist", at), false);
+  assert.equal(handlesInApp(click, anchor("", true), "/watchlist", at), false);
+  assert.equal(handlesInApp(click, anchor(), "https://thetvdb.com/", at), false);
 });
 
 test("cards, featured actions and navigation use in-app links with previews", async () => {

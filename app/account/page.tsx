@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "../app-link";
 import { redirect } from "next/navigation";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
@@ -24,8 +24,8 @@ export default async function AccountPage() {
     <DisplayNameSettings userId={user.id} initialName={user.displayName} />
     <ProfileNavigation />
     <nav className={styles.ipadCatalogLinks} aria-label="More catalog sections">
-      <Link href="/books"><MobileIcon name="book" />Books</Link>
-      <Link href="/browse"><MobileIcon name="list" />Browse All</Link>
+      <AppLink href="/books"><MobileIcon name="book" />Books</AppLink>
+      <AppLink href="/browse"><MobileIcon name="list" />Browse All</AppLink>
     </nav>
     <ProfileSettingsPanel label={auth.configured ? "Account & Access" : "Manage Profiles"}><div className={styles.panel}>{auth.configured && auth.url && auth.publishableKey ? <InviteSettings user={user} url={auth.url} publishableKey={auth.publishableKey} manageAccounts={false} /> : <AccountSettings />}</div></ProfileSettingsPanel>
   </section></main>;

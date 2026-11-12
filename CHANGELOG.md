@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-12 - Fix in-app navigation never starting
+
+- Taps on cards and navigation links stayed on the current page while the
+  progress bar ran out. vinext's `<Link>` loads its navigation module
+  dynamically and reads a `navigateClientSide` export that the production
+  bundler renames, so every click was cancelled and no request was sent
+  (confirmed in the preview Worker's live logs and reproduced in a local
+  production build). `AppLink` now renders a plain anchor and navigates with
+  the app router's `push()`, which calls the same navigation directly; new-tab,
+  modifier and download clicks keep browser behaviour, and TV keeps full loads.
+- Replace the remaining `next/link` uses on My Profile and Credits with
+  `AppLink`, and use plain links on the sign-in and setup pages.
+- Verified in a browser against a local production build: a card opens its
+  title skeleton with the card's name within 250 ms and fills in without a
+  page reload; Back, Watchlist and the Movies tab navigate in-app. Full build
+  and test suite pass (1,406 tests).
+
 ## 2026-11-12 - In-app navigation with instant title previews
 
 - Open titles, Home/Movies/TV Shows tabs, Watchlist, Playlists and the header,
