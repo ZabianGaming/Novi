@@ -1,7 +1,6 @@
 "use client";
 import { selectSeriesPlayback } from "./series-playback";
 import { DownloadButton } from "./downloads/download-button";
-import { PlaybackVersionMaintenance } from "./playback-version-maintenance";
 import { AirlockControls } from "./airlock-controls";
 
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -101,10 +100,7 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
     </div>
     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
     {unreleasedMovie ? <p className={styles.availability}>Coming {releaseLabel(title.releaseDate) || title.year || "soon"}. Watch Now appears if a local file is added.</p> : null}
-    <details id="title-management" className={styles.titleOptions}><summary>Title options</summary>{!unreleasedMovie && watchLabel.startsWith("Resume") ? <button className={styles.mobileRestart} type="button" disabled={watching} onClick={() => void watch(false)}>Start over</button> : null}
-      {canManageRetention ? <div className={styles.titleSettings}><RetentionControls title={title} /></div> : null}
-      <PlaybackVersionMaintenance title={title} episodes={episodes} defaultSeason={watchTarget.kind === "episode" ? watchTarget.seasonNumber : undefined} defaultEpisode={watchTarget.kind === "episode" ? watchTarget.episodeNumber : undefined} />
-    </details>
+    {canManageRetention ? <div className={styles.titleSettings}><RetentionControls title={title} /></div> : null}
   </div>;
 }
 
