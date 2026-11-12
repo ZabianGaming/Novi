@@ -10,6 +10,7 @@ import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
+import { resolutionLabel } from "@/modules/library/quality";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
 import { measuredWebDeviceForPlayback } from "../client-device";
 import { prepareWatch } from "../acquisition-client";
@@ -26,7 +27,9 @@ import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timel
 type SubtitleState = { url: string | null; status: string; label: string };
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
-type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice };
+/** The file's own resolution as reported by the server (probe, provider metadata or name). */
+type SourceVideo = { label:string; width:number|null; height:number|null; basis:"probe"|"name" };
+type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
@@ -35,6 +38,14 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   if (!noviDelivery) torboxDirectStreamingEnabled = true;
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  // Decoded output size; it follows conversion and quality choices, so it is shown apart from the file's resolution.
+  const [playingSize, setPlayingSize] = useState<{ width:number; height:number } | null>(null);
+  useEffect(() => {
+    const media = video.current; if (!media) return;
+    const update = () => setPlayingSize(media.videoWidth && media.videoHeight ? { width: media.videoWidth, height: media.videoHeight } : null);
+    update(); media.addEventListener("loadedmetadata", update); media.addEventListener("resize", update); media.addEventListener("emptied", update);
+    return () => { media.removeEventListener("loadedmetadata", update); media.removeEventListener("resize", update); media.removeEventListener("emptied", update); };
+  }, []);
   const resumeEpoch=useRef<number|null>(null);
   useEffect(()=>{if(context&&resumeEpoch.current===null)resumeEpoch.current=currentResumeGeneration(playbackKey(context));},[context]);
   useEffect(() => {
@@ -164,7 +175,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
         } catch (error) { stopTarget.current = previous; throw error; }
       };
       if (forceVideo) await stopCurrent();
-      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[]};
+      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
       let replacement = current?.replacement;
       let sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
       if (chooseDirectCopy && context) {
@@ -197,7 +208,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
       const previous=stopTarget.current; stopTarget.current=null;
       startupRecovery.current = new StartupRecovery();
-      setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality});
+      setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality,sourceVideo:value.sourceVideo??null});
       setCompatibleDelivery(Boolean(value.masterPlaylistUrl)); setWaiting(true); setSettingsOpen(false);
       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
     } catch (error) {
@@ -659,7 +670,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       { id: "english", label: subtitle.label, selected: subtitleChoice === "english" && Boolean(subtitle.url), disabled: !subtitle.url, select: () => chooseSubtitles("english") },
     ] },
     { id: "quality", label: "Quality", description: sessionDelivery?.qualityOptions.length ? "Available choices depend on this stream and delivery method." : "Quality selection is unavailable for this stream.", options: (sessionDelivery?.qualityOptions || []).map(quality => ({ id: String(quality), label: qualityLabel(quality,sessionDelivery?.delivery === "torbox-direct"), selected: sessionDelivery?.quality === quality, select: () => { void openSession(quality,sessionDelivery?.selectedAudioStreamIndex ?? null); } })) },
-    { id: "information", label: "Info", description: `${sessionDelivery?.delivery === "torbox-direct" ? "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"} · ${activeAssetId ? "Local library" : "TorBox provider"}${video.current?.videoWidth && video.current?.videoHeight ? ` · ${video.current.videoWidth}×${video.current.videoHeight}` : ""}`, options: noviDelivery && sessionDelivery?.delivery === "torbox-direct" ? [{id:"novi",label:"Try streaming through Novi",select:useNoviDelivery}] : [] },
+    { id: "information", label: "Info", description: `${sessionDelivery?.delivery === "torbox-direct" ? sessionDelivery.providerStreaming ? "From TorBox · Converted stream" : "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"} · ${activeAssetId ? "Local library" : "TorBox provider"}${sessionDelivery?.sourceVideo ? ` · File ${sessionDelivery.sourceVideo.label}${sessionDelivery.sourceVideo.width && sessionDelivery.sourceVideo.height ? ` (${sessionDelivery.sourceVideo.width}×${sessionDelivery.sourceVideo.height})` : sessionDelivery.sourceVideo.basis === "name" ? " (from file name)" : ""}` : ""}${playingSize ? ` · Playing ${resolutionLabel(playingSize.height, playingSize.width)} (${playingSize.width}×${playingSize.height})` : ""}`, options: noviDelivery && sessionDelivery?.delivery === "torbox-direct" ? [{id:"novi",label:"Try streaming through Novi",select:useNoviDelivery}] : [] },
   ];
   const primaryTitle = context?.name || "Novi playback";
   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";

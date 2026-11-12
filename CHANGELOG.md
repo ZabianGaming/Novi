@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-11 - Playback source maintenance in Settings and accurate file resolution (#9)
+
+- Remove the Title options dropdown and its nested Playback source maintenance
+  panel from the title page. Rejected versions are now managed household-wide
+  in System Settings > TorBox, in a Playback source maintenance section below
+  the cloud queue: every movie and episode with a version skipped by "Try
+  another version" is listed by title (episode names from TheTVDB), with
+  per-version Restore and per-item Reset all. A new admin-only
+  `GET /api/v1/acquisition/versions/rejected` lists them; restore still uses
+  the existing versions endpoint. No schema change.
+- The Keep on this server switch (local-media servers only) now sits directly
+  below the title actions instead of inside the dropdown.
+- Playback Settings > Info now reports the file's own resolution separately
+  from what is playing (#9). Previously it showed only the decoded stream size,
+  which follows TorBox conversion and lower quality choices, so it could
+  disagree with the file in TorBox. The file resolution comes from the probe,
+  TorBox's source metadata, or the file name, in that order; Info marks a
+  converted TorBox stream as such.
+- Resolution labels now account for frame width, so a cropped widescreen
+  1920×804 file reads 1080p (not 720p) and 3840×1600 reads 2160p (not 1440p).
+  This also corrects local library quality labels.
+
 ## 2026-11-11 - Title More options menu and TV search playlist focus (#6, #8)
 
 - Move Shuffle season from the season picker into a new More options (⋯) menu

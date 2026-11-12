@@ -10,6 +10,7 @@ import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts
 import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
 import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
+import * as quality from "../modules/library/quality.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
@@ -39,6 +40,7 @@ function fixture(path, overrides = {}) {
     "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: repository, InvalidSessionTransitionError: InvalidTransition },
     "@/modules/playback/transcode-repository": { D1TranscodeRepository: class {} },
+    "@/modules/library/quality": quality,
     "@/modules/library/client": { LocalLibraryClient: class {} },
     "@/modules/playback/tokens": { issuePlaybackToken: (_id, _user, _ttl, claims) => operation("issue", JSON.stringify(claims)) },
     "@/modules/domain/ids": { sessionId: value => value },
@@ -191,6 +193,7 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
     "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
+    "@/modules/library/quality": quality,
     "@/modules/library/client": { LocalLibraryClient: class {
       openSource() { return operation("open", { handleId: "handle" }); }
       probeSource() { return operation("probe", { format: "mp4", duration: 100, streams: [] }); }
@@ -230,7 +233,8 @@ test("direct session creation refuses known codecs outside the current device pr
 test("direct playback exposes a filename codec hint for device-local frame-drop learning",async()=>{
  const f=playbackInfoFixture(null,{fileName:"Example.1080p.x264.mp4",profile:{id:"profile_one",directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}});
  const response=await f.invoke({delivery:"torbox-direct"});
- assert.equal(response.status,201);assert.equal((await response.json()).videoCodecHint,"h264");
+ assert.equal(response.status,201);const body=await response.json();assert.equal(body.videoCodecHint,"h264");
+ assert.deepEqual(body.sourceVideo,{label:"1080p",width:null,height:null,basis:"name"},"file resolution comes from the TorBox file, not the decoded stream");
  assert.equal(f.calls.includes("probe"),false);
 });
 
@@ -374,6 +378,7 @@ test("known SDR HEVC uses verified provider output without a local worker; verif
   const f = playbackInfoFixture(null, options); const response = await f.invoke({delivery:"torbox-direct"});
   assert.equal(response.status,201); const value = await response.json();
   assert.equal(value.method,"video-transcode");assert.equal(value.providerStreaming,true);assert.equal(value.videoCodecHint,null);
+  assert.deepEqual(value.sourceVideo,{label:"1080p",width:1920,height:1040,basis:"probe"});
   assert.equal(f.calls.includes("provider-hls"),true);assert.equal(f.calls.includes("open"),false);
   const missing = playbackInfoFixture(null,{...options,providerOutput:undefined});
   assert.equal((await missing.invoke()).status,503);assert.equal(missing.calls.includes("create"),false);
