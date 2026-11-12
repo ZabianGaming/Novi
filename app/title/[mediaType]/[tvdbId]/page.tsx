@@ -14,6 +14,7 @@ import styles from "../../title.module.css";
 import mobile from "../../mobile-details.module.css";
 import { MobileTitleBar } from "../../mobile-title-bar";
 import { TitlePanels } from "../../title-panels";
+import { SeasonSelectionProvider } from "../../season-selection";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function TitlePage({ params, searchParams }: Props) {
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired })));
   return (
     <main className={`${styles.detailPage} ${mobile.page}`}>
-      <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}>
+      <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}><SeasonSelectionProvider>
       <CatalogHeader section={mediaType} account={user ? { id: user.id, displayName: user.displayName, role: user.role, createdAt: "" } : DEFAULT_ACCOUNT} />
       <section className={`${styles.detailHero} ${mobile.hero}`} style={{ "--detail-image": backdrop ? `url("${backdrop.imageUrl}")` : "none" } as React.CSSProperties}>
         <MobileTitleBar mediaType={mediaType} />
@@ -61,7 +62,7 @@ export default async function TitlePage({ params, searchParams }: Props) {
       <TitlePanels episodes={title.mediaType === "series" ? <SeriesEpisodes key={title.tvdbId} title={actionTitle} seasons={title.seasons} selectedSeason={selectedSeason} selectedEpisode={selectedEpisode} canManageRetention={canManageRetention} /> : undefined}
         about={<><h2>About {title.name}</h2><p>{title.overview || "No overview is currently available from TheTVDB."}</p><p>{title.year} · {title.mediaType === "series" ? "TV series" : "Movie"}{title.runtime ? ` · ${title.runtime} min` : ""}</p>{title.genres.length ? <p>{title.genres.join(" · ")}</p> : null}</>}
         related={title.mediaType === "movie" ? <MovieRelated key={title.tvdbId} tvdbId={title.tvdbId} /> : undefined} />
-      </LibraryStatusProvider>
+      </SeasonSelectionProvider></LibraryStatusProvider>
       <footer className={styles.footer}>Metadata provided by TheTVDB · Playback availability checked privately through TorBox</footer>
     </main>
   );

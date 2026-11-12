@@ -234,9 +234,10 @@ picture-subtitle burn-in is still unsupported and now returns a clear error.
 
 Title pages use artwork behind a compact mobile overview and a full-width
 Watch/Resume action. Watchlist and Playlist sit together below it. Preparation
-status and Cancel remain on the title page. Retention and watched-state controls
-remain available under Title options; desktop retains the poster alongside the
-title content.
+status and Cancel remain on the title page. Watched state sits in the title
+icons; on local-media servers the Keep on this server switch sits below them.
+Playback source maintenance (restoring rejected versions) lives in System
+Settings > TorBox. Desktop retains the poster alongside the title content.
 
 Series show one season at a time with a labeled picker and thumbnail episode
 cards. Direct continuation URLs select the requested season/episode; otherwise

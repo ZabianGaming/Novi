@@ -85,7 +85,6 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
   const tvPreparation = await load('app/tv/title-preparation.tsx',{'./title-preparation-lock.ts':await import('../app/tv/title-preparation-lock.ts')});
   const playbackUi = await load("app/title-actions.tsx", {
     "./downloads/download-button": { DownloadButton: marker("Download") },
-    "./playback-version-maintenance": { PlaybackVersionMaintenance: marker("Versions") },
     "./airlock-controls": { AirlockControls: marker("Retention") },
     "./retention-controls": { RetentionControls: marker("Retention") },
     "./playlists/playlist-button": { PlaylistButton: marker("Playlist") },
@@ -97,6 +96,7 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
     "@/modules/tvdb/release": { isUpcomingRelease: () => false, releaseLabel: () => null },
     "./watch/playback-launcher": { PlaybackLauncherProvider: ({ children }) => jsx.jsx("div", { "data-test-launcher": "", children }), usePlaybackLauncher: () => null },
     './tv/title-controls':tvControls,'./tv/title-preparation':tvPreparation,
+    './title/season-selection':{useSeasonSelection:()=>null},
   });
   const title = { tvdbId: 42, mediaType: "movie", name: "Fixture", year: "2026" };
   const tree = jsx.jsx(playbackUi.TitlePlaybackProvider, { children: [jsx.jsx(playbackUi.TitleActions, { title, variant: "tv" }, "title"), jsx.jsx(playbackUi.EpisodeActions, { title, target: { kind: "episode", seasonNumber: 1, episodeNumber: 1 }, variant: "tv" }, "episode")] });
@@ -105,7 +105,7 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
   assert.match(html, /Loading playback/); assert.match(html, /Watchlist/);
   assert.doesNotMatch(html, /Download|Versions|Playlist|title-management/);
   const standard = renderToStaticMarkup(jsx.jsx(playbackUi.TitleActions, { title }));
-  assert.match(standard, /Download/); assert.match(standard, /Versions/);
+  assert.match(standard, /Download/); assert.doesNotMatch(standard, /Versions|title-management/, "playback source maintenance lives in Settings > TorBox");
   const props={episodeKey:'1:1',label:'Play',loaded:true,blocked:false,restart:false,available:true,completed:false,marking:false,progress:null,message:'https://example.invalid/private-source',onPlay(){},onCancel(){},onWatched(){}};
   const preparing=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,watching:true,failure:null}));
   assert.match(preparing,/Cancel preparation/);assert.doesNotMatch(preparing,/example.invalid|private-source/);

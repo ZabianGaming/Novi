@@ -22,6 +22,7 @@ import { loadPlaybackSettings } from "@/modules/playback/settings";
 import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+import { sourceResolution } from "@/modules/library/quality";
 import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
@@ -112,6 +113,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
         selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
         reasons: [], qualityOptions: ["auto", "original"],
+        // TorBox metadata describes the input file; the guarded URL may be a lower-resolution conversion.
+        sourceVideo: sourceResolution([video, direct.providerOutput], [direct.fileName, direct.releaseName, source.displayName]),
       }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });
     }
     if (!database) return problem(503, "worker_storage_unavailable", "Worker storage is required for Novi delivery.");
@@ -179,7 +182,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       await worker.releaseSource(handle.handleId, playSessionId).catch(() => null); handle = null;
     }
     const tokenTtlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(playSessionId, user.id, tokenTtlSeconds, { deviceId: device.id, revision: session.tokenRevision }); const query = `?token=${encodeURIComponent(token)}`;
-    return Response.json({ delivery: "novi", durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480] }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
+    return Response.json({ delivery: "novi", durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480], sourceVideo: sourceResolution([planningSource.streams.find((stream) => stream.type === "video")], [source.displayName]) }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
   } catch (error) {
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
     if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });

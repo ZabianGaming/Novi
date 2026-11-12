@@ -37,6 +37,27 @@ export async function readVersions(database: D1Database | null | undefined, scop
     return results.map(row => ({ hash: row.hash, candidate: JSON.parse(row.candidate), rejected: Boolean(row.rejected), updatedAt: row.updated_at }));
   } catch { throw new VersionStorageError(); }
 }
+/** Household-wide rejected copies for Settings maintenance, newest first. */
+export async function readRejectedVersions(database: D1Database | null | undefined, scope: string, limit = 200): Promise<Array<SavedVersion & { item: string }>> {
+  try {
+    if (cloudSourcesEnabled()) {
+      const { client, serverId } = catalogConnection();
+      const { data, error } = await client.from("novi_playback_versions").select("item_key,hash,candidate,rejected,updated_at").eq("server_id", serverId).eq("account_scope", scope).eq("rejected", true).order("updated_at", { ascending: false }).limit(limit);
+      if (error) throw error;
+      return (data ?? []).map(row => ({ item: row.item_key, hash: row.hash, candidate: row.candidate, rejected: true, updatedAt: row.updated_at }));
+    }
+    const db = await local(database);
+    const { results } = await db.prepare("SELECT item_key,hash,candidate,updated_at FROM playback_versions WHERE account_scope=? AND rejected=1 ORDER BY updated_at DESC LIMIT ?").bind(scope, limit).all<{ item_key: string; hash: string; candidate: string; updated_at: string }>();
+    return results.map(row => ({ item: row.item_key, hash: row.hash, candidate: JSON.parse(row.candidate), rejected: true, updatedAt: row.updated_at }));
+  } catch { throw new VersionStorageError(); }
+}
+/** Inverse of versionItemKey. */
+export function parseVersionItemKey(item: string): { tvdbId: number; mediaType: "movie" | "series"; season?: number; episode?: number } | null {
+  const movie = /^item_movie_tvdb_(\d+)$/.exec(item);
+  if (movie) return { tvdbId: Number(movie[1]), mediaType: "movie" };
+  const episode = /^item_series_tvdb_(\d+)_s(\d+)_e(\d+)$/.exec(item);
+  return episode ? { tvdbId: Number(episode[1]), mediaType: "series", season: Number(episode[2]), episode: Number(episode[3]) } : null;
+}
 /** Store only hash + release metadata. Never persist indexer credentials or signed URLs. */
 export async function saveVersions(database: D1Database | null | undefined, scope: string, item: string, versions: Array<{ hash: string; candidate: VersionCandidate }>, reject?: string, selectionKey?: string) {
   const candidates = versions.slice(0, 3).map(({ hash, candidate }) => ({ hash, candidate: {

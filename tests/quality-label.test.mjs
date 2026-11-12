@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { audioLabel, codecLabel, describeQuality, resolutionLabel } from "../modules/library/quality.ts";
+import { audioLabel, codecLabel, describeQuality, resolutionHint, resolutionLabel, sourceResolution } from "../modules/library/quality.ts";
 
 test("heights map to the labels people actually recognize", () => {
   assert.equal(resolutionLabel(2160), "2160p");
@@ -68,4 +68,24 @@ test("the first video stream wins when a file carries cover art as a second one"
   const summary = describeQuality(streams, null, null);
   assert.equal(summary.resolution, "2160p");
   assert.equal(summary.videoCodec, "HEVC");
+});
+
+test("cropped widescreen frames are labelled by their width class (#9)", () => {
+  assert.equal(resolutionLabel(804, 1920), "1080p");
+  assert.equal(resolutionLabel(800, 1920), "1080p");
+  assert.equal(resolutionLabel(1600, 3840), "2160p");
+  assert.equal(resolutionLabel(544, 1280), "720p");
+  assert.equal(resolutionLabel(1080, 1440), "1080p", "4:3 keeps its height class");
+  assert.equal(describeQuality([{ codecType: "video", codecName: "hevc", width: 3840, height: 1606, channels: null }], null, null).resolution, "2160p");
+});
+
+test("file names give a resolution only when no frame size is known", () => {
+  assert.equal(resolutionHint("Movie.2020.2160p.WEB-DL.HEVC.mkv"), "2160p");
+  assert.equal(resolutionHint("Show S01E01 4K HDR"), "2160p");
+  assert.equal(resolutionHint("Show.S01E01.1080i.HDTV"), "1080p");
+  assert.equal(resolutionHint("Movie.720p.x264"), "720p");
+  assert.equal(resolutionHint("Movie.2020.x264"), undefined);
+  assert.deepEqual(sourceResolution([null, { width: 1920, height: 804 }], ["Movie.720p.mkv"]), { label: "1080p", width: 1920, height: 804, basis: "probe" });
+  assert.deepEqual(sourceResolution([{ width: null, height: null }], ["Movie.2160p.mkv"]), { label: "2160p", width: null, height: null, basis: "name" });
+  assert.equal(sourceResolution([], ["Movie.mkv"]), null);
 });
