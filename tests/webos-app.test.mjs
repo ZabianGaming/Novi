@@ -462,3 +462,19 @@ test("TV watchlist uses full, uncropped poster artwork like search and playlists
   const launcher = await (await import("node:fs/promises")).readFile(new URL("../installer/webos/standalone/launcher.js", import.meta.url), "utf8");
   assert.ok(launcher.includes('if (view === "search" || view === "playlists" || view === "watchlist") artClass += " full-poster";'));
 });
+
+test("TV title details use the desktop/iOS control styles", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dir = new URL("../installer/webos/standalone/", import.meta.url);
+  const [html, css, js] = await Promise.all(["index.html", "launcher.css", "launcher.js"].map(name => readFile(new URL(name, dir), "utf8")));
+  assert.match(html, /<path d="m8 5 12 7-12 7Z"\/><\/svg><span id="watch-label">Play<\/span><\/a>/);
+  assert.ok(js.includes('if (button === watch) watchLabel.textContent = /^Continue/.test(label) ? "Resume" : "Play";'));
+  assert.ok(js.includes('action.setAttribute("aria-pressed", String(Boolean(episode.watched)));'));
+  assert.ok(js.includes("setSeasonMarkLabel(data.seasonWatched);"));
+  assert.match(css, /#detail #watch\.title-icon-action \{[^}]*text-transform: uppercase;/);
+  assert.match(css, /#detail #save-title\.title-icon-action\[aria-pressed="true"\] \{ color: #ffd66b; \}/);
+  assert.match(css, /\.episode-watch-action\[aria-pressed="true"\], #season-mark\.is-watched \{ border-color: #83d5aa; color: #83d5aa; \}/);
+  // TV engines: the restyle adds no animations.
+  const block = css.slice(css.indexOf("/* Title details: the same controls"));
+  assert.doesNotMatch(block.replace(/\/\*[\s\S]*?\*\//g, ""), /animation|transition/);
+});

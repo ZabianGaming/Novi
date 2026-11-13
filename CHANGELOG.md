@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-12 - Desktop/iOS-style controls on TV title details
+
+- TV title details now use the same controls as desktop and iOS. The play
+  button is the light primary button with a visible PLAY / RESUME label. Start
+  over, Mark watched, Watchlist, Add to playlist and Save in cloud are
+  rounded-square icon buttons that keep their gold/green states. Back, Season,
+  Shuffle, Mark season as watched and each episode's Mark watched use the flat
+  brand-tinted button style with a check icon; watched items show green.
+- Styles only: no animations are added, focus order and remote navigation are
+  unchanged, and screen-reader labels stay the same. Applies to LG webOS,
+  Samsung Tizen and hosted /tv/app.
+- Checked at 1920x1080 in a browser against the new and old styles. Full build
+  and test suite pass (1,416 tests).
+
 ## 2026-11-12 - Back from a playlist returns to Playlists on phones
 
 - Opening a playlist on a phone-width screen (iPhone, narrow iPad windows)
