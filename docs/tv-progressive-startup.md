@@ -1,5 +1,10 @@
 # Progressive TV startup
 
+**Retired 2026-11-13:** the React TV screens and `GET /api/v1/tv/browse` described
+here were removed. The shared standalone client loads sections from
+`/api/v1/tv/browser` (hosted) and `/api/v1/tv/standalone` (packaged), which reuse
+`app/tv/home-data.ts`. This page is kept as history.
+
 The authenticated TV Home, Movies, Shows and Watchlist routes render navigation,
 heading and loading placeholders without waiting for personal rows, discovery,
 continuation metadata or a backdrop. The general TV loading boundary also retains

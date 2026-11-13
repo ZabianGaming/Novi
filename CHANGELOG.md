@@ -8,6 +8,8 @@
 - Retired the React TV screens and the `/tv/design` preview. Every TV surface
   uses the shared standalone client at `/tv/app`; shared controls, focus
   helpers and models used by live pages remain.
+- Removed `GET /api/v1/tv/browse`, which only the retired React TV screens
+  called. TV clients use `/api/v1/tv/browser` and `/api/v1/tv/standalone`.
 - Kept the local profiles subsystem (audit item 4.4) by owner decision.
 
 ## 2026-11-13 - Audit WP-0: tooling hygiene
