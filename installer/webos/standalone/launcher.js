@@ -1223,7 +1223,7 @@
     var buttons = items.map(function (item, position) {
       var isCategory = Boolean(genre) || index >= 8;
       var artClass = isCategory ? "art category-art" : "art";
-      if (view === "search" || view === "playlists") artClass += " full-poster";
+      if (view === "search" || view === "playlists" || view === "watchlist") artClass += " full-poster";
       var button = posterButton(item, index + start + position, artClass);
       var art = button.firstElementChild;
       if (isCategory) {

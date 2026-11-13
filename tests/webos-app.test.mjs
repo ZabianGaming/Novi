@@ -457,3 +457,8 @@ test("TV search Up from the top result row visits public playlists before Back",
   assert.match(source, /for \(var index = row \+ step; index > 0 && index < rows\.length; index \+= step\)/);
   assert.match(source, /setRow\(2, playlists\.map/);
 });
+
+test("TV watchlist uses full, uncropped poster artwork like search and playlists", async () => {
+  const launcher = await (await import("node:fs/promises")).readFile(new URL("../installer/webos/standalone/launcher.js", import.meta.url), "utf8");
+  assert.ok(launcher.includes('if (view === "search" || view === "playlists" || view === "watchlist") artClass += " full-poster";'));
+});

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-12 - Full posters on the TV watchlist
+
+- The TV My Watchlist grid cropped portrait artwork into near-square tiles.
+  It now uses the same full, uncropped poster cards as TV search and
+  playlists. Applies to LG webOS, Samsung Tizen and hosted /tv/app.
+- Full build and test suite: 1,413 of 1,414 passed; the one failure
+  (media-worker-library, unrelated) passed on two reruns.
+
 ## 2026-11-12 - TV overlay stays up while buffering (#15)
 
 - The TV player overlay auto-hid after 3.5 s even while "Buffering..." and the
