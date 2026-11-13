@@ -114,9 +114,10 @@ test("acquisition saves three, provisions cached backups and switches without an
   const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { submitBestTorrent, findDownload };";
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions:{ module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => name.includes("/deployment/profile") ? deploymentProfile : name.includes("/deployment/capabilities") ? deploymentCapabilities : dependencies[name] ?? {}, process, crypto, TextEncoder, Date });
+  const torbox = new dependencies["../torbox/client"].TorBoxClient();
   const input = { directOnly:true, tvdbId:1, mediaType:"movie", title:"Example", year:"2020", query:"Example 2020", scope:"title", streamingProfile:{preset:"balanced"}, deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]} };
   try {
-    const first = await exports.submitBestTorrent(input, false);
+    const first = await exports.submitBestTorrent(torbox, input, false);
     assert.equal(first.jobId, "1"); assert.equal(searches, 1);
     assert.equal((await readVersions(db, scope, item)).filter(row => !row.rejected).length, 3);
     await exports.prepareWatchBackups(input);
@@ -125,24 +126,24 @@ test("acquisition saves three, provisions cached backups and switches without an
     const deviceInput={...input,deviceId:"device-one"};
     await saveVersionSuccess(db,scope,item,await playbackDeviceKey(deviceInput.deviceId,input.deviceProfile),hash(3));
     const beforeCachedSelection = cacheChecks;
-    assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"3","successful source becomes first saved candidate for this device");
+    assert.equal((await exports.submitBestTorrent(torbox, deviceInput,false)).jobId,"3","successful source becomes first saved candidate for this device");
     assert.equal(cacheChecks - beforeCachedSelection, 1, "saved availability checks are reused when ranking the same hashes");
-    assert.equal((await exports.submitBestTorrent({...deviceInput,deviceId:"another-device"},false)).jobId,"1","success does not transfer between devices");
+    assert.equal((await exports.submitBestTorrent(torbox, {...deviceInput,deviceId:"another-device"},false)).jobId,"1","success does not transfer between devices");
     nearTarget=false;
-    assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"1","current size/quality preference wins over prior success");
+    assert.equal((await exports.submitBestTorrent(torbox, deviceInput,false)).jobId,"1","current size/quality preference wins over prior success");
     nearTarget=true;
     const selection={...deviceInput,successfulVersionHashes:[hash(3)]};
     assert.equal(exports.findDownload([...downloads.values()],{title:"Example",year:"2020",mediaType:"movie"},selection).id,3,"existing ready copies use the same success preference");
     await exports.rejectWatchVersion(deviceInput,"source_torbox_3_0");
-    assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"1","rejection overrides successful evidence");
+    assert.equal((await exports.submitBestTorrent(torbox, deviceInput,false)).jobId,"1","rejection overrides successful evidence");
     const beforeSwitch = searches;
     await exports.rejectWatchVersion(input, "source_torbox_1_0");
-    const next = await exports.submitBestTorrent(input, false);
+    const next = await exports.submitBestTorrent(torbox, input, false);
     assert.equal(next.jobId, "2"); assert.equal(searches, beforeSwitch);
     assert.equal((await readVersions(db, scope, item)).find(row => row.hash === hash(1)).rejected, true);
     await assert.rejects(exports.rejectWatchVersion(input, "wrong"), /does not belong/);
     enabled = true;
-    await exports.submitBestTorrent(input, false);
+    await exports.submitBestTorrent(torbox, input, false);
     assert.ok(searches > beforeSwitch, "changed format preference must not blindly reuse the prior shortlist");
   } finally { await db.close(); if (previous === undefined) delete process.env.NOVI_SOURCE_STORE; else process.env.NOVI_SOURCE_STORE = previous; await rm(root,{recursive:true,force:true}); }
 });

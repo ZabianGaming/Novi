@@ -64,13 +64,13 @@ export async function rejectWatchVersion(input: AcquisitionInput, id: string) {
 }
 
 export async function startWatch(input: AcquisitionInput, report: WatchProgress = () => {}): Promise<WatchState> {
-  input=await playbackSelection(input);
+  const client = new TorBoxClient();
+  input=await playbackSelection(input, client);
   if (!input.directOnly) report("local");
   const local = await inspectLocalWatch(input);
   if (local.state === "ready") return local;
   const localFallback = input.preferCompatible ? await inspectLocalWatch({ ...input, preferCompatible: false }) : null;
   report("account");
-  const client = new TorBoxClient();
   const saved = await inspectSavedTorBoxFile(input, client);
   if (saved) return saved;
   const { downloads, current } = await inspectAccountDownloads(client, input);
@@ -79,16 +79,16 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
   if (current.state === "ready") return rememberReadyTorBoxFile(input, current, downloads);
   if (localFallback?.state === "ready") return localFallback;
   const pick = await lookupCuratedTorrent(input, normalizeStreamingProfile(input.streamingProfile).preset);
-  const curated = pick && await startCuratedWatch(pick, input, downloads, report);
+  const curated = pick && await startCuratedWatch(client, pick, input, downloads, report);
   if (curated) return curated;
   if (current.state === "preparing") {
     try {
-      const cached = await submitBestTorrent(input, true, downloads, { selected: true, report });
+      const cached = await submitBestTorrent(client, input, true, downloads, { selected: true, report });
       return { state: "preparing", jobId: cached.jobId, detail: cached.detail };
     } catch { return current; /* Keep existing work if cache/search is unavailable. */ }
   }
   try {
-    const submitted = await submitBestTorrent(input, false, downloads, { selected: true, report, curated: pick ?? undefined });
+    const submitted = await submitBestTorrent(client, input, false, downloads, { selected: true, report, curated: pick ?? undefined });
     return { state: "preparing" as const, detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
   } catch (error) {
     if (input.preferCompatible) {
@@ -135,10 +135,9 @@ async function rememberReadyTorBoxFile(input: AcquisitionInput, state: WatchStat
   return state;
 }
 
-async function startCuratedWatch(pick: CuratedTorrent, input: AcquisitionInput, downloads: TorBoxDownload[], report: WatchProgress): Promise<WatchState | null> {
+async function startCuratedWatch(client: TorBoxClient, pick: CuratedTorrent, input: AcquisitionInput, downloads: TorBoxDownload[], report: WatchProgress): Promise<WatchState | null> {
   const profile = normalizeStreamingProfile(input.streamingProfile);
   if (input.rejectedVersionHashes?.includes(pick.hash) || downloads.some(download => download.hash === pick.hash)) return null;
-  const client = new TorBoxClient();
   try {
     const preview = await curatedPreview(client, pick);
     const file = preview && selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
@@ -191,8 +190,8 @@ export async function inspectLocalWatch(input: AcquisitionInput): Promise<WatchS
 
 /** Resolve only existing TorBox work; this never contacts an indexer or submits a torrent. */
 export async function inspectTorBoxWatch(input: AcquisitionInput): Promise<WatchState> {
-  input=await playbackSelection(input);
   const client = new TorBoxClient();
+  input=await playbackSelection(input, client);
   const saved = await inspectSavedTorBoxFile(input, client);
   if (saved) return saved;
   const { downloads, current } = await inspectAccountDownloads(client, input);
@@ -203,18 +202,19 @@ export async function inspectTorBoxWatch(input: AcquisitionInput): Promise<Watch
 /** Resolve protected copies with playback's device, HDR and rejected-version checks. */
 export async function preferredAirlockWatch(input: AcquisitionInput): Promise<WatchState | null> {
   if (!await versionAccountScope()) return null;
+  const client = new TorBoxClient();
   let downloads: TorBoxDownload[];
-  try { downloads = (await new TorBoxClient().listDownloads()).filter(download => download.airlocked && download.ready); }
+  try { downloads = (await client.listDownloads()).filter(download => download.airlocked && download.ready); }
   catch (error) { if (error instanceof TorBoxClientError) return null; throw error; }
   if (!downloads.length) return null;
-  const selection = await playbackSelection(input);
+  const selection = await playbackSelection(input, client);
   const result = inspectDownloads(downloads, selection);
   return result.state === "ready" ? result : null;
 }
 
 export async function inspectWatch(title: string, jobId?: string | null, season?: number | null, episode?: number | null, year?: string | null, mediaType?: "series" | "movie" | null, absoluteEpisode?: number | null, isAnime = false, selection?: AcquisitionInput): Promise<WatchState> {
-  if (selection) selection=await playbackSelection(selection);
   const client = new TorBoxClient();
+  if (selection) selection=await playbackSelection(selection, client);
   if (selection && !jobId) {
     const saved = await inspectSavedTorBoxFile(selection, client);
     if (saved) return saved;
@@ -266,17 +266,18 @@ async function startLibraryRequestLeased(input: AcquisitionInput) {
   await ensureNoviSchema(database);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
+  const client = new TorBoxClient();
   await queueInsert(database, "acquisitions", { id: id, tvdb_id: input.tvdbId, media_type: input.mediaType, title: input.title, scope: input.scope, query: input.query, mode: "library", state: "searching", is_anime: input.isAnime ? 1 : 0, created_at: now, updated_at: now });
   try {
     const existing = input.mediaType === "movie" || input.season !== null && input.season !== undefined
-      ? findDownload(await new TorBoxClient().listDownloads(), downloadMatchFor(input, input.minimumAudioTier))
+      ? findDownload(await client.listDownloads(), downloadMatchFor(input, input.minimumAudioTier))
       : null;
     if (existing) {
       const detail = existing.ready ? "Using the matching ready TorBox release for library import." : "Using the matching in-progress TorBox download for library import.";
       await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: "torbox-existing", release_title: existing.name, torbox_job_id: String(existing.id), detail: detail, updated_at: new Date().toISOString() });
       return { id, state: "preparing" as const, detail };
     }
-    const submitted = await submitBestTorrent(input, false);
+    const submitted = await submitBestTorrent(client, input, false);
     await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: submitted.detail, updated_at: new Date().toISOString() });
     return { id, state: "preparing" as const, detail: "Request accepted. TorBox is preparing the selected release for library import." };
   } catch (error) {
@@ -302,12 +303,13 @@ async function progressLibraryRequestLeased(id: string) {
   if (row.state === "failed" && !row.torbox_job_id) return publicRequest(row, null);
   const requestScope = scopeFromQuery(row.query);
   const input = acquisitionInputFromRow(row, requestScope);
-  const downloads = await new TorBoxClient().listDownloads();
+  const client = new TorBoxClient();
+  const downloads = await client.listDownloads();
   const requestMatch = downloadMatchFor(input, row.minimum_audio_tier);
   const submitted = downloads.find((item) => String(item.id) === row.torbox_job_id && (!row.minimum_audio_tier || animeAudioTier(item.name) >= row.minimum_audio_tier) && downloadMatchScore(item, requestMatch) >= 0);
   const match = submitted ?? findDownload(downloads, requestMatch);
   if (!match && !row.torbox_job_id) {
-    const submitted = await submitBestTorrent(input, false);
+    const submitted = await submitBestTorrent(client, input, false);
     const detail = row.minimum_audio_tier > 1 ? "A Dual/English anime upgrade was found. TorBox is preparing it." : submitted.detail;
     await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: detail, updated_at: new Date().toISOString() });
     return { ...publicRequest(row, 0), state: "preparing", detail };
@@ -329,12 +331,12 @@ async function progressLibraryRequestLeased(id: string) {
       const episodes = selectSeasonFiles(match.files, requestScope.season, parseEpisodeMap(row.episode_map));
     if (episodes.length) {
       await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, detail: `Importing ${episodes.length} episodes into the Novi library.`, updated_at: new Date().toISOString() });
-      return progressSeasonImport(database, row, match, requestScope.season, episodes);
+      return progressSeasonImport(client, database, row, match, requestScope.season, episodes);
     }
   }
   await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, file_id: file.id, detail: "Copying the ready file into the Novi library.", updated_at: new Date().toISOString() });
   try {
-    const source = await new TorBoxClient().getStreamSource(match.id, file.id);
+    const source = await client.getStreamSource(match.id, file.id);
     if (local.configured) {
       const { layout } = await getLibrarySettings();
       const libraryMediaType = row.media_type === "series" ? "series" : "movie";
@@ -522,10 +524,9 @@ async function upsertPendingAsset(database: D1Database, row: AcquisitionRow, ide
  * one-job-one-file contract, so resume, verification, and atomic promotion all
  * work unchanged; this simply creates several jobs instead of one.
  */
-async function progressSeasonImport(database: D1Database, row: AcquisitionRow, match: TorBoxDownload, season: number, episodes: Array<{ episodeNumber: number; file: { id: number; name: string } }>) {
+async function progressSeasonImport(torbox: TorBoxClient, database: D1Database, row: AcquisitionRow, match: TorBoxDownload, season: number, episodes: Array<{ episodeNumber: number; file: { id: number; name: string } }>) {
   const { layout } = await getLibrarySettings();
   const client = new LocalLibraryClient();
-  const torbox = new TorBoxClient();
   const states: string[] = [];
   for (const { episodeNumber, file } of episodes) {
     const scope = `season ${season}, episode ${episodeNumber}`;
@@ -552,16 +553,17 @@ async function progressSeasonImport(database: D1Database, row: AcquisitionRow, m
 
 let backupPreparation: PreparationCache<boolean> | undefined;
 export async function prepareWatchBackups(input: AcquisitionInput) {
-  input = await playbackSelection(input);
+  const client = new TorBoxClient();
+  input = await playbackSelection(input, client);
   const item = versionItemKey(input), scope = await versionAccountScope();
   if (!item || !scope || !input.directOnly) return;
   backupPreparation ??= new PreparationCache<boolean>(30_000, 40, 2);
   await backupPreparation.run(JSON.stringify([scope, item, selectionIdentity(input)]), async () => {
-    const client = new TorBoxClient(), downloads = await client.listDownloads();
+    const downloads = await client.listDownloads();
     const verified = new Map<string, { hash: string; candidate: VersionCandidate }>();
     for (let round = 0; round < 2 && verified.size < 3; round++) {
       let plan: Awaited<ReturnType<typeof submitBestTorrent>>;
-      try { plan = await submitBestTorrent({ ...input, skipSavedVersions: true }, true, downloads, { saveOnly: true, selected: true }); }
+      try { plan = await submitBestTorrent(client, { ...input, skipSavedVersions: true }, true, downloads, { saveOnly: true, selected: true }); }
       catch (error) { if (error instanceof AcquisitionError && error.status === 404) break; throw error; }
       if (!("versions" in plan) || !plan.versions?.length) break;
       for (const entry of plan.versions) {
@@ -591,11 +593,11 @@ function selectionIdentity(input: AcquisitionInput) {
   return JSON.stringify([input.streamingProfile, input.preferConservativeFormats, Boolean(input.preferCompatible), Boolean(input.download), input.deviceProfile, input.hdrCapabilities]);
 }
 
-async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], attempt: { selected?: boolean; saveOnly?: boolean; report?: WatchProgress; curated?: CuratedTorrent } = {}) {
+async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], attempt: { selected?: boolean; saveOnly?: boolean; report?: WatchProgress; curated?: CuratedTorrent } = {}) {
   const releaseLanguage = input.streamingProfile?.releaseLanguage;
-  if (!attempt.selected) input=await playbackSelection(input);
+  if (!attempt.selected) input=await playbackSelection(input, torbox);
   const report = attempt.report ?? (() => {}), saveOnly = attempt.saveOnly === true;
-  const torbox = new TorBoxClient(), checkedHashes = new Map<string, boolean>();
+  const checkedHashes = new Map<string, boolean>();
   const checkCached = async (hashes: string[]) => {
     const unknown = [...new Set(hashes)].filter(hash => !checkedHashes.has(hash));
     if (unknown.length) {
@@ -620,7 +622,7 @@ async function submitBestTorrent(input: AcquisitionInput, cachedOnly: boolean, k
   profile.streaming = { ...normalizeStreamingProfile(input.streamingProfile), releaseLanguage };
   const eligible = rankEligibleReleases([...merged.values()], input, profile, rejected).filter(candidate => directFormatAllowed(candidate.title, input) && !input.rejectedVersionHashes?.includes(magnetInfoHash(candidate.sourceUrl ?? "") ?? ""));
   const ranked = [...eligible].sort((a, b) => (input.preferConservativeFormats || input.preferCompatible ? directCandidateHint(b.title) - directCandidateHint(a.title) : 0) || successPriority(magnetInfoHash(b.sourceUrl ?? ""), b, input) - successPriority(magnetInfoHash(a.sourceUrl ?? ""), a, input));
-  if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent({ ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
+  if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent(torbox, { ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
   if (!ranked[0]?.sourceUrl) throw new AcquisitionError("No downloadable torrent candidate was returned by the configured indexers.", 404, "no_acquisition_candidate");
   try {
     const resolve = (candidate: typeof ranked[number]): Promise<TorrentSource> => magnetInfoHash(candidate.sourceUrl ?? "") ? Promise.resolve({ magnet: candidate.sourceUrl! }) : candidate.protocol === "native"
@@ -767,7 +769,7 @@ function movieBasename(name: string) {
   return name.split(/[\\/]/).at(-1)!.replace(/\.(?:mkv|mp4|m4v|webm|avi|mov)$/i, "").replace(/^\d{1,3}[.)][ ._-]+/, "");
 }
 
-async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInput> {
+async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = new TorBoxClient()):Promise<AcquisitionInput> {
   if (deploymentMode() === "cloud") input = { ...input, directOnly: true };
   let preference=input.streamingProfile;
   if (!preference) {
@@ -785,7 +787,7 @@ async function playbackSelection(input:AcquisitionInput):Promise<AcquisitionInpu
   ]);
   const rejectedVersionHashes = [...new Set([...replaced, ...rejectedVersions.filter(row => row.rejected).map(row => row.hash)])];
   const successfulVersionHashes = item && scope && input.deviceId && input.deviceProfile && !input.download ? await successfulVersions(databaseBinding(), scope, item, await playbackDeviceKey(input.deviceId, input.deviceProfile)) : [];
-  const providerStreaming = Boolean(input.directOnly && !input.download && await new TorBoxClient().supportsWebStreaming().catch(() => false));
+  const providerStreaming = Boolean(input.directOnly && !input.download && await client.supportsWebStreaming().catch(() => false));
   return {...input, providerStreaming, successfulVersionHashes, rejectedVersionHashes, preferConservativeFormats, streamingProfile,qualityWeights};
 }
 
