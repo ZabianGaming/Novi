@@ -2,6 +2,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { isAdmin } from "@/modules/accounts/roles";
 import { listRuntimeConfiguration, RuntimeConfigurationError, saveRuntimeConfiguration } from "@/modules/settings/runtime-configuration";
 import { ConfigurationStorageError } from "@/modules/settings/server-configuration";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Application setup error");
 
 export async function GET() {
   if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
@@ -23,4 +25,3 @@ export async function PUT(request: Request) {
   }
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Application setup error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

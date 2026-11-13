@@ -2,6 +2,9 @@ import { getEnrollmentConfiguration, validServerAccessCode } from "@/modules/acc
 import { EnrollmentError, provisionPasswordSetup } from "@/modules/accounts/enrollment";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { validEnrollmentOrigin } from "@/modules/accounts/request-origin";
+import { problemFor } from "@/modules/http/problem";
+const routeProblem = problemFor("Server enrollment error");
+const problem = (status: number, code: string, detail: string) => routeProblem(status, code, detail, status === 429 ? { headers: { "retry-after": "900" } } : {});
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
@@ -23,4 +26,3 @@ export async function POST(request: Request) {
 function takeAttempt(key: string) { const now = Date.now(); const current = attempts.get(key); if (!current || current.resetAt <= now) { attempts.set(key, { count: 1, resetAt: now + 15 * 60_000 }); return true; } if (current.count >= 5) return false; current.count += 1; return true; }
 function clientAddress(request: Request) { return request.headers.get("cf-connecting-ip") || request.headers.get("x-real-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local"; }
 function providerStatus(status: number) { return status === 502 ? 424 : status; }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Server enrollment error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(status === 429 ? { "retry-after": "900" } : {}) } }); }

@@ -4,6 +4,8 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { listSearchProfiles, SearchProfileError, updateSearchProfile, updateSearchProfiles } from "@/modules/profiles/search-profiles";
 import { cloudPolicyEnabled, policyStorageResponse } from "@/modules/settings/cloud-policy-store";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Playback quality error");
 
 export async function GET() {
   const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to view playback quality profiles.");
@@ -42,4 +44,3 @@ export async function PATCH() {
 async function input(request: Request): Promise<Record<string, unknown> | Response> { let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); } return value && typeof value === "object" ? value as Record<string, unknown> : problem(400, "invalid_request", "A JSON object is required."); }
 function validSlider(value: number) { return Number.isInteger(value) && value >= 0 && value <= 100; }
 function handled(error: unknown) { return policyStorageResponse(error, "Playback quality error") ?? (error instanceof SearchProfileError ? problem(error.status, error.code, error.message) : problem(502, "search_profile_failed", "Novi could not update playback quality profiles.")); }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback quality error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

@@ -1,4 +1,6 @@
 import { deploymentMode } from "../deployment/profile.ts";
+import { problemFor } from "../http/problem.ts";
+const problem = problemFor("Request rejected");
 const UNSAFE=new Set(["POST","PUT","PATCH","DELETE"]);const buckets=new Map<string,{started:number;count:number}>();
 export function requestGuard(request:{url:string;method:string;headers:Headers}){
   const url=new URL(request.url);const path=url.pathname;if(!path.startsWith("/api/"))return null;
@@ -12,4 +14,3 @@ export function requestGuard(request:{url:string;method:string;headers:Headers})
   return null;
 }
 function allowedOrigin(value:string,currentOrigin:string){try{const origin=new URL(value).origin;const configured=[process.env.NOVI_PUBLIC_URL,...(process.env.NOVI_LAN_URLS||"").split(",")].filter(Boolean).map(item=>{try{return new URL(item!).origin}catch{return ""}});return origin===currentOrigin||configured.includes(origin)}catch{return false}}
-function problem(status:number,code:string,detail:string){return Response.json({type:`https://novi.local/problems/${code}`,title:"Request rejected",status,detail},{status,headers:{"content-type":"application/problem+json","cache-control":"no-store"}})}

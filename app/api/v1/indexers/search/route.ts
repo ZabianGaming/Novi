@@ -1,6 +1,8 @@
 import { IndexerClientError } from "@/modules/indexers/client";
 import { searchConfiguredIndexers } from "@/modules/indexers/search";
 import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Indexer search error");
 
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams.get("query")?.trim() ?? "";
@@ -17,9 +19,3 @@ export async function GET(request: Request) {
   }
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "Indexer search error", status, detail }, {
-    status,
-    headers: { "content-type": "application/problem+json", "cache-control": "no-store" },
-  });
-}

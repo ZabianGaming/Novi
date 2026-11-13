@@ -7,6 +7,8 @@ import { TorBoxClient } from "@/modules/torbox/client";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryClient } from "@/modules/library/client";
 import { getGuardedTorBoxSource } from "@/modules/torbox/stream-guard";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Subtitle error");
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -65,7 +67,6 @@ export async function GET(request: Request) {
 }
 
 function track(value: string, source: string, cached = false) { return new Response(value, { headers: { "content-type": "text/vtt; charset=utf-8", "cache-control": "private, max-age=3600", "x-novi-subtitle-source": source, ...(cached ? { "x-novi-subtitle-cache": "stored" } : {}), "x-content-type-options": "nosniff" } }); }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Subtitle error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }
 function integer(value: string | null, minimum: number) { if (value === null || value === "") return null; const parsed = Number(value); return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : null; }
 function subtitleCacheKey(mediaType: "series" | "movie", tvdbId: number, season: number | null, episode: number | null, torrentId: number | null, fileId: number | null, assetId: string | null) { return `subtitles/v3/en/${mediaType}/${tvdbId}/${season ?? "title"}-${episode ?? "title"}/${torrentId ?? assetId ?? "library"}-${fileId ?? "asset"}.vtt`; }
 async function cacheTrack(media: R2Bucket | undefined, key: string | null, value: string, source: string) { if (!media || !key) return; try { await media.put(key, value, { httpMetadata: { contentType: "text/vtt; charset=utf-8" }, customMetadata: { source } }); } catch { /* Playback must not fail because the cache is unavailable. */ } }

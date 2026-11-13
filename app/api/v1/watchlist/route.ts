@@ -1,6 +1,8 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { listWatchlist, setWatchlistItem, type WatchlistMediaType } from "@/modules/watchlist/store";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Watchlist error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to view your watchlist.");
@@ -27,4 +29,3 @@ function validId(type: WatchlistMediaType | null, value: unknown) { if (typeof v
 function text(value: unknown, max: number) { return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null; }
 function https(value: unknown) { if (typeof value !== "string") return null; try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : null; } catch { return null; } }
 function metadataFor(mediaType: WatchlistMediaType, value: unknown): Record<string, unknown> { const row = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; if (mediaType === "book") return { author: text(row.author, 240) || "Unknown author", authorId: typeof row.authorId === "string" && /^OL\d+A$/i.test(row.authorId) ? row.authorId.toUpperCase() : null }; return { releaseDate: typeof row.releaseDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(row.releaseDate) ? row.releaseDate : null, overview: text(row.overview, 2000) }; }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Watchlist error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

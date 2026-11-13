@@ -2,6 +2,8 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { deleteIndexerConfiguration, IndexerStoreError, listSanitizedConfigurations, saveIndexerConfiguration, setIndexerEnabled } from "@/modules/indexers/store";
 import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Indexer settings error");
 
 export async function GET() {
   if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
@@ -49,4 +51,3 @@ export async function PATCH(request: Request) {
 }
 
 function text(value: unknown) { return typeof value === "string" ? value.trim() : ""; }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Indexer settings error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }

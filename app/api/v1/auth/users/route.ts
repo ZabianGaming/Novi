@@ -1,6 +1,8 @@
 import { EnrollmentError, listServerUsers, setUserRole } from "@/modules/accounts/enrollment";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { isAdmin } from "@/modules/accounts/roles";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("User administration error");
 
 export async function GET() {
   const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to view server users."); if (!isAdmin(actor)) return problem(403, "admin_required", "Only server administrators can view user access.");
@@ -19,4 +21,3 @@ export async function PATCH(request: Request) {
   catch (error) { return error instanceof EnrollmentError ? problem(error.status, error.code, error.message) : problem(502, "role_change_failed", "Novi could not change this user's role."); }
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "User administration error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

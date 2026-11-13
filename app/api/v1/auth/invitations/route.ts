@@ -3,6 +3,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { EnrollmentError, provisionPasswordSetup } from "@/modules/accounts/enrollment";
 import { isAdmin } from "@/modules/accounts/roles";
 import { publicRequestOrigin } from "@/modules/accounts/request-origin";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Invitation error");
 
 export async function POST(request: Request) {
   const configuration = getSupabaseAuthConfiguration();
@@ -20,4 +22,3 @@ export async function POST(request: Request) {
   try { const result = await provisionPasswordSetup(email, displayName, publicRequestOrigin(request)); return Response.json({ state: result.state, email, displayName: displayName || email.split("@")[0] }, { status: 201, headers: { "cache-control": "private, no-store" } }); }
   catch (error) { return error instanceof EnrollmentError ? problem(error.status === 502 ? 424 : error.status, error.code, error.message) : problem(424, "invitation_failed", "Novi could not send the account setup email."); }
 }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Invitation error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

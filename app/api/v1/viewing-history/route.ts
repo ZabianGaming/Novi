@@ -1,6 +1,8 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { decodeHistoryCursor, listViewingHistory, saveViewingHistory, validViewingRecord } from "@/modules/playback/viewing-history";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Viewing history error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to load viewing history.");
@@ -24,4 +26,3 @@ export async function POST(request: Request) {
   try { await saveViewingHistory(user.id, body.items); return Response.json({ saved: body.items.length }, { headers: { "cache-control": "private, no-store" } }); }
   catch (error) { return personalDataProblem(error, "Viewing history error"); }
 }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Viewing history error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
