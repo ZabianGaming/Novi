@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-12 - TV overlay stays up while buffering (#15)
+
+- The TV player overlay auto-hid after 3.5 s even while "Buffering..." and the
+  spinner showed. Auto-hide now waits while the spinner is visible (buffering,
+  starting playback, loading captions) and resumes once it clears.
+- Buffering also clears when playback advances again without a "playing"
+  event, which some TV engines skip after a stall, so the overlay cannot stay
+  stuck on screen.
+- Applies to LG webOS, Samsung Tizen and hosted /tv/app. Full build and test
+  suite pass (1,413 tests); the new check fails without the fix.
+
 ## 2026-11-12 - Playlist UI clean-up (#16)
 
 - Phone playlist rows now span the full screen width; a 240 px cap left over

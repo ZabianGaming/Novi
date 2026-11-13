@@ -102,12 +102,15 @@
     function reveal() {
       clearTimeout(hideTimer);
       controls.classList.remove("controls-hidden");
-      if (!video.paused && menu.hidden) {
+      // Keep the overlay up while the spinner shows (buffering, starting, loading
+      // captions) so its text stays readable; it auto-hides once that clears.
+      if (!video.paused && menu.hidden && !loadingShown()) {
         hideTimer = setTimeout(function () {
-          if (!video.paused && menu.hidden) controls.classList.add("controls-hidden");
+          if (!video.paused && menu.hidden && !loadingShown()) controls.classList.add("controls-hidden");
         }, 3500);
       }
     }
+    function loadingShown() { return !byId("player-spinner").hidden; }
     function setPlaying(playing) {
       toggle.classList.toggle("playing", playing);
       toggle.setAttribute("aria-label", playing ? "Pause" : "Play");
@@ -580,6 +583,8 @@
     };
     video.oncanplay = function () { if (state) tryResume(state); };
     video.ontimeupdate = function () {
+      // Some TV engines resume after a stall without firing "playing".
+      if (state && notice.textContent === "Buffering..." && !video.paused && !video.seeking && video.readyState >= 3) show("");
       samplePosition(state);
       updateTimeline();
       updateNextCountdown();

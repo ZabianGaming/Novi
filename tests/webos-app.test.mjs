@@ -289,6 +289,19 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(element("player-notice").textContent, "Captions unavailable.");
   [...timers.values()].find(timer => timer.ms === 3500).fn();
   assert.equal(element("player-controls").classList.contains("controls-hidden"), true);
+  // Buffering keeps the overlay (notice + spinner) up until playback resumes.
+  video.onwaiting();
+  assert.equal(element("player-notice").textContent, "Buffering...");
+  assert.equal(element("player-spinner").hidden, false);
+  assert.equal(element("player-controls").classList.contains("controls-hidden"), false);
+  assert.equal([...timers.values()].some(timer => timer.ms === 3500), false, "no auto-hide while buffering");
+  video.readyState = 4;
+  video.ontimeupdate();
+  assert.equal(element("player-notice").textContent, "");
+  assert.equal(element("player-spinner").hidden, true);
+  [...timers.values()].filter(timer => timer.ms === 3500).at(-1).fn();
+  assert.equal(element("player-controls").classList.contains("controls-hidden"), true);
+  video.readyState = 2;
   video.paused = true;
   video.onpause();
   assert.equal(element("player-controls").classList.contains("controls-hidden"), false);
