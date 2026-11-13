@@ -2,7 +2,7 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { deleteIndexerConfiguration, IndexerStoreError, listSanitizedConfigurations, saveIndexerConfiguration, setIndexerEnabled } from "@/modules/indexers/store";
 import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, readJson } from "@/modules/http/problem";
 const problem = problemFor("Indexer settings error");
 
 export async function GET() {
@@ -13,8 +13,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
-  let input: unknown;
-  try { input = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
+  const input = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (input instanceof Response) return input;
   const value = input && typeof input === "object" ? input as Record<string, unknown> : {};
   try {
     await saveIndexerConfiguration({
@@ -42,7 +41,7 @@ export async function DELETE(request: Request) {
 
 export async function PATCH(request: Request) {
   if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
-  let input: unknown; try { input = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
+  const input = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (input instanceof Response) return input;
   const value = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const id = text(value.id);
   if (!/^[a-z][a-z0-9-]{1,63}$/.test(id) || typeof value.enabled !== "boolean") return problem(400, "invalid_indexer_update", "A valid indexer and enabled state are required.");

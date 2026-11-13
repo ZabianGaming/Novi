@@ -7,7 +7,7 @@ import { createDefaultTaskExecutors } from "@/modules/tasks/default-executors";
 import { taskDefinition } from "@/modules/tasks/registry";
 import { enqueueTask, seedTaskDefinitions } from "@/modules/tasks/repository";
 import { JobStorageError } from "@/modules/jobs/cloud-store";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Task error");
 
 export async function POST(_request: Request, context: { params: Promise<{ taskKey: string }> }) {
@@ -25,7 +25,7 @@ export async function POST(_request: Request, context: { params: Promise<{ taskK
     await seedTaskDefinitions(database);
     const run = await enqueueTask(database, { taskKey: key, idempotencyKey: `manual:${crypto.randomUUID()}`, trigger: "manual",
       maxRuntimeMs: definition.maxRuntimeSeconds * 1000, maxAttempts: definition.maxAttempts, concurrencyGroup: definition.concurrencyGroup });
-    return Response.json({ runId: run.id, state: run.state }, { status: 202, headers: { "cache-control": "private, no-store" } });
+    return json({ runId: run.id, state: run.state }, { status: 202 });
   } catch (error) {
     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
     throw error;

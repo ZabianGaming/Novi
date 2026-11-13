@@ -4,7 +4,7 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { listSearchProfiles, SearchProfileError, updateSearchProfile, updateSearchProfiles } from "@/modules/profiles/search-profiles";
 import { cloudPolicyEnabled, policyStorageResponse } from "@/modules/settings/cloud-policy-store";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, readJson, json } from "@/modules/http/problem";
 const problem = problemFor("Playback quality error");
 
 export async function GET() {
@@ -12,7 +12,7 @@ export async function GET() {
   const database = getRuntimeBindings().DB || null;
   try {
     const [profiles,current]=await Promise.all([listSearchProfiles(database),readAccountStreamingProfile(actor.id)]);
-    return Response.json({profiles,currentProfileId:current.preset},{headers:{"cache-control":"private, no-store"}});
+    return json({profiles,currentProfileId:current.preset});
   } catch (error) { return handled(error); }
 }
 
@@ -41,6 +41,6 @@ export async function PATCH() {
   return problem(410,"profile_assignment_moved","Choose your playback quality in User Settings.");
 }
 
-async function input(request: Request): Promise<Record<string, unknown> | Response> { let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); } return value && typeof value === "object" ? value as Record<string, unknown> : problem(400, "invalid_request", "A JSON object is required."); }
+async function input(request: Request): Promise<Record<string, unknown> | Response> { const value = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (value instanceof Response) return value; return value && typeof value === "object" ? value as Record<string, unknown> : problem(400, "invalid_request", "A JSON object is required."); }
 function validSlider(value: number) { return Number.isInteger(value) && value >= 0 && value <= 100; }
 function handled(error: unknown) { return policyStorageResponse(error, "Playback quality error") ?? (error instanceof SearchProfileError ? problem(error.status, error.code, error.message) : problem(502, "search_profile_failed", "Novi could not update playback quality profiles.")); }

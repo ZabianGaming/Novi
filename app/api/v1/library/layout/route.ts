@@ -5,20 +5,20 @@ import { getLibrarySettings, saveLibrarySettings } from "@/modules/library/setti
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { ConfigurationStorageError } from "@/modules/settings/server-configuration";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, readJson, json } from "@/modules/http/problem";
 const problem = problemFor("Library layout error");
 
 export async function GET() {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to read the library layout.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can read the library layout.");
-  try { return Response.json(await getLibrarySettings(), { headers: { "cache-control": "private, no-store" } }); }
+  try { return json(await getLibrarySettings()); }
   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
 }
 
 export async function PUT(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to change the library layout.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can change the library layout.");
-  let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON layout document is required."); }
+  const value = await readJson(request, () => problem(400, "invalid_request", "A JSON layout document is required.")); if (value instanceof Response) return value;
   try {
     // Only the worker can see the filesystem, so it judges every base before we
     // commit a layout that would send downloads somewhere unusable.
@@ -47,7 +47,7 @@ export async function PUT(request: Request) {
       await client.configureStaging(stagingPath);
     }
     catch { return problem(503, "media_worker_unavailable", "The media worker could not retain the configured library and staging paths."); }
-    return Response.json(await saveLibrarySettings(value), { headers: { "cache-control": "private, no-store" } });
+    return json(await saveLibrarySettings(value));
   }
   catch (error) { return error instanceof LayoutError || error instanceof ConfigurationStorageError ? problem(error.status, error.code, error.message) : problem(502, "layout_save_failed", "Novi could not save the library layout."); }
 }

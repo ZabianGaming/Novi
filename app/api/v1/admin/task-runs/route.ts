@@ -5,7 +5,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { listTaskHistory } from "@/modules/tasks/repository";
 import { JobStorageError } from "@/modules/jobs/cloud-store";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Task error");
 
 export async function GET(request: Request) {
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
   const database = getRuntimeBindings().DB;
   if (!database && !cloudJobStoreEnabled()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
   try {
-    return Response.json({ runs: await listTaskHistory(database, new URL(request.url).searchParams.get("taskKey")) }, { headers: { "cache-control": "private, no-store" } });
+    return json({ runs: await listTaskHistory(database, new URL(request.url).searchParams.get("taskKey")) });
   } catch (error) {
     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
     throw error;

@@ -1,14 +1,14 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { listWatchlist, setWatchlistItem, type WatchlistMediaType } from "@/modules/watchlist/store";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Watchlist error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to view your watchlist.");
   const requested = new URL(request.url).searchParams.get("mediaType");
   const mediaType = requested === "movie" || requested === "series" || requested === "book" ? requested : null;
-  try { return Response.json({ items: await listWatchlist(user.id, mediaType) }, { headers: { "cache-control": "private, no-store" } }); }
+  try { return json({ items: await listWatchlist(user.id, mediaType) }); }
   catch (error) { return personalDataProblem(error, "Watchlist error"); }
 }
 
@@ -21,7 +21,7 @@ export async function PUT(request: Request) {
   const metadata = metadataFor(mediaType, row.metadata);
   try { await setWatchlistItem(user.id, { mediaType, mediaId, title, imageUrl, year, metadata }, row.starred !== false); }
   catch (error) { return personalDataProblem(error, "Watchlist error"); }
-  return Response.json({ mediaType, mediaId, starred: row.starred !== false }, { headers: { "cache-control": "private, no-store" } });
+  return json({ mediaType, mediaId, starred: row.starred !== false });
 }
 
 function validType(value: unknown): WatchlistMediaType | null { return value === "movie" || value === "series" || value === "book" ? value : null; }

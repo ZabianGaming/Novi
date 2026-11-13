@@ -1,5 +1,5 @@
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, noContent } from "@/modules/http/problem";
 const problem = problemFor("Playback delivery error");
 
 /** Release the compatible stream for a local library asset when a viewer stops watching. */
@@ -8,6 +8,6 @@ export async function DELETE(_request: Request, context: { params: Promise<{ ass
   if (!/^[a-f0-9-]{36}$/i.test(assetId)) return problem(400, "invalid_playback_artifact", "The playback artifact is invalid.");
   try { await new LocalLibraryClient().stopPlayback(assetId); }
   catch (error) { if (error instanceof LocalLibraryError) return problem(error.status, error.code, error.message); return problem(502, "playback_stop_failed", "The compatible stream could not be released."); }
-  return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });
+  return noContent();
 }
 

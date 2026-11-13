@@ -5,7 +5,7 @@ import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { parkAcquisition } from "@/modules/acquisition/cloud-queue";
 import { setAssetSourcesAvailability } from "@/modules/media-sources/cloud-store";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, noContent } from "@/modules/http/problem";
 const problem = problemFor("Library asset error");
 
 export async function DELETE(_request: Request, context: { params: Promise<{ assetId: string }> }) {
@@ -27,6 +27,6 @@ export async function DELETE(_request: Request, context: { params: Promise<{ ass
     database.prepare("DELETE FROM media_files WHERE asset_id = ?").bind(assetId),
     database.prepare("DELETE FROM media_assets WHERE id = ?").bind(assetId),
   ]);
-  return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });
+  return noContent();
 }
 

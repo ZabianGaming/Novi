@@ -2,7 +2,7 @@ import { getEnrollmentConfiguration, validServerAccessCode } from "@/modules/acc
 import { EnrollmentError, provisionPasswordSetup } from "@/modules/accounts/enrollment";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { validEnrollmentOrigin } from "@/modules/accounts/request-origin";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, readJson, json } from "@/modules/http/problem";
 const routeProblem = problemFor("Server enrollment error");
 const problem = (status: number, code: string, detail: string) => routeProblem(status, code, detail, status === 429 ? { headers: { "retry-after": "900" } } : {});
 
@@ -10,7 +10,7 @@ const attempts = new Map<string, { count: number; resetAt: number }>();
 
 export async function POST(request: Request) {
   if (!getSupabaseAuthConfiguration().configured || !getEnrollmentConfiguration().configured) return problem(503, "enrollment_unavailable", "This Novi server is not accepting account enrollment yet.");
-  let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_enrollment", "Server URL, access code, and email are required."); }
+  const value = await readJson(request, () => problem(400, "invalid_enrollment", "Server URL, access code, and email are required.")); if (value instanceof Response) return value;
   const input = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const email = typeof input.email === "string" ? input.email.trim().toLowerCase() : "";
   const code = typeof input.accessCode === "string" ? input.accessCode.trim() : "";
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return problem(400, "invalid_email", "Enter a valid email address.");
   const rateKey = `${clientAddress(request)}:${email}`; if (!takeAttempt(rateKey)) return problem(429, "enrollment_rate_limited", "Too many enrollment attempts. Try again in fifteen minutes.");
   if (!await validServerAccessCode(code)) return problem(403, "server_access_denied", "The server access code is incorrect.");
-  try { await provisionPasswordSetup(email, "", serverUrl); return Response.json({ state: "email-sent", detail: "Check your email to create a password for this Novi server." }, { status: 202, headers: { "cache-control": "private, no-store" } }); }
+  try { await provisionPasswordSetup(email, "", serverUrl); return json({ state: "email-sent", detail: "Check your email to create a password for this Novi server." }, { status: 202 }); }
   catch (error) { return error instanceof EnrollmentError ? problem(providerStatus(error.status), error.code, error.message) : problem(424, "enrollment_failed", "Novi could not create the account setup email."); }
 }
 

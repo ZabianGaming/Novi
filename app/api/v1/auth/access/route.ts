@@ -2,6 +2,7 @@ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config
 import { createSupabaseAdminClient, createSupabaseServerClient, getNoviUser } from "@/modules/accounts/supabase-server";
 import { AccountAccessError, ensureDashboardAccess } from "@/modules/accounts/dashboard-access";
 import { fetchSupabaseAuthSettings } from "@/modules/accounts/supabase-auth-settings";
+import { json } from "@/modules/http/problem";
 
 export async function POST() {
   const configuration = getSupabaseAuthConfiguration();
@@ -9,7 +10,7 @@ export async function POST() {
   try {
     const client = await createSupabaseServerClient();
     if (!client) return result(503, "Authentication is unavailable.");
-    if (await getNoviUser(client)) return Response.json({ refreshRequired: false }, { headers: { "cache-control": "private, no-store" } });
+    if (await getNoviUser(client)) return json({ refreshRequired: false });
     const identity = await client.auth.getUser();
     if (identity.error || !identity.data.user) return result(401, "Your sign-in session could not be verified. Try signing in again.");
     const admin = createSupabaseAdminClient();
@@ -26,7 +27,7 @@ export async function POST() {
         if (saved.error) throw new AccountAccessError(503, "Novi could not save account access. Ask the owner to check Supabase account administration.");
       },
     });
-    return Response.json({ refreshRequired: true }, { headers: { "cache-control": "private, no-store" } });
+    return json({ refreshRequired: true });
   } catch (error) {
     return error instanceof AccountAccessError ? result(error.status, error.message) : result(503, "Novi could not confirm account access. Try again shortly.");
   }

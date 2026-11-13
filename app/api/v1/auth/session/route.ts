@@ -1,7 +1,8 @@
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { json } from "@/modules/http/problem";
 
 export async function GET() {
   const configured = getSupabaseAuthConfiguration().configured;
-  return Response.json({ configured, user: await getNoviUser() }, { headers: { "cache-control": "private, no-store" } });
+  return json({ configured, user: await getNoviUser() });
 }

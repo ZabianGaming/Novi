@@ -6,7 +6,7 @@ import { getRuntimeBindings } from "@/modules/runtime";
 import { createDefaultTaskExecutors } from "@/modules/tasks/default-executors";
 import { listTaskDefinitions, listTaskRuns, seedTaskDefinitions } from "@/modules/tasks/repository";
 import { JobStorageError } from "@/modules/jobs/cloud-store";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Task error");
 
 export async function GET() {
@@ -20,7 +20,7 @@ export async function GET() {
     await seedTaskDefinitions(database);
     const executors = createDefaultTaskExecutors(database);
     const [definitions, runs] = await Promise.all([listTaskDefinitions(database), listTaskRuns(database)]);
-    return Response.json({ tasks: definitions.filter(row => database || executors.get(row.taskKey)).map((row) => ({ ...row, runnable: Boolean(executors.get(row.taskKey)) })), runs }, { headers: { "cache-control": "private, no-store" } });
+    return json({ tasks: definitions.filter(row => database || executors.get(row.taskKey)).map((row) => ({ ...row, runnable: Boolean(executors.get(row.taskKey)) })), runs });
   } catch (error) {
     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
     throw error;

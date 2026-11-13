@@ -3,7 +3,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { issuePlaybackToken } from "@/modules/playback/tokens";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Playback token error");
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
@@ -15,6 +15,6 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     if (["stopped", "completed", "failed", "expired"].includes(session.state)) return problem(409, "session_ended", "That playback session has ended.");
     const rotated = await sessions.rotateToken(id, user.id); if (!rotated) return problem(409, "session_ended", "That playback session has ended.");
     const ttlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(id, user.id, ttlSeconds, { deviceId: rotated.deviceId, revision: rotated.tokenRevision });
-    return Response.json({ token, expiresAt: new Date(Date.now() + ttlSeconds * 1_000).toISOString() }, { headers: { "cache-control": "private, no-store" } });
+    return json({ token, expiresAt: new Date(Date.now() + ttlSeconds * 1_000).toISOString() });
   } catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return problem(502, "playback_session_unavailable", "The playback session is unavailable."); }
 }

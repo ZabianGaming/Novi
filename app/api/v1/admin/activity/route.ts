@@ -3,7 +3,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import { ActivityStorageError, cloudActivityEnabled } from "@/modules/observability/cloud-store";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Activity error");
 
 export async function GET(request: Request) {
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       ...(severity && ["debug", "info", "warning", "error"].includes(severity) ? { severity: severity as "debug" | "info" | "warning" | "error" } : {}),
       ...(parameters.get("category") ? { category: parameters.get("category")! } : {}), limit: Number(parameters.get("limit")) || 100,
     });
-    return Response.json({ records }, { headers: { "cache-control": "private, no-store" } });
+    return json({ records });
   } catch (error) {
     if (error instanceof ActivityStorageError) return problem(503, error.code, "Activity storage is temporarily unavailable.");
     throw error;

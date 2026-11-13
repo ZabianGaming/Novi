@@ -2,7 +2,7 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Transcode diagnostics error");
 
 export async function GET() {
@@ -13,5 +13,5 @@ export async function GET() {
   const rows = await database.prepare(`SELECT j.id, j.state, j.weight, j.diagnostic, j.started_at AS startedAt, j.updated_at AS updatedAt,
     (SELECT count(*) FROM transcode_subscriptions s WHERE s.job_id = j.id AND s.released_at IS NULL) AS subscribers
     FROM transcode_jobs j ORDER BY j.updated_at DESC LIMIT 100`).all();
-  return Response.json({ transcodes: rows.results }, { headers: { "cache-control": "private, no-store" } });
+  return json({ transcodes: rows.results });
 }

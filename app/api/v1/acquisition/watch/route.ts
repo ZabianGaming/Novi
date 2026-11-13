@@ -15,7 +15,7 @@ import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/pr
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
 import { WATCH_PROGRESS_TYPE, watchProgressResponse } from "@/modules/acquisition/watch-progress";
 import { createWatchTrace } from "@/modules/acquisition/watch-trace";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, readJson } from "@/modules/http/problem";
 const routeProblem = problemFor("Watch acquisition error");
 const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
@@ -102,7 +102,7 @@ export async function POST(request: Request) {
 }
 
 async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" | "prepare" | "reject"; rejectSource?: string }) | Response> {
-  let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
+  const value = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (value instanceof Response) return value;
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
   if (!Number.isSafeInteger(item.tvdbId) || (item.mediaType !== "series" && item.mediaType !== "movie") || title.length < 1 || title.length > 240 || query.length < 2 || query.length > 240) return problem(400, "invalid_acquisition", "The acquisition request is invalid.");

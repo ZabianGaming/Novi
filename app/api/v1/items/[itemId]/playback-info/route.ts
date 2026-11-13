@@ -29,7 +29,7 @@ import { D1ActivityRepository } from "@/modules/observability/activity-repositor
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
 import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityStatements, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
 import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, readJson } from "@/modules/http/problem";
 const routeProblem = problemFor("Playback error");
 const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => routeProblem(status, code, detail, { extra, headers: typeof extra.retryAfterSeconds === "number" ? { "retry-after": String(extra.retryAfterSeconds) } : {} });
 
@@ -40,7 +40,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to start playback.");
   const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
-  let input: RequestBody; try { input = await request.json() as RequestBody; } catch { return problem(400, "invalid_playback_request", "A JSON playback request is required."); }
+  const input = await readJson<RequestBody>(request, () => problem(400, "invalid_playback_request", "A JSON playback request is required.")); if (input instanceof Response) return input;
   if (input.providerStreaming !== undefined && typeof input.providerStreaming !== "boolean") return problem(400, "invalid_provider_streaming", "The provider streaming request is invalid.");
   if (input.resumeSource !== undefined && typeof input.resumeSource !== "boolean") return problem(400, "invalid_resume_source", "The resume-source check is invalid.");
   if (input.resumeSource && !input.sourceId) return problem(400, "resume_source_required", "Resume must identify the previously watched source.");

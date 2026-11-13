@@ -8,7 +8,7 @@ import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
 import { readResumeFences } from "@/modules/playback/resume-policy";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, readJson, json, noContent } from "@/modules/http/problem";
 const problem = problemFor("Playback progress error");
 
 export async function GET(request: Request) {
@@ -16,27 +16,27 @@ export async function GET(request: Request) {
   if (!user) return problem(401, "authentication_required", "Sign in to load playback progress.");
   const expectedUserId = new URL(request.url).searchParams.get("expectedUserId");
   if (expectedUserId !== null && expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep offline progress for its original account.");
-  try { const items=await listPlaybackProgress(user.id);const resumeStates=getSupabaseAuthConfiguration().testMode?undefined:await readResumeFences(user.id);return Response.json({userId:user.id,items,resumeStates}, {headers:{"cache-control":"private, no-store"}}); }
+  try { const items=await listPlaybackProgress(user.id);const resumeStates=getSupabaseAuthConfiguration().testMode?undefined:await readResumeFences(user.id);return json({userId:user.id,items,resumeStates}); }
   catch(error) { return personalDataProblem(error,"Playback progress error"); }
 }
 
 export async function PUT(request: Request) {
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to save playback progress.");
-  let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_progress", "A JSON progress record is required."); }
+  const value = await readJson(request, () => problem(400, "invalid_progress", "A JSON progress record is required.")); if (value instanceof Response) return value;
   if (value && typeof value === "object" && "expectedUserId" in value && value.expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep progress for its original account.");
   const item = validProgress(value);
   if (!item) return problem(400, "invalid_progress", "The playback progress record is invalid.");
-  if (!trackablePlayback(item)) return Response.json({ state: "ignored", key: item.key }, { headers: { "cache-control": "private, no-store" } });
+  if (!trackablePlayback(item)) return json({ state: "ignored", key: item.key });
   if (!getSupabaseAuthConfiguration().testMode) {
-    try { await cloudSaveProgress(user.id, [item]); return Response.json({ state: "saved", key: item.key,resumeStates:await readResumeFences(user.id) }, { headers: { "cache-control": "private, no-store" } }); }
+    try { await cloudSaveProgress(user.id, [item]); return json({ state: "saved", key: item.key,resumeStates:await readResumeFences(user.id) }); }
     catch (error) { return personalDataProblem(error, "Playback progress error"); }
   }
   const database = getRuntimeBindings().DB;
   if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
   await ensureNoviSchema(database);
   await database.prepare(PROGRESS_UPSERT_SQL).bind(...progressBindings(user.id, item)).run();
-  return Response.json({ state: "saved", key: item.key }, { headers: { "cache-control": "private, no-store" } });
+  return json({ state: "saved", key: item.key });
 }
 
 export async function DELETE(request: Request) {
@@ -45,11 +45,11 @@ export async function DELETE(request: Request) {
   if (expectedUserId !== null && expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed.");
   const key = new URL(request.url).searchParams.get("key") || ""; if (!PROGRESS_KEY.test(key)) return problem(400, "invalid_progress_key", "A valid progress key is required.");
   if (!getSupabaseAuthConfiguration().testMode) {
-    try { await cloudSaveProgress(user.id, [], [key]); return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } }); }
+    try { await cloudSaveProgress(user.id, [], [key]); return noContent(); }
     catch (error) { return personalDataProblem(error, "Playback progress error"); }
   }
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
   await ensureNoviSchema(database); await database.prepare("DELETE FROM playback_progress WHERE user_id = ? AND progress_key = ?").bind(user.id, key).run();
-  return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });
+  return noContent();
 }
 
