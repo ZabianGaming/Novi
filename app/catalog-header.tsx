@@ -14,7 +14,7 @@ import accountMenu from "./account-menu.module.css";
 
 export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "watchlist" | "account" | "user-settings" | "settings";
 
-export function CatalogHeader({ section, account, onSearch, searchDisabled = false, mobileTitle }: { section: CatalogSection; account: UserAccount; onSearch?: () => void; searchDisabled?: boolean; mobileTitle?: string }) {
+export function CatalogHeader({ section, account, onSearch, searchDisabled = false, mobileTitle, mobileBack = { href: "/", label: "Back to home" } }: { section: CatalogSection; account: UserAccount; onSearch?: () => void; searchDisabled?: boolean; mobileTitle?: string; mobileBack?: { href: string; label: string } }) {
   const [viewer, setViewer] = useState(account);
   const [admin, setAdmin] = useState(account.role === "owner" || account.role === "admin");
   const [accountOpen, setAccountOpen] = useState(false);
@@ -78,7 +78,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
   return <>
     <header data-catalog-header className={`${styles.header} ${shell.header}`}>
       <AppLink className={styles.brand} href="/" aria-label="Novi home"><NoviWordmark size={31} id="novi-header" /></AppLink>
-      {mobileTitle ? <div className={shell.pageTitle}><AppLink href="/" aria-label="Back to home"><MobileIcon name="back" /></AppLink><strong role="heading" aria-level={1}>{mobileTitle}</strong></div> : null}
+      {mobileTitle ? <div className={shell.pageTitle}><AppLink href={mobileBack.href} aria-label={mobileBack.label}><MobileIcon name="back" /></AppLink><strong role="heading" aria-level={1}>{mobileTitle}</strong></div> : null}
       <nav className={`${styles.nav} ${shell.desktopNav}`} aria-label="Catalog navigation">
         <AppLink href="/" aria-current={section === "home" ? "page" : undefined}>Home</AppLink>
         <AppLink href="/?tab=series" aria-current={section === "series" ? "page" : undefined}>TV Shows</AppLink>

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-12 - Playlist UI clean-up (#16)
+
+- Phone playlist rows now span the full screen width; a 240 px cap left over
+  from the old horizontal strip held them to about 75%.
+- Public Playlists goes back to the Playlists tab: the phone/iPad header back
+  arrow (previously Home) and a "Back to Playlists" button replacing "My
+  playlists" on desktop. Both links navigate in-app. On TV, public playlists
+  already open over the Playlists screen and Back returns there.
+- Users can no longer make their own playlists public. The Public playlist
+  switch is removed and the API answers 403 to isPublic: true. Owners of a
+  playlist that is already public see "Shared publicly" with Stop sharing.
+  Existing community playlists stay listed; no data or schema change.
+- Full build and test suite pass (1,413 tests).
+
 ## 2026-11-12 - Playback selection matches conversion limits; unknown runtimes
 
 - "This file exceeds the verified provider conversion profile": when a file
