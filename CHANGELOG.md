@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-2: acquisition service cleanup
+
+- `inspectDownloads`, `findDownload` and `downloadMatchScore` take a selection or
+  a `DownloadMatch` object instead of ten positional arguments.
+- `startWatch` and `inspectTorBoxWatch` share one TorBox account inspection, and
+  each acquisition request reuses one `TorBoxClient` (13 constructions down to
+  one per entry point).
+- `queueUpdate` stamps `updated_at` unless the patch sets it; 16 call sites no
+  longer pass it. Removed the unused `updateAcquisition` export.
+- `databaseBinding()`/`mediaBinding()` moved to `modules/runtime.ts`; the
+  retention target shape is named once as `RetentionTarget`.
+- The optional file split (audit 2.5) is deferred: the proposed boundaries
+  create a circular import between watch and submit code.
+
 ## 2026-11-13 - Audit WP-1: shared API route helpers
 
 - Added `modules/http/problem.ts` (`problem`, `problemFor`, `json`, `noContent`,
