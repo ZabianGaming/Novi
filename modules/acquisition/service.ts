@@ -73,13 +73,7 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
   const client = new TorBoxClient();
   const saved = await inspectSavedTorBoxFile(input, client);
   if (saved) return saved;
-  const downloads = await client.listDownloads();
-  const selectedDownloads = input.preferCompatible ? downloads.filter((item) => item.airlocked || downloadCompatibilityHint(`${item.name} ${item.files.map((file) => file.name).join(" ")}`) === 2) : downloads;
-  let current = inspectDownloads(selectedDownloads, input);
-  if (input.preferCompatible && current.state !== "ready") {
-    const available = inspectDownloads(downloads, input);
-    if (available.state === "ready") current = available;
-  }
+  const { downloads, current } = await inspectAccountDownloads(client, input);
   // Size/quality targets rank existing copies; they must not hide a playable
   // file and trigger a second discovery pass before playback can start.
   if (current.state === "ready") return rememberReadyTorBoxFile(input, current, downloads);
@@ -105,6 +99,18 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
     }
     throw error;
   }
+}
+
+/** Inspect the account's TorBox downloads, preferring compatible copies when asked but never hiding a ready one. */
+async function inspectAccountDownloads(client: TorBoxClient, input: AcquisitionInput): Promise<{ downloads: TorBoxDownload[]; current: WatchState }> {
+  const downloads = await client.listDownloads();
+  const selectedDownloads = input.preferCompatible ? downloads.filter((item) => item.airlocked || downloadCompatibilityHint(`${item.name} ${item.files.map((file) => file.name).join(" ")}`) === 2) : downloads;
+  let current = inspectDownloads(selectedDownloads, input);
+  if (input.preferCompatible && current.state !== "ready") {
+    const available = inspectDownloads(downloads, input);
+    if (available.state === "ready") current = available;
+  }
+  return { downloads, current };
 }
 
 async function inspectSavedTorBoxFile(input: AcquisitionInput, client: TorBoxClient): Promise<WatchState | null> {
@@ -189,13 +195,7 @@ export async function inspectTorBoxWatch(input: AcquisitionInput): Promise<Watch
   const client = new TorBoxClient();
   const saved = await inspectSavedTorBoxFile(input, client);
   if (saved) return saved;
-  const downloads = await client.listDownloads();
-  const selectedDownloads = input.preferCompatible ? downloads.filter((item) => item.airlocked || downloadCompatibilityHint(`${item.name} ${item.files.map((file) => file.name).join(" ")}`) === 2) : downloads;
-  let current = inspectDownloads(selectedDownloads, input);
-  if (input.preferCompatible && current.state !== "ready") {
-    const available = inspectDownloads(downloads, input);
-    if (available.state === "ready") current = available;
-  }
+  const { downloads, current } = await inspectAccountDownloads(client, input);
   return current.state === "preparing" ? { state: "missing", detail: "Checking for a cached release before waiting for this download…" }
     : rememberReadyTorBoxFile(input, current, downloads);
 }
