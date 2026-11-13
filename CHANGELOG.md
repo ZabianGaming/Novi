@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-0: tooling hygiene
+
+- ESLint now ignores local build output (`.wrangler/`, `.vite/`, `work/`,
+  `outputs/`, `tools/`), so `npm run lint` covers the whole repository and
+  reports no problems.
+- `.vite/` is git-ignored; the webOS build, webOS release and cloud deploy
+  scripts treat any `git status` output as a dirty tree instead of
+  special-casing the Vite cache.
+- Fixed unused catch bindings, an unused parameter and two redeclared
+  variables in the shared TV client (`installer/webos/standalone/`).
+- Turned off the Next image and page-link lint rules, which do not apply to
+  vinext, and removed the inline disables they needed.
+- Removed the unused `examples/d1` starter and `db/index.ts`. The drizzle
+  migrations, config and schema remain pending an owner decision.
+- Moved the Books summary into the README feature list and dropped the stale
+  "Phase 0" wording.
+
 ## 2026-11-13 - Full code audit and remediation plan
 
 - Added `docs/code-audit-2026-11-13.md`: an LLM-executable audit of the whole
