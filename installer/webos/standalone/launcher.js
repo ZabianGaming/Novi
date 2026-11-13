@@ -49,7 +49,7 @@
   function bindTvPreference(button, name) {
     var key = "novi.tv.preference:" + name, enabled = false;
     try { enabled = window.localStorage.getItem(key) === "on"; }
-    catch (error) { /* Keep the preference in memory when storage is unavailable. */ }
+    catch { /* Keep the preference in memory when storage is unavailable. */ }
     function render() {
       button.setAttribute("aria-pressed", String(enabled));
       button.querySelector("span").textContent = enabled ? "On" : "Off";
@@ -58,7 +58,7 @@
       enabled = !enabled;
       render();
       try { window.localStorage.setItem(key, enabled ? "on" : "off"); }
-      catch (error) { /* The current launch still uses the selected preference. */ }
+      catch { /* The current launch still uses the selected preference. */ }
     };
     render();
     return function () { return enabled; };
@@ -121,7 +121,7 @@
     try {
       if (token) window.localStorage.setItem(storageKey, token);
       else window.localStorage.removeItem(storageKey);
-    } catch (error) { /* Storage can be unavailable on the TV. */ }
+    } catch { /* Storage can be unavailable on the TV. */ }
   }
 
   function authRequest(path, options) {
@@ -531,7 +531,7 @@
 
   function imageUrl(value) {
     try { var url = new URL(value); return url.protocol === "https:" ? url.href : ""; }
-    catch (error) { return ""; }
+    catch { return ""; }
   }
 
   function appendCardImage(card, item) {
@@ -1265,7 +1265,7 @@
   function cachedHomeCatalog() {
     try {
       if (!homeCatalog) homeCatalog = JSON.parse(window.localStorage.getItem(catalogKey));
-    } catch (error) { /* Storage can be unavailable on the TV. */ }
+    } catch { /* Storage can be unavailable on the TV. */ }
     if (homeCatalog && Date.now() - homeCatalog.savedAt < 86400000 && Array.isArray(homeCatalog.rails) &&
         homeCatalog.rails.every(function (rail) { return rail && Array.isArray(rail.items) && rail.items.every(Boolean); }) &&
         (!homeCatalog.genres || Array.isArray(homeCatalog.genres) && homeCatalog.genres.every(Boolean))) return homeCatalog;
@@ -1382,7 +1382,7 @@
       try {
         renderHomeCatalog(cached, null, signal);
         itemCount = cached.rails.reduce(function (count, rail) { return count + rail.items.length; }, 0);
-      } catch (error) {
+      } catch {
         homeCatalog = cached = null;
         slots.forEach(function (slot, index) {
           slot.rail.textContent = "";
@@ -1424,7 +1424,7 @@
           renderHomeCatalog(catalog, cached, signal);
           homeCatalog = catalog;
           try { window.localStorage.setItem(catalogKey, JSON.stringify(catalog)); }
-          catch (error) { /* Keep the catalog in memory when storage is unavailable. */ }
+          catch { /* Keep the catalog in memory when storage is unavailable. */ }
           itemCount += catalog.rails.reduce(function (count, rail) { return count + rail.items.length; }, 0);
           return;
         }
@@ -1481,7 +1481,7 @@
       var titles = data.rails && data.rails[0] ? data.rails[0].items : [];
       if (titles.length) renderRail(4, titles, page > 0);
       state.next = typeof data.nextOffset === "number" && data.nextOffset > page ? data.nextOffset : null;
-      if (page === 0 && data.playlists && data.playlists.length) renderSearchPlaylists(data.playlists, state);
+      if (page === 0 && data.playlists && data.playlists.length) renderSearchPlaylists(data.playlists);
       status.textContent = rows[6] || rows[2] ? "" : "No results found.";
       var active = document.activeElement;
       if (page === 0 && !sidebarOpen && active === searchBack) focus((rows[6] || rows[2] || [])[0], true);
@@ -1490,7 +1490,7 @@
     }).then(function () { state.busy = false; });
   }
 
-  function renderSearchPlaylists(playlists, state) {
+  function renderSearchPlaylists(playlists) {
     var slot = slots[0];
     slot.section.hidden = false;
     slot.section.firstChild.textContent = "Public playlists";
@@ -1921,20 +1921,20 @@
       } else if (code >= 37 && code <= 40) {
         var group = detailRows.findIndex(function (buttons) { return buttons.indexOf(document.activeElement) >= 0; });
         if (group < 0) return;
-        var buttons = detailRows[group], position = buttons.indexOf(document.activeElement);
+        var buttons = detailRows[group], buttonIndex = buttons.indexOf(document.activeElement);
         event.preventDefault();
         if (code === 38 || code === 40) {
           if (code === 38 && group === 1 && event.repeat) return;
           var adjacent = detailRows[group + (code === 38 ? -1 : 1)];
           if (adjacent) {
             var target = adjacent[0];
-            if (adjacent === episodeActions) target = adjacent[position];
+            if (adjacent === episodeActions) target = adjacent[buttonIndex];
             else if (adjacent === episodeCards && selectedEpisode) target = selectedEpisode.card;
             focus(target, true);
           }
         } else {
           var horizontalStep = code === 37 ? -1 : 1;
-          focus(buttons[position + horizontalStep], buttons === episodeCards || buttons === episodeActions || relatedRows.indexOf(buttons) >= 0, horizontalStep);
+          focus(buttons[buttonIndex + horizontalStep], buttons === episodeCards || buttons === episodeActions || relatedRows.indexOf(buttons) >= 0, horizontalStep);
         }
       }
       return;
@@ -2004,9 +2004,9 @@
     }
     var nextRow = row, nextColumn = column;
     if (grid && (code === 38 || code === 40)) {
-      var target = column + (code === 38 ? -columns : columns);
-      if (target >= 0 && target < activeRow.length) {
-        event.preventDefault(); focus(activeRow[target], true); return;
+      var gridIndex = column + (code === 38 ? -columns : columns);
+      if (gridIndex >= 0 && gridIndex < activeRow.length) {
+        event.preventDefault(); focus(activeRow[gridIndex], true); return;
       }
       // From the top results row, Up visits any rows above the grid (such as
       // public playlist matches) before reaching Back.
@@ -2062,7 +2062,7 @@
     }
   } else {
     try { refreshToken = window.localStorage.getItem(storageKey); }
-    catch (error) { /* Continue with manual sign-in. */ }
+    catch { /* Continue with manual sign-in. */ }
     if (refreshToken) restoreSession();
     else showLogin("Sign in to load your library.");
   }
