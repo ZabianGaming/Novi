@@ -23,6 +23,9 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
   const [playlists, setPlaylists] = useState<PlaylistSummary[]>([]); const [selectedId, setSelectedId] = useState<string | null>(null);
   const [publicKind, setPublicKind] = useState<CuratedKind>("movie");
   const openedLink = useRef<string | null>(null);
+  // Phones show a list → playlist drill-down. Opening a playlist adds a history
+  // entry (?playlist=id) so swipe-back / Back returns to the list, not Home.
+  const pushedPlaylist = useRef(false); const selectFromHistory = useRef<(id: string | null) => void>(() => {});
   const [items, setItems] = useState<PlaylistItem[]>([]); const [loading, setLoading] = useState(true); const [loadingItems, setLoadingItems] = useState(true);
   const [error, setError] = useState(""); const [itemError, setItemError] = useState(""); const [retry, setRetry] = useState(0);
   const [edit, setEdit] = useState<Edit | null>(null); const [name, setName] = useState(""); const [busy, setBusy] = useState(false); const [editError, setEditError] = useState("");
@@ -45,11 +48,32 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
         if (value.playlists.some(playlist => playlist.id === current)) return current;
         return selectFirst ? value.playlists[0]?.id ?? null : null;
       });
-      if (openLink && !linked) setError("This public playlist is no longer available.");
+      if (openLink && !linked) setError(publicBrowse ? "This public playlist is no longer available." : "This playlist is no longer available.");
     }).catch((failure) => { if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "Playlists could not be loaded."); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [retry,endpoint,initialSelectedId]);
+  }, [retry,endpoint,initialSelectedId,publicBrowse]);
+
+  useEffect(() => {
+    if (!window.matchMedia("(max-width:720px)").matches) return;
+    const url = new URL(window.location.href); const shown = url.searchParams.get("playlist");
+    if (shown === selectedId) return;
+    if (selectedId) url.searchParams.set("playlist", selectedId); else url.searchParams.delete("playlist");
+    const next = url.pathname + url.search + url.hash;
+    if (selectedId && !shown) { window.history.pushState(null, "", next); pushedPlaylist.current = true; }
+    else window.history.replaceState(window.history.state, "", next);
+  }, [selectedId]);
+  useEffect(() => {
+    function restore() {
+      if (!window.matchMedia("(max-width:720px)").matches) return;
+      const id = new URLSearchParams(window.location.search).get("playlist");
+      pushedPlaylist.current = id !== null;
+      selectFromHistory.current(id);
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
+  useEffect(() => { selectFromHistory.current = selectPlaylist; });
 
   useEffect(() => {
     if (!selectedId) return; const controller = new AbortController();
@@ -65,6 +89,9 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
     if (kind === publicKind) return;
     setPublicKind(kind);
     selectPlaylist(window.matchMedia("(max-width:720px)").matches ? null : playlists.find(playlist => playlist.publicKind === kind)?.id ?? null);
+  }
+  function showAllPlaylists() {
+    if (pushedPlaylist.current) { pushedPlaylist.current = false; window.history.back(); } else selectPlaylist(null);
   }
   function retryLoad() { setLoading(true); setError(""); setItems([]); setItemError(""); setLoadingItems(selectedId !== null); setRetry((value) => value + 1); }
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -140,7 +167,7 @@ export function PlaylistLibrary({ account, publicBrowse=false, initialSelectedId
         </> : playlists.map(renderPlaylist)}
       </nav>
       {selectedId ? <section className={styles.collection} aria-busy={loadingItems} aria-labelledby="playlist-heading">
-        <button className={styles.mobileBack} type="button" onClick={() => setSelectedId(null)}><MobileIcon name="back" />All playlists</button>
+        <button className={styles.mobileBack} type="button" onClick={showAllPlaylists}><MobileIcon name="back" />All playlists</button>
         <div className={styles.collectionHeading}><div><h2 id="playlist-heading">{selected?.name}</h2><span>{selected?.itemCount ?? 0} {selected?.itemCount === 1 ? "title" : "titles"}</span></div><div className={styles.collectionActions}>{!publicBrowse?<><button className={styles.secondaryButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "rename", playlist: selected })}>Rename</button><button className={styles.textButton} type="button" disabled={!selected || busy} onClick={() => selected && openEditor({ kind: "delete", playlist: selected })}>Delete playlist</button></>:null}</div></div>
         {selected?<div className={styles.collectionTools}>{selected.description?<p>{selected.description}</p>:null}<div className={styles.bulkActions}>{publicBrowse?<PlaylistTransferButton key={`copy-${selected.id}`} playlist={selected} source="public" copy/>:null}<PlaylistTransferButton key={`merge-${selected.id}`} playlist={selected} source={publicBrowse?"public":"mine"} onSaved={savedCollection}/></div>{!publicBrowse && selected.isPublic?<div className={styles.visibility}><span><strong>Shared publicly</strong><small>Signed-in Novi users can browse this playlist. Playlists can no longer be made public, so once you stop sharing it stays private.</small></span><button className={styles.secondaryButton} type="button" disabled={busy} onClick={()=>void stopSharing()}>Stop sharing</button></div>:null}</div>:null}
         {itemError ? <p className={styles.error} role="alert">{itemError} <button className={styles.textButton} type="button" onClick={retryLoad}>Retry</button></p> : null}

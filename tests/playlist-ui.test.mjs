@@ -27,3 +27,12 @@ test("users cannot make their own playlists public", async () => {
   const route = await read("app/api/v1/playlists/[playlistId]/route.ts");
   assert.ok(route.includes('value.isPublic === true) throw new PlaylistError(403,'));
 });
+
+test("opening a playlist on phones adds a history entry so Back returns to the list", async () => {
+  const library = await read("app/playlists/playlist-library.tsx");
+  assert.ok(library.includes('if (selectedId && !shown) { window.history.pushState(null, "", next); pushedPlaylist.current = true; }'));
+  assert.ok(library.includes('window.addEventListener("popstate", restore);'));
+  assert.ok(library.includes("if (pushedPlaylist.current) { pushedPlaylist.current = false; window.history.back(); } else selectPlaylist(null);"));
+  assert.match(library, /onClick=\{showAllPlaylists\}><MobileIcon name="back" \/>All playlists/);
+  assert.match(await read("app/playlists/page.tsx"), /initialSelectedId=\{typeof params\.playlist === "string" \? params\.playlist : null\}/);
+});

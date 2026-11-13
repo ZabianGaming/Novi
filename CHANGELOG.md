@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-12 - Back from a playlist returns to Playlists on phones
+
+- Opening a playlist on a phone-width screen (iPhone, narrow iPad windows)
+  changed only on-screen state, so swipe-back or the browser Back button left
+  Playlists entirely and went Home. Opening a playlist now adds a history entry
+  (/playlists?playlist=<id>), so Back returns to the playlist list; the "All
+  playlists" button uses the same entry. Public Playlists works the same way.
+- /playlists?playlist=<id> also opens that playlist directly on reload.
+- Checked at iPhone width against a local production build (open, swipe back,
+  All playlists, forward, reload). Full build and test suite pass (1,415).
+
 ## 2026-11-12 - Full posters on the TV watchlist
 
 - The TV My Watchlist grid cropped portrait artwork into near-square tiles.
