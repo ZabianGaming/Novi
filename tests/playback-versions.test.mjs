@@ -132,7 +132,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"1","current size/quality preference wins over prior success");
     nearTarget=true;
     const selection={...deviceInput,successfulVersionHashes:[hash(3)]};
-    assert.equal(exports.findDownload([...downloads.values()],"Example",null,null,"2020",null,0,false,"movie",selection).id,3,"existing ready copies use the same success preference");
+    assert.equal(exports.findDownload([...downloads.values()],{title:"Example",year:"2020",mediaType:"movie"},selection).id,3,"existing ready copies use the same success preference");
     await exports.rejectWatchVersion(deviceInput,"source_torbox_3_0");
     assert.equal((await exports.submitBestTorrent(deviceInput,false)).jobId,"1","rejection overrides successful evidence");
     const beforeSwitch = searches;
