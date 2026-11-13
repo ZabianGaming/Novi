@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable @next/next/no-img-element -- TV artwork uses the provider URL directly, with a stable local fallback. */
 import { useState } from "react";
 import styles from "./browse.module.css";
 export function TvArtwork({ src, fallbackSrc, name, eager = false, contain = false }: { src?: string | null; fallbackSrc?: string | null; name: string; eager?: boolean; contain?: boolean }) {

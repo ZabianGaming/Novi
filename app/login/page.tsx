@@ -1,7 +1,6 @@
 /* eslint-disable @next/next/no-css-tags -- Pairing CSS is shared byte-for-byte with the packaged TV client. */
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { LoginClient } from "./login-client";
-/* eslint-disable @next/next/no-html-link-for-pages -- sign-in pages load the app fresh */
 import styles from "./login.module.css";
 import { NoviWordmark } from "../novi-mark";
 import foundation from "../tv/foundation.module.css";

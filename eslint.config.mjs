@@ -32,6 +32,8 @@ const eslintConfig = defineConfig([
   reactHooks.configs.flat["recommended-latest"],
   jsxA11y.flatConfigs.recommended,
   next.configs["core-web-vitals"],
+  // vinext serves images and same-origin pages directly, without Next image or link handling.
+  { rules: { "@next/next/no-img-element": "off", "@next/next/no-html-link-for-pages": "off" } },
   {
     languageOptions: {
       globals: {
