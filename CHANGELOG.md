@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-13 - Full code audit and remediation plan
+
+- Added `docs/code-audit-2026-11-13.md`: an LLM-executable audit of the whole
+  codebase, grouped into eight work packages (tooling hygiene, API route
+  helpers, acquisition service, provider clients, dead code, front-end
+  duplication, media worker and scripts, consistency). Each task names the
+  files and lines, the exact change, the verification command and the commit
+  message; owner decisions (React TV screens, local profiles, drizzle history)
+  are marked and not pre-decided.
+- Baseline recorded: `tsc` clean; ESLint reports 10,129 problems of which
+  9,840 come from untracked `.wrangler/` output; knip finds 16 unused files and
+  32 unused exports; jscpd finds 19 clones, mostly 73 copies of the route
+  `problem()` helper.
+- Documentation only; no runtime changes.
+
 ## 2026-11-12 - Desktop/iOS button style across the TV app
 
 - Every TV button now uses the flat, brand-tinted desktop/iOS style (8 px
