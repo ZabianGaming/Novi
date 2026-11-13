@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-12 - Desktop/iOS button style across the TV app
+
+- Every TV button now uses the flat, brand-tinted desktop/iOS style (8 px
+  corners, semibold labels, brand border and fill on focus): recent searches,
+  search, settings and their On/Off toggles (On shows green), Refresh/Sign out,
+  playlist tabs and public and user playlist buttons, playlist dialogs, Back,
+  sign-in and TV pairing buttons. Old grey pills and grey-blue fills are gone.
+- The season dropdown is now a menu like desktop's: borderless rows, the
+  current season tinted, the focused row highlighted, and a thin scrollbar.
+- The video player overlay keeps its own translucent controls.
+- Checked at 1920x1080 in a browser against the old styles. Full build and
+  test suite pass (1,417 tests).
+
 ## 2026-11-12 - Desktop/iOS-style controls on TV title details
 
 - TV title details now use the same controls as desktop and iOS. The play

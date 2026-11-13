@@ -39,10 +39,11 @@ p, small { color: #bac4d8; line-height: 1.45; }
 .copy p { margin: 0 0 16px; }
 .eyebrow { color: #c4b5ff; font-size: 20px; }
 .overview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-button, a, select { display: inline-block; font: inherit; color: inherit; background: #222b40; border: 1px solid #414d65; border-radius: 12px; padding: 12px 20px; text-decoration: none; cursor: pointer; }
-.pill { border-radius: 999px; background: #777797; border-color: #a9a9c7; margin-right: 10px; }
+/* Buttons match the desktop and iOS apps: flat, brand-tinted, 8px corners. */
+button, a, select { display: inline-block; font: inherit; font-weight: 650; color: inherit; background: #171a2c; border: 1px solid rgba(154,165,240,.28); border-radius: 8px; padding: 12px 20px; text-decoration: none; cursor: pointer; }
+.pill { margin-right: 10px; }
 button:focus, a:focus, select:focus, input:focus { outline: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.88), 0 0 10px rgba(255,255,255,.16); }
-.pill:focus { background: #fff; color: #202132; box-shadow: 0 0 0 2px rgba(255,255,255,.88), 0 0 10px rgba(255,255,255,.16); }
+main button:focus, main a:focus, #detail button:focus, #playlist-page button:focus, #playlist-picker button:focus, #player-menu button:focus { border-color: #9aa5f0; background-color: #20243a; }
 #rows section { margin-bottom: 34px; }
 .rail { display: flex; padding: 26px 24px; margin: -18px -16px; overflow-x: auto; scrollbar-width: none; }
 .rail::-webkit-scrollbar { display: none; }
@@ -69,7 +70,7 @@ input { display: block; width: 440px; max-width: 100%; padding: 12px; margin-top
 #settings p { margin: 12px 0; }
 .tv-setting-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; max-width: 580px; text-align: left; }
 .tv-setting-toggle span { margin-left: 20px; color: #bac4d8; }
-.tv-setting-toggle[aria-pressed="true"] span { color: #f5f6fc; }
+.tv-setting-toggle[aria-pressed="true"] span { color: #83d5aa; }
 .tv-setting-toggle + .tv-setting-toggle { margin-top: 10px; }
 #episode-autoplay-status:empty { display: none; }
 #check-for-updates[aria-disabled="true"] { opacity: .6; }
@@ -87,7 +88,7 @@ dialog #back { margin-bottom: 24px; }
 
 
 .title-actions { display: flex; flex-wrap: wrap; align-items: center; }
-.title-actions button { margin: 5px 10px 5px 0; border-radius: 999px; }
+.title-actions button { margin: 5px 10px 5px 0; }
 #detail .copy { width: 84%; max-width: 1420px; }
 #playlist-picker { top: 0; right: 0; bottom: 0; left: 0; margin: auto; width: 85vw; max-width: 560px; height: fit-content; max-height: 75vh; padding: 28px; border: 1px solid #414d65; border-radius: 18px; background: #141d2b; }
 #playlist-picker::backdrop { background: rgba(0,0,0,.65); }
@@ -95,7 +96,7 @@ dialog #back { margin-bottom: 24px; }
 #playlist-choices { display: grid; gap: 10px; margin-bottom: 16px; }
 #playlist-choices button { text-align: left; overflow-wrap: anywhere; }
 #playlist-list button { margin: 0 12px 12px 0; }
-button[aria-pressed="true"] { border-color: #c4b5ff; }
+button[aria-pressed="true"] { border-color: #9aa5f0; }
 button:disabled { opacity: .55; }
 
 main::after, dialog::after { content: ""; display: block; height: 15vh; min-height: 120px; }
@@ -117,7 +118,7 @@ main::after, dialog::after { content: ""; display: block; height: 15vh; min-heig
 #episode-list { margin-left: -24px; }
 /* Leave room for the final episode to reach the same leading position. */
 #episode-list:not(:empty)::after { content: ""; flex: 0 0 calc(100% - 28vw - 18px); min-width: calc(100% - 458px); }
-.episode-watch-action { margin: 14px 0 0; border-radius: 999px; }
+.episode-watch-action { margin: 14px 0 0; }
 #back-to-search { position: fixed; top: 4vh; left: 142px; z-index: 3; }
 .search-results .preview-copy { padding-top: calc(4vh + 68px); }
 .search-results:not(.has-preview) #heading { padding-top: calc(4vh + 36px); }
@@ -128,10 +129,9 @@ body.signing-in main { min-height: 100vh; display: flex; flex-direction: column;
 body.signing-in main::after { display: none; }
 #login { width: 440px; max-width: 100%; }
 
-#watch:not(:focus) { background: #222b40; border-color: #414d65; }
 #watch { margin: 5px 10px 5px 0; }
 .season-select { display: inline-block; position: relative; margin: 0 0 18px; }
-#season { -webkit-appearance: none; appearance: none; border-radius: 999px; min-height: 54px; padding: 12px 48px 12px 22px; line-height: 1.2; }
+#season { -webkit-appearance: none; appearance: none; min-height: 54px; padding: 12px 48px 12px 22px; line-height: 1.2; }
 .season-select svg { position: absolute; right: 17px; top: 50%; width: 20px; height: 20px; transform: translateY(-50%); pointer-events: none; }
 .episode-card { transition: transform 170ms ease-out; }
 .episode-card:focus { z-index: 1; transform: scale(1.04); }
@@ -176,7 +176,7 @@ body.signing-in main::after { display: none; }
 .status-line { display: flex; align-items: center; }
 body.signing-in .status-line { justify-content: center; }
 #auth-spinner { width: 22px; height: 22px; margin: 0 12px 0 0; flex: none; }
-#season-mark { margin-left: 12px; border-radius: 999px; }
+#season-mark { margin-left: 12px; }
 .category-art img { object-fit: contain; }
 .category-art { background: #141d2b; }
 .media-type-tag { position: absolute; top: 8px; left: 8px; padding: 4px 8px; border-radius: 6px; background: rgba(8,12,19,.88); color: #fff; font-size: 15px; }
@@ -197,7 +197,7 @@ body.signing-in .status-line { justify-content: center; }
 #related-movies section { position: relative; margin-bottom: 24px; }
 
 .playlist-type-tabs { display: flex; margin-bottom: 18px; }
-.playlist-type-tabs button[aria-pressed="true"] { background: #293b5b; border-color: #a1b8de; }
+.playlist-type-tabs button[aria-pressed="true"] { background: #20243a; border-color: #9aa5f0; color: #f7f7f5; }
 
 #detail .title-icon-action { display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; padding: 0; margin: 5px 10px 5px 0; border-radius: 50%; }
 #detail .title-icon-action svg { width: 26px; height: 26px; }
@@ -207,8 +207,12 @@ body.signing-in .status-line { justify-content: center; }
 
 #title-progress { margin: 6px 0; font-weight: 650; color: #e5ebf9; }
 #season-options { position: absolute; top: 100%; left: 0; z-index: 3; min-width: 100%; max-height: 32vh; overflow-y: auto; padding: 6px; background: #151d2e; border: 1px solid #515c72; border-radius: 12px; }
-#season-options button { display: block; width: 100%; text-align: left; white-space: nowrap; }
-#season-options button[aria-current="true"] { color: #ffd66b; }
+/* Season list: menu rows like the desktop "More options" menu, not stacked buttons. */
+#season-options button { display: block; width: 100%; margin: 0 0 2px; padding: 12px 18px; border: 0; border-radius: 6px; background: transparent; text-align: left; white-space: nowrap; }
+#season-options button[aria-current="true"] { color: #cbcdf6; background: rgba(154,165,240,.12); }
+#season-options button:focus { background: #20243a; color: #cbcdf6; }
+#season-options::-webkit-scrollbar { width: 6px; }
+#season-options::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(154,165,240,.4); }
 
 #playlist-new-form { margin: 12px 0; }
 #playlist-new-form label { display: block; margin-bottom: 12px; }
@@ -242,5 +246,5 @@ body.signing-in .status-line { justify-content: center; }
 #season-mark svg, .episode-watch-action svg { flex: none; width: 22px; height: 22px; margin-right: 9px; }
 .episode-watch-action[aria-pressed="true"], #season-mark.is-watched { border-color: #83d5aa; color: #83d5aa; }
 #season { min-height: 52px; }
-#season-options { border-color: rgba(154,165,240,.28); border-radius: 8px; background: #101221; }
+#season-options { padding: 6px; border-color: rgba(154,165,240,.3); border-radius: 9px; background: #101221; box-shadow: 0 12px 35px rgba(0,0,0,.5); }
 

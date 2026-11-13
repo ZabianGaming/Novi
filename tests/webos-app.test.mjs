@@ -478,3 +478,14 @@ test("TV title details use the desktop/iOS control styles", async () => {
   const block = css.slice(css.indexOf("/* Title details: the same controls"));
   assert.doesNotMatch(block.replace(/\/\*[\s\S]*?\*\//g, ""), /animation|transition/);
 });
+
+test("TV buttons share the desktop/iOS style everywhere, including the season menu", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const dir = new URL("../installer/webos/standalone/", import.meta.url);
+  const css = await readFile(new URL("launcher.css", dir), "utf8"), pairing = await readFile(new URL("pairing.css", dir), "utf8");
+  assert.match(css, /button, a, select \{[^}]*background: #171a2c; border: 1px solid rgba\(154,165,240,\.28\); border-radius: 8px;/);
+  assert.doesNotMatch(css, /#222b40|#777797|#414d65 *}/, "old button colours are gone");
+  assert.doesNotMatch(css.replace(/\.player-actions button \{[^}]*\}|#player-timeline[^{]*\{[^}]*\}/g, ""), /border-radius: 999px/, "no pill buttons outside the player");
+  assert.match(css, /#season-options button \{[^}]*border: 0; border-radius: 6px; background: transparent;/);
+  assert.match(pairing, /\.tv-pairing button \{[^}]*border-radius: 8px; background: #171a2c;/);
+});

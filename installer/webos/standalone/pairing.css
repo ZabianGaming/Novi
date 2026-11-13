@@ -8,9 +8,9 @@
 .tv-pairing-code { display: block; font-size: 34px; letter-spacing: .12em; }
 .tv-pairing .tv-pairing-address { font-size: 18px; overflow-wrap: anywhere; }
 .tv-pairing-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
-.tv-pairing button { border: 1px solid #58617a; border-radius: 12px; background: #222b40; color: #f5f6fc; font: inherit; padding: 14px 20px; cursor: pointer; }
+.tv-pairing button { border: 1px solid rgba(154,165,240,.28); border-radius: 8px; background: #171a2c; color: #f5f6fc; font: inherit; font-weight: 650; padding: 14px 20px; cursor: pointer; }
 .tv-pairing button:disabled { opacity: .55; cursor: default; }
-.tv-pairing button:focus { outline: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.88), 0 0 10px rgba(255,255,255,.16); }
+.tv-pairing button:focus { outline: 0; border-color: #9aa5f0; background: #20243a; box-shadow: 0 0 0 2px rgba(255,255,255,.88), 0 0 10px rgba(255,255,255,.16); }
 @media(max-height:800px) {
   .tv-pairing { font-size: 18px; }
   .tv-pairing h2 { font-size: 24px; margin-bottom: 8px; }
