@@ -43,7 +43,8 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     const merged=await (await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id,userId:"another-user"})).json();assert.equal(merged.addedCount,1);
     const repeated=await (await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id})).json();assert.equal(repeated.addedCount,0);
     const copied=await (await request(`/api/v1/playlists/collection_harry-potter/transfer`,"POST",{source:"public"})).json();assert.equal(copied.playlist.itemCount,8);assert.equal(copied.playlist.isPublic,false);
-    assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:true})).status,200);
+    assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:true})).status,403);
+    assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:false})).status,200);
     assert.equal((await request(`/api/v1/playlists/${copied.playlist.id}`,"PATCH",{isPublic:"yes"})).status,400);
     assert.equal((await request("/playlists/public")).status,200);
     const linkedPage = await request(`/playlists/public?playlist=${foreign.id}`);

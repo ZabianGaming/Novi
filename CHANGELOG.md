@@ -1,5 +1,91 @@
 # Changelog
 
+## 2026-11-12 - Desktop/iOS button style across the TV app
+
+- Every TV button now uses the flat, brand-tinted desktop/iOS style (8 px
+  corners, semibold labels, brand border and fill on focus): recent searches,
+  search, settings and their On/Off toggles (On shows green), Refresh/Sign out,
+  playlist tabs and public and user playlist buttons, playlist dialogs, Back,
+  sign-in and TV pairing buttons. Old grey pills and grey-blue fills are gone.
+- The season dropdown is now a menu like desktop's: borderless rows, the
+  current season tinted, the focused row highlighted, and a thin scrollbar.
+- The video player overlay keeps its own translucent controls.
+- Checked at 1920x1080 in a browser against the old styles. Full build and
+  test suite pass (1,417 tests).
+
+## 2026-11-12 - Desktop/iOS-style controls on TV title details
+
+- TV title details now use the same controls as desktop and iOS. The play
+  button is the light primary button with a visible PLAY / RESUME label. Start
+  over, Mark watched, Watchlist, Add to playlist and Save in cloud are
+  rounded-square icon buttons that keep their gold/green states. Back, Season,
+  Shuffle, Mark season as watched and each episode's Mark watched use the flat
+  brand-tinted button style with a check icon; watched items show green.
+- Styles only: no animations are added, focus order and remote navigation are
+  unchanged, and screen-reader labels stay the same. Applies to LG webOS,
+  Samsung Tizen and hosted /tv/app.
+- Checked at 1920x1080 in a browser against the new and old styles. Full build
+  and test suite pass (1,416 tests).
+
+## 2026-11-12 - Back from a playlist returns to Playlists on phones
+
+- Opening a playlist on a phone-width screen (iPhone, narrow iPad windows)
+  changed only on-screen state, so swipe-back or the browser Back button left
+  Playlists entirely and went Home. Opening a playlist now adds a history entry
+  (/playlists?playlist=<id>), so Back returns to the playlist list; the "All
+  playlists" button uses the same entry. Public Playlists works the same way.
+- /playlists?playlist=<id> also opens that playlist directly on reload.
+- Checked at iPhone width against a local production build (open, swipe back,
+  All playlists, forward, reload). Full build and test suite pass (1,415).
+
+## 2026-11-12 - Full posters on the TV watchlist
+
+- The TV My Watchlist grid cropped portrait artwork into near-square tiles.
+  It now uses the same full, uncropped poster cards as TV search and
+  playlists. Applies to LG webOS, Samsung Tizen and hosted /tv/app.
+- Full build and test suite: 1,413 of 1,414 passed; the one failure
+  (media-worker-library, unrelated) passed on two reruns.
+
+## 2026-11-12 - TV overlay stays up while buffering (#15)
+
+- The TV player overlay auto-hid after 3.5 s even while "Buffering..." and the
+  spinner showed. Auto-hide now waits while the spinner is visible (buffering,
+  starting playback, loading captions) and resumes once it clears.
+- Buffering also clears when playback advances again without a "playing"
+  event, which some TV engines skip after a stall, so the overlay cannot stay
+  stuck on screen.
+- Applies to LG webOS, Samsung Tizen and hosted /tv/app. Full build and test
+  suite pass (1,413 tests); the new check fails without the fix.
+
+## 2026-11-12 - Playlist UI clean-up (#16)
+
+- Phone playlist rows now span the full screen width; a 240 px cap left over
+  from the old horizontal strip held them to about 75%.
+- Public Playlists goes back to the Playlists tab: the phone/iPad header back
+  arrow (previously Home) and a "Back to Playlists" button replacing "My
+  playlists" on desktop. Both links navigate in-app. On TV, public playlists
+  already open over the Playlists screen and Back returns there.
+- Users can no longer make their own playlists public. The Public playlist
+  switch is removed and the API answers 403 to isPublic: true. Owners of a
+  playlist that is already public see "Shared publicly" with Stop sharing.
+  Existing community playlists stay listed; no data or schema change.
+- Full build and test suite pass (1,413 tests).
+
+## 2026-11-12 - Playback selection matches conversion limits; unknown runtimes
+
+- "This file exceeds the verified provider conversion profile": when a file
+  needs TorBox's H.264/AAC conversion, playback verifies the real stream is at
+  most 1080p and 8-bit, but selection only checked codec and dynamic range from
+  the name. Selection now also skips conversion candidates named 1440p, 2160p,
+  4K/UHD/8K or 10-bit, so it picks a version that can play. Files the device
+  plays directly are unaffected.
+- "Runtime must be between 0 and 1440 minutes": TheTVDB reports a runtime of 0
+  for many new and upcoming movies (7 of 118 current movies checked), which the
+  title page sent as-is. Runtimes of 0 are now unknown in the catalog, the
+  client sends only positive runtimes, and the watch API treats 0 as unknown;
+  the error wording is corrected for genuinely invalid values.
+- Full build and test suite pass (1,410 tests).
+
 ## 2026-11-12 - Centred title details on phones
 
 - Centre the title, year/type/runtime row and actions under the artwork on

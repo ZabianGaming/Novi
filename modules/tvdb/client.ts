@@ -315,7 +315,7 @@ export class TvdbClient {
       if (!episode.id || !Number.isInteger(episode.number) || !Number.isInteger(episode.seasonNumber)) return [];
       const english = englishEpisodes.get(episode.id);
       const absoluteNumber = Number.isInteger(episode.absoluteNumber) ? Number(episode.absoluteNumber) : Number.isInteger(english?.absoluteNumber) ? Number(english?.absoluteNumber) : null;
-      return [{ runtimeMinutes: episode.runtime ?? english?.runtime ?? record.averageRuntime ?? record.runtime ?? null, tvdbId: episode.id, name: english?.name || `Episode ${episode.number}`, seasonNumber: episode.seasonNumber!, episodeNumber: episode.number!, absoluteNumber, overview: english?.overview || null, imageUrl: artwork(episode.image), aired: episode.aired || null }];
+      return [{ runtimeMinutes: positiveMinutes(episode.runtime, english?.runtime, record.averageRuntime, record.runtime), tvdbId: episode.id, name: english?.name || `Episode ${episode.number}`, seasonNumber: episode.seasonNumber!, episodeNumber: episode.number!, absoluteNumber, overview: english?.overview || null, imageUrl: artwork(episode.image), aired: episode.aired || null }];
     }) : [];
     const seasonNumbers = [...new Set(episodes.map((episode) => episode.seasonNumber))].sort((a, b) => {
       if (a === 0) return 1;
@@ -324,7 +324,7 @@ export class TvdbClient {
     });
     const tmdb = record.remoteIds?.find((remote) => remote.sourceName === "TheMovieDB.com" || remote.type === 10)?.id;
     const imdb = record.remoteIds?.find((remote) => remote.sourceName?.toLowerCase().includes("imdb") || remote.type === 2)?.id;
-    return { ...normalize(record, mediaType), releaseDate: recordDate(record, mediaType), name: englishTitle?.name || record.name, overview: englishTitle?.overview || (mediaType === "movie" && (!record.primary_language || record.primary_language === "eng") ? record.overview : null) || null, tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null, runtime: record.runtime ?? record.averageRuntime ?? null, status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
+    return { ...normalize(record, mediaType), releaseDate: recordDate(record, mediaType), name: englishTitle?.name || record.name, overview: englishTitle?.overview || (mediaType === "movie" && (!record.primary_language || record.primary_language === "eng") ? record.overview : null) || null, tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null, runtime: positiveMinutes(record.runtime, record.averageRuntime), status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
   }
 
   private async movieReleaseDate(id: number) { const record = await this.optional<ExtendedRecord>(`movies/${id}/extended`); return record ? recordDate(record, "movie") : null; }
@@ -364,3 +364,9 @@ function upcomingItem(item: CatalogItem) { return isUpcomingRelease(item); }
 function firstArtwork(...values: Array<string | undefined>) { for (const value of values) { const image = artwork(value); if (image) return image; } return null; }
 function artwork(value?: string) { if (!value || /\/images\/missing\//i.test(value)) return null; if (value.startsWith("https://")) return value; if (value.includes(":")) return null; return `${ART}/${value.replace(/^\/+/, "")}`; }
 function interleave<T>(left: T[], right: T[]) { const result: T[] = []; const length = Math.max(left.length, right.length); for (let index = 0; index < length; index += 1) { if (left[index]) result.push(left[index]); if (right[index]) result.push(right[index]); } return result; }
+
+/** TheTVDB reports 0 when a runtime is unknown (common for new and upcoming
+ * movies); treat it, and any other non-positive value, as unknown. */
+export function positiveMinutes(...values: Array<number | null | undefined>): number | null {
+  return values.find((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0) ?? null;
+}

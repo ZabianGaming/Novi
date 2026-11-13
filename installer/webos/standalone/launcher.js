@@ -710,11 +710,20 @@
     byId("episode-overview").textContent = episode.overview || "";
   }
 
+  var WATCHED_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>';
+  function setSeasonMarkLabel(watched) {
+    seasonMark.innerHTML = WATCHED_ICON + "<span></span>";
+    seasonMark.lastChild.textContent = watched ? "Season watched" : "Mark season as watched";
+    seasonMark.classList.toggle("is-watched", Boolean(watched));
+  }
   function updateEpisodeWatched(card) {
     var episode = card.episode, action = card.watchedAction;
     card.classList.toggle("episode-watched", episode.watched);
-    action.textContent = episode.watched ? "Mark unwatched" : "Mark watched";
-    action.setAttribute("aria-label", action.textContent + ", season " + episode.seasonNumber + ", episode " + episode.episodeNumber);
+    var label = episode.watched ? "Mark unwatched" : "Mark watched";
+    action.innerHTML = WATCHED_ICON + "<span></span>";
+    action.lastChild.textContent = label;
+    action.setAttribute("aria-pressed", String(Boolean(episode.watched)));
+    action.setAttribute("aria-label", label + ", season " + episode.seasonNumber + ", episode " + episode.episodeNumber);
     if (selectedEpisode && selectedEpisode.card === card) selectEpisode(episode, card);
   }
 
@@ -871,13 +880,15 @@
     }).then(function () { if (cloudRequest === controller) cloudRequest = null; });
   }
 
-  var titleActionLabel = byId("title-action-label");
+  var titleActionLabel = byId("title-action-label"), watchLabel = byId("watch-label");
   function showTitleActionLabel(button) {
-    titleActionLabel.textContent = button ? button.getAttribute("aria-label") : "";
+    // The play button carries its own visible label; icon buttons show theirs below the row.
+    titleActionLabel.textContent = button && button !== watch ? button.getAttribute("aria-label") : "";
   }
   function labelTitleAction(button, label) {
     button.setAttribute("aria-label", label);
     button.title = label;
+    if (button === watch) watchLabel.textContent = /^Continue/.test(label) ? "Resume" : "Play";
     if (document.activeElement === button) showTitleActionLabel(button);
   }
   Array.prototype.forEach.call(detail.querySelectorAll(".title-icon-action"), function (button) {
@@ -967,7 +978,7 @@
         seasonOptions.appendChild(option);
       });
       seasonMark.disabled = !data.canMarkSeason || data.seasonWatched;
-      seasonMark.textContent = data.seasonWatched ? "Season watched" : "Mark season as watched";
+      setSeasonMarkLabel(data.seasonWatched);
       var initialCard;
       (data.episodes || []).forEach(function (episode) {
         var tile = document.createElement("div"), action = document.createElement("button");
@@ -1223,7 +1234,7 @@
     var buttons = items.map(function (item, position) {
       var isCategory = Boolean(genre) || index >= 8;
       var artClass = isCategory ? "art category-art" : "art";
-      if (view === "search" || view === "playlists") artClass += " full-poster";
+      if (view === "search" || view === "playlists" || view === "watchlist") artClass += " full-poster";
       var button = posterButton(item, index + start + position, artClass);
       var art = button.firstElementChild;
       if (isCategory) {

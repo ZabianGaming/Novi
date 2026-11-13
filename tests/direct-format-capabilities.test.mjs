@@ -65,3 +65,17 @@ test("Pro conversion admits SDR HEVC only with an H.264/AAC device output profil
   assert.equal(directFormatAllowed("Example.AV1.mkv", profile), false);
   assert.equal(directFormatAllowed("Example.x265.mkv", {...windows, providerStreaming:true}), false);
 });
+
+test("conversion selection skips releases named above 1080p or 10-bit, matching playback verification", () => {
+  const profile = {directOnly:true, providerStreaming:true, deviceProfile:{directPlayProfiles:[{container:["mp4"], videoCodecs:["h264"], audioCodecs:["aac"]}]}};
+  for (const name of ["Example.2160p.WEB-DL.x265.mkv", "Example.4K.x265.mkv", "Example.UHD.BluRay.x265.mkv", "Example.1440p.x265.mkv", "Example.1080p.x265.10bit.mkv", "Example.1080p.10-bit.HEVC.mkv", "Example.1080p.Hi10P.HEVC.mkv"]) {
+    assert.equal(directFormatAllowed(name, profile), false, name);
+  }
+  assert.equal(directFormatAllowed("movie.mkv", profile, "Example.2160p.x265-GROUP"), false, "the release name counts too");
+  assert.equal(directFormatAllowed("Example.1080p.x265.mkv", profile), true);
+  assert.equal(directFormatAllowed("Example.720p.x264.mkv", profile), true);
+  assert.equal(directFormatAllowed("Example.x265.mkv", profile), true, "unnamed resolution stays eligible; playback still verifies it");
+  // Files the device plays directly never need conversion, so the limit does not apply.
+  const hevcDevice = {directOnly:true, providerStreaming:true, deviceProfile:{directPlayProfiles:[{container:["mp4"], videoCodecs:["h264","hevc"], audioCodecs:["aac"]}]}};
+  assert.equal(directFormatAllowed("Example.2160p.x265.10bit.mp4", hevcDevice), true);
+});
