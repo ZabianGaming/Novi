@@ -2,6 +2,9 @@ import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client"
 import { TorBoxClientError } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { hlsArtifactResponse } from "@/modules/playback/hls-response";
+import { problemFor } from "@/modules/http/problem";
+const deliveryProblem = problemFor("Playback delivery error");
+const problem = (status: number, code: string, detail: string) => deliveryProblem(status, code, detail, status === 503 ? { headers: { "retry-after": "3" } } : {});
 
 export async function GET(_request: Request, context: { params: Promise<{ torrentId: string; fileId: string; fileName: string }> }) {
   const { torrentId: rawTorrentId, fileId: rawFileId, fileName } = await context.params;
@@ -21,4 +24,3 @@ export async function GET(_request: Request, context: { params: Promise<{ torren
   }
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback delivery error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(status === 503 ? { "retry-after": "3" } : {}) } }); }

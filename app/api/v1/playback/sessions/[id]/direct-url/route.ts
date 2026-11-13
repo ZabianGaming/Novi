@@ -8,6 +8,9 @@ import { getRuntimeBindings } from "@/modules/runtime";
 import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { sourceRecord, SourceStorageError } from "@/modules/media-sources/cloud-store";
+import { problemFor } from "@/modules/http/problem";
+const routeProblem = problemFor("Playback link error");
+const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getNoviUser();
@@ -42,6 +45,3 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
   } catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return problem(502, "direct_url_failed", "Novi could not renew the TorBox playback link."); }
 }
 
-function problem(status: number, code: string, detail: string, retryAfter?: number) {
-  return Response.json({ ...(retryAfter ? { retryAfterSeconds:retryAfter } : {}), type: `https://novi.local/problems/${code}`, title: "Playback link error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(retryAfter ? { "retry-after":String(retryAfter) } : {}) } });
-}

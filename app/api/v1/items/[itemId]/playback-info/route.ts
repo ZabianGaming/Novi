@@ -29,6 +29,9 @@ import { D1ActivityRepository } from "@/modules/observability/activity-repositor
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
 import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityStatements, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
 import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
+import { problemFor } from "@/modules/http/problem";
+const routeProblem = problemFor("Playback error");
+const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => routeProblem(status, code, detail, { extra, headers: typeof extra.retryAfterSeconds === "number" ? { "retry-after": String(extra.retryAfterSeconds) } : {} });
 
 interface RequestBody { providerStreaming?: boolean; resumeSource?:boolean; delivery?: "torbox-direct" | "novi"; deviceId?: string; startPositionSeconds?: number; sourceId?: string | null; audioStreamIndex?: number | null; subtitleStreamIndex?: number | null | "off"; quality?: "auto" | "original" | number; allowVideoStreamCopy?: boolean; allowDirectPlay?: boolean; allowRemux?: boolean; allowTranscoding?: boolean }
 
@@ -191,7 +194,6 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
   }
 }
-function problem(status: number, code: string, detail: string, extra: Record<string, unknown> = {}) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback error", status, detail, ...extra }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", ...(typeof extra.retryAfterSeconds === "number" ? { "retry-after":String(extra.retryAfterSeconds) } : {}) } }); }
 function transcodeWeight(source: Awaited<ReturnType<ReturnType<typeof createDefaultMediaSourceManager>["resolve"]>>[number]) { const video = source.streams.find((stream) => stream.type === "video"); if ((video?.height ?? 0) > 2160 || (video?.bitDepth ?? 8) > 8) return 4; if ((video?.height ?? 0) > 1080) return 3; return 1; }
 async function sourceOwnership(database: D1Database | undefined, id: string) { const row = await sourceRecord(database, id, true); if (!row) throw new Error("Playback source ownership is unavailable."); return { providerKey: row.provider_key }; }
 async function saveProbe(database: D1Database | undefined, source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>) {

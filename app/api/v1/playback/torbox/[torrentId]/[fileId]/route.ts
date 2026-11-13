@@ -1,4 +1,6 @@
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Playback delivery error");
 
 /** Release the shared compatible stream when a viewer stops watching. */
 export async function DELETE(_request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
@@ -10,4 +12,3 @@ export async function DELETE(_request: Request, context: { params: Promise<{ tor
   return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback delivery error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

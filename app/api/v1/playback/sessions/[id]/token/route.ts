@@ -3,6 +3,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { issuePlaybackToken } from "@/modules/playback/tokens";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Playback token error");
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to renew playback.");
@@ -16,4 +18,3 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
     return Response.json({ token, expiresAt: new Date(Date.now() + ttlSeconds * 1_000).toISOString() }, { headers: { "cache-control": "private, no-store" } });
   } catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return problem(502, "playback_session_unavailable", "The playback session is unavailable."); }
 }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback token error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

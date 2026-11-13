@@ -3,6 +3,7 @@
  * the statement, and the binding order in one place is what stops the two
  * routes drifting apart into subtly different column meanings.
  */
+export const PROGRESS_KEY = /^(?:movie:\d+|series:\d+:s\d+:e\d+)$/;
 export const PROGRESS_UPSERT_SQL = "INSERT INTO playback_progress (user_id, progress_key, tvdb_id, media_type, name, year, imdb_id, season_number, episode_number, episode_tvdb_id, episode_name, image_url, playback_href, position_seconds, duration_seconds, completed, watched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, progress_key) DO UPDATE SET name = excluded.name, year = excluded.year, imdb_id = excluded.imdb_id, episode_tvdb_id = excluded.episode_tvdb_id, episode_name = excluded.episode_name, image_url = excluded.image_url, playback_href = excluded.playback_href, position_seconds = excluded.position_seconds, duration_seconds = excluded.duration_seconds, completed = excluded.completed, watched_at = excluded.watched_at WHERE excluded.watched_at >= playback_progress.watched_at";
 
 export type ProgressRecord = NonNullable<ReturnType<typeof validProgress>>;

@@ -1,4 +1,6 @@
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Playback delivery error");
 
 /** Release the compatible stream for a local library asset when a viewer stops watching. */
 export async function DELETE(_request: Request, context: { params: Promise<{ assetId: string }> }) {
@@ -9,4 +11,3 @@ export async function DELETE(_request: Request, context: { params: Promise<{ ass
   return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback delivery error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

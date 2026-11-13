@@ -1,14 +1,15 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/playback/progress-record";
+import { PROGRESS_KEY, PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/playback/progress-record";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
 import { readResumeFences } from "@/modules/playback/resume-policy";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Playback progress error");
 
-const PROGRESS_KEY = /^(?:movie:\d+|series:\d+:s\d+:e\d+)$/;
 
 export async function PUT(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to save playback progress.");
@@ -36,4 +37,3 @@ export async function PUT(request: Request) {
   return Response.json({ saved: items.length, removed: removedKeys.length }, { headers: { "cache-control": "private, no-store" } });
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback progress error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
