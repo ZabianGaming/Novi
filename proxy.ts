@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { getSupabaseAuthConfiguration } from "./modules/accounts/supabase-config";
 import { requestGuard } from "./modules/security/request-policy";
+import { returnTo } from "./modules/security/return-to";
 
 // The acquisition tick is called by the loopback media worker, which holds the
 // shared worker token rather than a user session. It authenticates itself in the
@@ -20,7 +21,7 @@ export async function proxy(request: NextRequest) {
     if (setupRead || offlineAsset) { const result = secure(NextResponse.next(), request); result.headers.set("cache-control", "private, no-store"); return result; }
     if (request.nextUrl.pathname.startsWith("/api/") || !["GET", "HEAD"].includes(request.method)) return secure(Response.json({ type: "https://novi.local/problems/auth-configuration-unavailable", title: "Authentication setup required", status: 503, detail: "The server's authentication configuration is incomplete. Ask the owner to restore it." }, { status: 503, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }), request);
     const login = request.nextUrl.clone(); login.pathname = "/login"; login.search = "";
-    login.searchParams.set("returnTo", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+    login.searchParams.set("returnTo", returnTo(request));
     const result = secure(NextResponse.redirect(login), request); result.headers.set("cache-control", "private, no-store"); return result;
   }
   const downloadHandoff = request.method === "GET" || request.method === "HEAD" ? (/^\/downloads\/[a-f0-9-]{36}\/save$/i.test(request.nextUrl.pathname) || /^\/api\/v1\/downloads\/[a-f0-9-]{36}\/file$/i.test(request.nextUrl.pathname)) && request.nextUrl.searchParams.has("ticket") : false;
@@ -47,7 +48,7 @@ export async function proxy(request: NextRequest) {
   const login = request.nextUrl.clone();
   login.pathname = "/login";
   login.search = "";
-  login.searchParams.set("returnTo", `${request.nextUrl.pathname}${request.nextUrl.search}`);
+  login.searchParams.set("returnTo", returnTo(request));
   return secure(NextResponse.redirect(login), request);
 }
 

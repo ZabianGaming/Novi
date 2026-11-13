@@ -7,6 +7,7 @@ import { releaseLabel } from "@/modules/tvdb/release";
 import { CardQuickActions } from "./card-quick-actions";
 import { HomeMediaCard } from "./home-media-card";
 import homeStyles from "./home-rows.module.css";
+import { AppLink } from "./app-link";
 
 export interface CardItem extends CatalogItem {
   rank?: number;
@@ -54,7 +55,7 @@ export function CardGrid({ items }: { items: CardItem[] }) {
 export function ContentCard({ item }: { item: CardItem }) {
   return <article data-mobile-card className={styles.card}>
     <CardQuickActions item={item} />
-    <a href={titleHref(item)} aria-label={`View details for ${item.name}`}>
+    <AppLink href={titleHref(item)} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }} aria-label={`View details for ${item.name}`}>
       <div className={styles.poster}>
         {item.imageUrl ? <img src={item.imageUrl} alt="" loading="lazy" /> : <span>{item.name.slice(0, 1)}</span>}
         <span data-card-type className={styles.cardType}>{item.mediaType === "series" ? "Series" : "Movie"}</span>
@@ -64,6 +65,6 @@ export function ContentCard({ item }: { item: CardItem }) {
         <div data-card-meta className={styles.cardMeta}><span data-card-date>{releaseLabel(item.releaseDate) || item.year || "—"}</span><span data-card-year>{item.year || "Year unknown"}</span><span data-card-media-type className={styles.cardMediaType}>{item.mediaType === "series" ? "TV Show" : "Movie"}</span><span data-card-provider>TVDB</span></div>
         {item.reason ? <p className={styles.cardReason}>{item.reason}</p> : item.overview ? <p>{item.overview}</p> : <p>Open for full title details and availability.</p>}
       </div>
-    </a>
+    </AppLink>
   </article>;
 }

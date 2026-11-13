@@ -8,6 +8,7 @@ import { MobileIcon } from "./mobile-icon";
 import { CardQuickActions } from "./card-quick-actions";
 import { featuredPicks } from "./featured-picks";
 import styles from "./mobile-featured.module.css";
+import { AppLink } from "./app-link";
 
 interface ContinueFeature { id: string; name: string; imageUrl: string | null; label: string; detail: string; progress: number | null; title: ActionTitle; target: RequestTarget }
 export function MobileFeatured({ items, trending, releases, fallback }: { items: ContinueFeature[]; trending: CatalogItem[]; releases: CatalogItem[]; fallback: CatalogItem }) {
@@ -66,7 +67,7 @@ function FeatureActions({ item, catalog, href }: { item: ContinueFeature | null;
     catch (failure) { setMessage(failure instanceof Error ? failure.message : "Playback could not be prepared."); } finally { setBusy(false); }
   }
   return <div className={styles.actionArea}><div className={styles.actions}>
-    {!item && catalog.mediaType === "series" ? <a className={styles.primary} href={href}><MobileIcon name="play" />View episodes</a> : <button className={styles.primary} type="button" disabled={busy} onClick={() => void play()}><MobileIcon name="play" />{busy ? "Preparing…" : item ? item.label.startsWith("Resume") ? "Resume" : "Watch next" : "Play now"}</button>}
-    <a className={styles.secondary} href={href}>View details<MobileIcon name="chevron" /></a>
+    {!item && catalog.mediaType === "series" ? <AppLink className={styles.primary} href={href} preview={{ name: catalog.name, imageUrl: catalog.imageUrl, year: catalog.year || null, mediaType: catalog.mediaType }}><MobileIcon name="play" />View episodes</AppLink> : <button className={styles.primary} type="button" disabled={busy} onClick={() => void play()}><MobileIcon name="play" />{busy ? "Preparing…" : item ? item.label.startsWith("Resume") ? "Resume" : "Watch next" : "Play now"}</button>}
+    <AppLink className={styles.secondary} href={href} preview={{ name: catalog.name, imageUrl: catalog.imageUrl, year: catalog.year || null, mediaType: catalog.mediaType }}>View details<MobileIcon name="chevron" /></AppLink>
   </div>{message ? <p className={styles.status} role="status">{message}</p> : null}{busy ? <button className={styles.cancel} type="button" onClick={() => { launcher?.cancel(); setMessage("Playback preparation cancelled."); }}>Cancel</button> : null}</div>;
 }

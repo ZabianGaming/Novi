@@ -3,8 +3,8 @@ import {listWatchlist} from "@/modules/watchlist/store";
 import {listPlaybackProgress} from "@/modules/playback/progress-store";
 import {readContinueDismissals} from "@/modules/playback/continue-store";
 import {ensureNoviSchema} from "@/modules/persistence";
-import {resolveContinueWatching} from "./home-personal-rows";
-import { ContentBrowser, type CatalogView } from "./content-browser";
+import {resolveContinueWatching} from "../home-personal-rows";
+import { ContentBrowser, type CatalogView } from "../content-browser";
 import { getTvdbConfiguration } from "@/modules/tvdb/config";
 import { TvdbClient, type CatalogItem } from "@/modules/tvdb/client";
 import { CATALOG_GENRES } from "@/modules/tvdb/genres";
@@ -52,5 +52,5 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
     const database=getRuntimeBindings().DB;if(!database)return new Set<string>();
     try { await ensureNoviSchema(database);const rows=await database.prepare("SELECT season_number AS seasonNumber,episode_number AS episodeNumber FROM media_assets WHERE tvdb_id=? AND media_type='series' AND state='stored'").bind(id).all<{seasonNumber:number|null;episodeNumber:number|null}>();return new Set(rows.results.filter(row=>row.seasonNumber!==null&&row.episodeNumber!==null).map(row=>`${row.seasonNumber}:${row.episodeNumber}`)); } catch { return new Set<string>(); }
   },personal.dismissals) : [];
-  return <ContentBrowser initialDismissals={personal.dismissals} initialAccount={personal.account} initialWatchlist={personal.watchlist} initialHistory={personal.history} initialContinueItems={continueItems} initialSearchOpen={parameters.search === "1"} configured={configuration.configured} unavailable={unavailable} trending={trending} newReleases={newReleases} upcoming={upcoming} genres={CATALOG_GENRES} view={view} />;
+  return <ContentBrowser key={view} initialDismissals={personal.dismissals} initialAccount={personal.account} initialWatchlist={personal.watchlist} initialHistory={personal.history} initialContinueItems={continueItems} initialSearchOpen={parameters.search === "1"} configured={configuration.configured} unavailable={unavailable} trending={trending} newReleases={newReleases} upcoming={upcoming} genres={CATALOG_GENRES} view={view} />;
 }

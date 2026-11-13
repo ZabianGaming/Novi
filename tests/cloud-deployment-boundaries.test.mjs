@@ -7,6 +7,7 @@ import { preventIndirectTextFieldFocus } from "../app/settings/text-field-focus.
 import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
 import { cloudRequestGuard, requireLocalCapability, deploymentCapabilities, UnsupportedCloudFeatureError } from "../modules/deployment/capabilities.ts";
 import { getRuntimeBindings } from "../modules/runtime.ts";
+import { returnTo } from "../modules/security/return-to.ts";
 import { LocalLibraryClient } from "../modules/library/client.ts";
 import { getLocalLibraryConfiguration } from "../modules/library/config.ts";
 import { loadTorBoxPlaybackSettings } from "../modules/torbox/playback-settings.ts";
@@ -57,6 +58,7 @@ test("request proxy applies the cloud boundary after user authentication and ori
     "./modules/deployment/capabilities": { cloudRequestGuard },
     "./modules/accounts/supabase-config": { getSupabaseAuthConfiguration: () => ({ configured: true, url: "https://fixture.example", publishableKey: "fixture", ownerEmail: "owner@example.test", serverId: "fixture" }) },
     "./modules/security/request-policy": { requestGuard: request => request.headers.has("x-hostile") ? new Response(null, { status: 403 }) : null },
+    "./modules/security/return-to": { returnTo },
     "next/server": { NextResponse: { next: () => new Response(null) } },
     "@supabase/ssr": { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: authenticated ? { sub: "viewer", email: "owner@example.test" } : null } }) } }) },
   };

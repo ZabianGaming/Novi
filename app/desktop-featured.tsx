@@ -7,6 +7,7 @@ import { titleHref } from "./catalog-card";
 import { featuredPicks } from "./featured-picks";
 import { MobileIcon } from "./mobile-icon";
 import styles from "./desktop-featured.module.css";
+import { AppLink } from "./app-link";
 
 export function DesktopFeatured({ trending, releases, fallback }: {
   trending: CatalogItem[];
@@ -103,8 +104,8 @@ export function DesktopFeatured({ trending, releases, fallback }: {
       <p className={styles.metadata}>{item.year || "Year unknown"}<span>·</span>{item.mediaType === "series" ? "TV series" : "Movie"}</p>
       <p className={styles.overview}>{item.overview || ""}</p>
       <div className={styles.actions}>
-        <a className={styles.primary} href={titleHref(item)}><MobileIcon name="play" />{upcoming ? "See release details" : "Request or watch"}</a>
-        <a className={styles.secondary} href={titleHref(item)}>View details</a>
+        <AppLink className={styles.primary} href={titleHref(item)} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }}><MobileIcon name="play" />{upcoming ? "See release details" : "Request or watch"}</AppLink>
+        <AppLink className={styles.secondary} href={titleHref(item)} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }}>View details</AppLink>
       </div>
       {upcoming ? <p className={styles.metadata}>Coming {releaseLabel(item.releaseDate) || item.year || "soon"}</p> : null}
     </div>

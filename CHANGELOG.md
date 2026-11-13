@@ -1,5 +1,92 @@
 # Changelog
 
+## 2026-11-12 - Centred title details on phones
+
+- Centre the title, year/type/runtime row and actions under the artwork on
+  phone-width title pages. Enlarge the title, size the play button to at most
+  280 px instead of the full width, and centre the icon row. The title
+  skeleton matches. iPad and desktop layouts are unchanged.
+- Checked at iPhone size in a browser against a local production build; full
+  build and test suite pass (1,407 tests).
+
+## 2026-11-12 - Fix in-app navigation never starting
+
+- Taps on cards and navigation links stayed on the current page while the
+  progress bar ran out. vinext's `<Link>` loads its navigation module
+  dynamically and reads a `navigateClientSide` export that the production
+  bundler renames, so every click was cancelled and no request was sent
+  (confirmed in the preview Worker's live logs and reproduced in a local
+  production build). `AppLink` now renders a plain anchor and navigates with
+  the app router's `push()`, which calls the same navigation directly; new-tab,
+  modifier and download clicks keep browser behaviour, and TV keeps full loads.
+- Replace the remaining `next/link` uses on My Profile and Credits with
+  `AppLink`, and use plain links on the sign-in and setup pages.
+- Verified in a browser against a local production build: a card opens its
+  title skeleton with the card's name within 250 ms and fills in without a
+  page reload; Back, Watchlist and the Movies tab navigate in-app. Full build
+  and test suite pass (1,406 tests).
+
+## 2026-11-12 - In-app navigation with instant title previews
+
+- Open titles, Home/Movies/TV Shows tabs, Watchlist, Playlists and the header,
+  account menu and bottom navigation in-app instead of as full page loads. The
+  destination's skeleton appears right away and fills in as the server
+  streams, with no white flash. A shared `AppLink` wraps vinext's Link with
+  prefetching off (catalog pages hold dozens of links; the skeleton streams
+  within one round trip) and keeps full page loads in TV display mode.
+- Show the tapped card's poster, name, year and type on the title skeleton.
+  Cards hand this over in memory, with a sessionStorage copy for full loads.
+- Keep the top progress bar for in-app links until the URL changes.
+- Reset page state when only parameters change (Home tabs, title to title).
+- Drop vinext's `_rsc` parameter from sign-in `returnTo` redirects so an
+  expired session during in-app navigation returns to the normal page.
+- Validated with TypeScript, ESLint and the full build and test suite (1,405
+  tests), including a client-navigation streaming test.
+
+## 2026-11-12 - Skeleton screens while pages load
+
+- Stream a placeholder for title pages and for Home, Movies and TV Shows as
+  soon as a page is requested, then fill it in when TheTVDB and account data
+  arrive. Placeholders mirror each layout on phone, iPad and desktop, keep the
+  bottom navigation in place, announce loading to screen readers and stop
+  shimmering under reduced motion.
+- Move the home page into an `app/(catalog)` route group so its placeholder
+  does not apply to login, settings or other pages. URLs are unchanged.
+- Replace the "Loading…" text in Watchlist and Playlists with skeleton rows.
+- Load the title, signed-in user and backdrop in parallel on title pages.
+  Unknown and invalid titles still return 404.
+- Validated with TypeScript, scoped ESLint and the full build and test suite
+  (1,398 tests), including streaming tests that hold TheTVDB responses and
+  confirm the placeholder reaches the browser first.
+
+## 2026-11-12 - Tap feedback while pages load
+
+- Show a slim progress bar at the top of the screen and dim and press the
+  tapped link as soon as a same-tab page load starts, so taps register
+  visibly during the second before the next page appears. Cancelled,
+  modified, new-tab, download, external, API and fragment links are
+  ignored; the cue clears when the page is restored from the back cache or
+  after 15 seconds. Hidden on TV; reduced motion shows a static bar.
+- Validated with TypeScript, scoped ESLint and the full build and test suite
+  (1,395 tests).
+
+## 2026-11-11 - iOS and iPadOS touch fixes (#4, #5)
+
+- Keep the iPad bottom navigation on Home, Movies and TV Shows. Home's
+  "Week of" label used the viewer's local date, so it could differ from the
+  server's and fail hydration; React 19 then re-rendered the document and
+  stripped the iPad flag from `<html>`, leaving the desktop top bar. The label
+  now renders only on the client, and the layout restores any display
+  attributes (iPad/TV flags) that a root re-render removes.
+- Apply card hover outlines, lift effects and hover-revealed quick actions
+  only to fine pointers. Touch screens no longer leave a border on a card
+  after a tap or drag, and iPad quick actions stay visible, so iOS no longer
+  spends the first tap revealing them instead of opening the title.
+- Show Recently searched above Popular titles in search on phones, iPad and
+  desktop.
+- Validated with TypeScript, scoped ESLint and the full build and test suite
+  (1,391 tests).
+
 ## 2026-11-11 - Playback source maintenance in Settings and accurate file resolution (#9)
 
 - Remove the Title options dropdown and its nested Playback source maintenance

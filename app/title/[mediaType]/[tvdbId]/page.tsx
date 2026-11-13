@@ -28,11 +28,14 @@ export default async function TitlePage({ params, searchParams }: Props) {
   if (!Number.isSafeInteger(tvdbId) || tvdbId < 1) notFound();
 
   const client = new TvdbClient();
+  // Start the independent lookups together; the title decides 404 first.
+  const userLookup = getNoviUser();
+  const backdropLookup = client.getBackdrop(mediaType, tvdbId).catch(() => null);
+  userLookup.catch(() => undefined);
   let title;
   try { title = await client.getTitle(mediaType, tvdbId); }
   catch (error) { if (error instanceof TvdbError && error.status === 404) notFound(); throw error; }
-  const user = await getNoviUser();
-  const backdrop = await client.getBackdrop(mediaType, tvdbId).catch(() => null);
+  const [user, backdrop] = await Promise.all([userLookup, backdropLookup]);
   const canManageRetention = isAdmin(user);
   const continuation = await searchParams;
   const selectedSeason = continuation?.season && /^\d+$/.test(continuation.season) ? Number(continuation.season) : null;
@@ -41,7 +44,7 @@ export default async function TitlePage({ params, searchParams }: Props) {
   const actionTitle = { runtimeMinutes: title.runtime, seasonEpisodeCounts: Object.fromEntries(title.seasons.map(season => [season.seasonNumber, season.episodes.length])), tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, releaseDate: title.releaseDate, imdbId: title.imdbId, imageUrl: title.imageUrl, overview: title.overview, isAnime: title.genres.some((genre) => genre.toLowerCase() === "anime") };
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired })));
   return (
-    <main className={`${styles.detailPage} ${mobile.page}`}>
+    <main key={`${mediaType}:${tvdbId}`} className={`${styles.detailPage} ${mobile.page}`}>
       <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}><SeasonSelectionProvider>
       <CatalogHeader section={mediaType} account={user ? { id: user.id, displayName: user.displayName, role: user.role, createdAt: "" } : DEFAULT_ACCOUNT} />
       <section className={`${styles.detailHero} ${mobile.hero}`} style={{ "--detail-image": backdrop ? `url("${backdrop.imageUrl}")` : "none" } as React.CSSProperties}>
