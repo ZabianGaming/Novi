@@ -85,7 +85,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
-    "../runtime": { getRuntimeBindings: () => ({ DB: db }) },
+    "../runtime": { getRuntimeBindings: () => ({ DB: db }), databaseBinding: () => db, mediaBinding: () => null },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({}) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },

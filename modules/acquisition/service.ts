@@ -4,11 +4,11 @@ import { directFormatAllowed } from "./direct-format";
 import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
 import { queueInsert, queueUpdate, queueRecords, withQueueLease, assertQueueLease, QueueLeaseError } from "./cloud-queue.ts";
 import type { DeviceProfile } from "../devices/types";
-import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../profiles/dynamic-range.ts";
+import { acceptsDynamicRange, dynamicRangeFileHint, dynamicRangeFromProbe, type HdrContext } from "../profiles/dynamic-range.ts";
 import { IndexerClient, IndexerClientError } from "../indexers/client";
 import { resolveIndexerConfigurations } from "../indexers/store";
 import { TorBoxClient, TorBoxClientError, type TorBoxDownload } from "../torbox/client";
-import { getRuntimeBindings } from "../runtime";
+import { databaseBinding, mediaBinding } from "../runtime";
 import { ensureNoviSchema } from "../persistence";
 import { upsertCanonicalAsset } from "../media-items/backfill";
 import { resolveNativeSource } from "../indexers/native";
@@ -41,7 +41,7 @@ import { sourceRecord } from "../media-sources/cloud-store";
 import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
-import { listKeptRetentionPolicies } from "../library/retention.ts";
+import { listKeptRetentionPolicies, type RetentionTarget } from "../library/retention.ts";
 import { lookupCuratedTorrent, promoteCuratedTorrent, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
 import { readTorBoxFileReference, rememberTorBoxFile } from "./torbox-file-references.ts";
 
@@ -274,16 +274,16 @@ async function startLibraryRequestLeased(input: AcquisitionInput) {
       : null;
     if (existing) {
       const detail = existing.ready ? "Using the matching ready TorBox release for library import." : "Using the matching in-progress TorBox download for library import.";
-      await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: "torbox-existing", release_title: existing.name, torbox_job_id: String(existing.id), detail: detail, updated_at: new Date().toISOString() });
+      await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: "torbox-existing", release_title: existing.name, torbox_job_id: String(existing.id), detail: detail });
       return { id, state: "preparing" as const, detail };
     }
     const submitted = await submitBestTorrent(client, input, false);
-    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: submitted.detail, updated_at: new Date().toISOString() });
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: submitted.detail });
     return { id, state: "preparing" as const, detail: "Request accepted. TorBox is preparing the selected release for library import." };
   } catch (error) {
     if (error instanceof QueueLeaseError) throw error;
     const detail = error instanceof Error ? error.message : "Acquisition failed.";
-    await queueUpdate(database, "acquisitions", id, { state: "failed", detail: detail, updated_at: new Date().toISOString() });
+    await queueUpdate(database, "acquisitions", id, { state: "failed", detail: detail });
     throw error;
   }
 }
@@ -311,17 +311,17 @@ async function progressLibraryRequestLeased(id: string) {
   if (!match && !row.torbox_job_id) {
     const submitted = await submitBestTorrent(client, input, false);
     const detail = row.minimum_audio_tier > 1 ? "A Dual/English anime upgrade was found. TorBox is preparing it." : submitted.detail;
-    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: detail, updated_at: new Date().toISOString() });
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: submitted.candidate.providerId, release_title: submitted.candidate.title, torbox_job_id: submitted.jobId, detail: detail });
     return { ...publicRequest(row, 0), state: "preparing", detail };
   }
   if (!match) return publicRequest({ ...row, detail: "Waiting for TorBox to register the selected release." }, 0);
   if (!row.release_title || !row.torbox_job_id) {
     row.release_title = match.name; row.torbox_job_id = String(match.id);
-    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: "torbox-existing", release_title: match.name, torbox_job_id: String(match.id), detail: "Using the matching TorBox release for local import.", updated_at: new Date().toISOString() });
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", provider_id: "torbox-existing", release_title: match.name, torbox_job_id: String(match.id), detail: "Using the matching TorBox release for local import." });
   }
   const file = selectMediaFile(match, requestScope.season, requestScope.episode, input.absoluteEpisode);
   if (!match.ready || !file) {
-    await queueUpdate(database, "acquisitions", id, { state: "preparing", torrent_id: match.id, detail: `TorBox is preparing ${match.name}.`, updated_at: new Date().toISOString() });
+    await queueUpdate(database, "acquisitions", id, { state: "preparing", torrent_id: match.id, detail: `TorBox is preparing ${match.name}.` });
     return { ...publicRequest(row, match.progress), state: "preparing", detail: `TorBox is preparing ${match.name}.` };
   }
   // A season keeps every episode as its own asset. A pack with no recognizable
@@ -330,11 +330,11 @@ async function progressLibraryRequestLeased(id: string) {
   if (local.configured && requestScope.season !== null && requestScope.episode === null) {
       const episodes = selectSeasonFiles(match.files, requestScope.season, parseEpisodeMap(row.episode_map));
     if (episodes.length) {
-      await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, detail: `Importing ${episodes.length} episodes into the Novi library.`, updated_at: new Date().toISOString() });
+      await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, detail: `Importing ${episodes.length} episodes into the Novi library.` });
       return progressSeasonImport(client, database, row, match, requestScope.season, episodes);
     }
   }
-  await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, file_id: file.id, detail: "Copying the ready file into the Novi library.", updated_at: new Date().toISOString() });
+  await queueUpdate(database, "acquisitions", id, { state: "importing", torrent_id: match.id, file_id: file.id, detail: "Copying the ready file into the Novi library." });
   try {
     const source = await client.getStreamSource(match.id, file.id);
     if (local.configured) {
@@ -347,14 +347,14 @@ async function progressLibraryRequestLeased(id: string) {
       if (job.state !== "stored") {
         const progress = job.total && job.bytes !== undefined ? Math.min(0.99, job.bytes / job.total) : match.progress;
         const detail = job.detail || (job.state === "probing" ? "Verifying media streams." : "Copying the ready file into the Novi library.");
-        await queueUpdate(database, "acquisitions", id, { state: "importing", detail: detail, updated_at: new Date().toISOString() });
+        await queueUpdate(database, "acquisitions", id, { state: "importing", detail: detail });
         return { id, state: "importing" as const, progress, detail, title: row.title, scope: row.scope };
       }
       const replace = row.minimum_audio_tier > 0 ? await existingAsset(database, row.tvdb_id, row.media_type, row.scope) : null;
       await persistLocalAsset(database, row, { assetId: id, scope: row.scope, seasonNumber: requestScope.season, episodeNumber: requestScope.episode, relativePath }, file.name, source.mediaType, job);
       if (replace && replace.id !== id) await retireReplacedAsset(database, replace.id);
       const detail = "Verified and saved to the Novi library.";
-      await queueUpdate(database, "acquisitions", id, { state: "stored", storage_key: `local:${id}`, detail: detail, updated_at: new Date().toISOString() });
+      await queueUpdate(database, "acquisitions", id, { state: "stored", storage_key: `local:${id}`, detail: detail });
       return { id, state: "stored" as const, progress: 1, detail };
     }
     if (!media) throw new AcquisitionError("Library storage is unavailable in this runtime.", 503, "library_storage_unavailable");
@@ -365,12 +365,12 @@ async function progressLibraryRequestLeased(id: string) {
     await assertQueueLease();
     await media.put(storageKey, response.body, { httpMetadata: { contentType: source.mediaType || "application/octet-stream" }, customMetadata: { title: row.title, tvdbId: String(row.tvdb_id), scope: row.scope } });
     const detail = "Saved to Novi library storage.";
-    await queueUpdate(database, "acquisitions", id, { state: "stored", storage_key: storageKey, detail: detail, updated_at: new Date().toISOString() });
+    await queueUpdate(database, "acquisitions", id, { state: "stored", storage_key: storageKey, detail: detail });
     return { id, state: "stored" as const, progress: 1, detail };
   } catch (error) {
     if (error instanceof QueueLeaseError) throw error;
     const detail = error instanceof Error ? error.message : "Library import failed.";
-    await queueUpdate(database, "acquisitions", id, { state: "failed", detail: detail, updated_at: new Date().toISOString() });
+    await queueUpdate(database, "acquisitions", id, { state: "failed", detail: detail });
     throw error;
   }
 }
@@ -380,9 +380,9 @@ async function progressLibraryRequestLeased(id: string) {
  * stored asset or an already live acquisition short-circuits, so the tick can
  * reconcile every policy on every pass without piling up duplicate work.
  */
-export async function enqueueRetention(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) { requireLocalCapability(); return withQueueLease(() => enqueueRetentionLeased(policy)); }
+export async function enqueueRetention(policy: RetentionTarget) { requireLocalCapability(); return withQueueLease(() => enqueueRetentionLeased(policy)); }
 
-async function enqueueRetentionLeased(policy: { tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null; title: string; year: string | null; imdbId: string | null; isAnime?: boolean; episodeMap?: Array<{ episodeNumber: number; absoluteNumber: number }> }) {
+async function enqueueRetentionLeased(policy: RetentionTarget) {
   const database = databaseBinding();
   if (!database) throw new AcquisitionError("Persistent request storage is unavailable.", 503, "request_storage_unavailable");
   await ensureNoviSchema(database);
@@ -547,7 +547,7 @@ async function progressSeasonImport(torbox: TorBoxClient, database: D1Database, 
   const detail = summary.state === "stored" ? `Stored ${summary.stored} of ${episodes.length} episodes in the Novi library.`
     : summary.state === "failed" ? "Every episode in this season failed to import."
     : `Importing ${episodes.length} episodes. ${summary.stored} done.`;
-  await queueUpdate(database, "acquisitions", row.id, { state: summary.state, torrent_id: match.id, detail: detail, updated_at: new Date().toISOString() });
+  await queueUpdate(database, "acquisitions", row.id, { state: summary.state, torrent_id: match.id, detail: detail });
   return { id: row.id, state: summary.state, progress: episodes.length ? summary.stored / episodes.length : 0, detail, title: row.title, scope: row.scope };
 }
 
@@ -732,8 +732,6 @@ function parseEpisodeMap(value: unknown) { try { const parsed = JSON.parse(typeo
 function acquisitionInputFromRow(row: AcquisitionRow, scope: { season: number | null; episode: number | null }): AcquisitionInput { return { tvdbId: row.tvdb_id, mediaType: row.media_type === "series" ? "series" : "movie", title: row.title, year: yearFromRow(row), season: scope.season, episode: scope.episode, scope: row.scope, query: row.query, isAnime: row.is_anime === 1, minimumAudioTier: row.minimum_audio_tier || 0 }; }
 async function existingAsset(database: D1Database, tvdbId: number, mediaType: string, scope: string) { return database.prepare("SELECT id FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND scope = ? AND state = 'stored' ORDER BY updated_at DESC LIMIT 1").bind(tvdbId, mediaType, scope).first<{ id: string }>(); }
 async function retireReplacedAsset(database: D1Database, assetId: string) { await database.prepare("UPDATE media_assets SET state = 'replaced', updated_at = ? WHERE id = ?").bind(new Date().toISOString(), assetId).run(); await setAssetSourcesAvailability(database, assetId, false); }
-function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
-function mediaBinding(): R2Bucket | null { return getRuntimeBindings().MEDIA || null; }
 function safePath(value: string) { return value.replace(/[^a-z0-9._ -]+/gi, "_").slice(-180) || "media.bin"; }
 function publicRequest(row: AcquisitionRow, progress: number | null) { return { id: row.id, state: row.state, progress, detail: row.detail || "Request is being processed.", title: row.title, scope: row.scope }; }
 
@@ -743,7 +741,6 @@ async function localRangeAllowed(id: string, input: AcquisitionInput) {
   if (!input.hdrCapabilities) return true;
   try {
     const job = await new LocalLibraryClient().importStatus(id);
-    const { dynamicRangeFromProbe } = await import("../profiles/dynamic-range.ts");
     return acceptsDynamicRange(dynamicRangeFromProbe(job.probe?.streams ?? []), input.streamingProfile?.hdrPreference, input.hdrCapabilities);
   } catch { return true; /* Verified again before playback is opened. */ }
 }

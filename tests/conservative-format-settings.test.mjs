@@ -49,7 +49,7 @@ test("server-side selection reads the saved preference instead of accepting a cl
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, STREAMING_PRESETS: [] },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ quality: 70, efficientSize: 60 }) },
-    "../runtime": { getRuntimeBindings: () => ({}) },
+    "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
     "./version-store": { versionItemKey: () => null },
   };
   const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { playbackSelection };";

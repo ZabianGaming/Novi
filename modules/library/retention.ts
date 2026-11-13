@@ -8,6 +8,9 @@ export interface RetentionPolicy {
   seasonNumber: number | null; keep: boolean; title: string; year: string | null; imdbId: string | null; isAnime: boolean; episodeMap: Array<{ episodeNumber: number; absoluteNumber: number }>;
 }
 
+/** The fields the acquisition queue needs to keep one retention target downloaded. */
+export type RetentionTarget = Pick<RetentionPolicy, "tvdbId" | "mediaType" | "scope" | "seasonNumber" | "title" | "year" | "imdbId"> & Partial<Pick<RetentionPolicy, "isAnime" | "episodeMap">>;
+
 export interface RetentionInput {
   tvdbId: number; mediaType: "movie" | "series"; scope: "title" | "season"; seasonNumber: number | null;
   keep: boolean; title: string; year: string | null; imdbId: string | null; isAnime: boolean; episodeMap: Array<{ episodeNumber: number; absoluteNumber: number }>;

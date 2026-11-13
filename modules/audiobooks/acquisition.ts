@@ -56,7 +56,7 @@ async function runAudiobookTickLeased() {
   const downloads = await new TorBoxClient().listDownloads(); let advanced = 0;
   for (const row of rows.results) {
     try { if (await progressOne(database, row, downloads)) advanced += 1; }
-    catch (error) { if (error instanceof QueueLeaseError) throw error; await queueUpdate(database, "audiobook_acquisitions", row.id, { state: "failed", detail: error instanceof Error ? error.message : "Audiobook import failed.", updated_at: new Date().toISOString() }); }
+    catch (error) { if (error instanceof QueueLeaseError) throw error; await queueUpdate(database, "audiobook_acquisitions", row.id, { state: "failed", detail: error instanceof Error ? error.message : "Audiobook import failed." }); }
   }
   return { advanced };
 }
@@ -67,7 +67,7 @@ async function progressOne(database: D1Database, row: AcquisitionRow, downloads:
   if (submittedJob && isStalledAudiobookDownload(submittedJob)) {
     if (/previous release had no seeds/i.test(row.detail || "")) throw new AudiobookAcquisitionError("Multiple matching releases had no seeds. Request the audiobook again later to retry provider discovery.", 409, "audiobook_releases_stalled");
     const replacement = await submitBestCandidate(row.query, row.title, row.author, new Set([row.release_title || submittedJob.name]));
-    await queueUpdate(database, "audiobook_acquisitions", row.id, { torbox_job_id: replacement.jobId, release_title: replacement.releaseTitle, state: "preparing", detail: `The previous release had no seeds. ${replacement.detail}`, updated_at: new Date().toISOString() });
+    await queueUpdate(database, "audiobook_acquisitions", row.id, { torbox_job_id: replacement.jobId, release_title: replacement.releaseTitle, state: "preparing", detail: `The previous release had no seeds. ${replacement.detail}` });
     return true;
   }
   const submitted = submittedJob && audiobookDownloadMatchScore(submittedJob, row.title, row.author) >= 0 ? submittedJob : null;
@@ -147,5 +147,5 @@ function normalizeReleaseTitle(value: string) { return value.toLowerCase().repla
 function uniqueNames(values: string[]) { const seen = new Set<string>(); return values.filter((value) => { const key = normalizeReleaseTitle(value); if (!key || seen.has(key)) return false; seen.add(key); return true; }); }
 function chapterTitle(fileName: string, index: number, count: number) { if (count === 1) return "Full book"; const value = fileName.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "").replace(/^\s*(?:cd|disc|part|chapter|track)?\s*\d+[ ._-]*/i, "").replace(/[._]+/g, " ").trim(); return value || `Chapter ${index + 1}`; }
 function normalizedFileName(source: string, bookTitle: string, title: string, index: number, count: number) { const extension = source.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() || ".m4b"; const stem = count === 1 ? `${bookTitle}` : `${String(index + 1).padStart(3, "0")} - ${title}`; return `${stem.replace(/[^a-z0-9 ._'()-]+/gi, "-").replace(/\s+/g, " ").trim()}${extension}`; }
-async function update(database: D1Database, id: string, state: string, detail: string) { await queueUpdate(database, "audiobook_acquisitions", id, { state: state, detail: detail, updated_at: new Date().toISOString() }); }
+async function update(database: D1Database, id: string, state: string, detail: string) { await queueUpdate(database, "audiobook_acquisitions", id, { state: state, detail: detail }); }
 function binding() { const database = getRuntimeBindings().DB; if (!database) throw new AudiobookAcquisitionError("Audiobook request storage is unavailable.", 503, "audiobook_storage_unavailable"); return database; }
