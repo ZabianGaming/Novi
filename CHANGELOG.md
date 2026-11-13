@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-13 - Remove drizzle and the React TV screens
+
+- Removed the unused drizzle schema, migrations, config, `db:generate` script
+  and `drizzle-orm`/`drizzle-kit` packages. The local schema lives in
+  `modules/persistence.ts`.
+- Retired the React TV screens and the `/tv/design` preview. Every TV surface
+  uses the shared standalone client at `/tv/app`; shared controls, focus
+  helpers and models used by live pages remain.
+- Kept the local profiles subsystem (audit item 4.4) by owner decision.
+
 ## 2026-11-13 - Audit WP-0: tooling hygiene
 
 - ESLint now ignores local build output (`.wrangler/`, `.vite/`, `work/`,
