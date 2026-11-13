@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-12 - Playback selection matches conversion limits; unknown runtimes
+
+- "This file exceeds the verified provider conversion profile": when a file
+  needs TorBox's H.264/AAC conversion, playback verifies the real stream is at
+  most 1080p and 8-bit, but selection only checked codec and dynamic range from
+  the name. Selection now also skips conversion candidates named 1440p, 2160p,
+  4K/UHD/8K or 10-bit, so it picks a version that can play. Files the device
+  plays directly are unaffected.
+- "Runtime must be between 0 and 1440 minutes": TheTVDB reports a runtime of 0
+  for many new and upcoming movies (7 of 118 current movies checked), which the
+  title page sent as-is. Runtimes of 0 are now unknown in the catalog, the
+  client sends only positive runtimes, and the watch API treats 0 as unknown;
+  the error wording is corrected for genuinely invalid values.
+- Full build and test suite pass (1,410 tests).
+
 ## 2026-11-12 - Centred title details on phones
 
 - Centre the title, year/type/runtime row and actions under the artwork on

@@ -8,9 +8,17 @@ export function directFormatAllowed(name: string, input: { directOnly?: boolean;
   const container = extension === "m4v" ? "mp4" : extension;
   const codec = input.download ? null : videoCodecHint(name) ?? videoCodecHint(releaseName);
   if (!container && !codec) return true;
-  const conversion = input.providerStreaming && !input.download && ["h264", "hevc"].includes(codec ?? "h264") && ["sdr", "unknown"].includes(dynamicRangeFileHint(releaseName, name))
+  // TorBox's H.264/AAC conversion is verified only for SDR, 8-bit input up to
+  // 1080p (playback rejects anything else), so never select a file that needs
+  // conversion but is named as higher resolution or 10-bit.
+  const conversion = input.providerStreaming && !input.download && ["h264", "hevc"].includes(codec ?? "h264") && ["sdr", "unknown"].includes(dynamicRangeFileHint(releaseName, name)) && withinConversionProfile(name) && withinConversionProfile(releaseName)
     && input.deviceProfile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"));
   return Boolean(conversion) || input.deviceProfile.directPlayProfiles.some(profile => (!container || input.providerStreaming && !input.download || profile.container.includes(container)) && (!codec || profile.videoCodecs.includes(codec)));
+}
+
+/** False when a name advertises more than 1080p or 10-bit colour. Unnamed details stay eligible. */
+export function withinConversionProfile(name: string) {
+  return !/(?:^|[^a-z0-9])(?:1440p|2160p|4320p|4k|8k|uhd|10[ ._-]?bits?|hi10p?)(?=$|[^a-z0-9])/i.test(name ?? "");
 }
 
 export function videoCodecHint(name: string) {
