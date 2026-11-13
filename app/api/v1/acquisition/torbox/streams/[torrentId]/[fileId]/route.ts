@@ -6,6 +6,9 @@ import { getGuardedTorBoxSource, openGuardedTorBoxStream, TorBoxStreamGuardError
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+import { problemFor } from "@/modules/http/problem";
+const routeProblem = problemFor("TorBox streaming error");
+const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, retryAfter ? { headers: { "retry-after": String(retryAfter) } } : {});
 
 /** Resolve the administrator's raw-file preview without implicitly starting a proxy. */
 export async function POST(_request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
@@ -48,6 +51,3 @@ export async function GET(request: Request, context: { params: Promise<{ torrent
   }
 }
 
-function problem(status: number, code: string, detail: string, retryAfter?: number) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox streaming error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": String(retryAfter) } : {}) } });
-}

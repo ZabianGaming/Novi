@@ -5,6 +5,8 @@ import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { parkAcquisition } from "@/modules/acquisition/cloud-queue";
 import { setAssetSourcesAvailability } from "@/modules/media-sources/cloud-store";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Library asset error");
 
 export async function DELETE(_request: Request, context: { params: Promise<{ assetId: string }> }) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to remove library files.");
@@ -28,4 +30,3 @@ export async function DELETE(_request: Request, context: { params: Promise<{ ass
   return new Response(null, { status: 204, headers: { "cache-control": "private, no-store" } });
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Library asset error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

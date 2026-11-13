@@ -5,6 +5,8 @@ import { getLibrarySettings, saveLibrarySettings } from "@/modules/library/setti
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { ConfigurationStorageError } from "@/modules/settings/server-configuration";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Library layout error");
 
 export async function GET() {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to read the library layout.");
@@ -50,4 +52,3 @@ export async function PUT(request: Request) {
   catch (error) { return error instanceof LayoutError || error instanceof ConfigurationStorageError ? problem(error.status, error.code, error.message) : problem(502, "layout_save_failed", "Novi could not save the library layout."); }
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Library layout error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

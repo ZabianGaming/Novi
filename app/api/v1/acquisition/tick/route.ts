@@ -5,6 +5,9 @@ import { getRuntimeBindings } from "@/modules/runtime";
 import { runDurableTask } from "@/modules/jobs/runner";
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
 import { acquisitionTickReadiness, markAcquisitionReconciled } from "@/modules/tasks/readiness";
+import { problemFor } from "@/modules/http/problem";
+const routeProblem = problemFor("Acquisition tick error");
+const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
 /**
  * Single-flight per isolate. A slow pass must not let the worker's timer stack
@@ -36,4 +39,3 @@ export async function POST(request: Request) {
   catch (error) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); return problem(502, "tick_failed", "The acquisition tick failed."); }
 }
 
-function problem(status: number, code: string, detail: string, retryAfter?: number) { return Response.json({ ...(retryAfter ? { retryAfterSeconds: retryAfter } : {}), type: `https://novi.local/problems/${code}`, title: "Acquisition tick error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": String(retryAfter) } : {}) } }); }

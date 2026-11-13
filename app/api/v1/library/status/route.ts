@@ -8,6 +8,8 @@ import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { discoverLocalAssets } from "@/modules/library/discovery";
 import { TvdbClient } from "@/modules/tvdb/client";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Library status error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to see library availability.");
@@ -66,4 +68,3 @@ export async function GET(request: Request) {
   return Response.json({ entries }, { headers: { "cache-control": "private, no-store" } });
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Library status error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

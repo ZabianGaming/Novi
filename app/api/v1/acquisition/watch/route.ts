@@ -15,6 +15,9 @@ import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/pr
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
 import { WATCH_PROGRESS_TYPE, watchProgressResponse } from "@/modules/acquisition/watch-progress";
 import { createWatchTrace } from "@/modules/acquisition/watch-trace";
+import { problemFor } from "@/modules/http/problem";
+const routeProblem = problemFor("Watch acquisition error");
+const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -118,7 +121,6 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
 }
 
 function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
-function problem(status: number, code: string, detail: string, retryAfter?: number) { return Response.json({ ...(retryAfter ? { retryAfterSeconds:retryAfter } : {}), type: `https://novi.local/problems/${code}`, title: "Watch acquisition error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after":String(retryAfter) } : {}) } }); }
 function optionalNumber(value: string | null): number | null | false { if (value === null || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }
 
 function parseExclusions(value: unknown): string[] | null {

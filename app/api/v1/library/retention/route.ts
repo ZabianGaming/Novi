@@ -6,6 +6,8 @@ import { listRetentionPolicies, RetentionError, setRetentionPolicy, type Retenti
 import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Library retention error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to read retention policies.");
@@ -62,4 +64,3 @@ function retentionInput(value: unknown): RetentionInput | null {
   };
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Library retention error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }
