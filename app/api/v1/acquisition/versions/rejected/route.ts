@@ -3,8 +3,9 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { TvdbClient } from "@/modules/tvdb/client";
 import { parseVersionItemKey, readRejectedVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
+import { NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 
 /** Every rejected playback copy for the household, grouped by movie or episode for Settings. */
 export async function GET() {

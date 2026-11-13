@@ -1,9 +1,9 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { listRecentSearches, updateRecentSearch } from "@/modules/accounts/recent-searches";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
-import { readJson } from "@/modules/http/problem";
+import { readJson, NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 export async function GET() {
   const user = await getNoviUser(); if (!user) return problem(401, "Sign in to load recent searches.");
   try { return Response.json({ userId: user.id, queries: await listRecentSearches(user.id) }, { headers }); }

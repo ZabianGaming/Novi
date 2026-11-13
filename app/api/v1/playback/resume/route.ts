@@ -18,11 +18,11 @@ import { readAccountStreamingProfile } from "@/modules/profiles/account-streamin
 import { acceptsPlaybackLanguage } from "@/modules/acquisition/release-language";
 import { registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
 import { createWatchTrace } from "@/modules/acquisition/watch-trace";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, NO_STORE } from "@/modules/http/problem";
 const routeProblem = problemFor("Resume playback error");
 const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 const missing = () => Response.json({ state: "missing" }, { headers });
 const integer = (value: unknown, minimum: number): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
 

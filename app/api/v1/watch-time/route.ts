@@ -1,9 +1,9 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { saveViewingTimeZone, saveWatchTime, validTimelineDate, validTimeZone, validWatchContribution, watchTimeTotals } from "@/modules/playback/watch-time";
-import { readJson } from "@/modules/http/problem";
+import { readJson, NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function problem(status: number, detail: string) { return Response.json({ status, detail }, { status, headers }); }
 export async function GET(request: Request) {

@@ -2,8 +2,9 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { matchingAirlockDownloads, type AcquisitionInput } from "@/modules/acquisition/service";
 import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
+import { NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 
 /** AirLock is account-wide storage; only household administrators may change it. */
 export async function POST(request: Request) {

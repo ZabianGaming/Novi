@@ -6,7 +6,8 @@ import { ensureNoviSchema } from "@/modules/persistence";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { selectSeriesPlayback } from "@/app/series-playback";
 import { tvActionTitle, tvEpisodeTarget } from "@/app/tv/title-model";
-const headers={"cache-control":"private, no-store"};
+import { NO_STORE } from "@/modules/http/problem";
+const headers = NO_STORE;
 /** Read-only resolution after Play is pressed. Acquisition remains in the shared launcher. */
 export async function POST(request:Request){
   const user=await getNoviUser();if(!user)return Response.json({detail:"Sign in to play this title."},{status:401,headers});

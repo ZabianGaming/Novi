@@ -2,8 +2,9 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { readContinueDismissals, dismissContinueTitle } from "@/modules/playback/continue-store";
 import { continueTitleKey, validContinueTarget } from "@/modules/playback/continue-dismissals";
+import { NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 export async function GET() {
   const user = await getNoviUser();
   if (!user) return Response.json({ detail: "Sign in to load Continue Watching." }, { status: 401, headers });

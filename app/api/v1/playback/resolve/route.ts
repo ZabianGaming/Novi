@@ -2,9 +2,10 @@ import { UnsupportedCloudFeatureError, unsupportedCloudResponse } from "@/module
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { parsePlaybackTarget } from "@/app/watch/playback-target";
 import { resolveWatchPlayback } from "@/modules/playback/watch-props";
+import { NO_STORE } from "@/modules/http/problem";
 
 export async function POST(request: Request) {
-  const headers = { "cache-control": "private, no-store" };
+  const headers = NO_STORE;
   if (!await getNoviUser()) return Response.json({ detail: "Sign in to play this title." }, { status: 401, headers });
   let href: string;
   try { const input = await request.json() as { href?: unknown } | null; if (typeof input?.href !== "string" || input.href.length > 8000) throw new Error(); href = input.href; parsePlaybackTarget(href); }

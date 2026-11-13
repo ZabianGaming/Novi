@@ -6,9 +6,10 @@ import { D1PlaybackSessionRepository } from "@/modules/playback/session-reposito
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import { validatePlaybackDiagnostics } from "@/modules/playback/client-diagnostics";
 import { recordSourceSuccess } from "@/modules/playback/source-success";
+import { NO_STORE } from "@/modules/http/problem";
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const headers = { "cache-control": "private, no-store" };
+  const headers = NO_STORE;
   const user = await getNoviUser(); if (!user) return Response.json({ detail: "Sign in to record playback diagnostics." }, { status: 401, headers });
   const database = getRuntimeBindings().DB; if (!database && !(cloudActivityEnabled() && cloudPlaybackEnabled())) return Response.json({ detail: "Diagnostic storage unavailable." }, { status: 503, headers });
   let session;
