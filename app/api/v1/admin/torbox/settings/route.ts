@@ -5,6 +5,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } from "@/modules/torbox/playback-settings";
 import { cloudConfigurationEnabled, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("TorBox settings error");
 
 export async function GET() {
   const access = await admin();
@@ -37,6 +39,3 @@ async function admin() {
   return { database };
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox settings error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
-}

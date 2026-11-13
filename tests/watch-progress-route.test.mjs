@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as progress from "../modules/acquisition/watch-progress.ts";
 import { createWatchTrace } from "../modules/acquisition/watch-trace.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 function fixture() {
   let actor = { id: "viewer" }, denied = false;
@@ -39,7 +40,7 @@ function fixture() {
     "@/modules/acquisition/watch-trace": { createWatchTrace: (input, options) => createWatchTrace(input, { ...options, write: async record => { traces.push(record); } }) },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/watch/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
-    exports, Response, crypto, Date, console: { info: message => traces.push(JSON.parse(message)) }, require: name => { assert.ok(dependencies[name], name); return dependencies[name]; },
+    exports, Response, crypto, Date, console: { info: message => traces.push(JSON.parse(message)) }, require: name => { if (name === "@/modules/http/problem") return httpProblem; assert.ok(dependencies[name], name); return dependencies[name]; },
   });
   return { calls, traces, deny() { denied = true; }, signedOut() { actor = null; }, request: (accept = progress.WATCH_PROGRESS_TYPE) => exports.POST(new Request("https://novi.test/api/v1/acquisition/watch", { method: "POST", headers: { accept }, body: JSON.stringify({ tvdbId: 1, title: "Example", mediaType: "movie", phase: "acquire", directOnly: true, deviceId: `device_${"a".repeat(32)}`, userId: "forged" }) })) };
 }

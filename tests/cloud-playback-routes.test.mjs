@@ -11,12 +11,13 @@ import { SourceStorageError } from "../modules/media-sources/cloud-store.ts";
 import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
 import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
 import * as quality from "../modules/library/quality.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
 class ProviderError extends Error {}
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }

@@ -3,10 +3,11 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import * as httpProblem from "../modules/http/problem.ts";
 
 test("retired event feed stops legacy reconnects without polling or requiring event storage", async () => {
   let user = { id: "owner" }, authReads = 0;
-  const context = { exports: {}, Response, require: name => {
+  const context = { exports: {}, Response, require: name => { if (name === "@/modules/http/problem") return httpProblem;
     assert.equal(name, "@/modules/accounts/supabase-server", "no event/database/timer dependencies remain");
     return { getNoviUser: async () => { authReads++; return user; } };
   } };

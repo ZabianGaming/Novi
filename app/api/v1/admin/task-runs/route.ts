@@ -5,6 +5,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { listTaskHistory } from "@/modules/tasks/repository";
 import { JobStorageError } from "@/modules/jobs/cloud-store";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Task error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser();
@@ -20,4 +22,3 @@ export async function GET(request: Request) {
     throw error;
   }
 }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Task error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

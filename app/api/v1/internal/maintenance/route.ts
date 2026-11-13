@@ -1,5 +1,7 @@
 import { cloudMaintenanceAuthorized, cloudMaintenanceConfiguration, CloudMaintenanceConfigurationError } from "@/modules/tasks/cloud-configuration";
 import { runCloudMaintenance } from "@/modules/tasks/cloud-maintenance";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Cloud maintenance unavailable");
 
 /** Separate from the loopback worker token and from viewer/admin sessions. */
 export async function POST(request: Request) {
@@ -13,6 +15,3 @@ export async function POST(request: Request) {
   }
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "Cloud maintenance unavailable", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
-}

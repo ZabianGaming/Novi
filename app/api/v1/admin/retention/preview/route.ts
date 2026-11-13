@@ -1,6 +1,8 @@
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { previewRetention } from "@/modules/retention/preview";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Retention preview error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser();
@@ -12,7 +14,3 @@ export async function GET(request: Request) {
   catch { return problem(503, "retention_preview_unavailable", "Retention inventory is temporarily unavailable. Check the cloud storage configuration and migration."); }
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "Retention preview error", status, detail },
-    { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
-}

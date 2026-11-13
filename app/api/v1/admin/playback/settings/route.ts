@@ -3,6 +3,8 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { loadPlaybackSettings, normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Playback settings error");
 
 export async function GET() {
   const access = await admin(); if (access instanceof Response) return access;
@@ -44,4 +46,3 @@ async function admin() {
   if (!database && !cloudConfigurationEnabled()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
   return { database };
 }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback settings error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

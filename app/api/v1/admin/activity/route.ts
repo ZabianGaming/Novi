@@ -3,6 +3,8 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import { ActivityStorageError, cloudActivityEnabled } from "@/modules/observability/cloud-store";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Activity error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser();
@@ -22,4 +24,3 @@ export async function GET(request: Request) {
     throw error;
   }
 }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Activity error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

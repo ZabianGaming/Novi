@@ -5,6 +5,8 @@ import { enqueueDueTasks } from "@/modules/tasks/scheduler";
 import { TaskWorker } from "@/modules/tasks/worker";
 import { JobStorageError } from "@/modules/jobs/cloud-store";
 import { needsTaskMonitoring } from "@/modules/tasks/readiness";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Task runtime error");
 
 let inFlight: Promise<unknown> | null = null;
 
@@ -25,7 +27,6 @@ export async function POST(request: Request) {
   const tracked = run.finally(() => { inFlight = null; });
   inFlight = tracked;
   try { return Response.json(await tracked, { headers: { "cache-control": "no-store" } }); }
-  catch (error) { if (error instanceof JobStorageError) return problem(503, "task_storage_unavailable", "Task storage is temporarily unavailable. Retry shortly.", 5); return problem(500, "task_tick_failed", "The task tick failed."); }
+  catch (error) { if (error instanceof JobStorageError) return problem(503, "task_storage_unavailable", "Task storage is temporarily unavailable. Retry shortly.", { retryAfter: 5 }); return problem(500, "task_tick_failed", "The task tick failed."); }
 }
 
-function problem(status: number, code: string, detail: string, retryAfter?: number) { return Response.json({ ...(retryAfter ? { retryAfterSeconds: retryAfter } : {}), type: `https://novi.local/problems/${code}`, title: "Task runtime error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": String(retryAfter) } : {}) } }); }

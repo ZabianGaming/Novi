@@ -13,11 +13,12 @@ import { JobStorageError } from "../modules/jobs/cloud-store.ts";
 import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 import { PolicyStorageError } from "../modules/settings/cloud-policy-store.ts";
 import { ConfigurationStorageError } from "../modules/settings/server-configuration.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 const secret = "private SDK key=secret https://signed.example.test/file?token=secret C:\\private\\media";
 class DomainError extends Error { constructor() { super("Expected provider error"); this.status = 422; this.code = "provider_error"; } }
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, URL, Date, require(name) { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, URL, Date, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }

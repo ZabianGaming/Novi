@@ -8,6 +8,7 @@ import {ensureTvFocusVisible,tvFocusGap} from '../app/tv/focus-viewport.ts';
 import {nextRegionTarget} from '../app/tv/region-navigation.ts';
 import {selectSeriesPlayback} from '../app/series-playback.ts';
 import {tvActionTitle,tvEpisodeTarget} from '../app/tv/title-model.ts';
+import * as httpProblem from "../modules/http/problem.ts";
 const item={mediaType:'series',tvdbId:42,name:'Series',year:'2026',imageUrl:'https://example.test/poster',overview:'Description',href:'/tv/title/series/42?season=9&episode=9',play:{target:{seasonNumber:9,episodeNumber:9},title:{secret:'not presentation'}}};
 function storage(){const values=new Map();return {values,getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};}
 const data=(section)=>({section,rails:[{id:section==='discovery'?'trending':section,title:'Titles',items:[item]}],...(section==='discovery'?{featured:[item]}:{})});
@@ -64,7 +65,7 @@ test('feature Play target API authenticates and pins the owner before metadata r
  let user=null,calls=0,fail=false;const history=[],detail={mediaType:'series',tvdbId:42,name:'Series',year:null,genres:[],seasons:[{seasonNumber:1,episodes:[{tvdbId:1,seasonNumber:1,episodeNumber:1,name:'One',aired:'2020-01-01'},{tvdbId:2,seasonNumber:1,episodeNumber:2,name:'Two',aired:'2020-01-01'}]}]};
  const dependencies={'@/modules/accounts/supabase-server':{getNoviUser:async()=>user},'@/modules/tvdb/client':{TvdbClient:class{async getTitle(){calls++;if(fail)throw new Error('private URL');return detail;}}},'@/modules/playback/progress-store':{listPlaybackProgress:async owner=>{assert.equal(owner,'alice');return history;}},'@/modules/runtime':{getRuntimeBindings:()=>({})},'@/modules/persistence':{},'@/modules/tvdb/release':{isUpcomingRelease:()=>false},'@/app/series-playback':{selectSeriesPlayback},'@/app/tv/title-model':{tvActionTitle,tvEpisodeTarget}};
  const exports={},code=ts.transpileModule(await readFile(new URL('../app/api/v1/tv/play-target/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports,require:name=>dependencies[name],Response,Set,Number,Promise});
+ vm.runInNewContext(code,{exports,require:name=>name === "@/modules/http/problem" ? httpProblem : dependencies[name],Response,Set,Number,Promise});
  const post=body=>exports.POST(new Request('http://fixture/api/v1/tv/play-target',{method:'POST',body:JSON.stringify(body)}));
  assert.equal((await post({})).status,401);assert.equal(calls,0);user={id:'alice'};assert.equal((await post({expectedUserId:'bob'})).status,409);assert.equal(calls,0);
  assert.equal((await post({expectedUserId:'alice',mediaType:'series',tvdbId:-1})).status,400);assert.equal(calls,0);

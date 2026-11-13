@@ -10,6 +10,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { readVersions, readRejectedVersions, parseVersionItemKey, saveVersions, restoreVersions, versionItemKey, VersionStorageError } from "../modules/acquisition/version-store.ts";
 import { saveVersionSuccess, successfulVersions } from "../modules/acquisition/version-success.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 const scope="a".repeat(64), device="b".repeat(64), item="item_movie_tvdb_1", hash=n=>n.toString(16).padStart(40,"0");
 
 test("SQLite restore/reset affect only rejected copies in the requested scope and clear their prior promotion",async()=>{
@@ -62,7 +63,7 @@ function routeFixture(){
   "@/modules/runtime":{getRuntimeBindings:()=>({})},
   "@/modules/acquisition/version-store":{versionItemKey,VersionStorageError,versionAccountScope:async()=>state.scope,readVersions:async()=>{if(state.fail)throw new VersionStorageError();return state.rows;},restoreVersions:async(...args)=>{state.calls.push(args);state.rows=[];}},
  };
- const context={exports:{},Response,Request,URL,require:name=>deps[name]};
+ const context={exports:{},Response,Request,URL,require:name=>name === "@/modules/http/problem" ? httpProblem : deps[name]};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/versions/route.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  return {state,route:context.exports,post:body=>context.exports.POST(new Request("https://novi.test/api",{method:"POST",body:JSON.stringify(body)})),get:query=>context.exports.GET(new Request(`https://novi.test/api?${query}`))};
 }
@@ -100,7 +101,7 @@ test("Settings rejected-version route is admin-only, groups by item and names ti
  class TvdbClient{async getTitle(mediaType,id){if(id===7)throw new Error("offline");return{name:"Show",seasons:[{seasonNumber:1,episodes:[{episodeNumber:2,name:"Second"}]}]};}}
  const deps={"@/modules/accounts/supabase-server":{getNoviUser:async()=>state.user},"@/modules/accounts/roles":{isAdmin:user=>user?.role==="admin"},"@/modules/runtime":{getRuntimeBindings:()=>({})},"@/modules/tvdb/client":{TvdbClient},
   "@/modules/acquisition/version-store":{parseVersionItemKey,VersionStorageError,versionAccountScope:async()=>scope,readRejectedVersions:async()=>state.rows}};
- const context={exports:{},Response,Promise,Map,require:name=>deps[name]};
+ const context={exports:{},Response,Promise,Map,require:name=>name === "@/modules/http/problem" ? httpProblem : deps[name]};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/versions/rejected/route.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  const response=await context.exports.GET();assert.equal(response.status,200);const body=await response.json();
  assert.doesNotMatch(JSON.stringify(body),/secret|sourceUrl/);
@@ -114,7 +115,7 @@ function settingsFixture(){
   {item:"item_series_tvdb_2_s1_e3",tvdbId:2,mediaType:"series",season:1,episode:3,title:"Show",episodeName:"Third",versions:[{hash:hash(3),label:"Show.S01E03.mkv",rejectedAt:"2026-10-18T20:00:00Z"}]}];
  const state=initial=>{const id=cursor++;if(!(id in slots))slots[id]=typeof initial==="function"?initial():initial;return[slots[id],value=>{slots[id]=typeof value==="function"?value(slots[id]):value;}];};
  const deps={react:{useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:(fn,values)=>{const id=cursor++;const old=effectSlots[id];if(!old||values.some((value,index)=>value!==old.values[index])){old?.cleanup?.();effectSlots[id]={values};pendingEffects.push(()=>{effectSlots[id].cleanup=fn();});}}},"react/jsx-runtime":{jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props}),Fragment:"fragment"},"./playback-version-settings.module.css":{default:new Proxy({},{get:(_,name)=>name})}};
- const environment={exports:{},AbortController,Date,queueMicrotask,require:name=>deps[name],fetch:async(url,init={})=>{calls.push({url,init});if(fail)return Response.json({detail:"Temporary failure"},{status:503});
+ const environment={exports:{},AbortController,Date,queueMicrotask,require:name=>name === "@/modules/http/problem" ? httpProblem : deps[name],fetch:async(url,init={})=>{calls.push({url,init});if(fail)return Response.json({detail:"Temporary failure"},{status:503});
   if(init.method==="POST"){const body=JSON.parse(init.body);const key=body.mediaType==="movie"?`item_movie_tvdb_${body.tvdbId}`:`item_series_tvdb_${body.tvdbId}_s${body.season}_e${body.episode}`;const row=items.find(entry=>entry.item===key);row.versions=body.action==="reset"?[]:row.versions.filter(v=>v.hash!==body.hash);return Response.json({count:row.versions.length,versions:row.versions});}
   return Response.json({items:structuredClone(items)});}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/settings/playback-version-settings.tsx",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,environment);

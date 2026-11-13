@@ -6,6 +6,7 @@ import ts from "typescript";
 import { hostedTvDocument } from "../app/tv/hosted-document.ts";
 import * as genres from "../modules/tvdb/genres.ts";
 import * as release from "../modules/tvdb/release.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 test("hosted TV uses canonical packaged markup without exposing a session token", async () => {
   const template = await readFile(new URL("../installer/webos/standalone/index.html", import.meta.url), "utf8");
@@ -22,7 +23,7 @@ test("hosted TV uses canonical packaged markup without exposing a session token"
 
 test("TV genre pages exhaust the current sorted pool before advancing the provider page", async () => {
   const source = await readFile(new URL("../modules/tvdb/client.ts", import.meta.url), "utf8");
-  const scope = { exports: {}, fetch, require: name => name === "./genres.ts" ? genres : name === "./release.ts" ? release : {} };
+  const scope = { exports: {}, fetch, require: name => name === "@/modules/http/problem" ? httpProblem : name === "./genres.ts" ? genres : name === "./release.ts" ? release : {} };
   vm.runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText, scope);
@@ -90,7 +91,7 @@ async function handlerHarness(seasons = []) {
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  const scope = { exports: {}, require: name => dependencies[name] || {}, Response, URL };
+  const scope = { exports: {}, require: name => name === "@/modules/http/problem" ? httpProblem : dependencies[name] || {}, Response, URL };
   vm.runInNewContext(code, scope);
   return { handle: scope.exports.handleTvRequest, setUser: user => { currentUser = user; }, counts: () => ({ logouts, bearerCalls }), writes };
 }
