@@ -51,7 +51,7 @@ export async function buildWebos(target = "preview") {
   const sha256 = createHash("sha256").update(await readFile(path)).digest("hex");
   const git = spawnSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
   const dirty = spawnSync("git", ["status", "--porcelain", "--untracked-files=normal"], { cwd: root, encoding: "utf8" });
-  const sourceDirty = dirty.status !== 0 || dirty.stdout.split(/\r?\n/).some(line => line && line !== "?? .vite/");
+  const sourceDirty = dirty.status !== 0 || dirty.stdout.trim().length > 0;
   const receipt = { target, origin: config.origin, appId: config.id, version: appinfo.version, filename, sha256, sourceRevision: git.status === 0 ? git.stdout.trim() : null, sourceDirty, files };
   await writeFile(resolve(output, "build-receipt.json"), JSON.stringify(receipt, null, 2) + "\n");
   console.log(`IPK: ${path}\nSHA-256: ${sha256}`);
