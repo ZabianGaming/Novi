@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-1: shared API route helpers
+
+- Added `modules/http/problem.ts` (`problem`, `problemFor`, `json`, `noContent`,
+  `readJson`, `NO_STORE`). About 70 route-local `problem()` copies, 23 JSON
+  body-parsing blocks and 80 hand-written private JSON/204 responses now use it.
+- Problem responses are now always `private, no-store`; a few routes previously
+  sent `no-store` or no cache header on errors. Error bodies, codes, titles and
+  `retry-after` behaviour are unchanged.
+- The backdrop and card-artwork routes share one handler; the progress routes
+  share `PROGRESS_KEY`.
+- Five routes with non-RFC error bodies (`versions`, `versions/rejected`,
+  `library/airlock`, `search-history`, `watch-time`) keep their own helpers so
+  their response shape does not change.
+
 ## 2026-11-13 - Remove drizzle and the React TV screens
 
 - Removed the unused drizzle schema, migrations, config, `db:generate` script
