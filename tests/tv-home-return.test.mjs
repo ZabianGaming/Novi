@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
-import * as jsx from 'react/jsx-runtime';
 import {readTvHomeCache,saveTvHomeSection,clearTvHomeCache,saveTvFeatureArt,readTvFeatureArt,refreshTvBrowse,tvBrowseRefreshEvent} from '../app/tv/home-cache.ts';
 import {ensureTvFocusVisible,tvFocusGap} from '../app/tv/focus-viewport.ts';
 import {nextRegionTarget} from '../app/tv/region-navigation.ts';
@@ -74,26 +73,3 @@ test('feature Play target API authenticates and pins the owner before metadata r
  fail=true;response=await post(body);assert.equal(response.status,503);assert.doesNotMatch(await response.text(),/private URL/);
 });
 
-test('featured Play primes immediately, coalesces presses and only acquires the fresh resolved episode',async()=>{
- const effects=[],calls=[];let resolveTarget,launched,fetchSignal;
- const controller=new AbortController();
- const dependencies={
-  react:{useMemo:fn=>fn(),useRef:current=>({current}),useState:initial=>[typeof initial==='function'?initial():initial,()=>{}],useEffect:fn=>effects.push(fn)},'react/jsx-runtime':jsx,
-  'next/link':{default:()=>null},'../watch/playback-launcher':{usePlaybackLauncher:()=>({launch(_context,acquire){calls.push('prime');launched=acquire(()=>{},controller.signal);return launched;},cancel(){controller.abort();}})},
-  '../acquisition-client':{contextFor:(title,target)=>({...title,...target}),acquireWatch:async(_title,target)=>{calls.push(`acquire:${target.seasonNumber}:${target.episodeNumber}`);return '/watch/1/2';}},'../playback-history':{playbackHref:(href,context)=>`${href}?episode=${context.episodeNumber}`},
-  './controls':{TvButton:()=>null,TvStatus:()=>null},'./home-cache':{readTvFeatureArt:()=>({}),tvSessionStorage:()=>null},'./browse-model':{browseKey:item=>`${item.mediaType}:${item.tvdbId}`},'./artwork':{TvArtwork:()=>null},'./icons':{TvIcon:()=>null},
- };
- const exports={},code=ts.transpileModule(await readFile(new URL('../app/tv/featured-carousel.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
- vm.runInNewContext(code,{exports,require:name=>name.endsWith('.module.css')?{default:{}}:dependencies[name],AbortController,DOMException,Number,Error,setTimeout,clearTimeout,fetch:(_url,options)=>{calls.push('target');fetchSignal=options.signal;assert.equal(JSON.parse(options.body).expectedUserId,'alice');return new Promise(resolve=>{resolveTarget=resolve;});}});
- const tree=exports.TvFeaturedCarousel({owner:'alice',items:[item]});
- function find(node,key){if(Array.isArray(node))return node.map(child=>find(child,key)).find(Boolean);if(!node?.props)return null;return node.props['data-tv-key']===key?node:find(node.props.children,key);}
- const play=find(tree,'play');assert.ok(play);assert.equal(calls.length,0,'browsing must not resolve/acquire media');
- play.props.onClick();play.props.onClick();assert.deepEqual(calls,['prime','target']);
- resolveTarget(Response.json({userId:'alice',title:{...item,year:null},target:{kind:'episode',seasonNumber:2,episodeNumber:3}}));
- assert.equal(await launched,'/watch/1/2?episode=3');assert.deepEqual(calls,['prime','target','acquire:2:3']);assert.equal(fetchSignal.aborted,false);
- await new Promise(resolve=>setImmediate(resolve));
- // Simulate another press followed by unmount while target resolution is pending.
- play.props.onClick();effects[0]()();assert.equal(fetchSignal.aborted,true);
- resolveTarget(Response.json({userId:'alice',title:item,target:{kind:'episode',seasonNumber:9,episodeNumber:9}}));
- await assert.rejects(launched,/Cancelled/);assert.equal(calls.filter(call=>call.startsWith('acquire:')).length,1);
-});

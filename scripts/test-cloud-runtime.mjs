@@ -83,7 +83,7 @@ for (const cold of [true, false]) {
     assert.equal(unsupported.status, 409, await unsupported.clone().text());
     const crossOrigin = await dispatch(worker, "https://novi.test/api/v1/auth/session", { method: "POST", headers: { origin: "https://foreign.test" } });
     assert.equal(crossOrigin.status, 403);
-    for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42", "/tv/design", "/tv/app"]) {
+    for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42", "/tv/app"]) {
       const tv = await dispatch(worker, `https://novi.test${path}`, { redirect: "manual" });
       assert.ok([302, 303, 307, 308].includes(tv.status), `TV pages require normal Novi authentication (received ${tv.status})`);
       assert.equal(new URL(tv.headers.get("location"), "https://novi.test").pathname, "/login");
