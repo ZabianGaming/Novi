@@ -129,3 +129,36 @@ test("items carry a thumbnail but never the source link", () => {
   assert.deepEqual(items.map((item) => item.imageUrl).sort(), ["https://i.ytimg.com/vi/HF5vGPU4vUo/hqdefault.jpg", null].sort());
   assert.doesNotMatch(JSON.stringify(items), /youtu\.be|sourceUrl|original_url/);
 });
+
+const pictured = (webId, title, imageUrl) => ({ ...listed(webId, title), imageUrl });
+
+test("collection posters and wallpapers fall back to each other and then to a video thumbnail", () => {
+  const items = [pictured(1, "One", null), pictured(2, "Two", "https://i.ytimg.com/vi/two/hqdefault.jpg")];
+  const refs = [{ kind: "web", id: 1, fileId: 0 }, { kind: "web", id: 2, fileId: 0 }];
+  const base = { id: "c1", name: "Party", description: "", position: 0, updatedAt: "", items: refs };
+  const [posterOnly] = resolveCollections([base], items, true, new Map([["c1", { poster: "/p" }]]));
+  assert.equal(posterOnly.posterUrl, "/p");
+  assert.equal(posterOnly.wallpaperUrl, "/p");
+  assert.deepEqual(posterOnly.artwork, { poster: true, wallpaper: false });
+  const [both] = resolveCollections([base], items, false, new Map([["c1", { poster: "/p", wallpaper: "/w" }]]));
+  assert.equal(both.wallpaperUrl, "/w");
+  assert.equal(both.artwork, undefined, "viewers don't get the upload flags");
+  const [none] = resolveCollections([base], items, false);
+  assert.equal(none.posterUrl, "https://i.ytimg.com/vi/two/hqdefault.jpg", "first video that has a thumbnail");
+  assert.equal(none.wallpaperUrl, "https://i.ytimg.com/vi/two/hqdefault.jpg");
+  const [empty] = resolveCollections([{ ...base, items: [] }], items, true);
+  assert.equal(empty.posterUrl, null);
+  assert.equal(empty.wallpaperUrl, null);
+});
+
+test("an artwork outage keeps collections and reports a missing migration", async () => {
+  const missing = Object.assign(new Error("x"), { code: "collection_storage_unavailable", missingTable: true });
+  const loaded = await loadMyContent(true, { list: async () => [pictured(1, "One", "https://i.ytimg.com/vi/one/hqdefault.jpg")], collections: async () => [collection], artwork: async () => { throw missing; }, sign: async () => "/never" });
+  assert.equal(loaded.collectionsAvailable, true);
+  assert.equal(loaded.artworkNeedsMigration, true);
+  assert.equal(loaded.collections[0].posterUrl, "https://i.ytimg.com/vi/one/hqdefault.jpg");
+  const signed = await loadMyContent(false, { list: async () => [], collections: async () => [collection], artwork: async () => new Map([["c1", { wallpaper: 7 }]]), sign: async (id, kind, version) => `/${id}/${kind}/${version}` });
+  assert.equal(signed.artworkNeedsMigration, false);
+  assert.equal(signed.collections[0].wallpaperUrl, "/c1/wallpaper/7");
+  assert.equal(signed.collections[0].posterUrl, "/c1/wallpaper/7");
+});

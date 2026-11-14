@@ -54,9 +54,15 @@ export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads
 }
 
 /** A collection as viewers see it; `missing` lists, for admins only, videos no longer in AirLock. */
-export interface MyContentCollection { id: string; name: string; description: string; items: MyContentItem[]; missing: Array<{ id: string; title: string | null }>; refs?: CollectionItemRef[] }
+export interface MyContentCollection {
+  id: string; name: string; description: string; items: MyContentItem[]; missing: Array<{ id: string; title: string | null }>;
+  /** Poster and wallpaper after fallbacks: the upload, the other upload, the first video thumbnail. */
+  posterUrl: string | null; wallpaperUrl: string | null;
+  refs?: CollectionItemRef[]; artwork?: { poster: boolean; wallpaper: boolean };
+}
+export type ArtworkUrls = Map<string, { poster?: string; wallpaper?: string }>;
 
-export function resolveCollections(collections: CustomCollection[], items: MyContentItem[], admin: boolean): MyContentCollection[] {
+export function resolveCollections(collections: CustomCollection[], items: MyContentItem[], admin: boolean, artwork: ArtworkUrls = new Map()): MyContentCollection[] {
   const byId = new Map(items.map((item) => [item.id, item]));
   return collections.map((collection) => {
     const resolved: MyContentItem[] = []; const missing: MyContentCollection["missing"] = [];
@@ -65,28 +71,56 @@ export function resolveCollections(collections: CustomCollection[], items: MyCon
       if (item) resolved.push(ref.title ? { ...item, title: ref.title } : item);
       else if (admin) missing.push({ id, title: ref.title ?? null });
     }
-    return { id: collection.id, name: collection.name, description: collection.description, items: resolved, missing, ...(admin ? { refs: collection.items } : {}) };
+    const uploads = artwork.get(collection.id) ?? {};
+    const thumbnail = resolved.find((item) => item.imageUrl)?.imageUrl ?? null;
+    return {
+      id: collection.id, name: collection.name, description: collection.description, items: resolved, missing,
+      posterUrl: uploads.poster ?? uploads.wallpaper ?? thumbnail, wallpaperUrl: uploads.wallpaper ?? uploads.poster ?? thumbnail,
+      ...(admin ? { refs: collection.items, artwork: { poster: Boolean(uploads.poster), wallpaper: Boolean(uploads.wallpaper) } } : {}),
+    };
   });
 }
 
-interface MyContentSources { list: () => Promise<MyContentItem[]>; collections: () => Promise<CustomCollection[]> }
+type ArtworkVersions = Map<string, Partial<Record<"poster" | "wallpaper", number>>>;
+interface MyContentSources {
+  list: () => Promise<MyContentItem[]>;
+  collections: () => Promise<CustomCollection[]>;
+  artwork?: () => Promise<ArtworkVersions>;
+  sign?: (collectionId: string, kind: "poster" | "wallpaper", version: number) => Promise<string | null>;
+}
 const defaultSources: MyContentSources = {
   list: () => listMyContent(),
   // Loaded on demand so callers that only list videos stay independent of collection storage.
   collections: async () => (await import("./collections.ts")).listCollections(),
+  artwork: async () => (await import("./artwork.ts")).listArtworkVersions(),
+  sign: async (collectionId, kind, version) => (await import("./artwork-urls.ts")).signedArtworkUrl(collectionId, kind, version),
 };
 
-/** Videos plus collections; a collection storage outage (e.g. migration not yet run) keeps the videos. */
-export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean; collectionsNeedMigration: boolean }> {
-  let needMigration = false;
-  const [items, collections] = await Promise.all([
+function storageOutage(error: unknown) {
+  const failure = error as { code?: unknown; missingTable?: unknown } | null;
+  if (failure?.code !== "collection_storage_unavailable") throw error;
+  return { missingTable: failure.missingTable === true };
+}
+
+/** Videos plus collections; a collection or artwork storage outage (e.g. migration not yet run) keeps the videos. */
+export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean; collectionsNeedMigration: boolean; artworkNeedsMigration: boolean }> {
+  let needMigration = false; let artworkNeedsMigration = false;
+  const [items, collections, versions] = await Promise.all([
     sources.list(),
-    sources.collections().catch((error: unknown) => {
-      const failure = error as { code?: unknown; missingTable?: unknown } | null;
-      if (failure?.code !== "collection_storage_unavailable") throw error;
-      needMigration = failure.missingTable === true;
-      return null;
-    }),
+    sources.collections().catch((error: unknown) => { needMigration = storageOutage(error).missingTable; return null; }),
+    (sources.artwork?.() ?? Promise.resolve(new Map() as ArtworkVersions)).catch((error: unknown) => { artworkNeedsMigration = storageOutage(error).missingTable; return new Map() as ArtworkVersions; }),
   ]);
-  return { items, collections: collections ? resolveCollections(collections, items, admin) : [], collectionsAvailable: collections !== null, collectionsNeedMigration: needMigration };
+  const urls: ArtworkUrls = new Map();
+  if (collections && sources.sign) {
+    for (const collection of collections) {
+      const entry: { poster?: string; wallpaper?: string } = {};
+      for (const kind of ["poster", "wallpaper"] as const) {
+        const version = versions.get(collection.id)?.[kind];
+        const url = version ? await sources.sign(collection.id, kind, version) : null;
+        if (url) entry[kind] = url;
+      }
+      urls.set(collection.id, entry);
+    }
+  }
+  return { items, collections: collections ? resolveCollections(collections, items, admin, urls) : [], collectionsAvailable: collections !== null, collectionsNeedMigration: needMigration, artworkNeedsMigration };
 }
