@@ -22,7 +22,7 @@ export async function GET(request: Request, context: { params: Promise<{ collect
   try { image = await readArtwork(collectionId, kind); }
   catch (error) { if (error instanceof CollectionStorageError) return new Response(null, { status: 503, headers: { "cache-control": "no-store" } }); throw error; }
   if (!image || image.version !== Number(version)) return missing();
-  const response = new Response(image.bytes, { headers: { "content-type": image.contentType, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
+  const response = new Response(image.bytes as Uint8Array<ArrayBuffer>, { headers: { "content-type": image.contentType, "cache-control": "public, max-age=31536000, immutable", "x-content-type-options": "nosniff" } });
   if (cache) { try { await cache.put(request.url, response.clone()); } catch { /* Serve without caching. */ } }
   return response;
 }
