@@ -12,12 +12,13 @@ import { ActivityStorageError } from "../modules/observability/cloud-store.ts";
 import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
 import * as quality from "../modules/library/quality.ts";
 import * as httpProblem from "../modules/http/problem.ts";
+import * as sourceKey from "../modules/torbox/source-key.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
 class ProviderError extends Error {}
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name === "@/modules/torbox/source-key") return sourceKey; if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -192,7 +193,7 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: options.profile ?? { id: "profile_one" } }) },
     "@/modules/media-items/repository": { D1LibraryItemRepository: class { get() { return operation("item", { id: "item_one" }); } } },
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
-    "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
+    "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
     "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
     "@/modules/library/quality": quality,
     "@/modules/library/client": { LocalLibraryClient: class {
@@ -201,7 +202,7 @@ function playbackInfoFixture(failAt, options = {}) {
       releaseSource() { return operation("release", null); }
     }, LocalLibraryError: ProviderError },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
-    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }) },
+    "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
     "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
@@ -386,4 +387,22 @@ test("known SDR HEVC uses verified provider output without a local worker; verif
   assert.equal((await playbackInfoFixture(null,options).invoke({providerStreaming:"yes"})).status,400);
   assert.equal((await playbackInfoFixture(null,{...options,fileName:"Example.HDR.x265.mp4"}).invoke({providerStreaming:true})).status,409);
   assert.equal((await playbackInfoFixture(null,{...options,providerOutput:{...options.providerOutput,width:3840}}).invoke()).status,409);
+});
+
+test("web download sources reach the guard as web sources and never torrent conversion", async () => {
+  const direct = playbackInfoFixture(null, { deployment: "cloud", providerKey: "web:5:0", fileName: "Clip.mp4", profile: { id: "profile_one", directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } });
+  assert.equal((await direct.invoke({ delivery: "torbox-direct" })).status, 201);
+  assert.ok(direct.calls.includes("guard:web"));
+  assert.ok(!direct.calls.includes("guard:torrent"));
+  const incompatible = playbackInfoFixture(null, { deployment: "cloud", pro: true, providerKey: "web:5:0", fileName: "Clip.mkv", profile: { id: "profile_one", directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } });
+  const response = await incompatible.invoke({ delivery: "torbox-direct" });
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).type, "https://novi.local/problems/direct_source_incompatible");
+  for (const stage of ["plan", "provider-hls", "create"]) assert.ok(!incompatible.calls.includes(stage), stage);
+});
+
+test("direct URL renewal keeps a web source's kind", async () => {
+  const f = fixture("direct-url/route.ts", { source: { provider: "torbox", provider_key: "web:5:0" } });
+  assert.equal((await invoke(f)).status, 200);
+  assert.equal(f.state.deliveryOptions.kind, "web");
 });

@@ -30,6 +30,7 @@ import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-
 import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityStatements, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
 import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
 import { problemFor, readJson } from "@/modules/http/problem";
+import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
 const routeProblem = problemFor("Playback error");
 const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => routeProblem(status, code, detail, { extra, headers: typeof extra.retryAfterSeconds === "number" ? { "retry-after": String(extra.retryAfterSeconds) } : {} });
 
@@ -75,9 +76,9 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
     }
     if (source.provider === "torbox" && input.delivery !== "novi" && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) {
       row = await sourceOwnership(database, source.id);
-      const identity = /^(\d+):(\d+)$/.exec(row.providerKey);
+      const identity = parseTorBoxSourceKey(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");
-      let direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId });
+      let direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, kind: identity.kind });
       if (input.providerStreaming && !["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))) return problem(409, "direct_source_incompatible", "HDR conversion is not verified for this provider route.");
       const originalAllowed = directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName);
       const providerStreaming = input.providerStreaming === true || !originalAllowed;
@@ -85,8 +86,10 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       const verifyProviderOutput = input.providerStreaming === true || Boolean(sourceCodec && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes(sourceCodec)));
       if (verifyProviderOutput && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"))) return problem(409, "direct_source_incompatible", "This device does not advertise the verified H.264/AAC output profile.");
       if (providerStreaming) {
+        // TorBox conversion only accepts torrents; web downloads play as uploaded.
+        if (identity.kind === "web") return problem(409, "direct_source_incompatible", "This video's format can't play in this browser.");
         if (!directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
-        direct = await getGuardedTorBoxSource(Number(identity[1]), Number(identity[2]), { consumer: playSessionId, providerStreaming: true, verifyProviderOutput });
+        direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput });
         if (verifyProviderOutput && !direct.providerOutput) return problem(503, "torbox_output_unavailable", "TorBox output verification is temporarily unavailable.");
         if (direct.providerOutput && (direct.providerOutput.width > device.profile.maxWidth || direct.providerOutput.height > device.profile.maxHeight)) return problem(409, "direct_source_incompatible", "The provider stream exceeds this device's verified resolution limit.");
       }
@@ -200,10 +203,10 @@ async function saveProbe(database: D1Database | undefined, source: MediaSource, 
   await updateSourceProbe(database, source.id, { container: source.container, size: source.size, duration_seconds: source.durationSeconds, overall_bit_rate: source.overallBitRate, probe_version: source.probeVersion }, probeStreamRecords(source.id, probe.streams));
 }
 async function torboxInput(providerKey: string) {
-  const match = /^(\d+):(\d+)$/.exec(providerKey); if (!match) throw new Error("TorBox source identity is invalid.");
+  const identity = parseTorBoxSourceKey(providerKey); if (!identity) throw new Error("TorBox source identity is invalid.");
   const client = new TorBoxClient(); let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
-    try { return (await client.getStreamSource(Number(match[1]), Number(match[2]))).url.toString(); }
+    try { return (await client.getStreamSource(identity.id, identity.fileId, identity.kind)).url.toString(); }
     catch (error) {
       lastError = error;
       const retryable = error instanceof TorBoxClientError && (error.status >= 500 || error.status === 429);
