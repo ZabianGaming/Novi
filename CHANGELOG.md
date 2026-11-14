@@ -15,6 +15,7 @@
 - Older TV builds keep working: without `part` the endpoint returns both rows,
   with the first 16 collection movies.
 - Removed the temporary TVDB and TV-section diagnostic logging.
+- Standalone webOS preview version 0.6.33 carries the TV **Show more** card.
 
 ## 2026-11-13 - Fix TV requests failing in batches with 503
 
