@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-4: dead code removal
+
+- Deleted unused files: `app/chatgpt-auth.ts`, `indexer-manager.tsx`,
+  `indexer-search.tsx`, `tvdb-search.tsx`, the orphaned
+  `interactive.module.css`, `modules/events/bus.ts` and the abandoned
+  `modules/network/{client,policy,circuit-breaker}.ts`.
+- Removed 17 unused exported functions, constants and types (including
+  `taskRunId`, `toPublicPlaybackSession`, `toPublicTaskRun`,
+  `PLAYBACK_REASON_MESSAGES` and helpers orphaned by the React TV removal) and
+  made about 100 internally used exports module-private.
+- `TitlePlaybackProvider` and `titlePreviewPath` stay exported because tests
+  use them; `ProblemOptions` stays as the shared helper's option type. Local
+  profiles (audit 4.4) are kept by owner decision.
+
 ## 2026-11-13 - Audit WP-3: provider client cleanup
 
 - TorBox client: one `readyFile` check for both stream paths, the subtitle
