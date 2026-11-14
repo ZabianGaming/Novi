@@ -2,7 +2,8 @@
 
 ## 2026-11-13 - Diagnose intermittent metadata failures
 
-- Temporary diagnostics: TheTVDB login and request failures, and failures of a
+- Temporary diagnostics: TV sign-in verification failures, the TV section
+  catch-all, TheTVDB login and request failures, and failures of a
   shared in-flight metadata request, are logged (path, status, timing; no
   credentials) to explain title details, related movies and the TV Movies tab
   failing on first load and succeeding on retry. No behaviour change.

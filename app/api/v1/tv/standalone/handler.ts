@@ -73,6 +73,8 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     const { data, error } = await client.auth.getUser(browser ? undefined : token);
     const user = data?.user;
     if (error && ![400, 401, 403].includes(error.status ?? 0)) {
+      // Diagnostic: why sign-in verification was unavailable (no token values).
+      console.warn(JSON.stringify({ event: "tv_auth_unavailable", section: query.get("section"), name: error.name, status: error.status ?? null, code: (error as { code?: string }).code ?? null, message: error.message.slice(0, 200) }));
       return reply({ detail: "Novi sign-in is temporarily unavailable. Try again." }, 503);
     }
     if (error || !user) return reply({ detail: "Sign in to browse Novi." }, 401);
@@ -292,6 +294,8 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
   } catch (error) {
     if (error instanceof ReleaseAccessError) return reply({ code: error.code, detail: error.message }, 503);
     if (error instanceof PersonalDataError && error.status === 404) return reply({ detail: error.message }, 404);
+    // Diagnostic: the failure behind the generic section error.
+    console.warn(JSON.stringify({ event: "tv_section_failure", section: query.get("section"), name: error instanceof Error ? error.name : typeof error, status: (error as { status?: number })?.status ?? null, code: (error as { code?: string })?.code ?? null, message: error instanceof Error ? error.message.slice(0, 200) : null }));
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);
   }
 }
