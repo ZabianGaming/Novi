@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { myContentCardDetail, editorItems, toItemRefs, fitWithin, ARTWORK_LIMITS } from "../app/my-content/my-content-model.ts";
+import { formatRuntime, myContentCardDetail, editorItems, toItemRefs, fitWithin, ARTWORK_LIMITS } from "../app/my-content/my-content-model.ts";
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("cards describe size and the day the video was saved", () => {
-  assert.equal(myContentCardDetail({ size: 525659410, addedAt: "2026-11-07T01:43:55Z" }), "501 MB · Nov 7, 2026");
-  assert.equal(myContentCardDetail({ size: 2.5 * 1024 ** 3, addedAt: null }), "2.5 GB");
-  assert.equal(myContentCardDetail({ size: null, addedAt: "2026-01-02T00:00:00Z" }), "Jan 2, 2026");
-  assert.equal(myContentCardDetail({ size: null, addedAt: "not a date" }), "");
+test("cards describe the runtime and the day the video was saved", () => {
+  assert.equal(myContentCardDetail({ durationSeconds: 4832, addedAt: "2026-11-07T01:43:55Z" }), "1:20:32 · Nov 7, 2026");
+  assert.equal(myContentCardDetail({ durationSeconds: 185, addedAt: null }), "3:05");
+  assert.equal(myContentCardDetail({ durationSeconds: null, addedAt: "2026-01-02T00:00:00Z" }), "Jan 2, 2026");
+  assert.equal(myContentCardDetail({ durationSeconds: null, addedAt: "not a date" }), "");
+  assert.equal(formatRuntime(3600), "1:00:00");
+  assert.equal(formatRuntime(59), "0:59");
+  assert.equal(formatRuntime(0), "");
 });
 
 test("My Content is reachable from desktop navigation, the account menu and Playlists", () => {
@@ -62,7 +65,7 @@ test("artwork is scaled to fit its slot and never enlarged", () => {
 test("My Content shows collections first, with pages for each collection and for all content", () => {
   assert.match(source("app/my-content/all/page.tsx"), /redirect\("\/login\?returnTo=%2Fmy-content%2Fall"\)/);
   assert.match(source("app/my-content/collections/[id]/page.tsx"), /returnTo=\$\{encodeURIComponent\(`\/my-content\/collections\/\$\{id\}`\)\}/);
-  assert.match(source("app/my-content/collection-page.tsx"), /This collection isn't available\./);
+  assert.match(source("app/my-content/collection-page.tsx"), /This collection isn&apos;t available\./);
   const library = source("app/my-content/my-content-library.tsx");
   assert.match(library, /href="\/my-content\/all"/);
   assert.match(library, /View all content/);

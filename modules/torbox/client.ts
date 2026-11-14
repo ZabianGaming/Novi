@@ -123,6 +123,15 @@ export class TorBoxClient {
     catch (error) { if (error instanceof TorBoxClientError && error.status === 404) return null; throw error; }
   }
 
+  /** Runtime in seconds; TorBox reports it only in stream metadata ("1:20:31.538503"). */
+  async getWebVideoDuration(webId: number, fileId: number): Promise<number | null> {
+    const params = new URLSearchParams({ id: String(webId), file_id: String(fileId), type: "webdownload", scrobbling_enabled: "false" });
+    const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
+    const data = payload.data as { id?: unknown; file_id?: unknown; metadata?: { video?: { duration?: unknown } } } | undefined;
+    if (data?.id !== webId || data.file_id !== fileId) return null;
+    return parseStreamDuration(data.metadata?.video?.duration);
+  }
+
   private async listAccount<T>(list: "torrents" | "webdl", normalize: (record: T) => TorBoxDownload[]): Promise<TorBoxDownload[]> {
     const downloads: TorBoxDownload[] = [];
     let offset = 0, pageSize = 1000, receivedBytes = 0;
@@ -411,6 +420,13 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
 }
 function normalizeWebDownload(record: TorBoxWebRecord): TorBoxDownload[] {
   return normalizeDownload(record).map((download) => ({ ...download, kind: "web" as const, createdAt: typeof record.created_at === "string" ? record.created_at : null, sourceUrl: httpsUrl(record.original_url) }));
+}
+/** "H:MM:SS(.ffffff)" to whole seconds; anything else is unknown. */
+export function parseStreamDuration(value: unknown): number | null {
+  const match = typeof value === "string" ? /^(\d{1,3}):([0-5]\d):([0-5]\d(?:\.\d+)?)$/.exec(value.trim()) : null;
+  if (!match) return null;
+  const seconds = Math.floor(Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]));
+  return seconds > 0 ? seconds : null;
 }
 function httpsUrl(value: unknown) {
   if (typeof value !== "string" || value.length > 4096) return null;

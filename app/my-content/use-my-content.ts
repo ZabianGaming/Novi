@@ -13,10 +13,9 @@ export function useMyContent() {
   const [data, setData] = useState<MyContentData | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
-  const reload = useCallback(() => setRevision((value) => value + 1), []);
+  const reload = useCallback(() => { setError(""); setRevision((value) => value + 1); }, []);
   useEffect(() => {
     const controller = new AbortController();
-    setError("");
     void fetch("/api/v1/my-content", { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       const body = await response.json().catch(() => null) as (Partial<MyContentData> & { detail?: string }) | null;
       if (!response.ok || !Array.isArray(body?.items)) throw new Error(body?.detail || "My Content could not be loaded.");

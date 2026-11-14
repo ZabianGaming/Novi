@@ -35,7 +35,7 @@ test("items list AirLocked, ready video files, newest first", () => {
     download({ id: 6, files: [file(0, "song.mp3", "audio/mpeg")] }),
   ]);
   assert.deepEqual(items.map((item) => item.id), ["web:2:1", "web:2:0", "web:1:0"]);
-  assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileName: "A two.mkv", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1", imageUrl: null });
+  assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileName: "A two.mkv", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1", imageUrl: null, durationSeconds: null });
 });
 
 test("the listing is reused for 60 seconds", async () => {
@@ -161,4 +161,21 @@ test("an artwork outage keeps collections and reports a missing migration", asyn
   assert.equal(signed.artworkNeedsMigration, false);
   assert.equal(signed.collections[0].wallpaperUrl, "/c1/wallpaper/7");
   assert.equal(signed.collections[0].posterUrl, "/c1/wallpaper/7");
+});
+
+test("the listing carries each video's runtime from TorBox, looked up once", async () => {
+  const previous = process.env.TORBOX_API_KEY; process.env.TORBOX_API_KEY = "my-content-duration-key";
+  const now = Date.now; let clock = 5_000_000; Date.now = () => clock;
+  try {
+    const lookups = [];
+    const client = {
+      listWebDownloads: async () => [download({ id: 31 }), download({ id: 32 })],
+      getWebVideoDuration: async (webId, fileId) => { lookups.push(`${webId}:${fileId}`); return webId === 31 ? 4831 : null; },
+    };
+    const items = await listMyContent(client);
+    assert.deepEqual(items.map((item) => [item.webId, item.durationSeconds]).sort(), [[31, 4831], [32, null]]);
+    clock += 6_000; // a list with an unknown runtime is kept only briefly
+    await listMyContent(client);
+    assert.deepEqual(lookups.sort(), ["31:0", "32:0"], "known runtimes and recent misses are not looked up again");
+  } finally { Date.now = now; if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
 });

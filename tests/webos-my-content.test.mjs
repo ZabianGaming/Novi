@@ -80,7 +80,7 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   assert.match(launcher, /authorized\("my-content", signal\)/);
   assert.match(launcher, /player\.openCustom\(item, button\)/);
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
-  assert.match(build, /0\.6\.37/);
+  assert.match(build, /0\.6\.38/);
 });
 
 test("a My Content video that cannot play does not suggest the hidden version button", async () => {
@@ -114,7 +114,7 @@ test("the TV collection page shows the collection's description", async () => {
   const launcher = await readFile(new URL("launcher.js", dir), "utf8");
   assert.match(launcher, /function openMyContentPage\(title, description, items, wallpaper, opener\)/);
   assert.match(launcher, /openMyContentPage\(collection\.name, collection\.description, collection\.items, /);
-  assert.match(launcher, /playlistPageStatus\.textContent = items\.length \? description \|\| "" : "No videos yet\.";/);
+  assert.match(launcher, /playlistPageStatus\.textContent = items\.length \? \[description, collectionSummary\(items\)\]\.filter\(Boolean\)\.join\(" \\u00b7 "\) : "No videos yet\.";/);
 });
 
 async function openFailing() {
@@ -168,4 +168,50 @@ test("a regular title never asks for conversion on error", async () => {
   video.onerror?.();
   await new Promise((resolve) => setImmediate(resolve));
   assert.ok(!harness.calls.some((call) => call.op === "delivery" && call.body?.providerStreaming));
+});
+
+/** Pulls ES5 helper functions out of the launcher so they can run here. */
+async function launcherHelpers(names) {
+  const launcher = (await readFile(new URL("launcher.js", dir), "utf8")).replace(/\r\n/g, "\n");
+  const sources = names.map((name) => {
+    const start = launcher.indexOf(`  function ${name}(`);
+    assert.ok(start > 0, name);
+    const end = launcher.indexOf("\n  }\n", start) + 4;
+    return launcher.slice(start, end);
+  });
+  return new Function(`${sources.join("\n")}; return { ${names.join(", ")} };`)();
+}
+
+test("TV runtimes read H:MM:SS, or M:SS under an hour, and collections total them", async () => {
+  const { runtimeLabel, collectionSummary } = await launcherHelpers(["runtimeLabel", "collectionSummary"]);
+  assert.equal(runtimeLabel(4831), "1:20:31");
+  assert.equal(runtimeLabel(185), "3:05");
+  assert.equal(runtimeLabel(null), "");
+  assert.equal(collectionSummary([{ durationSeconds: 3600 }, { durationSeconds: 905 }]), "2 videos \u00b7 1:15:05");
+  assert.equal(collectionSummary([{ durationSeconds: 60 }]), "1 video \u00b7 1:00");
+  assert.equal(collectionSummary([{ durationSeconds: 60 }, { durationSeconds: null }]), "2 videos", "no partial totals");
+});
+
+test("TV collection cards fill their poster and show the name and runtime underneath", async () => {
+  const launcher = await readFile(new URL("launcher.js", dir), "utf8");
+  const css = await readFile(new URL("launcher.css", dir), "utf8");
+  const body = launcher.slice(launcher.indexOf("function loadMyContent("), launcher.indexOf("function artworkUrl("));
+  assert.match(body, /"art full-poster custom-poster"/);
+  assert.match(body, /addCaption\(button, collection\.name, collectionSummary\(collection\.items\)\)/);
+  assert.match(css, /\.full-poster\.custom-poster img \{ object-fit: cover; \}/);
+  assert.doesNotMatch(css, /inset: 0/, "Chromium 68 has no inset shorthand");
+});
+
+test("TV collection pages show the selected video in a fixed information area", async () => {
+  const launcher = await readFile(new URL("launcher.js", dir), "utf8");
+  const html = await readFile(new URL("index.html", dir), "utf8");
+  const css = await readFile(new URL("launcher.css", dir), "utf8");
+  assert.match(html, /<div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"><\/h2><p id="playlist-page-item-meta"><\/p><\/div>/);
+  const page = launcher.slice(launcher.indexOf("function openMyContentPage("), launcher.indexOf("function loadPlaylists("));
+  assert.match(page, /playlistPage\.classList\.add\("media-page"\)/);
+  assert.match(page, /button\.addEventListener\("focus", function \(\) \{ showMyContentItem\(item, wallpaper\); \}\)/);
+  assert.match(launcher, /playlistPage\.classList\.remove\("media-page"\)/, "ordinary playlists keep their layout");
+  assert.match(launcher, /byId\("playlist-page-item-meta"\)\.textContent = \[runtimeLabel\(item\.durationSeconds\), addedLabel\(item\.addedAt\)\]/);
+  assert.match(css, /#playlist-page\.media-page \.playlist-page-head \{ position: fixed;/);
+  assert.match(launcher, /mediaHead\.offsetHeight \+ 12/, "focused cards scroll clear of the information area");
 });

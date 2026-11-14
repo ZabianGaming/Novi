@@ -34,7 +34,7 @@ export function CollectionPage({ account, id }: { account: UserAccount; id: stri
     <CatalogHeader section="my-content" account={account} mobileTitle={collection?.name ?? "Collection"} mobileBack={{ href: "/my-content", label: "Back to My Content" }} />
     {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={reload}>Retry</button></div>
       : data === null ? <ListSkeleton label="Loading collection…" rows={4} />
-      : !available || !collection ? <div className={styles.empty}><h2>This collection isn't available.</h2><p>It may have been deleted, or it has no videos yet.</p><AppLink className={styles.secondaryButton} href="/my-content">Back to My Content</AppLink></div>
+      : !available || !collection ? <div className={styles.empty}><h2>This collection isn&apos;t available.</h2><p>It may have been deleted, or it has no videos yet.</p><AppLink className={styles.secondaryButton} href="/my-content">Back to My Content</AppLink></div>
       : <>
         <section className={styles.hero} aria-labelledby="collection-title">
           {collection.wallpaperUrl ? <span className={styles.heroArt} aria-hidden="true" style={{ backgroundImage: `url("${collection.wallpaperUrl.replace(/"/g, "%22")}")` }} /> : null}

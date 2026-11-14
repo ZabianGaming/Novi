@@ -12,7 +12,6 @@ function Artwork({ src }: { src: string | null }) {
   const [failed, setFailed] = useState(false);
   if (!src || failed) return null;
   // Thumbnails come from YouTube/Google or Novi's signed artwork route; Next's optimizer is not involved.
-  // eslint-disable-next-line @next/next/no-img-element
   return <img className={styles.artwork} src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 

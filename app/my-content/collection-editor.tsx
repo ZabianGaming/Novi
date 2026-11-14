@@ -23,17 +23,21 @@ export function CollectionEditor({ collection, all, open, artworkNeedsMigration 
   useModalDialog(dialog, open);
   // Start from the collection as it was when the dialog opened; reloads while open must not discard edits.
   const opened = useRef<MyContentCollection | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    opened.current = collection; artworkChanged.current = false;
+  const [snapshot, setSnapshot] = useState<{ collection: MyContentCollection | null } | null>(null);
+  if (open && !snapshot) {
+    // Reset the form while rendering the newly opened dialog (no extra effect-driven render).
+    setSnapshot({ collection });
     setName(collection?.name ?? ""); setDescription(collection?.description ?? ""); setError("");
     setRows(collection ? editorItems(collection.refs ?? [], all) : []);
     setSlots({
       poster: { src: collection?.artwork?.poster ? collection.posterUrl : null, uploaded: Boolean(collection?.artwork?.poster), busy: false },
       wallpaper: { src: collection?.artwork?.wallpaper ? collection.wallpaperUrl : null, uploaded: Boolean(collection?.artwork?.wallpaper), busy: false },
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  } else if (!open && snapshot) setSnapshot(null);
+  useEffect(() => {
+    if (!open || !snapshot) return;
+    opened.current = snapshot.collection; artworkChanged.current = false;
+  }, [open, snapshot]);
   useEffect(() => () => { for (const url of previews.current) URL.revokeObjectURL(url); }, []);
 
   async function changeArtwork(kind: Kind, file: File | null) {
@@ -87,7 +91,7 @@ export function CollectionEditor({ collection, all, open, artworkNeedsMigration 
         <h3 className={styles.editorHeading}>Artwork</h3>
         {artworkNeedsMigration ? <p className={styles.notice}>Artwork needs the database update. Ask the owner to run the My Content artwork migration.</p>
           : <div className={styles.artworkSlots}>{(["poster", "wallpaper"] as const).map((kind) => <div key={kind} className={styles.artworkSlot} data-kind={kind}>
-            <span className={styles.artworkPreview}>{slots[kind].src ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={slots[kind].src!} alt="" /> : <small>{kind === "poster" ? "Uses the wallpaper or a video thumbnail" : "Uses the poster or a video thumbnail"}</small>}</span>
+            <span className={styles.artworkPreview}>{slots[kind].src ? <img src={slots[kind].src!} alt="" /> : <small>{kind === "poster" ? "Uses the wallpaper or a video thumbnail" : "Uses the poster or a video thumbnail"}</small>}</span>
             <strong>{kind === "poster" ? "Poster (2:3)" : "Wallpaper (16:9)"}</strong>
             <span className={styles.editorActions}>
               <label className={styles.secondaryButton} aria-disabled={slots[kind].busy || undefined}>{slots[kind].busy ? "Saving…" : slots[kind].uploaded ? "Replace" : "Upload"}

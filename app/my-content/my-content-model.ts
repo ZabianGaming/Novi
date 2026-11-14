@@ -1,13 +1,19 @@
 import type { CollectionItemRef } from "@/modules/my-content/collections";
 import type { MyContentItem } from "@/modules/my-content/library";
 
-/** The small line under a My Content card: file size and the day it was saved. */
-export function myContentCardDetail(item: { size: number | null; addedAt: string | null }): string {
+/** A runtime as H:MM:SS, or M:SS under an hour. */
+export function formatRuntime(seconds: number | null | undefined): string {
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds <= 0) return "";
+  const total = Math.round(seconds), hours = Math.floor(total / 3600), minutes = Math.floor((total % 3600) / 60), rest = total % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return hours ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
+}
+
+/** The small line under a My Content card: runtime and the day it was saved. */
+export function myContentCardDetail(item: { durationSeconds?: number | null; addedAt: string | null }): string {
   const parts: string[] = [];
-  if (typeof item.size === "number" && item.size > 0) {
-    const gigabytes = item.size / 1024 ** 3;
-    parts.push(gigabytes >= 1 ? `${gigabytes.toFixed(1)} GB` : `${Math.max(1, Math.round(item.size / 1024 ** 2))} MB`);
-  }
+  const runtime = formatRuntime(item.durationSeconds);
+  if (runtime) parts.push(runtime);
   const added = item.addedAt ? new Date(item.addedAt) : null;
   if (added && !Number.isNaN(added.getTime())) parts.push(added.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }));
   return parts.join(" · ");

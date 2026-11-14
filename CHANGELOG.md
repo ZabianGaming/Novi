@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-14 - My Content: video runtimes and a TV layout that matches the rest of the app
+
+- My Content cards show each video's runtime (H:MM:SS, or M:SS under an hour)
+  instead of its file size. TorBox only reports a runtime when a stream is
+  prepared, so Novi looks each video up once (four at a time, waiting at most
+  six seconds per load) and keeps it for 30 days in the edge cache. A failed
+  lookup is retried after ten minutes.
+- TV collection posters now fill their card (cropped, as on desktop and
+  mobile) and show the collection name with "N videos · total runtime"
+  underneath. The total appears only once every runtime is known.
+- TV collection pages (and All content) have a fixed information area like the
+  home screen preview: the collection name and description, then the selected
+  video's title, runtime and date added. Without collection wallpaper, the
+  selected video's thumbnail is the backdrop. Other playlist pages are unchanged.
+- The playlist page's wallpaper shading no longer uses the `inset` shorthand,
+  which the TV's Chromium 68 ignores.
+- Lint clean-up in the My Content pages (no behaviour change): the editor resets
+  its form while rendering instead of in an effect, and the web watch page
+  renders outside its try/catch.
+- Standalone webOS preview version 0.6.38.
+
 ## 2026-11-14 - TV: convert My Content videos the TV can't decode
 
 - The TV player now falls back to TorBox's converted H.264/AAC stream for

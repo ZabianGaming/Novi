@@ -470,7 +470,8 @@
     var dialogActive = Boolean(activeDialog);
     var scroller = activeDialog || window;
     var viewport = dialogActive ? activeDialog.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
-    var top = viewport.top + (dialogActive ? 24 : preview.hidden ? 24 : preview.offsetHeight + 12);
+    var mediaHead = activeDialog === playlistPage && playlistPage.classList.contains("media-page") ? playlistPage.querySelector(".playlist-page-head") : null;
+    var top = viewport.top + (mediaHead && !mediaHead.contains(button) ? mediaHead.offsetHeight + 12 : dialogActive ? 24 : preview.hidden ? 24 : preview.offsetHeight + 12);
     var bottom = viewport.bottom - Math.round(window.innerHeight * 0.15);
     var hero = button.closest(".hero");
     var heroTop = hero ? hero.getBoundingClientRect().top : top;
@@ -1661,12 +1662,14 @@
       var collections = (data.collections || []).filter(function (collection) { return collection.items && collection.items.length; });
       slot.section.firstChild.textContent = collections.length ? "Collections" : "My Content";
       var buttons = collections.map(function (collection, index) {
-        var button = posterButton({ name: collection.name, imageUrl: artworkUrl(collection.posterUrl) }, index, "art full-poster");
+        var button = posterButton({ name: collection.name, imageUrl: artworkUrl(collection.posterUrl) }, index, "art full-poster custom-poster");
+        addCaption(button, collection.name, collectionSummary(collection.items));
         button.onclick = function () { openMyContentPage(collection.name, collection.description, collection.items, artworkUrl(collection.wallpaperUrl), button); };
         slot.rail.appendChild(button);
         return button;
       });
       var all = posterButton({ name: "View all content" }, buttons.length, "art full-poster");
+      addCaption(all, "All content", collectionSummary(items));
       all.setAttribute("aria-label", "View all content");
       all.onclick = function () { openMyContentPage("All content", "", items, null, all); };
       slot.rail.appendChild(all);
@@ -1694,16 +1697,63 @@
     return value.charAt(0) === "/" ? origin + value : value;
   }
 
+  /** A runtime as H:MM:SS, or M:SS under an hour. */
+  function runtimeLabel(seconds) {
+    if (typeof seconds !== "number" || !(seconds > 0)) return "";
+    var total = Math.round(seconds), hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60), rest = total % 60;
+    function pad(value) { return (value < 10 ? "0" : "") + value; }
+    return hours ? hours + ":" + pad(minutes) + ":" + pad(rest) : minutes + ":" + pad(rest);
+  }
+
+  /** "13 videos · 13:05:12"; the total only when every runtime is known. */
+  function collectionSummary(items) {
+    var total = 0, known = items.length > 0;
+    items.forEach(function (item) { if (item.durationSeconds > 0) total += item.durationSeconds; else known = false; });
+    return [items.length + (items.length === 1 ? " video" : " videos"), known ? runtimeLabel(total) : ""].filter(Boolean).join(" \u00b7 ");
+  }
+
+  function addedLabel(value) {
+    var date = value ? new Date(value) : null;
+    if (!date || isNaN(date.getTime())) return "";
+    return "Added " + date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  }
+
+  function addCaption(button, name, detail) {
+    var caption = document.createElement("span"), strong = document.createElement("strong"), small = document.createElement("small");
+    caption.className = "card-caption";
+    caption.setAttribute("aria-hidden", "true");
+    strong.textContent = name;
+    small.textContent = detail;
+    caption.appendChild(strong);
+    if (detail) caption.appendChild(small);
+    button.appendChild(caption);
+    button.setAttribute("aria-label", detail ? name + ", " + detail : name);
+  }
+
+  /** The selected video's title and runtime, in the information area above the grid. */
+  function showMyContentItem(item, wallpaper) {
+    byId("playlist-page-info").hidden = false;
+    byId("playlist-page-item").textContent = item.title;
+    byId("playlist-page-item-meta").textContent = [runtimeLabel(item.durationSeconds), addedLabel(item.addedAt)].filter(Boolean).join(" \u00b7 ");
+    // Without collection wallpaper the selected video's thumbnail is the backdrop, as on the home screen.
+    if (!wallpaper) image("playlist-page-art", item.imageUrl);
+  }
+
   /** A collection (or every video) on the playlist page, with its wallpaper as the backdrop. */
   function openMyContentPage(title, description, items, wallpaper, opener) {
     if (activePlaylistPage) return;
-    activePlaylistPage = { opener: opener };
+    activePlaylistPage = { opener: opener, media: true };
+    playlistPage.classList.add("media-page");
     image("playlist-page-art", wallpaper);
     byId("playlist-page-title").textContent = title;
     playlistPageGrid.textContent = playlistPageControls.textContent = "";
-    playlistPageStatus.textContent = items.length ? description || "" : "No videos yet.";
+    playlistPageStatus.textContent = items.length ? [description, collectionSummary(items)].filter(Boolean).join(" \u00b7 ") : "No videos yet.";
+    byId("playlist-page-info").hidden = true;
     items.forEach(function (item, index) {
       var button = posterButton({ name: item.title, imageUrl: item.imageUrl }, index, "art custom-art");
+      var runtime = runtimeLabel(item.durationSeconds);
+      if (runtime) button.setAttribute("aria-label", item.title + ", " + runtime);
+      button.addEventListener("focus", function () { showMyContentItem(item, wallpaper); });
       button.onclick = function () { if (player) player.openCustom(item, button); };
       playlistPageGrid.appendChild(button);
     });
@@ -1831,6 +1881,8 @@
     if (activePlaylistPage.request) activePlaylistPage.request.abort();
     var opener = activePlaylistPage.opener;
     activePlaylistPage = null;
+    playlistPage.classList.remove("media-page");
+    byId("playlist-page-info").hidden = true;
     playlistPage.close();
     if (restore && document.body.contains(opener)) opener.focus({ preventScroll: true });
   }

@@ -7,6 +7,8 @@ export default async function WebWatchPage({ params }: { params: Promise<{ webId
   const { webId, fileId } = await params;
   if (!/^\d{1,15}$/.test(webId) || !/^\d{1,15}$/.test(fileId)) notFound();
   const href = `/watch/web/${webId}/${fileId}`;
-  try { return <NoviPlayer {...await resolveWatchPlayback(href)} playbackHref={href} />; }
+  let playback: Awaited<ReturnType<typeof resolveWatchPlayback>>;
+  try { playback = await resolveWatchPlayback(href); }
   catch (error) { if (error instanceof WebContentNotFoundError) notFound(); throw error; }
+  return <NoviPlayer {...playback} playbackHref={href} />;
 }
