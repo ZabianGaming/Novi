@@ -24,13 +24,14 @@ const MAX_COLLECTIONS = 100;
 const MAX_ITEMS = 500;
 interface CollectionRow { id: string; name: string; description: string | null; position: number; items: unknown; updated_at: string }
 
-function connection() {
+/** Service-role Supabase access for this deployment's server; shared with collection artwork. */
+export function connection() {
   try {
     const { url, secret, serverId } = cloudConfigurationConnection();
     return { serverId, client: createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
   } catch { throw new CollectionStorageError(); }
 }
-async function result<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+export async function result<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
   let failure: unknown;
   try { const { data, error } = await operation(); if (!error) return data; failure = error; }
   catch (error) { failure = error; }
