@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-5: front-end duplication
+
+- Title and episode controls share one `useWatchAction` hook (watch, cancel and
+  the TV preparation lock); each keeps its own failure message.
+- One `abortableDelay` (`app/browser-timers.ts`) replaces the copies in the
+  acquisition client and TorBox retry; one `useModalDialog` hook drives the
+  AirLock and playlist dialogs.
+- `progressKey` in `modules/playback/progress-record.ts` is the one TypeScript
+  progress-key rule, used by playback history, series playback, bulk progress
+  and the server validator; it names the three service-worker JS mirrors.
+- Player: the session heartbeat, delivery renewal and English subtitle lookup
+  moved into hooks in `app/watch/session-effects.ts`, called where the effects
+  used to be so effect order is unchanged; the Info panel text is built by
+  `deliveryInformation`.
+
 ## 2026-11-13 - Audit WP-4: dead code removal
 
 - Deleted unused files: `app/chatgpt-auth.ts`, `indexer-manager.tsx`,
