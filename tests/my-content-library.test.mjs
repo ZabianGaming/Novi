@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import { isMyContentVideo, myContentItems, myContentTitle, listMyContent } from "../modules/my-content/library.ts";
+import * as httpProblem from "../modules/http/problem.ts";
+
+const file = (id, name, mediaType = null) => ({ id, name, size: 10, mediaType, streamable: true });
+const download = (overrides) => ({ kind: "web", id: 1, name: "x", hash: null, state: "completed", progress: 1, size: 10, ready: true, cached: true, airlocked: true, createdAt: "2026-11-01T00:00:00Z", files: [file(0, "Clip.mp4", "video/mp4")], ...overrides });
+
+test("titles drop the extension and a trailing YouTube video ID", () => {
+  assert.equal(myContentTitle("Old MacDonald Had A Farm Super Simple Songs lWhqORImND0.mp4"), "Old MacDonald Had A Farm Super Simple Songs");
+  assert.equal(myContentTitle("Trip [dQw4w9WgXcQ].mkv"), "Trip");
+  assert.equal(myContentTitle("Family_Vacation_2024.mp4"), "Family Vacation 2024");
+  assert.equal(myContentTitle("video.mp4"), "video");
+  assert.equal(myContentTitle(".mp4"), ".mp4");
+  assert.equal(myContentTitle("Intro to Programming.mp4"), "Intro to Programming", "an ordinary 11-letter word is not an ID");
+});
+
+test("only video files count as My Content", () => {
+  assert.equal(isMyContentVideo(file(0, "a.webm")), true);
+  assert.equal(isMyContentVideo(file(0, "a.bin", "video/mp4")), true);
+  for (const name of ["a.mp3", "a.zip", "a.jpg", "a.m4a"]) assert.equal(isMyContentVideo(file(0, name)), false, name);
+  assert.equal(isMyContentVideo(file(0, "a.mp4", "audio/mp4")), false);
+});
+
+test("items list AirLocked, ready video files, newest first", () => {
+  const items = myContentItems([
+    download({ id: 1, createdAt: "2026-11-01T00:00:00Z" }),
+    download({ id: 2, createdAt: "2026-11-05T00:00:00Z", files: [file(0, "B one.mp4"), file(1, "A two.mkv")] }),
+    download({ id: 3, airlocked: false }),
+    download({ id: 4, ready: false }),
+    download({ id: 5, files: [file(0, "archive.zip")] }),
+    download({ id: 6, files: [file(0, "song.mp3", "audio/mpeg")] }),
+  ]);
+  assert.deepEqual(items.map((item) => item.id), ["web:2:1", "web:2:0", "web:1:0"]);
+  assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileName: "A two.mkv", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1" });
+});
+
+test("the listing is reused for 60 seconds", async () => {
+  const previous = process.env.TORBOX_API_KEY; process.env.TORBOX_API_KEY = "my-content-cache-key";
+  const now = Date.now; let clock = 1_000_000; Date.now = () => clock;
+  try {
+    let reads = 0;
+    const client = { listWebDownloads: async () => { reads++; return [download({})]; } };
+    assert.equal((await listMyContent(client)).length, 1);
+    clock += 59_000; await listMyContent(client); assert.equal(reads, 1);
+    clock += 2_000; await listMyContent(client); assert.equal(reads, 2);
+  } finally { Date.now = now; if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
+});
+
+function route(user, list) {
+  class TorBoxClientError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
+  const dependencies = {
+    "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
+    "@/modules/my-content/library": { listMyContent: list },
+    "@/modules/torbox/client": { TorBoxClientError },
+    "@/modules/http/problem": httpProblem,
+  };
+  const context = { exports: {}, Response, require: (name) => { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/my-content/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
+  return { GET: context.exports.GET, TorBoxClientError };
+}
+
+test("the API requires sign-in and reports TorBox failures without detail leaks", async () => {
+  assert.equal((await route(null, async () => []).GET()).status, 401);
+  const ok = await route({ id: "u" }, async () => [{ id: "web:1:0" }]).GET();
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { items: [{ id: "web:1:0" }] });
+  const failing = route({ id: "u" }, null);
+  const torbox = route({ id: "u" }, async () => { throw new failing.TorBoxClientError("TorBox rejected the configured API key.", 502, "torbox_auth_failed"); });
+  assert.equal((await torbox.GET()).status, 502);
+  const unknown = await route({ id: "u" }, async () => { throw new Error("secret detail"); }).GET();
+  assert.equal(unknown.status, 502);
+  assert.ok(!(await unknown.text()).includes("secret detail"));
+});
