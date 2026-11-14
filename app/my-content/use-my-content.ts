@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { MyContentCollection, MyContentItem } from "@/modules/my-content/library";
+import type { MyContentProgress } from "@/modules/my-content/progress";
 
 export type MyContentData = {
   items: MyContentItem[]; collections: MyContentCollection[];
   collectionsAvailable: boolean; collectionsNeedMigration: boolean; artworkNeedsMigration: boolean;
+  /** This person's place in each video, by item ID. */
+  progress: Record<string, MyContentProgress>;
 };
 
 /** Loads My Content for the three pages; `reload` refetches after an edit. */
@@ -22,6 +25,7 @@ export function useMyContent() {
       if (!controller.signal.aborted) setData({
         items: body.items, collections: body.collections ?? [], collectionsAvailable: body.collectionsAvailable !== false,
         collectionsNeedMigration: body.collectionsNeedMigration === true, artworkNeedsMigration: body.artworkNeedsMigration === true,
+        progress: body.progress && typeof body.progress === "object" ? body.progress : {},
       });
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "My Content could not be loaded.");

@@ -20,6 +20,6 @@ export function AllContent({ account }: { account: UserAccount }) {
     {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={reload}>Retry</button></div>
       : data === null ? <ListSkeleton label="Loading My Content…" rows={4} />
       : !data.items.length ? <div className={styles.empty}><h2>No videos saved yet</h2><p>No videos saved in AirLock yet. Save a web download to AirLock in TorBox and it will appear here.</p></div>
-      : <ul className={styles.grid}>{data.items.map((item) => <li key={item.id}><VideoCard item={item} /></li>)}</ul>}
+      : <ul className={styles.grid}>{data.items.map((item) => <li key={item.id}><VideoCard item={item} progress={data.progress[item.id]} /></li>)}</ul>}
   </main>;
 }

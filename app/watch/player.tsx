@@ -11,6 +11,7 @@ import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
 import { resolutionLabel } from "@/modules/library/quality";
+import { saveMyContentProgress } from "../my-content/progress-client";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
 import { measuredWebDeviceForPlayback } from "../client-device";
 import { prepareWatch } from "../acquisition-client";
@@ -33,7 +34,7 @@ type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|nul
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
-export function NoviPlayer({ torrentId, fileId, title, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
+export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
   const { noviDelivery } = useDeploymentCapabilities();
   if (!noviDelivery) torboxDirectStreamingEnabled = true;
   const player = useRef<HTMLElement>(null);
@@ -427,13 +428,15 @@ export function NoviPlayer({ torrentId, fileId, title, assetId, canonicalItemId,
 
   const persist = useCallback((ended = false) => {
     const media = video.current;
-    if (!context || !media) return;
+    if (!media || (!context && !webId)) return;
     const sourceDuration = sessionDelivery?.durationSeconds;
     const hasSourceDuration = typeof sourceDuration === "number" && Number.isFinite(sourceDuration) && sourceDuration > 0;
     const progressDuration = hasSourceDuration ? sourceDuration : media.duration;
     const position = pendingSeek.current ?? (media.error ? playbackPosition.current : media.currentTime);
+    // My Content videos keep their own progress, apart from catalog history and Continue watching.
+    if (!context) { if (webId && fileId && media.readyState >= 1) saveMyContentProgress(`web:${webId}:${fileId}`, position, progressDuration, ended); return; }
     if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, position, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
-  }, [compatibleDelivery, context, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href]);
+  }, [compatibleDelivery, context, fileId, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href, webId]);
 
   const tryAnotherVersion = useCallback(() => {
     const current = sessionDeliveryRef.current;
@@ -588,9 +591,9 @@ export function NoviPlayer({ torrentId, fileId, title, assetId, canonicalItemId,
       setCurrentTime(timeline.position);
       setDuration(timeline.duration);
       updateMediaSessionPosition(timeline.position, timeline.duration, media.playbackRate);
-      if (context && !media.paused && !media.seeking && media.readyState >= 1 && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); persist(); }
+      if ((context || webId) && !media.paused && !media.seeking && media.readyState >= 1 && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); persist(); }
     });
-  }, [context, pending, persist, sessionDelivery?.durationSeconds]);
+  }, [context, pending, persist, sessionDelivery?.durationSeconds, webId]);
 
   function chooseSubtitles(choice: "english" | "off") {
     setSubtitleChoice(choice);

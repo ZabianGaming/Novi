@@ -55,7 +55,7 @@ function route(user, list) {
   class TorBoxClientError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
   const dependencies = {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
-    "@/modules/my-content/library": { loadMyContent: async (admin) => { seen.admin = admin; return { items: await list(), collections: [], collectionsAvailable: true }; } },
+    "@/modules/my-content/library": { loadMyContent: async (admin) => { seen.admin = admin; return { items: await list(), collections: [], collectionsAvailable: true }; }, loadMyContentProgress: async (userId) => { seen.progressUser = userId; return { progress: {}, progressAvailable: true }; } },
     "@/modules/accounts/roles": { isAdmin: (value) => value?.role === "admin" },
     "@/modules/torbox/client": { TorBoxClientError },
     "@/modules/http/problem": httpProblem,
@@ -69,7 +69,8 @@ test("the API requires sign-in and reports TorBox failures without detail leaks"
   assert.equal((await route(null, async () => []).GET()).status, 401);
   const ok = await route({ id: "u" }, async () => [{ id: "web:1:0" }]).GET();
   assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { items: [{ id: "web:1:0" }], collections: [], collectionsAvailable: true });
+  assert.deepEqual(await ok.json(), { items: [{ id: "web:1:0" }], collections: [], collectionsAvailable: true, progress: {}, progressAvailable: true });
+  assert.equal(seen.progressUser, "u", "progress is the signed-in person's own");
   assert.equal(seen.admin, false);
   await route({ id: "a", role: "admin" }, async () => []).GET();
   assert.equal(seen.admin, true);

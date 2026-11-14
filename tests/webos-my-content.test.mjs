@@ -42,7 +42,7 @@ async function playerHarness() {
   return { player, calls, element, tick: () => tick, closed: () => closed };
 }
 
-test("TV plays a My Content video without catalog lookups, resume or progress", async () => {
+test("TV plays a My Content video without catalog lookups or catalog progress", async () => {
   const harness = await playerHarness();
   harness.player.openCustom({ id: "web:12:0", title: "Birthday party", href: "/watch/web/12/0" }, {});
   await new Promise((resolve) => setImmediate(resolve));
@@ -56,11 +56,13 @@ test("TV plays a My Content video without catalog lookups, resume or progress", 
   assert.equal(harness.element("player-captions").hidden, true, "custom videos have no captions");
   const video = harness.element("player-video");
   assert.equal(video.src, "https://media.example/clip.mp4");
-  video.oncanplay?.(); video.onplaying?.(); video.currentTime = 120;
+  video.onloadedmetadata?.(); video.onplaying?.(); video.currentTime = 120;
   harness.tick()();
   await new Promise((resolve) => setImmediate(resolve));
   const later = harness.calls.map((call) => call.op);
   assert.ok(!later.includes("progress"), later.join(","));
+  const saved = harness.calls.find((call) => call.op === "custom-progress");
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.body)), { id: "web:12:0", positionSeconds: 120, durationSeconds: 600, ended: false }, "its own progress is saved");
   assert.ok(!later.includes("captions"));
   assert.ok(!later.includes("resume") && !later.includes("acquire"));
 });
@@ -78,9 +80,9 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   const [html, launcher, build] = await Promise.all([readFile(new URL("index.html", dir), "utf8"), readFile(new URL("launcher.js", dir), "utf8"), readFile(new URL("../../../scripts/build-webos.mjs", dir), "utf8")]);
   assert.match(html, /<button data-view="my-content" aria-label="My Content">/);
   assert.match(launcher, /authorized\("my-content", signal\)/);
-  assert.match(launcher, /player\.openCustom\(item, button\)/);
+  assert.match(launcher, /player\.openCustom\(item, button, startAt, function \(id, saved\) \{ customProgress\[id\] = saved; \}\)/);
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
-  assert.match(build, /0\.6\.38/);
+  assert.match(build, /0\.6\.39/);
 });
 
 test("a My Content video that cannot play does not suggest the hidden version button", async () => {
@@ -106,7 +108,7 @@ test("the TV shows collection posters and opens each collection as its own page"
   assert.match(page, /image\("playlist-page-art", /);
   assert.match(page, /"art custom-art"/);
   assert.match(page, /imageUrl: item\.imageUrl/);
-  assert.match(page, /player\.openCustom\(/);
+  assert.match(page, /playCustom\(item, button, 0\)/);
   assert.match(launcher, /function artworkUrl\(value\) \{[^}]*origin \+ value/);
 });
 
@@ -206,12 +208,66 @@ test("TV collection pages show the selected video in a fixed information area", 
   const launcher = await readFile(new URL("launcher.js", dir), "utf8");
   const html = await readFile(new URL("index.html", dir), "utf8");
   const css = await readFile(new URL("launcher.css", dir), "utf8");
-  assert.match(html, /<div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"><\/h2><p id="playlist-page-item-meta"><\/p><\/div>/);
+  assert.match(html, /<div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"><\/h2><p id="playlist-page-item-meta"><\/p><div id="playlist-page-choices" class="title-actions" hidden><\/div><\/div>/);
   const page = launcher.slice(launcher.indexOf("function openMyContentPage("), launcher.indexOf("function loadPlaylists("));
   assert.match(page, /playlistPage\.classList\.add\("media-page"\)/);
-  assert.match(page, /button\.addEventListener\("focus", function \(\) \{ showMyContentItem\(item, wallpaper\); \}\)/);
+  assert.match(page, /button\.addEventListener\("focus", function \(\) \{\s+hideChoices\(\);\s+markProgress\(button, item\);\s+showMyContentItem\(item, wallpaper\);/);
   assert.match(launcher, /playlistPage\.classList\.remove\("media-page"\)/, "ordinary playlists keep their layout");
-  assert.match(launcher, /byId\("playlist-page-item-meta"\)\.textContent = \[runtimeLabel\(item\.durationSeconds\), addedLabel\(item\.addedAt\)\]/);
+  assert.match(launcher, /byId\("playlist-page-item-meta"\)\.textContent = \[progressLabel\(item\), addedLabel\(item\.addedAt\)\]/);
   assert.match(css, /#playlist-page\.media-page \.playlist-page-head \{ position: fixed;/);
   assert.match(launcher, /mediaHead\.offsetHeight \+ 12/, "focused cards scroll clear of the information area");
+});
+
+test("TV My Content videos start where you left off and save their own place", async () => {
+  const harness = await playerHarness();
+  const heard = [];
+  harness.player.openCustom({ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }, {}, 300, (id, saved) => heard.push([id, saved]));
+  await new Promise((resolve) => setImmediate(resolve));
+  const delivery = harness.calls.find((call) => call.op === "delivery");
+  assert.equal(delivery.body.startPositionSeconds, 300);
+  const video = harness.element("player-video");
+  video.onloadedmetadata(); video.oncanplay(); video.onplaying(); video.currentTime = 330;
+  harness.tick()();
+  video.onended();
+  await new Promise((resolve) => setImmediate(resolve));
+  const saves = harness.calls.filter((call) => call.op === "custom-progress");
+  assert.equal(saves.at(-1).body.ended, true, "finishing is saved");
+  assert.equal(saves.at(-1).body.positionSeconds, 600);
+  assert.deepEqual(JSON.parse(JSON.stringify(heard.at(-1))), ["web:12:0", { positionSeconds: 600, durationSeconds: 600, completed: true }]);
+});
+
+test("TV saves at most every five seconds while playing", async () => {
+  const harness = await playerHarness();
+  harness.player.openCustom({ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }, {}, 0);
+  await new Promise((resolve) => setImmediate(resolve));
+  const video = harness.element("player-video");
+  video.onloadedmetadata(); video.onplaying();
+  video.currentTime = 40; harness.tick()();
+  video.currentTime = 41; harness.tick()();
+  assert.equal(harness.calls.filter((call) => call.op === "custom-progress").length, 1);
+});
+
+test("TV My Content offers Resume or Start over and shows progress on cards", async () => {
+  const launcher = (await readFile(new URL("launcher.js", dir), "utf8")).replace(/\r\n/g, "\n");
+  const pick = (name) => { const start = launcher.indexOf(`  function ${name}(`); return launcher.slice(start, launcher.indexOf("\n  }\n", start) + 4); };
+  const { resumeAt, progressLabel } = new Function("customProgress", `${pick("runtimeLabel")}\n${pick("resumeAt")}\n${pick("progressLabel")}; return { resumeAt, progressLabel };`)({
+    "web:1:0": { positionSeconds: 725, durationSeconds: 4831, completed: false },
+    "web:2:0": { positionSeconds: 4831, durationSeconds: 4831, completed: true },
+    "web:3:0": { positionSeconds: 3, durationSeconds: 60, completed: false },
+  });
+  assert.equal(resumeAt("web:1:0"), 725);
+  assert.equal(resumeAt("web:2:0"), 0, "finished videos start over");
+  assert.equal(resumeAt("web:3:0"), 0, "a few seconds is not worth resuming");
+  assert.equal(progressLabel({ id: "web:1:0", durationSeconds: 4831 }), "12:05 of 1:20:31");
+  assert.equal(progressLabel({ id: "web:2:0", durationSeconds: 4831 }), "Watched \u00b7 1:20:31");
+  assert.equal(progressLabel({ id: "web:9:0", durationSeconds: 61 }), "1:01");
+  const page = launcher.slice(launcher.indexOf("function openMyContentPage("), launcher.indexOf("function loadPlaylists("));
+  assert.match(page, /if \(resumeAt\(item\.id\)\) chooseStart\(item, button\);/);
+  assert.match(page, /markProgress\(button, item\);/);
+  assert.match(launcher, /resume\.textContent = "Resume from " \+ runtimeLabel\(resumeAt\(item\.id\)\);/);
+  assert.match(launcher, /restart\.textContent = "Start over";/);
+  assert.match(launcher, /customProgress = data\.progress && typeof data\.progress === "object" \? data\.progress : \{\};/);
+  assert.match(launcher, /!openChoices\.hidden\) \{ event\.preventDefault\(\); var chosenCard = openChoices\.returnTo; hideChoices\(\); focus\(chosenCard, true\); \}/, "Back closes the choice before the page");
+  const player = await readFile(new URL("player.js", dir), "utf8");
+  assert.match(player, /call\("custom-progress", \{ id: current\.item\.id, positionSeconds: position, durationSeconds: duration, ended: !!ended \}, null\)/);
 });

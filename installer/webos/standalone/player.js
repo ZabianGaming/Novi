@@ -166,9 +166,27 @@
       if (current && current.pendingPosition == null && current.seekTarget == null && !video.seeking && !video.error &&
           Number.isFinite(video.currentTime) && video.currentTime >= 0) current.position = video.currentTime;
     }
+    /** My Content keeps its own progress (never Continue watching): at most every five seconds, always on finish or exit. */
+    function saveCustom(current, ended, exiting) {
+      if (!current.item || (!current.started && !ended)) return;
+      samplePosition(current);
+      var duration = playbackDuration(current);
+      if (!(duration > 0)) return;
+      var position = ended ? duration : current.position || 0, now = Date.now();
+      if (current.customSaved != null && Math.abs(position - current.customSaved) < 1) return;
+      if (!ended && !exiting && now - (current.customSavedAt || 0) < 5000) return;
+      current.customSaved = position;
+      current.customSavedAt = now;
+      var completed = !!ended || position / duration >= 0.9;
+      if ((completed || position >= 5) && current.onProgress) {
+        current.onProgress(current.item.id, { positionSeconds: Math.floor(position), durationSeconds: Math.round(duration), completed: completed });
+      }
+      // Not tied to the playback request, so a save on exit still completes.
+      call("custom-progress", { id: current.item.id, positionSeconds: position, durationSeconds: duration, ended: !!ended }, null).catch(function () {});
+    }
     function save(current, ended, exiting) {
-      // My Content videos have no catalog title to keep progress against.
-      if (!current || current.custom || !current.href || !current.started || !current.owner || current.completed) return;
+      if (current && current.custom) { saveCustom(current, ended, exiting); return; }
+      if (!current || !current.href || !current.started || !current.owner || current.completed) return;
       if (current.completionPending) return;
       samplePosition(current);
       var duration = playbackDuration(current);
@@ -395,7 +413,7 @@
       }, 10000);
       show("Starting playback...", true);
     }
-    function prepareCustom(current) {
+    function prepareCustom(current, position) {
       var profile = getDevice();
       show("Starting playback...", true);
       call("register", profile, current).then(function () {
@@ -405,8 +423,8 @@
         current.sourceId = resolved.sourceId;
         current.itemId = resolved.canonicalItemId;
         return call("delivery", { deviceId: profile.id, sourceId: resolved.sourceId, delivery: "torbox-direct",
-          startPositionSeconds: 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId })
-          .then(function (delivery) { begin(current, delivery, 0); });
+          startPositionSeconds: position, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId })
+          .then(function (delivery) { begin(current, delivery, position); });
       }).catch(function (error) {
         if (active(current)) show(error.status === 404 ? "This video is no longer saved in AirLock." : error.message || "Playback could not start.");
       });
@@ -437,12 +455,15 @@
       previous.controller.abort();
       resetMedia(previous);
     }
-    /** Personal videos from My Content: no catalog title, versions, captions or progress. */
-    function openCustom(item, returnTo) {
+    /**
+     * Personal videos from My Content: no catalog title, versions or captions. Progress is
+     * their own; `startAt` is where to begin and `onProgress` hears each saved place.
+     */
+    function openCustom(item, returnTo, startAt, onProgress) {
       stopCurrent();
       state = {
         custom: true, context: { name: item.title }, returnTo: returnTo, following: null, controller: new AbortController(),
-        sequence: 0, key: "custom:" + item.id, excluded: [], href: item.href,
+        sequence: 0, key: "custom:" + item.id, excluded: [], href: item.href, item: item, onProgress: onProgress,
       };
       byId("player-title").textContent = item.title;
       next.hidden = true;
@@ -452,7 +473,7 @@
       if (!panel.open) panel.showModal();
       updateTimeline();
       toggle.focus();
-      prepareCustom(state);
+      prepareCustom(state, startAt > 0 ? startAt : 0);
     }
     function open(context, returnTo, following, newVersion, resume, excluded) {
       stopCurrent();

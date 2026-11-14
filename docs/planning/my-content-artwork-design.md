@@ -263,3 +263,28 @@ Cards show each video's runtime instead of its file size. Needs
   skipped, so a TorBox error can't clear the record. Each isolate asks at most
   every six hours. Rows are scoped by `server_id`, so preview never touches
   production's rows.
+
+## Addendum: watch progress (2026-11-15)
+
+Each person's place in each video. Needs
+`supabase/migrations/202611150001_custom_watch_progress.sql` (after 202611140003).
+
+- **Record:** `public.novi_custom_watch_progress` (`server_id`, `user_id`,
+  `video_key`, `position_seconds`, `duration_seconds`, `completed`,
+  `updated_at`), one row per person per video per server.
+- **Rules:** 90% through, or reaching the end, marks a video watched. A save
+  before 90% marks it unwatched again. Positions under five seconds are not saved,
+  so opening a video briefly keeps your place.
+- **Saving:** `PUT /api/v1/my-content/progress` (TV: player op `custom-progress`).
+  The web player saves every 10 seconds, on pause, seek, leaving and finishing.
+  The TV saves at most every five seconds, and always on finish or exit.
+- **Reading:** `/api/v1/my-content` and the TV `my-content` section return
+  `progress` (by item ID) for the signed-in person. If storage is unavailable,
+  the list still loads without it.
+- **Choosing:** on the web, a card resumes, and a "Start over" link plays from the
+  beginning (`?resume=0`). On the TV, a video with a saved place asks
+  "Resume from M:SS" or "Start over". Back dismisses the choice.
+- **Cards:** a progress bar for unfinished videos, and a Watched tag.
+- **Not in Continue watching:** My Content stays separate from catalog history.
+- **Cleanup:** the monthly `novi_prune_custom_video_durations` run now also
+  deletes progress for videos no longer in My Content.

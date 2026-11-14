@@ -31,7 +31,7 @@ export async function buildWebos(target = "preview") {
     for (const name of ["pairing.js", "pairing.css", "THIRD-PARTY-NOTICES.txt"]) await copyFile(resolve(source, "standalone", name), resolve(stage, name));
     const encoder = "/*\n" + await readFile(resolve(source, "standalone/THIRD-PARTY-NOTICES.txt"), "utf8") + "*/\n" + await readFile(resolve(root, "node_modules/qrcode-generator/dist/qrcode.js"), "utf8");
     await writeFile(resolve(stage, "qr-generator.js"), encoder);
-    appinfo.version = "0.6.38";
+    appinfo.version = "0.6.39";
     appinfo.appDescription = "Packaged Novi TV client for Cloudflare " + releaseChannel;
   }
   if (target === "prototype") {

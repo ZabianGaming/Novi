@@ -238,6 +238,11 @@ body.signing-in .status-line { justify-content: center; }
 #playlist-page-info { max-width: 61%; margin-top: 2.4vh; }
 #playlist-page-info h2 { margin: 0 0 10px; font-size: clamp(30px, 4.4vh, 54px); line-height: 1.12; max-height: 2.3em; overflow: hidden; }
 #playlist-page-info p { margin: 0; font-size: clamp(16px, 2.2vh, 24px); }
+#playlist-page-choices { margin-top: 14px; }
+#playlist-page-choices button + button { margin-left: 12px; }
+.custom-progress { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; height: 5px; background: rgba(255,255,255,.3); }
+.custom-progress span { display: block; height: 100%; background: #8f9bff; }
+.watched-tag { position: absolute; z-index: 2; top: 10px; left: 10px; padding: 3px 10px; border-radius: 6px; background: rgba(0,0,0,.66); color: #fff; font-size: 15px; font-weight: bold; }
 #playlist-page.media-page #playlist-page-grid { margin-top: calc(42vh - 16px); }
 #playlist-page-controls { margin-top: 24px; }
 #playlist-page-controls button + button { margin-left: 12px; }

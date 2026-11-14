@@ -114,6 +114,12 @@ function storageOutage(error: unknown) {
   return { missingTable: failure.missingTable === true };
 }
 
+/** This person's saved places, or an empty map while progress storage is unavailable. */
+export async function loadMyContentProgress(userId: string): Promise<{ progress: Record<string, import("./progress.ts").MyContentProgress>; progressAvailable: boolean }> {
+  try { return { progress: await (await import("./progress.ts")).listMyContentProgress(userId), progressAvailable: true }; }
+  catch (error) { storageOutage(error); return { progress: {}, progressAvailable: false }; }
+}
+
 /** Videos plus collections; a collection or artwork storage outage (e.g. migration not yet run) keeps the videos. */
 export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean; collectionsNeedMigration: boolean; artworkNeedsMigration: boolean }> {
   let needMigration = false; let artworkNeedsMigration = false;

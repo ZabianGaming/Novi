@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { MyContentCollection, MyContentItem } from "@/modules/my-content/library";
 import { AppLink } from "../app-link";
 import { MobileIcon } from "../mobile-icon";
-import { myContentCardDetail } from "./my-content-model";
+import { myContentCardDetail, progressFraction, type CardProgress } from "./my-content-model";
 import styles from "./my-content.module.css";
 
 /** An image that removes itself on error, leaving the styled tile underneath. */
@@ -15,12 +15,21 @@ function Artwork({ src }: { src: string | null }) {
   return <img className={styles.artwork} src={src} alt="" loading="lazy" onError={() => setFailed(true)} />;
 }
 
-/** A 16:9 episode-style card: the video's thumbnail, or a title tile. */
-export function VideoCard({ item }: { item: MyContentItem }) {
-  return <AppLink className={styles.card} href={item.href} aria-label={`Play ${item.title}`}>
-    <span className={styles.tile} aria-hidden="true"><span className={styles.tileTitle}>{item.title}</span><MobileIcon name="play" /><Artwork src={item.imageUrl} /></span>
-    <span className={styles.copy}><strong>{item.title}</strong><small>{myContentCardDetail(item)}</small></span>
-  </AppLink>;
+/** A 16:9 episode-style card: the video's thumbnail (or a title tile), with how far you got. */
+export function VideoCard({ item, progress }: { item: MyContentItem; progress?: CardProgress }) {
+  const fraction = progressFraction(progress);
+  const detail = myContentCardDetail(item, progress);
+  return <div className={styles.videoCard}>
+    <AppLink className={styles.card} href={item.href} aria-label={`${fraction !== null ? "Resume" : "Play"} ${item.title}${detail ? `, ${detail}` : ""}`}>
+      <span className={styles.tile} aria-hidden="true">
+        <span className={styles.tileTitle}>{item.title}</span><MobileIcon name="play" /><Artwork src={item.imageUrl} />
+        {fraction !== null ? <i className={styles.progressTrack}><b style={{ width: `${Math.max(2, fraction * 100)}%` }} /></i> : null}
+        {progress?.completed ? <em className={styles.watchedBadge}>Watched</em> : null}
+      </span>
+      <span className={styles.copy}><strong>{item.title}</strong><small>{detail}</small></span>
+    </AppLink>
+    {fraction !== null ? <AppLink className={styles.startOver} href={`${item.href}?resume=0`}>Start over</AppLink> : null}
+  </div>;
 }
 
 /** A 2:3 poster card for a collection, like the home screen's media cards. */

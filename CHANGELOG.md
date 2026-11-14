@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-15 - My Content: watch progress on web, mobile and TV
+
+- **Needs migration** `supabase/migrations/202611150001_custom_watch_progress.sql`
+  (one new table; the monthly cleanup function is replaced with the same
+  signature). Until it runs, videos play from the start as before.
+- Novi remembers where each person stopped in each My Content video, across
+  devices. Reaching 90% or the end marks it watched; starting it again marks it
+  unwatched.
+- **Web and mobile:** opening a video resumes from your place. Cards show a
+  progress bar or a Watched tag, and unfinished videos have a "Start over" link.
+- **TV:** choosing a video you stopped part way through asks
+  "Resume from M:SS" or "Start over". Cards show the progress bar or Watched tag,
+  and the information area shows "12:05 of 1:20:31".
+- My Content progress stays out of Continue watching and catalog history.
+- The monthly cleanup also removes progress for videos no longer in My Content.
+- Standalone webOS preview version 0.6.39.
+
 ## 2026-11-14 - Remove the edge cache for My Content runtimes
 
 - The runtime migration has run, so Supabase is the only place runtimes are

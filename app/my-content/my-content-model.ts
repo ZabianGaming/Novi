@@ -9,11 +9,21 @@ export function formatRuntime(seconds: number | null | undefined): string {
   return hours ? `${hours}:${pad(minutes)}:${pad(rest)}` : `${minutes}:${pad(rest)}`;
 }
 
-/** The small line under a My Content card: runtime and the day it was saved. */
-export function myContentCardDetail(item: { durationSeconds?: number | null; addedAt: string | null }): string {
+export type CardProgress = { positionSeconds: number; durationSeconds: number; completed: boolean } | null | undefined;
+
+/** How far through a video is, 0–1, for the card's bar; null when there is nothing to show. */
+export function progressFraction(progress: CardProgress): number | null {
+  if (!progress || progress.completed || progress.positionSeconds < 5 || progress.durationSeconds <= 0) return null;
+  return Math.min(1, progress.positionSeconds / progress.durationSeconds);
+}
+
+/** The small line under a My Content card: runtime (or how far you are) and the day it was saved. */
+export function myContentCardDetail(item: { durationSeconds?: number | null; addedAt: string | null }, progress?: CardProgress): string {
   const parts: string[] = [];
-  const runtime = formatRuntime(item.durationSeconds);
-  if (runtime) parts.push(runtime);
+  const runtime = formatRuntime(item.durationSeconds ?? progress?.durationSeconds);
+  if (progress?.completed) parts.push("Watched");
+  if (progressFraction(progress) !== null) parts.push(runtime ? `${formatRuntime(progress!.positionSeconds)} of ${runtime}` : `Watched to ${formatRuntime(progress!.positionSeconds)}`);
+  else if (runtime) parts.push(runtime);
   const added = item.addedAt ? new Date(item.addedAt) : null;
   if (added && !Number.isNaN(added.getTime())) parts.push(added.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }));
   return parts.join(" · ");

@@ -89,7 +89,7 @@ async function handlerHarness(seasons = []) {
     },
     '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026", seasons }; } } },
     '@/modules/tvdb/release': release,
-    '@/modules/my-content/library': { loadMyContent: async (admin) => ({ items: myContentItems(), collections: [], collectionsAvailable: true, admin }) },
+    '@/modules/my-content/library': { loadMyContent: async (admin) => ({ items: myContentItems(), collections: [], collectionsAvailable: true, admin }), loadMyContentProgress: async (userId) => ({ progress: { 'web:12:0': { positionSeconds: 60, durationSeconds: 600, completed: false, userId } }, progressAvailable: true }) },
     '@/modules/torbox/client': { TorBoxClientError },
   };
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
@@ -258,6 +258,8 @@ test("TV My Content lists saved videos and reports TorBox failures", async () =>
   assert.deepEqual(body.items, [{ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }]);
   assert.deepEqual(body.collections, []);
   assert.equal(body.admin, true, "the owner account is an administrator");
+  assert.equal(body.progress["web:12:0"].positionSeconds, 60, "the viewer's own places come with the list");
+  assert.equal(body.progressAvailable, true);
   myContentItems = () => { throw new TorBoxClientError("TorBox rejected the configured API key.", 502); };
   const failed = await read();
   assert.equal(failed.status, 502);

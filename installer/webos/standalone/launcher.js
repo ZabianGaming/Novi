@@ -1654,6 +1654,7 @@
       if (current !== generation || signal.aborted) return;
       status.textContent = "";
       var items = data.items || [];
+      customProgress = data.progress && typeof data.progress === "object" ? data.progress : {};
       if (!items.length) {
         status.textContent = "No videos saved in AirLock yet. Save a web download to AirLock in TorBox and it will appear here.";
         return;
@@ -1730,11 +1731,68 @@
     button.setAttribute("aria-label", detail ? name + ", " + detail : name);
   }
 
+  /** Where to start a My Content video: its saved place, unless unwatched or finished. */
+  function resumeAt(id) {
+    var saved = customProgress[id];
+    return saved && !saved.completed && saved.positionSeconds >= 5 ? saved.positionSeconds : 0;
+  }
+
+  /** "12:05 of 1:20:31", "Watched \u00b7 1:20:31", or just the runtime. */
+  function progressLabel(item) {
+    var saved = customProgress[item.id], runtime = runtimeLabel(item.durationSeconds || (saved && saved.durationSeconds));
+    if (saved && saved.completed) return ["Watched", runtime].filter(Boolean).join(" \u00b7 ");
+    if (resumeAt(item.id)) return runtimeLabel(saved.positionSeconds) + (runtime ? " of " + runtime : "");
+    return runtime;
+  }
+
+  /** A card's progress bar and Watched tag, refreshed after playback. */
+  function markProgress(button, item) {
+    var art = button.firstElementChild, saved = customProgress[item.id];
+    Array.prototype.slice.call(art.querySelectorAll(".custom-progress, .watched-tag")).forEach(function (old) { art.removeChild(old); });
+    if (saved && saved.completed) {
+      var tag = document.createElement("span");
+      tag.className = "watched-tag";
+      tag.textContent = "Watched";
+      art.appendChild(tag);
+    } else if (resumeAt(item.id) && saved.durationSeconds > 0) {
+      var track = document.createElement("span"), fill = document.createElement("span");
+      track.className = "custom-progress";
+      fill.style.width = Math.max(2, Math.min(100, saved.positionSeconds / saved.durationSeconds * 100)) + "%";
+      track.appendChild(fill);
+      art.appendChild(track);
+    }
+  }
+
+  /** Resume or Start over for a video that was left part way through. */
+  function chooseStart(item, button) {
+    var choices = byId("playlist-page-choices"), resume = document.createElement("button"), restart = document.createElement("button");
+    choices.textContent = "";
+    resume.type = restart.type = "button";
+    resume.textContent = "Resume from " + runtimeLabel(resumeAt(item.id));
+    restart.textContent = "Start over";
+    resume.onclick = function () { hideChoices(); playCustom(item, button, resumeAt(item.id)); };
+    restart.onclick = function () { hideChoices(); playCustom(item, button, 0); };
+    choices.appendChild(resume);
+    choices.appendChild(restart);
+    choices.hidden = false;
+    choices.returnTo = button;
+    focus(resume);
+  }
+  function hideChoices() {
+    var choices = byId("playlist-page-choices");
+    choices.hidden = true;
+    choices.textContent = "";
+  }
+  function playCustom(item, button, startAt) {
+    if (!player) return;
+    player.openCustom(item, button, startAt, function (id, saved) { customProgress[id] = saved; });
+  }
+
   /** The selected video's title and runtime, in the information area above the grid. */
   function showMyContentItem(item, wallpaper) {
     byId("playlist-page-info").hidden = false;
     byId("playlist-page-item").textContent = item.title;
-    byId("playlist-page-item-meta").textContent = [runtimeLabel(item.durationSeconds), addedLabel(item.addedAt)].filter(Boolean).join(" \u00b7 ");
+    byId("playlist-page-item-meta").textContent = [progressLabel(item), addedLabel(item.addedAt)].filter(Boolean).join(" \u00b7 ");
     // Without collection wallpaper the selected video's thumbnail is the backdrop, as on the home screen.
     if (!wallpaper) image("playlist-page-art", item.imageUrl);
   }
@@ -1751,10 +1809,18 @@
     byId("playlist-page-info").hidden = true;
     items.forEach(function (item, index) {
       var button = posterButton({ name: item.title, imageUrl: item.imageUrl }, index, "art custom-art");
-      var runtime = runtimeLabel(item.durationSeconds);
-      if (runtime) button.setAttribute("aria-label", item.title + ", " + runtime);
-      button.addEventListener("focus", function () { showMyContentItem(item, wallpaper); });
-      button.onclick = function () { if (player) player.openCustom(item, button); };
+      var label = progressLabel(item);
+      if (label) button.setAttribute("aria-label", item.title + ", " + label);
+      markProgress(button, item);
+      button.addEventListener("focus", function () {
+        hideChoices();
+        markProgress(button, item);
+        showMyContentItem(item, wallpaper);
+      });
+      button.onclick = function () {
+        if (resumeAt(item.id)) chooseStart(item, button);
+        else playCustom(item, button, 0);
+      };
       playlistPageGrid.appendChild(button);
     });
     playlistPage.showModal();
@@ -1874,6 +1940,8 @@
   var playlistPage = byId("playlist-page"), playlistPageBack = byId("playlist-page-back");
   var playlistPageGrid = byId("playlist-page-grid"), playlistPageControls = byId("playlist-page-controls");
   var playlistPageStatus = byId("playlist-page-status"), activePlaylistPage;
+  /** This person's place in each My Content video, by item ID; the player updates it as you watch. */
+  var customProgress = {};
   var publicPlaylistKind = "movie";
 
   function closePlaylistPage(restore) {
@@ -1883,6 +1951,7 @@
     activePlaylistPage = null;
     playlistPage.classList.remove("media-page");
     byId("playlist-page-info").hidden = true;
+    hideChoices();
     playlistPage.close();
     if (restore && document.body.contains(opener)) opener.focus({ preventScroll: true });
   }
@@ -1947,6 +2016,12 @@
 
   function movePlaylistPageFocus(code) {
     var active = document.activeElement;
+    var choices = byId("playlist-page-choices"), choiceButtons = Array.prototype.slice.call(choices.children), choice = choiceButtons.indexOf(active);
+    if (choice >= 0) {
+      if (code === 37 || code === 39) focus(choiceButtons[choice + (code === 37 ? -1 : 1)]);
+      else { var returnCard = choices.returnTo; hideChoices(); focus(returnCard, true); }
+      return;
+    }
     var cards = Array.prototype.slice.call(playlistPageGrid.children);
     var controls = Array.prototype.slice.call(playlistPageControls.children);
     var columnCount = window.innerWidth < 1500 ? 5 : 6;
@@ -2111,7 +2186,9 @@
       return;
     }
     if (playlistPage.open) {
-      if (isBack(code) || code === 413) { event.preventDefault(); closePlaylistPage(true); }
+      var openChoices = byId("playlist-page-choices");
+      if ((isBack(code) || code === 413) && !openChoices.hidden) { event.preventDefault(); var chosenCard = openChoices.returnTo; hideChoices(); focus(chosenCard, true); }
+      else if (isBack(code) || code === 413) { event.preventDefault(); closePlaylistPage(true); }
       else if (code >= 37 && code <= 40) { event.preventDefault(); movePlaylistPageFocus(code); }
       else if (code === 13 && event.target !== document.activeElement) { event.preventDefault(); document.activeElement.click(); }
       return;

@@ -9,6 +9,7 @@ import { POST as start } from "@/app/api/v1/playback/sessions/[id]/start/route";
 import { POST as renew } from "@/app/api/v1/playback/sessions/[id]/direct-url/route";
 import { GET as captions } from "@/app/api/v1/subtitles/english/route";
 import { POST as airlock } from "@/app/api/v1/library/airlock/route";
+import { PUT as customProgress } from "@/app/api/v1/my-content/progress/route";
 
 /** Only callable after standalone bearer authentication. Hosted routes retain their cookie entry points. */
 export async function standalonePlayer(request: Request, query: URLSearchParams, headers: Record<string, string>) {
@@ -35,6 +36,7 @@ export async function standalonePlayer(request: Request, query: URLSearchParams,
     run = write ? progress.PUT : progress.GET;
     if (write) method = "PUT";
   }
+  if (action === "custom-progress" && write) { run = customProgress; method = "PUT"; }
   if (action === "captions" && !write) run = captions;
   if (write && sessionId) {
     if (action === "start") run = input => start(input, context);

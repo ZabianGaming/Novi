@@ -53,3 +53,7 @@
 .fileInput{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 label.secondaryButton{position:relative}label.secondaryButton:focus-within{outline:2px solid var(--brand-bright);outline-offset:2px}
 @media (max-width:700px){.posterGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.hero{padding-top:110px;min-height:42vh}.artworkSlots{grid-template-columns:1fr}.page{padding-top:92px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px 12px!important}.row{grid-auto-columns:minmax(160px,44vw)}.pageHeading h1{display:none}.adminControls{display:none}}
+.videoCard{display:flex;flex-direction:column;gap:6px;min-width:0}
+.progressTrack{position:absolute;left:0;right:0;bottom:0;height:4px;z-index:2;background:rgb(255 255 255 / .28)}.progressTrack b{display:block;height:100%;background:var(--brand-bright)}
+.watchedBadge{position:absolute;top:10px;left:10px;z-index:2;padding:3px 8px;border-radius:999px;background:rgb(0 0 0 / .62);color:#fff;font-size:.72rem;font-style:normal;font-weight:650}
+.startOver{align-self:flex-start;color:var(--text-secondary);font-size:.8rem;text-decoration:underline;text-underline-offset:2px}.startOver:hover{color:var(--foreground)}.startOver:focus-visible{outline:2px solid var(--brand-bright);outline-offset:2px;border-radius:4px}
