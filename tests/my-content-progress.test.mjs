@@ -71,7 +71,7 @@ test("web cards show how far you are, or Watched", () => {
   assert.equal(myContentCardDetail({ durationSeconds: 4831, addedAt: null }, { positionSeconds: 725, durationSeconds: 4831, completed: false }), "12:05 of 1:20:31");
   assert.equal(myContentCardDetail({ durationSeconds: 4831, addedAt: null }, { positionSeconds: 4831, durationSeconds: 4831, completed: true }), "Watched · 1:20:31");
   const cards = readFileSync(new URL("../app/my-content/my-content-cards.tsx", import.meta.url), "utf8");
-  assert.match(cards, /href=\{`\$\{item\.href\}\?resume=0`\}>Start over</);
+  assert.match(cards, /href=\{myContentWatchHref\(item\.href, from, true\)\}>Start over</);
   const page = readFileSync(new URL("../app/watch/web/[webId]/[fileId]/page.tsx", import.meta.url), "utf8");
   assert.match(page, /resumeFromStart=\{startOver\} resumePositionSeconds=\{startOver \? 0 : resumePosition\(saved\)\}/);
   const player = readFileSync(new URL("../app/watch/player.tsx", import.meta.url), "utf8");
@@ -132,4 +132,22 @@ test("the migration is additive and the monthly cleanup also removes progress fo
   const execute = await pg.query("select grantee from information_schema.routine_privileges where routine_name = 'novi_prune_custom_video_durations' and grantee in ('PUBLIC','anon','authenticated')");
   assert.equal(execute.rows.length, 0);
   await pg.close();
+});
+
+test("closing a My Content video returns to the page it was opened from", async () => {
+  const { myContentReturnHref, myContentWatchHref, standaloneCloseAction } = await import("../app/watch/playback-target.ts");
+  const collection = "/my-content/collections/0b5c0f3e-8a51-4e0a-9d6c-6f2f6c1d2a11";
+  assert.equal(myContentWatchHref("/watch/web/12/0", collection), `/watch/web/12/0?from=${encodeURIComponent(collection)}`);
+  assert.equal(myContentWatchHref("/watch/web/12/0", "/my-content/all", true), "/watch/web/12/0?resume=0&from=%2Fmy-content%2Fall");
+  for (const good of ["/my-content", "/my-content/all", collection]) assert.equal(myContentReturnHref(good), good);
+  for (const bad of ["/", "https://evil.example/my-content", "//evil.example", "/my-content/../admin", "/my-content/collections/x", null]) assert.equal(myContentReturnHref(bad), null, String(bad));
+  assert.equal(myContentWatchHref("/watch/web/12/0", "//evil.example"), "/watch/web/12/0", "an unknown page is dropped");
+  assert.equal(standaloneCloseAction(collection, "https://novi.test" + collection, "https://novi.test"), "back");
+  const page = readFileSync(new URL("../app/watch/web/[webId]/[fileId]/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /const returnHref = myContentReturnHref\(query\?\.from\) \?\? "\/my-content";/);
+  const player = readFileSync(new URL("../app/watch/player.tsx", import.meta.url), "utf8");
+  assert.match(player, /: returnHref \?\? \(webId \? "\/my-content" : "\/"\);/);
+  for (const [file, from] of [["all-content.tsx", 'from="/my-content/all"'], ["collection-page.tsx", "from={`/my-content/collections/${collection.id}`}"]]) {
+    assert.ok(readFileSync(new URL(`../app/my-content/${file}`, import.meta.url), "utf8").includes(from), file);
+  }
 });

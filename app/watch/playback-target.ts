@@ -1,11 +1,27 @@
 import type { PlaybackContext } from "../playback-history";
 
+/** Where a My Content video returns on close: only My Content pages, never an outside address. */
+export function myContentReturnHref(value: string | null | undefined): string | null {
+  return typeof value === "string" && /^\/my-content(?:\/all|\/collections\/[0-9a-f-]{36})?$/.test(value) ? value : null;
+}
+
+/** A My Content watch link that remembers the page it was opened from. */
+export function myContentWatchHref(href: string, from: string, startOver = false): string {
+  const query = new URLSearchParams();
+  if (startOver) query.set("resume", "0");
+  if (myContentReturnHref(from)) query.set("from", from);
+  const search = query.toString();
+  return search ? `${href}?${search}` : href;
+}
+
 export type WatchPlaybackProps = {
   torrentId?: string; webId?: string; fileId?: string; assetId?: string; title?: string; canonicalItemId?: string | null; sourceId?: string | null;
   sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean;
   resumeFromStart?: boolean; context: PlaybackContext | null;
   torboxDirectStreamingEnabled?: boolean;
   resumeSource?: boolean; resumePositionSeconds?: number | null;
+  /** My Content: the page to return to on close. */
+  returnHref?: string | null;
 };
 
 /** Only local Novi watch routes can be resolved; never fetch a caller-supplied URL. */

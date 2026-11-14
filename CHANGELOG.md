@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-15 - My Content: closing a video returns to where you opened it
+
+- On the web and mobile, closing a My Content video went to the homepage. It
+  now returns to the collection page or All content, wherever the video was
+  opened (`?from=` on the watch link, accepted only for My Content pages).
+  Without one, it returns to My Content.
+- Server and web only; the TV already returns to the page you came from (0.6.39).
+
 ## 2026-11-15 - My Content: watch progress on web, mobile and TV
 
 - **Needs migration** `supabase/migrations/202611150001_custom_watch_progress.sql`

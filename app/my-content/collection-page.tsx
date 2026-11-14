@@ -51,7 +51,7 @@ export function CollectionPage({ account, id }: { account: UserAccount; id: stri
           </div>
         </section>
         {actionError ? <p className={styles.error} role="alert">{actionError}</p> : null}
-        {collection.items.length ? <ul className={styles.grid}>{collection.items.map((item) => <li key={item.id}><VideoCard item={item} progress={data.progress[item.id]} /></li>)}</ul>
+        {collection.items.length ? <ul className={styles.grid}>{collection.items.map((item) => <li key={item.id}><VideoCard item={item} progress={data.progress[item.id]} from={`/my-content/collections/${collection.id}`} /></li>)}</ul>
           : <p className={styles.muted}>No videos yet. Choose Edit to add some.</p>}
         {admin ? <CollectionEditor open={editing} collection={collection} all={data.items} artworkNeedsMigration={data.artworkNeedsMigration} onClose={() => setEditing(false)} onSaved={reload} /> : null}
       </>}
