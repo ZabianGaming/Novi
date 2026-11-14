@@ -1,6 +1,6 @@
 import type { DeviceId } from "../domain/ids.ts";
 
-export interface ProfileCondition { property: string; operator: "equals" | "not-equals" | "less-than-equal" | "greater-than-equal" | "contains"; value: string }
+interface ProfileCondition { property: string; operator: "equals" | "not-equals" | "less-than-equal" | "greater-than-equal" | "contains"; value: string }
 export interface DirectPlayProfile { container: string[]; videoCodecs: string[]; audioCodecs: string[]; conditions: ProfileCondition[] }
 export interface TranscodingProfile { protocol: "hls-ts" | "hls-fmp4"; container: string; videoCodec: string; audioCodec: string; maxAudioChannels: number }
 export interface CodecProfile { type: "video" | "audio"; codec: string; conditions: ProfileCondition[] }

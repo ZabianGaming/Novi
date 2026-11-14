@@ -2,7 +2,7 @@ import type { HardwarePreference } from "./plan-types.ts";
 import { readServerConfiguration } from "../settings/server-configuration.ts";
 
 export const PLAYBACK_SETTINGS_KEY = "playback.architecture.settings";
-export interface PlaybackArchitectureSettings { preferConservativeFormats: boolean; maximumBitRate: number; hardwareAcceleration: HardwarePreference; hdrToneMapping: boolean; adaptiveHls: boolean; maximumTranscodes: number; cacheHours: number }
+interface PlaybackArchitectureSettings { preferConservativeFormats: boolean; maximumBitRate: number; hardwareAcceleration: HardwarePreference; hdrToneMapping: boolean; adaptiveHls: boolean; maximumTranscodes: number; cacheHours: number }
 export const DEFAULT_PLAYBACK_SETTINGS: PlaybackArchitectureSettings = { preferConservativeFormats: true, maximumBitRate: 20_000_000, hardwareAcceleration: "auto", hdrToneMapping: true, adaptiveHls: true, maximumTranscodes: 2, cacheHours: 6 };
 const HARDWARE = new Set<HardwarePreference>(["auto", "software", "nvenc", "qsv", "vaapi", "videotoolbox", "amf"]);
 

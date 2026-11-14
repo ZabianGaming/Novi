@@ -3,8 +3,8 @@ import { upsertCloudCatalog, type CatalogItemInput } from "../media-items/cloud-
 import { cloudSourcesEnabled, SourceStorageError, upsertCloudSources, type SourceInput, commitSourceRegistration } from "./cloud-store.ts";
 
 function safePart(value: string | number) { return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 48) || "unknown"; }
-export function canonicalVideoItemId(input: { tvdbId: number; mediaType: "movie" | "series"; seasonNumber?: number | null; episodeNumber?: number | null }) { const parent = `item_${input.mediaType}_tvdb_${input.tvdbId}`; return input.mediaType === "series" && input.seasonNumber != null && input.episodeNumber != null ? `${parent}_s${input.seasonNumber}_e${input.episodeNumber}` : parent; }
-export function canonicalAudiobookItemId(bookId: string, assetId: string) { return `item_audiobook_${safePart(bookId)}_chapter_${safePart(assetId)}`; }
+function canonicalVideoItemId(input: { tvdbId: number; mediaType: "movie" | "series"; seasonNumber?: number | null; episodeNumber?: number | null }) { const parent = `item_${input.mediaType}_tvdb_${input.tvdbId}`; return input.mediaType === "series" && input.seasonNumber != null && input.episodeNumber != null ? `${parent}_s${input.seasonNumber}_e${input.episodeNumber}` : parent; }
+function canonicalAudiobookItemId(bookId: string, assetId: string) { return `item_audiobook_${safePart(bookId)}_chapter_${safePart(assetId)}`; }
 
 export async function registerTorboxPlaybackSource(database: D1Database | undefined, input: { tvdbId: number; mediaType: "movie" | "series"; title: string; seasonNumber?: number | null; episodeNumber?: number | null; torrentId: number; fileId: number; fileName?: string | null }) {
   const stamp = new Date().toISOString(); const parent = `item_${input.mediaType}_tvdb_${input.tvdbId}`; const id = canonicalVideoItemId(input); const seasonId = id === parent ? null : `${parent}_season_${input.seasonNumber}`; const source = `source_torbox_${input.torrentId}_${input.fileId}`; const container = extension(input.fileName);

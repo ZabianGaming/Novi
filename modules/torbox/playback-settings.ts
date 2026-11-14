@@ -3,7 +3,7 @@ import { readServerConfiguration } from "../settings/server-configuration.ts";
 
 export const TORBOX_PLAYBACK_SETTINGS_KEY = "torbox.playback.directStreamingEnabled";
 
-export interface TorBoxPlaybackSettings { directStreamingEnabled: boolean }
+interface TorBoxPlaybackSettings { directStreamingEnabled: boolean }
 
 /** Existing installations retain direct delivery until an administrator disables it. */
 export async function loadTorBoxPlaybackSettings(database?: D1Database): Promise<TorBoxPlaybackSettings> {

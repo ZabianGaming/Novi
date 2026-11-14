@@ -1,5 +1,5 @@
 import { checked, clientFor } from "../accounts/personal-data-cloud";
-export type ResumePreference = { mode:"never";days:null;expiryEnabled:boolean } | {mode:"days";days:number;expiryEnabled:boolean};
+type ResumePreference = { mode:"never";days:null;expiryEnabled:boolean } | {mode:"days";days:number;expiryEnabled:boolean};
 export function validResumePreference(value:unknown): value is {mode:"never"|"days";days:number|null} {
   if(!value||typeof value!=="object")return false;const item=value as Record<string,unknown>;
   return item.mode==="never" ? item.days===null : item.mode==="days"&&typeof item.days==="number"&&Number.isSafeInteger(item.days)&&item.days>=1&&item.days<=3650;

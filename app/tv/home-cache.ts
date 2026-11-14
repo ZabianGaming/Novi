@@ -15,7 +15,6 @@ function clean(section:BrowseSectionData):BrowseSectionData|null{
   const rails:BrowseRail[]=section.rails.slice(0,4).flatMap(rail=>rail&&["continue","watchlist","trending","releases"].includes(rail.id)&&typeof rail.title==="string"&&Array.isArray(rail.items)?[{id:rail.id,title:rail.title.slice(0,100),items:rail.items.slice(0,12).map(item).filter((value):value is BrowseItem=>Boolean(value))}]:[]);
   return {section:section.section,rails,...(section.section==="discovery"?{featured:Array.isArray(section.featured)?section.featured.slice(0,8).map(item).filter((value):value is BrowseItem=>Boolean(value)):[]}:{})};
 }
-export function tvSessionStorage():StoragePort|null{try{return window.sessionStorage;}catch{return null;}}
 export function clearTvHomeCache(storage:StoragePort|null){try{storage?.removeItem(key);storage?.removeItem(artKey);}catch{/* Optional cache. */}}
 export function readTvHomeCache(storage:StoragePort|null,owner:string,now=Date.now()):Partial<Record<BrowseSection,BrowseSectionData>>{
   if(!storage)return {};

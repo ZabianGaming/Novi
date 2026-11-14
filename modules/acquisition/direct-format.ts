@@ -17,7 +17,7 @@ export function directFormatAllowed(name: string, input: { directOnly?: boolean;
 }
 
 /** False when a name advertises more than 1080p or 10-bit colour. Unnamed details stay eligible. */
-export function withinConversionProfile(name: string) {
+function withinConversionProfile(name: string) {
   return !/(?:^|[^a-z0-9])(?:1440p|2160p|4320p|4k|8k|uhd|10[ ._-]?bits?|hi10p?)(?=$|[^a-z0-9])/i.test(name ?? "");
 }
 

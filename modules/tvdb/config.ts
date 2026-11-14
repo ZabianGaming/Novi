@@ -1,4 +1,4 @@
-export interface TvdbConfiguration {
+interface TvdbConfiguration {
   configured: boolean;
   apiKey?: string;
   subscriberPin?: string;

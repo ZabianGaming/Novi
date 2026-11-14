@@ -1,4 +1,4 @@
-export interface QueueRow { id: string; state: string; next_attempt_at: string | null }
+interface QueueRow { id: string; state: string; next_attempt_at: string | null }
 
 const BACKOFF_MS = [60_000, 300_000, 900_000];
 const LIVE_STATES = ["searching", "preparing", "importing"];

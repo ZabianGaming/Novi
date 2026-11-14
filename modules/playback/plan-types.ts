@@ -40,28 +40,3 @@ export interface PlaybackPlan {
   renditions: PlaybackRendition[];
   signature: string;
 }
-
-export const PLAYBACK_REASON_MESSAGES: Record<PlaybackReasonCode, string> = {
-  "video-copy-disabled-by-client": "The browser requested compatible video conversion after a decode failure.",
-  "direct-play-disabled-by-user-policy": "Direct play is disabled by your playback policy.",
-  "remux-disabled-by-user-policy": "Container conversion is disabled by your playback policy.",
-  "transcoding-disabled-by-user-policy": "Transcoding is disabled by your playback policy.",
-  "network-bitrate-limit": "The source exceeds the active network bitrate limit.",
-  "container-profile-failed": "This device does not support the source container.",
-  "requested-resolution-limit": "Video is converted to the selected quality.",
-  "device-resolution-limit": "Video exceeds this device's supported resolution.",
-  "media-probe-incomplete": "The source must be analyzed before Novi can choose a safe playback method.",
-  "selected-video-stream-unsupported": "This device cannot decode the selected video codec.",
-  "video-bit-depth-unsupported": "This device does not support the source video bit depth.",
-  "video-frame-rate-unsupported": "This device does not support the source frame rate.",
-  "dynamic-range-incompatible": "Choose a release matching the device and HDR preference.",
-  "hdr-conversion-unavailable": "Choose an SDR release instead of converting HDR video.",
-  "dolby-vision-unsupported": "This device does not support the source Dolby Vision profile.",
-  "audio-sample-rate-unsupported": "This device does not support the source audio sample rate.",
-  "selected-audio-stream-unsupported": "The selected audio stream requires conversion.",
-  "selected-subtitle-requires-conversion": "The selected subtitle stream requires conversion.",
-  "source-not-seekable": "The selected source cannot seek reliably.",
-  "source-requires-opening": "The selected provider source must be prepared before playback.",
-  "hardware-path-unavailable": "The requested hardware acceleration path is unavailable.",
-  "software-fallback-selected": "Playback is using software encoding after hardware fallback.",
-};

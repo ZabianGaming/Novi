@@ -1,6 +1,6 @@
 import type { PlaylistInput } from "./store.ts";
 
-export interface StarterSeriesCollection {
+interface StarterSeriesCollection {
   id: `collection_series_${string}`;
   name: string;
   description: string;

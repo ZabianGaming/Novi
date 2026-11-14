@@ -10,7 +10,7 @@ import { acceptsPlaybackLanguage } from "./release-language.ts";
 import { hasPlausibleMediaIntent, hasUnsafePayloadMarker } from "./release-match.ts";
 import { magnetInfoHash } from "./torrent-hash.ts";
 
-export interface ReleaseSelectionInput extends HdrContext {
+interface ReleaseSelectionInput extends HdrContext {
   title: string;
   year: string | null;
   imdbId?: string | null;

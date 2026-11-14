@@ -6,7 +6,7 @@ import { PlaybackStorageError, cloudPlaybackEnabled, playbackRpc } from "../play
 import { cloudDevices, registerCloudDevice } from "./cloud-store.ts";
 export { DeviceRevokedError } from "./cloud-store.ts";
 
-export interface DeviceRegistrationInput { id: string; name: string; client: string; clientVersion: string; platform?: string; profile?: unknown }
+interface DeviceRegistrationInput { id: string; name: string; client: string; clientVersion: string; platform?: string; profile?: unknown }
 
 export async function registerDevice(database: D1Database | undefined, userId: string, input: DeviceRegistrationInput, connection: "lan" | "public" | "unknown" = "unknown"): Promise<RegisteredDevice> {
   const id = deviceId(input.id); const name = input.name.trim().slice(0, 80); const client = input.client.trim().slice(0, 80); const clientVersion = input.clientVersion.trim().slice(0, 40);

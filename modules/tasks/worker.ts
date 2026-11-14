@@ -4,7 +4,7 @@ import { ensureNoviSchema } from "../persistence.ts";
 import { incrementMetric } from "../observability/metrics.ts";
 import { cloudJobStoreEnabled, cloudReadyJobs, jobRpc } from "../jobs/cloud-store.ts";
 
-export type TaskExecutor = (payload: unknown, context: DurableTaskContext) => Promise<unknown>;
+type TaskExecutor = (payload: unknown, context: DurableTaskContext) => Promise<unknown>;
 
 interface ReadyRun {
   id: string;

@@ -1,5 +1,5 @@
 type PlayableMedia = { play(): Promise<void> };
-export type PlaybackStartResult = "started" | "blocked" | "interrupted" | "failed";
+type PlaybackStartResult = "started" | "blocked" | "interrupted" | "failed";
 
 /** Keep the title's preparation UI active until the retained player has a delivery. */
 export function createPlaybackPreparation(signal: AbortSignal) {

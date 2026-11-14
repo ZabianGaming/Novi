@@ -1,7 +1,7 @@
 import { checked, clientFor } from "../accounts/personal-data-cloud";
 import { validViewingRecord, type ViewingRecord } from "./viewing-history";
 
-export interface WatchContribution { viewing: ViewingRecord; streamId: string; sequence: number; startedAt: string; endedAt: string }
+interface WatchContribution { viewing: ViewingRecord; streamId: string; sequence: number; startedAt: string; endedAt: string }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validWatchContribution(value: unknown): value is WatchContribution {
   if (!value || typeof value !== "object") return false;

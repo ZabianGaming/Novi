@@ -28,7 +28,7 @@ export async function enqueueCloudEvent(event: DomainEvent) {
   await eventRpc("novi_enqueue_event", { p_event: event });
   wakeBackgroundWork("tasks");
 }
-export interface ClaimedEvent extends EventEnvelope { attempts: number; claimToken: string }
+interface ClaimedEvent extends EventEnvelope { attempts: number; claimToken: string }
 export async function claimCloudEvent(): Promise<ClaimedEvent | null> {
   const row = await eventRpc<{ event: DomainEvent; attempts: number; claim_token: string } | null>("novi_claim_event");
   return row ? { ...row.event, id: eventId(row.event.id), version: Number(row.event.type.match(/\.v(\d+)$/)?.[1]), attempts: row.attempts, claimToken: row.claim_token } : null;

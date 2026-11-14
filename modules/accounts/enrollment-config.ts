@@ -1,4 +1,4 @@
-export interface EnrollmentConfiguration {
+interface EnrollmentConfiguration {
   accessCode: string | null;
   resendApiKey: string | null;
   resendFrom: string;

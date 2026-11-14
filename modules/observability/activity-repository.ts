@@ -2,7 +2,7 @@ import { ensureNoviSchema } from "../persistence.ts";
 import { sanitizeActivityDetail, type ActivityRecord, type ActivitySeverity } from "./types.ts";
 import { activityRpc, ActivityStorageError, cloudActivityEnabled, listCloudActivity } from "./cloud-store.ts";
 
-export interface ActivityFilters { severity?: ActivitySeverity; category?: string; sessionId?: string; userId?: string; limit?: number }
+interface ActivityFilters { severity?: ActivitySeverity; category?: string; sessionId?: string; userId?: string; limit?: number }
 
 export class D1ActivityRepository {
   private readonly database?: D1Database;

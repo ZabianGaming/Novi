@@ -1,9 +1,9 @@
 import { getRuntimeBindings } from "../runtime.ts";
 import { BOOTSTRAP_SETTINGS, cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
 
-export type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
+type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
 
-export interface RuntimeSettingDefinition {
+interface RuntimeSettingDefinition {
   key: string;
   label: string;
   group: RuntimeSettingGroup;
@@ -12,13 +12,13 @@ export interface RuntimeSettingDefinition {
   placeholder?: string;
 }
 
-export interface SanitizedRuntimeSetting extends RuntimeSettingDefinition {
+interface SanitizedRuntimeSetting extends RuntimeSettingDefinition {
   value: string;
   configured: boolean;
   source: "settings" | "environment" | "default";
 }
 
-export const runtimeSettingDefinitions: readonly RuntimeSettingDefinition[] = [
+const runtimeSettingDefinitions: readonly RuntimeSettingDefinition[] = [
   { key: "TVDB_API_KEY", label: "TheTVDB API key", group: "Metadata", description: "Catalog discovery, details, artwork, seasons, and episodes.", secret: true },
   { key: "TVDB_SUBSCRIBER_PIN", label: "TheTVDB subscriber PIN", group: "Metadata", description: "Only required by subscriber-supported TheTVDB project keys.", secret: true },
   { key: "TMDB_READ_ACCESS_TOKEN", label: "TMDB read access token", group: "Metadata", description: "Optional movie recommendations. Uses the API Read Access Token from TMDB; TheTVDB supplies collections and related genre picks without it.", secret: true },

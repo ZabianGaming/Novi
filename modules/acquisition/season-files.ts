@@ -1,7 +1,7 @@
 import { matchesAbsoluteEpisode } from "./anime.ts";
 
-export interface PackFile { id: number; name: string; size: number | null; streamable: boolean }
-export interface EpisodeNumberMap { episodeNumber: number; absoluteNumber: number }
+interface PackFile { id: number; name: string; size: number | null; streamable: boolean }
+interface EpisodeNumberMap { episodeNumber: number; absoluteNumber: number }
 
 /**
  * Read the episode number out of a release file name, but only when the file

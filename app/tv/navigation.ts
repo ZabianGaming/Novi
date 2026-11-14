@@ -24,7 +24,7 @@ export function nextSpatialTarget<T>(origin: Box, candidates: { target: T; box: 
   return best;
 }
 
-export type DisplayMode = "auto" | "tv" | "standard";
+type DisplayMode = "auto" | "tv" | "standard";
 export const displayModeKey = "novi-display-mode-v1";
 export const displayModeEvent = "novi-display-mode-change";
 export const tvUserAgentPattern = /web[o0]s|netcast|smart[- ]?tv|hbbtv|tizen|viera|bravia/i;

@@ -1,6 +1,6 @@
 import { parse } from "node-html-parser";
 
-export interface AudiobookBaySearchRow { title: string; href: string; format: string | null; bitrate: string | null; size: number | null; publishedAt: string | null }
+interface AudiobookBaySearchRow { title: string; href: string; format: string | null; bitrate: string | null; size: number | null; publishedAt: string | null }
 
 export function parseAudiobookBaySearch(html: string): AudiobookBaySearchRow[] {
   const root = parse(html);

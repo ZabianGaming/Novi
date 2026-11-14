@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { WatchlistMediaType } from "@/modules/watchlist/store";
 import { WatchlistBookmarkIcon } from "./mobile-icon";
 
-export interface WatchlistButtonItem { mediaType: WatchlistMediaType; mediaId: string; title: string; imageUrl: string | null; year: string | null; metadata?: Record<string, unknown> }
+interface WatchlistButtonItem { mediaType: WatchlistMediaType; mediaId: string; title: string; imageUrl: string | null; year: string | null; metadata?: Record<string, unknown> }
 
 const lookups = new Map<string, Promise<Array<{ mediaId: string }>>>();
 function watchlistItems(mediaType: WatchlistMediaType) {

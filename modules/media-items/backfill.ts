@@ -20,7 +20,7 @@ function assetItemId(row: LegacyAssetRow) {
 }
 function sourceFor(fileId: string) { return `source_local_${safePart(fileId)}`; }
 
-export interface BackfillResult { processed: number; cursor: string | null; complete: boolean }
+interface BackfillResult { processed: number; cursor: string | null; complete: boolean }
 
 export async function backfillCanonicalLibrary(database: D1Database, batchSize = 100): Promise<BackfillResult> {
   await ensureNoviSchema(database);

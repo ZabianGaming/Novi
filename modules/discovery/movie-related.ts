@@ -1,7 +1,7 @@
 import type { CatalogItem, MovieCollectionReference, TitleDetail } from "../tvdb/client.ts";
 
 export interface MovieRelatedRows { collectionName: string | null; collection: CatalogItem[]; recommendations: CatalogItem[]; recommendationSource: "tmdb" | "genres"; collectionUnavailable: boolean; recommendationsUnavailable: boolean; }
-export interface RelatedMovieProvider {
+interface RelatedMovieProvider {
   movieCollections(id: number): Promise<MovieCollectionReference[]>;
   movieCollectionIds(id: number): Promise<number[]>;
   getTitle(type: "movie", id: number): Promise<TitleDetail>;

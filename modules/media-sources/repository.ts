@@ -15,7 +15,7 @@ interface StreamRow {
   dispositionDefault: number; dispositionForced: number; dispositionHearingImpaired: number; isAttachment: number;
 }
 
-export interface MediaSourceRepository {
+interface MediaSourceRepository {
   get(id: SourceId): Promise<MediaSource | null>;
   listForItem(item: ItemId, availableOnly?: boolean): Promise<MediaSource[]>;
   setAvailability(id: SourceId, available: boolean, error?: string | null): Promise<void>;

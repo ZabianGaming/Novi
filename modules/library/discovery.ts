@@ -5,7 +5,7 @@ import { getRuntimeBindings } from "../runtime";
 import { getLibrarySettings } from "./settings";
 import { upsertCanonicalAsset } from "../media-items/backfill";
 
-export interface LocalDiscoveryInput {
+interface LocalDiscoveryInput {
   tvdbId: number;
   mediaType: "movie" | "series";
   title: string;
@@ -16,7 +16,7 @@ export interface LocalDiscoveryInput {
   episodeMap?: Array<{ seasonNumber: number; episodeNumber: number; absoluteNumber: number | null }>;
 }
 
-export interface DiscoveredLocalAsset { id: string; scope: string; seasonNumber: number | null; episodeNumber: number | null }
+interface DiscoveredLocalAsset { id: string; scope: string; seasonNumber: number | null; episodeNumber: number | null }
 
 /**
  * Scan only through the isolated worker, then register verified matches in the

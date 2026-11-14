@@ -9,7 +9,7 @@ import { HomeMediaCard } from "./home-media-card";
 import homeStyles from "./home-rows.module.css";
 import { AppLink } from "./app-link";
 
-export interface CardItem extends CatalogItem {
+interface CardItem extends CatalogItem {
   rank?: number;
   movement?: "new" | "up" | "down" | "steady";
   delta?: number;
@@ -52,7 +52,7 @@ export function CardGrid({ items }: { items: CardItem[] }) {
   return <div data-media-grid className={styles.cardGrid}>{items.map((item) => <ContentCard item={item} key={cardKey(item)} />)}</div>;
 }
 
-export function ContentCard({ item }: { item: CardItem }) {
+function ContentCard({ item }: { item: CardItem }) {
   return <article data-mobile-card className={styles.card}>
     <CardQuickActions item={item} />
     <AppLink href={titleHref(item)} preview={{ name: item.name, imageUrl: item.imageUrl, year: item.year || null, mediaType: item.mediaType }} aria-label={`View details for ${item.name}`}>

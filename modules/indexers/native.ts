@@ -28,7 +28,7 @@ export const nativeIndexerDefaults: readonly NativeIndexer[] = [
   { id: "torrentio", name: "Torrentio", enabled: true, priority: 25 },
 ] as const;
 
-export class NativeIndexerError extends Error {
+class NativeIndexerError extends Error {
   readonly code: string;
   readonly status: number;
   constructor(message: string, code = "native_indexer_failed", status = 502) { super(message); this.code = code; this.status = status; this.name = "NativeIndexerError"; }

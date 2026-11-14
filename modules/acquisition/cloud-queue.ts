@@ -2,8 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { catalogConnection, catalogResult } from "../media-items/cloud-catalog.ts";
 import { wakeBackgroundWork } from "../tasks/wake.ts";
 
-export type QueueKind = "acquisitions" | "audiobook_acquisitions";
-export type QueueRecord = Record<string, unknown> & { id: string; title?: string };
+type QueueKind = "acquisitions" | "audiobook_acquisitions";
+type QueueRecord = Record<string, unknown> & { id: string; title?: string };
 interface QueueSelection { states?: string[]; retryExdev?: boolean; newest?: boolean; limit?: number }
 interface Lease { token: string; lost: boolean }
 const leases = new AsyncLocalStorage<Lease>();

@@ -7,7 +7,7 @@ import { nativeIndexerDefaults, type NativeIndexer } from "./native.ts";
 import { cloudPolicyEnabled, policyConnection, policyResult, policyRpc, PolicyStorageError } from "../settings/cloud-policy-store.ts";
 
 interface StoredRow { id: string; name: string; protocol: string; base_url: string; encrypted_api_key: string; enabled: number; priority: number; categories: string; allow_private_address: number; }
-export interface IndexerConfigurationInput { id: string; definitionId: string; name: string; protocol: IndexerProtocol; baseUrl: string; apiKey: string; enabled: boolean; priority: number; categories: number[]; allowPrivateAddress: boolean; }
+interface IndexerConfigurationInput { id: string; definitionId: string; name: string; protocol: IndexerProtocol; baseUrl: string; apiKey: string; enabled: boolean; priority: number; categories: number[]; allowPrivateAddress: boolean; }
 
 export async function resolveIndexerConfigurations(): Promise<IndexerConfiguration[]> {
   // Cloud records are authoritative: never resurrect deleted providers from the

@@ -12,7 +12,7 @@ import { TorBoxClient, type TorBoxDownload } from "../torbox/client";
 import { listBookAssets } from "./store";
 import { audiobookCandidateScore, audiobookDownloadMatchScore, isStalledAudiobookDownload, supportedAudioFiles } from "./matching";
 
-export interface AudiobookRequest { bookId: string; title: string; author: string; authorAliases?: string[]; userId: string }
+interface AudiobookRequest { bookId: string; title: string; author: string; authorAliases?: string[]; userId: string }
 interface AcquisitionRow { id: string; book_id: string; title: string; author: string; query: string; state: string; torbox_job_id: string | null; release_title: string | null; detail: string | null }
 
 export class AudiobookAcquisitionError extends Error { constructor(message: string, readonly status = 502, readonly code = "audiobook_acquisition_failed") { super(message); this.name = "AudiobookAcquisitionError"; } }

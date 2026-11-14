@@ -1,7 +1,7 @@
 import { DEFAULT_ACCOUNT, type UserAccount } from "./model";
 
-export const ACTIVE_ACCOUNT_KEY = "novi:accounts:active:v1";
-export const ACCOUNTS_KEY = "novi:accounts:list:v1";
+const ACTIVE_ACCOUNT_KEY = "novi:accounts:active:v1";
+const ACCOUNTS_KEY = "novi:accounts:list:v1";
 export const ACCOUNT_CHANGED_EVENT = "novi:account-changed";
 
 export function getActiveAccount(): UserAccount {
@@ -34,10 +34,6 @@ export function setActiveAccount(accountId: string) {
   if (!getAccounts().some((account) => account.id === accountId)) throw new Error("That profile does not exist.");
   localStorage.setItem(ACTIVE_ACCOUNT_KEY, accountId);
   window.dispatchEvent(new CustomEvent(ACCOUNT_CHANGED_EVENT));
-}
-
-export function accountStorageKey(resource: string, accountId = getActiveAccount().id) {
-  return `novi:account:${accountId}:${resource}`;
 }
 
 function isAccount(value: unknown): value is UserAccount {

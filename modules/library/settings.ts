@@ -2,7 +2,7 @@ import { getRuntimeBindings } from "../runtime.ts";
 import { cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "../settings/server-configuration.ts";
 import { DEFAULT_LIBRARY_LAYOUT, LayoutError, validateLayout, type LibraryLayout } from "./layout.ts";
 
-export interface LibrarySettings { layout: LibraryLayout; stagingPath: string; keepDefault: "none" | "all"; concurrency: number }
+interface LibrarySettings { layout: LibraryLayout; stagingPath: string; keepDefault: "none" | "all"; concurrency: number }
 
 export function normalizeConcurrency(value: unknown) {
   const parsed = typeof value === "string" ? Number(value) : typeof value === "number" ? value : Number.NaN;

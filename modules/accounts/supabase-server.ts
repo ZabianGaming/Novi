@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { getSupabaseAuthConfiguration } from "./supabase-config";
 import { roleForClaims, type AccountRole } from "./roles";
 
-export interface NoviUser { id: string; email: string; displayName: string; role: AccountRole; }
+interface NoviUser { id: string; email: string; displayName: string; role: AccountRole; }
 
 const verifiedAccount = new AsyncLocalStorage<{ client: SupabaseClient; user: NoviUser }>();
 

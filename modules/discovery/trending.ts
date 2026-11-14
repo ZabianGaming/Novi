@@ -12,8 +12,8 @@ const WOBBLE = 3;
 const DEFAULT_LIMIT = 18;
 
 export type PlayCounts = Record<string, number>;
-export interface HeatOptions { now?: Date; plays?: PlayCounts }
-export interface TrendingOptions extends HeatOptions { previousPlays?: PlayCounts; limit?: number }
+interface HeatOptions { now?: Date; plays?: PlayCounts }
+interface TrendingOptions extends HeatOptions { previousPlays?: PlayCounts; limit?: number }
 export interface TrendingItem extends CatalogItem { heat: number; rank: number; previousRank: number | null; movement: "new" | "up" | "down" | "steady"; delta: number }
 
 /** How watch history names a title, so play counts line up with catalog entries. */

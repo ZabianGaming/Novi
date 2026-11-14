@@ -2,7 +2,7 @@ import { maintenanceFetchOptions } from "../tasks/cloud-context.ts";
 import { createClient } from "@supabase/supabase-js";
 import { ensureNoviSchema } from "../persistence.ts";
 
-export interface ConfigurationRecord { key: string; value: string; updated_at: string }
+interface ConfigurationRecord { key: string; value: string; updated_at: string }
 export const BOOTSTRAP_SETTINGS = new Set(["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_OWNER_EMAIL"]);
 const preferenceKeys = new Set(["library_layout", "library_staging_path", "library_keep_default", "library_concurrency", "playback.architecture.settings", "torbox.playback.directStreamingEnabled", "network.connections.v1"]);
 

@@ -11,13 +11,13 @@ export interface MediaStreamCapability {
 }
 
 export interface MediaSourceCapability { container: string | null; fileName?: string | null; bitRate?: number | null; streams: MediaStreamCapability[] }
-export interface DeviceProfile {
+interface DeviceProfile {
   containers: ReadonlySet<string>; videoCodecs: ReadonlySet<string>; audioCodecs: ReadonlySet<string>; subtitleCodecs: ReadonlySet<string>;
   maxWidth: number; maxHeight: number; maxVideoBitRate: number; maxAudioBitRate: number; maxAudioChannels: number; maxH264Level: number; supportsHdr: boolean;
 }
 export interface PlaybackDecision { method: PlaybackMethod; reasons: PlaybackReason[]; videoStreamIndex: number | null; audioStreamIndex: number | null; subtitleStreamIndex: number | null }
 
-export const HTML5_BROWSER_PROFILE: DeviceProfile = {
+const HTML5_BROWSER_PROFILE: DeviceProfile = {
   containers: new Set(["mp4", "mov", "webm"]), videoCodecs: new Set(["h264", "avc", "vp8", "vp9"]), audioCodecs: new Set(["aac", "mp3", "vorbis"]), subtitleCodecs: new Set(["webvtt", "vtt"]),
   maxWidth: 3840, maxHeight: 2160, maxVideoBitRate: 50_000_000, maxAudioBitRate: 640_000, maxAudioChannels: 2, maxH264Level: 52, supportsHdr: false,
 };

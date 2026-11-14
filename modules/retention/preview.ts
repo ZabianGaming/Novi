@@ -4,7 +4,7 @@ import { cloudActivityEnabled } from "../observability/cloud-store.ts";
 import { cloudEventsEnabled } from "../events/cloud-store.ts";
 
 export const RETENTION_CATEGORIES = ["jobs", "job_history", "activity", "events", "event_receipts", "catalog_events", "playback_sessions", "acquisitions"] as const;
-export type RetentionCategory = typeof RETENTION_CATEGORIES[number];
+type RetentionCategory = typeof RETENTION_CATEGORIES[number];
 interface Policy { name: string; days: number; ageAnchor: string; status: "approved" | "proposed_deferred" }
 const approved = (name: string, days: number, ageAnchor: string): Policy => ({ name, days, ageAnchor, status: "approved" });
 const jobPolicies = [approved("successful_without_failures", 7, "completed_at"), approved("terminal_failure_cancellation_or_recovered_failure", 90, "completed_at")];

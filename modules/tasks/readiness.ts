@@ -10,7 +10,7 @@ import { acquisitionReconciliationVersion } from "./wake.ts";
 
 type ReadinessKey = "events" | "catalog" | "playback" | "acquisitions" | "retention" | "pending_acquisitions" | "sessions" | "jobs" | "event_backlog";
 
-export async function cloudMaintenanceReadiness(keys: ReadinessKey[]): Promise<Partial<Record<ReadinessKey, boolean>>> {
+async function cloudMaintenanceReadiness(keys: ReadinessKey[]): Promise<Partial<Record<ReadinessKey, boolean>>> {
   if (!keys.length) return {};
   return jobRpc("novi_maintenance_readiness", { p_keys: keys });
 }
