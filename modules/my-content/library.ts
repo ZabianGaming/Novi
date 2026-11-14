@@ -1,5 +1,6 @@
 import { TorBoxClient, type TorBoxDownload, type TorBoxFile } from "../torbox/client.ts";
 import { getTorBoxConfiguration } from "../torbox/config.ts";
+import type { CustomCollection } from "./collections.ts";
 
 /** A personal video saved to TorBox AirLock as a web download. */
 export interface MyContentItem { id: string; webId: number; fileId: number; title: string; fileName: string; size: number | null; addedAt: string | null; href: string }
@@ -49,4 +50,39 @@ export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads
   const items = myContentItems(await client.listWebDownloads());
   cached = { account, expiresAt: Date.now() + CACHE_MS, items };
   return items;
+}
+
+/** A collection as viewers see it; `missing` lists, for admins only, videos no longer in AirLock. */
+export interface MyContentCollection { id: string; name: string; description: string; items: MyContentItem[]; missing: Array<{ id: string; title: string | null }> }
+
+export function resolveCollections(collections: CustomCollection[], items: MyContentItem[], admin: boolean): MyContentCollection[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return collections.map((collection) => {
+    const resolved: MyContentItem[] = []; const missing: MyContentCollection["missing"] = [];
+    for (const ref of collection.items) {
+      const id = `web:${ref.id}:${ref.fileId}`; const item = byId.get(id);
+      if (item) resolved.push(ref.title ? { ...item, title: ref.title } : item);
+      else if (admin) missing.push({ id, title: ref.title ?? null });
+    }
+    return { id: collection.id, name: collection.name, description: collection.description, items: resolved, missing };
+  });
+}
+
+interface MyContentSources { list: () => Promise<MyContentItem[]>; collections: () => Promise<CustomCollection[]> }
+const defaultSources: MyContentSources = {
+  list: () => listMyContent(),
+  // Loaded on demand so callers that only list videos stay independent of collection storage.
+  collections: async () => (await import("./collections.ts")).listCollections(),
+};
+
+/** Videos plus collections; a collection storage outage (e.g. migration not yet run) keeps the videos. */
+export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean }> {
+  const [items, collections] = await Promise.all([
+    sources.list(),
+    sources.collections().catch((error: unknown) => {
+      if ((error as { code?: unknown })?.code === "collection_storage_unavailable") return null;
+      throw error;
+    }),
+  ]);
+  return { items, collections: collections ? resolveCollections(collections, items, admin) : [], collectionsAvailable: collections !== null };
 }

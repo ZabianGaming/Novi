@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { isMyContentVideo, myContentItems, myContentTitle, listMyContent } from "../modules/my-content/library.ts";
+import { isMyContentVideo, myContentItems, myContentTitle, listMyContent, resolveCollections, loadMyContent } from "../modules/my-content/library.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
 const file = (id, name, mediaType = null) => ({ id, name, size: 10, mediaType, streamable: true });
@@ -50,11 +50,13 @@ test("the listing is reused for 60 seconds", async () => {
   } finally { Date.now = now; if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
 });
 
+const seen = {};
 function route(user, list) {
   class TorBoxClientError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
   const dependencies = {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
-    "@/modules/my-content/library": { listMyContent: list },
+    "@/modules/my-content/library": { loadMyContent: async (admin) => { seen.admin = admin; return { items: await list(), collections: [], collectionsAvailable: true }; } },
+    "@/modules/accounts/roles": { isAdmin: (value) => value?.role === "admin" },
     "@/modules/torbox/client": { TorBoxClientError },
     "@/modules/http/problem": httpProblem,
   };
@@ -67,7 +69,10 @@ test("the API requires sign-in and reports TorBox failures without detail leaks"
   assert.equal((await route(null, async () => []).GET()).status, 401);
   const ok = await route({ id: "u" }, async () => [{ id: "web:1:0" }]).GET();
   assert.equal(ok.status, 200);
-  assert.deepEqual(await ok.json(), { items: [{ id: "web:1:0" }] });
+  assert.deepEqual(await ok.json(), { items: [{ id: "web:1:0" }], collections: [], collectionsAvailable: true });
+  assert.equal(seen.admin, false);
+  await route({ id: "a", role: "admin" }, async () => []).GET();
+  assert.equal(seen.admin, true);
   const failing = route({ id: "u" }, null);
   const torbox = route({ id: "u" }, async () => { throw new failing.TorBoxClientError("TorBox rejected the configured API key.", 502, "torbox_auth_failed"); });
   assert.equal((await torbox.GET()).status, 502);
@@ -80,4 +85,30 @@ test("bracketed words that are not video IDs stay in the title", () => {
   assert.equal(myContentTitle("Talk (Documentary).mp4"), "Talk (Documentary)");
   assert.equal(myContentTitle("Clip [Performance].mkv"), "Clip [Performance]");
   assert.equal(myContentTitle("Trip (dQw4w9WgXcQ).mp4"), "Trip");
+});
+
+const listed = (webId, title) => ({ id: `web:${webId}:0`, webId, fileId: 0, title, fileName: title + ".mp4", size: 1, addedAt: null, href: `/watch/web/${webId}/0` });
+const collection = { id: "c1", name: "Party", description: "Fun", position: 0, updatedAt: "", items: [{ kind: "web", id: 2, fileId: 0, title: "Cake" }, { kind: "web", id: 9, fileId: 0 }, { kind: "web", id: 1, fileId: 0 }] };
+
+test("collections keep their order, apply custom titles and hide missing videos from viewers", () => {
+  const items = [listed(1, "One"), listed(2, "Two")];
+  const [viewer] = resolveCollections([collection], items, false);
+  assert.deepEqual(viewer.items.map((item) => [item.id, item.title]), [["web:2:0", "Cake"], ["web:1:0", "One"]]);
+  assert.deepEqual(viewer.missing, []);
+  assert.equal(viewer.description, "Fun");
+  const [admin] = resolveCollections([collection], items, true);
+  assert.deepEqual(admin.missing, [{ id: "web:9:0", title: null }]);
+  assert.equal(resolveCollections([{ ...collection, items: [] }], items, false).length, 1, "empty collections stay");
+});
+
+test("My Content still lists videos when collections are unavailable", async () => {
+  const unavailable = Object.assign(new Error("x"), { code: "collection_storage_unavailable" });
+  const loaded = await loadMyContent(false, { list: async () => [listed(1, "One")], collections: async () => { throw unavailable; } });
+  assert.equal(loaded.collectionsAvailable, false);
+  assert.deepEqual(loaded.collections, []);
+  assert.equal(loaded.items.length, 1);
+  await assert.rejects(loadMyContent(false, { list: async () => { throw new Error("torbox down"); }, collections: async () => [] }), /torbox down/);
+  const ready = await loadMyContent(true, { list: async () => [listed(1, "One")], collections: async () => [collection] });
+  assert.equal(ready.collectionsAvailable, true);
+  assert.equal(ready.collections[0].missing.length, 2);
 });

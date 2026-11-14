@@ -80,7 +80,7 @@ async function handlerHarness(seasons = []) {
     './updates': { ReleaseAccessError: class extends Error {} },
     '@/modules/accounts/supabase-server': { createSupabaseServerClient: async () => client, withVerifiedNoviAccount: (_client, _user, fn) => fn() },
     '@/modules/accounts/supabase-config': { getSupabaseAuthConfiguration: () => config },
-    '@/modules/accounts/roles': { roleForClaims: () => 'owner' },
+    '@/modules/accounts/roles': { roleForClaims: () => 'owner', isAdmin: (user) => user?.role === 'owner' || user?.role === 'admin' },
     '@supabase/supabase-js': { createClient: () => { bearerCalls++; return client; } },
     '@/modules/accounts/personal-data-cloud': { PersonalDataError: class extends Error {}, checked: ({ data }) => data },
     '@/modules/accounts/recent-searches': {
@@ -89,7 +89,7 @@ async function handlerHarness(seasons = []) {
     },
     '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026", seasons }; } } },
     '@/modules/tvdb/release': release,
-    '@/modules/my-content/library': { listMyContent: async () => myContentItems() },
+    '@/modules/my-content/library': { loadMyContent: async (admin) => ({ items: myContentItems(), collections: [], collectionsAvailable: true, admin }) },
     '@/modules/torbox/client': { TorBoxClientError },
   };
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
@@ -254,7 +254,10 @@ test("TV My Content lists saved videos and reports TorBox failures", async () =>
   const read = () => harness.handle(new Request("https://novi.test/api?section=my-content", { headers: { authorization: "Bearer preview" } }), false);
   const ok = await read();
   assert.equal(ok.status, 200);
-  assert.deepEqual((await ok.json()).items, [{ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }]);
+  const body = await ok.json();
+  assert.deepEqual(body.items, [{ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }]);
+  assert.deepEqual(body.collections, []);
+  assert.equal(body.admin, true, "the owner account is an administrator");
   myContentItems = () => { throw new TorBoxClientError("TorBox rejected the configured API key.", 502); };
   const failed = await read();
   assert.equal(failed.status, 502);

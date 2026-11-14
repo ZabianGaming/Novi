@@ -20,7 +20,7 @@ import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
 import type { BrowseItem } from "@/app/tv/browse-model";
 import { loadRelatedMovies, relatedMovieOptions } from "@/modules/discovery/load-related-movies";
-import { listMyContent } from "@/modules/my-content/library";
+import { loadMyContent } from "@/modules/my-content/library";
 import { TorBoxClientError } from "@/modules/torbox/client";
 
 export const packagedHeaders = {
@@ -118,7 +118,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     }
     if (write) return await updateLibrary(request, client, user.id, headers);
     if (section === "my-content") {
-      try { return reply({ items: await listMyContent() }); }
+      try { return reply(await loadMyContent(isAdmin({ role: roleForClaims(user.email?.toLowerCase() || "", access, config.ownerEmail) }))); }
       catch (error) { return error instanceof TorBoxClientError ? reply({ detail: error.message }, error.status) : reply({ detail: "TorBox is temporarily unavailable. Try again shortly." }, 502); }
     }
     if (section === "playlists") {
