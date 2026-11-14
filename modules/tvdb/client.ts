@@ -38,8 +38,7 @@ export class TvdbClient {
   constructor(fetcher: typeof fetch = fetch) { this.fetcher = fetcher; }
 
   async popularTitles(mediaType: CatalogItem["mediaType"], page: number): Promise<CatalogItem[]> {
-    const resource = mediaType === "movie" ? "movies" : "series";
-    const records = await this.get<BaseRecord[]>(`${resource}/filter?country=usa&lang=eng&sort=score&sortType=desc&page=${page}`);
+    const records = await this.get<BaseRecord[]>(`${resourceFor(mediaType)}/filter?country=usa&lang=eng&sort=score&sortType=desc&page=${page}`);
     return normalizeMany(records, mediaType);
   }
 
@@ -47,46 +46,47 @@ export class TvdbClient {
     const year = new Date().getUTCFullYear();
     const types: CatalogItem["mediaType"][] = rail === "releases" ? ["movie", "series"] : [rail === "movies" ? "movie" : "series"];
     const pools = await Promise.all(types.map(async type => {
-      const resource = type === "movie" ? "movies" : "series";
       const recent = rail === "releases" ? `&year=${year}` : "";
       try {
-        return normalizeMany(await this.get<BaseRecord[]>(`${resource}/filter?country=usa&lang=eng&sort=score&sortType=desc&page=${page}${recent}`), type);
+        return normalizeMany(await this.get<BaseRecord[]>(`${resourceFor(type)}/filter?country=usa&lang=eng&sort=score&sortType=desc&page=${page}${recent}`), type);
       } catch (error) {
         if (error instanceof TvdbError && error.status === 404) return [];
         throw error;
       }
     }));
     const candidates = pools.length === 2 ? interleave(pools[0], pools[1]) : pools[0];
-    const items = candidates.filter(item => item.imageUrl && !upcomingItem(item) &&
+    const items = candidates.filter(item => item.imageUrl && !isUpcomingRelease(item) &&
       (rail !== "releases" || item.year === String(year) || item.releaseDate?.startsWith(`${year}-`)));
     const end = start + 12;
     const slice = items.slice(start, end);
     const pageItems = rail === "releases" ? (await Promise.all(slice.map(async item =>
       item.releaseDate || item.mediaType === "series" ? item : { ...item, releaseDate: await this.movieReleaseDate(item.tvdbId) },
-    ))).filter(item => item.releaseDate?.startsWith(`${year}-`) && !upcomingItem(item)) : slice;
+    ))).filter(item => item.releaseDate?.startsWith(`${year}-`) && !isUpcomingRelease(item)) : slice;
     return { items: pageItems, nextCursor: end < items.length ? `${page}:${end}` : candidates.length && page < 11 ? `${page + 1}:0` : null };
   }
 
   async getBackdrop(mediaType: "movie" | "series", id: number) {
-    const [record, types] = await Promise.all([
-      this.get<{ artworks?: TvdbArtwork[] }>(`${mediaType === "movie" ? "movies" : "series"}/${id}/extended`),
-      this.get<TvdbArtworkType[]>("artwork/types"),
-    ]);
-    const selected = selectBackdrop(record.artworks || [], types, mediaType);
+    const [artworks, types] = await this.artworkRecords(mediaType, id);
+    const selected = selectBackdrop(artworks, types, mediaType);
     const imageUrl = selected?.image ? artwork(selected.image) : null;
     return imageUrl ? { imageUrl, width: selected!.width!, height: selected!.height! } : null;
   }
 
   async getCardArtwork(mediaType: "movie" | "series", id: number) {
-    const [record, types] = await Promise.all([
-      this.get<{ artworks?: TvdbArtwork[] }>(`${mediaType === "movie" ? "movies" : "series"}/${id}/extended`),
-      this.get<TvdbArtworkType[]>("artwork/types"),
-    ]);
-    const selected = selectCardArtwork(record.artworks || [], types, mediaType);
+    const [artworks, types] = await this.artworkRecords(mediaType, id);
+    const selected = selectCardArtwork(artworks, types, mediaType);
     const imageUrl = selected.background?.image ? artwork(selected.background.image) : null;
     return imageUrl ? { imageUrl, thumbnailUrl: artwork(selected.background?.thumbnail), includesTitle: selected.includesTitle,
       logoUrl: selected.logo?.image ? artwork(selected.logo.image) : null,
       fallbackImageUrl: selected.fallback?.image ? artwork(selected.fallback.image) : null } : null;
+  }
+
+  private async artworkRecords(mediaType: CatalogItem["mediaType"], id: number): Promise<[TvdbArtwork[], TvdbArtworkType[]]> {
+    const [record, types] = await Promise.all([
+      this.get<{ artworks?: TvdbArtwork[] }>(`${resourceFor(mediaType)}/${id}/extended`),
+      this.get<TvdbArtworkType[]>("artwork/types"),
+    ]);
+    return [record.artworks || [], types];
   }
 
   /**
@@ -114,10 +114,10 @@ export class TvdbClient {
     ].map((item) => [`${item.mediaType}:${item.tvdbId}`, item])).values()];
     const releaseCandidates = interleave(illustrated(newSeries, "series"), illustrated(newMovies, "movie")).filter((item) => item.year === String(year)).slice(0, 24);
     const dated = await Promise.all(releaseCandidates.map(async (item) => (item.releaseDate || item.mediaType === "series") ? item : { ...item, releaseDate: await this.movieReleaseDate(item.tvdbId) }));
-    const upcoming = [...new Map([...pool, ...dated].filter(upcomingItem).map((item) => [`${item.mediaType}:${item.tvdbId}`, item])).values()].slice(0, 18);
+    const upcoming = [...new Map([...pool, ...dated].filter(item => isUpcomingRelease(item)).map((item) => [`${item.mediaType}:${item.tvdbId}`, item])).values()].slice(0, 18);
     const upcomingKeys = new Set(upcoming.map((item) => `${item.mediaType}:${item.tvdbId}`));
     const trendingPool = pool.filter((item) => !upcomingKeys.has(`${item.mediaType}:${item.tvdbId}`));
-    const newReleases = dated.filter((item) => !upcomingItem(item)).slice(0, 18);
+    const newReleases = dated.filter((item) => !isUpcomingRelease(item)).slice(0, 18);
     return { trendingPool, newReleases, upcoming };
   }
 
@@ -244,7 +244,7 @@ export class TvdbClient {
     await Promise.all(Array.from({ length: Math.min(4, selected.length) }, async () => {
       while (cursor < selected.length) {
         const item = selected[cursor++];
-        const detail = await this.optional<ExtendedRecord>(`${item.mediaType === "movie" ? "movies" : "series"}/${item.tvdbId}`).catch(() => null);
+        const detail = await this.optional<ExtendedRecord>(`${resourceFor(item.mediaType)}/${item.tvdbId}`).catch(() => null);
         if (!detail || detail.id !== item.tvdbId) continue;
         item.searchSignals = { ...item.searchSignals, status: detail.status?.name ?? null };
         if (Number.isFinite(detail.score)) item.score = detail.score!;
@@ -360,7 +360,7 @@ export class TvdbClient {
 function normalizeMany(records: BaseRecord[], mediaType: CatalogItem["mediaType"]) { return records.flatMap((record): CatalogItem[] => record.id && record.name ? [normalize(record, mediaType)] : []); }
 function normalize(record: BaseRecord, mediaType: CatalogItem["mediaType"]): CatalogItem { return { tvdbId: record.id!, mediaType, name: record.name!, slug: record.slug || null, imageUrl: firstArtwork(record.image, record.image_url, record.primary_image, record.thumbnail), thumbnailUrl: artwork(record.thumbnail), year: record.year || record.firstAired?.slice(0, 4) || null, releaseDate: recordDate(record, mediaType), overview: record.overview || null, score: record.score || 0 }; }
 function recordDate(record: BaseRecord & { releases?: Array<{ date?: string }> }, mediaType: CatalogItem["mediaType"]) { const values = mediaType === "series" ? [record.firstAired, record.first_air_time] : [record.first_release, record.firstRelease, ...(record.releases ?? []).map((release) => release.date)]; return values.filter((value): value is string => Boolean(value && /^\d{4}-\d{2}-\d{2}/.test(value))).map((value) => value.slice(0, 10)).sort()[0] ?? null; }
-function upcomingItem(item: CatalogItem) { return isUpcomingRelease(item); }
+const resourceFor = (mediaType: CatalogItem["mediaType"]) => mediaType === "movie" ? "movies" : "series";
 function firstArtwork(...values: Array<string | undefined>) { for (const value of values) { const image = artwork(value); if (image) return image; } return null; }
 function artwork(value?: string) { if (!value || /\/images\/missing\//i.test(value)) return null; if (value.startsWith("https://")) return value; if (value.includes(":")) return null; return `${ART}/${value.replace(/^\/+/, "")}`; }
 function interleave<T>(left: T[], right: T[]) { const result: T[] = []; const length = Math.max(left.length, right.length); for (let index = 0; index < length; index += 1) { if (left[index]) result.push(left[index]); if (right[index]) result.push(right[index]); } return result; }
