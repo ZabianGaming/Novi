@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
-import { upsertCloudCatalog } from "../modules/media-items/cloud-catalog.ts";
+import { catalogConnection, catalogResult, upsertCloudCatalog } from "../modules/media-items/cloud-catalog.ts";
+import { parseSeedArguments, runMain } from "./lib/seed-cli.mjs";
 
 // Preserve catalogue identities required by sources that remain local in this
 // phase. This copies no sources, provider URLs, media, queues or old metadata.
@@ -18,17 +17,14 @@ export function readSourceCatalogSeed(filename) {
 }
 
 async function main() {
-  const args = process.argv.slice(2);
-  const at = args.indexOf("--database");
-  if (at < 0 || !args[at + 1] || args.some((arg, i) => arg !== "--database" && arg !== "--apply" && args[i - 1] !== "--database")) throw new Error("Usage: seed-source-catalog.mjs --database PATH [--apply]");
-  const { items, externalIds } = readSourceCatalogSeed(resolve(args[at + 1]));
+  const { database, apply } = parseSeedArguments(process.argv, "Usage: seed-source-catalog.mjs --database PATH [--apply]");
+  const { items, externalIds } = readSourceCatalogSeed(database);
   console.log(`Validated ${items.length} source-linked catalog items and ${externalIds.length} external IDs. Sources and metadata are excluded.`);
-  if (!args.includes("--apply")) { console.log("Dry run only. Apply the catalog SQL migration before using --apply."); return; }
+  if (!apply) { console.log("Dry run only. Apply the catalog SQL migration before using --apply."); return; }
   // One atomic graph avoids parent-order problems and half-seeded hierarchies.
   // The SQL operation supports at most 500 items and 1000 external IDs.
   if (items.length > 500 || externalIds.length > 1000) throw new Error("Catalog seed exceeds one atomic batch. Do not enable cloud mode; migrate in parent-ordered batches separately.");
   // In case this maintenance command is repeated, keep any cloud edits intact.
-  const { catalogConnection, catalogResult } = await import("../modules/media-items/cloud-catalog.ts");
   const { client, serverId } = catalogConnection();
   const present = await catalogResult(() => client.from("novi_catalog_items").select("id").eq("server_id", serverId).limit(1));
   if (present?.length) throw new Error("Cloud catalog already has records. The initial seed refuses to overwrite them.");
@@ -36,4 +32,4 @@ async function main() {
   console.log("Source-linked catalog initialized in Supabase. Local source records were not changed.");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch((error) => { console.error(error instanceof Error ? error.message : "Catalog initialization failed."); process.exitCode = 1; });
+runMain(import.meta.url, main, "Catalog initialization failed.");
