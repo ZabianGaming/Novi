@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-6: media worker and scripts
+
+- Media worker: the 50-branch router is a route table (`matchRoute` in
+  `services/media-router.mjs`, first match still wins); compatible HLS delivery
+  moved to `services/compatible-hls.mjs` and shared helpers to
+  `services/worker-helpers.mjs`. The worker's private `body`/`json` copies now
+  use `readJsonBody`/`jsonResponse`. 816 lines down to 553.
+- One private-host rule (`services/private-host.mjs`) for the worker and the
+  app; the worker now rejects the same local/internal hosts the app does.
+- Seed scripts share `scripts/lib/seed-cli.mjs` for arguments and the
+  entry-point footer.
+- The viewing-history and watch-time outboxes share `public/outbox-core.js`
+  (precached; offline shell cache bumped to v10).
+- `request-origin.ts` reads both host headers through one `headerOrigin`.
+- The library-import extraction (audit 6.1) is deferred: it reassigns shared
+  worker state (staging path, roots, library index).
+
 ## 2026-11-13 - Audit WP-5: front-end duplication
 
 - Title and episode controls share one `useWatchAction` hook (watch, cancel and
