@@ -1,15 +1,11 @@
 /**
  * Video runtimes for My Content. TorBox only reports a runtime when a stream is
  * prepared, so each video is looked up once and recorded permanently in
- * Supabase (see duration-store.ts). Memory keeps them for this isolate. Until the
- * runtime migration has run, or while Supabase is unreachable, the Workers edge
- * cache stands in for 30 days.
+ * Supabase (see duration-store.ts). Memory keeps them for this isolate; while
+ * Supabase is unreachable, runtimes still come from TorBox and stay in memory.
  */
 import type { DurationStore } from "./duration-store.ts";
 
-const EDGE_ORIGIN = "https://novi-cache.internal";
-const EDGE_VERSION = "my-content-duration-v1";
-const KEEP_SECONDS = 30 * 24 * 60 * 60;
 const RETRY_UNKNOWN_MS = 10 * 60_000;
 const STORE_RETRY_MS = 5 * 60_000;
 const PRUNE_CHECK_MS = 6 * 60 * 60_000;
@@ -26,37 +22,20 @@ let nextPruneCheck = 0;
 export type DurationLookup = (webId: number, fileId: number) => Promise<number | null>;
 interface DurationTarget { webId: number; fileId: number }
 
-function edgeCache(): Cache | null { if (typeof caches === "undefined") return null; return (caches as unknown as { default?: Cache }).default ?? null; }
-function edgeRequest(key: string) { return new Request(`${EDGE_ORIGIN}/${EDGE_VERSION}/${encodeURIComponent(key)}`, { method: "GET" }); }
-async function readEdge(key: string): Promise<number | null> {
-  const cache = edgeCache(); if (!cache) return null;
-  try { const response = await cache.match(edgeRequest(key)); const seconds = response?.ok ? (await response.json() as { seconds?: unknown }).seconds : null; return typeof seconds === "number" && seconds > 0 ? seconds : null; } catch { return null; }
-}
-async function writeEdge(key: string, seconds: number) {
-  const cache = edgeCache(); if (!cache) return;
-  try { await cache.put(edgeRequest(key), Response.json({ seconds }, { headers: { "cache-control": `public, max-age=${KEEP_SECONDS}` } })); } catch { /* memory still has it */ }
-}
-
 const storeUsable = (store: DurationStore | null): store is DurationStore => Boolean(store) && storeDownUntil <= Date.now();
 function storeFailed() { storeDownUntil = Date.now() + STORE_RETRY_MS; }
 
-async function remember(scope: string, id: string, seconds: number, store: DurationStore | null) {
-  if (storeUsable(store)) {
-    try { await store.write(id, seconds); return; } catch { storeFailed(); }
-  }
-  await writeEdge(`${scope}:${id}`, seconds);
+async function record(id: string, seconds: number, store: DurationStore | null) {
+  if (!storeUsable(store)) return;
+  try { await store.write(id, seconds); } catch { storeFailed(); }
 }
 
 function lookupOne(scope: string, target: DurationTarget, lookup: DurationLookup, store: DurationStore | null): Promise<number | null> {
   const id = `${target.webId}:${target.fileId}`, key = `${scope}:${id}`;
   const existing = pending.get(key); if (existing) return existing;
   const request = (async () => {
-    if (!storeUsable(store)) {
-      const edge = await readEdge(key);
-      if (edge) { known.set(key, edge); return edge; }
-    }
     const seconds = await lookup(target.webId, target.fileId).catch(() => null);
-    if (seconds) { known.set(key, seconds); await remember(scope, id, seconds, store); }
+    if (seconds) { known.set(key, seconds); await record(id, seconds, store); }
     else unknownUntil.set(key, Date.now() + RETRY_UNKNOWN_MS);
     return seconds;
   })().finally(() => pending.delete(key));

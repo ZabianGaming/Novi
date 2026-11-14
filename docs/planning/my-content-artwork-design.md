@@ -253,8 +253,9 @@ Cards show each video's runtime instead of its file size. Needs
   `"<web id>:<file id>"`, `duration_seconds`, `recorded_at`), one row per video
   per server. Lookup order: isolate memory, then one Supabase read for the whole
   list, then TorBox for anything new (recorded straight away).
-- **Fallback:** before the migration runs, or while Supabase is unreachable
-  (retried after five minutes), the Workers edge cache keeps runtimes for 30 days.
+- **Fallback:** while Supabase is unreachable (retried after five minutes),
+  runtimes come from TorBox and stay in the isolate's memory. (A 30-day edge
+  cache served this role before the migration ran; it was removed afterwards.)
 - **Monthly cleanup:** after a complete listing, Novi calls
   `novi_prune_custom_video_durations(server_id, keep)`. It deletes this server's
   rows for videos no longer in My Content, at most once per 30 days per server

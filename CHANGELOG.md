@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-14 - Remove the edge cache for My Content runtimes
+
+- The runtime migration has run, so Supabase is the only place runtimes are
+  kept. The 30-day Workers edge cache that covered the time before the migration
+  is removed. If Supabase is unreachable, runtimes still come from TorBox and stay
+  in memory, and Novi tries Supabase again after five minutes.
+- Server-only change; the TV app is unchanged (0.6.38).
+
 ## 2026-11-14 - Record My Content runtimes in Supabase, with a monthly cleanup
 
 - **Needs migration** `supabase/migrations/202611140003_custom_video_durations.sql`
