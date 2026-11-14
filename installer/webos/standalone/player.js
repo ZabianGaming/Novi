@@ -274,6 +274,7 @@
       clearTimeout(current.watchdog);
       current.watchdog = setTimeout(function () {
         if (!active(current)) return;
+        if (convertCustom(current)) return;
         current.resumeFailed = true;
         clearTimeout(current.resumeTimer);
         show(current.custom ? "Playback is taking too long. Try again." : current.pendingPosition > 0 ? "Could not reach the saved position. Try a new version or Start over." : "Playback is taking too long. Try a new version.");
@@ -401,12 +402,32 @@
         return call("resolve", { href: current.href }, current);
       }).then(function (resolved) {
         if (!active(current)) return;
+        current.sourceId = resolved.sourceId;
+        current.itemId = resolved.canonicalItemId;
         return call("delivery", { deviceId: profile.id, sourceId: resolved.sourceId, delivery: "torbox-direct",
           startPositionSeconds: 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId })
           .then(function (delivery) { begin(current, delivery, 0); });
       }).catch(function (error) {
         if (active(current)) show(error.status === 404 ? "This video is no longer saved in AirLock." : error.message || "Playback could not start.");
       });
+    }
+    /** My Content videos get one retry through TorBox's converted (H.264/AAC) stream when the TV can't decode the file. */
+    function convertCustom(current) {
+      if (!current || !current.custom || current.converted || !current.itemId || !active(current)) return false;
+      current.converted = true;
+      var profile = getDevice(), position = current.started ? playbackPosition(current) : 0;
+      clearTimeout(current.watchdog);
+      clearTimeout(current.renewal);
+      clearInterval(current.heartbeat);
+      stopSession(current.id);
+      current.id = null;
+      current.started = false;
+      show("Preparing a compatible TorBox stream from this same file...", true);
+      call("delivery", { deviceId: profile.id, sourceId: current.sourceId, delivery: "torbox-direct", providerStreaming: true,
+        startPositionSeconds: position || 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: current.itemId })
+        .then(function (delivery) { begin(current, delivery, position); })
+        .catch(function (error) { if (active(current)) show(error.message || "This video could not play in this TV's player."); });
+      return true;
     }
     function stopCurrent() {
       if (!state) return;
@@ -640,6 +661,8 @@
     };
     video.onplaying = function () {
       if (!state) return;
+      // Sound but no picture: the TV has no decoder for this video track.
+      if (state.custom && video.videoWidth === 0 && convertCustom(state)) return;
       if (state.pendingPosition > 0) { video.pause(); tryResume(state); return; }
       if (!state.started) {
         state.started = true;
@@ -666,6 +689,7 @@
       updateNextCountdown();
     };
     video.onerror = function () {
+      if (state && video.getAttribute("src") && convertCustom(state)) return;
       if (state && video.getAttribute("src")) show(state.custom ? "This video could not play in this TV's player." : "This version could not play. Try a new version.");
     };
     function visibilityChanged() {

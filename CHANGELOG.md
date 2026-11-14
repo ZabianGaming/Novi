@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-14 - TV: convert My Content videos the TV can't decode
+
+- The TV player now falls back to TorBox's converted H.264/AAC stream for
+  My Content videos, as phones do. It switches when:
+  - the video reports an error;
+  - it plays sound with no picture (no decoder for the video track);
+  - it stalls for 25 seconds at the start.
+- Conversion is tried once. If the converted stream also fails, the player shows
+  "This video could not play in this TV's player."
+- The direct session is stopped before the converted one starts. Regular titles
+  are unchanged.
+- Standalone webOS preview version 0.6.37.
+
 ## 2026-11-14 - Fix My Content videos failing on phones ("Direct playback could not connect")
 
 - Cause: every saved web download is AV1 video, including the MP4s, and most

@@ -32,7 +32,9 @@ async function playerHarness() {
   const api = async (op, body, _signal, query) => {
     calls.push({ op, body, query });
     if (op === "resolve") return { sourceId: "source_torbox_web_12_0", canonicalItemId: "item_custom_web_12_0" };
-    if (op === "delivery") return { streamUrl: "https://media.example/clip.mp4", playSessionId: "session_custom", refreshAfterSeconds: 3000 };
+    if (op === "delivery") return body.providerStreaming
+      ? { streamUrl: "https://flux-1.wnam.tb-cdn.io/s/playlist.m3u8", playSessionId: "session_converted", refreshAfterSeconds: 900, providerStreaming: true }
+      : { streamUrl: "https://media.example/clip.mp4", playSessionId: "session_custom", refreshAfterSeconds: 3000 };
     return {};
   };
   let closed = 0;
@@ -78,7 +80,7 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   assert.match(launcher, /authorized\("my-content", signal\)/);
   assert.match(launcher, /player\.openCustom\(item, button\)/);
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
-  assert.match(build, /0\.6\.36/);
+  assert.match(build, /0\.6\.37/);
 });
 
 test("a My Content video that cannot play does not suggest the hidden version button", async () => {
@@ -87,6 +89,8 @@ test("a My Content video that cannot play does not suggest the hidden version bu
   await new Promise((resolve) => setImmediate(resolve));
   const video = harness.element("player-video");
   video.getAttribute = () => video.src;
+  video.onerror(); // first failure: tries TorBox conversion
+  await new Promise((resolve) => setImmediate(resolve));
   video.onerror();
   assert.equal(harness.element("player-notice").textContent, "This video could not play in this TV's player.");
 });
@@ -111,4 +115,57 @@ test("the TV collection page shows the collection's description", async () => {
   assert.match(launcher, /function openMyContentPage\(title, description, items, wallpaper, opener\)/);
   assert.match(launcher, /openMyContentPage\(collection\.name, collection\.description, collection\.items, /);
   assert.match(launcher, /playlistPageStatus\.textContent = items\.length \? description \|\| "" : "No videos yet\.";/);
+});
+
+async function openFailing() {
+  const harness = await playerHarness();
+  harness.player.openCustom({ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }, {});
+  await new Promise((resolve) => setImmediate(resolve));
+  const video = harness.element("player-video");
+  video.getAttribute = () => video.src;
+  return { harness, video };
+}
+const deliveries = (harness) => harness.calls.filter((call) => call.op === "delivery");
+
+test("a My Content video the TV can't decode switches to TorBox's converted stream", async () => {
+  const { harness, video } = await openFailing();
+  video.onerror();
+  assert.equal(harness.element("player-notice").textContent, "Preparing a compatible TorBox stream from this same file...");
+  await new Promise((resolve) => setImmediate(resolve));
+  const [direct, converted] = deliveries(harness);
+  assert.equal(direct.body.providerStreaming, undefined);
+  assert.equal(converted.body.providerStreaming, true);
+  assert.equal(converted.query.id, "item_custom_web_12_0");
+  assert.equal(video.src, "https://flux-1.wnam.tb-cdn.io/s/playlist.m3u8");
+  assert.ok(harness.calls.some((call) => call.op === "stop" && call.query?.id === "session_custom"), "the direct session is released");
+});
+
+test("conversion is tried once; a converted stream that also fails shows the error", async () => {
+  const { harness, video } = await openFailing();
+  video.onerror();
+  await new Promise((resolve) => setImmediate(resolve));
+  video.onerror();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(deliveries(harness).length, 2);
+  assert.equal(harness.element("player-notice").textContent, "This video could not play in this TV's player.");
+});
+
+test("a video track the TV can't decode (sound but no picture) also switches to conversion", async () => {
+  const { harness, video } = await openFailing();
+  video.videoWidth = 0;
+  video.onplaying();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(deliveries(harness).length, 2);
+  assert.equal(deliveries(harness)[1].body.providerStreaming, true);
+});
+
+test("a regular title never asks for conversion on error", async () => {
+  const harness = await playerHarness();
+  harness.player.open({ tvdbId: 7, mediaType: "movie", name: "Example" }, {});
+  await new Promise((resolve) => setImmediate(resolve));
+  const video = harness.element("player-video");
+  video.getAttribute = () => video.src;
+  video.onerror?.();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(!harness.calls.some((call) => call.op === "delivery" && call.body?.providerStreaming));
 });
