@@ -335,8 +335,10 @@ export class TvdbClient {
     return cachedTvdbValue(path, async () => {
       const token = await this.token();
       let response: Response;
+      const started = Date.now();
       try { response = await this.fetcher(`${API}/${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(15_000) }); }
-      catch { throw new TvdbError("TheTVDB is currently unavailable.", 502, "tvdb_unavailable"); }
+      catch (error) { logTvdbFailure("request", path, { error: errorName(error), ms: Date.now() - started }); throw new TvdbError("TheTVDB is currently unavailable.", 502, "tvdb_unavailable"); }
+      if (!response.ok) logTvdbFailure("request", path, { status: response.status, ms: Date.now() - started });
       if (!response.ok) { if (response.status === 401) tokenCache = null; throw new TvdbError(response.status === 404 ? "Title not found." : "TheTVDB is currently unavailable.", response.status === 404 ? 404 : response.status === 429 ? 429 : 502, response.status === 404 ? "tvdb_title_not_found" : "tvdb_request_failed"); }
       const payload = await response.json() as ApiResponse<T>;
       if (payload.data === undefined) throw new TvdbError("TheTVDB returned an invalid response.", 502, "tvdb_invalid_response");
@@ -349,7 +351,11 @@ export class TvdbClient {
     if (!config.apiKey) throw new TvdbError("TheTVDB is not configured.", 503, "tvdb_not_configured");
     const credentialScope = `${config.apiKey}:${config.subscriberPin || ""}`;
     if (tokenCache && tokenCache.expiresAt > Date.now() && tokenCache.credentialScope === credentialScope) return tokenCache.value;
-    const response = await this.fetcher(`${API}/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ apikey: config.apiKey, ...(config.subscriberPin ? { pin: config.subscriberPin } : {}) }), signal: AbortSignal.timeout(12_000) });
+    const started = Date.now();
+    let response: Response;
+    try { response = await this.fetcher(`${API}/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ apikey: config.apiKey, ...(config.subscriberPin ? { pin: config.subscriberPin } : {}) }), signal: AbortSignal.timeout(12_000) }); }
+    catch (error) { logTvdbFailure("login", "login", { error: errorName(error), ms: Date.now() - started }); throw error; }
+    if (!response.ok) logTvdbFailure("login", "login", { status: response.status, ms: Date.now() - started });
     const payload = await response.json() as ApiResponse<{ token?: string }>;
     if (!response.ok || !payload.data?.token) throw new TvdbError("TheTVDB rejected the configured credentials.", 502, "tvdb_auth_failed");
     tokenCache = { value: payload.data.token, expiresAt: Date.now() + TOKEN_TTL, credentialScope };
@@ -370,3 +376,9 @@ function interleave<T>(left: T[], right: T[]) { const result: T[] = []; const le
 export function positiveMinutes(...values: Array<number | null | undefined>): number | null {
   return values.find((value): value is number => typeof value === "number" && Number.isFinite(value) && value > 0) ?? null;
 }
+
+/** Diagnostic only: paths carry numeric IDs and queries, never credentials. */
+function logTvdbFailure(stage: "login" | "request", path: string, detail: { status?: number; error?: string; ms: number }) {
+  console.warn(JSON.stringify({ event: "tvdb_failure", stage, path: path.slice(0, 200), ...detail }));
+}
+function errorName(error: unknown) { return error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : "unknown"; }

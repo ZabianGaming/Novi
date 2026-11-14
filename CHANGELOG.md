@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-13 - Diagnose intermittent metadata failures
+
+- Temporary diagnostics: TheTVDB login and request failures, and failures of a
+  shared in-flight metadata request, are logged (path, status, timing; no
+  credentials) to explain title details, related movies and the TV Movies tab
+  failing on first load and succeeding on retry. No behaviour change.
+
 ## 2026-11-13 - Organize the docs folder
 
 - `docs/` is grouped into `operations/`, `tv/`, `playback/`, `discovery/`,

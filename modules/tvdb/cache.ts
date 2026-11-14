@@ -33,7 +33,8 @@ export async function cachedTvdbValue<T>(path: string, loader: () => Promise<T>)
   const existing = pending.get(key) as Promise<T> | undefined;
   if (existing) {
     counters.coalesced += 1;
-    try { return await existing; } catch (error) { if (fallback) { counters.staleFallbacks += 1; return fallback.value; } throw error; }
+    // Diagnostic: a shared in-flight request failed for a request that did not start it.
+    try { return await existing; } catch (error) { console.warn(JSON.stringify({ event: "tvdb_coalesced_failure", path: path.slice(0, 200), error: error instanceof Error ? `${error.name}: ${error.message}`.slice(0, 200) : "unknown", fallback: Boolean(fallback) })); if (fallback) { counters.staleFallbacks += 1; return fallback.value; } throw error; }
   }
 
   counters.misses += 1;
