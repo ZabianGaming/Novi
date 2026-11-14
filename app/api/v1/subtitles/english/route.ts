@@ -31,6 +31,7 @@ export async function GET(request: Request) {
     try { const cached = await media.get(cacheKey); if (cached) return new Response(cached.body, { headers: { "content-type": "text/vtt; charset=utf-8", "cache-control": "private, max-age=86400", "x-novi-subtitle-source": cached.customMetadata?.source || "novi-cache", "x-novi-subtitle-cache": "hit", "x-content-type-options": "nosniff" } }); } catch { /* Resolve from providers. */ }
   }
   const worker = new LocalLibraryClient();
+  const torbox = new TorBoxClient();
   let releaseName: string | null = null;
   if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
     try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) { await cacheTrack(media, cacheKey, embedded, "embedded"); return track(embedded, "embedded", Boolean(media && cacheKey)); } } catch { /* Continue to sidecars and external providers. */ }
@@ -39,11 +40,11 @@ export async function GET(request: Request) {
   }
   if (torrentId !== null && direct) {
     // Direct playback must not start FFprobe/FFmpeg reads merely to discover CC.
-    try { const download = await new TorBoxClient().getDownload(torrentId); releaseName = download?.name ?? null; } catch { /* Sidecars and external providers can still work. */ }
+    try { const download = await torbox.getDownload(torrentId); releaseName = download?.name ?? null; } catch { /* Sidecars and external providers can still work. */ }
   }
   if (torrentId !== null && fileId !== null) {
     try {
-      const sidecar = await new TorBoxClient().getEnglishSubtitleSource(torrentId, fileId);
+      const sidecar = await torbox.getEnglishSubtitleSource(torrentId, fileId);
       if (sidecar) return track(await subtitleFromTorBox(fetch, sidecar.url, sidecar.format), "torbox-sidecar");
     } catch { /* Continue to the external subtitle provider. */ }
   }
