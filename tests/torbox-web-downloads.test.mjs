@@ -70,3 +70,11 @@ test("an empty web download account lists nothing even when TorBox answers 404",
 test("a deleted web download is not found", () => withKey(async () => {
   assert.equal(await new TorBoxClient(async () => notFound()).getWebDownload(5), null);
 }));
+
+test("web downloads keep an https source link for thumbnails", () => withKey(async () => {
+  const records = [{ ...record, original_url: "https://youtu.be/HF5vGPU4vUo" }, { ...record, id: 2, original_url: "javascript:alert(1)" }, { ...record, id: 3 }];
+  const [first, second, third] = await new TorBoxClient(async () => Response.json({ success: true, data: records })).listWebDownloads();
+  assert.equal(first.sourceUrl, "https://youtu.be/HF5vGPU4vUo");
+  assert.equal(second.sourceUrl, null);
+  assert.equal(third.sourceUrl, null);
+}));

@@ -14,10 +14,10 @@ interface TorBoxTorrentRecord { airlocked?: boolean; id?: number | string; name?
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
 export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
-interface TorBoxWebRecord extends TorBoxTorrentRecord { created_at?: string; }
+interface TorBoxWebRecord extends TorBoxTorrentRecord { created_at?: string; original_url?: string; }
 
 export type TorBoxSourceKind = "torrent" | "web";
-export interface TorBoxDownload { kind?: TorBoxSourceKind; createdAt?: string | null; airlocked?: boolean; id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
+export interface TorBoxDownload { kind?: TorBoxSourceKind; createdAt?: string | null; sourceUrl?: string | null; airlocked?: boolean; id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
   readonly status:number;readonly code:string;readonly retryAfter?:number;
@@ -409,7 +409,11 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
   }];
 }
 function normalizeWebDownload(record: TorBoxWebRecord): TorBoxDownload[] {
-  return normalizeDownload(record).map((download) => ({ ...download, kind: "web" as const, createdAt: typeof record.created_at === "string" ? record.created_at : null }));
+  return normalizeDownload(record).map((download) => ({ ...download, kind: "web" as const, createdAt: typeof record.created_at === "string" ? record.created_at : null, sourceUrl: httpsUrl(record.original_url) }));
+}
+function httpsUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 4096) return null;
+  try { return new URL(value).protocol === "https:" ? value : null; } catch { return null; }
 }
 function integerId(value:number|string|undefined,allowZero:boolean){const number=typeof value==="string"&&/^\d+$/.test(value)?Number(value):value;return Number.isSafeInteger(number)&&Number(number)>=(allowZero?0:1)?Number(number):null}
 

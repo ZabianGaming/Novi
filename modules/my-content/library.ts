@@ -1,9 +1,10 @@
 import { TorBoxClient, type TorBoxDownload, type TorBoxFile } from "../torbox/client.ts";
 import { getTorBoxConfiguration } from "../torbox/config.ts";
+import { thumbnailFor } from "./thumbnails.ts";
 import type { CollectionItemRef, CustomCollection } from "./collections.ts";
 
 /** A personal video saved to TorBox AirLock as a web download. */
-export interface MyContentItem { id: string; webId: number; fileId: number; title: string; fileName: string; size: number | null; addedAt: string | null; href: string }
+export interface MyContentItem { id: string; webId: number; fileId: number; title: string; fileName: string; size: number | null; addedAt: string | null; href: string; imageUrl: string | null }
 
 const CACHE_MS = 60_000;
 let cached: { account: string; expiresAt: number; items: MyContentItem[] } | undefined;
@@ -33,7 +34,7 @@ export function myContentItems(downloads: TorBoxDownload[]): MyContentItem[] {
     .filter((download) => download.airlocked && download.ready)
     .flatMap((download) => download.files.filter(isMyContentVideo).map((file): MyContentItem => ({
       id: `web:${download.id}:${file.id}`, webId: download.id, fileId: file.id, title: myContentTitle(file.name), fileName: file.name,
-      size: file.size, addedAt: download.createdAt ?? null, href: `/watch/web/${download.id}/${file.id}`,
+      size: file.size, addedAt: download.createdAt ?? null, href: `/watch/web/${download.id}/${file.id}`, imageUrl: thumbnailFor(download.sourceUrl),
     })))
     .sort((left, right) => (right.addedAt ?? "").localeCompare(left.addedAt ?? "") || left.title.localeCompare(right.title));
 }

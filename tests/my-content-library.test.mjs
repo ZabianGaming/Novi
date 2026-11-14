@@ -35,7 +35,7 @@ test("items list AirLocked, ready video files, newest first", () => {
     download({ id: 6, files: [file(0, "song.mp3", "audio/mpeg")] }),
   ]);
   assert.deepEqual(items.map((item) => item.id), ["web:2:1", "web:2:0", "web:1:0"]);
-  assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileName: "A two.mkv", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1" });
+  assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileName: "A two.mkv", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1", imageUrl: null });
 });
 
 test("the listing is reused for 60 seconds", async () => {
@@ -122,4 +122,10 @@ test("only a missing table asks for the migration; other outages are temporary",
   assert.equal(loaded.collectionsNeedMigration, false);
   const missing = Object.assign(new Error("x"), { code: "collection_storage_unavailable", missingTable: true });
   assert.equal((await loadMyContent(true, { list: async () => [], collections: async () => { throw missing; } })).collectionsNeedMigration, true);
+});
+
+test("items carry a thumbnail but never the source link", () => {
+  const items = myContentItems([download({ sourceUrl: "https://youtu.be/HF5vGPU4vUo" }), download({ id: 2, sourceUrl: null })]);
+  assert.deepEqual(items.map((item) => item.imageUrl).sort(), ["https://i.ytimg.com/vi/HF5vGPU4vUo/hqdefault.jpg", null].sort());
+  assert.doesNotMatch(JSON.stringify(items), /youtu\.be|sourceUrl|original_url/);
 });
