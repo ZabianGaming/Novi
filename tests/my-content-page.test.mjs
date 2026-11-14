@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { myContentCardDetail, editorItems, toItemRefs } from "../app/my-content/my-content-model.ts";
+import { myContentCardDetail, editorItems, toItemRefs, fitWithin, ARTWORK_LIMITS } from "../app/my-content/my-content-model.ts";
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -46,7 +46,30 @@ test("collection editing is for administrators on desktop widths", () => {
   const library = source("app/my-content/my-content-library.tsx");
   assert.match(library, /isAdmin\(account\)/);
   assert.match(library, /Collections need the database update\. Ask the owner to run the My Content migration\./);
-  assert.match(library, /window\.confirm\(/);
+  assert.match(source("app/my-content/collection-page.tsx"), /window\.confirm\(/);
   assert.match(source("app/my-content/my-content.module.css"), /@media \(max-width:700px\)\{.*\.adminControls\{display:none\}/);
   assert.match(source("app/my-content/collection-editor.tsx"), /No longer in AirLock/);
+});
+
+test("artwork is scaled to fit its slot and never enlarged", () => {
+  assert.deepEqual(fitWithin(4000, 3000, 1920, 1080), { width: 1440, height: 1080 });
+  assert.deepEqual(fitWithin(600, 900, 800, 1200), { width: 600, height: 900 });
+  assert.deepEqual(fitWithin(3000, 6000, 800, 1200), { width: 600, height: 1200 });
+  assert.deepEqual(fitWithin(1999, 1001, 1920, 1080), { width: 1920, height: 961 });
+  assert.deepEqual(ARTWORK_LIMITS, { poster: [800, 1200], wallpaper: [1920, 1080] });
+});
+
+test("My Content shows collections first, with pages for each collection and for all content", () => {
+  assert.match(source("app/my-content/all/page.tsx"), /redirect\("\/login\?returnTo=%2Fmy-content%2Fall"\)/);
+  assert.match(source("app/my-content/collections/[id]/page.tsx"), /returnTo=\$\{encodeURIComponent\(`\/my-content\/collections\/\$\{id\}`\)\}/);
+  assert.match(source("app/my-content/collection-page.tsx"), /This collection isn't available\./);
+  const library = source("app/my-content/my-content-library.tsx");
+  assert.match(library, /href="\/my-content\/all"/);
+  assert.match(library, /View all content/);
+  assert.match(source("app/my-content/my-content-cards.tsx"), /\/my-content\/collections\/\$\{/);
+  assert.match(source("app/my-content/collection-editor.tsx"), /Artwork needs the database update\./);
+  const upload = source("app/my-content/artwork-upload.ts");
+  assert.match(upload, /webp = 0\.82/);
+  assert.match(upload, /"image\/webp"/);
+  assert.match(upload, /jpeg = 0\.85/);
 });

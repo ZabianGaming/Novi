@@ -4,20 +4,56 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { MyContentCollection, MyContentItem } from "@/modules/my-content/library";
 import { useModalDialog } from "../use-modal-dialog";
 import { editorItems, toItemRefs, type EditorRow } from "./my-content-model";
-import { createCollectionRequest, saveCollectionRequest } from "./collection-requests";
+import { createCollectionRequest, removeArtworkRequest, saveCollectionRequest, uploadArtworkRequest } from "./collection-requests";
+import { prepareArtwork } from "./artwork-upload";
 import styles from "./my-content.module.css";
 
-/** Create a collection (name only) or edit one: name, description, ordered videos and custom titles. */
-export function CollectionEditor({ collection, all, open, onClose, onSaved }: { collection: MyContentCollection | null; all: MyContentItem[]; open: boolean; onClose: () => void; onSaved: () => void }) {
+type Kind = "poster" | "wallpaper";
+type Slot = { src: string | null; uploaded: boolean; busy: boolean };
+
+/** Create a collection (name only) or edit one: name, description, artwork, ordered videos and custom titles. */
+export function CollectionEditor({ collection, all, open, artworkNeedsMigration = false, onClose, onSaved }: { collection: MyContentCollection | null; all: MyContentItem[]; open: boolean; artworkNeedsMigration?: boolean; onClose: () => void; onSaved: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null); const titleId = useId();
   const [name, setName] = useState(""); const [description, setDescription] = useState("");
   const [rows, setRows] = useState<EditorRow[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [slots, setSlots] = useState<Record<Kind, Slot>>({ poster: { src: null, uploaded: false, busy: false }, wallpaper: { src: null, uploaded: false, busy: false } });
+  const artworkChanged = useRef(false); const previews = useRef<string[]>([]);
   useModalDialog(dialog, open);
+  // Start from the collection as it was when the dialog opened; reloads while open must not discard edits.
+  const opened = useRef<MyContentCollection | null>(null);
   useEffect(() => {
     if (!open) return;
+    opened.current = collection; artworkChanged.current = false;
     setName(collection?.name ?? ""); setDescription(collection?.description ?? ""); setError("");
     setRows(collection ? editorItems(collection.refs ?? [], all) : []);
-  }, [open, collection, all]);
+    setSlots({
+      poster: { src: collection?.artwork?.poster ? collection.posterUrl : null, uploaded: Boolean(collection?.artwork?.poster), busy: false },
+      wallpaper: { src: collection?.artwork?.wallpaper ? collection.wallpaperUrl : null, uploaded: Boolean(collection?.artwork?.wallpaper), busy: false },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  useEffect(() => () => { for (const url of previews.current) URL.revokeObjectURL(url); }, []);
+
+  async function changeArtwork(kind: Kind, file: File | null) {
+    const target = opened.current; if (!target) return;
+    setSlots((current) => ({ ...current, [kind]: { ...current[kind], busy: true } })); setError("");
+    try {
+      if (file) {
+        const image = await prepareArtwork(file, kind);
+        await uploadArtworkRequest(target.id, kind, image);
+        const preview = URL.createObjectURL(image); previews.current.push(preview);
+        setSlots((current) => ({ ...current, [kind]: { src: preview, uploaded: true, busy: false } }));
+      } else {
+        await removeArtworkRequest(target.id, kind);
+        setSlots((current) => ({ ...current, [kind]: { src: null, uploaded: false, busy: false } }));
+      }
+      artworkChanged.current = true;
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The artwork could not be saved.");
+      setSlots((current) => ({ ...current, [kind]: { ...current[kind], busy: false } }));
+    }
+  }
+  function closed() { if (artworkChanged.current) onSaved(); artworkChanged.current = false; onClose(); }
 
   const chosen = new Set(rows.map((row) => row.id));
   const available = all.filter((item) => !chosen.has(item.id));
@@ -32,18 +68,29 @@ export function CollectionEditor({ collection, all, open, onClose, onSaved }: { 
     try {
       if (collection) await saveCollectionRequest(collection.id, { name, description, items: toItemRefs(rows) });
       else await createCollectionRequest(name, description);
-      onSaved(); dialog.current?.close();
+      artworkChanged.current = false; onSaved(); dialog.current?.close();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The collection could not be saved."); }
     finally { setBusy(false); }
   }
 
-  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onClose={onClose}>
+  return <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onClose={closed}>
     <form onSubmit={submit}>
       <div className={styles.dialogHeading}><h2 id={titleId}>{collection ? "Edit collection" : "New collection"}</h2>
         <button className={styles.iconButton} type="button" aria-label="Close dialog" onClick={() => dialog.current?.close()}>×</button></div>
       <label className={styles.field}>Name<input value={name} maxLength={120} required onChange={(event) => setName(event.target.value)} /></label>
       <label className={styles.field}>Description<textarea value={description} maxLength={1000} rows={2} onChange={(event) => setDescription(event.target.value)} /></label>
       {collection ? <>
+        <h3 className={styles.editorHeading}>Artwork</h3>
+        {artworkNeedsMigration ? <p className={styles.notice}>Artwork needs the database update. Ask the owner to run the My Content artwork migration.</p>
+          : <div className={styles.artworkSlots}>{(["poster", "wallpaper"] as const).map((kind) => <div key={kind} className={styles.artworkSlot} data-kind={kind}>
+            <span className={styles.artworkPreview}>{slots[kind].src ? /* eslint-disable-next-line @next/next/no-img-element */ <img src={slots[kind].src!} alt="" /> : <small>{kind === "poster" ? "Uses the wallpaper or a video thumbnail" : "Uses the poster or a video thumbnail"}</small>}</span>
+            <strong>{kind === "poster" ? "Poster (2:3)" : "Wallpaper (16:9)"}</strong>
+            <span className={styles.editorActions}>
+              <label className={styles.secondaryButton} aria-disabled={slots[kind].busy || undefined}>{slots[kind].busy ? "Saving…" : slots[kind].uploaded ? "Replace" : "Upload"}
+                <input className={styles.fileInput} type="file" accept="image/*" disabled={slots[kind].busy} onChange={(event) => { const file = event.target.files?.[0] ?? null; event.target.value = ""; if (file) void changeArtwork(kind, file); }} /></label>
+              {slots[kind].uploaded ? <button type="button" className={styles.secondaryButton} disabled={slots[kind].busy} onClick={() => void changeArtwork(kind, null)}>Remove</button> : null}
+            </span>
+          </div>)}</div>}
         <h3 className={styles.editorHeading}>Videos in this collection</h3>
         {!rows.length ? <p className={styles.muted}>No videos yet. Add some below.</p> : <ol className={styles.editorList}>{rows.map((row, index) => <li key={row.id} data-missing={row.missing || undefined}>
           <span className={styles.editorTitle}><strong>{row.title}</strong>{row.missing ? <small>No longer in AirLock</small> : null}</span>

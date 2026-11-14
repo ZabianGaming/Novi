@@ -13,3 +13,5 @@ export const createCollectionRequest = (name: string, description: string) => re
 export const saveCollectionRequest = (id: string, input: { name: string; description: string; items: CollectionItemRef[] }) => request(`${base}/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
 export const deleteCollectionRequest = (id: string) => request(`${base}/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const moveCollectionRequest = (id: string, direction: "up" | "down") => request(`${base}/${encodeURIComponent(id)}/move`, { method: "POST", body: JSON.stringify({ direction }) });
+export const uploadArtworkRequest = (id: string, kind: "poster" | "wallpaper", image: Blob) => request<{ version: number }>(`${base}/${encodeURIComponent(id)}/images/${kind}`, { method: "PUT", body: image, headers: { "content-type": image.type } });
+export const removeArtworkRequest = (id: string, kind: "poster" | "wallpaper") => request(`${base}/${encodeURIComponent(id)}/images/${kind}`, { method: "DELETE" });

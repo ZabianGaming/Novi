@@ -29,4 +29,27 @@
 .editorTitle{display:grid;gap:3px;min-width:0}.editorTitle strong{font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.editorTitle small{color:var(--danger);font-size:.78rem}
 .editorActions{display:flex;gap:6px}
 .formActions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
-@media (max-width:700px){.page{padding-top:92px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px 12px!important}.row{grid-auto-columns:minmax(160px,44vw)}.pageHeading h1{display:none}.adminControls{display:none}}
+.headingActions{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.backLink{display:inline-flex;align-items:center;gap:6px;margin-bottom:10px;color:var(--text-secondary);text-decoration:none;font-size:.9rem}.backLink:hover{color:var(--foreground)}.backLink svg{width:18px;height:18px}
+.tileTitle{position:relative;z-index:0}
+.artwork{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1}
+.tile svg{z-index:2}
+.posterGrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:26px 20px}
+.posterCard{display:flex;flex-direction:column;gap:10px;color:inherit;text-decoration:none;border-radius:10px}.posterCard:focus-visible{outline:2px solid var(--brand-bright);outline-offset:3px}
+.poster{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;display:flex;align-items:flex-end;padding:14px;background:linear-gradient(160deg,var(--brand) 0%,var(--surface-2) 100%);color:#fff;font-weight:700;font-size:1.05rem;line-height:1.25;transition:transform .15s ease}
+.posterCard:hover .poster{transform:translateY(-2px)}
+.cardActions{margin-top:8px}
+.collectionPage{padding-top:0}
+.hero{position:relative;min-height:min(56vh,520px);margin:0 calc(-1 * clamp(20px,4vw,72px)) 32px;padding:140px clamp(20px,4vw,72px) 36px;display:flex;align-items:flex-end;overflow:hidden;background:var(--surface-1)}
+.heroArt{position:absolute;inset:0;background-size:cover;background-position:center}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--surface-0) 0%,rgb(0 0 0 / .55) 45%,rgb(0 0 0 / .2) 100%)}
+.heroCopy{position:relative;z-index:1;max-width:760px;display:grid;gap:10px}.heroCopy h1{margin:0;font-size:clamp(2rem,4vw,3.2rem);line-height:1.1}.heroCopy p{margin:0;color:var(--text-secondary);line-height:1.6}.heroCopy small{color:var(--text-secondary)}
+.artworkSlots{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.artworkSlot{display:grid;gap:8px;align-content:start}
+.artworkPreview{position:relative;display:grid;place-items:center;border-radius:8px;overflow:hidden;background:var(--surface-2);color:var(--text-secondary);text-align:center;padding:8px;font-size:.78rem}
+.artworkSlot[data-kind="poster"] .artworkPreview{aspect-ratio:2/3;max-width:150px}
+.artworkSlot[data-kind="wallpaper"] .artworkPreview{aspect-ratio:16/9}
+.artworkPreview img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.fileInput{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+label.secondaryButton{position:relative}label.secondaryButton:focus-within{outline:2px solid var(--brand-bright);outline-offset:2px}
+@media (max-width:700px){.posterGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px}.hero{padding-top:110px;min-height:42vh}.artworkSlots{grid-template-columns:1fr}.page{padding-top:92px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px 12px!important}.row{grid-auto-columns:minmax(160px,44vw)}.pageHeading h1{display:none}.adminControls{display:none}}

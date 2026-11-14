@@ -33,3 +33,12 @@ export function toItemRefs(rows: Array<{ id: string; customTitle?: string }>): C
     return [{ kind: "web", id: Number(match[1]), fileId: Number(match[2]), ...(title ? { title } : {}) }];
   });
 }
+
+/** Upload size limits per artwork slot: [max width, max height]. */
+export const ARTWORK_LIMITS = { poster: [800, 1200], wallpaper: [1920, 1080] } as const;
+
+/** Scales to fit inside the box, keeping the shape; never enlarges. */
+export function fitWithin(width: number, height: number, maxWidth: number, maxHeight: number): { width: number; height: number } {
+  const scale = Math.min(1, maxWidth / width, maxHeight / height);
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
