@@ -74,6 +74,8 @@ describe each delivered part.
 - [My Content design](planning/my-content-design.md) — AirLock personal videos and collections (issue #22).
 - [My Content phase 1 plan](planning/my-content-phase-1-plan.md) — task-by-task implementation plan for the My Content tab.
 - [My Content phase 2 plan](planning/my-content-phase-2-plan.md) — collections: migration, admin routes, desktop editor and TV rows.
+- [My Content artwork design](planning/my-content-artwork-design.md) — video thumbnails, collection pages, posters and wallpapers.
+- [My Content artwork plan](planning/my-content-artwork-plan.md) — task-by-task plan for thumbnails, artwork uploads and collection pages.
 
 ## Archive
 
