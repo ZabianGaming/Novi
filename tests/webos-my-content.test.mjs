@@ -78,7 +78,7 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   assert.match(launcher, /authorized\("my-content", signal\)/);
   assert.match(launcher, /player\.openCustom\(item, button\)/);
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
-  assert.match(build, /0\.6\.35/);
+  assert.match(build, /0\.6\.36/);
 });
 
 test("a My Content video that cannot play does not suggest the hidden version button", async () => {
@@ -91,11 +91,17 @@ test("a My Content video that cannot play does not suggest the hidden version bu
   assert.equal(harness.element("player-notice").textContent, "This video could not play in this TV's player.");
 });
 
-test("the TV shows each non-empty collection as its own row before all saved videos", async () => {
+test("the TV shows collection posters and opens each collection as its own page", async () => {
   const launcher = await readFile(new URL("launcher.js", dir), "utf8");
   const body = launcher.slice(launcher.indexOf("function loadMyContent("), launcher.indexOf("function loadPlaylists("));
   assert.match(body, /\(data\.collections \|\| \[\]\)\.filter\(function \(collection\) \{ return collection\.items && collection\.items\.length; \}\)/);
-  assert.match(body, /watchRail\(/);
-  assert.match(body, /setRow\(2 \+ /);
-  assert.ok(body.indexOf("collections.forEach") < body.indexOf("Saved in AirLock"), "collections come first");
+  assert.match(body, /"art full-poster"/);
+  assert.match(body, /View all content/);
+  assert.match(body, /openMyContentPage\(/);
+  const page = launcher.slice(launcher.indexOf("function openMyContentPage("));
+  assert.match(page, /image\("playlist-page-art", /);
+  assert.match(page, /"art custom-art"/);
+  assert.match(page, /imageUrl: item\.imageUrl/);
+  assert.match(page, /player\.openCustom\(/);
+  assert.match(launcher, /function artworkUrl\(value\) \{[^}]*origin \+ value/);
 });

@@ -1657,34 +1657,23 @@
         status.textContent = "No videos saved in AirLock yet. Save a web download to AirLock in TorBox and it will appear here.";
         return;
       }
-      function cards(list, rail) {
-        return list.map(function (item, index) {
-          var button = posterButton({ name: item.title }, index, "art custom-art");
-          button.onclick = function () { if (player) player.openCustom(item, button); };
-          rail.appendChild(button);
-          return button;
-        });
-      }
-      // Collections (in the order an admin set) come first, one rail each.
+      // Collections (in the order an admin set) as posters, then a card for every video.
       var collections = (data.collections || []).filter(function (collection) { return collection.items && collection.items.length; });
-      var first;
-      collections.forEach(function (collection, index) {
-        var section = document.createElement("section"), heading = document.createElement("h2"), rail = document.createElement("div");
-        heading.textContent = collection.name;
-        rail.className = "rail";
-        section.appendChild(heading);
-        section.appendChild(rail);
-        container.insertBefore(section, slot.section);
-        var buttons = cards(collection.items, rail);
-        setRow(2 + index, buttons);
-        watchRail(rail);
-        first = first || buttons[0];
+      slot.section.firstChild.textContent = collections.length ? "Collections" : "My Content";
+      var buttons = collections.map(function (collection, index) {
+        var button = posterButton({ name: collection.name, imageUrl: artworkUrl(collection.posterUrl) }, index, "art full-poster");
+        button.onclick = function () { openMyContentPage(collection.name, collection.items, artworkUrl(collection.wallpaperUrl), button); };
+        slot.rail.appendChild(button);
+        return button;
       });
-      slot.section.firstChild.textContent = "Saved in AirLock";
-      var saved = cards(items, slot.rail);
-      setRow(2 + collections.length, saved);
+      var all = posterButton({ name: "View all content" }, buttons.length, "art full-poster");
+      all.setAttribute("aria-label", "View all content");
+      all.onclick = function () { openMyContentPage("All content", items, null, all); };
+      slot.rail.appendChild(all);
+      buttons.push(all);
+      setRow(2, buttons);
       slot.section.hidden = false;
-      if (!sidebarOpen && nav.contains(document.activeElement)) focus(first || saved[0]);
+      if (!sidebarOpen && nav.contains(document.activeElement)) focus(buttons[0]);
     }).catch(function (error) {
       if (current !== generation || signal.aborted) return;
       if (error.status === 401 || error.status === 403) { showLogin("Sign in again to load My Content."); return; }
@@ -1697,6 +1686,30 @@
       slot.section.hidden = false;
       setRow(2, [retry]);
     });
+  }
+
+  /** Collection artwork links are relative to Novi; thumbnails are already absolute. */
+  function artworkUrl(value) {
+    if (typeof value !== "string" || !value) return null;
+    return value.charAt(0) === "/" ? origin + value : value;
+  }
+
+  /** A collection (or every video) on the playlist page, with its wallpaper as the backdrop. */
+  function openMyContentPage(title, items, wallpaper, opener) {
+    if (activePlaylistPage) return;
+    activePlaylistPage = { opener: opener };
+    image("playlist-page-art", wallpaper);
+    byId("playlist-page-title").textContent = title;
+    playlistPageGrid.textContent = playlistPageControls.textContent = "";
+    playlistPageStatus.textContent = items.length ? "" : "No videos yet.";
+    items.forEach(function (item, index) {
+      var button = posterButton({ name: item.title, imageUrl: item.imageUrl }, index, "art custom-art");
+      button.onclick = function () { if (player) player.openCustom(item, button); };
+      playlistPageGrid.appendChild(button);
+    });
+    playlistPage.showModal();
+    playlistPage.scrollTop = 0;
+    focus(playlistPageGrid.firstElementChild || playlistPageBack);
   }
 
   function loadPlaylists(current, signal) {
