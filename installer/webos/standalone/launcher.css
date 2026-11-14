@@ -153,6 +153,8 @@ body.signing-in main::after { display: none; }
 .player-top, .player-bottom { position: absolute; right: 0; left: 0; padding: 28px 48px; }
 .player-top { top: 0; display: flex; align-items: center; justify-content: space-between; background: linear-gradient(rgba(8,12,19,.93), transparent); }
 .player-top h2 { margin: 0 18px 0 0; }
+.player-heading { min-width: 0; }
+#player-episode { margin: 6px 18px 0 0; color: #c9cfe6; font-size: 22px; }
 .player-bottom { bottom: 0; background: linear-gradient(transparent, rgba(8,12,19,.94) 48%); }
 .player-center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); white-space: nowrap; }
 .player-center button { vertical-align: middle; width: 80px; height: 80px; margin: 0 12px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: radial-gradient(ellipse at 35% 10%, rgba(55,55,55,.4), rgba(12,12,12,.32) 72%); }

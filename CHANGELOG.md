@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-15 - TV: season and episode under the show title (issue #24)
+
+- The TV player overlay shows the show name in the top-left with
+  "S2 E5 · Episode name" underneath (just "S2 E5" when the episode has no
+  name). Previously the episode name followed the show name on one line with
+  no numbers. Movies and My Content videos show only their title.
+- Standalone webOS preview version 0.6.40.
+
 ## 2026-11-15 - My Content: closing a video returns to where you opened it
 
 - On the web and mobile, closing a My Content video went to the homepage. It

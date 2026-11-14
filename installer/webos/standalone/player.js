@@ -447,6 +447,18 @@
         .catch(function (error) { if (active(current)) show(error.message || "This video could not play in this TV's player."); });
       return true;
     }
+    /** "S2 E5 \u00b7 Episode name" for episodes; empty for movies and My Content. */
+    function episodeLabel(context) {
+      if (context.season == null || context.episode == null) return "";
+      return "S" + context.season + " E" + context.episode + (context.episodeName ? " \u00b7 " + context.episodeName : "");
+    }
+    /** The overlay's top-left heading: the title, with the season and episode underneath. */
+    function setHeading(title, episode) {
+      var line = byId("player-episode");
+      byId("player-title").textContent = title;
+      line.textContent = episode;
+      line.hidden = !episode;
+    }
     function stopCurrent() {
       if (!state) return;
       var previous = state;
@@ -465,7 +477,7 @@
         custom: true, context: { name: item.title }, returnTo: returnTo, following: null, controller: new AbortController(),
         sequence: 0, key: "custom:" + item.id, excluded: [], href: item.href, item: item, onProgress: onProgress,
       };
-      byId("player-title").textContent = item.title;
+      setHeading(item.title, "");
       next.hidden = true;
       menu.hidden = true;
       replace.hidden = true;
@@ -483,7 +495,7 @@
         excluded: excluded || [],
         resume: resume,
       };
-      byId("player-title").textContent = context.episodeName ? context.name + " \u00b7 " + context.episodeName : context.name;
+      setHeading(context.name, episodeLabel(context));
       replace.hidden = false;
       captions.hidden = false;
       next.hidden = true;

@@ -52,6 +52,7 @@ test("TV plays a My Content video without catalog lookups or catalog progress", 
   assert.equal(harness.calls[2].query.id, "item_custom_web_12_0");
   assert.equal(harness.calls[2].body.sourceId, "source_torbox_web_12_0");
   assert.equal(harness.element("player-title").textContent, "Birthday party");
+  assert.equal(harness.element("player-episode").hidden, true, "no season or episode line for My Content");
   assert.equal(harness.element("player-replace").hidden, true, "custom videos have no other versions");
   assert.equal(harness.element("player-captions").hidden, true, "custom videos have no captions");
   const video = harness.element("player-video");
@@ -82,7 +83,7 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   assert.match(launcher, /authorized\("my-content", signal\)/);
   assert.match(launcher, /player\.openCustom\(item, button, startAt, function \(id, saved\) \{ customProgress\[id\] = saved; \}\)/);
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
-  assert.match(build, /0\.6\.39/);
+  assert.match(build, /0\.6\.40/);
 });
 
 test("a My Content video that cannot play does not suggest the hidden version button", async () => {
@@ -270,4 +271,19 @@ test("TV My Content offers Resume or Start over and shows progress on cards", as
   assert.match(launcher, /!openChoices\.hidden\) \{ event\.preventDefault\(\); var chosenCard = openChoices\.returnTo; hideChoices\(\); focus\(chosenCard, true\); \}/, "Back closes the choice before the page");
   const player = await readFile(new URL("player.js", dir), "utf8");
   assert.match(player, /call\("custom-progress", \{ id: current\.item\.id, positionSeconds: position, durationSeconds: duration, ended: !!ended \}, null\)/);
+});
+
+test("the TV overlay shows Sx Ey under the show title for episodes (issue #24)", async () => {
+  const harness = await playerHarness();
+  harness.player.open({ tvdbId: 7, mediaType: "series", name: "Bluey", season: 2, episode: 5, episodeName: "Dad Baby" }, {});
+  assert.equal(harness.element("player-title").textContent, "Bluey");
+  assert.equal(harness.element("player-episode").textContent, "S2 E5 \u00b7 Dad Baby");
+  assert.equal(harness.element("player-episode").hidden, false);
+  harness.player.open({ tvdbId: 8, mediaType: "series", name: "Bluey", season: 0, episode: 1, episodeName: null }, {});
+  assert.equal(harness.element("player-episode").textContent, "S0 E1", "specials and unnamed episodes still show the numbers");
+  harness.player.open({ tvdbId: 9, mediaType: "movie", name: "Example", season: null, episode: null }, {});
+  assert.equal(harness.element("player-title").textContent, "Example");
+  assert.equal(harness.element("player-episode").hidden, true, "movies have no episode line");
+  const html = await readFile(new URL("index.html", dir), "utf8");
+  assert.match(html, /<div class="player-heading"><h2 id="player-title"><\/h2><p id="player-episode" hidden><\/p><\/div>/);
 });
