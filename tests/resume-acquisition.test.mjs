@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import * as browserTimers from "../app/browser-timers.ts";
 import * as progress from "../modules/acquisition/watch-progress.ts";
 
 function fixture(saved = "/watch/25/2?resumeSource=1", prepare = false) {
@@ -11,6 +12,7 @@ function fixture(saved = "/watch/25/2?resumeSource=1", prepare = false) {
     "../modules/acquisition/watch-progress.ts":progress,
     "./resume-source":{previousPlaybackSource:async()=>{calls.push("saved");if(saved instanceof Error)throw saved;return saved;}},
     "./torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,init});calls.push(init.body ? JSON.parse(init.body).phase : "poll");return Response.json(prepare && init.body ? {state:"preparing",jobId:"99"} : {state:"ready",streamHref:"/watch/99/0"});}},
+    "./browser-timers.ts":browserTimers,
     "./client-device":{clientDeviceId:()=>"phone",measuredWebDeviceForPlayback:()=>({id:"phone"})},
     "@/modules/accounts/client":{getActiveAccount:()=>({id:"viewer"})},
   };

@@ -104,7 +104,8 @@ test("legacy progress parsing reaches a ready response without native Response.j
 
 test("actual resume and retry code work with legacy cancellation and stop before another request", async () => {
   const { context, timers } = legacy();
-  const retry = load("../app/torbox-retry.ts", context);
+  const delays = load("../app/browser-timers.ts", context);
+  const retry = load("../app/torbox-retry.ts", context, { "./browser-timers.ts": delays });
   const resume = load("../app/resume-source.ts", context, { "./torbox-retry.ts": retry, "./watch/playback-target.ts": {} });
   const controller = new context.AbortController(); let calls = 0;
   assert.equal(await resume.previousPlaybackSource({ tvdbId: 1, mediaType: "movie" }, "tv", () => {}, controller.signal, { fetcher: async () => { calls++; return context.Response.json({ state: "missing" }); } }), null);
@@ -130,10 +131,11 @@ test("actual Watch Now reaches a streamed ready source on legacy browser APIs", 
     assert.equal(JSON.parse(init.body).phase, "acquire");
     return new context.Response('{"type":"result","result":{"state":"ready","streamHref":"/watch/1/0"}}\n', { headers: { "content-type": progress.WATCH_PROGRESS_TYPE } });
   };
-  const retry = load("../app/torbox-retry.ts", context);
+  const delays = load("../app/browser-timers.ts", context);
+  const retry = load("../app/torbox-retry.ts", context, { "./browser-timers.ts": delays });
   const resume = load("../app/resume-source.ts", context, { "./torbox-retry.ts": retry, "./watch/playback-target.ts": {} });
   const acquisition = load("../app/acquisition-client.ts", context, {
-    "./resume-source": resume, "./torbox-retry": retry, "../modules/acquisition/watch-progress.ts": progress,
+    "./resume-source": resume, "./torbox-retry": retry, "./browser-timers.ts": delays, "../modules/acquisition/watch-progress.ts": progress,
     "./client-device": { clientDeviceId: () => "device_tv", measuredWebDeviceForPlayback: async () => ({ id: "device_tv" }) },
     "@/modules/accounts/client": { getActiveAccount: () => ({ id: "viewer" }) },
   });

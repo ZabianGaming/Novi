@@ -8,6 +8,7 @@ const source = (await readFile(new URL("../app/acquisition-client.ts", import.me
   .replace('import { previousPlaybackSource } from "./resume-source";', 'const previousPlaybackSource = async () => null; // This fixture has no saved playback history.')
   .replace('"../modules/acquisition/watch-progress.ts"', JSON.stringify(new URL("../modules/acquisition/watch-progress.ts", import.meta.url).href))
   .replace('"./torbox-retry"', JSON.stringify(new URL("../app/torbox-retry.ts", import.meta.url).href))
+  .replace('"./browser-timers.ts"', JSON.stringify(new URL("../app/browser-timers.ts", import.meta.url).href))
   .replace('import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";', 'const clientDeviceId = () => "device_fixture"; const measuredWebDeviceForPlayback = () => ({ id: clientDeviceId() });')
   .replace('import { getActiveAccount } from "@/modules/accounts/client";', 'const getActiveAccount = () => ({ id: "fixture-user" });');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
