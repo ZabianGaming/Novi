@@ -4,10 +4,11 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { continueDismissed, normalizeContinueDismissals, validContinueTarget } from "../modules/playback/continue-dismissals.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 function load(file, dependencies) {
   const exports = {};
-  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, Date, Response, Request, console, require: name => { if (!(name in dependencies)) throw Error("Unexpected dependency: " + name); return dependencies[name]; } });
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(file, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports, Date, Response, Request, console, require: name => { if (name === "@/modules/http/problem") return httpProblem; if (!(name in dependencies)) throw Error("Unexpected dependency: " + name); return dependencies[name]; } });
   return exports;
 }
 const playbackKey = value => value.mediaType === "movie" ? `movie:${value.tvdbId}` : `series:${value.tvdbId}:s${value.seasonNumber}:e${value.episodeNumber}`;

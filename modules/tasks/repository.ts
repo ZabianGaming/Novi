@@ -38,7 +38,7 @@ export async function recoverStaleTaskLeases(database: D1Database | undefined, s
   return Number(result.meta.changes ?? 0);
 }
 
-export interface StoredTaskDefinition {
+interface StoredTaskDefinition {
   taskKey: string; name: string; description: string; defaultTrigger: unknown; enabled: boolean;
   maxRuntimeSeconds: number; maxAttempts: number; concurrencyGroup: string;
 }

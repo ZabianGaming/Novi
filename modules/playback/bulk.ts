@@ -1,13 +1,13 @@
-export interface BulkContext {
+import { progressKey } from "./progress-record.ts";
+
+interface BulkContext {
   tvdbId: number; mediaType: "series" | "movie"; name: string; year?: string | null; imdbId?: string | null;
   seasonNumber?: number | null; episodeNumber?: number | null; episodeTvdbId?: number | null; episodeName?: string | null; imageUrl?: string | null;
 }
-export interface BulkExisting { key: string; durationSeconds?: number; positionSeconds?: number; playbackHref?: string | null }
+interface BulkExisting { key: string; durationSeconds?: number; positionSeconds?: number; playbackHref?: string | null }
 
-export function bulkKey(context: BulkContext) {
-  return context.mediaType === "series" && Number.isInteger(context.seasonNumber) && Number.isInteger(context.episodeNumber)
-    ? `series:${context.tvdbId}:s${context.seasonNumber}:e${context.episodeNumber}`
-    : `${context.mediaType}:${context.tvdbId}`;
+function bulkKey(context: BulkContext) {
+  return progressKey(context.mediaType, context.tvdbId, context.seasonNumber, context.episodeNumber);
 }
 
 /**

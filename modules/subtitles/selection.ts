@@ -1,4 +1,4 @@
-export interface SubtitleMatchInput {
+interface SubtitleMatchInput {
   mediaType: "series" | "movie";
   title: string;
   year: string | null;
@@ -8,7 +8,7 @@ export interface SubtitleMatchInput {
   releaseName?: string | null;
 }
 
-export interface SubDlFile { file_n_id?: string; name?: string; release_name?: string; season?: number | null; episode?: number | null; language?: string; hi?: boolean; format?: string; size?: number; url?: string; }
+interface SubDlFile { file_n_id?: string; name?: string; release_name?: string; season?: number | null; episode?: number | null; language?: string; hi?: boolean; format?: string; size?: number; url?: string; }
 export interface SubDlResult { release_name?: string; lang?: string; language?: string; hi?: boolean; season?: number | null; episode?: number | null; unpack_files?: SubDlFile[]; }
 export interface SubDlResponse { status?: boolean; subtitles?: SubDlResult[]; error?: { message?: string }; }
 

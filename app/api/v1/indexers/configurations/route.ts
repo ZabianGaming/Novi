@@ -2,17 +2,18 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { deleteIndexerConfiguration, IndexerStoreError, listSanitizedConfigurations, saveIndexerConfiguration, setIndexerEnabled } from "@/modules/indexers/store";
 import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
+import { problemFor, readJson, json } from "@/modules/http/problem";
+const problem = problemFor("Indexer settings error");
 
 export async function GET() {
   if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
-  try { return Response.json({ configurations: await listSanitizedConfigurations() }, { headers: { "cache-control": "no-store" } }); }
+  try { return json({ configurations: await listSanitizedConfigurations() }); }
   catch (error) { return policyStorageResponse(error) ?? problem(502, "indexer_list_failed", "Novi could not load indexer settings."); }
 }
 
 export async function POST(request: Request) {
   if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
-  let input: unknown;
-  try { input = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
+  const input = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (input instanceof Response) return input;
   const value = input && typeof input === "object" ? input as Record<string, unknown> : {};
   try {
     await saveIndexerConfiguration({
@@ -22,7 +23,7 @@ export async function POST(request: Request) {
       categories: Array.isArray(value.categories) ? value.categories.filter((item): item is number => Number.isSafeInteger(item) && item > 0) : [],
       allowPrivateAddress: value.allowPrivateAddress === true,
     });
-    return Response.json({ saved: true }, { status: 201, headers: { "cache-control": "no-store" } });
+    return json({ saved: true }, { status: 201 });
   } catch (error) {
     const storage = policyStorageResponse(error); if (storage) return storage;
     if (error instanceof IndexerStoreError) return problem(error.status, error.code, error.message);
@@ -40,13 +41,12 @@ export async function DELETE(request: Request) {
 
 export async function PATCH(request: Request) {
   if (!isAdmin(await getNoviUser())) return problem(403, "admin_required", "Administrator access is required.");
-  let input: unknown; try { input = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
+  const input = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (input instanceof Response) return input;
   const value = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const id = text(value.id);
   if (!/^[a-z][a-z0-9-]{1,63}$/.test(id) || typeof value.enabled !== "boolean") return problem(400, "invalid_indexer_update", "A valid indexer and enabled state are required.");
-  try { await setIndexerEnabled(id, value.enabled); return Response.json({ updated: true }, { headers: { "cache-control": "no-store" } }); }
+  try { await setIndexerEnabled(id, value.enabled); return json({ updated: true }); }
   catch (error) { const storage = policyStorageResponse(error); if (storage) return storage; if (error instanceof IndexerStoreError) return problem(error.status, error.code, error.message); return problem(500, "indexer_update_failed", "The indexer configuration could not be updated."); }
 }
 
 function text(value: unknown) { return typeof value === "string" ? value.trim() : ""; }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Indexer settings error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }

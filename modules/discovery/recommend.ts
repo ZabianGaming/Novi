@@ -10,9 +10,9 @@ const POPULARITY_BONUS = 0.02;
 const DEFAULT_LIMIT = 18;
 const DAY_MS = 86400000;
 
-export interface WatchedTitle { tvdbId: number; mediaType: "series" | "movie"; name: string; year?: string | null; completed?: boolean; positionSeconds?: number; durationSeconds?: number; watchedAt: string }
-export interface GenreTaste { name: string; weight: number }
-export interface TasteProfile { genres: GenreTaste[]; anchors: Map<string, string>; watched: Set<string>; preferredMediaType: "series" | "movie" | null; averageYear: number | null }
+interface WatchedTitle { tvdbId: number; mediaType: "series" | "movie"; name: string; year?: string | null; completed?: boolean; positionSeconds?: number; durationSeconds?: number; watchedAt: string }
+interface GenreTaste { name: string; weight: number }
+interface TasteProfile { genres: GenreTaste[]; anchors: Map<string, string>; watched: Set<string>; preferredMediaType: "series" | "movie" | null; averageYear: number | null }
 export interface CandidateTitle extends CatalogItem { genres: string[] }
 export interface RecommendedTitle extends CatalogItem { reason: string; matchedGenres: string[]; affinity: number }
 

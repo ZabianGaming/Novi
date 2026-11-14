@@ -5,8 +5,7 @@ import { cloudPlaybackEnabled } from "./cloud-session-store.ts";
 import { D1PlaybackSessionRepository } from "./session-repository.ts";
 import { ensureLocalSessionIdentity } from "./local-runtime-resources.ts";
 
-export const TRANSCODE_STATES = ["starting", "running", "completed", "failed", "stopped", "lost"] as const;
-export type TranscodeState = typeof TRANSCODE_STATES[number];
+type TranscodeState = "starting" | "running" | "completed" | "failed" | "stopped" | "lost";
 
 interface TranscodeRow { id: string; workerJobId: string | null; planSignature: string; sourceId: string; state: TranscodeState; weight: number; planJson: string; artifactPrefix: string | null; diagnostic: string | null; workerHeartbeatAt: string | null; startedAt: string | null; completedAt: string | null; createdAt: string; updatedAt: string; subscribers: number }
 

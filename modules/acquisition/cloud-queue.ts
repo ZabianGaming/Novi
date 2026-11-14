@@ -2,8 +2,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { catalogConnection, catalogResult } from "../media-items/cloud-catalog.ts";
 import { wakeBackgroundWork } from "../tasks/wake.ts";
 
-export type QueueKind = "acquisitions" | "audiobook_acquisitions";
-export type QueueRecord = Record<string, unknown> & { id: string; title?: string };
+type QueueKind = "acquisitions" | "audiobook_acquisitions";
+type QueueRecord = Record<string, unknown> & { id: string; title?: string };
 interface QueueSelection { states?: string[]; retryExdev?: boolean; newest?: boolean; limit?: number }
 interface Lease { token: string; lost: boolean }
 const leases = new AsyncLocalStorage<Lease>();
@@ -71,7 +71,9 @@ export async function queueInsert(database: D1Database, kind: QueueKind, record:
   wakeBackgroundWork("acquisitions");
 }
 
+/** Update one queue row; `updated_at` defaults to now unless the patch sets it. */
 export async function queueUpdate(database: D1Database, kind: QueueKind, id: string, patch: Record<string, unknown>) {
+  if (!("updated_at" in patch)) patch = { ...patch, updated_at: new Date().toISOString() };
   if (cloudQueueEnabled()) return mutate(kind, "update", { ...patch, id });
   const keys = Object.keys(patch); keys.forEach(column);
   await database.prepare(`UPDATE ${kind} SET ${keys.map(key => `${key}=?`).join(",")} WHERE id=?`).bind(...keys.map(key => patch[key]), id).run();
@@ -87,9 +89,8 @@ async function mutate(kind: QueueKind, action: string, record: QueueRecord) {
 }
 
 export async function acquisitionRecord<T = QueueRecord>(database: D1Database, id: string): Promise<T | null> { return (await queueRecords<T>(database, "acquisitions", { id }, { limit: 1 }))[0] ?? null; }
-export async function updateAcquisition(database: D1Database, id: string, patch: Record<string, unknown>) { return withQueueLease(() => queueUpdate(database, "acquisitions", id, patch)); }
 export async function parkAcquisition(database: D1Database, id: string, detail: string) {
-  if (!cloudQueueEnabled()) return queueUpdate(database, "acquisitions", id, { state: "failed", torbox_job_id: null, detail, updated_at: new Date().toISOString() });
+  if (!cloudQueueEnabled()) return queueUpdate(database, "acquisitions", id, { state: "failed", torbox_job_id: null, detail });
   // Transactionally revoke the advancing worker before marking removal.
   await rpc("novi_queue_park", { p_id: id, p_detail: detail });
 }

@@ -5,6 +5,7 @@ import ts from 'typescript';
 import {test} from 'node:test';
 import {BackupError} from '../modules/backups/service.ts';
 import {BackupStorageError,backupStorageResponse} from '../modules/backups/cloud-store.ts';
+import * as httpProblem from "../modules/http/problem.ts";
 
 function fixture(path){
  const state={user:null,admin:false,error:null,calls:[],cloud:true};
@@ -18,7 +19,7 @@ function fixture(path){
    list(){return this.op('list');}create(){return this.op('create');}download(){return this.op('download');}verify(){return this.op('verify');}
   }},
  };
- const context={exports:{},Response,Request,URL,require(name){assert.ok(name in dependencies,`Unexpected dependency ${name}`);return dependencies[name];}};
+ const context={exports:{},Response,Request,URL,require(name){ if (name === "@/modules/http/problem") return httpProblem;assert.ok(name in dependencies,`Unexpected dependency ${name}`);return dependencies[name];}};
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(`../app/api/v1/admin/backups/${path}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
  return {state,invoke:method=>context.exports[method](new Request('https://novi.test/api/v1/admin/backups',{method}),{params:Promise.resolve({id:`backup_${'a'.repeat(32)}`})})};
 }

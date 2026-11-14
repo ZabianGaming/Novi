@@ -3,7 +3,6 @@ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { SetupClient } from "./setup-client";
 import styles from "./setup.module.css";
-/* eslint-disable @next/next/no-html-link-for-pages -- sign-in pages load the app fresh */
 
 export const dynamic = "force-dynamic";
 export default async function AccountSetupPage() {

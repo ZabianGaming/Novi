@@ -59,7 +59,10 @@ test("cloud settings preserve encryption, scope and defaults without a local dat
       delete globalThis.__NOVI_RUNTIME_CONFIGURATION__;
       await runtime.hydrateRuntimeConfiguration(); const before = requests.length;
       clock += 59_999; await runtime.hydrateRuntimeConfiguration(); assert.equal(requests.length, before);
-      clock++; await Promise.all([runtime.hydrateRuntimeConfiguration(),runtime.hydrateRuntimeConfiguration()]);
+      // An expired load refreshes in the background; requests keep the last good settings.
+      const kept = []; const lifetime = { waitUntil: (promise) => kept.push(promise) };
+      clock++; await Promise.all([runtime.hydrateRuntimeConfiguration(lifetime),runtime.hydrateRuntimeConfiguration(lifetime)]);
+      assert.equal(kept.length, 1); await Promise.all(kept);
       assert.equal(requests.length, before + 1);
     } finally { Date.now = now; delete globalThis.__NOVI_RUNTIME_CONFIGURATION__; }
   });

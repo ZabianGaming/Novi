@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
+import { useModalDialog } from "../use-modal-dialog";
 import styles from "./playlists.module.css";
 
 export function PlaylistDialog({ open, title, onDismiss, children, dismissible = true }: { open: boolean; title: string; onDismiss: () => void; children: ReactNode; dismissible?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null); const titleId = useId();
-  useEffect(() => { const element = dialog.current; if (!element) return; if (open && !element.open) element.showModal(); else if (!open && element.open) element.close(); }, [open]);
+  useModalDialog(dialog, open);
   // Native dialog supplies Escape dismissal and focus trapping. This click
   // handler only dismisses clicks on its backdrop, not its contents.
   // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions

@@ -1,4 +1,6 @@
 import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Local library streaming error");
 
 export async function GET(request: Request, context: { params: Promise<{ assetId: string }> }) {
   const { assetId } = await context.params;
@@ -11,4 +13,3 @@ export async function GET(request: Request, context: { params: Promise<{ assetId
   } catch (error) { return error instanceof LocalLibraryError ? problem(error.status, error.code, error.message) : problem(502, "local_asset_unavailable", "The local media asset is unavailable."); }
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Local library streaming error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }

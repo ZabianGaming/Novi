@@ -2,7 +2,7 @@ export type LibraryMediaType = "movie" | "series" | "audiobook";
 export interface LayoutRule { base: string; folder: string; template: string }
 export type LibraryLayout = Record<LibraryMediaType, LayoutRule>;
 
-export interface LayoutRecord {
+interface LayoutRecord {
   mediaType: LibraryMediaType; title: string; year?: string | null; season?: number | null; episode?: number | null;
   episodeTitle?: string | null; tvdbId?: number | null; imdbId?: string | null; author?: string | null; sourceFileName: string;
   chapter?: number | null; chapterTitle?: string | null;

@@ -1,6 +1,6 @@
 import type { Direction } from "./navigation.ts";
 
-export type RegionItem<T> = { target: T; region: string | null; key: string; secondary?:boolean };
+type RegionItem<T> = { target: T; region: string | null; key: string; secondary?:boolean };
 export type RegionMemory = Map<string, { key: string; index: number }>;
 
 /** Named horizontal rows have fixed neighbors, independent of enlarged artwork. */

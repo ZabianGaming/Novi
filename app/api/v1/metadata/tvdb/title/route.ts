@@ -1,4 +1,6 @@
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Metadata error");
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -13,4 +15,3 @@ export async function GET(request: Request) {
   }
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Metadata error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }

@@ -5,29 +5,23 @@ export function validEnrollmentOrigin(value: unknown, request: Request) {
 }
 
 export function publicRequestOrigin(request: Request) {
-  return forwardedOrigin(request) || hostOrigin(request) || httpOrigin(process.env.NOVI_PUBLIC_URL) || new URL(request.url).origin;
+  return headerOrigin(request, "x-forwarded-host") || headerOrigin(request, "host") || httpOrigin(process.env.NOVI_PUBLIC_URL) || new URL(request.url).origin;
 }
 
 function trustedRequestOrigins(request: Request) {
   const origins = new Set<string>([new URL(request.url).origin]);
   const configured = httpOrigin(process.env.NOVI_PUBLIC_URL);
-  const forwarded = forwardedOrigin(request);
-  const host = hostOrigin(request);
+  const forwarded = headerOrigin(request, "x-forwarded-host");
+  const host = headerOrigin(request, "host");
   if (configured) origins.add(configured);
   if (forwarded) origins.add(forwarded);
   if (host) origins.add(host);
   return origins;
 }
 
-function forwardedOrigin(request: Request) {
-  const host = firstHeaderValue(request.headers.get("x-forwarded-host"));
-  if (!host) return null;
-  const protocol = firstHeaderValue(request.headers.get("x-forwarded-proto")) || new URL(request.url).protocol.slice(0, -1);
-  return httpOrigin(`${protocol}://${host}`);
-}
-
-function hostOrigin(request: Request) {
-  const host = firstHeaderValue(request.headers.get("host"));
+/** Origin named by a host header, using the forwarded protocol when a proxy supplies one. */
+function headerOrigin(request: Request, header: "x-forwarded-host" | "host") {
+  const host = firstHeaderValue(request.headers.get(header));
   if (!host) return null;
   const protocol = firstHeaderValue(request.headers.get("x-forwarded-proto")) || new URL(request.url).protocol.slice(0, -1);
   return httpOrigin(`${protocol}://${host}`);

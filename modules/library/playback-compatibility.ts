@@ -5,7 +5,7 @@ import { getRuntimeBindings } from "../runtime.ts";
 interface AssetRow { fileName: string | null; container: string | null }
 interface StreamRow { index: number; codecType: string; codecName: string; profile: string | null; level: number | null; bitRate: number | null; sampleRate: number | null; channels: number | null; width: number | null; height: number | null; pixelFormat: string | null; frameRate: number | null; colorTransfer: string | null; language: string | null; title: string | null; isDefault: number; forced: number; hearingImpaired: number }
 
-export async function localAssetPlaybackDecision(assetId: string): Promise<PlaybackDecision | null> {
+async function localAssetPlaybackDecision(assetId: string): Promise<PlaybackDecision | null> {
   if (!/^[a-f0-9-]{36}$/i.test(assetId)) return null;
   const database = getRuntimeBindings().DB;
   if (!database) return null;

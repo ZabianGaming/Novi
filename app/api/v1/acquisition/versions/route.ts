@@ -1,8 +1,9 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { readVersions, restoreVersions, versionAccountScope, versionItemKey, VersionStorageError } from "@/modules/acquisition/version-store";
+import { NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 function target(value: Record<string, unknown>) {
   const id = value.tvdbId, season = value.season, episode = value.episode;
   if (!Number.isSafeInteger(id) || (id as number) < 1 || (value.mediaType !== "movie" && value.mediaType !== "series")) return null;

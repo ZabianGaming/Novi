@@ -1,6 +1,6 @@
 import { currentOriginKind, isAddressInCidrs, type ConnectionSettings } from "./connections.ts";
 
-export interface ClientNetworkContext {
+interface ClientNetworkContext {
   ingress: "direct" | "trusted-proxy" | "cloudflare" | "unknown";
   peerAddress: string | null;
   clientAddress: string | null;

@@ -1,12 +1,10 @@
 # Novi
 
-Novi now includes an independently registered Books area with Open Library discovery, author pages and follows, account-scoped listening progress, ordered multi-file audiobook imports, and a dedicated chapter-aware audio player. Open Library requires no API key; operators should set `OPENLIBRARY_CONTACT_EMAIL` so Novi can identify its low-volume cached API traffic as recommended by the provider.
-
 Novi is a private, modular media platform that unifies browsing, playback,
 requests, acquisition automation, subtitles, and audiobooks behind one
 cinematic interface.
 
-This repository currently contains the Phase 0 foundation and the first content-browser slices:
+This repository provides:
 
 - a typed module manifest and registry;
 - dependency validation and enabled/degraded/disabled lifecycle states;
@@ -25,7 +23,8 @@ This repository currently contains the Phase 0 foundation and the first content-
 - one viewer-facing Play action, with admin-only retention policy deciding what is kept on disk;
 - a server-side acquisition queue driven by the media worker, so library downloads continue with every browser closed;
 - admin-defined library folder structure and file naming per media type;
-- a loopback-isolated device library with FFprobe verification and local range playback.
+- a loopback-isolated device library with FFprobe verification and local range playback;
+- an independently registered Books area with Open Library discovery, author pages and follows, account-scoped listening progress, ordered multi-file audiobook imports, and a dedicated chapter-aware audio player (Open Library requires no API key; operators should set `OPENLIBRARY_CONTACT_EMAIL` so Novi can identify its low-volume cached API traffic as recommended by the provider).
 
 ## How discovery works
 
@@ -52,7 +51,7 @@ finds Spider-Man, `swat` finds S.W.A.T., `breking bad` finds Breaking Bad, and `
 Hosted releases run locally: after pushing a feature branch, run
 `npm run deploy:cloud -- preview`; after merging and pushing `main`, run
 `npm run deploy:cloud -- production`. GitHub Actions runs checks only. See
-[local releases and shared Supabase configuration](docs/manual-cloud-releases.md).
+[local releases and shared Supabase configuration](docs/operations/manual-cloud-releases.md).
 
 Novi runs natively on Windows, macOS, and Linux. Use the source install when
 developing or when Node and FFmpeg are already managed on the server. The

@@ -27,9 +27,8 @@ export async function deployCloud({ target, secretsFile, environment = process.e
   const checkRevision = () => {
     if (run("git", ["symbolic-ref", "--quiet", "--short", "HEAD"], { capture: true }) !== branch
       || run("git", ["rev-parse", "HEAD"], { capture: true }) !== sha) throw new Error("Checkout changed during release; restart from the intended revision.");
-    // .vite is existing local Vite scratch output, never an application input.
     const changes = run("git", ["status", "--porcelain", "--untracked-files=normal"], { capture: true });
-    if (changes.split(/\r?\n/).some(line => line && line !== "?? .vite/")) throw new Error("Commit or preserve unfinished files outside this checkout before releasing.");
+    if (changes.trim().length > 0) throw new Error("Commit or preserve unfinished files outside this checkout before releasing.");
     const remote = run("git", ["ls-remote", "--exit-code", "origin", ref], { capture: true });
     if (remote.split(/\s+/)[0] !== sha) throw new Error("Push this exact revision to origin before releasing.");
   };

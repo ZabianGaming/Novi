@@ -23,7 +23,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   const stored = [];
   const dependencies = {
     "../deployment/profile.ts": { deploymentMode: () => "cloud" },
-    "../runtime": { getRuntimeBindings: () => ({}) },
+    "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles) },
     "./curated-torrents.ts": { lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,

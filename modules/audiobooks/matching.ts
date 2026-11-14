@@ -1,6 +1,6 @@
-export interface AudiobookFileLike { name: string }
-export interface AudiobookDownloadLike { name: string; ready: boolean; state?: string; progress?: number; files: AudiobookFileLike[] }
-export interface AudiobookReleaseLike { providerId: string; title: string; seeders: number | null }
+interface AudiobookFileLike { name: string }
+interface AudiobookDownloadLike { name: string; ready: boolean; state?: string; progress?: number; files: AudiobookFileLike[] }
+interface AudiobookReleaseLike { providerId: string; title: string; seeders: number | null }
 
 export function supportedAudioFiles<T extends AudiobookFileLike>(files: T[]) { return files.filter((file) => /\.(m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(file.name)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" })); }
 
@@ -24,7 +24,7 @@ export function isStalledAudiobookDownload(download: AudiobookDownloadLike) {
   return !download.ready && (download.progress ?? 0) === 0 && /stalled|no\s*seeds?/i.test(download.state || "");
 }
 
-export function audiobookIdentityScore(value: string, title: string, author: string) {
+function audiobookIdentityScore(value: string, title: string, author: string) {
   const haystack = new Set(tokens(value)); const titleTokens = tokens(title); const authorTokens = tokens(author);
   const titleHits = titleTokens.filter((token) => haystack.has(token)).length;
   if (!titleTokens.length || titleHits / titleTokens.length < .75) return -1;

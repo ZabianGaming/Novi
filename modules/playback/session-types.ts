@@ -10,12 +10,3 @@ export interface PlaybackSession {
   positionSeconds: number; lastHeartbeatAt: string; createdAt: string; updatedAt: string; endedAt: string | null;
   failureCode: string | null; clientSequence: number;
 }
-
-export interface PublicPlaybackSessionDto {
-  id: SessionId; deviceId: DeviceId; itemId: ItemId; sourceId: SourceId; method: PlaybackPlan["method"];
-  state: PlaybackSessionState; positionSeconds: number; reasons: PlaybackPlan["reasons"]; createdAt: string; updatedAt: string;
-}
-
-export function toPublicPlaybackSession(session: PlaybackSession): PublicPlaybackSessionDto {
-  return { id: session.id, deviceId: session.deviceId, itemId: session.itemId, sourceId: session.sourceId, method: session.plan.method, state: session.state, positionSeconds: session.positionSeconds, reasons: session.plan.reasons, createdAt: session.createdAt, updatedAt: session.updatedAt };
-}

@@ -1,7 +1,7 @@
 import type { CatalogItem } from "../modules/tvdb/client";
 import type { SearchPage, SearchSort } from "../modules/discovery/search-page";
 
-export interface CatalogSearchState {
+interface CatalogSearchState {
   request: string;
   items: CatalogItem[];
   nextOffset: number | null;

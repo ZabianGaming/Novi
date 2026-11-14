@@ -5,6 +5,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
+import * as httpProblem from "../modules/http/problem.ts";
 
 const alice = "11111111-1111-4111-8111-111111111111", bob = "22222222-2222-4222-8222-222222222222";
 const stamp = "2026-10-17T12:00:00.123456Z";
@@ -71,13 +72,13 @@ test("R11-R13 history schema, account isolation, independent preservation and ke
 
 test("viewing API validates account/cursor and preserves timestamp precision without exposing arbitrary payloads", async () => {
   const source=readFileSync(new URL("../modules/playback/viewing-history.ts",import.meta.url),"utf8");
-  const context={exports:{},Buffer,Date,require(name){if(name==="node:buffer")return {Buffer};if(name==="../accounts/personal-data-cloud")return {checked:r=>r.data,clientFor:async()=>({rpc:async()=>({data:[]})})};throw new Error(name)}};
+  const context={exports:{},Buffer,Date,require(name){ if (name === "@/modules/http/problem") return httpProblem;if(name==="node:buffer")return {Buffer};if(name==="../accounts/personal-data-cloud")return {checked:r=>r.data,clientFor:async()=>({rpc:async()=>({data:[]})})};throw new Error(name)}};
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
   const {validViewingRecord,decodeHistoryCursor}=context.exports; assert.equal(validViewingRecord(item()),true);assert.equal(validViewingRecord(item({positionSeconds:1})),false);
   const cursor=Buffer.from(JSON.stringify({at:stamp,id:crypto.randomUUID()})).toString("base64url");assert.equal(decodeHistoryCursor(cursor).at,stamp);
   for(const invalid of ["!","x".repeat(301),Buffer.from('{"at":"infinity","id":"bad"}').toString("base64url")])assert.throws(()=>decodeHistoryCursor(invalid));
   let actor=null,calls=0;
-  const api={exports:{},Response,URL,require(name){if(name.includes("supabase-server"))return {getNoviUser:async()=>actor};if(name.includes("personal-data-error"))return {personalDataProblem:()=>Response.json({error:"unavailable"},{status:503})};if(name.includes("viewing-history"))return {...context.exports,listViewingHistory:async()=>{calls++;return {items:[],nextCursor:null,userId:actor.id}},saveViewingHistory:async()=>{calls++}};throw new Error(name)}};
+  const api={exports:{},Response,URL,require(name){ if (name === "@/modules/http/problem") return httpProblem;if(name.includes("supabase-server"))return {getNoviUser:async()=>actor};if(name.includes("personal-data-error"))return {personalDataProblem:()=>Response.json({error:"unavailable"},{status:503})};if(name.includes("viewing-history"))return {...context.exports,listViewingHistory:async()=>{calls++;return {items:[],nextCursor:null,userId:actor.id}},saveViewingHistory:async()=>{calls++}};throw new Error(name)}};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/viewing-history/route.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,api);
   const get=query=>api.exports.GET(new Request(`https://novi.test/api/v1/viewing-history?${query}`));
   assert.equal((await get("")).status,401);actor={id:alice};assert.equal((await get(`expectedUserId=${bob}`)).status,409);

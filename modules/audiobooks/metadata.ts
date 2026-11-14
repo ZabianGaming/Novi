@@ -10,7 +10,7 @@ export interface BookSummary {
 export interface BookDetail extends BookSummary {
   description: string | null; isbn: string | null; publisher: string | null; language: string | null;
 }
-export interface AuthorDetail { id: string; name: string; bio: string | null; photoUrl: string | null; books: BookSummary[] }
+interface AuthorDetail { id: string; name: string; bio: string | null; photoUrl: string | null; books: BookSummary[] }
 
 export class AudiobookMetadataError extends Error {
   readonly status: number;

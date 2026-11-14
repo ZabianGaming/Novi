@@ -83,7 +83,7 @@ for (const cold of [true, false]) {
     assert.equal(unsupported.status, 409, await unsupported.clone().text());
     const crossOrigin = await dispatch(worker, "https://novi.test/api/v1/auth/session", { method: "POST", headers: { origin: "https://foreign.test" } });
     assert.equal(crossOrigin.status, 403);
-    for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42", "/tv/design", "/tv/app"]) {
+    for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42", "/tv/app"]) {
       const tv = await dispatch(worker, `https://novi.test${path}`, { redirect: "manual" });
       assert.ok([302, 303, 307, 308].includes(tv.status), `TV pages require normal Novi authentication (received ${tv.status})`);
       assert.equal(new URL(tv.headers.get("location"), "https://novi.test").pathname, "/login");
@@ -163,14 +163,10 @@ for (const cold of [true, false]) {
     assert.equal(outbound, pairingOutbound, "disabled pairing must not access database or identity providers");
     const pairingApproval = await dispatch(worker, "https://novi.test/api/v1/auth/tv-pairing/approve", { method: "POST", headers: { origin: "null", "content-type": "application/json" }, body: "{}" });
     assert.equal(pairingApproval.status, 403, "opaque-origin exception never authorizes phone approval");
-    const sectionDenied=await dispatch(worker,"https://novi.test/api/v1/tv/browse?section=watchlist");
-    assert.equal(sectionDenied.status,401);await sectionDenied.arrayBuffer();
     const playDenied=await dispatch(worker,"https://novi.test/api/v1/tv/play-target",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({mediaType:"movie",tvdbId:42})});
     assert.equal(playDenied.status,401);await playDenied.arrayBuffer();
     const playChanged=await dispatch(worker,"https://novi.test/api/v1/tv/play-target",{method:"POST",headers:{cookie,"content-type":"application/json",origin:"https://novi.test"},body:JSON.stringify({expectedUserId:"another-viewer",mediaType:"movie",tvdbId:42})});
     assert.equal(playChanged.status,409);assert.match(playChanged.headers.get("cache-control"),/private.*no-store/);await playChanged.arrayBuffer();
-    const changedAccount=await dispatch(worker,"https://novi.test/api/v1/tv/browse?section=watchlist&expectedUserId=another-viewer",{headers:{cookie}});
-    assert.equal(changedAccount.status,409);assert.match(changedAccount.headers.get("cache-control"),/private.*no-store/);await changedAccount.arrayBuffer();
     for(const path of ["/tv","/tv?view=movie","/tv?view=watchlist"]){
       const entry = await dispatch(worker, `https://novi.test${path}`, { headers: { cookie }, redirect: "manual" });
       const destination = new URL("/tv/app" + new URL(path, "https://novi.test").search, "https://novi.test");

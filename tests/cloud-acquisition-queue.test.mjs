@@ -105,6 +105,10 @@ test("server-owned acquisition queues, fenced leases and local inventory boundar
       await withQueueLease(() => queueInsert(local, "acquisitions", record));
       await queueUpdate(local, "acquisitions", record.id, { state: "preparing" });
       assert.equal((await acquisitionRecord(local, record.id)).state, "preparing");
+      await queueUpdate(local, "acquisitions", record.id, { state: "preparing", updated_at: "2020-01-01T00:00:00.000Z" });
+      assert.equal((await acquisitionRecord(local, record.id)).updated_at, "2020-01-01T00:00:00.000Z", "an explicit timestamp is kept");
+      await queueUpdate(local, "acquisitions", record.id, { state: "importing" });
+      assert.ok((await acquisitionRecord(local, record.id)).updated_at > "2020-01-01T00:00:00.000Z", "updates stamp updated_at by default");
       await parkAcquisition(local, record.id, "removed"); assert.equal((await acquisitionRecord(local, record.id)).state, "failed");
       process.env.NOVI_JOB_STORE = "invalid"; assert.throws(cloudQueueEnabled, /must be local or supabase/);
     });

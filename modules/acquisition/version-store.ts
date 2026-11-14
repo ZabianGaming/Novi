@@ -3,7 +3,7 @@ import { cloudSourcesEnabled } from "../media-sources/cloud-store.ts";
 import type { NormalizedIndexerResult } from "../indexers/types";
 
 export type VersionCandidate = NormalizedIndexerResult & { selectionKey?: string; torrentId?: number; fileId?: number; fileName?: string };
-export interface SavedVersion { hash: string; candidate: VersionCandidate; rejected: boolean; updatedAt: string }
+interface SavedVersion { hash: string; candidate: VersionCandidate; rejected: boolean; updatedAt: string }
 export class VersionStorageError extends Error {
   readonly status = 503;
   readonly code = "version_storage_unavailable";

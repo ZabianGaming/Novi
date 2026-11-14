@@ -41,7 +41,7 @@ equality, prefix and substring matches, and typo distance. Exact normalized titl
 protected; explicit edition years come next, and bounded provider prominence helps rank
 similarly relevant partial matches. Search gives no release-recency bonus. Exact numeric
 titles are preserved rather than mistaken for year filters. Missing scores remain neutral.
-See [search optimization](../../docs/search-optimization.md) for retrieval limits and next steps.
+See [search optimization](../../docs/discovery/search-optimization.md) for retrieval limits and next steps.
 
 - Depends on: `metadata-tvdb` types, `playback` progress rows
 - Local checks: `npm test`

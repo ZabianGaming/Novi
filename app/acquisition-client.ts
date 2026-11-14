@@ -1,5 +1,6 @@
 import { previousPlaybackSource } from "./resume-source";
 import { fetchWithTorBoxRetry } from "./torbox-retry";
+import { abortableDelay } from "./browser-timers.ts";
 import { WATCH_PROGRESS_TYPE, readWatchProgress } from "../modules/acquisition/watch-progress.ts";
 import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";
 import type { PlaybackContext } from "./playback-history";
@@ -75,7 +76,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
       payload = await postWatch({ ...retryBody, phase: "acquire" }, signal, update);
       continue;
     }
-    await delay(3_000, signal);
+    await abortableDelay(3_000, signal);
     const parameters = new URLSearchParams({ title: title.name, mediaType: title.mediaType, tvdbId: String(title.tvdbId) });
     if ("download" in retryBody && retryBody.download) parameters.set("download", "1");
     if ("directOnly" in retryBody && retryBody.directOnly) parameters.set("directOnly", "1");
@@ -116,11 +117,3 @@ async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "lo
 export function contextFor(title: ActionTitle, target: RequestTarget): PlaybackContext { return { ...(title.isAnime ? { isAnime: true } : {}), ...(target.absoluteNumber != null ? { absoluteEpisode: target.absoluteNumber } : {}), tvdbId: title.tvdbId, mediaType: title.mediaType, name: title.name, year: title.year, imdbId: title.imdbId ?? null, seasonNumber: target.seasonNumber ?? null, episodeNumber: target.episodeNumber ?? null, episodeTvdbId: target.episodeTvdbId ?? null, episodeName: target.episodeName ?? null, imageUrl: title.imageUrl ?? null }; }
 function acquisitionBody(title: ActionTitle, target: RequestTarget) { const suffix = target.kind === "season" ? ` S${String(target.seasonNumber).padStart(2, "0")}` : target.kind === "episode" ? ` S${String(target.seasonNumber).padStart(2, "0")}E${String(target.episodeNumber).padStart(2, "0")}` : title.mediaType === "movie" && title.year ? ` ${title.year}` : ""; return { preferSdr: false, deviceId: clientDeviceId(), excludedSources: [] as string[], tvdbId: title.tvdbId, mediaType: title.mediaType, title: title.name, year: title.year, imdbId: title.imdbId ?? null, scope: scopeLabel(target), query: `${title.name}${suffix}`, season: target.seasonNumber ?? null, episode: target.episodeNumber ?? null, absoluteEpisode: target.absoluteNumber ?? null, episodeName: target.episodeName ?? null, runtimeMinutes: [target.runtimeMinutes, title.runtimeMinutes].find((minutes): minutes is number => typeof minutes === "number" && minutes > 0) ?? null, seasonEpisodeCount: title.seasonEpisodeCounts?.[target.seasonNumber ?? -1] ?? null, isAnime: title.isAnime === true, userId: getActiveAccount().id }; }
 function scopeLabel(target: RequestTarget) { return target.kind === "season" ? `season ${target.seasonNumber}` : target.kind === "episode" ? `season ${target.seasonNumber}, episode ${target.episodeNumber}` : "title"; }
-function delay(milliseconds: number, signal?: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) { reject(signal.reason); return; }
-    const cancel = () => { clearTimeout(timer); reject(signal?.reason); };
-    const timer = setTimeout(() => { signal?.removeEventListener("abort", cancel); resolve(); }, milliseconds);
-    signal?.addEventListener("abort", cancel, { once: true });
-  });
-}

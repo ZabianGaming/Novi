@@ -1,6 +1,6 @@
 import { TvPairingError, type TvPairingService } from "./tv-pairing.ts";
 
-export interface PairingHttpDependencies {
+interface PairingHttpDependencies {
   enabled(): boolean;
   service(): TvPairingService;
   user(): Promise<{ id: string } | null>;

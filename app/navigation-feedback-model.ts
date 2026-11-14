@@ -1,7 +1,7 @@
 /** Decides whether a link click will start loading another page in this tab. */
-export interface LinkClick { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }
+interface LinkClick { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; defaultPrevented: boolean }
 /** `appLink`: an in-app Link, which cancels the click itself and navigates client-side. */
-export interface LinkInfo { href: string; target: string; hasDownload: boolean; appLink?: boolean }
+interface LinkInfo { href: string; target: string; hasDownload: boolean; appLink?: boolean }
 
 export function startsPageLoad(click: LinkClick, link: LinkInfo, current: string): boolean {
   if ((click.defaultPrevented && !link.appLink) || click.button !== 0 || click.metaKey || click.ctrlKey || click.shiftKey || click.altKey) return false;

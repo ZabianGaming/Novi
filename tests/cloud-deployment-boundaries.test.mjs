@@ -12,6 +12,7 @@ import { LocalLibraryClient } from "../modules/library/client.ts";
 import { getLocalLibraryConfiguration } from "../modules/library/config.ts";
 import { loadTorBoxPlaybackSettings } from "../modules/torbox/playback-settings.ts";
 import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 async function cloud(run) {
   const values = { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:3101", NOVI_MEDIA_WORKER_TOKEN: "fixture", SUPABASE_URL: "https://fixture.example", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "fixture" };
@@ -62,7 +63,7 @@ test("request proxy applies the cloud boundary after user authentication and ori
     "next/server": { NextResponse: { next: () => new Response(null) } },
     "@supabase/ssr": { createServerClient: () => ({ auth: { getClaims: async () => ({ data: { claims: authenticated ? { sub: "viewer", email: "owner@example.test" } : null } }) } }) },
   };
-  const context = { exports: {}, Response, crypto, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, Response, crypto, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const request = (path, hostile = false) => ({ url: `https://novi.test${path}`, nextUrl: new URL(`https://novi.test${path}`), method: "GET", cookies: { getAll: () => [] }, headers: new Headers(hostile ? { "x-hostile": "1" } : {}) });
   assert.equal((await context.exports.proxy(request("/api/v1/library/layout"))).status, 401);
@@ -81,7 +82,7 @@ test("cloud settings navigation omits local panes and stale local pane children 
     react: { createContext: () => ({ Provider: "context" }), useContext: () => "library", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "library" },
     "react/jsx-runtime": { jsx, jsxs: jsx },
   };
-  const context = { exports: {}, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/settings/settings-workspace.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const tree = context.exports.SettingsWorkspace({ children: "content" });
   assert.equal(tree.props.children.props.children[1].props.onClickCapture, preventIndirectTextFieldFocus, "settings keep their real direct-textbox focus handler");
@@ -129,7 +130,7 @@ test("cloud subtitle lookup skips embedded worker extraction for stale clients w
     "@/modules/library/client": { LocalLibraryClient: class { async remoteEnglishSubtitle() { workerCalls++; assert.fail("Worker extraction"); } } },
     "@/modules/torbox/stream-guard": { getGuardedTorBoxSource: () => assert.fail("Embedded source fetch") },
   };
-  const context = { exports: {}, Response, URL, fetch, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, Response, URL, fetch, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/subtitles/english/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const response = await context.exports.GET(new Request("https://novi.test/api/v1/subtitles/english?title=Example&mediaType=movie&torrentId=1&fileId=0"));
   assert.equal(response.status, 200); assert.equal(response.headers.get("x-novi-subtitle-source"), "torbox-sidecar"); assert.equal(workerCalls, 0);

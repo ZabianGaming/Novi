@@ -1,6 +1,6 @@
 import type { IndexerDefinition } from "./types";
 
-export const builtInIndexerDefinitions: readonly IndexerDefinition[] = [
+const builtInIndexerDefinitions: readonly IndexerDefinition[] = [
   {
     definitionId: "audiobookbay",
     name: "AudiobookBay",

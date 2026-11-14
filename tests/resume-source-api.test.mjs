@@ -8,9 +8,10 @@ import ts from 'typescript';
 import { directFormatAllowed } from '../modules/acquisition/direct-format.ts';
 import { acceptsPlaybackLanguage } from '../modules/acquisition/release-language.ts';
 import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
+import * as httpProblem from "../modules/http/problem.ts";
 
 function compile(path, dependencies = {}) {
-  const context = {exports:{}, Response, URL, URLSearchParams, require:name => { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
+  const context = {exports:{}, Response, URL, URLSearchParams, require:name => { if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
     assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name];
   }};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url),'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);

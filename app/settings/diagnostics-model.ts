@@ -1,7 +1,7 @@
 export interface DiagnosticActivity { id: string; severity: string; category: string; message: string; createdAt: string; detail?: unknown; }
 export interface DiagnosticSession { id: string; deviceId: string; itemId: string; state: string; positionSeconds: number; failureCode: string | null; lastHeartbeatAt: string; updatedAt?: string; }
 export interface DiagnosticTranscode { id: string; state: string; weight: number; subscribers: number; diagnostic: string | null; updatedAt: string; }
-export interface DiagnosticEntry { id: string; timestamp: string; severity: string; source: "activity" | "session" | "transcode"; category: string; message: string; detail: unknown; }
+interface DiagnosticEntry { id: string; timestamp: string; severity: string; source: "activity" | "session" | "transcode"; category: string; message: string; detail: unknown; }
 const severityFor = (state: string, failure: unknown) => failure || ["failed", "error"].includes(state) ? "error" : ["stalled", "retry"].includes(state) ? "warning" : "info";
 
 /** Session/job rows are latest-state snapshots, not fabricated historical events. */

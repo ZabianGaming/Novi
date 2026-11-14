@@ -3,11 +3,11 @@ import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
 import { cloudActivityEnabled } from "../observability/cloud-store.ts";
 import { cloudEventsEnabled } from "../events/cloud-store.ts";
 
-export const EXECUTABLE_RETENTION_CATEGORIES = ["jobs", "activity", "events"] as const;
-export type ExecutableRetentionCategory = typeof EXECUTABLE_RETENTION_CATEGORIES[number];
+const EXECUTABLE_RETENTION_CATEGORIES = ["jobs", "activity", "events"] as const;
+type ExecutableRetentionCategory = typeof EXECUTABLE_RETENTION_CATEGORIES[number];
 const countKeys = ["jobs", "job_history", "activity", "events", "event_receipts"] as const;
 type Counts = Record<typeof countKeys[number], number>;
-export interface RetentionExecutionResult { status: "disabled" | "busy" | "completed"; totalDeleted: number; deleted: Counts }
+interface RetentionExecutionResult { status: "disabled" | "busy" | "completed"; totalDeleted: number; deleted: Counts }
 const emptyResult = (): RetentionExecutionResult => ({ status: "disabled", totalDeleted: 0, deleted: { jobs: 0, job_history: 0, activity: 0, events: 0, event_receipts: 0 } });
 export class RetentionExecutionError extends Error {
   readonly status = 503;

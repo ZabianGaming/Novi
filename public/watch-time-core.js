@@ -1,6 +1,6 @@
+import { createOutboxFlusher } from "./outbox-core.js";
 // Immutable, account-owned measured intervals. No media positions leave the player.
 const PREFIX = "novi:watch-time-outbox:v1:";
-const running = new Map();
 let timer;
 export function pendingWatchTime(owner) {
   const entries=[];
@@ -19,23 +19,7 @@ export function queueWatchTime(owner,item) {
     clearTimeout(timer); timer=setTimeout(()=>void flushWatchTime(owner),300);
   } catch { /* Device storage must not interrupt playback. */ }
 }
-export function flushWatchTime(owner) {
-  if(!owner) return Promise.resolve(false);
-  if(running.has(owner)) return running.get(owner);
-  const work=(async()=>{
-    let snapshot; try { snapshot=pendingWatchTime(owner); } catch { return false; }
-    for(let offset=0;offset<snapshot.length;offset+=10) {
-      const entries=snapshot.slice(offset,offset+10);
-      try {
-        const response=await fetch("/api/v1/watch-time",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({expectedUserId:owner,items:entries.map(entry=>entry.item)}),keepalive:true,signal:AbortSignal.timeout(10000)});
-        if(!response.ok) return false;
-        for(const entry of entries) if(localStorage.getItem(entry.key)===entry.value) localStorage.removeItem(entry.key);
-      } catch { return false; }
-    }
-    return true;
-  })().finally(()=>running.delete(owner));
-  running.set(owner,work); return work;
-}
+export const flushWatchTime = createOutboxFlusher({ pending: owner => pendingWatchTime(owner), endpoint: "/api/v1/watch-time" });
 
 // Native timeupdate confirms forward movement, but performance.now is the clock.
 // Missing >2.5s, implausible jumps and clock discontinuities are never extrapolated.

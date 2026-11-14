@@ -158,7 +158,7 @@ for (const target of ["preview", "production"]) {
       if (command === "git") {
         if (args[0] === "symbolic-ref") return branch;
         if (args[0] === "rev-parse") return changed && commands.some(c => c.includes("scripts/test-cloud-runtime.mjs")) ? "b".repeat(40) : sha;
-        if (args[0] === "status") return dirty ? " M app/page.tsx" : "?? .vite/";
+        if (args[0] === "status") return dirty ? " M app/page.tsx" : "";
         if (args[0] === "ls-remote") return `${unpushed ? "c".repeat(40) : sha}\t${options.ref}`;
       }
       if (args[0] === "scripts/build-cloud.mjs" && failBuild) throw new Error("Build failed");

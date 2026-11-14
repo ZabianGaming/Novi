@@ -1,8 +1,9 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { saveViewingTimeZone, saveWatchTime, validTimelineDate, validTimeZone, validWatchContribution, watchTimeTotals } from "@/modules/playback/watch-time";
+import { readJson, NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function problem(status: number, detail: string) { return Response.json({ status, detail }, { status, headers }); }
 export async function GET(request: Request) {
@@ -19,7 +20,7 @@ export async function GET(request: Request) {
 async function write(request: Request, preference: boolean) {
   const user = await getNoviUser(); if (!user) return problem(401,"Sign in to save watch time.");
   if (Number(request.headers.get("content-length"))>524288) return problem(413,"The watch-time batch is too large.");
-  let parsed: unknown; try { parsed = await request.json(); } catch { return problem(400,"A valid request is required."); }
+  const parsed = await readJson(request, () => problem(400,"A valid request is required.")); if (parsed instanceof Response) return parsed;
   if (!parsed || typeof parsed!=="object" || Array.isArray(parsed)) return problem(400,"A valid request is required.");
   const value = parsed as Record<string,unknown>;
   if (value.expectedUserId!==user.id) return problem(409,"Keep watch time with its original account.");

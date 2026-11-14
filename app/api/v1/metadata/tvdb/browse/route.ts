@@ -1,5 +1,7 @@
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Catalog browse error");
 
 const MAX_LIMIT = 60;
 const DEFAULT_LIMIT = 36;
@@ -25,6 +27,3 @@ export async function GET(request: Request) {
   }
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "Catalog browse error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } });
-}

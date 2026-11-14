@@ -1,7 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 
-export const pairingPollSeconds = 5;
-export type PairingOperation = "start" | "status" | "lookup" | "approve" | "decline" | "cancel";
+const pairingPollSeconds = 5;
+type PairingOperation = "start" | "status" | "lookup" | "approve" | "decline" | "cancel";
 export interface PairingRecord {
   state: string; expiresAt?: string; retryAfterSeconds?: number;
   target?: string; label?: string;

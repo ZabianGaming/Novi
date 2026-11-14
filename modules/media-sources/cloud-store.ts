@@ -14,7 +14,7 @@ export function cloudSourcesEnabled() {
   if (mode === "supabase" && !cloudCatalogEnabled()) throw new SourceStorageError();
   return mode === "supabase";
 }
-export async function sourceResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+async function sourceResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
   try { const result = await operation(); if (result.error) throw result.error; return result.data; }
   catch { throw new SourceStorageError(); }
 }
@@ -25,7 +25,7 @@ export interface SourceRecord {
   fingerprint: string; probe_version: number; last_probed_at?: string | null; last_error?: string | null; created_at?: string; updated_at?: string;
 }
 export type SourceInput = Pick<SourceRecord, "id" | "item_id" | "provider" | "provider_key" | "protocol" | "display_name" | "fingerprint"> & Partial<SourceRecord>;
-export type SourcePatch = Pick<SourceRecord, "id"> & Partial<SourceRecord>;
+type SourcePatch = Pick<SourceRecord, "id"> & Partial<SourceRecord>;
 export interface StreamRecord { id: string; source_id: string; stream_index: number; codec_type: string; codec_name: string; [key: string]: unknown }
 export function probeStreamRecords(sourceId: string, streams: Array<{ index: number; codecType: string; codecName: string }>): StreamRecord[] {
   const aliases: Record<string, string> = { index: "stream_index", default: "disposition_default", forced: "disposition_forced", hearingImpaired: "disposition_hearing_impaired" };
@@ -82,12 +82,6 @@ export async function commitSourceRegistration(database: D1Database, items: Cata
   await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: ["movie", "series", "episode"].includes(item.kind) })), externalIds);
   await upsertCloudSources(sources, streams);
   await database.batch([...catalogIdentityStatements(database, items), ...sourceIdentityStatements(database, sources), ...localLinks]);
-}
-export async function syncAssetSourceStreams(database: D1Database, assetId: string) {
-  if (!cloudSourcesEnabled()) return;
-  const row = await sourceByProviderKey(database, "local", assetId, false); if (!row) return;
-  const streams = (await database.prepare("SELECT * FROM media_streams WHERE asset_id=? ORDER BY stream_index").bind(assetId).all<StreamRecord>()).results.map(({ asset_id, ...stream }) => { void asset_id; return { ...stream, source_id: row.id }; });
-  await upsertCloudSources([{ id: row.id }], streams);
 }
 export async function setAssetSourcesAvailability(database: D1Database, assetId: string, available: boolean) {
   if (!cloudSourcesEnabled()) return;

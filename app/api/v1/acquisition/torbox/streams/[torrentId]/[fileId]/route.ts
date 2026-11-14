@@ -6,6 +6,9 @@ import { getGuardedTorBoxSource, openGuardedTorBoxStream, TorBoxStreamGuardError
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+import { problemFor, json } from "@/modules/http/problem";
+const routeProblem = problemFor("TorBox streaming error");
+const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, retryAfter ? { headers: { "retry-after": String(retryAfter) } } : {});
 
 /** Resolve the administrator's raw-file preview without implicitly starting a proxy. */
 export async function POST(_request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
@@ -17,10 +20,10 @@ export async function POST(_request: Request, context: { params: Promise<{ torre
   if (!database && !cloudConfigurationEnabled()) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
   try {
     const {directStreamingEnabled}=await loadTorBoxPlaybackSettings(database);
-    if (!directStreamingEnabled) return Response.json({delivery:"novi",streamUrl:`/api/v1/acquisition/torbox/streams/${torrent}/${file}`},{headers:{"cache-control":"private, no-store"}});
+    if (!directStreamingEnabled) return json({delivery:"novi",streamUrl:`/api/v1/acquisition/torbox/streams/${torrent}/${file}`});
     const source=await getGuardedTorBoxSource(torrent,file);
     assertBrowserSafeTorBoxUrl(source.url);
-    return Response.json({delivery:"torbox-direct",streamUrl:source.url.toString()},{headers:{"cache-control":"private, no-store"}});
+    return json({delivery:"torbox-direct",streamUrl:source.url.toString()});
   } catch (error) {
     if (error instanceof TorBoxStreamGuardError || error instanceof TorBoxClientError) return problem(error.status,error.code,error.message,error.retryAfter);
     return problem(502,"torbox_stream_unavailable","The TorBox stream is currently unavailable.");
@@ -48,6 +51,3 @@ export async function GET(request: Request, context: { params: Promise<{ torrent
   }
 }
 
-function problem(status: number, code: string, detail: string, retryAfter?: number) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox streaming error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after": String(retryAfter) } : {}) } });
-}

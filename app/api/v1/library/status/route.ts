@@ -8,6 +8,8 @@ import { ensureNoviSchema } from "@/modules/persistence";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { discoverLocalAssets } from "@/modules/library/discovery";
 import { TvdbClient } from "@/modules/tvdb/client";
+import { problemFor, json } from "@/modules/http/problem";
+const problem = problemFor("Library status error");
 
 export async function GET(request: Request) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to see library availability.");
@@ -16,7 +18,7 @@ export async function GET(request: Request) {
   const mediaType = parameters.get("mediaType");
   if (!Number.isSafeInteger(tvdbId) || tvdbId < 1 || (mediaType !== "series" && mediaType !== "movie")) return problem(400, "invalid_status_query", "A valid TVDB ID and media type are required.");
   const database = getRuntimeBindings().DB;
-  if (!database) return Response.json({ entries: [] }, { headers: { "cache-control": "private, no-store" } });
+  if (!database) return json({ entries: [] });
   await ensureNoviSchema(database);
   // Files copied in by another manager have no Novi database row yet. Resolve
   // canonical metadata server-side, ask the isolated worker to scan safely, and
@@ -31,7 +33,7 @@ export async function GET(request: Request) {
     } catch { /* Existing registered assets remain available if discovery or metadata is temporarily unavailable. */ }
   }
   const assets = await database.prepare("SELECT a.id, a.scope, a.season_number AS seasonNumber, a.episode_number AS episodeNumber, a.state, a.container, a.duration, f.size, f.storage_key AS relativePath FROM media_assets a LEFT JOIN media_files f ON f.asset_id = a.id WHERE a.tvdb_id = ? AND a.media_type = ? AND a.state != 'replaced' ORDER BY a.updated_at DESC").bind(tvdbId, mediaType).all<Record<string, unknown>>();
-  if (!assets.results.length) return Response.json({ entries: [] }, { headers: { "cache-control": "private, no-store" } });
+  if (!assets.results.length) return json({ entries: [] });
   const streams = await database.prepare("SELECT asset_id AS assetId, codec_type AS codecType, codec_name AS codecName, width, height, channels FROM media_streams WHERE asset_id IN (SELECT id FROM media_assets WHERE tvdb_id = ? AND media_type = ? AND state != 'replaced')").bind(tvdbId, mediaType).all<Record<string, unknown>>();
 
   // The database records what Novi believes; the worker reports what is on
@@ -63,7 +65,6 @@ export async function GET(request: Request) {
     if (isAdmin(user) && row.relativePath) entry.path = `${base || "<server default>"}/${row.relativePath}`;
     return entry;
   });
-  return Response.json({ entries }, { headers: { "cache-control": "private, no-store" } });
+  return json({ entries });
 }
 
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Library status error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

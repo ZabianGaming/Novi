@@ -6,7 +6,7 @@ const DEFAULT_LIMIT = 24;
 const DEFAULT_FLOOR = 0.34;
 const MAX_COMPARE = 200;
 
-export interface RankOptions { limit?: number; floor?: number }
+interface RankOptions { limit?: number; floor?: number }
 
 /** Character-level closeness of two already-squashed strings, 0 for unrelated and 1 for identical. */
 export function similarity(left: string, right: string) {

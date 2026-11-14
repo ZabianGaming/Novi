@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { TorBoxClient } from "../modules/torbox/client.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 test("AirLock uses the full torrent quota, changes only the flag and verifies fresh account metadata", async () => {
   const previous = process.env.TORBOX_API_KEY; process.env.TORBOX_API_KEY = "test-private-key";
@@ -51,7 +52,7 @@ function routeFixture() {
       async setAirlocked(id, value) { state.writes.push([id, value]); return { ...download, airlocked: value }; }
     } },
   };
-  const context = { exports: {}, Response, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, Response, require: name => { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/library/airlock/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return { state, request: (input = {}) => context.exports.POST(new Request("https://novi.test/api/v1/library/airlock", { method: "POST", body: JSON.stringify({ action: "save", title: { tvdbId: 1, name: "Movie", mediaType: "movie", year: "2000" }, target: { kind: "title" }, torrentId: 1, ...input }) })) };
 }
@@ -85,7 +86,10 @@ export function airlockFixture(series = false, compact = false) {
     "./title/title-action-bar.module.css": { default: new Proxy({}, { get: (_, key) => `a_${key}` }) },
     "./acquisition-client": { acquireWatch: async () => { acquisitions++; return "/watch/1/0"; } },
   };
-  const environment = { exports: {}, AbortController, setTimeout: fn => setTimeout(fn, 0), clearTimeout, require: name => dependencies[name], fetch: async (_url, init) => {
+  const modalDialog = { exports: {}, require: name => { assert.equal(name, "react"); return dependencies.react; } };
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/use-modal-dialog.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, modalDialog);
+  dependencies["./use-modal-dialog"] = modalDialog.exports;
+  const environment = { exports: {}, AbortController, setTimeout: fn => setTimeout(fn, 0), clearTimeout, require: name => name === "@/modules/http/problem" ? httpProblem : dependencies[name], fetch: async (_url, init) => {
     const body = JSON.parse(init.body); calls.push(body);
     if (body.action !== "status") { locked = body.action === "save"; pending = 2; return Response.json({ pending: true }); }
     const visible = pending-- > 0 ? !locked : locked;

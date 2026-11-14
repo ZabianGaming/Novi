@@ -1,8 +1,9 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { listRecentSearches, updateRecentSearch } from "@/modules/accounts/recent-searches";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
+import { readJson, NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 export async function GET() {
   const user = await getNoviUser(); if (!user) return problem(401, "Sign in to load recent searches.");
   try { return Response.json({ userId: user.id, queries: await listRecentSearches(user.id) }, { headers }); }
@@ -11,7 +12,7 @@ export async function GET() {
 
 async function mutate(request: Request, remove: boolean) {
   const user = await getNoviUser(); if (!user) return problem(401, "Sign in to update recent searches.");
-  let value: unknown; try { value = await request.json(); } catch { return problem(400, "A recent search is required."); }
+  const value = await readJson(request, () => problem(400, "A recent search is required.")); if (value instanceof Response) return value;
   if (!value || typeof value !== "object" || Array.isArray(value)) return problem(400, "A recent search is required.");
   const row = value as Record<string, unknown>;
   if (typeof row.expectedUserId !== "string" || !row.expectedUserId) return problem(400, "An authenticated account is required.");

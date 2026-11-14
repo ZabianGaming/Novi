@@ -6,5 +6,3 @@ export interface BrowseSectionData {
   grid?:{items:BrowseItem[];offset:number;total:number};
   artwork?:{key:string;src:string}|null;notice?:string;
 }
-export function browseSections(view:BrowseView):BrowseSection[]{return view==="watchlist"?["watchlist"]:["continue","watchlist","discovery"];}
-export function initialRails(view:BrowseView):BrowseRail[]{return view==="watchlist"?[]:[{id:"continue",title:"Continue Watching",items:[]},{id:"trending",title:view==="movie"?"Trending movies":view==="series"?"Trending shows":"Trending",items:[]},{id:"watchlist",title:"Your Watchlist",items:[]},{id:"releases",title:"New releases",items:[]}];}

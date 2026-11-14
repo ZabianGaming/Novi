@@ -28,9 +28,10 @@ test("rows exclude current film and collection duplicates from recommendations",
  const rows=await relatedMovies(title,provider(),["action"]);
  assert.deepEqual(rows.collection.map(x=>x.tvdbId),[2,3]);assert.deepEqual(rows.recommendations.map(x=>x.tvdbId),[9]);assert.equal(rows.recommendationSource,"genres");
 });
-test("large collections retain every film rather than truncate to recommendation size",async()=>{
- const rows=await relatedMovies(title,provider({movieCollectionIds:async()=>Array.from({length:27},(_,i)=>i+1)}),[]);
- assert.equal(rows.collection.length,26);
+test("large collections page through every film rather than truncate to recommendation size",async()=>{
+ const source=provider({movieCollectionIds:async()=>Array.from({length:27},(_,i)=>i+1)});
+ const first=await relatedMovies(title,source,[]);const second=await relatedMovies(title,source,[],undefined,{collectionOffset:first.collectionNextOffset});
+ assert.equal(first.collectionTotal,26);assert.equal(first.collection.length+second.collection.length,26);assert.equal(second.collectionNextOffset,null);
 });
 test("partial collection failures leave other movies and recommendations available",async()=>{
  const rows=await relatedMovies(title,provider({getTitle:async(type,id)=>{if(id===2)throw Error("offline");return movie(id,"2006");}}),["action"]);

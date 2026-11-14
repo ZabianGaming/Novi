@@ -2,8 +2,9 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { curatedLinkDetails, CuratedLinkError, deleteCuratedLink, listCuratedLinks, refreshCuratedLink } from "@/modules/acquisition/curated-link-dashboard";
 import { PLAYBACK_QUALITY_PROFILES } from "@/modules/profiles/playback-quality";
+import { NO_STORE } from "@/modules/http/problem";
 
-const headers = { "cache-control": "private, no-store" };
+const headers = NO_STORE;
 const validHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 
 export async function GET(request: Request) {

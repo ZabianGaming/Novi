@@ -1,4 +1,4 @@
-export type DeploymentMode = "local" | "cloud";
+type DeploymentMode = "local" | "cloud";
 
 /** Deployment-only switch. Supabase-backed local servers remain local by default. */
 export function deploymentMode(environment: Record<string, string | undefined> = process.env): DeploymentMode {

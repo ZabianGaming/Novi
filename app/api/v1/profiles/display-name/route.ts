@@ -1,4 +1,5 @@
 import { createSupabaseServerClient, getNoviUser } from "@/modules/accounts/supabase-server";
+import { json } from "@/modules/http/problem";
 
 export async function PUT(request: Request) {
   const client = await createSupabaseServerClient();
@@ -19,5 +20,5 @@ export async function PUT(request: Request) {
   } catch { return reply({ detail: "Your display name could not be updated. Try again shortly." }, 503); }
 }
 function reply(value: unknown, status = 200) {
-  return Response.json(value, { status, headers: { "cache-control": "private, no-store" } });
+  return json(value, { status });
 }

@@ -1,4 +1,3 @@
-import type { TorBoxDownload } from "../torbox/client";
 import type { NormalizedIndexerResult } from "../indexers/types";
 import { BUILT_IN_SEARCH_PROFILES, type SearchProfile } from "../profiles/search-profiles.ts";
 import { animeAudioTier } from "./anime.ts";
@@ -21,10 +20,6 @@ export function rankBrowserCandidates(candidates: NormalizedIndexerResult[], pro
     }
     return candidateScore(right, profile, extent, options) - candidateScore(left, profile, extent, options);
   });
-}
-
-export function isBrowserCompatibleDownload(download: TorBoxDownload) {
-  return download.files.some((file) => file.streamable && isBrowserCompatibleName(`${download.name} ${file.name}`));
 }
 
 export function isBrowserCompatibleName(value: string) {

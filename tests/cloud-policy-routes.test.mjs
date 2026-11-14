@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { PolicyStorageError, policyStorageResponse } from "../modules/settings/cloud-policy-store.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 class DomainError extends Error {}
 function fixture(path) {
@@ -25,7 +26,7 @@ function fixture(path) {
     "@/modules/library/retention": { RetentionError: DomainError, listRetentionPolicies: () => run("retention", []), setRetentionPolicy: input => run("save-retention", { ...input, id: "policy" }) },
     "@/modules/acquisition/service": { enqueueRetention: async () => { state.calls.push("enqueue"); if (state.queueFails) throw Error("Queue offline"); return { enqueued: 1 }; } },
   };
-  const context = { exports: {}, Response, Request, URL, Number, require(name) { assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, Request, URL, Number, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(`../app/api/v1/${path}/route.ts`, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const invoke = (method, body) => context.exports[method](new Request("https://novi.test/?id=fixture-indexer&query=movie&tvdbId=77&mediaType=movie", { method, ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }) }));
   return { state, invoke };

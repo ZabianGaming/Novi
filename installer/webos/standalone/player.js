@@ -21,7 +21,7 @@
           pendingProgress[progressKey(record.expectedUserId, record.key)] = record;
         }
       });
-    } catch (error) { /* Continue with an in-memory queue when storage is unavailable. */ }
+    } catch { /* Continue with an in-memory queue when storage is unavailable. */ }
 
     function progressKey(owner, key) { return owner + ":" + key; }
     function persistProgress() {
@@ -30,7 +30,7 @@
       });
       keys.slice(24).forEach(function (key) { delete pendingProgress[key]; });
       try { localStorage.setItem(queueStorage, JSON.stringify(keys.slice(0, 24).map(function (key) { return pendingProgress[key]; }))); }
-      catch (error) { /* Live checkpoints still work. */ }
+      catch { /* Live checkpoints still work. */ }
     }
     function sendProgress(record, keepalive) {
       var key = progressKey(record.expectedUserId, record.key);
@@ -64,11 +64,11 @@
     function getDevice() {
       if (device) return device;
       var id;
-      try { id = localStorage.getItem("novi.tv.playback-device"); } catch (error) { /* Session-only identity. */ }
+      try { id = localStorage.getItem("novi.tv.playback-device"); } catch { /* Session-only identity. */ }
       if (!/^device_[a-f0-9]{32}$/.test(id || "")) {
         var bytes = crypto.getRandomValues(new Uint8Array(16));
         id = "device_" + Array.prototype.map.call(bytes, function (byte) { return ("0" + byte.toString(16)).slice(-2); }).join("");
-        try { localStorage.setItem("novi.tv.playback-device", id); } catch (error) { /* Session-only identity. */ }
+        try { localStorage.setItem("novi.tv.playback-device", id); } catch { /* Session-only identity. */ }
       }
       function supported(types) {
         return Object.keys(types).filter(function (name) { return !!video.canPlayType(types[name]); });
@@ -128,7 +128,7 @@
         video.currentTime = target;
         state.seekTarget = video.seeking || Math.abs(video.currentTime - target) > 0.1 ? target : null;
         if (state.seekTarget == null) state.position = video.currentTime;
-      } catch (error) { /* This stream may not be seekable. */ }
+      } catch { /* This stream may not be seekable. */ }
       updateTimeline();
       reveal();
     }
@@ -570,7 +570,7 @@
       if (video.readyState >= 2 && Number.isFinite(video.duration) && video.duration > 0 && !video.seeking) {
         var target = Math.min(current.pendingPosition, Math.max(0, video.duration - 1));
         if (Math.abs(video.currentTime - target) <= 0.25) { startStream(current); return; }
-        try { video.currentTime = target; } catch (error) { /* Retry after the stream becomes seekable. */ }
+        try { video.currentTime = target; } catch { /* Retry after the stream becomes seekable. */ }
       }
       current.resumeTimer = setTimeout(function () { tryResume(current); }, 400);
     }

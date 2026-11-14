@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable @next/next/no-html-link-for-pages */
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useSyncExternalStore } from "react";

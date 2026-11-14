@@ -6,9 +6,10 @@ import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { normalizePlaybackSettings, DEFAULT_PLAYBACK_SETTINGS } from "../modules/playback/settings.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 function compile(path, dependencies) {
-  const context = { exports: {}, Response, require: name => { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, Response, require: name => { if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -48,11 +49,11 @@ test("server-side selection reads the saved preference instead of accepting a cl
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, STREAMING_PRESETS: [] },
     "../playback/settings.ts": { loadPlaybackSettings: async () => ({ preferConservativeFormats: enabled }) },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ quality: 70, efficientSize: 60 }) },
-    "../runtime": { getRuntimeBindings: () => ({}) },
+    "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
     "./version-store": { versionItemKey: () => null },
   };
   const source = readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8") + "\nexport { playbackSelection };";
-  const context = { exports: {}, require: name => name.includes("/deployment/profile") ? deploymentProfile : name.includes("/deployment/capabilities") ? deploymentCapabilities : dependencies[name] ?? {} };
+  const context = { exports: {}, require: name => name === "@/modules/http/problem" ? httpProblem : name.includes("/deployment/profile") ? deploymentProfile : name.includes("/deployment/capabilities") ? deploymentCapabilities : dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const input = { directOnly: true, streamingProfile: { preset: "balanced" }, preferConservativeFormats: false };
   assert.equal((await context.exports.playbackSelection(input)).preferConservativeFormats, true);

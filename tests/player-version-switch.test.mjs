@@ -40,6 +40,9 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     fetch:async(url,init)=>{requests.push({url,...init});return new Response(null,{status:204});},
   };
   const source=readFileSync(new URL("../app/watch/player.tsx",import.meta.url),"utf8").replace("useState<SessionDelivery | null>(null)","useState<SessionDelivery | null>(initialFixtureSession)").replace("sessionDeliveryRef.current = sessionDelivery;", "sessionDeliveryRef.current = sessionDelivery; globalThis.fixtureDelivery = sessionDelivery;").replace("recoverDirectCopy.current = () => {", "globalThis.fixtureRefresh = refreshDirect; globalThis.fixtureRecover = recoverDirectCopy.current = () => {");
+  const sessionEffects={...environment,exports:{}};
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/watch/session-effects.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,sessionEffects);
+  deps["./session-effects"]=sessionEffects.exports;
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,environment);
   const props={canonicalItemId:"item_movie_tvdb_1",sourceId:"source_torbox_1_0",torrentId:"1",fileId:"0",torboxDirectStreamingEnabled:true,context:{tvdbId:1,mediaType:"movie",name:title,year:"2020"}};
   const render=()=>{cursor=0;const tree=environment.exports.NoviPlayer(props);initialized=true;return tree;};

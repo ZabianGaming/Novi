@@ -5,19 +5,20 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } from "@/modules/torbox/playback-settings";
 import { cloudConfigurationEnabled, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+import { problemFor, readJson, json } from "@/modules/http/problem";
+const problem = problemFor("TorBox settings error");
 
 export async function GET() {
   const access = await admin();
   if (access instanceof Response) return access;
-  try { return Response.json({ settings: await loadTorBoxPlaybackSettings(access.database) }, { headers: { "cache-control": "private, no-store" } }); }
+  try { return json({ settings: await loadTorBoxPlaybackSettings(access.database) }); }
   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
 }
 
 export async function PUT(request: Request) {
   const access = await admin();
   if (access instanceof Response) return access;
-  let value: unknown;
-  try { value = await request.json(); } catch { return problem(400, "invalid_torbox_settings", "JSON settings are required."); }
+  const value = await readJson(request, () => problem(400, "invalid_torbox_settings", "JSON settings are required.")); if (value instanceof Response) return value;
   if (!value || typeof value !== "object" || Array.isArray(value) || !("directStreamingEnabled" in value) || typeof value.directStreamingEnabled !== "boolean") {
     return problem(400, "invalid_torbox_settings", "Direct streaming must be enabled or disabled.");
   }
@@ -25,7 +26,7 @@ export async function PUT(request: Request) {
   const settings = { directStreamingEnabled: value.directStreamingEnabled };
   try { await writeServerConfiguration(access.database, { [TORBOX_PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings.directStreamingEnabled) }); }
   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
-  return Response.json({ settings }, { headers: { "cache-control": "private, no-store" } });
+  return json({ settings });
 }
 
 async function admin() {
@@ -37,6 +38,3 @@ async function admin() {
   return { database };
 }
 
-function problem(status: number, code: string, detail: string) {
-  return Response.json({ type: `https://novi.local/problems/${code}`, title: "TorBox settings error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
-}

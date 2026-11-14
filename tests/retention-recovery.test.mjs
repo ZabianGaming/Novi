@@ -34,7 +34,7 @@ test('R22 personal recovery preserves nonzero epochs, offsets, history and measu
   await db.query('select novi_record_watch_time($1)',[JSON.stringify([{viewing,streamId:crypto.randomUUID(),sequence:1,startedAt:viewing.firstObservedAt,endedAt:viewing.lastObservedAt}])]);
   await db.query("select novi_save_progress($1,'{}')",[JSON.stringify([{resumeGeneration:2,key:'movie:123',tvdbId:123,mediaType:'movie',name:'Synthetic',year:null,positionSeconds:75,durationSeconds:300,completed:false,watchedAt:viewing.lastObservedAt}])]);
   await db.query('select novi_save_listening_progress($1)',[JSON.stringify({resumeGeneration:1,bookId:'OL123W',title:'Book',author:'Author',coverUrl:null,chapterIndex:2,positionSeconds:10,totalPositionSeconds:50,durationSeconds:300,playbackRate:1,completed:false,updatedAt:viewing.lastObservedAt})]);
-  snapshot=(await db.query(await readFile(new URL('../docs/resume-recovery-export.sql',import.meta.url),'utf8'))).rows[0].recovery;
+  snapshot=(await db.query(await readFile(new URL('../docs/archive/retention/resume-recovery-export.sql',import.meta.url),'utf8'))).rows[0].recovery;
  }finally{await db.close();}
  const proof=await verifyPersonalRecovery(snapshot);assert.deepEqual(proof.restored,{novi_viewing_preferences:1,novi_resume_epochs:2,novi_viewing_history:1,novi_watch_coverage:1,novi_playback_progress:1,novi_audiobook_progress:1});assert.equal(proof.fullPayloadChecksumsMatch,true);
  const bad=structuredClone(snapshot);bad.owners=[];await assert.rejects(()=>verifyPersonalRecovery(bad),/scope/);

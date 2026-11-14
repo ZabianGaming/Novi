@@ -3,6 +3,7 @@ import { normalizeStreamingProfile, STREAMING_PRESETS, validStreamingProfile } f
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { listSearchProfiles } from "@/modules/profiles/search-profiles";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { json } from "@/modules/http/problem";
 
 export async function GET() {
   const user = await getNoviUser();
@@ -24,4 +25,4 @@ export async function PUT(request: Request) {
   if (refreshed.error) return reply({ detail: "Your profile was saved. Sign in again to use the updated preference." }, 503);
   return reply({ profile: normalizeStreamingProfile(value) });
 }
-function reply(value: unknown, status = 200) { return Response.json(value, { status, headers: { "cache-control": "private, no-store" } }); }
+function reply(value: unknown, status = 200) { return json(value, { status }); }

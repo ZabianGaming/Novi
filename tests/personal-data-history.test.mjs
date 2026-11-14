@@ -1,3 +1,4 @@
+import * as progressRecord from "../modules/playback/progress-record.ts";
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ test('online episode watched status loads and persists when offline modules cann
  const episode={key:'series:42:s1:e2',mediaType:'series',tvdbId:42,name:'Series',year:null,seasonNumber:1,episodeNumber:2,completed:true,positionSeconds:0,durationSeconds:0,watchedAt:'2026-11-02T00:00:00Z'};
  let remote=[episode], notifications=0, loads=0, rejectWrites=false;const sent=[];
  const compiled=ts.transpileModule(readFileSync(new URL('../app/playback-history.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const context={exports:{},require:path=>path.includes('resume-core')?resumeCore:path.includes('progress-policy')?policy:path.includes('offline-modules')?{loadOfflineModules:async()=>{loads++;throw new Error('Unsupported offline module');}}:{ACCOUNT_CHANGED_EVENT:'account-change',recordManualViewing(){}},localStorage:storage,window:{dispatchEvent(){notifications++;},addEventListener(){},removeEventListener(){}},CustomEvent:class{},URLSearchParams,fetch:async(_url,options)=>{
+ const context={exports:{},require:path=>path.includes('progress-record')?progressRecord:path.includes('resume-core')?resumeCore:path.includes('progress-policy')?policy:path.includes('offline-modules')?{loadOfflineModules:async()=>{loads++;throw new Error('Unsupported offline module');}}:{ACCOUNT_CHANGED_EVENT:'account-change',recordManualViewing(){}},localStorage:storage,window:{dispatchEvent(){notifications++;},addEventListener(){},removeEventListener(){}},CustomEvent:class{},URLSearchParams,fetch:async(_url,options)=>{
    if(options?.method==='PUT'){const body=JSON.parse(options.body);sent.push(body);if(rejectWrites)return new Response(null,{status:503});remote=[...body.items,...remote.filter(item=>!body.removedKeys.includes(item.key)&&!body.items.some(next=>next.key===item.key))];return Response.json({resumeStates:[]});}
    return Response.json({userId:'alice',items:remote});
  }};
@@ -42,7 +43,7 @@ test('fresh authenticated history ignores old test caches and durably retries fa
  let source=readFileSync(new URL('../app/playback-history.ts',import.meta.url),'utf8');
  source=source.replace(/async function offlineCore\(\) \{[\s\S]*?\n\}/,'async function offlineCore() { return testCore; }');
  const compiled=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
- const context={exports:{},require:path=>path.includes('resume-core')?resumeCore:path.includes('progress-policy')?policy:({ACCOUNT_CHANGED_EVENT:'account-change'}),testCore:core,localStorage:storage,window:{dispatchEvent(){},addEventListener(){},removeEventListener(){}},CustomEvent:class{},URLSearchParams,fetch:async(url,options)=>{
+ const context={exports:{},require:path=>path.includes('progress-record')?progressRecord:path.includes('resume-core')?resumeCore:path.includes('progress-policy')?policy:({ACCOUNT_CHANGED_EVENT:'account-change'}),testCore:core,localStorage:storage,window:{dispatchEvent(){},addEventListener(){},removeEventListener(){}},CustomEvent:class{},URLSearchParams,fetch:async(url,options)=>{
   if(options?.method==='PUT'){sent.push(JSON.parse(options.body));return new Response(null,{status:fail?503:200});}
   reads++;return Response.json({userId:'alice',items:remote});
  }};

@@ -2,6 +2,7 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { LocalLibraryClient } from "@/modules/library/client";
 import { getGuardedTorBoxSource } from "@/modules/torbox/stream-guard";
 import { parsePlaybackTarget } from "@/app/watch/playback-target";
+import { json } from "@/modules/http/problem";
 
 export async function POST(request: Request) {
   const user = await getNoviUser(); if (!user) return Response.json({ detail: "Sign in to download." }, { status: 401 });
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
     const suffix = context?.mediaType === "series" ? ` - S${context.seasonNumber}E${context.episodeNumber}${context.episodeName ? ` - ${context.episodeName}` : ""}` : "";
     const job = await worker.createDownload(user.id, { handleId, fileName: `${context?.name || "Novi download"}${suffix}` });
     if (request.signal.aborted) { await worker.removeDownload(user.id, job.id).catch(() => {}); return new Response(null, { status: 499 }); }
-    return Response.json(job, { status: 201, headers: { "cache-control": "private, no-store" } });
+    return json(job, { status: 201 });
   } catch { return Response.json({ detail: "Could not prepare this download. Another conversion may be running; try again shortly." }, { status: 503 }); }
   finally { if (handleId) await worker.releaseSource(handleId, sessionId).catch(() => {}); }
 }

@@ -22,7 +22,7 @@ function run(command, ...args) {
 
 function assertRevision(branch, sha) {
   const changes = run("git", "status", "--porcelain", "--untracked-files=normal");
-  if (changes.split(/\r?\n/).some(line => line && line !== "?? .vite/")) {
+  if (changes.trim().length > 0) {
     throw new Error("Commit or move unfinished changes before releasing.");
   }
   if (run("git", "symbolic-ref", "--short", "HEAD") !== branch || run("git", "rev-parse", "HEAD") !== sha) {

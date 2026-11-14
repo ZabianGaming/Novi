@@ -1,13 +1,13 @@
 import { assertSafeIndexerUrl, assertStoredIndexerUrl } from "./network-policy.ts";
 import { getIndexerConfigurations } from "./config.ts";
-import { getRuntimeBindings } from "../runtime.ts";
+import { databaseBinding } from "../runtime.ts";
 import { ensureNoviSchema } from "../persistence.ts";
 import type { IndexerConfiguration, IndexerProtocol } from "./types";
 import { nativeIndexerDefaults, type NativeIndexer } from "./native.ts";
 import { cloudPolicyEnabled, policyConnection, policyResult, policyRpc, PolicyStorageError } from "../settings/cloud-policy-store.ts";
 
 interface StoredRow { id: string; name: string; protocol: string; base_url: string; encrypted_api_key: string; enabled: number; priority: number; categories: string; allow_private_address: number; }
-export interface IndexerConfigurationInput { id: string; definitionId: string; name: string; protocol: IndexerProtocol; baseUrl: string; apiKey: string; enabled: boolean; priority: number; categories: number[]; allowPrivateAddress: boolean; }
+interface IndexerConfigurationInput { id: string; definitionId: string; name: string; protocol: IndexerProtocol; baseUrl: string; apiKey: string; enabled: boolean; priority: number; categories: number[]; allowPrivateAddress: boolean; }
 
 export async function resolveIndexerConfigurations(): Promise<IndexerConfiguration[]> {
   // Cloud records are authoritative: never resurrect deleted providers from the
@@ -123,7 +123,7 @@ export class IndexerStoreError extends Error {
   constructor(message: string, status: number, code: string) { super(message); this.status = status; this.code = code; this.name = "IndexerStoreError"; }
 }
 
-function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
+
 function encryptionSecret() { return process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim() || null; }
 function validate(input: IndexerConfigurationInput) {
   if (!/^[a-z][a-z0-9-]{1,63}$/.test(input.id)) throw new IndexerStoreError("Indexer ID is invalid.", 400, "invalid_indexer_id");

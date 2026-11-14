@@ -1,6 +1,7 @@
 import { ACCOUNT_CHANGED_EVENT } from "@/modules/accounts/client";
 import { playbackSearchParams } from "@/modules/playback/href";
 import { bulkProgressPayload } from "@/modules/playback/bulk";
+import { progressKey } from "@/modules/playback/progress-record";
 import { completedPlayback, resumablePlayback, trackablePlayback } from "@/modules/playback/progress-policy";
 import { loadOfflineModules } from "./offline-modules";
 import { recordManualViewing } from "./viewing-history-client";
@@ -60,9 +61,7 @@ export function subscribePlaybackHistory(listener: () => void) {
 }
 
 export function playbackKey(item: Pick<PlaybackContext, "mediaType" | "tvdbId" | "seasonNumber" | "episodeNumber">) {
-  return item.mediaType === "series" && Number.isInteger(item.seasonNumber) && Number.isInteger(item.episodeNumber)
-    ? `series:${item.tvdbId}:s${item.seasonNumber}:e${item.episodeNumber}`
-    : `${item.mediaType}:${item.tvdbId}`;
+  return progressKey(item.mediaType, item.tvdbId, item.seasonNumber, item.episodeNumber);
 }
 
 export function readPlaybackHistory(): PlaybackHistoryItem[] {

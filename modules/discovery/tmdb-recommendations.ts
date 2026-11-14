@@ -1,6 +1,10 @@
 import type { CatalogItem, TitleDetail } from "../tvdb/client.ts";
 import { mapMovies } from "./movie-related.ts";
 
+// Each suggestion costs one TMDB and one or two TVDB requests; keep the whole
+// recommendations request inside the Workers free plan's 50 subrequests.
+const TMDB_RECOMMENDATION_LIMIT = 12;
+
 const cache = new Map<string, { expires: number; value: unknown }>();
 const pending = new Map<string, Promise<unknown>>();
 
@@ -36,7 +40,7 @@ export class TmdbRecommendations {
     }
     if (!id || !Number.isSafeInteger(id) || id < 1) return [];
     const data = await this.get<{ results?: Array<{ id: number; adult?: boolean }> }>(`movie/${id}/recommendations?language=en-US&page=1`);
-    const resolved = await mapMovies((data.results ?? []).filter((item) => !item.adult && Number.isSafeInteger(item.id) && item.id > 0).slice(0, 20), async (movie) => {
+    const resolved = await mapMovies((data.results ?? []).filter((item) => !item.adult && Number.isSafeInteger(item.id) && item.id > 0).slice(0, TMDB_RECOMMENDATION_LIMIT), async (movie) => {
       const external = await this.get<{ imdb_id?: string }>(`movie/${movie.id}/external_ids`);
       return external.imdb_id && /^tt\d{7,10}$/.test(external.imdb_id) ? resolveImdb(external.imdb_id) : null;
     });

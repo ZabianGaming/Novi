@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import { hevcCodecFromInit } from "../modules/playback/hls-codecs.ts";
+import { problemFor } from "../modules/http/problem.ts";
 
 test("metadata and play events without decoded progress cannot reset reconnect limits", () => {
   const recovery = new StartupRecovery();
@@ -47,11 +48,12 @@ test("the HEVC master uses muxed codec facts before Safari chooses a rendition",
   const { default: ts } = await import("typescript");
   let source = await readFile(new URL("../app/api/v1/playback/sessions/[id]/master.m3u8/route.ts", import.meta.url), "utf8");
   source = source.replace(/^import .*;\r?$/gm, "");
-  source = `const { hevcCodecFromInit, transcodeArtifact, authorizedDelivery, getRuntimeBindings } = globalThis.__hlsMasterFixture;\n${source}`;
+  source = `const { hevcCodecFromInit, transcodeArtifact, authorizedDelivery, getRuntimeBindings, problemFor } = globalThis.__hlsMasterFixture;\n${source}`;
   const calls = [];
   const original = globalThis.__hlsMasterFixture;
   globalThis.__hlsMasterFixture = {
     hevcCodecFromInit,
+    problemFor,
     getRuntimeBindings: () => ({ DB: {} }),
     authorizedDelivery: async () => ({ session: { transcodeJobId: "fixture", plan: { signature: "a".repeat(64), video: { codec: "hevc" }, audio: { codec: "aac" }, renditions: [], maxBitRate: 20_000_000 } } }),
     transcodeArtifact: async (_signature, file) => { calls.push(file); return file === "init.mp4" ? new Response(init()) : new Response("#EXTM3U\n"); }

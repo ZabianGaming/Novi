@@ -31,7 +31,7 @@ export class TorBoxClient {
   constructor(fetcher: typeof fetch = fetch) {this.fetcher=fetcher;}
 
   async health(): Promise<{ state: "connected" }> {
-    await this.call("user/me?settings=false", { method: "GET" });
+    await this.account();
     return { state: "connected" };
   }
 
@@ -41,8 +41,7 @@ export class TorBoxClient {
     if (!key) return false;
     const cached = streamingPlans.get(key);
     if (cached && cached.expiresAt > Date.now()) return cached.available;
-    const payload = await this.call("user/me?settings=false", { method: "GET" });
-    const data = payload.data as { plan?: number; premium_expires_at?: string } | undefined;
+    const data = await this.account() as { plan?: number; premium_expires_at?: string } | undefined;
     const available = data?.plan === 2 && Boolean(data.premium_expires_at && Date.parse(data.premium_expires_at) > Date.now());
     if (streamingPlans.size >= 16) streamingPlans.delete(streamingPlans.keys().next().value!);
     streamingPlans.set(key, { available, expiresAt: Date.now() + 60_000 });
@@ -51,11 +50,7 @@ export class TorBoxClient {
 
   /** Media stays on TorBox's CDN; never return the rest of its credential-bearing response. */
   async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false) {
-    const download = await this.getDownload(torrentId);
-    const file = download?.files.find(file => file.id === fileId);
-    if (!download || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
-    if (!download.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
-    if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+    const { download, file } = await this.readyFile(torrentId, fileId);
     const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: "torrent", scrobbling_enabled: "false" });
     const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
     const data = payload.data as { id?: unknown; file_id?: unknown; hls_url?: unknown } | undefined;
@@ -63,9 +58,8 @@ export class TorBoxClient {
     let url: URL;
     try { url = new URL(typeof data?.hls_url === "string" ? data.hls_url : ""); }
     catch { throw new TorBoxClientError("TorBox did not return a compatible playback playlist.", 502, "torbox_invalid_stream_link"); }
-    const providerHost = ["torbox.app", "tb-cdn.io", "tb-cdn.earth", "tb-cdn.cx"].some(domain => url.hostname.endsWith(`.${domain}`)) && url.hostname !== "api.torbox.app";
-    if (!providerHost || url.protocol !== "https:" || url.username || url.password || url.port || isPrivateDestinationHost(url.hostname) || !/\.m3u8$/i.test(url.pathname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
-    if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
+    if (!isProviderCdnHost(url.hostname) || url.protocol !== "https:" || url.username || url.password || url.port || isPrivateDestinationHost(url.hostname) || !/\.m3u8$/i.test(url.pathname)) throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
+    this.assertConfigurationUnchanged();
     assertBrowserSafeTorBoxUrl(url);
     let providerOutput: { videoCodec: "h264"; audioCodec: "aac"; inputVideoCodec: string | null; width: number; height: number } | undefined;
     if (verifyOutput) {
@@ -214,12 +208,9 @@ export class TorBoxClient {
     let file: TorBoxFile | undefined;
     let releaseName: string | null = null;
     try {
-      const normalized = await this.getDownload(torrentId);
-      releaseName = normalized?.name ?? null;
-      file = normalized?.files.find((candidate) => candidate.id === fileId);
-      if (!normalized || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
-      if (!normalized.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
-      if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+      const ready = await this.readyFile(torrentId, fileId);
+      releaseName = ready.download.name;
+      file = ready.file;
     } catch (error) {
       // TorBox can transiently fail its metadata lookup for a cached torrent while
       // requestdl already has the file available. Let requestdl be authoritative
@@ -231,9 +222,7 @@ export class TorBoxClient {
   }
 
   async getEnglishSubtitleSource(torrentId: number, mediaFileId: number): Promise<{ url: URL; format: "srt" | "vtt"; name: string } | null> {
-    const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
-    const record = (Array.isArray(payload.data) ? payload.data[0] : payload.data) as TorBoxTorrentRecord | undefined;
-    const normalized = record ? normalizeDownload(record)[0] : undefined;
+    const normalized = await this.getDownload(torrentId);
     const media = normalized?.files.find((file) => file.id === mediaFileId);
     if (!normalized || !media || !normalized.ready) return null;
     const candidates = normalized.files.filter((file) => /\.(srt|vtt)$/i.test(file.name)).sort((left, right) => subtitleScore(right.name, media.name) - subtitleScore(left.name, media.name));
@@ -260,8 +249,26 @@ export class TorBoxClient {
     // This source remains server-only unless the browser issuance boundary
     // separately verifies that it does not disclose the account credential.
     if (url.hostname === "api.torbox.app") throw new TorBoxClientError("TorBox returned an unsafe stream destination.", 502, "torbox_stream_policy_blocked");
-    if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
+    this.assertConfigurationUnchanged();
     return url;
+  }
+
+  /** The download and file must exist, be finished and be playable media. */
+  private async readyFile(torrentId: number, fileId: number): Promise<{ download: TorBoxDownload; file: TorBoxFile }> {
+    const download = await this.getDownload(torrentId);
+    const file = download?.files.find(candidate => candidate.id === fileId);
+    if (!download || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
+    if (!download.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
+    if (!file.streamable) throw new TorBoxClientError("That TorBox file is not a supported media stream.", 415, "torbox_file_not_streamable");
+    return { download, file };
+  }
+
+  private assertConfigurationUnchanged() {
+    if (this.configuration.apiKey !== getTorBoxConfiguration().apiKey) throw new TorBoxClientError("TorBox configuration changed while preparing this link. Try again.", 503, "torbox_configuration_changed");
+  }
+
+  private async account(): Promise<unknown> {
+    return (await this.call("user/me?settings=false", { method: "GET" })).data;
   }
 
   private async call(path: string, init: RequestInit, maxBytes = MAX_JSON_BYTES): Promise<TorBoxResponse & { responseBytes: number }> {
@@ -343,7 +350,13 @@ export function assertBrowserSafeTorBoxUrl(url: URL) {
   if (!apiKey || !decoded.includes(apiKey)) return;
   if (!allowClientKeyExposure) throw new TorBoxClientError("TorBox requires your account credential for this CDN link. Choose Try streaming through Novi to keep the key private.", 409, "torbox_direct_credential_required");
   // Consent applies to TorBox delivery only, never to arbitrary third parties.
-  if (!["torbox.app", "tb-cdn.io", "tb-cdn.earth", "tb-cdn.cx"].some(domain => url.hostname.endsWith(`.${domain}`)) || url.hostname === "api.torbox.app") throw new TorBoxClientError("TorBox returned an unrecognized CDN for credential-bearing direct playback. Choose Try streaming through Novi.", 409, "torbox_direct_cdn_unrecognized");
+  if (!isProviderCdnHost(url.hostname)) throw new TorBoxClientError("TorBox returned an unrecognized CDN for credential-bearing direct playback. Choose Try streaming through Novi.", 409, "torbox_direct_cdn_unrecognized");
+}
+
+const PROVIDER_CDN_DOMAINS = ["torbox.app", "tb-cdn.io", "tb-cdn.earth", "tb-cdn.cx"];
+/** TorBox delivery hosts; the API host itself never serves browser media. */
+function isProviderCdnHost(hostname: string) {
+  return hostname !== "api.torbox.app" && PROVIDER_CDN_DOMAINS.some(domain => hostname.endsWith(`.${domain}`));
 }
 
 function isMagnet(value: string) {

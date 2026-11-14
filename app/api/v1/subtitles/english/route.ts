@@ -7,6 +7,8 @@ import { TorBoxClient } from "@/modules/torbox/client";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryClient } from "@/modules/library/client";
 import { getGuardedTorBoxSource } from "@/modules/torbox/stream-guard";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Subtitle error");
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -29,6 +31,7 @@ export async function GET(request: Request) {
     try { const cached = await media.get(cacheKey); if (cached) return new Response(cached.body, { headers: { "content-type": "text/vtt; charset=utf-8", "cache-control": "private, max-age=86400", "x-novi-subtitle-source": cached.customMetadata?.source || "novi-cache", "x-novi-subtitle-cache": "hit", "x-content-type-options": "nosniff" } }); } catch { /* Resolve from providers. */ }
   }
   const worker = new LocalLibraryClient();
+  const torbox = new TorBoxClient();
   let releaseName: string | null = null;
   if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
     try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) { await cacheTrack(media, cacheKey, embedded, "embedded"); return track(embedded, "embedded", Boolean(media && cacheKey)); } } catch { /* Continue to sidecars and external providers. */ }
@@ -37,11 +40,11 @@ export async function GET(request: Request) {
   }
   if (torrentId !== null && direct) {
     // Direct playback must not start FFprobe/FFmpeg reads merely to discover CC.
-    try { const download = await new TorBoxClient().getDownload(torrentId); releaseName = download?.name ?? null; } catch { /* Sidecars and external providers can still work. */ }
+    try { const download = await torbox.getDownload(torrentId); releaseName = download?.name ?? null; } catch { /* Sidecars and external providers can still work. */ }
   }
   if (torrentId !== null && fileId !== null) {
     try {
-      const sidecar = await new TorBoxClient().getEnglishSubtitleSource(torrentId, fileId);
+      const sidecar = await torbox.getEnglishSubtitleSource(torrentId, fileId);
       if (sidecar) return track(await subtitleFromTorBox(fetch, sidecar.url, sidecar.format), "torbox-sidecar");
     } catch { /* Continue to the external subtitle provider. */ }
   }
@@ -65,7 +68,6 @@ export async function GET(request: Request) {
 }
 
 function track(value: string, source: string, cached = false) { return new Response(value, { headers: { "content-type": "text/vtt; charset=utf-8", "cache-control": "private, max-age=3600", "x-novi-subtitle-source": source, ...(cached ? { "x-novi-subtitle-cache": "stored" } : {}), "x-content-type-options": "nosniff" } }); }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Subtitle error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }
 function integer(value: string | null, minimum: number) { if (value === null || value === "") return null; const parsed = Number(value); return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : null; }
 function subtitleCacheKey(mediaType: "series" | "movie", tvdbId: number, season: number | null, episode: number | null, torrentId: number | null, fileId: number | null, assetId: string | null) { return `subtitles/v3/en/${mediaType}/${tvdbId}/${season ?? "title"}-${episode ?? "title"}/${torrentId ?? assetId ?? "library"}-${fileId ?? "asset"}.vtt`; }
 async function cacheTrack(media: R2Bucket | undefined, key: string | null, value: string, source: string) { if (!media || !key) return; try { await media.put(key, value, { httpMetadata: { contentType: "text/vtt; charset=utf-8" }, customMetadata: { source } }); } catch { /* Playback must not fail because the cache is unavailable. */ } }

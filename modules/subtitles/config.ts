@@ -1,4 +1,4 @@
-export interface SubtitleConfiguration { subDlApiKey: string | null; openSubtitlesApiKey: string | null; subDlConfigured: boolean; openSubtitlesConfigured: boolean; configured: boolean; }
+interface SubtitleConfiguration { subDlApiKey: string | null; openSubtitlesApiKey: string | null; subDlConfigured: boolean; openSubtitlesConfigured: boolean; configured: boolean; }
 
 export function getSubtitleConfiguration(): SubtitleConfiguration {
   const subDl = typeof process.env.SUBDL_API_KEY === "string" ? process.env.SUBDL_API_KEY.trim() : "";

@@ -29,12 +29,12 @@ const input = { tvdbId:584, title:"The Incredible Hulk", year:"2008", mediaType:
 const file = (id,name,size=100) => ({id,name,size,streamable:true,mediaType:"video/mp4"});
 const collection = {id:121000839,name:"Marvel MCU DC collection",ready:true,cached:true,files:[file(29,"Man.of.Steel.2013.mp4",900),file(24,"Justice.League.2017.mp4",800),file(10,"2. The Incredible Hulk (2008) 720p x264.mp4",100)]};
 const select = (download, options=input) => exports.selectMediaFile(download,null,null,null,options);
-const inspect = (download, options=input, jobId=null) => exports.inspectDownloads([download],options.title,jobId,null,null,options.year,"movie",null,false,options);
+const inspect = (download, options=input, jobId=null) => exports.inspectDownloads([download],{...options,season:null,episode:null,mediaType:"movie",absoluteEpisode:null,isAnime:false},jobId);
 
 test("conservative ranking promotes broad formats only when requested, without changing title matching", () => {
   const high = { id: 1, name: "The Incredible Hulk 2008 2160p HEVC", ready: true, files: [file(0, "The.Incredible.Hulk.2008.HEVC.mp4")] };
   const broad = { id: 2, name: "The Incredible Hulk 2008 1080p H264 AAC", ready: true, files: [file(0, "The.Incredible.Hulk.2008.H264.AAC.mp4")] };
-  const find = preferConservativeFormats => exports.findDownload([high, broad], input.title, null, null, input.year, null, 0, false, "movie", { ...input, preferConservativeFormats });
+  const find = preferConservativeFormats => exports.findDownload([high, broad], { title: input.title, year: input.year, mediaType: "movie" }, { ...input, preferConservativeFormats });
   assert.equal(find(true).id, 2);
   assert.equal(find(false).id, 1);
 });
@@ -77,7 +77,7 @@ test("Pokemon multi-season packs select only S05E12, retaining device and exclus
   const options={...input,title:"Pokémon",year:"1997",mediaType:"series",isAnime:true};
   const pack={...collection,name:"Pokemon.S01-S19.DUBBED.WEBRip.AAC.2.0.x264-SRS",files:[file(1,"Pokemon.S04E12.mp4",900),file(2,"Pokemon.5x12.x264.mp4",100),file(3,"Pokemon.S05E13.mp4",800)]};
   assert.equal(exports.selectMediaFile(pack,5,12,226,options).id,2);
-  assert.equal(exports.inspectDownloads([pack],options.title,String(pack.id),5,12,"1997","series",226,true,options).streamHref,`/watch/${pack.id}/2`);
+  assert.equal(exports.inspectDownloads([pack],{...options,season:5,episode:12,year:"1997",mediaType:"series",absoluteEpisode:226,isAnime:true},String(pack.id)).streamHref,`/watch/${pack.id}/2`);
   assert.equal(exports.selectMediaFile({...pack,files:[pack.files[0],pack.files[2]]},5,12,226,options),undefined);
   assert.equal(exports.selectMediaFile(pack,5,12,226,{...options,excludedSources:[`/watch/${pack.id}/2`]}),undefined);
   assert.equal(exports.selectMediaFile({...pack,files:[file(2,"Pokemon.S05E12.HEVC.mp4")]},5,12,226,{...options,deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}}),undefined);
@@ -105,19 +105,19 @@ test("explicit movie polling uses the chosen file's year rather than collection 
 test("AirLock outranks ordinary and successful copies but never bypasses compatibility or rejection",()=>{
  const saved={id:1,hash:"a".repeat(40),airlocked:true,name:"The Incredible Hulk 2008 1080p HEVC",ready:true,files:[file(0,"The.Incredible.Hulk.2008.HEVC.mp4")]};
  const broad={id:2,hash:"b".repeat(40),name:"The Incredible Hulk 2008 1080p H264 AAC",ready:true,files:[file(0,"The.Incredible.Hulk.2008.H264.AAC.mp4")]};
- const find=options=>exports.findDownload([broad,saved],input.title,null,null,input.year,null,0,false,"movie",{...input,preferConservativeFormats:true,successfulVersionHashes:[broad.hash],...options});
+ const find=options=>exports.findDownload([broad,saved],{title:input.title,year:input.year,mediaType:"movie"},{...input,preferConservativeFormats:true,successfulVersionHashes:[broad.hash],...options});
  assert.equal(find({}).id,1);
  assert.equal(find({rejectedVersionHashes:[saved.hash]}).id,2);
  assert.equal(find({excludedSources:["/watch/1/0"]}).id,2);
  assert.equal(find({deviceProfile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}}).id,2);
- assert.equal(exports.findDownload([{...saved,name:"Man of Steel 2013",files:[file(0,"Man.of.Steel.2013.mp4")]},broad],input.title,null,null,input.year,null,0,false,"movie",input).id,2);
+ assert.equal(exports.findDownload([{...saved,name:"Man of Steel 2013",files:[file(0,"Man.of.Steel.2013.mp4")]},broad],{title:input.title,year:input.year,mediaType:"movie"},input).id,2);
 });
 
 test("the reported Pokemon seasons 1-5 source selects A Parent Trapped with Pro delivery", () => {
   const options = { ...input, title: "Pokemon", year: "1997", mediaType: "series", isAnime: true, episodeName: "A Parent Trapped!", providerStreaming: true };
   const pack = { ...collection, name: "Pokemon Seasons 1-5 + Banned Eps (High Quality) MKV DVDRip (Re-U", files: [file(184, "Pokemon - 221 - A Parent Trapped! [DarkDream].mkv"), file(154, "Pokemon - 226 - Espeon, Not Included [DarkDream].mkv", 900)] };
   assert.equal(exports.selectMediaFile(pack, 5, 12, 226, options)?.id, 184);
-  assert.equal(exports.inspectDownloads([pack], options.title, null, 5, 12, "1997", "series", 226, true, options).streamHref, `/watch/${pack.id}/184`);
+  assert.equal(exports.inspectDownloads([pack], { ...options, season: 5, episode: 12, year: "1997", mediaType: "series", absoluteEpisode: 226, isAnime: true }).streamHref, `/watch/${pack.id}/184`);
   assert.equal(exports.selectMediaFile(pack, 5, 12, 226, { ...options, providerStreaming: false }), undefined);
   assert.equal(exports.selectMediaFile(pack, 5, 12, 226, { ...options, excludedSources: [`/watch/${pack.id}/184`] }), undefined);
   const mp4 = { ...pack, name: "pokemon season 5 Master Quest 212-276 Episods", files: [file(12,"Pokemon_Master_Quest_-_223_-_A_Parent_Trapped.mp4"),file(13,"Pokemon_Master_Quest_-_226_-_Nerves_of_Steelix.mp4",900)] };

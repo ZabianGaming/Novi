@@ -3,6 +3,8 @@ import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { authorizedDelivery, directResponse } from "@/modules/playback/delivery";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Playback delivery error");
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
   const database = getRuntimeBindings().DB; if (!database) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
@@ -10,4 +12,3 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   catch (error) { if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return problem(502, "playback_source_unavailable", "The selected playback source is unavailable."); }
 }
 export const HEAD = GET;
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Playback delivery error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }); }

@@ -1,9 +1,9 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 import { TvPairingError, type TvPairingService } from "./tv-pairing.ts";
 
-export interface ExchangeRecord { state: string; userId?: string; ciphertext?: string; startedAt?: string; }
-export type ExchangeStore = (parameters: Record<string, string | null>) => Promise<ExchangeRecord>;
-export interface PairingGrant { tokenHash: string; userId: string; }
+interface ExchangeRecord { state: string; userId?: string; ciphertext?: string; startedAt?: string; }
+type ExchangeStore = (parameters: Record<string, string | null>) => Promise<ExchangeRecord>;
+interface PairingGrant { tokenHash: string; userId: string; }
 interface BrowserSession {
   userId(): Promise<string | null>;
   verify(grant: PairingGrant): Promise<void>;

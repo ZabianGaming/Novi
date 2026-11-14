@@ -14,7 +14,7 @@ function usePreparationFocus(watching: boolean) {
   useEffect(() => {if (watching && !document.querySelector('dialog[open],[aria-modal="true"]')) ref.current?.querySelector<HTMLElement>('[data-episode-cancel]')?.focus();},[watching]);
   return ref;
 }
-export function tvPreparationMessage(message: string | null) {
+function tvPreparationMessage(message: string | null) {
   if (/search|find|look/i.test(message || '')) return 'Finding a playable source…';
   if (/device|resolve|ready|start/i.test(message || '')) return 'Preparing playback for your TV…';
   return 'Preparing this title for playback…';

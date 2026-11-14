@@ -1,10 +1,10 @@
 // Shared by the web and static offline players. History has no resume position
 // or elapsed-time estimate. Measured contributions use their own durable outbox.
+import { createOutboxFlusher } from "./outbox-core.js";
 import { attachWatchMeasurement, flushWatchTime, queueWatchTime } from "./watch-time-core.js";
 const PREFIX = "novi:viewing-outbox:v1:";
 const ACTIVE = "novi:viewing-active:v1:";
 export const VIEWING_HISTORY_CHANGED = "novi:viewing-history-changed";
-const running = new Map();
 let timer;
 export function viewingOwner() { try { return JSON.parse(localStorage.getItem("novi:offline:profile:v2") || "null")?.id || null; } catch { return null; } }
 export function viewingMedia(context) {
@@ -46,25 +46,8 @@ export function queueViewing(owner, item) {
     clearTimeout(timer); timer = setTimeout(() => void flushViewingHistory(owner), 300);
   } catch { /* A storage failure must not interrupt media playback. */ }
 }
-export function flushViewingHistory(owner = viewingOwner()) {
-  if (!owner) return Promise.resolve(false);
-  if (running.has(owner)) return running.get(owner);
-  const work = (async () => {
-    let snapshot; try { snapshot = pendingViewings(owner); } catch { return false; }
-    for (let offset = 0; offset < snapshot.length; offset += 10) {
-      const entries = snapshot.slice(offset, offset+10);
-      try {
-        const response = await fetch("/api/v1/viewing-history", { method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ expectedUserId: owner, items: entries.map(entry => entry.item) }), keepalive: true, signal: AbortSignal.timeout(10000) });
-        if (!response.ok) return false;
-        // A save made while the request was in flight must survive its ack.
-        for (const entry of entries) if (localStorage.getItem(entry.key) === entry.value) localStorage.removeItem(entry.key);
-      } catch { return false; }
-    }
-    return true;
-  })().finally(() => running.delete(owner));
-  running.set(owner, work); return work;
-}
+const flushViewings = createOutboxFlusher({ pending: owner => pendingViewings(owner), endpoint: "/api/v1/viewing-history" });
+export function flushViewingHistory(owner = viewingOwner()) { return flushViewings(owner); }
 
 export function createViewingTracker(context, options = {}) {
   const media = viewingMedia(context);

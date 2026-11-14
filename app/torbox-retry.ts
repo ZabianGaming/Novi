@@ -1,3 +1,5 @@
+import { abortableDelay } from "./browser-timers.ts";
+
 /** Retry only a structured temporary TorBox link error, never arbitrary mutations. */
 export async function fetchWithTorBoxRetry(input: string, init: RequestInit, onRetry: (message: string) => void, options: { fetcher?: typeof fetch; wait?: (milliseconds: number, signal?: AbortSignal) => Promise<void> } = {}) {
   const fetcher = options.fetcher ?? fetch;
@@ -15,15 +17,6 @@ export async function fetchWithTorBoxRetry(input: string, init: RequestInit, onR
     const delay = Math.max(1, seconds);
     onRetry(`TorBox temporarily cannot create this file’s playback link. Retrying in ${delay} seconds (${attempt + 1}/2)…`);
     await response.body?.cancel();
-    await (options.wait ?? wait)(delay * 1000, signal);
+    await (options.wait ?? abortableDelay)(delay * 1000, signal);
   }
-}
-
-function wait(milliseconds: number, signal?: AbortSignal) {
-  return new Promise<void>((resolve, reject) => {
-    if (signal?.aborted) { reject(signal.reason); return; }
-    const cancel = () => { clearTimeout(timer); reject(signal?.reason); };
-    const timer = setTimeout(() => { signal?.removeEventListener("abort", cancel); resolve(); }, milliseconds);
-    signal?.addEventListener("abort", cancel, { once: true });
-  });
 }

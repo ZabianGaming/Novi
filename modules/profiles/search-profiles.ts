@@ -13,9 +13,9 @@ export interface SearchProfile {
   streaming?: StreamingProfile;
 }
 
-export interface ProfileAssignment { userId: string; profileId: string }
+interface ProfileAssignment { userId: string; profileId: string }
 
-export const DEFAULT_SEARCH_PROFILE_ID = "balanced";
+const DEFAULT_SEARCH_PROFILE_ID = "balanced";
 export const BUILT_IN_SEARCH_PROFILES: readonly SearchProfile[] = PLAYBACK_QUALITY_PROFILES.map(({id,name,quality,efficientSize})=>({id,name,quality,efficientSize,version:1,builtIn:true}));
 
 interface ProfileRow { id: string; name: string; quality: number; efficient_size: number; version: number; built_in: number }

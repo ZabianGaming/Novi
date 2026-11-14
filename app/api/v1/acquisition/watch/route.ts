@@ -15,6 +15,9 @@ import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/pr
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
 import { WATCH_PROGRESS_TYPE, watchProgressResponse } from "@/modules/acquisition/watch-progress";
 import { createWatchTrace } from "@/modules/acquisition/watch-trace";
+import { problemFor, readJson, json } from "@/modules/http/problem";
+const routeProblem = problemFor("Watch acquisition error");
+const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
 export async function GET(request: Request) {
   const parameters = new URL(request.url).searchParams;
@@ -50,7 +53,7 @@ export async function GET(request: Request) {
     const actor = await getNoviUser();
     const selection: AcquisitionInput = { download: parameters.get("download") === "1", preferCompatible: parameters.get("preferCompatible") === "1", directOnly: parameters.get("directOnly") === "1", preferSdr: parameters.get("preferSdr") === "1", userId: actor?.id, deviceId, excludedSources, tvdbId, mediaType: normalizedMediaType ?? "series", title, year, season, episode, absoluteEpisode, episodeName: parameters.get("episodeName")?.slice(0,240), isAnime, scope: "poll", query: title, runtimeMinutes, seasonEpisodeCount, streamingProfile: actor ? await readAccountStreamingProfile(actor.id) : undefined };
     await applyDevice(selection, actor);
-    return Response.json(await verifyWatchDynamicRange(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType, absoluteEpisode, isAnime, selection), selection), { headers: { "cache-control": "no-store" } });
+    return json(await verifyWatchDynamicRange(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType, absoluteEpisode, isAnime, selection), selection));
   }
   catch (error) { return handled(error); }
 }
@@ -66,13 +69,13 @@ export async function POST(request: Request) {
     if (input.phase === "reject") {
       if (!input.rejectSource) return problem(400, "source_required", "A current source is required.");
       await rejectWatchVersion(input, input.rejectSource);
-      return Response.json({ state: "rejected" }, { headers: { "cache-control": "no-store" } });
+      return json({ state: "rejected" });
     }
     if (input.phase === "prepare") {
-      if (!input.directOnly) return Response.json({ state: "skipped" }, { headers: { "cache-control": "no-store" } });
+      if (!input.directOnly) return json({ state: "skipped" });
       if (input.mediaType === "series" && (input.season == null || input.episode == null)) return problem(400, "episode_required", "Select an episode to prepare playback.");
       await prepareWatchBackups(input);
-      return Response.json({ state: "prepared" }, { headers: { "cache-control": "no-store" } });
+      return json({ state: "prepared" });
     }
     if (input.phase === "acquire") {
       const trace = createWatchTrace(input, { database: getRuntimeBindings().DB });
@@ -89,17 +92,17 @@ export async function POST(request: Request) {
         return response;
       }
       const result = await acquire();
-      return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store", "x-novi-request-id": trace.id } });
+      return json(result, { status: result.state === "ready" ? 200 : 202, headers: { "x-novi-request-id": trace.id } });
     }
     const selected = input.phase === "local" ? await inspectLocalWatch(input) : await inspectTorBoxWatch(input);
     const result = await verifyWatchDynamicRange(selected, input);
-    return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } });
+    return json(result, { status: result.state === "ready" ? 200 : 202 });
   }
   catch (error) { return handled(error); }
 }
 
 async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" | "prepare" | "reject"; rejectSource?: string }) | Response> {
-  let value: unknown; try { value = await request.json(); } catch { return problem(400, "invalid_request", "A JSON request body is required."); }
+  const value = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (value instanceof Response) return value;
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
   if (!Number.isSafeInteger(item.tvdbId) || (item.mediaType !== "series" && item.mediaType !== "movie") || title.length < 1 || title.length > 240 || query.length < 2 || query.length > 240) return problem(400, "invalid_acquisition", "The acquisition request is invalid.");
@@ -118,7 +121,6 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
 }
 
 function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
-function problem(status: number, code: string, detail: string, retryAfter?: number) { return Response.json({ ...(retryAfter ? { retryAfterSeconds:retryAfter } : {}), type: `https://novi.local/problems/${code}`, title: "Watch acquisition error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store", ...(retryAfter ? { "retry-after":String(retryAfter) } : {}) } }); }
 function optionalNumber(value: string | null): number | null | false { if (value === null || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }
 
 function parseExclusions(value: unknown): string[] | null {

@@ -2,6 +2,8 @@ import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { householdPlays } from "@/modules/discovery/household";
 import { rankTrending } from "@/modules/discovery/trending";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { problemFor } from "@/modules/http/problem";
+const problem = problemFor("Catalog discovery error");
 
 export async function GET() {
   try {
@@ -13,4 +15,3 @@ export async function GET() {
     return problem(502, "tvdb_unavailable", "TheTVDB is currently unavailable.");
   }
 }
-function problem(status: number, code: string, detail: string) { return Response.json({ type: `https://novi.local/problems/${code}`, title: "Catalog discovery error", status, detail }, { status, headers: { "content-type": "application/problem+json", "cache-control": "no-store" } }); }

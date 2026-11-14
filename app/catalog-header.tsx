@@ -1,5 +1,4 @@
 "use client";
-/* eslint-disable @next/next/no-html-link-for-pages */
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createBrowserClient } from "@supabase/ssr";

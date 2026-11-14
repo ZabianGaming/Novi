@@ -16,6 +16,7 @@ import { cloudTaskApiGuard } from "../modules/tasks/cloud-api.ts";
 import { getRuntimeBindings } from "../modules/runtime.ts";
 import { taskDefinition } from "../modules/tasks/registry.ts";
 import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configuration.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 async function environment(run) {
   const values = { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "true", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_CLOUD_MAINTENANCE_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_SERVER_ID: "home", NOVI_CLOUD_MAINTENANCE_TOKEN: "fixture-maintenance-token-with-32-characters", SUPABASE_URL: `https://maintenance-${crypto.randomUUID()}.example.test`, SUPABASE_SECRET_KEY: "fixture", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-key", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false" };
@@ -90,7 +91,7 @@ test("HTTP maintenance refuses viewer/local tokens, sanitizes outages and does n
     "@/modules/tasks/cloud-configuration": configuration,
     "@/modules/tasks/cloud-maintenance": { runCloudMaintenance: async () => { calls++; if (fail) throw Error("private-provider-secret"); return { queued: 0, results: [] }; } },
   };
-  const context = { exports: {}, Response, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, Response, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(await readFile(new URL("../app/api/v1/internal/maintenance/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const invoke = token => context.exports.POST(new Request("https://novi.test/api/v1/internal/maintenance", { method: "POST", headers: token ? { authorization: `Bearer ${token}` } : {} }));
   for (const token of [null, "local-development", "viewer-session"]) assert.equal((await invoke(token)).status, 401);
@@ -113,7 +114,7 @@ test("Cloudflare scheduled entry waits for the sweep and reports failures withou
     "vinext/server/image-optimization": {},
     "vinext/server/app-router-entry": {},
   };
-  const context = { exports: {}, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(await readFile(new URL("../worker/index.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const ctx = { waitUntil: promise => { promises.push(promise); promise.catch(() => {}); } };
   await context.exports.default.scheduled({ scheduledTime: Date.now() }, undefined, ctx);
@@ -132,7 +133,7 @@ test("HTTP maintenance reaches normal auth routing before its own bounded settin
     "vinext/server/image-optimization": {},
     "vinext/server/app-router-entry": { default: { fetch: async () => { routing++; return new Response(null, { status: 401 }); } } },
   };
-  const context = { exports: {}, Response, URL, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
+  const context = { exports: {}, Response, URL, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(await readFile(new URL("../worker/index.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const response = await context.exports.default.fetch(new Request("https://novi.test/api/v1/internal/maintenance", { method: "POST" }), undefined, {});
   assert.equal(response.status, 401); assert.equal(routing, 1); assert.equal(bootstrap, 0);
@@ -151,7 +152,7 @@ test("cloud task administration preserves owner authorization, filters local exe
     "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), taskDefinition("backup.create")], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
   };
   async function compile(path) {
-    const context = { exports: {}, crypto, Response, require(name) { assert.ok(name in dependencies, name); return dependencies[name]; } };
+    const context = { exports: {}, crypto, Response, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
     vm.runInNewContext(ts.transpileModule(await readFile(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
     return context.exports;
   }

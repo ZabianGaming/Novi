@@ -1,15 +1,11 @@
 "use client";
 /* eslint-disable jsx-a11y/no-noninteractive-element-interactions -- The dialog handles bubbled keys from its native controls; it is not an extra tab stop. */
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { TvIcon, type TvIconName } from "./icons";
 import styles from "./foundation.module.css";
 
 export function TvButton({ icon, primary, busy, children, className = "", disabled, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { icon?: TvIconName; primary?: boolean; busy?: boolean }) {
   return <button type="button" {...props} disabled={disabled || busy} aria-busy={busy || undefined} className={`${styles.button} ${primary ? styles.primary : ""} ${className}`}>{icon ? <span className={styles.icon}><TvIcon name={icon} /></span> : null}<span>{children}</span></button>;
-}
-export function TvInput({ label, id, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  const generated = useId();
-  return <label className={styles.label} htmlFor={id || generated}>{label}<input {...props} id={id || generated} className={styles.input} /></label>;
 }
 export function TvStatus({ children, error = false }: { children: ReactNode; error?: boolean }) {
   return <div className={styles.status} role={error ? "alert" : "status"} data-tone={error ? "error" : "info"}>{children}</div>;

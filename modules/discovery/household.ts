@@ -6,7 +6,7 @@ const DAY_MS = 86400000;
 const FORTNIGHT_DAYS = 14;
 
 interface PlayRow { mediaType?: unknown; tvdbId?: unknown; watchedAt?: unknown }
-export interface HouseholdPlays { current: PlayCounts; previous: PlayCounts }
+interface HouseholdPlays { current: PlayCounts; previous: PlayCounts }
 
 const PLAYS_SQL = "SELECT media_type AS mediaType, tvdb_id AS tvdbId, watched_at AS watchedAt FROM playback_progress WHERE watched_at >= ?";
 

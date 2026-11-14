@@ -6,6 +6,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { PGlite } from "@electric-sql/pglite";
 import { RETENTION_CATEGORIES, RetentionPreviewError, buildRetentionPreview, buildEligibilityPreview, previewRetention } from "../modules/retention/preview.ts";
+import * as httpProblem from "../modules/http/problem.ts";
 
 const emptyInventory = () => RETENTION_CATEGORIES.map(category => ({ category, total_count: 0, oldest_created_at: null, newest_created_at: null, invalid_created_at_count: 0 }));
 const at = new Date("2026-10-18T12:00:00.000Z");
@@ -124,7 +125,7 @@ test("preview API authorizes before storage, rejects scope overrides, disables c
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/retention/preview": { previewRetention: async () => { calls++; if (broken) throw new Error("private credential"); return buildRetentionPreview(emptyInventory(), "home", at); } },
   };
-  const context = { exports: {}, Response, URL, require(name) { assert.ok(name in dependencies); return dependencies[name]; } };
+  const context = { exports: {}, Response, URL, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/admin/retention/preview/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   const request = query => context.exports.GET(new Request(`https://novi.test/api/v1/admin/retention/preview${query || ""}`));
   assert.equal((await request()).status, 401); user = { role: "member" }; assert.equal((await request()).status, 403); assert.equal(calls, 0);

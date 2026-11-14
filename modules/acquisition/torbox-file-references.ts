@@ -2,8 +2,8 @@ import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { versionAccountScope, versionItemKey } from "./version-store.ts";
 
 type Target = Parameters<typeof versionItemKey>[0];
-export interface TorBoxFileReference { hash: string; torrent_id: number; file_id: number }
-export interface TorBoxFileReferenceRow extends TorBoxFileReference { item_key: string }
+interface TorBoxFileReference { hash: string; torrent_id: number; file_id: number }
+interface TorBoxFileReferenceRow extends TorBoxFileReference { item_key: string }
 
 export async function readTorBoxFileReference(input: Target): Promise<TorBoxFileReference | null> {
   if (process.env.NOVI_POLICY_STORE !== "supabase") return null;

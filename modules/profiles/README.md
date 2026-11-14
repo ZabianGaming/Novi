@@ -20,7 +20,7 @@ The `/api/v1/profiles/search` path and internal module ID remain stable. System
 weight editing requires an administrator; account selection updates only the
 signed-in user. Shared names/defaults live in `playback-quality.ts`.
 
-See [streaming profiles](../../docs/streaming-profiles.md) for scoring and storage.
+See [streaming profiles](../../docs/playback/streaming-profiles.md) for scoring and storage.
 Cloud policy authority requires migrations 007/008; see the cloud migration
 guide for preserving weights before default seeding. Account metadata itself
 needs no new migration.

@@ -1,5 +1,200 @@
 # Changelog
 
+## 2026-11-13 - Related movies within the Workers subrequest budget
+
+- Related movies loaded up to 120 collection titles plus up to 20 TMDB
+  suggestions in one request, overrunning Cloudflare's 50-subrequest limit
+  ("Some collection movies couldn't load" on first view).
+- The collection and recommendations now load as separate requests
+  (`part=collection|recommendations`). The collection loads 16 movies at a
+  time with **Show more** (`collectionOffset`) on the website and TV; the
+  recommendations request still excludes every collection member.
+- A TMDB suggestion now resolves from TheTVDB search result (plus a
+  translation only for non-English films) instead of a full title load, and at
+  most 12 are resolved: about one TVDB request per suggestion instead of three.
+- Older TV builds keep working: without `part` the endpoint returns both rows,
+  with the first 16 collection movies.
+- Removed the temporary TVDB and TV-section diagnostic logging.
+- Standalone webOS preview version 0.6.33 carries the TV **Show more** card.
+
+## 2026-11-13 - Fix TV requests failing in batches with 503
+
+- Cause: every request waits for the encrypted runtime settings, which cloud
+  instances reload each minute. The reload ran inside whichever request
+  arrived first and every other request awaited it; when the TV cancelled that
+  request (it does so constantly as focus moves), Cloudflare cancelled the
+  reload, and only the cancelled request could clear it, so that instance
+  answered 503 for up to a minute. This also broke TV auto sign-in at startup.
+- Fix: after an instance's first load, reloads run in the background while
+  requests keep the last good settings; a failed reload is retried after 10
+  seconds; the Worker hands reloads to `ctx.waitUntil` so cancelling a request
+  cannot stop them; a failed first load is cleared for every waiter. The
+  settings 503 now logs its cause.
+
+## 2026-11-13 - Diagnose intermittent metadata failures
+
+- Temporary diagnostics: TV sign-in verification failures, the TV section
+  catch-all, TheTVDB login and request failures, and failures of a
+  shared in-flight metadata request, are logged (path, status, timing; no
+  credentials) to explain title details, related movies and the TV Movies tab
+  failing on first load and succeeding on retry. No behaviour change.
+
+## 2026-11-13 - Organize the docs folder
+
+- `docs/` is grouped into `operations/`, `tv/`, `playback/`, `discovery/`,
+  `personal-data/` and `planning/`. Finished plans, rollouts, investigations and
+  superseded designs moved to `docs/archive/` by topic (TV, retention rollout,
+  local storage, cloud migration, playback and acquisition, settings, and the
+  2026-08 architecture plans formerly in `docs/superpowers/`).
+- Every link and path that pointed into `docs/` was updated (docs, READMEs,
+  AGENTS.md, `.env.example`, specs and the two retention SQL tests); earlier
+  changelog entries keep their original paths.
+- `docs/README.md` indexes every document; AGENTS.md says where new documents
+  go.
+
+## 2026-11-13 - Audit WP-7: consistency and hygiene
+
+- The remaining authenticated routes use the shared `json()` helper, so their
+  responses send `private, no-store`; public endpoints (`capabilities`,
+  `system/ping`) keep `no-store`.
+- Row writes compute one timestamp instead of two (`service.ts` missing-asset
+  update, cloud catalog identity statements).
+- `tsconfig.json` drops the never-generated `.next/dev/types` glob; vinext still
+  generates `.next/types/routes.d.ts`, so that glob stays.
+- Added `docs/README.md` (an index of every doc) and
+  `docs/future-improvements.md` (deferred audit follow-ups and known issues).
+- Not changed: relative import style (7.2; recorded in future improvements) and
+  catch comments (7.4; no empty catch blocks remain).
+
+## 2026-11-13 - Audit WP-6: media worker and scripts
+
+- Media worker: the 50-branch router is a route table (`matchRoute` in
+  `services/media-router.mjs`, first match still wins); compatible HLS delivery
+  moved to `services/compatible-hls.mjs` and shared helpers to
+  `services/worker-helpers.mjs`. The worker's private `body`/`json` copies now
+  use `readJsonBody`/`jsonResponse`. 816 lines down to 553.
+- One private-host rule (`services/private-host.mjs`) for the worker and the
+  app; the worker now rejects the same local/internal hosts the app does.
+- Seed scripts share `scripts/lib/seed-cli.mjs` for arguments and the
+  entry-point footer.
+- The viewing-history and watch-time outboxes share `public/outbox-core.js`
+  (precached; offline shell cache bumped to v10).
+- `request-origin.ts` reads both host headers through one `headerOrigin`.
+- The library-import extraction (audit 6.1) is deferred: it reassigns shared
+  worker state (staging path, roots, library index).
+
+## 2026-11-13 - Audit WP-5: front-end duplication
+
+- Title and episode controls share one `useWatchAction` hook (watch, cancel and
+  the TV preparation lock); each keeps its own failure message.
+- One `abortableDelay` (`app/browser-timers.ts`) replaces the copies in the
+  acquisition client and TorBox retry; one `useModalDialog` hook drives the
+  AirLock and playlist dialogs.
+- `progressKey` in `modules/playback/progress-record.ts` is the one TypeScript
+  progress-key rule, used by playback history, series playback, bulk progress
+  and the server validator; it names the three service-worker JS mirrors.
+- Player: the session heartbeat, delivery renewal and English subtitle lookup
+  moved into hooks in `app/watch/session-effects.ts`, called where the effects
+  used to be so effect order is unchanged; the Info panel text is built by
+  `deliveryInformation`.
+
+## 2026-11-13 - Audit WP-4: dead code removal
+
+- Deleted unused files: `app/chatgpt-auth.ts`, `indexer-manager.tsx`,
+  `indexer-search.tsx`, `tvdb-search.tsx`, the orphaned
+  `interactive.module.css`, `modules/events/bus.ts` and the abandoned
+  `modules/network/{client,policy,circuit-breaker}.ts`.
+- Removed 17 unused exported functions, constants and types (including
+  `taskRunId`, `toPublicPlaybackSession`, `toPublicTaskRun`,
+  `PLAYBACK_REASON_MESSAGES` and helpers orphaned by the React TV removal) and
+  made about 100 internally used exports module-private.
+- `TitlePlaybackProvider` and `titlePreviewPath` stay exported because tests
+  use them; `ProblemOptions` stays as the shared helper's option type. Local
+  profiles (audit 4.4) are kept by owner decision.
+
+## 2026-11-13 - Audit WP-3: provider client cleanup
+
+- TorBox client: one `readyFile` check for both stream paths, the subtitle
+  lookup reuses `getDownload`, the CDN host policy lives in `isProviderCdnHost`,
+  and `health()`/`supportsWebStreaming()` share one account request helper.
+- The English subtitle route reuses one `TorBoxClient`.
+- TVDB client: backdrop and card artwork share one `artworkRecords` request
+  pair, and the movies/series resource name comes from `resourceFor`. Removed
+  the `upcomingItem` wrapper; the one `.filter` call keeps an arrow so the array
+  index is never passed as `isUpcomingRelease`'s `now` argument.
+
+## 2026-11-13 - Audit WP-2: acquisition service cleanup
+
+- `inspectDownloads`, `findDownload` and `downloadMatchScore` take a selection or
+  a `DownloadMatch` object instead of ten positional arguments.
+- `startWatch` and `inspectTorBoxWatch` share one TorBox account inspection, and
+  each acquisition request reuses one `TorBoxClient` (13 constructions down to
+  one per entry point).
+- `queueUpdate` stamps `updated_at` unless the patch sets it; 16 call sites no
+  longer pass it. Removed the unused `updateAcquisition` export.
+- `databaseBinding()`/`mediaBinding()` moved to `modules/runtime.ts`; the
+  retention target shape is named once as `RetentionTarget`.
+- The optional file split (audit 2.5) is deferred: the proposed boundaries
+  create a circular import between watch and submit code.
+
+## 2026-11-13 - Audit WP-1: shared API route helpers
+
+- Added `modules/http/problem.ts` (`problem`, `problemFor`, `json`, `noContent`,
+  `readJson`, `NO_STORE`). About 70 route-local `problem()` copies, 23 JSON
+  body-parsing blocks and 80 hand-written private JSON/204 responses now use it.
+- Problem responses are now always `private, no-store`; a few routes previously
+  sent `no-store` or no cache header on errors. Error bodies, codes, titles and
+  `retry-after` behaviour are unchanged.
+- The backdrop and card-artwork routes share one handler; the progress routes
+  share `PROGRESS_KEY`.
+- Five routes with non-RFC error bodies (`versions`, `versions/rejected`,
+  `library/airlock`, `search-history`, `watch-time`) keep their own helpers so
+  their response shape does not change.
+
+## 2026-11-13 - Remove drizzle and the React TV screens
+
+- Removed the unused drizzle schema, migrations, config, `db:generate` script
+  and `drizzle-orm`/`drizzle-kit` packages. The local schema lives in
+  `modules/persistence.ts`.
+- Retired the React TV screens and the `/tv/design` preview. Every TV surface
+  uses the shared standalone client at `/tv/app`; shared controls, focus
+  helpers and models used by live pages remain.
+- Removed `GET /api/v1/tv/browse`, which only the retired React TV screens
+  called. TV clients use `/api/v1/tv/browser` and `/api/v1/tv/standalone`.
+- Kept the local profiles subsystem (audit item 4.4) by owner decision.
+
+## 2026-11-13 - Audit WP-0: tooling hygiene
+
+- ESLint now ignores local build output (`.wrangler/`, `.vite/`, `work/`,
+  `outputs/`, `tools/`), so `npm run lint` covers the whole repository and
+  reports no problems.
+- `.vite/` is git-ignored; the webOS build, webOS release and cloud deploy
+  scripts treat any `git status` output as a dirty tree instead of
+  special-casing the Vite cache.
+- Fixed unused catch bindings, an unused parameter and two redeclared
+  variables in the shared TV client (`installer/webos/standalone/`).
+- Turned off the Next image and page-link lint rules, which do not apply to
+  vinext, and removed the inline disables they needed.
+- Removed the unused `examples/d1` starter and `db/index.ts`. The drizzle
+  migrations, config and schema remain pending an owner decision.
+- Moved the Books summary into the README feature list and dropped the stale
+  "Phase 0" wording.
+
+## 2026-11-13 - Full code audit and remediation plan
+
+- Added `docs/code-audit-2026-11-13.md`: an LLM-executable audit of the whole
+  codebase, grouped into eight work packages (tooling hygiene, API route
+  helpers, acquisition service, provider clients, dead code, front-end
+  duplication, media worker and scripts, consistency). Each task names the
+  files and lines, the exact change, the verification command and the commit
+  message; owner decisions (React TV screens, local profiles, drizzle history)
+  are marked and not pre-decided.
+- Baseline recorded: `tsc` clean; ESLint reports 10,129 problems of which
+  9,840 come from untracked `.wrangler/` output; knip finds 16 unused files and
+  32 unused exports; jscpd finds 19 clones, mostly 73 copies of the route
+  `problem()` helper.
+- Documentation only; no runtime changes.
+
 ## 2026-11-12 - Desktop/iOS button style across the TV app
 
 - Every TV button now uses the flat, brand-tinted desktop/iOS style (8 px

@@ -1,7 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { catalogConnection, catalogResult } from "../modules/media-items/cloud-catalog.ts";
+import { parseSeedArguments, runMain } from "./lib/seed-cli.mjs";
 
 export function readSourceSeed(filename) {
   const database = new DatabaseSync(filename, { readOnly: true });
@@ -21,11 +20,10 @@ export function readSourceSeed(filename) {
 }
 
 async function main() {
-  const args = process.argv.slice(2); const at = args.indexOf("--database");
-  if (at < 0 || !args[at + 1] || args.some((arg, i) => arg !== "--database" && arg !== "--apply" && args[i - 1] !== "--database")) throw new Error("Usage: seed-cloud-sources.mjs --database PATH [--apply]");
-  const { sources, streams } = readSourceSeed(resolve(args[at + 1]));
+  const { database, apply } = parseSeedArguments(process.argv, "Usage: seed-cloud-sources.mjs --database PATH [--apply]");
+  const { sources, streams } = readSourceSeed(database);
   console.log(`Validated ${sources.length} source records and ${streams.length} stream facts. No media files, sessions or queue history are copied.`);
-  if (!args.includes("--apply")) { console.log("Dry run only. Apply the source SQL migration before using --apply."); return; }
+  if (!apply) { console.log("Dry run only. Apply the source SQL migration before using --apply."); return; }
   const { client, serverId } = catalogConnection();
   const existing = await catalogResult(() => client.from("novi_media_sources").select("id").eq("server_id", serverId).limit(1));
   if (existing?.length) throw new Error("Cloud sources already exist; initial seed refuses to overwrite them.");
@@ -33,4 +31,4 @@ async function main() {
   console.log("Initialized source records and stream facts in Supabase. Local records and media were preserved.");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) main().catch((error) => { console.error(error instanceof Error ? error.message : "Source initialization failed."); process.exitCode = 1; });
+runMain(import.meta.url, main, "Source initialization failed.");
