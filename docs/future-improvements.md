@@ -74,6 +74,16 @@ done.
   tests stub `getNoviUser` and `getRuntimeBindings` by module specifier. Revisit
   together with the auth interface below.
 
+### Relative import style in `modules/` (audit 7.2)
+
+- 14 files mix `./x.ts` and `./x` relative imports. The audit suggested the
+  extension-less form, but that is the form plain Node cannot resolve (see the
+  `audiobook-progress` test above), and many tests stub dependencies by the exact
+  specifier string, so changing either direction breaks those stubs.
+- **Start:** if standardizing, prefer `.ts` (works under Node, Vite and tsc with
+  `allowImportingTsExtensions`) and update the matching test stub keys in the
+  same change. List the mixed files with the loop in the audit's 7.2.
+
 ## Product and architecture decisions
 
 ### Local profiles and Supabase portability
