@@ -1,0 +1,121 @@
+import { createClient } from "@supabase/supabase-js";
+import { cloudConfigurationConnection } from "../settings/server-configuration.ts";
+
+/** One video in a collection; `title` overrides the name taken from the file. */
+export interface CollectionItemRef { kind: "web"; id: number; fileId: number; title?: string }
+export interface CustomCollection { id: string; name: string; description: string; position: number; items: CollectionItemRef[]; updatedAt: string }
+
+export class CollectionStorageError extends Error {
+  readonly status = 503;
+  readonly code = "collection_storage_unavailable";
+  constructor() { super("My Content collections are unavailable. Check the collections migration and deployment credentials."); this.name = "CollectionStorageError"; }
+}
+export class CollectionInputError extends Error {
+  readonly status = 400;
+  readonly code = "invalid_collection";
+  constructor(message: string) { super(message); this.name = "CollectionInputError"; }
+}
+
+const TABLE = "novi_custom_collections";
+const COLUMNS = "id,name,description,position,items,updated_at";
+const MAX_COLLECTIONS = 100;
+const MAX_ITEMS = 500;
+interface CollectionRow { id: string; name: string; description: string | null; position: number; items: unknown; updated_at: string }
+
+function connection() {
+  try {
+    const { url, secret, serverId } = cloudConfigurationConnection();
+    return { serverId, client: createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
+  } catch { throw new CollectionStorageError(); }
+}
+async function result<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+  try { const { data, error } = await operation(); if (error) throw error; return data; }
+  catch { throw new CollectionStorageError(); }
+}
+
+const integer = (value: unknown, minimum: number) => typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
+
+export function parseCollectionInput(value: unknown, partial: boolean): { name?: string; description?: string; items?: CollectionItemRef[] } {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new CollectionInputError("Send the collection as a JSON object.");
+  const input = value as Record<string, unknown>; const parsed: { name?: string; description?: string; items?: CollectionItemRef[] } = {};
+  if (input.name !== undefined || !partial) {
+    const name = typeof input.name === "string" ? input.name.trim() : "";
+    if (!name || name.length > 120) throw new CollectionInputError("Give the collection a name of 1–120 characters.");
+    parsed.name = name;
+  }
+  if (input.description !== undefined) {
+    if (typeof input.description !== "string" || input.description.trim().length > 1000) throw new CollectionInputError("Keep the description to 1,000 characters.");
+    parsed.description = input.description.trim();
+  }
+  if (input.items !== undefined) {
+    if (!Array.isArray(input.items) || input.items.length > MAX_ITEMS) throw new CollectionInputError(`A collection holds up to ${MAX_ITEMS} videos.`);
+    const seen = new Set<string>();
+    parsed.items = input.items.map((entry): CollectionItemRef => {
+      const item = entry as Record<string, unknown> | null;
+      if (!item || item.kind !== "web" || !integer(item.id, 1) || !integer(item.fileId, 0)) throw new CollectionInputError("Each collection item must be a saved web video.");
+      const key = `${item.id}:${item.fileId}`;
+      if (seen.has(key)) throw new CollectionInputError("A video can appear in a collection only once.");
+      seen.add(key);
+      const title = item.title === undefined ? "" : typeof item.title === "string" ? item.title.trim() : null;
+      if (title === null || title.length > 200) throw new CollectionInputError("Keep custom video titles to 200 characters.");
+      return { kind: "web", id: item.id as number, fileId: item.fileId as number, ...(title ? { title } : {}) };
+    });
+  }
+  return parsed;
+}
+
+function mapRow(row: CollectionRow): CustomCollection {
+  let items: CollectionItemRef[] = [];
+  // Stored rows were validated on write; drop anything unexpected rather than fail the page.
+  try { items = parseCollectionInput({ items: row.items }, true).items ?? []; } catch { items = []; }
+  return { id: row.id, name: row.name, description: row.description ?? "", position: row.position, items, updatedAt: row.updated_at };
+}
+
+async function rows(): Promise<CustomCollection[]> {
+  const { client, serverId } = connection();
+  const data = await result(() => client.from(TABLE).select(COLUMNS).eq("server_id", serverId).order("position", { ascending: true }).order("name", { ascending: true }).limit(MAX_COLLECTIONS + 1));
+  return (data as CollectionRow[]).map(mapRow);
+}
+
+export async function listCollections(): Promise<CustomCollection[]> { return rows(); }
+
+export async function createCollection(input: { name: string; description?: string }, createdBy: string): Promise<CustomCollection> {
+  const existing = await rows();
+  if (existing.length >= MAX_COLLECTIONS) throw new CollectionInputError(`You can have up to ${MAX_COLLECTIONS} collections.`);
+  const { client, serverId } = connection();
+  const position = existing.reduce((highest, entry) => Math.max(highest, entry.position), -1) + 1;
+  const created = await result(() => client.from(TABLE).insert({ server_id: serverId, name: input.name, description: input.description ?? "", position, items: [], created_by: createdBy }).select(COLUMNS));
+  const row = (created as CollectionRow[])[0];
+  if (!row) throw new CollectionStorageError();
+  return mapRow(row);
+}
+
+export async function updateCollection(id: string, input: { name?: string; description?: string; items?: CollectionItemRef[] }): Promise<CustomCollection | null> {
+  const { client, serverId } = connection();
+  const changes = { ...input, updated_at: new Date().toISOString() };
+  const updated = await result(() => client.from(TABLE).update(changes).eq("server_id", serverId).eq("id", id).select(COLUMNS));
+  const row = (updated as CollectionRow[])[0];
+  return row ? mapRow(row) : null;
+}
+
+export async function deleteCollection(id: string): Promise<boolean> {
+  const { client, serverId } = connection();
+  const deleted = await result(() => client.from(TABLE).delete().eq("server_id", serverId).eq("id", id).select("id"));
+  return (deleted as unknown[]).length > 0;
+}
+
+/** Swaps with the neighbour; positions become list indexes so earlier gaps or ties cannot collide. */
+export async function moveCollection(id: string, direction: "up" | "down"): Promise<CustomCollection[] | null> {
+  const list = await rows();
+  const index = list.findIndex((entry) => entry.id === id);
+  if (index < 0) return null;
+  const other = direction === "up" ? index - 1 : index + 1;
+  if (other < 0 || other >= list.length) return list;
+  const { client, serverId } = connection();
+  const stamp = new Date().toISOString();
+  await Promise.all([[list[index].id, other], [list[other].id, index]].map(([rowId, position]) =>
+    result(() => client.from(TABLE).update({ position, updated_at: stamp }).eq("server_id", serverId).eq("id", rowId as string))));
+  const moved = list.slice();
+  [moved[index], moved[other]] = [{ ...list[other], position: index }, { ...list[index], position: other }];
+  return moved;
+}
