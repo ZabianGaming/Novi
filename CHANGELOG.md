@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-11-14 - My Content: personal videos saved in TorBox AirLock (issue #22, phase 1)
+
+- New **My Content** tab on the website (desktop nav, the account menu and the
+  Playlists page) and the TV app. It lists the household's TorBox *web
+  downloads* (pasted links such as YouTube or Google Drive) that are saved to
+  AirLock, finished, and contain a video file. No database change.
+- Videos play at `/watch/web/<id>/<file>` through the normal TorBox direct
+  playback path. They register as catalog items `item_custom_web_<id>_<file>`
+  with the source key `web:<id>:<file>`; existing torrent keys are unchanged.
+- TorBox's in-browser conversion only accepts torrents, so a web video in a
+  format the browser can't play gets a clear message instead of conversion.
+- Personal videos have no resume, history, subtitles or other versions. The TV
+  player skips progress saving for them.
+- A video that is deleted or no longer in AirLock returns 404.
+- Titles come from the file name, minus the extension and a trailing YouTube
+  video ID. The list is cached for 60 seconds per Worker instance.
+- Standalone webOS preview version 0.6.34 adds the TV My Content view.
+- Design and plan: `docs/planning/my-content-design.md`,
+  `docs/planning/my-content-phase-1-plan.md`. Collections are phase 2.
+
 ## 2026-11-13 - Related movies within the Workers subrequest budget
 
 - Related movies loaded up to 120 collection titles plus up to 20 TMDB

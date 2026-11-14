@@ -14,9 +14,10 @@ function isVideoId(token: string) {
 
 export function myContentTitle(fileName: string): string {
   let title = fileName.replace(/\.[A-Za-z0-9]{2,5}$/, "").trim();
-  title = title.replace(/\s*[[(][A-Za-z0-9_-]{11}[\])]$/, "");
+  const bracketed = /\s*[[(]([A-Za-z0-9_-]{11})[\])]$/.exec(title);
   const last = /[\s_-]([A-Za-z0-9_-]{11})$/.exec(title);
-  if (last && isVideoId(last[1])) title = title.slice(0, last.index);
+  if (bracketed && isVideoId(bracketed[1])) title = title.slice(0, bracketed.index);
+  else if (last && isVideoId(last[1])) title = title.slice(0, last.index);
   title = title.replace(/_/g, " ").replace(/\s+/g, " ").trim();
   return title || fileName;
 }

@@ -276,7 +276,7 @@
         if (!active(current)) return;
         current.resumeFailed = true;
         clearTimeout(current.resumeTimer);
-        show(current.pendingPosition > 0 ? "Could not reach the saved position. Try a new version or Start over." : "Playback is taking too long. Try a new version.");
+        show(current.custom ? "Playback is taking too long. Try again." : current.pendingPosition > 0 ? "Could not reach the saved position. Try a new version or Start over." : "Playback is taking too long. Try a new version.");
       }, 25000);
     }
     function renew(current, seconds) {
@@ -665,7 +665,9 @@
       show("Playback finished.");
       updateNextCountdown();
     };
-    video.onerror = function () { if (state && video.getAttribute("src")) show("This version could not play. Try a new version."); };
+    video.onerror = function () {
+      if (state && video.getAttribute("src")) show(state.custom ? "This video could not play in this TV's player." : "This version could not play. Try a new version.");
+    };
     function visibilityChanged() {
       if (state && (document.hidden || document.webkitHidden)) {
         cancelNextCountdown(state);

@@ -75,3 +75,9 @@ test("the API requires sign-in and reports TorBox failures without detail leaks"
   assert.equal(unknown.status, 502);
   assert.ok(!(await unknown.text()).includes("secret detail"));
 });
+
+test("bracketed words that are not video IDs stay in the title", () => {
+  assert.equal(myContentTitle("Talk (Documentary).mp4"), "Talk (Documentary)");
+  assert.equal(myContentTitle("Clip [Performance].mkv"), "Clip [Performance]");
+  assert.equal(myContentTitle("Trip (dQw4w9WgXcQ).mp4"), "Trip");
+});

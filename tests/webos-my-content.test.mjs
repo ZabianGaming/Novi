@@ -80,3 +80,13 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
   assert.match(build, /0\.6\.34/);
 });
+
+test("a My Content video that cannot play does not suggest the hidden version button", async () => {
+  const harness = await playerHarness();
+  harness.player.openCustom({ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }, {});
+  await new Promise((resolve) => setImmediate(resolve));
+  const video = harness.element("player-video");
+  video.getAttribute = () => video.src;
+  video.onerror();
+  assert.equal(harness.element("player-notice").textContent, "This video could not play in this TV's player.");
+});

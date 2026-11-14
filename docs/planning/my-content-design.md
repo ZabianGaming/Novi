@@ -1,6 +1,6 @@
 # My Content: AirLock custom content (issue #22)
 
-Status: design, awaiting owner approval. Branch: `airlock-custom-content`.
+Status: approved 2026-11-14. Phase 1 implemented on `airlock-custom-content` (see the [phase 1 plan](my-content-phase-1-plan.md)); phase 2 not started.
 
 ## Goal
 

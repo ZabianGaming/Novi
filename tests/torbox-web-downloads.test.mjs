@@ -59,3 +59,14 @@ test("getWebDownload returns null when TorBox has no such download", () => withK
   const client = new TorBoxClient(async () => Response.json({ success: false, detail: "Not found" }, { status: 404 }));
   assert.equal(await client.getWebDownload(5), null);
 }));
+
+// Observed 2026-11-14: TorBox answers an unknown web download, and an empty list, with this 404.
+const notFound = () => Response.json({ success: true, error: "ITEM_NOT_FOUND", detail: "No web downloads found for this user.", data: null }, { status: 404 });
+
+test("an empty web download account lists nothing even when TorBox answers 404", () => withKey(async () => {
+  assert.deepEqual(await new TorBoxClient(async () => notFound()).listWebDownloads(), []);
+}));
+
+test("a deleted web download is not found", () => withKey(async () => {
+  assert.equal(await new TorBoxClient(async () => notFound()).getWebDownload(5), null);
+}));

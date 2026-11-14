@@ -319,8 +319,8 @@ export class TorBoxClient {
     // exception to the observed mylist response; auth and provider outages still fail.
     if (path.startsWith("torrents/mylist?") && (response.ok || response.status === 404)
       && payload.success === false && payload.detail?.trim() === "No torrents found for this user."
-      || path.startsWith("webdl/mylist?") && (response.ok || response.status === 404)
-      && payload.success === false && /^No (?:web ?downloads?|downloads?) found/i.test(payload.detail?.trim() ?? "")) {
+      // Observed 2026-11-14: an empty web download list is a 404 ITEM_NOT_FOUND with success:true.
+      || path.startsWith("webdl/mylist?limit=") && response.status === 404 && payload.error === "ITEM_NOT_FOUND") {
       return { success: true, data: [], responseBytes: bytes };
     }
     if (!response.ok || payload.success === false) {
