@@ -78,7 +78,7 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   assert.match(launcher, /authorized\("my-content", signal\)/);
   assert.match(launcher, /player\.openCustom\(item, button\)/);
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
-  assert.match(build, /0\.6\.34/);
+  assert.match(build, /0\.6\.35/);
 });
 
 test("a My Content video that cannot play does not suggest the hidden version button", async () => {
@@ -89,4 +89,13 @@ test("a My Content video that cannot play does not suggest the hidden version bu
   video.getAttribute = () => video.src;
   video.onerror();
   assert.equal(harness.element("player-notice").textContent, "This video could not play in this TV's player.");
+});
+
+test("the TV shows each non-empty collection as its own row before all saved videos", async () => {
+  const launcher = await readFile(new URL("launcher.js", dir), "utf8");
+  const body = launcher.slice(launcher.indexOf("function loadMyContent("), launcher.indexOf("function loadPlaylists("));
+  assert.match(body, /\(data\.collections \|\| \[\]\)\.filter\(function \(collection\) \{ return collection\.items && collection\.items\.length; \}\)/);
+  assert.match(body, /watchRail\(/);
+  assert.match(body, /setRow\(2 \+ /);
+  assert.ok(body.indexOf("collections.forEach") < body.indexOf("Saved in AirLock"), "collections come first");
 });

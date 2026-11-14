@@ -1657,16 +1657,34 @@
         status.textContent = "No videos saved in AirLock yet. Save a web download to AirLock in TorBox and it will appear here.";
         return;
       }
-      slot.section.firstChild.textContent = "Saved in AirLock";
-      var buttons = items.map(function (item, index) {
-        var button = posterButton({ name: item.title }, index, "art custom-art");
-        button.onclick = function () { if (player) player.openCustom(item, button); };
-        slot.rail.appendChild(button);
-        return button;
+      function cards(list, rail) {
+        return list.map(function (item, index) {
+          var button = posterButton({ name: item.title }, index, "art custom-art");
+          button.onclick = function () { if (player) player.openCustom(item, button); };
+          rail.appendChild(button);
+          return button;
+        });
+      }
+      // Collections (in the order an admin set) come first, one rail each.
+      var collections = (data.collections || []).filter(function (collection) { return collection.items && collection.items.length; });
+      var first;
+      collections.forEach(function (collection, index) {
+        var section = document.createElement("section"), heading = document.createElement("h2"), rail = document.createElement("div");
+        heading.textContent = collection.name;
+        rail.className = "rail";
+        section.appendChild(heading);
+        section.appendChild(rail);
+        container.insertBefore(section, slot.section);
+        var buttons = cards(collection.items, rail);
+        setRow(2 + index, buttons);
+        watchRail(rail);
+        first = first || buttons[0];
       });
-      setRow(2, buttons);
+      slot.section.firstChild.textContent = "Saved in AirLock";
+      var saved = cards(items, slot.rail);
+      setRow(2 + collections.length, saved);
       slot.section.hidden = false;
-      if (!sidebarOpen && nav.contains(document.activeElement)) focus(buttons[0]);
+      if (!sidebarOpen && nav.contains(document.activeElement)) focus(first || saved[0]);
     }).catch(function (error) {
       if (current !== generation || signal.aborted) return;
       if (error.status === 401 || error.status === 403) { showLogin("Sign in again to load My Content."); return; }
