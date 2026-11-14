@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-3: provider client cleanup
+
+- TorBox client: one `readyFile` check for both stream paths, the subtitle
+  lookup reuses `getDownload`, the CDN host policy lives in `isProviderCdnHost`,
+  and `health()`/`supportsWebStreaming()` share one account request helper.
+- The English subtitle route reuses one `TorBoxClient`.
+- TVDB client: backdrop and card artwork share one `artworkRecords` request
+  pair, and the movies/series resource name comes from `resourceFor`. Removed
+  the `upcomingItem` wrapper; the one `.filter` call keeps an arrow so the array
+  index is never passed as `isUpcomingRelease`'s `now` argument.
+
 ## 2026-11-13 - Audit WP-2: acquisition service cleanup
 
 - `inspectDownloads`, `findDownload` and `downloadMatchScore` take a selection or
