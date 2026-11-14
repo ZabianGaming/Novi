@@ -8,6 +8,9 @@ const originalFetch = globalThis.fetch;
 let rows = [];
 let requests = [];
 let fail = false;
+let failCode = "42P01";
+let moveCalls = [];
+let moveResult = () => [];
 const row = (id, position, extra = {}) => ({ id, server_id: "family-preview", name: "Collection " + id, description: "", position, items: [], updated_at: "2026-11-14T00:00:00Z", ...extra });
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
@@ -15,8 +18,9 @@ globalThis.fetch = async (input, init) => {
   const body = request.method === "GET" || request.method === "HEAD" ? null : await request.json().catch(() => null);
   requests.push({ method: request.method, url, body });
   assert.equal(url.origin, "https://collections.example.test");
-  if (fail) return Response.json({ code: "42P01", message: "relation \"novi_custom_collections\" does not exist secret-detail" }, { status: 404 });
-  assert.equal(url.searchParams.get("server_id"), request.method === "POST" ? null : "eq.family-preview");
+  if (fail) return Response.json({ code: failCode, message: "relation \"novi_custom_collections\" does not exist secret-detail" }, { status: failCode === "42P01" ? 404 : 500 });
+  if (!url.pathname.includes("/rpc/")) assert.equal(url.searchParams.get("server_id"), request.method === "POST" ? null : "eq.family-preview");
+  if (url.pathname.endsWith("/rpc/novi_move_custom_collection")) { moveCalls.push(body); return Response.json(moveResult(body)); }
   if (request.method === "GET") return Response.json(rows);
   if (request.method === "POST") return Response.json([{ ...row("new", body.position), ...body, id: "00000000-0000-4000-8000-000000000009" }], { status: 201 });
   if (request.method === "PATCH") {
@@ -35,7 +39,7 @@ after(() => {
   globalThis.fetch = originalFetch;
   for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
 });
-const reset = (list = []) => { rows = list; requests = []; fail = false; };
+const reset = (list = []) => { rows = list; requests = []; fail = false; failCode = "42P01"; moveCalls = []; moveResult = () => []; };
 
 test("collection input is trimmed and validated", () => {
   const parsed = store.parseCollectionInput({ name: "  Kids  ", description: " Fun ", items: [{ kind: "web", id: 1, fileId: 0, title: "" }, { kind: "web", id: 2, fileId: 3, title: " Party " }] }, false);
@@ -85,17 +89,15 @@ test("the 101st collection is refused before writing", async () => {
   assert.ok(!requests.some((entry) => entry.method === "POST"));
 });
 
-test("moving swaps with the neighbour and is a no-op at the ends", async () => {
-  reset([row("a", 0), row("b", 1), row("c", 2)]);
-  const moved = await store.moveCollection("b", "up");
-  const updates = requests.filter((entry) => entry.method === "PATCH").map((entry) => [entry.url.searchParams.get("id"), entry.body.position]);
-  assert.deepEqual(updates.sort(), [["eq.a", 1], ["eq.b", 0]]);
-  assert.deepEqual(moved.map((entry) => entry.id), ["b", "a", "c"]);
-  reset([row("a", 0), row("b", 1)]);
-  assert.deepEqual((await store.moveCollection("a", "up")).map((entry) => entry.id), ["a", "b"]);
-  assert.deepEqual((await store.moveCollection("b", "down")).map((entry) => entry.id), ["a", "b"]);
-  assert.ok(!requests.some((entry) => entry.method === "PATCH"));
-  assert.equal(await store.moveCollection("missing", "up"), null);
+test("moving runs as one database transaction for this server", async () => {
+  reset();
+  moveResult = () => [row("b", 0), row("a", 1)];
+  const moved = await store.moveCollection("00000000-0000-4000-8000-00000000000b", "up");
+  assert.deepEqual(JSON.parse(JSON.stringify(moveCalls)), [{ p_server_id: "family-preview", p_id: "00000000-0000-4000-8000-00000000000b", p_direction: "up" }]);
+  assert.deepEqual(moved.map((entry) => entry.id), ["b", "a"]);
+  assert.ok(!requests.some((entry) => entry.method === "PATCH"), "no row-by-row updates");
+  moveResult = () => [];
+  assert.equal(await store.moveCollection("00000000-0000-4000-8000-0000000000ff", "up"), null);
 });
 
 test("updates and deletes report unknown collections", async () => {
@@ -106,9 +108,11 @@ test("updates and deletes report unknown collections", async () => {
   assert.equal(await store.deleteCollection("zzz"), false);
 });
 
-test("storage failures do not leak upstream detail", async () => {
+test("storage failures do not leak upstream detail and say whether the migration is missing", async () => {
   reset(); fail = true;
-  await assert.rejects(store.listCollections(), (error) => error instanceof store.CollectionStorageError && error.status === 503 && !error.message.includes("secret-detail"));
+  await assert.rejects(store.listCollections(), (error) => error instanceof store.CollectionStorageError && error.status === 503 && error.missingTable === true && !error.message.includes("secret-detail"));
+  failCode = "57014";
+  await assert.rejects(store.listCollections(), (error) => error instanceof store.CollectionStorageError && error.missingTable === false);
 });
 
 test("the migration is additive and enforces the collection limits", async () => {
@@ -117,7 +121,7 @@ test("the migration is additive and enforces the collection limits", async () =>
   const pg = new PGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   const sql = await readFile(new URL("../supabase/migrations/202611140001_custom_collections.sql", import.meta.url), "utf8");
-  assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table (?!public\.novi_custom_collections)|drop |create or replace function)/i, "touches nothing else");
+  assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table (?!public\.novi_custom_collections)|drop |create or replace function (?!public\.novi_move_custom_collection))/i, "touches nothing else");
   await pg.exec(sql);
   await pg.exec(sql); // re-running is harmless
   await pg.query("insert into public.novi_custom_collections (server_id, name, items) values ($1, $2, $3)", ["family-preview", "Kids", JSON.stringify([{ kind: "web", id: 1, fileId: 0 }])]);
@@ -129,5 +133,26 @@ test("the migration is additive and enforces the collection limits", async () =>
   ]) await assert.rejects(pg.query("insert into public.novi_custom_collections (server_id, name, items) values ($1, $2, $3)", values), undefined, label);
   const grants = await pg.query("select grantee from information_schema.role_table_grants where table_name = 'novi_custom_collections' and grantee in ('anon','authenticated')");
   assert.equal(grants.rows.length, 0);
+  await pg.close();
+});
+
+test("the move function renumbers every row so gaps left by deletes cannot misorder", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const { readFile } = await import("node:fs/promises");
+  const pg = new PGlite();
+  await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+  await pg.exec(await readFile(new URL("../supabase/migrations/202611140001_custom_collections.sql", import.meta.url), "utf8"));
+  const insert = (name, position, server = "family-preview") => pg.query("insert into public.novi_custom_collections (server_id, name, position) values ($1, $2, $3) returning id", [server, name, position]).then((result) => result.rows[0].id);
+  const a = await insert("A", 3), b = await insert("B", 4), c = await insert("C", 5);
+  const other = await insert("Other server", 0, "family-production");
+  const move = async (id, direction) => (await pg.query("select name, position from public.novi_move_custom_collection($1, $2, $3)", ["family-preview", id, direction])).rows;
+  assert.deepEqual(await move(c, "up"), [{ name: "A", position: 0 }, { name: "C", position: 1 }, { name: "B", position: 2 }]);
+  assert.deepEqual(await move(a, "up"), [{ name: "A", position: 0 }, { name: "C", position: 1 }, { name: "B", position: 2 }], "first up is a no-op");
+  assert.deepEqual(await move(b, "down"), [{ name: "A", position: 0 }, { name: "C", position: 1 }, { name: "B", position: 2 }], "last down is a no-op");
+  assert.deepEqual(await move(other, "up"), [], "another server's collection is unknown here");
+  assert.equal((await pg.query("select position from public.novi_custom_collections where id = $1", [other])).rows[0].position, 0);
+  await assert.rejects(move(a, "sideways"));
+  const execute = await pg.query("select grantee from information_schema.routine_privileges where routine_name = 'novi_move_custom_collection' and grantee in ('PUBLIC','anon','authenticated')");
+  assert.equal(execute.rows.length, 0, "only service_role may call it");
   await pg.close();
 });

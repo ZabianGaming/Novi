@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     return json({ collection: await createCollection({ name: input.name!, ...(input.description !== undefined ? { description: input.description } : {}) }, user.id) }, { status: 201 });
   } catch (error) {
     if (error instanceof CollectionInputError) return problem(400, error.code, error.message);
-    if (error instanceof CollectionStorageError) return problem(503, error.code, "Collections need the database update. Ask the owner to run the My Content migration.");
+    if (error instanceof CollectionStorageError) return problem(503, error.code, error.missingTable ? "Collections need the database update. Ask the owner to run the My Content migration." : "Collections are temporarily unavailable. Try again shortly.");
     throw error;
   }
 }

@@ -32,6 +32,37 @@ done.
   `NOVI_AUTH_DISABLED_FOR_TESTS` environment), then fix the import or the test so
   it passes in isolation.
 
+### My Content: local-mode Novi delivery ignores web keys
+
+- **Where:** `modules/playback/delivery.ts` (`directResponse`, `hlsArtifact`).
+- **Problem:** both still parse TorBox provider keys as `<id>:<file>` only. In a
+  local deployment with Novi delivery (direct streaming off, or "Try streaming
+  through Novi"), a My Content web video fails with "TorBox source mapping is
+  invalid."
+- **Why deferred:** the hosted cloud blocks Novi delivery, so preview and
+  production are unaffected.
+- **Start:** use `parseTorBoxSourceKey` and pass `kind` to
+  `openGuardedTorBoxStream`, or return a clear 409 for web sources.
+
+### My Content: AirLock is checked only when a video is first opened
+
+- **Where:** `playback-info` and the `direct-url` renewal route.
+- **Problem:** once `item_custom_web_*` is registered, later sessions and link
+  renewals don't re-check that the web download is still AirLocked.
+- **Why deferred:** it exposes nothing outside the household's own TorBox
+  account. **Start:** check `download.airlocked` in the web branch of
+  `TorBoxClient.readyFile`.
+
+### My Content collections: smaller follow-ups
+
+- Two simultaneous creates can get the same position or pass the 100 cap (the
+  read and the insert are separate calls). A transactional create function
+  would close it.
+- Admins on phones see "Choose Edit to add some" on empty collections, but the
+  edit controls are desktop-only.
+- The TV labels the main row "Saved in AirLock"; desktop says "All saved videos".
+- A PATCH with an empty body still writes `updated_at`.
+
 ## Deferred refactors
 
 ### Split `modules/acquisition/service.ts` (audit 2.5)

@@ -80,8 +80,15 @@ test("edits, deletes and moves report unknown collections and bad directions", a
 });
 
 test("a missing collections table explains the migration", async () => {
-  const api = routes(admin, { create: () => { throw new CollectionStorageError(); } });
+  const api = routes(admin, { create: () => { throw new CollectionStorageError(true); } });
   const response = await api.create({ name: "Kids" });
   assert.equal(response.status, 503);
   assert.equal((await response.json()).detail, "Collections need the database update. Ask the owner to run the My Content migration.");
+});
+
+test("a temporary storage outage is not reported as a missing migration", async () => {
+  const outage = Object.assign(new CollectionStorageError(), { missingTable: false });
+  const response = await routes(admin, { create: () => { throw outage; } }).create({ name: "Kids" });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).detail, "Collections are temporarily unavailable. Try again shortly.");
 });

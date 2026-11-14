@@ -13,7 +13,7 @@ import { CollectionEditor } from "./collection-editor";
 import { deleteCollectionRequest, moveCollectionRequest } from "./collection-requests";
 import styles from "./my-content.module.css";
 
-type Loaded = { items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean };
+type Loaded = { items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean; collectionsNeedMigration: boolean };
 type Editing = { collection: MyContentCollection | null } | null;
 
 function Card({ item }: { item: MyContentItem }) {
@@ -39,7 +39,7 @@ export function MyContentLibrary({ account }: { account: UserAccount }) {
     void fetch("/api/v1/my-content", { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       const body = await response.json().catch(() => null) as (Loaded & { detail?: string }) | null;
       if (!response.ok || !Array.isArray(body?.items)) throw new Error(body?.detail || "My Content could not be loaded.");
-      if (!controller.signal.aborted) setData({ items: body.items, collections: body.collections ?? [], collectionsAvailable: body.collectionsAvailable !== false });
+      if (!controller.signal.aborted) setData({ items: body.items, collections: body.collections ?? [], collectionsAvailable: body.collectionsAvailable !== false, collectionsNeedMigration: body.collectionsNeedMigration === true });
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "My Content could not be loaded.");
     });
@@ -66,7 +66,7 @@ export function MyContentLibrary({ account }: { account: UserAccount }) {
       <div><h1>My Content</h1><p>Personal videos saved to TorBox AirLock.</p></div>
       {admin && data?.collectionsAvailable ? <div className={styles.adminControls}><button className={styles.primaryButton} type="button" disabled={busy} onClick={() => setEditing({ collection: null })}><MobileIcon name="plus" />New collection</button></div> : null}
     </div>
-    {admin && data && !data.collectionsAvailable ? <p className={styles.notice} role="status">Collections need the database update. Ask the owner to run the My Content migration.</p> : null}
+    {admin && data && !data.collectionsAvailable ? <p className={styles.notice} role="status">{data.collectionsNeedMigration ? "Collections need the database update. Ask the owner to run the My Content migration." : "Collections are temporarily unavailable. Try again shortly."}</p> : null}
     {actionError ? <p className={styles.error} role="alert">{actionError}</p> : null}
     {error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={reload}>Retry</button></div>
       : data === null ? <ListSkeleton label="Loading My Content…" rows={4} />

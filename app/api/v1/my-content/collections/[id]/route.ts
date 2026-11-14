@@ -16,7 +16,7 @@ async function guarded(context: Context, run: (id: string) => Promise<Response>)
   try { return await run(id); }
   catch (error) {
     if (error instanceof CollectionInputError) return problem(400, error.code, error.message);
-    if (error instanceof CollectionStorageError) return problem(503, error.code, "Collections need the database update. Ask the owner to run the My Content migration.");
+    if (error instanceof CollectionStorageError) return problem(503, error.code, error.missingTable ? "Collections need the database update. Ask the owner to run the My Content migration." : "Collections are temporarily unavailable. Try again shortly.");
     throw error;
   }
 }

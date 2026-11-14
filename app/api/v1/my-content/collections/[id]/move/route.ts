@@ -19,7 +19,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const collections = await moveCollection(id, input.direction);
     return collections ? json({ collections }) : problem(404, "collection_not_found", "That collection no longer exists.");
   } catch (error) {
-    if (error instanceof CollectionStorageError) return problem(503, error.code, "Collections need the database update. Ask the owner to run the My Content migration.");
+    if (error instanceof CollectionStorageError) return problem(503, error.code, error.missingTable ? "Collections need the database update. Ask the owner to run the My Content migration." : "Collections are temporarily unavailable. Try again shortly.");
     throw error;
   }
 }

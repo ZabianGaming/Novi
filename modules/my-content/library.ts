@@ -76,13 +76,16 @@ const defaultSources: MyContentSources = {
 };
 
 /** Videos plus collections; a collection storage outage (e.g. migration not yet run) keeps the videos. */
-export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean }> {
+export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean; collectionsNeedMigration: boolean }> {
+  let needMigration = false;
   const [items, collections] = await Promise.all([
     sources.list(),
     sources.collections().catch((error: unknown) => {
-      if ((error as { code?: unknown })?.code === "collection_storage_unavailable") return null;
-      throw error;
+      const failure = error as { code?: unknown; missingTable?: unknown } | null;
+      if (failure?.code !== "collection_storage_unavailable") throw error;
+      needMigration = failure.missingTable === true;
+      return null;
     }),
   ]);
-  return { items, collections: collections ? resolveCollections(collections, items, admin) : [], collectionsAvailable: collections !== null };
+  return { items, collections: collections ? resolveCollections(collections, items, admin) : [], collectionsAvailable: collections !== null, collectionsNeedMigration: needMigration };
 }

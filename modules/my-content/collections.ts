@@ -8,7 +8,9 @@ export interface CustomCollection { id: string; name: string; description: strin
 export class CollectionStorageError extends Error {
   readonly status = 503;
   readonly code = "collection_storage_unavailable";
-  constructor() { super("My Content collections are unavailable. Check the collections migration and deployment credentials."); this.name = "CollectionStorageError"; }
+  /** True when the table or function does not exist yet, i.e. the migration has not been run. */
+  readonly missingTable: boolean;
+  constructor(missingTable = false) { super("My Content collections are unavailable. Check the collections migration and deployment credentials."); this.name = "CollectionStorageError"; this.missingTable = missingTable; }
 }
 export class CollectionInputError extends Error {
   readonly status = 400;
@@ -29,8 +31,11 @@ function connection() {
   } catch { throw new CollectionStorageError(); }
 }
 async function result<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
-  try { const { data, error } = await operation(); if (error) throw error; return data; }
-  catch { throw new CollectionStorageError(); }
+  let failure: unknown;
+  try { const { data, error } = await operation(); if (!error) return data; failure = error; }
+  catch (error) { failure = error; }
+  // 42P01: undefined table; PGRST205/PGRST202: table or function absent from PostgREST's schema.
+  throw new CollectionStorageError(["42P01", "PGRST205", "PGRST202"].includes(String((failure as { code?: unknown })?.code)));
 }
 
 const integer = (value: unknown, minimum: number) => typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
@@ -73,7 +78,7 @@ function mapRow(row: CollectionRow): CustomCollection {
 
 async function rows(): Promise<CustomCollection[]> {
   const { client, serverId } = connection();
-  const data = await result(() => client.from(TABLE).select(COLUMNS).eq("server_id", serverId).order("position", { ascending: true }).order("name", { ascending: true }).limit(MAX_COLLECTIONS + 1));
+  const data = await result(() => client.from(TABLE).select(COLUMNS).eq("server_id", serverId).order("position", { ascending: true }).order("name", { ascending: true }).order("id", { ascending: true }).limit(MAX_COLLECTIONS + 1));
   return (data as CollectionRow[]).map(mapRow);
 }
 
@@ -104,18 +109,10 @@ export async function deleteCollection(id: string): Promise<boolean> {
   return (deleted as unknown[]).length > 0;
 }
 
-/** Swaps with the neighbour; positions become list indexes so earlier gaps or ties cannot collide. */
+/** Moves one place up or down in a single database transaction; at either end nothing changes. */
 export async function moveCollection(id: string, direction: "up" | "down"): Promise<CustomCollection[] | null> {
-  const list = await rows();
-  const index = list.findIndex((entry) => entry.id === id);
-  if (index < 0) return null;
-  const other = direction === "up" ? index - 1 : index + 1;
-  if (other < 0 || other >= list.length) return list;
   const { client, serverId } = connection();
-  const stamp = new Date().toISOString();
-  await Promise.all([[list[index].id, other], [list[other].id, index]].map(([rowId, position]) =>
-    result(() => client.from(TABLE).update({ position, updated_at: stamp }).eq("server_id", serverId).eq("id", rowId as string))));
-  const moved = list.slice();
-  [moved[index], moved[other]] = [{ ...list[other], position: index }, { ...list[index], position: other }];
-  return moved;
+  const moved = await result(() => client.rpc("novi_move_custom_collection", { p_server_id: serverId, p_id: id, p_direction: direction }));
+  const list = (moved as CollectionRow[] | null) ?? [];
+  return list.length ? list.map(mapRow) : null;
 }

@@ -114,3 +114,12 @@ test("My Content still lists videos when collections are unavailable", async () 
   assert.equal(ready.collectionsAvailable, true);
   assert.equal(ready.collections[0].missing.length, 2);
 });
+
+test("only a missing table asks for the migration; other outages are temporary", async () => {
+  const outage = Object.assign(new Error("x"), { code: "collection_storage_unavailable", missingTable: false });
+  const loaded = await loadMyContent(true, { list: async () => [], collections: async () => { throw outage; } });
+  assert.equal(loaded.collectionsAvailable, false);
+  assert.equal(loaded.collectionsNeedMigration, false);
+  const missing = Object.assign(new Error("x"), { code: "collection_storage_unavailable", missingTable: true });
+  assert.equal((await loadMyContent(true, { list: async () => [], collections: async () => { throw missing; } })).collectionsNeedMigration, true);
+});

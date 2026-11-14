@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-14 - My Content collections (issue #22, phase 2)
+
+- **Needs a database update:** `supabase/migrations/202611140001_custom_collections.sql`
+  adds one table, `novi_custom_collections`, plus one function,
+  `novi_move_custom_collection`. It changes no existing object, can be run more
+  than once, grants access to `service_role` only, and keeps rows separate per
+  `NOVI_SERVER_ID` (preview and production keep separate collections).
+- Administrators create, rename, describe, reorder and delete collections on
+  desktop. The editor orders videos, removes them, gives a video a custom title,
+  and adds saved videos. Videos no longer in AirLock show as missing to admins
+  and are hidden from everyone else.
+- Collections appear as rows above **All saved videos** on desktop, mobile and
+  the TV (view-only outside desktop). Members don't see empty collections.
+- Moving a collection runs as one transaction that renumbers the server's
+  collections, so gaps left by deletes or two moves at once can't misorder them.
+- If the table is missing, My Content still lists videos and admins see "Collections need the
+  database update". Other storage outages say collections are temporarily
+  unavailable.
+- Limits: 100 collections, 500 videos each, names of 1 to 120 characters,
+  descriptions of up to 1,000 characters, custom titles of up to 200 characters.
+- Standalone webOS preview version 0.6.35 shows collection rows on the TV.
+
 ## 2026-11-14 - My Content: personal videos saved in TorBox AirLock (issue #22, phase 1)
 
 - New **My Content** tab on the website (desktop nav, the account menu and the

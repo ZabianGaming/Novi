@@ -1,6 +1,6 @@
 # My Content: AirLock custom content (issue #22)
 
-Status: approved 2026-11-14. Phase 1 implemented on `airlock-custom-content` (see the [phase 1 plan](my-content-phase-1-plan.md)); phase 2 not started.
+Status: approved 2026-11-14. Phases 1 and 2 implemented on `airlock-custom-content` (see the [phase 1 plan](my-content-phase-1-plan.md) and [phase 2 plan](my-content-phase-2-plan.md)). Phase 2 needs `supabase/migrations/202611140001_custom_collections.sql` run by the owner.
 
 ## Goal
 
