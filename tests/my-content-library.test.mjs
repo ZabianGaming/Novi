@@ -172,10 +172,10 @@ test("the listing carries each video's runtime from TorBox, looked up once", asy
       listWebDownloads: async () => [download({ id: 31 }), download({ id: 32 })],
       getWebVideoDuration: async (webId, fileId) => { lookups.push(`${webId}:${fileId}`); return webId === 31 ? 4831 : null; },
     };
-    const items = await listMyContent(client);
+    const items = await listMyContent(client, null);
     assert.deepEqual(items.map((item) => [item.webId, item.durationSeconds]).sort(), [[31, 4831], [32, null]]);
     clock += 6_000; // a list with an unknown runtime is kept only briefly
-    await listMyContent(client);
+    await listMyContent(client, null);
     assert.deepEqual(lookups.sort(), ["31:0", "32:0"], "known runtimes and recent misses are not looked up again");
   } finally { Date.now = now; if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
 });

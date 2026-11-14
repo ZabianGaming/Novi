@@ -1,6 +1,6 @@
 # My Content artwork: thumbnails, collection pages, posters and wallpapers
 
-Status: approved and implemented 2026-11-14 ([plan](my-content-artwork-plan.md)); needs
+Status: approved and implemented 2026-11-14 ([plan](my-content-artwork-plan.md)); runtimes added (see the addendum); needs
 `supabase/migrations/202611140002_custom_collection_images.sql` run by the owner. Branch: `airlock-custom-content` (on top of
 [My Content phases 1–2](my-content-design.md)).
 
@@ -240,3 +240,25 @@ and the TV.
 - Whether the image route lives in `worker/index.ts`, like `tvPoster`, or as an
   app route allowlisted in `proxy.ts`.
 - TV focus and Back handling inside the overlay, following `openPlaylistPage`.
+
+## Addendum: video runtimes (2026-11-14)
+
+Cards show each video's runtime instead of its file size. Needs
+`supabase/migrations/202611140003_custom_video_durations.sql` run by the owner.
+
+- **Source:** TorBox reports a runtime only in `stream/createstream` metadata
+  (`metadata.video.duration`, e.g. `1:20:31.538503`). Novi asks once per video,
+  four at a time, and a list load waits at most six seconds for new ones.
+- **Record:** `public.novi_custom_video_durations` (`server_id`, `video_key`
+  `"<web id>:<file id>"`, `duration_seconds`, `recorded_at`), one row per video
+  per server. Lookup order: isolate memory, then one Supabase read for the whole
+  list, then TorBox for anything new (recorded straight away).
+- **Fallback:** before the migration runs, or while Supabase is unreachable
+  (retried after five minutes), the Workers edge cache keeps runtimes for 30 days.
+- **Monthly cleanup:** after a complete listing, Novi calls
+  `novi_prune_custom_video_durations(server_id, keep)`. It deletes this server's
+  rows for videos no longer in My Content, at most once per 30 days per server
+  (tracked in `public.novi_custom_content_upkeep`). An empty list is always
+  skipped, so a TorBox error can't clear the record. Each isolate asks at most
+  every six hours. Rows are scoped by `server_id`, so preview never touches
+  production's rows.

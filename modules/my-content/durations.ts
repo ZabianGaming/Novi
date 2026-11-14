@@ -1,12 +1,18 @@
 /**
  * Video runtimes for My Content. TorBox only reports a runtime when a stream is
- * prepared, so each video is looked up once and kept: in memory for this
- * isolate and in the Workers edge cache for 30 days (a file never changes length).
+ * prepared, so each video is looked up once and recorded permanently in
+ * Supabase (see duration-store.ts). Memory keeps them for this isolate. Until the
+ * runtime migration has run, or while Supabase is unreachable, the Workers edge
+ * cache stands in for 30 days.
  */
+import type { DurationStore } from "./duration-store.ts";
+
 const EDGE_ORIGIN = "https://novi-cache.internal";
 const EDGE_VERSION = "my-content-duration-v1";
 const KEEP_SECONDS = 30 * 24 * 60 * 60;
 const RETRY_UNKNOWN_MS = 10 * 60_000;
+const STORE_RETRY_MS = 5 * 60_000;
+const PRUNE_CHECK_MS = 6 * 60 * 60_000;
 const CONCURRENCY = 4;
 /** The list waits this long for new lookups; slower ones fill in on a later load. */
 const WAIT_MS = 6_000;
@@ -14,6 +20,8 @@ const WAIT_MS = 6_000;
 const known = new Map<string, number>();
 const unknownUntil = new Map<string, number>();
 const pending = new Map<string, Promise<number | null>>();
+let storeDownUntil = 0;
+let nextPruneCheck = 0;
 
 export type DurationLookup = (webId: number, fileId: number) => Promise<number | null>;
 interface DurationTarget { webId: number; fileId: number }
@@ -29,14 +37,26 @@ async function writeEdge(key: string, seconds: number) {
   try { await cache.put(edgeRequest(key), Response.json({ seconds }, { headers: { "cache-control": `public, max-age=${KEEP_SECONDS}` } })); } catch { /* memory still has it */ }
 }
 
-function lookupOne(scope: string, target: DurationTarget, lookup: DurationLookup): Promise<number | null> {
-  const key = `${scope}:${target.webId}:${target.fileId}`;
+const storeUsable = (store: DurationStore | null): store is DurationStore => Boolean(store) && storeDownUntil <= Date.now();
+function storeFailed() { storeDownUntil = Date.now() + STORE_RETRY_MS; }
+
+async function remember(scope: string, id: string, seconds: number, store: DurationStore | null) {
+  if (storeUsable(store)) {
+    try { await store.write(id, seconds); return; } catch { storeFailed(); }
+  }
+  await writeEdge(`${scope}:${id}`, seconds);
+}
+
+function lookupOne(scope: string, target: DurationTarget, lookup: DurationLookup, store: DurationStore | null): Promise<number | null> {
+  const id = `${target.webId}:${target.fileId}`, key = `${scope}:${id}`;
   const existing = pending.get(key); if (existing) return existing;
   const request = (async () => {
-    const edge = await readEdge(key);
-    if (edge) { known.set(key, edge); return edge; }
+    if (!storeUsable(store)) {
+      const edge = await readEdge(key);
+      if (edge) { known.set(key, edge); return edge; }
+    }
     const seconds = await lookup(target.webId, target.fileId).catch(() => null);
-    if (seconds) { known.set(key, seconds); await writeEdge(key, seconds); }
+    if (seconds) { known.set(key, seconds); await remember(scope, id, seconds, store); }
     else unknownUntil.set(key, Date.now() + RETRY_UNKNOWN_MS);
     return seconds;
   })().finally(() => pending.delete(key));
@@ -45,8 +65,8 @@ function lookupOne(scope: string, target: DurationTarget, lookup: DurationLookup
 }
 
 /** Runtimes by `webId:fileId`; videos still being looked up after the wait are left out. */
-export async function videoDurations(scope: string, targets: DurationTarget[], lookup: DurationLookup, waitMs = WAIT_MS): Promise<Map<string, number>> {
-  const result = new Map<string, number>(); const queue: DurationTarget[] = [];
+export async function videoDurations(scope: string, targets: DurationTarget[], lookup: DurationLookup, waitMs = WAIT_MS, store: DurationStore | null = null): Promise<Map<string, number>> {
+  const result = new Map<string, number>(); let queue: DurationTarget[] = [];
   const now = Date.now();
   for (const target of targets) {
     const id = `${target.webId}:${target.fileId}`, key = `${scope}:${id}`;
@@ -54,11 +74,18 @@ export async function videoDurations(scope: string, targets: DurationTarget[], l
     if (seconds) result.set(id, seconds);
     else if ((unknownUntil.get(key) ?? 0) <= now) queue.push(target);
   }
+  if (queue.length && storeUsable(store)) {
+    try {
+      const recorded = await store.read(queue.map((target) => `${target.webId}:${target.fileId}`));
+      for (const [id, seconds] of recorded) { known.set(`${scope}:${id}`, seconds); result.set(id, seconds); }
+      queue = queue.filter((target) => !recorded.has(`${target.webId}:${target.fileId}`));
+    } catch { storeFailed(); }
+  }
   if (!queue.length) return result;
   const work = (async () => {
     const workers = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
       for (let target = queue.shift(); target; target = queue.shift()) {
-        const seconds = await lookupOne(scope, target, lookup);
+        const seconds = await lookupOne(scope, target, lookup, store);
         if (seconds) result.set(`${target.webId}:${target.fileId}`, seconds);
       }
     });
@@ -70,5 +97,16 @@ export async function videoDurations(scope: string, targets: DurationTarget[], l
   return new Map(result);
 }
 
+/**
+ * Monthly cleanup of recorded runtimes for videos that left My Content. `keep` must be
+ * the complete current list. Supabase allows one run per 30 days per server; this
+ * isolate asks at most every six hours. Returns rows removed, or null when skipped.
+ */
+export async function pruneVideoDurations(keep: string[], store: DurationStore | null): Promise<number | null> {
+  if (!keep.length || !storeUsable(store) || Date.now() < nextPruneCheck) return null;
+  nextPruneCheck = Date.now() + PRUNE_CHECK_MS;
+  try { return await store.prune(keep); } catch { storeFailed(); return null; }
+}
+
 /** Test helper: forget everything this isolate remembers. */
-export function resetVideoDurations() { known.clear(); unknownUntil.clear(); pending.clear(); }
+export function resetVideoDurations() { known.clear(); unknownUntil.clear(); pending.clear(); storeDownUntil = 0; nextPruneCheck = 0; }

@@ -1,7 +1,8 @@
 import { TorBoxClient, type TorBoxDownload, type TorBoxFile } from "../torbox/client.ts";
 import { getTorBoxConfiguration } from "../torbox/config.ts";
 import { thumbnailFor } from "./thumbnails.ts";
-import { videoDurations } from "./durations.ts";
+import { pruneVideoDurations, videoDurations } from "./durations.ts";
+import type { DurationStore } from "./duration-store.ts";
 import type { CollectionItemRef, CustomCollection } from "./collections.ts";
 
 /** A personal video saved to TorBox AirLock as a web download. */
@@ -46,13 +47,17 @@ async function accountKey() {
 }
 
 /** Cached per isolate so tab switches do not list the TorBox account again. */
-export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads"> & Partial<Pick<TorBoxClient, "getWebVideoDuration">> = new TorBoxClient()): Promise<MyContentItem[]> {
+export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads"> & Partial<Pick<TorBoxClient, "getWebVideoDuration">> = new TorBoxClient(), durationStore?: DurationStore | null): Promise<MyContentItem[]> {
   const account = await accountKey();
   if (cached && cached.account === account && cached.expiresAt > Date.now()) return cached.items;
   let items = myContentItems(await client.listWebDownloads());
   if (client.getWebVideoDuration) {
-    const durations = await videoDurations(account, items, (webId, fileId) => client.getWebVideoDuration!(webId, fileId));
+    // Loaded on demand so listing videos does not depend on Supabase being configured.
+    const store = durationStore !== undefined ? durationStore : (await import("./duration-store.ts")).supabaseDurationStore;
+    const durations = await videoDurations(account, items, (webId, fileId) => client.getWebVideoDuration!(webId, fileId), undefined, store);
     items = items.map((item) => ({ ...item, durationSeconds: durations.get(`${item.webId}:${item.fileId}`) ?? null }));
+    // The listing is complete (the client refuses partial ones), so it can drive the monthly cleanup.
+    await pruneVideoDurations(items.map((item) => `${item.webId}:${item.fileId}`), store);
   }
   // Keep a list with runtimes still missing only briefly, so they appear on the next load.
   const complete = items.every((item) => item.durationSeconds !== null) || !client.getWebVideoDuration;

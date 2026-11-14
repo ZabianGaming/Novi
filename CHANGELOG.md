@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-14 - Record My Content runtimes in Supabase, with a monthly cleanup
+
+- **Needs migration** `supabase/migrations/202611140003_custom_video_durations.sql`
+  (additive: two tables and one function). Until it runs, runtimes keep using
+  the edge cache as before.
+- Each video's runtime is recorded once in `novi_custom_video_durations`, per
+  server. A list load reads them all in one query; only new videos are looked
+  up in TorBox.
+- Once a month, after a complete listing, Novi deletes recorded runtimes for
+  videos no longer in My Content. An empty list never deletes anything, and each
+  server only cleans its own rows.
+
 ## 2026-11-14 - My Content: video runtimes and a TV layout that matches the rest of the app
 
 - My Content cards show each video's runtime (H:MM:SS, or M:SS under an hour)
