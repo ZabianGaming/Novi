@@ -38,4 +38,4 @@ setting, enabled by default. The control includes expandable bandwidth and
 credential information, explicit Save and unsaved state. The dedicated TorBox
 settings key is a nonsecret boolean and does not affect credentials, other playback
 settings or active streams. See `modules/torbox/playback-settings.ts` and
-`docs/torbox-direct-connect.md` for enforcement and session behavior.
+`docs/playback/torbox-direct-connect.md` for enforcement and session behavior.

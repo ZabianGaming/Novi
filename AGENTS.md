@@ -46,4 +46,11 @@ its own server ID and maintenance/cleanup stays disabled.
   pushing. Report upload and hosted verification separately; a failed smoke
   check does not automatically undo a completed upload.
 
-See [local cloud releases](docs/manual-cloud-releases.md) for the routine.
+See [local cloud releases](docs/operations/manual-cloud-releases.md) for the routine.
+
+# Documentation
+
+Put new documents in the matching `docs/` folder and add a line to
+[docs/README.md](docs/README.md); never add files to the `docs/` root. Move a
+document to `docs/archive/<topic>/` once it only records history (a finished
+plan, rollout, investigation or superseded design).

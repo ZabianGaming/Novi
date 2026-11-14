@@ -5,7 +5,7 @@
 The offline Files player now has a cached public shell, local file playback and
 confirmed title/episode progress queued for its original authenticated account.
 Reconnection sync preserves newer server positions; the authenticated catalog is
-not cached. See [offline player](../docs/offline-player.md). Physical iPhone
+not cached. See [offline player](../docs/playback/offline-player.md). Physical iPhone
 airplane-mode and Files acceptance remain pending.
 
 [MASTER_GOALS.md](../MASTER_GOALS.md) replaces the coordinated public-release framing with incremental private-family milestones. Keep the technical contracts below as design references; versions, proposed release gates and route/table existence do not establish operational completeness.
@@ -32,7 +32,7 @@ Audience: product, design, web client, API, media worker, persistence, infrastru
 
 ## 1. Purpose
 
-This specification converts the remaining Jellyfin comparison findings into an implementation-ready plan. It completes the architectural work introduced in `spec/jellyfin-architecture-adoption-spec.md` and `docs/superpowers/plans/2026-08-26-jellyfin-architecture-adoption.md`; it does not assume that the presence of a contract, route, table, or helper means the capability is operational.
+This specification converts the remaining Jellyfin comparison findings into an implementation-ready plan. It completes the architectural work introduced in `spec/jellyfin-architecture-adoption-spec.md` and `docs/archive/architecture-2026-08/plans/2026-08-26-jellyfin-architecture-adoption.md`; it does not assume that the presence of a contract, route, table, or helper means the capability is operational.
 
 The release must produce a dependable media server rather than a collection of media-server-shaped interfaces. In particular, it must:
 

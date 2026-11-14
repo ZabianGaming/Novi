@@ -21,7 +21,7 @@ approved by this list.
   peaks and CPU limits, Supabase egress/storage/auth/database activity, and any
   paid or metered services in use. Explain media delivery versus application/API
   traffic and document headroom, bottlenecks and likely monthly cost. Use the
-  [earlier usage snapshot](docs/cloud-usage-2026-10-27.md) as context, not proof of
+  [earlier usage snapshot](docs/archive/cloud-migration/cloud-usage-2026-10-27.md) as context, not proof of
   a month's capacity.
 
 - [ ] **Research and test whether known-good TorBox sources can stay cached by
@@ -42,13 +42,13 @@ approved by this list.
   Planned on `codex/torbox-transcoding-fallback`. First verify actual provider
   output controls; then add consistent route selection and bounded same-file
   recovery without weakening media matching or device isolation. See the
-  [implementation plan](docs/torbox-transcoding-fallback-plan.md). No runtime
+  [implementation plan](docs/archive/playback-and-acquisition/torbox-transcoding-fallback-plan.md). No runtime
   changes or live conversion experiment are included in the planning revision.
 
 ## Samsung Tizen app
 
 Found on the owner's QN75Q70A (Tizen 6.0) on 2026-11-11 with the production
-package `NoviTVProd.Novi`. See [the Samsung app notes](docs/samsung-tizen-app.md).
+package `NoviTVProd.Novi`. See [the Samsung app notes](docs/tv/samsung-tizen-app.md).
 
 - [ ] **QR sign-in cannot create a code (fixed on `claude/samsung-tizen-app`,
   needs a production release).** Tizen apps send `Origin: file://`; LG sends
@@ -64,6 +64,6 @@ package `NoviTVProd.Novi`. See [the Samsung app notes](docs/samsung-tizen-app.md
   is merged and production is deployed. Consider having the client hide the
   section, rather than show an error, when a server predates a feature.
 
-- [ ] **Finish TV acceptance** in `docs/samsung-tizen-app.md`: browsing, Back
+- [ ] **Finish TV acceptance** in `docs/tv/samsung-tizen-app.md`: browsing, Back
   through every layer to exit, playback with the Play/Pause key, FF/RW and Stop,
   captions and audio tracks, Next Episode, and resume across devices.

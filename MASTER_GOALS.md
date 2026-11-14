@@ -24,11 +24,11 @@ Novi is a useful local alpha. The web catalog, movie/series details, TorBox play
 | Compact homepage feature | Implemented | Content-sized feature replaces the previous 78vh / 72vh presentation. |
 | Real family accounts | Implemented; lifecycle/account-isolation QA remains | Supabase invitations and roles exist. Missing/partial config now locks server access; local-owner identity is reserved for explicit automated tests. Family session/revocation tests remain. |
 | Per-user TorBox accounts | Planned | Settings can swap the server-wide key. This is not per-user credential selection or concurrent account isolation. |
-| TorBox cache-first acquisition | Implemented; fixture-validated 2026-10-12 | Local/ready copies first, then suitable cached search results, then unfinished/new downloads. See [cache priority](docs/torbox-cache-priority.md). |
+| TorBox cache-first acquisition | Implemented; fixture-validated 2026-10-12 | Local/ready copies first, then suitable cached search results, then unfinished/new downloads. See [cache priority](docs/playback/torbox-cache-priority.md). |
 | Playback-first title pages | Implemented 2026-10-12 | Prominent Watch/Resume, Watchlist/Playlist actions, compact mobile overview, season picker and episode cards; preparation stays on the title page. |
 | Reference mobile redesign | Implemented; browser-checked 2026-10-12 | Four-button navigation, Continue Watching feature, TV list/movie grid, title tabs, dedicated Watchlist/history, Profile and More menu. Recent searches are browser/account-scoped; filters sort loaded titles. Real iPhone review and install manifest remain. |
-| Download to phone Files | Implemented; fixture/browser-checked 2026-10-12 | Per-device Downloads, owned MP4 exports, preparation/cancel/retry and signed native Safari handoff. Compatible-source preference; no whole-file browser sharing. SDR H.264/AAC, no subtitles; physical iPhone retesting remains. See [device downloads](docs/device-downloads.md). |
-| Offline Files player / progress sync | Implemented; fixture/browser-checked 2026-10-12 | Cached player shell opens an MP4 from Files without copying/uploading it; confirmed title/episode matching, device resume and durable account-bound sync. Newer server progress wins. Whole catalog is not available offline; physical iPhone acceptance remains. See [offline player](docs/offline-player.md). |
+| Download to phone Files | Implemented; fixture/browser-checked 2026-10-12 | Per-device Downloads, owned MP4 exports, preparation/cancel/retry and signed native Safari handoff. Compatible-source preference; no whole-file browser sharing. SDR H.264/AAC, no subtitles; physical iPhone retesting remains. See [device downloads](docs/playback/device-downloads.md). |
+| Offline Files player / progress sync | Implemented; fixture/browser-checked 2026-10-12 | Cached player shell opens an MP4 from Files without copying/uploading it; confirmed title/episode matching, device resume and durable account-bound sync. Newer server progress wins. Whole catalog is not available offline; physical iPhone acceptance remains. See [offline player](docs/playback/offline-player.md). |
 | Retained files / storage repository | Partial | Retention policies, library transfers, local roots, and local/R2/TorBox source providers exist. End-to-end storage verification and dependable fallback are still required. |
 | Secure remote access | Planned | Network/discovery settings exist; no remote service was deployed for this work. |
 | iOS home-screen app | Planned | Responsive web UI and HLS foundations exist; install manifest, icons, authenticated lifecycle and real-device QA remain. |
@@ -41,7 +41,7 @@ Novi is a useful local alpha. The web catalog, movie/series details, TorBox play
 
 - [x] Missing or partial Supabase configuration fails closed in normal operation. APIs are locked and pages show setup instructions; synthetic local-owner access is reserved for the explicit automated-test flag. No implicit local setup bypass.
 - [ ] Finish invite-only family enrollment, owner/member permissions, logout and device revocation. Disable open self-registration.
-- [x] Move video/audiobook progress, bookmarks, followed authors, watchlists and playlists to account-owned Supabase tables with RLS; scope fresh device caches and pending progress to authenticated identities. Live two-device acceptance remains: see [personal data](docs/supabase-personal-data.md).
+- [x] Move video/audiobook progress, bookmarks, followed authors, watchlists and playlists to account-owned Supabase tables with RLS; scope fresh device caches and pending progress to authenticated identities. Live two-device acceptance remains: see [personal data](docs/personal-data/supabase-personal-data.md).
 - [ ] Test expired access-token refresh, app relaunch, idle sessions, password changes and revocation. Persist sessions securely without promising permanent login.
 - [ ] Encrypt provider credentials at rest; keep keys and signed URLs out of the browser, logs and exported diagnostics. Preserve and separately back up the configuration encryption key.
 - [ ] Add TorBox credential selection by signed-in user, with an explicit optional household default. Isolate provider torrent IDs, cached checks, signed links and jobs by account; do not interrupt other users when an account changes.
@@ -101,7 +101,7 @@ Acceptance: installed client pairs safely, navigates with only the remote, plays
   preserve direct playback when supported, and bound same-file recovery before
   replacement/indexer discovery. Planned 2026-10-30 on
   `codex/torbox-transcoding-fallback`; see the
-  [implementation plan](docs/torbox-transcoding-fallback-plan.md). Planning only;
+  [implementation plan](docs/archive/playback-and-acquisition/torbox-transcoding-fallback-plan.md). Planning only;
   output codec/HDR capabilities and live device acceptance remain unverified.
 
 - [ ] Build a real-device codec matrix: H264/HEVC/AV1, HDR tone mapping, multichannel audio, external/embedded subtitles and subtitle burn-in.
@@ -141,7 +141,7 @@ refresh implementation is included in this research backlog.
 
 ## Recommended next work
 
-Manual host migration is documented in [the server handoff guide](docs/server-handoff.md).
+Manual host migration is documented in [the server handoff guide](docs/operations/server-handoff.md).
 An automated exporter/importer is not implemented; complete backup coverage and a
 real destination-machine restore drill remain required.
 
@@ -155,9 +155,9 @@ real destination-machine restore drill remain required.
 ## Verification log
 
 - 2026-10-12: mobile redesign production build and all 561 tests passed, with TypeScript and scoped lint. Browser checks covered 320px/390px widths, title tabs/seasons, search, playlist dialogs, Profile and desktop preservation; physical iPhone review remains.
-- 2026-10-06: pause/quality fixes owner-confirmed; automated FFmpeg VOD/segment checks and browser pause tests recorded in `docs/playback-debugging.md`.
-- 2026-10-06: player controls/playlists build and full 517-test suite passed; desktop/mobile browser checks recorded in `docs/player-and-playlists.md`.
-- 2026-10-07: collection provider IDs and membership researched against TheTVDB v4. Live LOTR row displays both sequels and all three Hobbit movies; Fast & Furious, Bond, Star Trek and Wizarding World checks pass. Production build, TypeScript and all 529 automated tests pass. Mocked TMDB tests cover exact-ID mapping, filters, caching and provider fallback. See `docs/movie-discovery.md` for validation and limitations.
+- 2026-10-06: pause/quality fixes owner-confirmed; automated FFmpeg VOD/segment checks and browser pause tests recorded in `docs/operations/playback-debugging.md`.
+- 2026-10-06: player controls/playlists build and full 517-test suite passed; desktop/mobile browser checks recorded in `docs/playback/player-and-playlists.md`.
+- 2026-10-07: collection provider IDs and membership researched against TheTVDB v4. Live LOTR row displays both sequels and all three Hobbit movies; Fast & Furious, Bond, Star Trek and Wizarding World checks pass. Production build, TypeScript and all 529 automated tests pass. Mocked TMDB tests cover exact-ID mapping, filters, caching and provider fallback. See `docs/discovery/movie-discovery.md` for validation and limitations.
 
 ## Research sources
 

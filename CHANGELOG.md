@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-13 - Organize the docs folder
+
+- `docs/` is grouped into `operations/`, `tv/`, `playback/`, `discovery/`,
+  `personal-data/` and `planning/`. Finished plans, rollouts, investigations and
+  superseded designs moved to `docs/archive/` by topic (TV, retention rollout,
+  local storage, cloud migration, playback and acquisition, settings, and the
+  2026-08 architecture plans formerly in `docs/superpowers/`).
+- Every link and path that pointed into `docs/` was updated (docs, READMEs,
+  AGENTS.md, `.env.example`, specs and the two retention SQL tests); earlier
+  changelog entries keep their original paths.
+- `docs/README.md` indexes every document; AGENTS.md says where new documents
+  go.
+
 ## 2026-11-13 - Audit WP-7: consistency and hygiene
 
 - The remaining authenticated routes use the shared `json()` helper, so their
