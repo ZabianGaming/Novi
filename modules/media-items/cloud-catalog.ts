@@ -51,7 +51,8 @@ export async function upsertCloudCatalog(items: CatalogItemInput[], externalIds:
 /** Local source/session foreign keys still need identities until their own phase.
  * These placeholders are never read as catalog data in cloud mode. */
 export function catalogIdentityStatements(database: D1Database, items: CatalogItemInput[]) {
-  return items.map((item) => database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,?,NULL,'Cloud catalog item','cloud catalog item','active',1,?,?) ON CONFLICT(id) DO NOTHING").bind(item.id, item.kind, item.created_at || new Date().toISOString(), item.updated_at || new Date().toISOString()));
+  const now = new Date().toISOString();
+  return items.map((item) => database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,?,NULL,'Cloud catalog item','cloud catalog item','active',1,?,?) ON CONFLICT(id) DO NOTHING").bind(item.id, item.kind, item.created_at || now, item.updated_at || now));
 }
 
 export async function commitCatalogRegistration(database: D1Database, items: CatalogItemInput[], externalIds: CatalogExternalInput[], localCatalog: D1PreparedStatement[], localSources: D1PreparedStatement[]) {

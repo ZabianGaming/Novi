@@ -478,7 +478,8 @@ async function findLocalAsset(input: AcquisitionInput) {
     try {
       const verified = (await new LocalLibraryClient().verifyAssets([asset.id])).results[0];
       if (verified?.exists) return asset;
-      await database.prepare("UPDATE media_assets SET state = 'missing', verified_at = ?, updated_at = ? WHERE id = ?").bind(new Date().toISOString(), new Date().toISOString(), asset.id).run();
+      const now = new Date().toISOString();
+      await database.prepare("UPDATE media_assets SET state = 'missing', verified_at = ?, updated_at = ? WHERE id = ?").bind(now, now, asset.id).run();
     } catch { return asset; }
   }
   try {
