@@ -15,7 +15,7 @@ import { readAccountStreamingProfile, StreamingProfileError } from "@/modules/pr
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
 import { WATCH_PROGRESS_TYPE, watchProgressResponse } from "@/modules/acquisition/watch-progress";
 import { createWatchTrace } from "@/modules/acquisition/watch-trace";
-import { problemFor, readJson } from "@/modules/http/problem";
+import { problemFor, readJson, json } from "@/modules/http/problem";
 const routeProblem = problemFor("Watch acquisition error");
 const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     const actor = await getNoviUser();
     const selection: AcquisitionInput = { download: parameters.get("download") === "1", preferCompatible: parameters.get("preferCompatible") === "1", directOnly: parameters.get("directOnly") === "1", preferSdr: parameters.get("preferSdr") === "1", userId: actor?.id, deviceId, excludedSources, tvdbId, mediaType: normalizedMediaType ?? "series", title, year, season, episode, absoluteEpisode, episodeName: parameters.get("episodeName")?.slice(0,240), isAnime, scope: "poll", query: title, runtimeMinutes, seasonEpisodeCount, streamingProfile: actor ? await readAccountStreamingProfile(actor.id) : undefined };
     await applyDevice(selection, actor);
-    return Response.json(await verifyWatchDynamicRange(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType, absoluteEpisode, isAnime, selection), selection), { headers: { "cache-control": "no-store" } });
+    return json(await verifyWatchDynamicRange(await inspectWatch(title, jobId, season, episode, year, normalizedMediaType, absoluteEpisode, isAnime, selection), selection));
   }
   catch (error) { return handled(error); }
 }
@@ -69,13 +69,13 @@ export async function POST(request: Request) {
     if (input.phase === "reject") {
       if (!input.rejectSource) return problem(400, "source_required", "A current source is required.");
       await rejectWatchVersion(input, input.rejectSource);
-      return Response.json({ state: "rejected" }, { headers: { "cache-control": "no-store" } });
+      return json({ state: "rejected" });
     }
     if (input.phase === "prepare") {
-      if (!input.directOnly) return Response.json({ state: "skipped" }, { headers: { "cache-control": "no-store" } });
+      if (!input.directOnly) return json({ state: "skipped" });
       if (input.mediaType === "series" && (input.season == null || input.episode == null)) return problem(400, "episode_required", "Select an episode to prepare playback.");
       await prepareWatchBackups(input);
-      return Response.json({ state: "prepared" }, { headers: { "cache-control": "no-store" } });
+      return json({ state: "prepared" });
     }
     if (input.phase === "acquire") {
       const trace = createWatchTrace(input, { database: getRuntimeBindings().DB });
@@ -92,11 +92,11 @@ export async function POST(request: Request) {
         return response;
       }
       const result = await acquire();
-      return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store", "x-novi-request-id": trace.id } });
+      return json(result, { status: result.state === "ready" ? 200 : 202, headers: { "x-novi-request-id": trace.id } });
     }
     const selected = input.phase === "local" ? await inspectLocalWatch(input) : await inspectTorBoxWatch(input);
     const result = await verifyWatchDynamicRange(selected, input);
-    return Response.json(result, { status: result.state === "ready" ? 200 : 202, headers: { "cache-control": "no-store" } });
+    return json(result, { status: result.state === "ready" ? 200 : 202 });
   }
   catch (error) { return handled(error); }
 }

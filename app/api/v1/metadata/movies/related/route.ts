@@ -1,6 +1,7 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { TvdbClient, TvdbError } from "@/modules/tvdb/client";
 import { loadRelatedMovies } from "@/modules/discovery/load-related-movies";
+import { json } from "@/modules/http/problem";
 
 export async function GET(request: Request) {
   if (!await getNoviUser()) return Response.json({ detail: "Sign in to browse movies." }, { status: 401 });
@@ -11,6 +12,6 @@ export async function GET(request: Request) {
     const result = await loadRelatedMovies(new TvdbClient(), id);
     return Response.json(result, { headers: { "cache-control": "private, max-age=900" } });
   } catch (error) {
-    return Response.json({ detail: "Related movies are temporarily unavailable." }, { status: error instanceof TvdbError && error.status === 404 ? 404 : 502, headers: { "cache-control": "no-store" } });
+    return json({ detail: "Related movies are temporarily unavailable." }, { status: error instanceof TvdbError && error.status === 404 ? 404 : 502 });
   }
 }

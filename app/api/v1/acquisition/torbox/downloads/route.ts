@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   const magnet = typeof record.magnet === "string" ? record.magnet.trim() : "";
   try {
     const job = await new TorBoxClient().createTorrent(magnet, record.cachedOnly === true);
-    return Response.json(job, { status: 201, headers: { "cache-control": "no-store" } });
+    return json(job, { status: 201 });
   } catch (error) {
     if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message);
     return problem(502, "torbox_unavailable", "TorBox is currently unavailable.");

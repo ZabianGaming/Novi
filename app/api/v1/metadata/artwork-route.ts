@@ -1,5 +1,6 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { TvdbClient } from "@/modules/tvdb/client";
+import { json } from "@/modules/http/problem";
 
 /** Shared GET handler for the backdrop and card-artwork routes; only the lookup and response key differ. */
 export function artworkRoute(kind: "backdrop" | "card-artwork") {
@@ -17,7 +18,7 @@ export function artworkRoute(kind: "backdrop" | "card-artwork") {
       const body = kind === "backdrop" ? { backdrop: await client.getBackdrop(mediaType, id) } : { artwork: await client.getCardArtwork(mediaType, id) };
       return Response.json(body, { headers: { "cache-control": "private, max-age=3600" } });
     } catch {
-      return Response.json({ detail: "Artwork is temporarily unavailable." }, { status: 502, headers: { "cache-control": "no-store" } });
+      return json({ detail: "Artwork is temporarily unavailable." }, { status: 502 });
     }
   };
 }

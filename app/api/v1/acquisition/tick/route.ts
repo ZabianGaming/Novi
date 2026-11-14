@@ -5,7 +5,7 @@ import { getRuntimeBindings } from "@/modules/runtime";
 import { runDurableTask } from "@/modules/jobs/runner";
 import { acquisitionTransientFailure } from "@/modules/acquisition/transient-errors";
 import { acquisitionTickReadiness, markAcquisitionReconciled } from "@/modules/tasks/readiness";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const routeProblem = problemFor("Acquisition tick error");
 const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, { retryAfter });
 
@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     // so a queue heartbeat can never reset a saved root during startup.
     const { layout } = await getLibrarySettings();
     const roots = { movie: layout.movie.base, series: layout.series.base, audiobook: layout.audiobook.base };
-    if (inFlight) return Response.json({ skipped: true, roots }, { headers: { "cache-control": "no-store" } });
+    if (inFlight) return json({ skipped: true, roots });
     const database = getRuntimeBindings().DB;
     const idempotencyKey = request.headers.get("x-novi-idempotency-key") || `tick-${Math.floor(Date.now() / 15_000)}`;
     const run = (async () => {
@@ -34,7 +34,7 @@ export async function POST(request: Request) {
     })();
     const tracked = run.finally(() => { inFlight = null; });
     inFlight = tracked;
-    return Response.json({ ...await tracked, roots }, { headers: { "cache-control": "no-store" } });
+    return json({ ...await tracked, roots });
   }
   catch (error) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); return problem(502, "tick_failed", "The acquisition tick failed."); }
 }

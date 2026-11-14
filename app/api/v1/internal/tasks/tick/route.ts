@@ -5,7 +5,7 @@ import { enqueueDueTasks } from "@/modules/tasks/scheduler";
 import { TaskWorker } from "@/modules/tasks/worker";
 import { JobStorageError } from "@/modules/jobs/cloud-store";
 import { needsTaskMonitoring } from "@/modules/tasks/readiness";
-import { problemFor } from "@/modules/http/problem";
+import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Task runtime error");
 
 let inFlight: Promise<unknown> | null = null;
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   if (!token || request.headers.get("authorization") !== `Bearer ${token}`) return problem(401, "worker_token_required", "The task tick requires the media worker token.");
   const database = getRuntimeBindings().DB;
   if (!database) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
-  if (inFlight) return Response.json({ skipped: true }, { headers: { "cache-control": "no-store" } });
+  if (inFlight) return json({ skipped: true });
   const workerId = request.headers.get("x-novi-worker-id")?.slice(0, 120) || "media-worker";
   const run = (async () => {
     const executors = createDefaultTaskExecutors(database);
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
   })();
   const tracked = run.finally(() => { inFlight = null; });
   inFlight = tracked;
-  try { return Response.json(await tracked, { headers: { "cache-control": "no-store" } }); }
+  try { return json(await tracked); }
   catch (error) { if (error instanceof JobStorageError) return problem(503, "task_storage_unavailable", "Task storage is temporarily unavailable. Retry shortly.", { retryAfter: 5 }); return problem(500, "task_tick_failed", "The task tick failed."); }
 }
 

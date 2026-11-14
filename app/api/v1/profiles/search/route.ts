@@ -27,11 +27,11 @@ export async function PUT(request: Request) {
       if (!value || typeof value !== "object" || typeof value.profileId !== "string" || !/^[a-z0-9-]{1,40}$/.test(value.profileId) || !validSlider(value.quality) || !validSlider(value.efficientSize) || changes.some(change => change.id === value.profileId)) return problem(400, "invalid_search_profile", "Unique profiles and slider values from 0 to 100 are required.");
       changes.push({ id: value.profileId, quality: value.quality, efficientSize: value.efficientSize });
     }
-    try { return Response.json({ profiles: await updateSearchProfiles(database, changes) }, { headers: { "cache-control": "no-store" } }); } catch (error) { return handled(error); }
+    try { return json({ profiles: await updateSearchProfiles(database, changes) }); } catch (error) { return handled(error); }
   }
   const profileId = typeof item.profileId === "string" ? item.profileId : ""; const quality = Number(item.quality); const efficientSize = Number(item.efficientSize);
   if (!/^[a-z0-9-]{1,40}$/.test(profileId) || !validSlider(quality) || !validSlider(efficientSize)) return problem(400, "invalid_search_profile", "Profile and slider values from 0 to 100 are required.");
-  try { return Response.json({ profile: await updateSearchProfile(database, profileId, quality, efficientSize) }, { headers: { "cache-control": "no-store" } }); } catch (error) { return handled(error); }
+  try { return json({ profile: await updateSearchProfile(database, profileId, quality, efficientSize) }); } catch (error) { return handled(error); }
 }
 
 // Old per-user local assignments are read only as a fallback for accounts that

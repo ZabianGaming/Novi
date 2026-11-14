@@ -1,10 +1,11 @@
 import { getTvdbConfiguration } from "@/modules/tvdb/config";
+import { json } from "@/modules/http/problem";
 
 export function GET() {
   const configured = getTvdbConfiguration().configured;
-  return Response.json({
+  return json({
     provider: "thetvdb",
     apiVersion: "v4",
     state: configured ? "configured" : "unconfigured",
-  }, { headers: { "cache-control": "no-store" } });
+  });
 }
