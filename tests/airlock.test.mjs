@@ -86,6 +86,9 @@ export function airlockFixture(series = false, compact = false) {
     "./title/title-action-bar.module.css": { default: new Proxy({}, { get: (_, key) => `a_${key}` }) },
     "./acquisition-client": { acquireWatch: async () => { acquisitions++; return "/watch/1/0"; } },
   };
+  const modalDialog = { exports: {}, require: name => { assert.equal(name, "react"); return dependencies.react; } };
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/use-modal-dialog.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, modalDialog);
+  dependencies["./use-modal-dialog"] = modalDialog.exports;
   const environment = { exports: {}, AbortController, setTimeout: fn => setTimeout(fn, 0), clearTimeout, require: name => name === "@/modules/http/problem" ? httpProblem : dependencies[name], fetch: async (_url, init) => {
     const body = JSON.parse(init.body); calls.push(body);
     if (body.action !== "status") { locked = body.action === "save"; pending = 2; return Response.json({ pending: true }); }

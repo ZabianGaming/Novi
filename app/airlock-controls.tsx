@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useModalDialog } from "./use-modal-dialog";
 import { acquireWatch, type ActionTitle, type EpisodeActionTarget, type RequestTarget } from "./acquisition-client";
 import styles from "./title/title.module.css";
 import actionStyles from "./title/title-action-bar.module.css";
@@ -41,12 +42,7 @@ export function AirlockControls({ title, target, episodes, compact = false }: { 
     return () => { clearTimeout(timer); controller.abort(); };
   }, [scope, supported, reload, active]);
 
-  useEffect(() => {
-    const element = dialog.current;
-    if (!element) return;
-    if (open && !element.open) element.showModal();
-    else if (!open && element.open) element.close();
-  }, [open]);
+  useModalDialog(dialog, open);
 
   async function toggle() {
     const controller = operation.current;
