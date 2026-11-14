@@ -20,6 +20,8 @@ import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
 import type { BrowseItem } from "@/app/tv/browse-model";
 import { loadRelatedMovies, relatedMovieOptions } from "@/modules/discovery/load-related-movies";
+import { listMyContent } from "@/modules/my-content/library";
+import { TorBoxClientError } from "@/modules/torbox/client";
 
 export const packagedHeaders = {
   "access-control-allow-origin": "null",
@@ -115,6 +117,10 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       });
     }
     if (write) return await updateLibrary(request, client, user.id, headers);
+    if (section === "my-content") {
+      try { return reply({ items: await listMyContent() }); }
+      catch (error) { return error instanceof TorBoxClientError ? reply({ detail: error.message }, error.status) : reply({ detail: "TorBox is temporarily unavailable. Try again shortly." }, 502); }
+    }
     if (section === "playlists") {
       const playlists = checked(await client.from("novi_playlists").select("id,name").eq("user_id", user.id).order("name").limit(100));
       return reply({ playlists });

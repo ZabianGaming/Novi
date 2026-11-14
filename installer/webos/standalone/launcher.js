@@ -1369,7 +1369,7 @@
     var home = view === "home" && !genre;
     var cached = home ? cachedHomeCatalog() : null;
     var sections = genre ? ["genre"] : view === "watchlist" ? ["watchlist"] : view === "search" ? [] :
-      view === "settings" || view === "playlists" ? [] : view === "home" ? ["continue", "discovery"] : ["discovery"];
+      view === "settings" || view === "playlists" || view === "my-content" ? [] : view === "home" ? ["continue", "discovery"] : ["discovery"];
     var remaining = sections.length, failures = 0, itemCount = 0;
     setSidebar(false);
     sidebarReturn = null;
@@ -1424,7 +1424,7 @@
       heading.textContent = name;
       section.appendChild(heading);
       var rail = document.createElement("div");
-      rail.className = view === "watchlist" || view === "search" || view === "playlists" ? "grid" : "rail";
+      rail.className = view === "watchlist" || view === "search" || view === "playlists" || view === "my-content" ? "grid" : "rail";
       section.appendChild(rail);
       container.appendChild(section);
       return { section: section, rail: rail };
@@ -1445,6 +1445,7 @@
       }
     }
     if (view === "playlists") loadPlaylists(current, signal);
+    if (view === "my-content") loadMyContent(current, signal);
     if (view === "search" && !resultsPage) {
       Promise.resolve(recentSearchWrite).then(function () { return authorized("search-history", signal); }).then(function (data) {
         if (signal.aborted || current !== generation) return;
@@ -1643,6 +1644,42 @@
     loadHome();
   }
   byId("back-to-genres").onclick = backToGenres;
+
+  /** Personal videos saved to TorBox AirLock; they open in the player directly. */
+  function loadMyContent(current, signal) {
+    var slot = slots[0];
+    status.textContent = "Loading My Content...";
+    authorized("my-content", signal).then(function (data) {
+      if (current !== generation || signal.aborted) return;
+      status.textContent = "";
+      var items = data.items || [];
+      if (!items.length) {
+        status.textContent = "No videos saved in AirLock yet. Save a web download to AirLock in TorBox and it will appear here.";
+        return;
+      }
+      slot.section.firstChild.textContent = "Saved in AirLock";
+      var buttons = items.map(function (item, index) {
+        var button = posterButton({ name: item.title }, index, "art custom-art");
+        button.onclick = function () { if (player) player.openCustom(item, button); };
+        slot.rail.appendChild(button);
+        return button;
+      });
+      setRow(2, buttons);
+      slot.section.hidden = false;
+      if (!sidebarOpen && nav.contains(document.activeElement)) focus(buttons[0]);
+    }).catch(function (error) {
+      if (current !== generation || signal.aborted) return;
+      if (error.status === 401 || error.status === 403) { showLogin("Sign in again to load My Content."); return; }
+      status.textContent = "My Content could not be loaded.";
+      var retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = "Retry";
+      retry.onclick = function () { slot.rail.textContent = ""; loadMyContent(current, signal); };
+      slot.rail.appendChild(retry);
+      slot.section.hidden = false;
+      setRow(2, [retry]);
+    });
+  }
 
   function loadPlaylists(current, signal) {
     var list = byId("playlist-list");
@@ -2100,7 +2137,7 @@
     session = "browser-session";
     var parameters = new URLSearchParams(window.location.search || "");
     var initialView = parameters.get("view");
-    if (["home", "search", "movie", "series", "watchlist", "playlists", "settings"].indexOf(initialView) >= 0) view = initialView;
+    if (["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"].indexOf(initialView) >= 0) view = initialView;
     offset = Math.max(0, Math.min(6000, parseInt(parameters.get("offset"), 10) || 0));
     var initialQuery = (parameters.get("q") || "").slice(0, 120);
     byId("query").value = initialQuery;

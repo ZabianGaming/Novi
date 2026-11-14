@@ -167,7 +167,8 @@
           Number.isFinite(video.currentTime) && video.currentTime >= 0) current.position = video.currentTime;
     }
     function save(current, ended, exiting) {
-      if (!current || !current.href || !current.started || !current.owner || current.completed) return;
+      // My Content videos have no catalog title to keep progress against.
+      if (!current || current.custom || !current.href || !current.started || !current.owner || current.completed) return;
       if (current.completionPending) return;
       samplePosition(current);
       var duration = playbackDuration(current);
@@ -251,7 +252,7 @@
       resetMedia(previous);
       clearTimeout(hideTimer);
       panel.close();
-      if (previous.started && (position > 0 || completed) && onCloseProgress) {
+      if (!previous.custom && previous.started && (position > 0 || completed) && onCloseProgress) {
         onCloseProgress(previous.context, position, duration, completed, previous.completed);
       }
       restoreFocus(previous.returnTo);
@@ -375,31 +376,65 @@
         return call("resolve", { href: current.href }, current).then(function (resolved) {
           return call("delivery", { deviceId: profile.id, sourceId: resolved.sourceId, delivery: "torbox-direct",
             startPositionSeconds: position || 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId });
-        }).then(function (delivery) {
-          if (!active(current)) { stopSession(delivery.playSessionId); return; }
-          current.id = delivery.playSessionId;
-          current.duration = delivery.durationSeconds;
-          setStream(current, delivery.streamUrl, position || 0, false);
-          renew(current, delivery.refreshAfterSeconds);
-          current.heartbeat = setInterval(function () {
-            if (!active(current) || document.hidden || document.webkitHidden) return;
-            heartbeat(current);
-            save(current, video.ended);
-          }, 10000);
-          show("Starting playback...", true);
-        });
+        }).then(function (delivery) { begin(current, delivery, position); });
       }).catch(function (error) {
         if (active(current)) show(error.message || "Playback could not start. Try a new version.");
       });
     }
+    function begin(current, delivery, position) {
+      if (!active(current)) { stopSession(delivery.playSessionId); return; }
+      current.id = delivery.playSessionId;
+      current.duration = delivery.durationSeconds;
+      setStream(current, delivery.streamUrl, position || 0, false);
+      renew(current, delivery.refreshAfterSeconds);
+      current.heartbeat = setInterval(function () {
+        if (!active(current) || document.hidden || document.webkitHidden) return;
+        heartbeat(current);
+        save(current, video.ended);
+      }, 10000);
+      show("Starting playback...", true);
+    }
+    function prepareCustom(current) {
+      var profile = getDevice();
+      show("Starting playback...", true);
+      call("register", profile, current).then(function () {
+        return call("resolve", { href: current.href }, current);
+      }).then(function (resolved) {
+        if (!active(current)) return;
+        return call("delivery", { deviceId: profile.id, sourceId: resolved.sourceId, delivery: "torbox-direct",
+          startPositionSeconds: 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId })
+          .then(function (delivery) { begin(current, delivery, 0); });
+      }).catch(function (error) {
+        if (active(current)) show(error.status === 404 ? "This video is no longer saved in AirLock." : error.message || "Playback could not start.");
+      });
+    }
+    function stopCurrent() {
+      if (!state) return;
+      var previous = state;
+      save(previous, video.ended, true);
+      state = null;
+      previous.controller.abort();
+      resetMedia(previous);
+    }
+    /** Personal videos from My Content: no catalog title, versions, captions or progress. */
+    function openCustom(item, returnTo) {
+      stopCurrent();
+      state = {
+        custom: true, context: { name: item.title }, returnTo: returnTo, following: null, controller: new AbortController(),
+        sequence: 0, key: "custom:" + item.id, excluded: [], href: item.href,
+      };
+      byId("player-title").textContent = item.title;
+      next.hidden = true;
+      menu.hidden = true;
+      replace.hidden = true;
+      captions.hidden = true;
+      if (!panel.open) panel.showModal();
+      updateTimeline();
+      toggle.focus();
+      prepareCustom(state);
+    }
     function open(context, returnTo, following, newVersion, resume, excluded) {
-      if (state) {
-        var previous = state;
-        save(previous, video.ended, true);
-        state = null;
-        previous.controller.abort();
-        resetMedia(previous);
-      }
+      stopCurrent();
       state = {
         context: context, returnTo: returnTo, following: following, controller: new AbortController(), sequence: 0,
         key: context.mediaType === "movie" ? "movie:" + context.tvdbId : "series:" + context.tvdbId + ":s" + context.season + ":e" + context.episode,
@@ -407,6 +442,8 @@
         resume: resume,
       };
       byId("player-title").textContent = context.episodeName ? context.name + " \u00b7 " + context.episodeName : context.name;
+      replace.hidden = false;
+      captions.hidden = false;
       next.hidden = true;
       menu.hidden = true;
       if (!panel.open) panel.showModal();
@@ -485,7 +522,7 @@
     }
     next.onclick = function () { playNext(state); };
     function enableCaptions(current, manual) {
-      if (!current.id || current.loadingCaptions) return;
+      if (!current.id || current.custom || current.loadingCaptions) return;
       current.loadingCaptions = true;
       if (manual) show("Loading captions...", true);
       var c = current.context;
@@ -686,7 +723,7 @@
       return true;
     }
     return {
-      open: open, keydown: keydown, findCloudCopy: findCloudCopy, syncProgress: syncProgress,
+      open: open, openCustom: openCustom, keydown: keydown, findCloudCopy: findCloudCopy, syncProgress: syncProgress,
       hasPendingProgress: function () { return Object.keys(pendingProgress).length > 0; },
     };
   };
