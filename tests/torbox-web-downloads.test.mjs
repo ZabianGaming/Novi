@@ -78,3 +78,18 @@ test("web downloads keep an https source link for thumbnails", () => withKey(asy
   assert.equal(second.sourceUrl, null);
   assert.equal(third.sourceUrl, null);
 }));
+
+test("web downloads can be converted by TorBox as webdownload streams", () => withKey(async () => {
+  const requests = [];
+  const client = new TorBoxClient(async (url) => {
+    const parsed = new URL(url); requests.push(parsed);
+    if (parsed.pathname.endsWith("/webdl/mylist")) return Response.json({ success: true, data: record });
+    return Response.json({ success: true, data: { id: 2225818, file_id: 0, hls_url: "https://flux-005.wnam.tb-cdn.io/stream/abc/playlist.m3u8" } });
+  });
+  const source = await client.getProviderStreamSource(2225818, 0, false, "web");
+  assert.equal(source.url.pathname, "/stream/abc/playlist.m3u8");
+  const create = requests.find((url) => url.pathname.endsWith("/stream/createstream"));
+  assert.equal(create.searchParams.get("type"), "webdownload");
+  assert.equal(create.searchParams.get("id"), "2225818");
+  assert.ok(!requests.some((url) => url.pathname.includes("/torrents/")), "never looks the file up as a torrent");
+}));

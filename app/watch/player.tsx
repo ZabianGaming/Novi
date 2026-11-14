@@ -287,10 +287,11 @@ export function NoviPlayer({ torrentId, fileId, title, assetId, canonicalItemId,
   }, [offerFallback]);
 
   recoverDirectCopy.current = () => {
-    if (routeThroughNovi.current || !torboxDirectStreamingEnabled || assetId || !context || !canonicalItemId) return false;
+    if (routeThroughNovi.current || !torboxDirectStreamingEnabled || assetId || !canonicalItemId) return false;
     const current = sessionDeliveryRef.current;
     const sameSource = current?.sourceId;
     if (providerConversionPending.current) return true;
+    // TorBox conversion works for any TorBox file, including My Content videos (no catalog title).
     if (sameSource && current?.method === "direct-play" && !current.providerStreaming && !providerConversionTried.current.has(sameSource)) {
       providerConversionTried.current.add(sameSource);
       providerConversionPending.current = true;
@@ -300,6 +301,8 @@ export function NoviPlayer({ torrentId, fileId, title, assetId, canonicalItemId,
       void openSession(current.quality, current.selectedAudioStreamIndex, false, false, true, false, false, true);
       return true;
     }
+    // Finding a different copy needs a catalog title to search for.
+    if (!context) return false;
     if (!directCopyRecovery.current.reject(current?.sourceId ?? initialSourceId)) return false;
     directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
     directRecovery.current = new DirectDeliveryRecovery();

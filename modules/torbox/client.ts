@@ -52,9 +52,10 @@ export class TorBoxClient {
   }
 
   /** Media stays on TorBox's CDN; never return the rest of its credential-bearing response. */
-  async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false) {
-    const { download, file } = await this.readyFile(torrentId, fileId);
-    const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: "torrent", scrobbling_enabled: "false" });
+  async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false, kind: TorBoxSourceKind = "torrent") {
+    const { download, file } = await this.readyFile(torrentId, fileId, kind);
+    // TorBox converts torrents and web downloads alike; web downloads are type "webdownload".
+    const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: kind === "web" ? "webdownload" : "torrent", scrobbling_enabled: "false" });
     const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
     const data = payload.data as { id?: unknown; file_id?: unknown; hls_url?: unknown } | undefined;
     if (data?.id !== torrentId || data.file_id !== fileId) throw new TorBoxClientError("TorBox returned a playlist for an unexpected file.", 502, "torbox_stream_file_mismatch");

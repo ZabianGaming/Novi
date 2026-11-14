@@ -86,10 +86,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       const verifyProviderOutput = input.providerStreaming === true || Boolean(sourceCodec && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes(sourceCodec)));
       if (verifyProviderOutput && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"))) return problem(409, "direct_source_incompatible", "This device does not advertise the verified H.264/AAC output profile.");
       if (providerStreaming) {
-        // TorBox conversion only accepts torrents; web downloads play as uploaded.
-        if (identity.kind === "web") return problem(409, "direct_source_incompatible", "This video's format can't play in this browser.");
         if (!directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
-        direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput });
+        direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput, kind: identity.kind });
         if (verifyProviderOutput && !direct.providerOutput) return problem(503, "torbox_output_unavailable", "TorBox output verification is temporarily unavailable.");
         if (direct.providerOutput && (direct.providerOutput.width > device.profile.maxWidth || direct.providerOutput.height > device.profile.maxHeight)) return problem(409, "direct_source_incompatible", "The provider stream exceeds this device's verified resolution limit.");
       }

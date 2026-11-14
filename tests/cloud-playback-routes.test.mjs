@@ -389,16 +389,17 @@ test("known SDR HEVC uses verified provider output without a local worker; verif
   assert.equal((await playbackInfoFixture(null,{...options,providerOutput:{...options.providerOutput,width:3840}}).invoke()).status,409);
 });
 
-test("web download sources reach the guard as web sources and never torrent conversion", async () => {
+test("web download sources reach the guard as web sources, including TorBox conversion", async () => {
   const direct = playbackInfoFixture(null, { deployment: "cloud", providerKey: "web:5:0", fileName: "Clip.mp4", profile: { id: "profile_one", directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } });
   assert.equal((await direct.invoke({ delivery: "torbox-direct" })).status, 201);
   assert.ok(direct.calls.includes("guard:web"));
   assert.ok(!direct.calls.includes("guard:torrent"));
   const incompatible = playbackInfoFixture(null, { deployment: "cloud", pro: true, providerKey: "web:5:0", fileName: "Clip.mkv", profile: { id: "profile_one", directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } });
   const response = await incompatible.invoke({ delivery: "torbox-direct" });
-  assert.equal(response.status, 409);
-  assert.equal((await response.json()).type, "https://novi.local/problems/direct_source_incompatible");
-  for (const stage of ["plan", "provider-hls", "create"]) assert.ok(!incompatible.calls.includes(stage), stage);
+  assert.equal(response.status, 201);
+  assert.equal((await response.json()).providerStreaming, true);
+  assert.ok(incompatible.calls.includes("provider-hls"));
+  assert.ok(!incompatible.calls.includes("guard:torrent"), "the converted stream is requested as a web source");
 });
 
 test("direct URL renewal keeps a web source's kind", async () => {

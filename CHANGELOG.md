@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-14 - Fix My Content videos failing on phones ("Direct playback could not connect")
+
+- Cause: every saved web download is AV1 video, including the MP4s, and most
+  phones and tablets can't decode AV1. For My Content, Novi never fell back to
+  TorBox's conversion. The player's conversion step required a catalog title,
+  and the server refused conversion for web downloads on the wrong assumption
+  that TorBox converts only torrents.
+- TorBox converts web downloads too (`createstream` with `type=webdownload`). It
+  was checked on two saved AV1 files (one MP4, one WebM): both came out as 1080p
+  H.264/AAC.
+- A My Content video the device can't decode now switches to TorBox's converted
+  stream, as torrents already do. This needs TorBox Pro, like torrent conversion.
+
 ## 2026-11-14 - My Content artwork, collection pages and thumbnails
 
 - **Needs a database update:** `supabase/migrations/202611140002_custom_collection_images.sql`
