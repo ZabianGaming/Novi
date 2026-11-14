@@ -1,7 +1,7 @@
 import type { PlaybackContext } from "../playback-history";
 
 export type WatchPlaybackProps = {
-  torrentId?: string; fileId?: string; assetId?: string; canonicalItemId?: string | null; sourceId?: string | null;
+  torrentId?: string; webId?: string; fileId?: string; assetId?: string; title?: string; canonicalItemId?: string | null; sourceId?: string | null;
   sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean;
   resumeFromStart?: boolean; context: PlaybackContext | null;
   torboxDirectStreamingEnabled?: boolean;
@@ -14,8 +14,11 @@ export function parsePlaybackTarget(href: string): WatchPlaybackProps {
   const url = new URL(href, "https://novi.invalid");
   const torbox = /^\/watch\/(\d+)\/(\d+)$/.exec(url.pathname);
   const local = /^\/watch\/local\/([a-f0-9-]{36})$/i.exec(url.pathname);
-  if (!torbox && !local) throw new Error("Invalid playback address.");
+  const web = /^\/watch\/web\/(\d{1,15})\/(\d{1,15})$/.exec(url.pathname);
+  if (!torbox && !local && !web) throw new Error("Invalid playback address.");
   const query = url.searchParams;
+  // Personal videos have no catalog title, so caller-supplied TVDB context is ignored.
+  if (web) return { webId: web[1], fileId: web[2], context: null, resumeSource: false, resumePositionSeconds: null, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: false };
   const integer = (key: string, minimum: number) => { const raw = query.get(key); const value = Number(raw); return raw !== null && Number.isSafeInteger(value) && value >= minimum ? value : null; };
   const tvdbId = integer("tvdbId", 1); const mediaType = query.get("mediaType"); const name = query.get("name");
   const rawPosition = query.get("resumePosition"); const position = rawPosition === null ? null : Number(rawPosition);

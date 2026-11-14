@@ -24,7 +24,7 @@ test("watch resolution registers and validates cloud sources without SQLite and 
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/torbox/client": { TorBoxClient: class { async getDownload(id) { assert.equal(id,25); calls.push("download"); return { id: 25, files: [{ id: 2, name: "Movie.mp4" }] }; } } },
     "@/modules/media-sources/transient-registration": { registerTorboxPlaybackSource: async (db, input) => { assert.equal(db, undefined); assert.equal(input.fileName, "Movie.mp4"); calls.push("register"); if (outage) throw new Error("unavailable"); return "item_movie_tvdb_10"; } },
-    "@/modules/library/playback-compatibility": {},
+    "@/modules/library/playback-compatibility": {}, "@/modules/my-content/library": {},
     "../media-sources/cloud-store.ts": { cloudSourcesEnabled: () => true, sourceByProviderKey: async (db, provider, key) => { assert.equal(db, undefined); assert.equal(provider, "torbox"); assert.equal(key, "25:2"); return { id: "source_torbox_25_2", item_id: owner }; } },
   });
   const href = "/watch/25/2?tvdbId=10&mediaType=movie&name=Movie";

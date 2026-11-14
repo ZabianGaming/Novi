@@ -28,6 +28,24 @@ export async function registerTorboxPlaybackSource(database: D1Database | undefi
   await commitSourceRegistration(database, items, externalIds, statements.slice(0, -1), statements.slice(-1), sources); return id;
 }
 
+/** Personal web-download videos: a catalog item with no external IDs. */
+export async function registerCustomPlaybackSource(database: D1Database | undefined, input: { webId: number; fileId: number; title: string; fileName: string }) {
+  const stamp = new Date().toISOString(); const id = `item_custom_web_${input.webId}_${input.fileId}`; const sourceId = `source_torbox_web_${input.webId}_${input.fileId}`;
+  const providerKey = `web:${input.webId}:${input.fileId}`; const fingerprint = `torbox:web:${input.webId}:${input.fileId}`; const container = extension(input.fileName);
+  const items: CatalogItemInput[] = [{ id, kind: "movie", preferred_title: input.title, sort_title: input.title.toLowerCase(), state: "active", created_at: stamp, updated_at: stamp }];
+  const sources: SourceInput[] = [{ id: sourceId, item_id: id, provider: "torbox", provider_key: providerKey, protocol: "https", display_name: input.fileName, container, available: true, seekable: true, requires_opening: true, supports_range: true, fingerprint }];
+  if (cloudSourcesEnabled()) {
+    await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: false })), []);
+    await upsertCloudSources(sources);
+    return id;
+  }
+  if (!database) throw new SourceStorageError();
+  await ensureNoviSchema(database);
+  const catalog = database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,'movie',NULL,?,?,'active',1,?,?) ON CONFLICT(id) DO UPDATE SET preferred_title=excluded.preferred_title,sort_title=excluded.sort_title,state='active',updated_at=excluded.updated_at").bind(id, input.title, input.title.toLowerCase(), stamp, stamp);
+  const source = database.prepare("INSERT INTO media_sources (id,item_id,provider,provider_key,protocol,display_name,container,seekable,requires_opening,supports_range,available,fingerprint,probe_version,created_at,updated_at) VALUES (?,?,'torbox',?,'https',?,?,1,1,1,1,?,1,?,?) ON CONFLICT(provider,provider_key) DO UPDATE SET item_id=excluded.item_id,display_name=excluded.display_name,container=excluded.container,available=1,updated_at=excluded.updated_at").bind(sourceId, id, providerKey, input.fileName, container, fingerprint, stamp, stamp);
+  await commitSourceRegistration(database, items, [], [catalog], [source], sources); return id;
+}
+
 export async function registerAudiobookPlaybackSource(database: D1Database, input: { bookId: string; title: string; assetId: string; fileName: string; chapterIndex: number; chapterTitle: string; durationSeconds: number | null }) {
   await ensureNoviSchema(database); const stamp = new Date().toISOString(); const parent = `item_audiobook_${safePart(input.bookId)}`; const id = canonicalAudiobookItemId(input.bookId,input.assetId); const source = `source_audiobook_${safePart(input.assetId)}`;
   const statements = [

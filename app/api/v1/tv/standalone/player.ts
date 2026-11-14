@@ -21,7 +21,7 @@ export async function standalonePlayer(request: Request, query: URLSearchParams,
   url.search = forwarded.toString();
   const context = { params: Promise.resolve({ id }) };
   const sessionId = /^session_[a-f0-9]{32}$/.test(id);
-  const itemId = /^item_(?:movie_tvdb_\d+|series_tvdb_\d+_s\d+_e\d+)$/.test(id);
+  const itemId = /^item_(?:movie_tvdb_\d+|series_tvdb_\d+_s\d+_e\d+|custom_web_\d+_\d+)$/.test(id);
   let run: ((input: Request) => Promise<Response>) | undefined;
   let method = request.method;
 
