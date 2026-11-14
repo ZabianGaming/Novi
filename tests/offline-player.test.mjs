@@ -81,7 +81,7 @@ test("service worker precaches only static shell and bypasses API/media/authenti
     fetch: async () => { throw new Error("Offline"); },
   });
   let installation; handlers.install({ waitUntil: (promise) => { installation = promise; } }); await installation;
-  assert.ok(cached.includes("/offline.html")); assert.ok(cached.every((path) => /^\/offline[.-]/.test(path) || ["/viewing-history-core.js","/watch-time-core.js","/resume-core.js"].includes(path)));
+  assert.ok(cached.includes("/offline.html")); assert.ok(cached.every((path) => /^\/offline[.-]/.test(path) || ["/viewing-history-core.js","/watch-time-core.js","/resume-core.js","/outbox-core.js"].includes(path)));
   for (const path of ["/api/v1/playback/progress", "/api/v1/downloads/id/file?ticket=secret", "https://other.test/video.mp4"]) {
     let intercepted = false;
     handlers.fetch({ request: { method: "GET", url: new URL(path, "https://novi.test").href }, respondWith: () => { intercepted = true; } });
