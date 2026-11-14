@@ -73,3 +73,8 @@ test("My Content shows collections first, with pages for each collection and for
   assert.match(upload, /"image\/webp"/);
   assert.match(upload, /jpeg = 0\.85/);
 });
+
+test("artwork that finishes uploading after the editor closes still refreshes the page", () => {
+  const editor = source("app/my-content/collection-editor.tsx");
+  assert.match(editor, /if \(!openRef\.current\) onSaved\(\);/);
+});

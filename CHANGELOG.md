@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-11-14 - My Content artwork, collection pages and thumbnails
+
+- **Needs a database update:** `supabase/migrations/202611140002_custom_collection_images.sql`
+  (run after `202611140001`). It adds one table, `novi_custom_collection_images`,
+  for an optional poster and wallpaper per collection. It changes no existing
+  object, can be run more than once, and grants access to `service_role` only.
+  Deleting a collection removes its artwork.
+- Videos show their YouTube or Google Drive thumbnail, worked out from the
+  download's source link on the server. The source link is never sent to
+  clients. Other videos keep the title tile.
+- **My Content** is now a grid of collection posters with **View all content**
+  (`/my-content/all`). Each collection has its own page
+  (`/my-content/collections/<id>`) with its wallpaper as a backdrop, its
+  description, and episode-style video cards.
+- Admins upload, replace or remove a poster (2:3) and a wallpaper (16:9) on desktop.
+  The browser shrinks images to 800×1200 or 1920×1080 and re-encodes them as
+  WebP (or JPEG), at most 1 MB. The server accepts only real JPEG or WebP images.
+- Artwork is served from signed, versioned URLs that need no session, so the TV
+  can show it. A tampered link returns 404 without reading the database.
+- Fallbacks: a poster uses the wallpaper, then the first video thumbnail; a
+  wallpaper uses the poster, then the first video thumbnail.
+- Standalone webOS preview version 0.6.36 adds the TV poster grid and
+  collection pages.
+
 ## 2026-11-14 - My Content collections (issue #22, phase 2)
 
 - **Needs a database update:** `supabase/migrations/202611140001_custom_collections.sql`

@@ -1,6 +1,7 @@
 # My Content artwork: thumbnails, collection pages, posters and wallpapers
 
-Status: design, awaiting owner approval. Branch: `airlock-custom-content` (on top of
+Status: approved and implemented 2026-11-14 ([plan](my-content-artwork-plan.md)); needs
+`supabase/migrations/202611140002_custom_collection_images.sql` run by the owner. Branch: `airlock-custom-content` (on top of
 [My Content phases 1–2](my-content-design.md)).
 
 ## Intent

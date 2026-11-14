@@ -105,3 +105,10 @@ test("the TV shows collection posters and opens each collection as its own page"
   assert.match(page, /player\.openCustom\(/);
   assert.match(launcher, /function artworkUrl\(value\) \{[^}]*origin \+ value/);
 });
+
+test("the TV collection page shows the collection's description", async () => {
+  const launcher = await readFile(new URL("launcher.js", dir), "utf8");
+  assert.match(launcher, /function openMyContentPage\(title, description, items, wallpaper, opener\)/);
+  assert.match(launcher, /openMyContentPage\(collection\.name, collection\.description, collection\.items, /);
+  assert.match(launcher, /playlistPageStatus\.textContent = items\.length \? description \|\| "" : "No videos yet\.";/);
+});

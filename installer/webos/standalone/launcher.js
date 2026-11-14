@@ -1662,13 +1662,13 @@
       slot.section.firstChild.textContent = collections.length ? "Collections" : "My Content";
       var buttons = collections.map(function (collection, index) {
         var button = posterButton({ name: collection.name, imageUrl: artworkUrl(collection.posterUrl) }, index, "art full-poster");
-        button.onclick = function () { openMyContentPage(collection.name, collection.items, artworkUrl(collection.wallpaperUrl), button); };
+        button.onclick = function () { openMyContentPage(collection.name, collection.description, collection.items, artworkUrl(collection.wallpaperUrl), button); };
         slot.rail.appendChild(button);
         return button;
       });
       var all = posterButton({ name: "View all content" }, buttons.length, "art full-poster");
       all.setAttribute("aria-label", "View all content");
-      all.onclick = function () { openMyContentPage("All content", items, null, all); };
+      all.onclick = function () { openMyContentPage("All content", "", items, null, all); };
       slot.rail.appendChild(all);
       buttons.push(all);
       setRow(2, buttons);
@@ -1695,13 +1695,13 @@
   }
 
   /** A collection (or every video) on the playlist page, with its wallpaper as the backdrop. */
-  function openMyContentPage(title, items, wallpaper, opener) {
+  function openMyContentPage(title, description, items, wallpaper, opener) {
     if (activePlaylistPage) return;
     activePlaylistPage = { opener: opener };
     image("playlist-page-art", wallpaper);
     byId("playlist-page-title").textContent = title;
     playlistPageGrid.textContent = playlistPageControls.textContent = "";
-    playlistPageStatus.textContent = items.length ? "" : "No videos yet.";
+    playlistPageStatus.textContent = items.length ? description || "" : "No videos yet.";
     items.forEach(function (item, index) {
       var button = posterButton({ name: item.title, imageUrl: item.imageUrl }, index, "art custom-art");
       button.onclick = function () { if (player) player.openCustom(item, button); };

@@ -18,6 +18,8 @@ export function CollectionEditor({ collection, all, open, artworkNeedsMigration 
   const [rows, setRows] = useState<EditorRow[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const [slots, setSlots] = useState<Record<Kind, Slot>>({ poster: { src: null, uploaded: false, busy: false }, wallpaper: { src: null, uploaded: false, busy: false } });
   const artworkChanged = useRef(false); const previews = useRef<string[]>([]);
+  const openRef = useRef(open);
+  useEffect(() => { openRef.current = open; }, [open]);
   useModalDialog(dialog, open);
   // Start from the collection as it was when the dialog opened; reloads while open must not discard edits.
   const opened = useRef<MyContentCollection | null>(null);
@@ -48,6 +50,8 @@ export function CollectionEditor({ collection, all, open, artworkNeedsMigration 
         setSlots((current) => ({ ...current, [kind]: { src: null, uploaded: false, busy: false } }));
       }
       artworkChanged.current = true;
+      // Closed while this upload was still running: closing already happened, so refresh now.
+      if (!openRef.current) onSaved();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The artwork could not be saved.");
       setSlots((current) => ({ ...current, [kind]: { ...current[kind], busy: false } }));

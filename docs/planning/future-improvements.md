@@ -63,6 +63,23 @@ done.
 - The TV labels the main row "Saved in AirLock"; desktop says "All saved videos".
 - A PATCH with an empty body still writes `updated_at`.
 
+### My Content artwork: smaller follow-ups
+
+- Removing or replacing artwork leaves the old signed URL in the Workers edge
+  cache (up to a year) for anyone who already has that link. Delete the cached
+  entry on remove/replace, or use a shorter `s-maxage`.
+- Admin "uploaded" flags come from signed URLs, so without
+  `NOVI_CONFIG_ENCRYPTION_KEY` an existing upload shows as Upload with no Remove.
+  Derive them from the stored versions instead.
+- A collection deleted mid-upload returns 503 instead of 404 (foreign-key error
+  23503 is not mapped).
+- Editor preview object URLs are revoked only when the editor unmounts.
+- Empty artwork slots describe the fallback instead of showing it dimmed.
+- A malformed collection ID gets the generic 404 page instead of "This
+  collection isn't available."
+- An artwork cache miss decodes up to 1.4 MB of base64 in a JavaScript loop;
+  check Worker CPU time, and use `Uint8Array.fromBase64` where available.
+
 ## Deferred refactors
 
 ### Split `modules/acquisition/service.ts` (audit 2.5)
