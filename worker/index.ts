@@ -93,9 +93,10 @@ const worker = {
       const cloud = deploymentMode() === "cloud";
       if (cloud) { assertCloudOperationalStores(); assertCloudDeploymentIdentity(); }
       const maintenance = cloud && request.method === "POST" && url.pathname === "/api/v1/internal/maintenance";
-      if (!maintenance) await hydrateRuntimeConfiguration();
+      if (!maintenance) await hydrateRuntimeConfiguration(ctx);
     }
-    catch {
+    catch (error) {
+      console.warn(JSON.stringify({ event: "settings_unavailable", name: error instanceof Error ? error.name : typeof error, code: (error as { code?: string })?.code ?? null, message: error instanceof Error ? error.message.slice(0, 200) : null }));
       return Response.json({ type: "https://novi.local/problems/settings_storage_unavailable", title: "Configuration unavailable", status: 503, detail: "Novi cannot load its settings. Check configuration storage and the deployment encryption key." }, { status: 503, headers: { "cache-control": "private, no-store", "content-type": "application/problem+json" } });
     }
     if (url.pathname === "/_vinext/image" && env?.ASSETS && env.IMAGES) {

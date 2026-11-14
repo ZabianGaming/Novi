@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-13 - Fix TV requests failing in batches with 503
+
+- Cause: every request waits for the encrypted runtime settings, which cloud
+  instances reload each minute. The reload ran inside whichever request
+  arrived first and every other request awaited it; when the TV cancelled that
+  request (it does so constantly as focus moves), Cloudflare cancelled the
+  reload, and only the cancelled request could clear it, so that instance
+  answered 503 for up to a minute. This also broke TV auto sign-in at startup.
+- Fix: after an instance's first load, reloads run in the background while
+  requests keep the last good settings; a failed reload is retried after 10
+  seconds; the Worker hands reloads to `ctx.waitUntil` so cancelling a request
+  cannot stop them; a failed first load is cleared for every waiter. The
+  settings 503 now logs its cause.
+
 ## 2026-11-13 - Diagnose intermittent metadata failures
 
 - Temporary diagnostics: TV sign-in verification failures, the TV section
