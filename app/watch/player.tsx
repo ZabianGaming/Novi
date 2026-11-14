@@ -23,8 +23,8 @@ import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from 
 import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
+import { useDeliveryRenewal, useEnglishSubtitles, useSessionHeartbeat } from "./session-effects";
 
-type SubtitleState = { url: string | null; status: string; label: string };
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
 /** The file's own resolution as reported by the server (probe, provider metadata or name). */
@@ -106,7 +106,6 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
   const [renewalRevision, setRenewalRevision] = useState(0);
   const [renewalRetry, setRenewalRetry] = useState(false);
   const [playbackNotice, setPlaybackNotice] = useState<string | null>(null);
-  const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
   const source = sourceHref || `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`;
   const activeTorrentId = sessionDelivery?.replacement ? sessionDelivery.replacement.torrentId : torrentId;
   const activeFileId = sessionDelivery?.replacement ? sessionDelivery.replacement.fileId : fileId;
@@ -321,19 +320,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     else { startupRecovery.current = new StartupRecovery(); setSessionDelivery({ id:null, url:preferCompatibleDelivery && fallbackHlsHref ? fallbackHlsHref : source, compatible:preferCompatibleDelivery, method:"compatibility", delivery:"novi", audioStreams:[], selectedAudioStreamIndex:null, qualityOptions:["auto","original"], quality:"auto" }); }
   }, [noviDelivery, canonicalItemId, fallbackHlsHref, openSession, preferCompatibleDelivery, source]);
 
-  useEffect(() => {
-    const id = sessionDelivery?.id; if (!id) return;
-    const controller = new AbortController();
-    const direct = sessionDelivery.delivery === "torbox-direct";
-    if (direct) {
-      const renewal = setTimeout(() => { void refreshDirect(false); }, (renewalRetry ? 60 : nextDirectRefresh.current?.sessionId === id ? nextDirectRefresh.current.seconds : sessionDelivery.refreshAfterSeconds || 7200) * 1000);
-      return () => { controller.abort(); clearTimeout(renewal); };
-    }
-    const renewal = setInterval(() => {
-      void renewSessionToken(id, controller.signal).then(token => setSessionDelivery(current => current?.id === id ? { ...current, url:replaceToken(current.url, token) } : current)).catch(() => undefined);
-    }, 3 * 60 * 60_000);
-    return () => { controller.abort(); clearInterval(renewal); };
-  }, [sessionDelivery?.id, sessionDelivery?.delivery, sessionDelivery?.refreshAfterSeconds, renewalRevision, renewalRetry, refreshDirect]);
+  useDeliveryRenewal(sessionDelivery, nextDirectRefresh, renewalRevision, renewalRetry, refreshDirect, setSessionDelivery);
   useEffect(() => {
     const media = video.current; const id = sessionDelivery?.id;
     if (!media || !id || pending) return;
@@ -415,18 +402,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
 
   useEffect(() => { stopTarget.current = sessionDelivery?.id ? `/api/v1/playback/sessions/${sessionDelivery.id}` : compatibleDelivery ? playbackStopHref(fallbackHlsHref) : null; }, [compatibleDelivery, fallbackHlsHref, sessionDelivery]);
 
-  useEffect(() => {
-    if (!sessionDelivery?.id) return; let sequence = 0;
-    const heartbeat = (event?: Event) => { const media = video.current; if (!media || media.readyState < 1 || media.error) return; sequence += 1; void fetch(`/api/v1/playback/sessions/${sessionDelivery.id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ sequence, positionSeconds: media.currentTime || 0, paused: media.paused }), ...((event?.type === "pagehide" || event?.type === "visibilitychange") && typeof Request !== "undefined" && "keepalive" in Request.prototype ? { keepalive: true } : {}) }).catch(() => undefined); };
-    const timer = setInterval(heartbeat, 10_000);
-    const media = video.current;
-    const events = ["playing", "pause", "seeked", "ended"];
-    for (const event of events) media?.addEventListener(event, heartbeat);
-    window.addEventListener("pagehide", heartbeat);
-    const hidden = (event: Event) => { if (document.visibilityState === "hidden") heartbeat(event); };
-    document.addEventListener("visibilitychange", hidden);
-    return () => { clearInterval(timer); for (const event of events) media?.removeEventListener(event, heartbeat); window.removeEventListener("pagehide", heartbeat); document.removeEventListener("visibilitychange", hidden); };
-  }, [sessionDelivery?.id]);
+  useSessionHeartbeat(video, sessionDelivery?.id);
 
   /**
    * Stop pulling media and tell the server to stop producing it. Without this the
@@ -565,27 +541,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
     };
   }, [context, seek, startPlayback]);
 
-  useEffect(() => {
-    if (!context || pending) return;
-    const controller = new AbortController();
-    let objectUrl: string | null = null;
-    const parameters = new URLSearchParams({ tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
-    if (activeTorrentId) parameters.set("torrentId", activeTorrentId);
-    if (activeFileId) parameters.set("fileId", activeFileId);
-    if (activeAssetId) parameters.set("assetId", activeAssetId);
-    if (!activeAssetId && sessionDelivery?.delivery !== "novi") parameters.set("delivery", "direct");
-    if (context.year) parameters.set("year", context.year);
-    if (context.imdbId) parameters.set("imdbId", context.imdbId);
-    if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
-    if (Number.isInteger(context.episodeNumber)) parameters.set("episode", String(context.episodeNumber));
-    fetch(`/api/v1/subtitles/english?${parameters}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
-      if (!response.ok) { const problem = await response.json() as { detail?: string }; throw new Error(problem.detail || "English subtitles are unavailable."); }
-      objectUrl = URL.createObjectURL(await response.blob());
-      const provider = response.headers.get("x-novi-subtitle-cache") === "hit" ? "Novi cache" : response.headers.get("x-novi-subtitle-source") === "embedded" ? "embedded in release" : response.headers.get("x-novi-subtitle-source") === "torbox-sidecar" ? "included with release" : response.headers.get("x-novi-subtitle-source") === "subdl" ? "SubDL" : response.headers.get("x-novi-subtitle-source") === "novi-cache" ? "Novi cache" : "OpenSubtitles";
-      setSubtitle({ url: objectUrl, label: `English · ${provider}`, status: `English subtitles ready · ${provider}` });
-    }).catch((error) => { if (!controller.signal.aborted) setSubtitle({ url: null, label: "English unavailable", status: error instanceof Error ? error.message : "English subtitles are unavailable." }); });
-    return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [activeAssetId, context, activeFileId, activeTorrentId, pending, sessionDelivery?.delivery]);
+  const subtitle = useEnglishSubtitles(context, { torrentId: activeTorrentId, fileId: activeFileId, assetId: activeAssetId, delivery: sessionDelivery?.delivery, pending });
 
   useEffect(() => {
     if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";
@@ -670,7 +626,7 @@ export function NoviPlayer({ torrentId, fileId, assetId, canonicalItemId, source
       { id: "english", label: subtitle.label, selected: subtitleChoice === "english" && Boolean(subtitle.url), disabled: !subtitle.url, select: () => chooseSubtitles("english") },
     ] },
     { id: "quality", label: "Quality", description: sessionDelivery?.qualityOptions.length ? "Available choices depend on this stream and delivery method." : "Quality selection is unavailable for this stream.", options: (sessionDelivery?.qualityOptions || []).map(quality => ({ id: String(quality), label: qualityLabel(quality,sessionDelivery?.delivery === "torbox-direct"), selected: sessionDelivery?.quality === quality, select: () => { void openSession(quality,sessionDelivery?.selectedAudioStreamIndex ?? null); } })) },
-    { id: "information", label: "Info", description: `${sessionDelivery?.delivery === "torbox-direct" ? sessionDelivery.providerStreaming ? "From TorBox · Converted stream" : "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"} · ${activeAssetId ? "Local library" : "TorBox provider"}${sessionDelivery?.sourceVideo ? ` · File ${sessionDelivery.sourceVideo.label}${sessionDelivery.sourceVideo.width && sessionDelivery.sourceVideo.height ? ` (${sessionDelivery.sourceVideo.width}×${sessionDelivery.sourceVideo.height})` : sessionDelivery.sourceVideo.basis === "name" ? " (from file name)" : ""}` : ""}${playingSize ? ` · Playing ${resolutionLabel(playingSize.height, playingSize.width)} (${playingSize.width}×${playingSize.height})` : ""}`, options: noviDelivery && sessionDelivery?.delivery === "torbox-direct" ? [{id:"novi",label:"Try streaming through Novi",select:useNoviDelivery}] : [] },
+    { id: "information", label: "Info", description: deliveryInformation(sessionDelivery, compatibleDelivery, activeAssetId, playingSize), options: noviDelivery && sessionDelivery?.delivery === "torbox-direct" ? [{id:"novi",label:"Try streaming through Novi",select:useNoviDelivery}] : [] },
   ];
   const primaryTitle = context?.name || "Novi playback";
   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";
@@ -727,8 +683,15 @@ function updateMediaSessionPosition(position: number, duration: number, playback
 }
 function formatTime(value: number) { if (!Number.isFinite(value) || value < 0) return "0:00"; const total = Math.floor(value); const hours = Math.floor(total / 3600); const minutes = Math.floor(total % 3600 / 60); const seconds = String(total % 60).padStart(2, "0"); return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`; }
 function seasonEpisode(context: PlaybackContext) { return Number.isInteger(context.seasonNumber) && Number.isInteger(context.episodeNumber) ? `S${context.seasonNumber} E${context.episodeNumber}` : "Episode"; }
-async function renewSessionToken(id: string, signal: AbortSignal) { const response = await fetch(`/api/v1/playback/sessions/${encodeURIComponent(id)}/token`, { method: "POST", signal }); if (!response.ok) throw new Error("Playback token renewal failed."); return ((await response.json()) as { token: string }).token; }
-function replaceToken(value: string, token: string) { const url = new URL(value, window.location.origin); url.searchParams.set("token", token); return `${url.pathname}${url.search}${url.hash}`; }
+/** The TV player's "Info" panel: how this stream is delivered and at what size. */
+function deliveryInformation(sessionDelivery: SessionDelivery | null, compatibleDelivery: boolean, activeAssetId: string | null | undefined, playingSize: { width: number; height: number } | null) {
+  const route = sessionDelivery?.delivery === "torbox-direct" ? sessionDelivery.providerStreaming ? "From TorBox · Converted stream" : "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file";
+  const origin = activeAssetId ? "Local library" : "TorBox provider";
+  const sourceVideo = sessionDelivery?.sourceVideo;
+  const file = sourceVideo ? ` · File ${sourceVideo.label}${sourceVideo.width && sourceVideo.height ? ` (${sourceVideo.width}×${sourceVideo.height})` : sourceVideo.basis === "name" ? " (from file name)" : ""}` : "";
+  const playing = playingSize ? ` · Playing ${resolutionLabel(playingSize.height, playingSize.width)} (${playingSize.width}×${playingSize.height})` : "";
+  return `${route} · ${origin}${file}${playing}`;
+}
 function qualityLabel(value:QualityChoice,direct=false){return value==="auto"?(direct?"Auto · original file":"Auto · match connection"):value==="original"?"Original quality":`${value}p`}
 function PlayerIcon({ name }: { name: "play" | "pause" | "volume" | "muted" | "expand" | "collapse" | "close" | "rewind" | "forward" | "settings" }) {
   if (name === "close") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>;
