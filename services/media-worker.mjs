@@ -1,21 +1,23 @@
 import { createServer } from "node:http";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, extname, isAbsolute, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
 import { spawn } from "node:child_process";
 import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 import { promisify } from "node:util";
-import { SEGMENT_SECONDS, segmentCount, segmentIndex, segmentName, transcodePlan, vodPlaylist } from "./playback-plan.mjs";
+import { vodPlaylist } from "./playback-plan.mjs";
 import { isPathWithinRoot, safeRelativePath } from "./library-path.mjs";
 import { inspectBase, isSystemPath } from "./library-roots.mjs";
 import { selectLocalMatches } from "./local-media-match.mjs";
 import { promoteFile } from "./file-promotion.mjs";
 import { LibraryIndex } from "./library-index.mjs";
 import { selectSubtitleStream } from "./subtitle-stream.mjs";
-import { authenticateWorkerRequest, readJsonBody } from "./media-router.mjs";
+import { authenticateWorkerRequest, jsonResponse as json, matchRoute, readJsonBody } from "./media-router.mjs";
+import { compactProbe, emptyProbe, fileStat, mediaType, optionalNonNegativeInteger, parseRange, remoteKey, safeName, safeNonNegativeInteger, safePositiveInteger, safeSource, size, totalSize } from "./worker-helpers.mjs";
+import { createCompatibleHls } from "./compatible-hls.mjs";
 import { MediaProbe } from "./media-probe.mjs";
 import { WorkerCapabilities } from "./worker-capabilities.mjs";
 import { SourceManager } from "./source-manager.mjs";
@@ -44,7 +46,6 @@ const roots = { movie: "", series: "", audiobook: "" };
 function rootFor(mediaType) { const base = roots[mediaType]; return base && !isSystemPath(base) ? base : root; }
 
 const jobs = new Map();
-const sessions = new Map();
 const mediaProbe = new MediaProbe(ffprobeCommand);
 const workerCapabilities = new WorkerCapabilities(ffmpegCommand, ffprobeCommand);
 const sourceManager = new SourceManager({
@@ -60,11 +61,10 @@ const persistQueues = new Map();
 let libraryIndex = null;
 const PLAYBACK_IDLE_MS = Number(process.env.NOVI_PLAYBACK_IDLE_MS || 30_000);
 const PLAYBACK_REAP_MS = Number(process.env.NOVI_PLAYBACK_REAP_MS || 15_000);
-const PLAYBACK_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const SEGMENT_WAIT_MS = Number(process.env.NOVI_PLAYBACK_SEGMENT_WAIT_MS || 30_000);
 const MAX_TRANSCODES = Math.max(1, Number(process.env.NOVI_MAX_TRANSCODES || 2));
 const TRANSCODE_PRESET = /^(?:ultrafast|superfast|veryfast|faster|fast|medium)$/.test(process.env.NOVI_TRANSCODE_PRESET || "") ? process.env.NOVI_TRANSCODE_PRESET : "veryfast";
-const ENCODER_PLAYLIST = ".encoder.m3u8";
+const hls = createCompatibleHls({ playbackRoot, ffmpegCommand, probeFile, loadJob, protectsCache: (name) => transcodeManager.protectsCache(name), maxTranscodes: MAX_TRANSCODES, preset: TRANSCODE_PRESET, segmentWaitMs: SEGMENT_WAIT_MS, idleMs: PLAYBACK_IDLE_MS });
 
 if (!token) throw new Error("NOVI_MEDIA_WORKER_TOKEN is required in production.");
 await Promise.all([mkdir(root, { recursive: true }), mkdir(jobsRoot, { recursive: true }), mkdir(playbackRoot, { recursive: true })]);
@@ -73,9 +73,8 @@ await restoreStaging();
 await mkdir(staging, { recursive: true });
 libraryIndex = new LibraryIndex(join(jobsRoot, "library-index"));
 await libraryIndex.configure(Object.values(roots).filter(Boolean));
-let lastCacheCleanupAt = 0;
-await cleanPlaybackCache();
-const playbackCleanupTimer = setInterval(() => void reapPlayback(), PLAYBACK_REAP_MS);
+await hls.cleanPlaybackCache();
+const playbackCleanupTimer = setInterval(() => void hls.reapPlayback(), PLAYBACK_REAP_MS);
 playbackCleanupTimer.unref();
 
 const appUrl = (process.env.NOVI_APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
@@ -106,61 +105,55 @@ const appOrigin = new URL(appUrl); let mdns = process.env.NOVI_LAN_DISCOVERY_ENA
 async function refreshDiscovery(){try{const response=await fetch(`${appUrl}/api/v1/internal/network/discovery`,{headers:{authorization:`Bearer ${token}`},signal:AbortSignal.timeout(5_000)});if(!response.ok)return;const value=await response.json();if(!value.enabled){mdns?.close();mdns=null;return}if(!mdns)mdns=new MdnsAdvertiser(value).start();else mdns.update(value)}catch{/* Settings refresh retries without interrupting media service. */}}
 const discoveryTimer=process.env.NOVI_AUTH_DISABLED_FOR_TESTS==="1"?null:setInterval(()=>void refreshDiscovery(),IDLE_SWEEP_MS);discoveryTimer?.unref();if(discoveryTimer)void refreshDiscovery();
 
+const routes = [
+  { method: "POST", path: "/v1/background/wake", handler: wakeBackgroundWork },
+  { prefix: "/v1/downloads", handler: (request, response, url) => handleDownload(request, response, url) },
+  { method: "GET", path: "/internal/v2/health/live", handler: (_request, response) => json(response, 200, { live: true, checkedAt: new Date().toISOString() }) },
+  { method: "GET", path: "/internal/v2/health/ready", handler: async (_request, response) => { const capabilities = await workerCapabilities.inspect(); return json(response, capabilities.ready ? 200 : 503, { ready: capabilities.ready, checkedAt: capabilities.checkedAt }); } },
+  { method: "GET", path: "/internal/v2/capabilities", handler: async (_request, response) => json(response, 200, await workerCapabilities.inspect()) },
+  { method: "POST", path: "/internal/v2/sources/open", handler: openV2Source },
+  { method: "POST", pattern: /^\/internal\/v2\/sources\/([A-Za-z0-9._:-]{1,128})\/renew$/, handler: (request, response, _url, match) => renewV2Source(request, response, match[1]) },
+  { method: "DELETE", pattern: /^\/internal\/v2\/sources\/([A-Za-z0-9._:-]{1,128})$/, handler: (_request, response, url, match) => releaseV2Source(response, match[1], url.searchParams.get("sessionId")) },
+  { method: "POST", path: "/internal/v2/probes", handler: probeV2Source },
+  { method: "POST", path: "/internal/v2/transcodes", handler: subscribeV2Transcode },
+  { method: "GET", pattern: /^\/internal\/v2\/transcodes\/([a-f0-9]{32,128})$/i, handler: (_request, response, _url, match) => { const job = transcodeManager.get(match[1]); return job ? json(response, 200, job) : json(response, 404, { error: "transcode_not_found" }); } },
+  { method: "DELETE", pattern: /^\/internal\/v2\/transcodes\/([A-Za-z0-9._:-]{1,128})\/subscriptions\/([A-Za-z0-9._:-]{1,128})$/, handler: (_request, response, _url, match) => releaseV2Transcode(response, match[1], match[2]) },
+  { method: ["GET", "HEAD"], pattern: /^\/internal\/v2\/transcodes\/([a-f0-9]{32,128})\/artifacts\/((?:[A-Za-z0-9._-]{1,64}\/)?[A-Za-z0-9._-]{1,128})$/i, handler: (request, response, _url, match) => streamV2TranscodeArtifact(request, response, match[1], match[2]) },
+  { method: "GET", path: "/health", handler: async (_request, response) => json(response, 200, await health()) },
+  { method: "POST", path: "/v1/roots/validate", handler: async (request, response) => json(response, 200, await inspectBase((await readJsonBody(request)).base)) },
+  { method: "POST", path: "/v1/roots/configure", handler: configureRoots },
+  { method: "POST", path: "/v1/staging/configure", handler: configureStaging },
+  { method: "POST", path: "/v1/assets/verify", handler: verifyAssets },
+  { method: "POST", path: "/v1/library/discover", handler: discoverLocalAssets },
+  { method: "POST", path: "/v1/import/jobs", handler: createImport },
+  { method: "GET", pattern: /^\/v1\/import\/jobs\/([a-f0-9-]{36})$/i, handler: async (_request, response, _url, match) => json(response, 200, await loadJob(match[1]) || { id: match[1], state: "missing" }) },
+  { method: ["GET", "HEAD"], pattern: /^\/v1\/assets\/([a-f0-9-]{36})$/i, handler: (request, response, _url, match) => streamAsset(request, response, match[1]) },
+  { method: "DELETE", pattern: /^\/v1\/assets\/([a-f0-9-]{36})$/i, handler: (_request, response, _url, match) => deleteAsset(response, match[1]) },
+  { method: "GET", pattern: /^\/v1\/assets\/([a-f0-9-]{36})\/subtitles\/english$/i, handler: (_request, response, _url, match) => streamLocalSubtitle(response, match[1]) },
+  { method: "POST", path: "/v1/remote-subtitles/english", handler: streamRemoteSubtitle },
+  { method: "GET", pattern: /^\/v1\/playback\/([a-f0-9-]{36})\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i, handler: (_request, response, _url, match) => hls.streamLocalHls(response, match[1], match[2]) },
+  { method: "DELETE", pattern: /^\/v1\/playback\/([a-f0-9-]{36})$/i, handler: (_request, response, _url, match) => hls.stopPlayback(response, match[1]) },
+  { method: "POST", path: "/v1/remote-playback/jobs", handler: (request, response) => hls.createRemotePlayback(request, response) },
+  { method: "GET", pattern: /^\/v1\/remote-playback\/(\d+)\/(\d+)\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i, handler: (_request, response, _url, match) => hls.streamRemoteHls(response, match[1], match[2], match[3]) },
+  { method: "DELETE", pattern: /^\/v1\/remote-playback\/(\d+)\/(\d+)$/i, handler: (_request, response, _url, match) => hls.stopPlayback(response, remoteKey(match[1], match[2])) },
+];
+
+async function wakeBackgroundWork(request, response) {
+  const input = await readJsonBody(request, 1024);
+  if (!["all", "tasks", "acquisitions"].includes(input?.kind)) return json(response, 400, { error: "invalid_work_kind" });
+  if (input.kind !== "tasks") acquisitionPoller.wake();
+  if (input.kind !== "acquisitions") taskPoller.wake();
+  if (input.kind === "all") void refreshDiscovery();
+  return json(response, 202, { accepted: true });
+}
+
 const server = createServer(async (request, response) => {
   try {
     if (!authenticateWorkerRequest(request, token)) return json(response, 401, { error: "unauthorized" });
     const url = new URL(request.url || "/", `http://${host}:${port}`);
-    if (request.method === "POST" && url.pathname === "/v1/background/wake") {
-      const input = await readJsonBody(request, 1024);
-      if (!["all", "tasks", "acquisitions"].includes(input?.kind)) return json(response, 400, { error: "invalid_work_kind" });
-      if (input.kind !== "tasks") acquisitionPoller.wake();
-      if (input.kind !== "acquisitions") taskPoller.wake();
-      if (input.kind === "all") void refreshDiscovery();
-      return json(response, 202, { accepted: true });
-    }
-
-    if (url.pathname.startsWith("/v1/downloads")) return handleDownload(request, response, url);
-    if (request.method === "GET" && url.pathname === "/internal/v2/health/live") return json(response, 200, { live: true, checkedAt: new Date().toISOString() });
-    if (request.method === "GET" && url.pathname === "/internal/v2/health/ready") { const capabilities = await workerCapabilities.inspect(); return json(response, capabilities.ready ? 200 : 503, { ready: capabilities.ready, checkedAt: capabilities.checkedAt }); }
-    if (request.method === "GET" && url.pathname === "/internal/v2/capabilities") return json(response, 200, await workerCapabilities.inspect());
-    if (request.method === "POST" && url.pathname === "/internal/v2/sources/open") return openV2Source(request, response);
-    const renewSourceMatch = url.pathname.match(/^\/internal\/v2\/sources\/([A-Za-z0-9._:-]{1,128})\/renew$/);
-    if (request.method === "POST" && renewSourceMatch) return renewV2Source(request, response, renewSourceMatch[1]);
-    const sourceHandleMatch = url.pathname.match(/^\/internal\/v2\/sources\/([A-Za-z0-9._:-]{1,128})$/);
-    if (request.method === "DELETE" && sourceHandleMatch) return releaseV2Source(response, sourceHandleMatch[1], url.searchParams.get("sessionId"));
-    if (request.method === "POST" && url.pathname === "/internal/v2/probes") return probeV2Source(request, response);
-    if (request.method === "POST" && url.pathname === "/internal/v2/transcodes") return subscribeV2Transcode(request, response);
-    const transcodeStatusMatch = url.pathname.match(/^\/internal\/v2\/transcodes\/([a-f0-9]{32,128})$/i);
-    if (request.method === "GET" && transcodeStatusMatch) { const job = transcodeManager.get(transcodeStatusMatch[1]); return job ? json(response, 200, job) : json(response, 404, { error: "transcode_not_found" }); }
-    const transcodeReleaseMatch = url.pathname.match(/^\/internal\/v2\/transcodes\/([A-Za-z0-9._:-]{1,128})\/subscriptions\/([A-Za-z0-9._:-]{1,128})$/);
-    if (request.method === "DELETE" && transcodeReleaseMatch) return releaseV2Transcode(response, transcodeReleaseMatch[1], transcodeReleaseMatch[2]);
-    const transcodeArtifactMatch = url.pathname.match(/^\/internal\/v2\/transcodes\/([a-f0-9]{32,128})\/artifacts\/((?:[A-Za-z0-9._-]{1,64}\/)?[A-Za-z0-9._-]{1,128})$/i);
-    if ((request.method === "GET" || request.method === "HEAD") && transcodeArtifactMatch) return streamV2TranscodeArtifact(request, response, transcodeArtifactMatch[1], transcodeArtifactMatch[2]);
-    if (request.method === "GET" && url.pathname === "/health") return json(response, 200, await health());
-    if (request.method === "POST" && url.pathname === "/v1/roots/validate") return json(response, 200, await inspectBase((await body(request)).base));
-    if (request.method === "POST" && url.pathname === "/v1/roots/configure") return configureRoots(request, response);
-    if (request.method === "POST" && url.pathname === "/v1/staging/configure") return configureStaging(request, response);
-    if (request.method === "POST" && url.pathname === "/v1/assets/verify") return verifyAssets(request, response);
-    if (request.method === "POST" && url.pathname === "/v1/library/discover") return discoverLocalAssets(request, response);
-    if (request.method === "POST" && url.pathname === "/v1/import/jobs") return createImport(request, response);
-    const jobMatch = url.pathname.match(/^\/v1\/import\/jobs\/([a-f0-9-]{36})$/i);
-    if (request.method === "GET" && jobMatch) return json(response, 200, await loadJob(jobMatch[1]) || { id: jobMatch[1], state: "missing" });
-    const assetMatch = url.pathname.match(/^\/v1\/assets\/([a-f0-9-]{36})$/i);
-    if ((request.method === "GET" || request.method === "HEAD") && assetMatch) return streamAsset(request, response, assetMatch[1]);
-    if (request.method === "DELETE" && assetMatch) return deleteAsset(response, assetMatch[1]);
-    const localSubtitleMatch = url.pathname.match(/^\/v1\/assets\/([a-f0-9-]{36})\/subtitles\/english$/i);
-    if (request.method === "GET" && localSubtitleMatch) return streamLocalSubtitle(response, localSubtitleMatch[1]);
-    if (request.method === "POST" && url.pathname === "/v1/remote-subtitles/english") return streamRemoteSubtitle(request, response);
-    const playbackMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
-    if (request.method === "GET" && playbackMatch) return streamLocalHls(response, playbackMatch[1], playbackMatch[2]);
-    const stopLocalMatch = url.pathname.match(/^\/v1\/playback\/([a-f0-9-]{36})$/i);
-    if (request.method === "DELETE" && stopLocalMatch) return stopPlayback(response, stopLocalMatch[1]);
-    if (request.method === "POST" && url.pathname === "/v1/remote-playback/jobs") return createRemotePlayback(request, response);
-    const remotePlaybackMatch = url.pathname.match(/^\/v1\/remote-playback\/(\d+)\/(\d+)\/hls\/(index\.m3u8|segment-\d{5}\.ts)$/i);
-    if (request.method === "GET" && remotePlaybackMatch) return streamRemoteHls(response, remotePlaybackMatch[1], remotePlaybackMatch[2], remotePlaybackMatch[3]);
-    const stopRemoteMatch = url.pathname.match(/^\/v1\/remote-playback\/(\d+)\/(\d+)$/i);
-    if (request.method === "DELETE" && stopRemoteMatch) return stopPlayback(response, remoteKey(stopRemoteMatch[1], stopRemoteMatch[2]));
-    return json(response, 404, { error: "not_found" });
+    const found = matchRoute(routes, request.method, url.pathname);
+    if (!found) return json(response, 404, { error: "not_found" });
+    return found.route.handler(request, response, url, found.match);
   } catch (error) { return json(response, 500, { error: "media_worker_failure", detail: error instanceof Error ? error.message : "Unknown media worker failure." }); }
 });
 
@@ -241,7 +234,7 @@ async function streamV2TranscodeArtifact(request, response, signature, fileName)
 }
 
 async function createImport(request, response) {
-  const input = await body(request);
+  const input = await readJsonBody(request);
   const id = typeof input.id === "string" && /^[a-f0-9-]{36}$/i.test(input.id) ? input.id : null;
   const sourceUrl = safeSource(input.sourceUrl);
   const mediaType = input.mediaType === "series" ? "series" : input.mediaType === "movie" ? "movie" : input.mediaType === "audiobook" ? "audiobook" : null;
@@ -300,7 +293,7 @@ async function importMedia(job, sourceUrl) {
 
 /** Report what is actually on disk right now. Novi trusts the filesystem, not its own records. */
 async function verifyAssets(request, response) {
-  const input = await body(request);
+  const input = await readJsonBody(request);
   const ids = Array.isArray(input.ids) ? input.ids.filter((id) => typeof id === "string" && /^[a-f0-9-]{36}$/i.test(id)).slice(0, 200) : [];
   const results = await Promise.all(ids.map(async (id) => {
     const job = await loadJob(id);
@@ -316,7 +309,7 @@ async function verifyAssets(request, response) {
  * or gains general filesystem authority.
  */
 async function discoverLocalAssets(request, response) {
-  const input = await body(request);
+  const input = await readJsonBody(request);
   const mediaTypeValue = input.mediaType === "movie" || input.mediaType === "series" ? input.mediaType : null;
   const title = typeof input.title === "string" ? input.title.trim().slice(0, 240) : "";
   const tvdbId = safePositiveInteger(input.tvdbId);
@@ -351,14 +344,14 @@ async function discoverLocalAssets(request, response) {
 }
 
 async function configureRoots(request, response) {
-  const input = await body(request);
+  const input = await readJsonBody(request);
   const configured = await applyRootConfiguration(input?.roots, true);
   if (!configured.ok) return json(response, 422, { error: "invalid_library_base", detail: configured.detail });
   return json(response, 200, { roots: { ...roots } });
 }
 
 async function configureStaging(request, response) {
-  const input = await body(request);
+  const input = await readJsonBody(request);
   const value = typeof input?.path === "string" ? input.path.trim() : null;
   if (value === null) return json(response, 422, { error: "invalid_staging_path", detail: "The staging path must be a string." });
   if (value) {
@@ -497,7 +490,7 @@ async function streamLocalSubtitle(response, id) {
 }
 
 async function streamRemoteSubtitle(request, response) {
-  const input = await body(request);
+  const input = await readJsonBody(request);
   const torrentId = safePositiveInteger(input.torrentId);
   const fileId = safeNonNegativeInteger(input.fileId);
   const sourceUrl = safeSource(input.sourceUrl);
@@ -527,247 +520,10 @@ async function pruneEmptyParents(directory, base) {
   }
 }
 
-/* Compatible (HLS) delivery ------------------------------------------------ */
-
-async function streamLocalHls(response, id, fileName) {
-  const job = await loadJob(id);
-  if (!job || job.state !== "stored") return json(response, 404, { error: "asset_not_found" });
-  const session = sessions.get(id) ?? { key: id, directory: join(playbackRoot, id), source: job.target, durationSeconds: null, child: null, startIndex: null, pending: 0, lastAccess: Date.now() };
-  session.source = job.target;
-  session.durationSeconds ??= Number(job.probe?.duration) || null;
-  sessions.set(id, session);
-  return playbackArtifact(response, session, fileName);
-}
-
-async function createRemotePlayback(request, response) {
-  const input = await body(request);
-  const torrentId = safePositiveInteger(input.torrentId);
-  const fileId = safeNonNegativeInteger(input.fileId);
-  const sourceUrl = safeSource(input.sourceUrl);
-  if (torrentId === null || fileId === null || !sourceUrl) return json(response, 400, { error: "invalid_remote_playback" });
-  const key = remoteKey(torrentId, fileId);
-  const session = sessions.get(key) ?? { key, directory: join(playbackRoot, key), source: sourceUrl.toString(), durationSeconds: null, child: null, startIndex: null, pending: 0, lastAccess: Date.now() };
-  session.source = sourceUrl.toString();
-  session.lastAccess = Date.now();
-  sessions.set(key, session);
-  try { await resolveDuration(session); } catch (error) { return json(response, 502, { error: "remote_playback_unreadable", detail: error instanceof Error ? error.message : "The provider stream could not be inspected." }); }
-  return json(response, 200, { state: "ready", detail: "Novi is delivering one shared compatible stream.", durationSeconds: session.durationSeconds });
-}
-
-async function streamRemoteHls(response, torrentId, fileId, fileName) {
-  const key = remoteKey(torrentId, fileId);
-  const session = sessions.get(key);
-  if (!session) return json(response, 409, { error: "playback_not_prepared", detail: "Prepare the shared compatible stream before requesting artifacts." });
-  return playbackArtifact(response, session, fileName);
-}
-
-/**
- * Serve one artifact of a compatible stream.
- *
- * The playlist declares the whole runtime and is terminated with
- * `#EXT-X-ENDLIST` before the encoder has produced it, so players treat
- * delivery as on-demand. A growing playlist would read as live, and a live
- * player follows the moving encoder edge rather than the position the viewer
- * actually left off at.
- */
-async function playbackArtifact(response, session, fileName) {
-  session.lastAccess = Date.now();
-  session.pending += 1;
-  try {
-    await resolveDuration(session);
-    if (fileName.endsWith(".m3u8")) {
-      await ensurePlaylistEncoder(session);
-      const playlist = vodPlaylist(session.durationSeconds);
-      response.writeHead(200, { "content-type": "application/vnd.apple.mpegurl", "content-length": String(Buffer.byteLength(playlist)), "cache-control": "private, no-cache", "x-content-type-options": "nosniff" });
-      return response.end(playlist);
-    }
-    const index = segmentIndex(fileName);
-    if (index === null || index >= segmentCount(session.durationSeconds)) return json(response, 404, { error: "segment_out_of_range" });
-    const target = join(session.directory, fileName);
-    if (!await fileStat(target)) {
-      await ensureEncoder(session, index);
-      if (!await waitForFile(target, SEGMENT_WAIT_MS, () => { session.lastAccess = Date.now(); }, () => session.lastError)) {
-        if (session.lastError) throw new Error(session.lastError);
-        return json(response, 503, { error: "playback_preparing", detail: "The compatible stream is still starting." }, { "retry-after": "3" });
-      }
-    }
-    const information = await stat(target);
-    response.writeHead(200, { "content-type": "video/mp2t", "content-length": String(information.size), "cache-control": "private, max-age=86400", "x-content-type-options": "nosniff" });
-    createReadStream(target).pipe(response);
-  } catch (error) {
-    return json(response, 502, { error: "playback_unavailable", detail: error instanceof Error ? error.message : "The compatible stream is unavailable." });
-  } finally { session.pending -= 1; session.lastAccess = Date.now(); }
-}
-
-async function stopPlayback(response, key) {
-  await stopSession(key);
-  response.writeHead(204, { "cache-control": "no-store" });
-  response.end();
-}
-
-async function resolveDuration(session) {
-  if (session.durationSeconds) return session.durationSeconds;
-  const probe = await probeFile(session.source);
-  const duration = Number(probe.format?.duration);
-  if (!Number.isFinite(duration) || duration <= 0) throw new Error("The media runtime could not be determined.");
-  session.durationSeconds = duration;
-  return duration;
-}
-
-/**
- * Prepare delivery for a playlist request without discarding work in progress:
- * players may re-read the playlist, and each read must not restart the encoder.
- */
-async function ensurePlaylistEncoder(session) {
-  await withSessionLock(session, async () => {
-    if (session.child) return;
-    await discardLegacyWindow(session);
-    const resumeAt = await firstMissingSegment(session);
-    if (resumeAt !== null) await startEncoder(session, resumeAt);
-  });
-}
-
-/**
- * Earlier releases served ffmpeg's own growing `index.m3u8` and let it choose
- * segment boundaries, so those segments do not line up with the timeline this
- * worker now advertises. Discard them rather than serve a playlist that lies.
- */
-async function discardLegacyWindow(session) {
-  if (await fileStat(join(session.directory, "index.m3u8"))) await rm(session.directory, { recursive: true, force: true });
-}
-
-/** Start or move the encoder window so it covers the requested segment. */
-async function ensureEncoder(session, index) {
-  await withSessionLock(session, async () => {
-    const plan = transcodePlan({ requested: index, running: Boolean(session.child), startIndex: session.startIndex, readyIndex: await windowProgress(session) });
-    if (plan.action === "wait") return;
-    await startEncoder(session, plan.startIndex);
-  });
-}
-
-/**
- * Run an encode window. `-output_ts_offset` stamps each window onto the same
- * absolute timeline as the playlist, so windows produced by separate runs join
- * without a seam and already-encoded segments stay usable.
- */
-async function startEncoder(session, startIndex) {
-  await killEncoder(session);
-  await admitTranscode(session);
-  await mkdir(session.directory, { recursive: true });
-  const offset = startIndex * SEGMENT_SECONDS;
-  const child = spawn(ffmpegCommand, ["-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:2", "-y", ...(offset ? ["-ss", String(offset)] : []), "-i", session.source,
-    "-map", "0:v:0", "-map", "0:a:0?",
-    "-c:v", "libx264", "-preset", TRANSCODE_PRESET, "-crf", "21", "-pix_fmt", "yuv420p",
-    "-c:a", "aac", "-b:a", "192k", "-ac", "2",
-    // Uniform segments keep the synthetic playlist honest: every entry is
-    // exactly SEGMENT_SECONDS long, so a declared position is the real one.
-    "-force_key_frames", `expr:gte(t,n_forced*${SEGMENT_SECONDS})`,
-    "-muxdelay", "0", "-output_ts_offset", String(offset),
-    "-f", "hls", "-hls_time", String(SEGMENT_SECONDS), "-hls_list_size", "0", "-hls_playlist_type", "event",
-    "-hls_flags", "independent_segments+temp_file", "-start_number", String(startIndex),
-    "-hls_segment_filename", join(session.directory, "segment-%05d.ts"), join(session.directory, ENCODER_PLAYLIST)], { stdio: ["ignore", "ignore", "pipe"] });
-  session.child = child;
-  session.startIndex = startIndex;
-  session.encoderStartedAt = Date.now();
-  session.lastObservedProgress = null;
-  session.lastError = null;
-  session.stderr = "";
-  child.stderr?.on("data", (chunk) => { session.stderr = `${session.stderr}${String(chunk)}`.slice(-16_384); });
-  child.once("exit", (code, signal) => { if (session.child === child) { if (code && code !== 0) session.lastError = `FFmpeg exited with code ${code}${signal ? ` (${signal})` : ""}: ${session.stderr.trim().slice(-2_000)}`; session.child = null; session.startIndex = null; } });
-  child.once("error", (error) => { if (session.child === child) { session.lastError = `FFmpeg could not start: ${error.message}`; session.child = null; session.startIndex = null; } });
-}
-
-async function admitTranscode(session) {
-  let active = [...sessions.values()].filter((candidate) => candidate !== session && candidate.child);
-  while (active.length >= MAX_TRANSCODES) {
-    const idle = active.filter((candidate) => !candidate.pending && !candidate.lock).sort((left, right) => left.lastAccess - right.lastAccess)[0];
-    if (!idle) throw new Error(`The transcode limit (${MAX_TRANSCODES}) is busy. Try again shortly.`);
-    await stopSession(idle.key);
-    active = [...sessions.values()].filter((candidate) => candidate !== session && candidate.child);
-  }
-}
-
-async function withSessionLock(session, operation) {
-  while (session.lock) await session.lock;
-  let release;
-  session.lock = new Promise((resolveLock) => { release = resolveLock; });
-  try { return await operation(); }
-  finally { session.lock = null; release(); }
-}
-
-function killEncoder(session) {
-  const child = session.child;
-  if (!child) return Promise.resolve();
-  session.child = null;
-  session.startIndex = null;
-  return new Promise((resolveKill) => {
-    let settled = false;
-    let forced;
-    const finish = () => { if (settled) return; settled = true; if (forced) clearTimeout(forced); resolveKill(); };
-    child.once("exit", finish);
-    child.once("error", finish);
-    if (!terminateChild(child)) return finish();
-    forced = setTimeout(() => { terminateChild(child, true); finish(); }, 2_000);
-    forced.unref();
-  });
-}
-
-/** Node maps these signals to native process termination on Windows. */
-function terminateChild(child, force = false) {
-  if (!child || child.exitCode !== null) return false;
-  try { return child.kill(force ? "SIGKILL" : "SIGTERM"); } catch { return false; }
-}
-
-async function stopSession(key) {
-  const session = sessions.get(key);
-  if (!session) return;
-  sessions.delete(key);
-  await withSessionLock(session, () => killEncoder(session));
-}
-
-/** How far the running encode window has got, ignoring segments cached earlier. */
-async function windowProgress(session) {
-  if (session.startIndex === null) return null;
-  const entries = await readdir(session.directory).catch(() => []);
-  let highest = null;
-  for (const entry of entries) { const index = segmentIndex(entry); if (index !== null && index >= session.startIndex && (highest === null || index > highest)) highest = index; }
-  return highest;
-}
-
-/** The first segment of the runtime that has not been encoded yet. */
-async function firstMissingSegment(session) {
-  const entries = new Set(await readdir(session.directory).catch(() => []));
-  const total = segmentCount(session.durationSeconds);
-  for (let index = 0; index < total; index += 1) if (!entries.has(segmentName(index))) return index;
-  return null;
-}
-
-async function reapPlayback() {
-  const now = Date.now();
-  for (const [key, session] of [...sessions]) {
-    if (session.child && now - session.encoderStartedAt < Math.max(8_000, PLAYBACK_IDLE_MS)) continue;
-    if (!session.pending && now - session.lastAccess > PLAYBACK_IDLE_MS) await stopSession(key);
-  }
-  if (now - lastCacheCleanupAt >= 12 * 60 * 60_000) await cleanPlaybackCache();
-}
-
-async function cleanPlaybackCache() {
-  const now = Date.now();
-  lastCacheCleanupAt = now;
-  const entries = await readdir(playbackRoot, { withFileTypes: true }).catch(() => []);
-  await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    if (sessions.has(entry.name) || transcodeManager.protectsCache(entry.name)) return;
-    const directory = join(playbackRoot, entry.name);
-    const information = await fileStat(directory);
-    if (information && now - information.mtimeMs > PLAYBACK_CACHE_TTL_MS && !transcodeManager.protectsCache(entry.name)) await rm(directory, { recursive: true, force: true });
-  }));
-}
-
-/* ------------------------------------------------------------------------- */
 
 async function health() {
   const [ffprobe, ffmpeg] = await Promise.all([commandVersion(ffprobeCommand), commandVersion(ffmpegCommand)]);
-  return { state: ffprobe && ffmpeg ? "ready" : "degraded", root, roots: { ...roots }, staging, ffprobe, ffmpeg, libraryIndexes: libraryIndex.status(), transcodeLimit: MAX_TRANSCODES, transcodes: [...sessions.values()].map(({ key, startIndex, durationSeconds, child, pending, lastError, stderr }) => ({ key, active: Boolean(child), pending, startIndex, durationSeconds, lastError: lastError || null, diagnostic: stderr?.trim().slice(-2_000) || null })) };
+  return { state: ffprobe && ffmpeg ? "ready" : "degraded", root, roots: { ...roots }, staging, ffprobe, ffmpeg, libraryIndexes: libraryIndex.status(), transcodeLimit: MAX_TRANSCODES, transcodes: [...hls.sessions.values()].map(({ key, startIndex, durationSeconds, child, pending, lastError, stderr }) => ({ key, active: Boolean(child), pending, startIndex, durationSeconds, lastError: lastError || null, diagnostic: stderr?.trim().slice(-2_000) || null })) };
 }
 async function commandVersion(command) { try { const { stdout } = await exec(command, ["-version"], { timeout: 5_000 }); return stdout.split("\n")[0]; } catch { return null; } }
 async function probeFile(path) { const { stdout } = await exec(ffprobeCommand, ["-v", "error", "-show_streams", "-show_format", "-of", "json", path], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return JSON.parse(stdout); }
@@ -791,26 +547,7 @@ async function loadJob(id) {
   } catch { return null; }
 }
 function publicJob(job) { if (!job) return null; return Object.fromEntries(Object.entries(job).filter(([key]) => key !== "target" && key !== "partial")); }
-function remoteKey(torrentId, fileId) { return `torbox-${torrentId}-${fileId}`; }
-async function size(path) { try { return (await stat(path)).size; } catch { return 0; } }
-async function fileStat(path) { try { return await stat(path); } catch { return null; } }
-async function waitForFile(path, timeout, heartbeat, failure) { const started = Date.now(); while (Date.now() - started < timeout) { if (await fileStat(path)) return true; if (failure?.()) return false; heartbeat?.(); await new Promise((resolveWait) => setTimeout(resolveWait, 100)); } return false; }
-async function body(request) { let text = ""; for await (const chunk of request) { text += chunk; if (text.length > 65_536) throw new Error("Request body is too large."); } return JSON.parse(text || "{}"); }
-function safeSource(value) { try { const url = new URL(String(value)); if (url.protocol !== "https:" || url.username || url.password || privateHost(url.hostname)) return null; return url; } catch { return null; } }
-function privateHost(hostname) { const host = hostname.toLowerCase(); return host === "localhost" || /^(0|10|127|169\.254|192\.168)\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host); }
-function safeName(value) { const name = typeof value === "string" ? value.replace(/[^a-z0-9._ -]+/gi, "_").replace(/^\.+/, "").slice(-180) : ""; return name && /\.(mp4|m4v|mkv|webm|mov|m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(name) ? name : null; }
-function safePositiveInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number > 0 ? number : null; }
-function safeNonNegativeInteger(value) { const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : null; }
-function optionalNonNegativeInteger(value) { if (value === null || value === undefined || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }
-function totalSize(headers, offset) { const match = headers.get("content-range")?.match(/\/([0-9]+)$/); if (match) return Number(match[1]); const length = Number(headers.get("content-length")); return Number.isFinite(length) ? offset + length : null; }
-function parseRange(value, total) { if (!value) return null; const match = /^bytes=(\d+)-(\d*)$/.exec(value); if (!match) return false; const start = Number(match[1]); const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1; return Number.isSafeInteger(start) && start >= 0 && start < total && end >= start ? { start, end } : false; }
-function mediaType(name) { const extension = extname(name).toLowerCase(); return extension === ".mp4" || extension === ".m4v" ? "video/mp4" : extension === ".webm" ? "video/webm" : extension === ".mov" ? "video/quicktime" : extension === ".avi" ? "video/x-msvideo" : extension === ".ts" || extension === ".m2ts" ? "video/mp2t" : extension === ".m4b" || extension === ".m4a" ? "audio/mp4" : extension === ".mp3" ? "audio/mpeg" : extension === ".aac" ? "audio/aac" : extension === ".flac" ? "audio/flac" : extension === ".ogg" || extension === ".opus" ? "audio/ogg" : "video/x-matroska"; }
-function compactProbe(probe) { return { duration: Number(probe.format?.duration) || null, bitRate: numericProbe(probe.format?.bit_rate), format: probe.format?.format_name || null, streams: (probe.streams || []).map((stream) => ({ index: stream.index, codecName: stream.codec_name, codecType: stream.codec_type, profile: stream.profile || null, level: numericProbe(stream.level), bitRate: numericProbe(stream.bit_rate), sampleRate: numericProbe(stream.sample_rate), channels: numericProbe(stream.channels), channelLayout: stream.channel_layout || null, width: numericProbe(stream.width), height: numericProbe(stream.height), pixelFormat: stream.pix_fmt || null, frameRate: rationalProbe(stream.avg_frame_rate || stream.r_frame_rate), colorTransfer: stream.color_transfer || null, language: typeof stream.tags?.language === "string" ? stream.tags.language.toLowerCase() : null, title: typeof stream.tags?.title === "string" ? stream.tags.title : null, default: Boolean(stream.disposition?.default), forced: Boolean(stream.disposition?.forced), hearingImpaired: Boolean(stream.disposition?.hearing_impaired) })), chapters: (probe.chapters || []).map(({ id, start_time, end_time, tags }) => ({ id: Number(id) || 0, start: Number(start_time) || 0, end: Number(end_time) || 0, title: typeof tags?.title === "string" ? tags.title : null })) }; }
-function numericProbe(value) { const number = Number(value); return Number.isFinite(number) ? number : null; }
-function rationalProbe(value) { if (typeof value !== "string") return numericProbe(value); const [rawNumerator, rawDenominator] = value.split("/"); const numerator = Number(rawNumerator); const denominator = Number(rawDenominator || 1); return Number.isFinite(numerator) && Number.isFinite(denominator) && denominator ? numerator / denominator : null; }
-function emptyProbe() { return { duration: null, format: null, streams: [], chapters: [] }; }
-function json(response, status, value, extra = {}) { const payload = JSON.stringify(value); response.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload), "cache-control": "no-store", ...extra }); response.end(payload); }
 
-function shutdown() { clearInterval(downloadCleanupTimer); downloadManager.close(); clearInterval(playbackCleanupTimer); acquisitionPoller.stop(); taskPoller.stop(); if(discoveryTimer)clearInterval(discoveryTimer); mdns?.close(); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); for (const session of sessions.values()) terminateChild(session.child); server.close(); server.closeAllConnections(); }
+function shutdown() { clearInterval(downloadCleanupTimer); downloadManager.close(); clearInterval(playbackCleanupTimer); acquisitionPoller.stop(); taskPoller.stop(); if(discoveryTimer)clearInterval(discoveryTimer); mdns?.close(); libraryIndex.close(); sourceManager.closeAll(); transcodeManager.closeAll(); hls.terminateAll(); server.close(); server.closeAllConnections(); }
 process.on("SIGTERM", shutdown);
 process.on("SIGINT", shutdown);
