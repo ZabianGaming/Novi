@@ -1,6 +1,6 @@
 import { TorBoxClient, type TorBoxDownload, type TorBoxFile } from "../torbox/client.ts";
 import { getTorBoxConfiguration } from "../torbox/config.ts";
-import type { CustomCollection } from "./collections.ts";
+import type { CollectionItemRef, CustomCollection } from "./collections.ts";
 
 /** A personal video saved to TorBox AirLock as a web download. */
 export interface MyContentItem { id: string; webId: number; fileId: number; title: string; fileName: string; size: number | null; addedAt: string | null; href: string }
@@ -53,7 +53,7 @@ export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads
 }
 
 /** A collection as viewers see it; `missing` lists, for admins only, videos no longer in AirLock. */
-export interface MyContentCollection { id: string; name: string; description: string; items: MyContentItem[]; missing: Array<{ id: string; title: string | null }> }
+export interface MyContentCollection { id: string; name: string; description: string; items: MyContentItem[]; missing: Array<{ id: string; title: string | null }>; refs?: CollectionItemRef[] }
 
 export function resolveCollections(collections: CustomCollection[], items: MyContentItem[], admin: boolean): MyContentCollection[] {
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -64,7 +64,7 @@ export function resolveCollections(collections: CustomCollection[], items: MyCon
       if (item) resolved.push(ref.title ? { ...item, title: ref.title } : item);
       else if (admin) missing.push({ id, title: ref.title ?? null });
     }
-    return { id: collection.id, name: collection.name, description: collection.description, items: resolved, missing };
+    return { id: collection.id, name: collection.name, description: collection.description, items: resolved, missing, ...(admin ? { refs: collection.items } : {}) };
   });
 }
 

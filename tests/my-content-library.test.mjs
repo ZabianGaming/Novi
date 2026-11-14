@@ -98,6 +98,8 @@ test("collections keep their order, apply custom titles and hide missing videos 
   assert.equal(viewer.description, "Fun");
   const [admin] = resolveCollections([collection], items, true);
   assert.deepEqual(admin.missing, [{ id: "web:9:0", title: null }]);
+  assert.deepEqual(admin.refs, collection.items, "admins get the ordered entries for editing");
+  assert.equal(viewer.refs, undefined);
   assert.equal(resolveCollections([{ ...collection, items: [] }], items, false).length, 1, "empty collections stay");
 });
 
