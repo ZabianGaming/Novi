@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-13 - Audit WP-7: consistency and hygiene
+
+- The remaining authenticated routes use the shared `json()` helper, so their
+  responses send `private, no-store`; public endpoints (`capabilities`,
+  `system/ping`) keep `no-store`.
+- Row writes compute one timestamp instead of two (`service.ts` missing-asset
+  update, cloud catalog identity statements).
+- `tsconfig.json` drops the never-generated `.next/dev/types` glob; vinext still
+  generates `.next/types/routes.d.ts`, so that glob stays.
+- Added `docs/README.md` (an index of every doc) and
+  `docs/future-improvements.md` (deferred audit follow-ups and known issues).
+- Not changed: relative import style (7.2; recorded in future improvements) and
+  catch comments (7.4; no empty catch blocks remain).
+
 ## 2026-11-13 - Audit WP-6: media worker and scripts
 
 - Media worker: the 50-branch router is a route table (`matchRoute` in
