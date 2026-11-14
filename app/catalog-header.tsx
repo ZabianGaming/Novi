@@ -11,7 +11,7 @@ import styles from "./content-browser.module.css";
 import shell from "./mobile-shell.module.css";
 import accountMenu from "./account-menu.module.css";
 
-export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "watchlist" | "account" | "user-settings" | "settings";
+export type CatalogSection = "home" | "series" | "movie" | "books" | "browse" | "playlists" | "my-content" | "watchlist" | "account" | "user-settings" | "settings";
 
 export function CatalogHeader({ section, account, onSearch, searchDisabled = false, mobileTitle, mobileBack = { href: "/", label: "Back to home" } }: { section: CatalogSection; account: UserAccount; onSearch?: () => void; searchDisabled?: boolean; mobileTitle?: string; mobileBack?: { href: string; label: string } }) {
   const [viewer, setViewer] = useState(account);
@@ -85,6 +85,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
         <AppLink href="/books" aria-current={section === "books" ? "page" : undefined}>Books</AppLink>
         <AppLink href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}>My Watchlist</AppLink>
         <AppLink href="/playlists" aria-current={section === "playlists" ? "page" : undefined}>Playlists</AppLink>
+        <AppLink href="/my-content" aria-current={section === "my-content" ? "page" : undefined}>My Content</AppLink>
         <AppLink href="/browse" aria-current={section === "browse" ? "page" : undefined}>Browse</AppLink>
       </nav>
       {onSearch ? <button className={styles.searchButton} type="button" onClick={onSearch} disabled={searchDisabled} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></button> : <AppLink className={styles.searchButton} href={section === "books" ? "/books#book-search" : "/?search=1"} aria-disabled={searchDisabled || undefined} aria-label="Search catalog"><MobileIcon name="search" /><span>Search</span></AppLink>}
@@ -99,6 +100,7 @@ export function CatalogHeader({ section, account, onSearch, searchDisabled = fal
           <AppLink href="/account" aria-current={section === "account" ? "page" : undefined}><MobileIcon name="user" />My Profile</AppLink>
           <AppLink href="/account/settings" aria-current={section === "user-settings" ? "page" : undefined}><MobileIcon name="settings" />User Settings</AppLink>
           <AppLink href="/downloads"><MobileIcon name="download" />My Downloads</AppLink>
+          <AppLink href="/my-content"><MobileIcon name="play" />My Content</AppLink>
           {admin ? <AppLink href="/settings" aria-current={section === "settings" ? "page" : undefined}><MobileIcon name="settings" />System Settings</AppLink> : null}
           <button className={accountMenu.logout} type="button" onClick={() => void logout()} disabled={loggingOut}><MobileIcon name="logout" />{loggingOut ? "Logging out…" : "Logout"}</button>
           {logoutError ? <p className={accountMenu.error} role="alert">{logoutError}</p> : null}
@@ -116,7 +118,7 @@ export function MobileBottomNav({ section }: { section: CatalogSection }) {
       <AppLink className={shell.ipadTab} href="/?tab=movie" aria-current={section === "movie" ? "page" : undefined}><MobileIcon name="movie" /><span>Movies</span></AppLink>
       <AppLink className={shell.ipadTab} href="/?tab=series" aria-current={section === "series" ? "page" : undefined}><MobileIcon name="tv" /><span>TV Shows</span></AppLink>
       <AppLink href="/watchlist" aria-current={section === "watchlist" ? "page" : undefined}><MobileIcon name="heart" /><span>My Watchlist</span></AppLink>
-      <AppLink href="/playlists" aria-current={section === "playlists" ? "page" : undefined}><MobileIcon name="list" /><span>Playlists</span></AppLink>
+      <AppLink href="/playlists" aria-current={["playlists","my-content"].includes(section) ? "page" : undefined}><MobileIcon name="list" /><span>Playlists</span></AppLink>
       <AppLink href="/account" aria-current={["account","user-settings","settings"].includes(section) ? "page" : undefined}><MobileIcon name="user" /><span>My Profile</span></AppLink>
     </nav>;
 }
