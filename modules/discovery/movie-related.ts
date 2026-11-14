@@ -1,6 +1,6 @@
 import type { CatalogItem, MovieCollectionReference, TitleDetail } from "../tvdb/client.ts";
 
-export interface MovieRelatedRows { collectionName: string | null; collection: CatalogItem[]; recommendations: CatalogItem[]; recommendationSource: "tmdb" | "genres"; collectionUnavailable: boolean; recommendationsUnavailable: boolean; }
+export interface MovieRelatedRows { collectionName: string | null; collection: CatalogItem[]; collectionTotal: number; collectionNextOffset: number | null; recommendations: CatalogItem[]; recommendationSource: "tmdb" | "genres"; collectionUnavailable: boolean; recommendationsUnavailable: boolean; }
 interface RelatedMovieProvider {
   movieCollections(id: number): Promise<MovieCollectionReference[]>;
   movieCollectionIds(id: number): Promise<number[]>;
@@ -66,8 +66,21 @@ export async function mapMovies<T, R>(items: T[], load: (item: T) => Promise<R>)
   return results;
 }
 
-export async function relatedMovies(title: TitleDetail, provider: RelatedMovieProvider, genreSlugs: string[], recommendations?: () => Promise<CatalogItem[]>): Promise<MovieRelatedRows> {
-  const rows: MovieRelatedRows = { collectionName: null, collection: [], recommendations: [], recommendationSource: "genres", collectionUnavailable: false, recommendationsUnavailable: false };
+/**
+ * Collection movies load this many at a time. Each costs two TVDB requests, and
+ * a Workers request on the free plan may make only 50 external subrequests.
+ */
+export const COLLECTION_PAGE_SIZE = 16;
+/** `part` splits the rows into separate requests so each has its own subrequest budget. */
+export interface RelatedMovieOptions { part?: "collection" | "recommendations"; collectionOffset?: number }
+
+export async function relatedMovies(title: TitleDetail, provider: RelatedMovieProvider, genreSlugs: string[], recommendations?: () => Promise<CatalogItem[]>, options: RelatedMovieOptions = {}): Promise<MovieRelatedRows> {
+  const rows: MovieRelatedRows = { collectionName: null, collection: [], collectionTotal: 0, collectionNextOffset: null, recommendations: [], recommendationSource: "genres", collectionUnavailable: false, recommendationsUnavailable: false };
+  const offset = Math.max(0, Math.floor(options.collectionOffset ?? 0));
+  const loadCollection = options.part !== "recommendations";
+  // Later collection pages never repeat the recommendations.
+  const loadRecommendations = options.part !== "collection" && offset === 0;
+  let collectionIds: number[] = [];
   const [collectionResult, recommendationResult] = await Promise.allSettled([
     (async () => {
       const chosen = selectMovieCollection(await provider.movieCollections(title.tvdbId));
@@ -75,19 +88,26 @@ export async function relatedMovies(title: TitleDetail, provider: RelatedMoviePr
       rows.collectionName = chosen.name;
       const lists = await Promise.allSettled(chosen.ids.map((id) => provider.movieCollectionIds(id)));
       if (lists.some((result) => result.status === "rejected")) rows.collectionUnavailable = true;
-      const ids = [...new Set(lists.flatMap((result) => result.status === "fulfilled" ? result.value : []))].filter((id) => id !== title.tvdbId).slice(0, 120);
-      const loaded = await mapMovies(ids, (id) => provider.getTitle("movie", id));
+      collectionIds = [...new Set(lists.flatMap((result) => result.status === "fulfilled" ? result.value : []))].filter((id) => id !== title.tvdbId);
+      rows.collectionTotal = collectionIds.length;
+      if (!loadCollection) return;
+      const page = collectionIds.slice(offset, offset + COLLECTION_PAGE_SIZE);
+      rows.collectionNextOffset = offset + COLLECTION_PAGE_SIZE < collectionIds.length ? offset + COLLECTION_PAGE_SIZE : null;
+      const loaded = await mapMovies(page, (id) => provider.getTitle("movie", id));
       rows.collectionUnavailable ||= loaded.some((result) => result.status === "rejected");
       rows.collection = releaseOrder(loaded.flatMap((result) => result.status === "fulfilled" ? [result.value] : []));
     })(),
     (async () => {
+      if (!loadRecommendations) return [];
       if (recommendations) { try { const items = await recommendations(); if (items.length) { rows.recommendationSource = "tmdb"; return items; } } catch { /* Keep discovery usable when TMDB is unavailable. */ } }
       return genreSlugs.length ? rankRelatedGenres(await provider.browseGenres(relatedGenreSlugs(genreSlugs), "movie", 0, 48), title) : [];
     })(),
   ]);
   if (collectionResult.status === "rejected") rows.collectionUnavailable = true;
   if (recommendationResult.status === "rejected") rows.recommendationsUnavailable = true;
-  const excluded = new Set([title.tvdbId, ...rows.collection.map((item) => item.tvdbId)]);
+  if (!loadCollection) { rows.collectionUnavailable = false; rows.collectionNextOffset = null; }
+  // Exclude every collection member, including pages the viewer has not loaded.
+  const excluded = new Set([title.tvdbId, ...collectionIds, ...rows.collection.map((item) => item.tvdbId)]);
   rows.recommendations = [...new Map((recommendationResult.status === "fulfilled" ? recommendationResult.value : []).filter((item) => !excluded.has(item.tvdbId)).map((item) => [item.tvdbId, item])).values()].slice(0, 18);
   return rows;
 }

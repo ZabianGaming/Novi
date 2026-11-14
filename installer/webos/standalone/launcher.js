@@ -1059,11 +1059,22 @@
     relatedRequest = controller;
     relatedMovies.hidden = false;
     relatedMovies.textContent = "Finding related movies...";
-    authorized("related-movies" + titleQuery(item), controller.signal, null, 35000).then(function (data) {
-      if (controller.signal.aborted || !detail.open || currentTitle !== item) return;
+    var collection = null, recommendations = null;
+    // Separate requests keep each within the server's per-request budget; the collection pages.
+    function load(part, offset) {
+      return authorized("related-movies" + titleQuery(item) + "&part=" + part + (offset ? "&collectionOffset=" + offset : ""), controller.signal, null, 35000);
+    }
+    function current() { return !controller.signal.aborted && detail.open && currentTitle === item; }
+    function status(text) {
+      var message = document.createElement("p");
+      message.textContent = text;
+      relatedMovies.appendChild(message);
+    }
+    function render(restoreTarget) {
       relatedMovies.textContent = "";
-      var restoredCard;
-      function renderRelatedRail(key, heading, items, message) {
+      relatedRows = [];
+      var restoredCard, lastCollectionCard;
+      function renderRelatedRail(key, heading, items, message, more) {
         var section = document.createElement("section"), title = document.createElement("h2");
         title.textContent = heading;
         section.appendChild(title);
@@ -1075,38 +1086,78 @@
             movieTrail.push({ item: item, row: key, tvdbId: movie.tvdbId });
             openTitle(movie);
           };
-          if (restore && restore.row === key && restore.tvdbId === movie.tvdbId) restoredCard = card;
+          if (restoreTarget && restoreTarget.row === key && restoreTarget.tvdbId === movie.tvdbId) restoredCard = card;
           rail.appendChild(card);
           return card;
         });
+        if (key === "collection") lastCollectionCard = buttons[buttons.length - 1];
+        if (more) {
+          var moreCard = document.createElement("button"), art = document.createElement("span"), label = document.createElement("span");
+          moreCard.className = "card";
+          art.className = "art full-poster";
+          label.className = "poster-label";
+          label.textContent = "Show more (" + more.remaining + ")";
+          art.appendChild(label);
+          moreCard.appendChild(art);
+          moreCard.onclick = function () { more.load(moreCard, label); };
+          rail.appendChild(moreCard);
+          buttons.push(moreCard);
+        }
         if (buttons.length) {
           section.appendChild(rail);
           relatedRows.push(buttons);
         }
         if (message) {
-          var status = document.createElement("p");
-          status.textContent = message;
-          section.appendChild(status);
+          var note = document.createElement("p");
+          note.textContent = message;
+          section.appendChild(note);
         }
         relatedMovies.appendChild(section);
         if (buttons.length) watchRail(rail);
       }
-      if (data.collection.length || data.collectionUnavailable) {
-        renderRelatedRail("collection", "More in this collection", data.collection, data.collectionUnavailable ? "Some collection movies could not load." : "");
-      }
-      renderRelatedRail("recommendations", "Recommended movies", data.recommendations,
-        data.recommendations.length ? "" : data.recommendationsUnavailable ? "Recommendations could not load." : "No recommendations are available for this movie yet.");
-      if (data.recommendationSource === "tmdb") {
-        var credits = document.createElement("p");
-        credits.textContent = "This product uses the TMDB API but is not endorsed or certified by TMDB.";
-        relatedMovies.appendChild(credits);
-      }
+      if (collection && (collection.collection.length || collection.collectionUnavailable)) {
+        var remaining = collection.collectionTotal - collection.collection.length;
+        renderRelatedRail("collection", "More in this collection", collection.collection, collection.collectionUnavailable ? "Some collection movies could not load." : "",
+          collection.collectionNextOffset != null ? { remaining: remaining, load: showMore } : null);
+      } else if (!collection) status("Collection movies could not load.");
+      if (recommendations) {
+        renderRelatedRail("recommendations", "Recommended movies", recommendations.recommendations,
+          recommendations.recommendations.length ? "" : recommendations.recommendationsUnavailable ? "Recommendations could not load." : "No recommendations are available for this movie yet.");
+        if (recommendations.recommendationSource === "tmdb") status("This product uses the TMDB API but is not endorsed or certified by TMDB.");
+      } else status("Recommendations could not load.");
       rebuildDetailRows();
-      if (restoredCard && document.activeElement === watch) focus(restoredCard);
-    }).catch(function () {
-      if (!controller.signal.aborted && detail.open && currentTitle === item) {
+      if (restoreTarget && restoreTarget.focusNow) focus(restoredCard || lastCollectionCard || watch);
+      else if (restoredCard && document.activeElement === watch) focus(restoredCard);
+    }
+    function showMore(card, label) {
+      if (card.disabled) return;
+      card.disabled = true;
+      label.textContent = "Loading...";
+      load("collection", collection.collectionNextOffset).then(function (page) {
+        if (!current()) return;
+        var first = page.collection[0];
+        collection.collection = collection.collection.concat(page.collection);
+        collection.collectionNextOffset = page.collectionNextOffset;
+        collection.collectionUnavailable = collection.collectionUnavailable || page.collectionUnavailable;
+        render({ row: "collection", tvdbId: first ? first.tvdbId : null, focusNow: true });
+      }).catch(function () {
+        if (!current()) return;
+        card.disabled = false;
+        label.textContent = "Could not load. Try again";
+      });
+    }
+    Promise.all([
+      load("collection").catch(function () { return null; }),
+      load("recommendations").catch(function () { return null; }),
+    ]).then(function (results) {
+      if (!current()) return;
+      collection = results[0];
+      recommendations = results[1];
+      if (!collection && !recommendations) {
         relatedMovies.textContent = "Related movies could not load.";
+        return;
       }
+      render(restore);
     });
   }
 

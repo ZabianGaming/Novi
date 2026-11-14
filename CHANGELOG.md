@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-13 - Related movies within the Workers subrequest budget
+
+- Related movies loaded up to 120 collection titles plus up to 20 TMDB
+  suggestions in one request, overrunning Cloudflare's 50-subrequest limit
+  ("Some collection movies couldn't load" on first view).
+- The collection and recommendations now load as separate requests
+  (`part=collection|recommendations`). The collection loads 16 movies at a
+  time with **Show more** (`collectionOffset`) on the website and TV; the
+  recommendations request still excludes every collection member.
+- A TMDB suggestion now resolves from TheTVDB search result (plus a
+  translation only for non-English films) instead of a full title load, and at
+  most 12 are resolved: about one TVDB request per suggestion instead of three.
+- Older TV builds keep working: without `part` the endpoint returns both rows,
+  with the first 16 collection movies.
+- Removed the temporary TVDB and TV-section diagnostic logging.
+
 ## 2026-11-13 - Fix TV requests failing in batches with 503
 
 - Cause: every request waits for the encrypted runtime settings, which cloud
