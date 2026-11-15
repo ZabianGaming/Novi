@@ -166,7 +166,26 @@
       if (current && current.pendingPosition == null && current.seekTarget == null && !video.seeking && !video.error &&
           Number.isFinite(video.currentTime) && video.currentTime >= 0) current.position = video.currentTime;
     }
+    /** My Content keeps its own progress (never Continue watching): at most every five seconds, always on finish or exit. */
+    function saveCustom(current, ended, exiting) {
+      if (!current.item || (!current.started && !ended)) return;
+      samplePosition(current);
+      var duration = playbackDuration(current);
+      if (!(duration > 0)) return;
+      var position = ended ? duration : current.position || 0, now = Date.now();
+      if (current.customSaved != null && Math.abs(position - current.customSaved) < 1) return;
+      if (!ended && !exiting && now - (current.customSavedAt || 0) < 5000) return;
+      current.customSaved = position;
+      current.customSavedAt = now;
+      var completed = !!ended || position / duration >= 0.9;
+      if ((completed || position >= 5) && current.onProgress) {
+        current.onProgress(current.item.id, { positionSeconds: Math.floor(position), durationSeconds: Math.round(duration), completed: completed });
+      }
+      // Not tied to the playback request, so a save on exit still completes.
+      call("custom-progress", { id: current.item.id, positionSeconds: position, durationSeconds: duration, ended: !!ended }, null).catch(function () {});
+    }
     function save(current, ended, exiting) {
+      if (current && current.custom) { saveCustom(current, ended, exiting); return; }
       if (!current || !current.href || !current.started || !current.owner || current.completed) return;
       if (current.completionPending) return;
       samplePosition(current);
@@ -251,7 +270,7 @@
       resetMedia(previous);
       clearTimeout(hideTimer);
       panel.close();
-      if (previous.started && (position > 0 || completed) && onCloseProgress) {
+      if (!previous.custom && previous.started && (position > 0 || completed) && onCloseProgress) {
         onCloseProgress(previous.context, position, duration, completed, previous.completed);
       }
       restoreFocus(previous.returnTo);
@@ -273,9 +292,10 @@
       clearTimeout(current.watchdog);
       current.watchdog = setTimeout(function () {
         if (!active(current)) return;
+        if (convertCustom(current)) return;
         current.resumeFailed = true;
         clearTimeout(current.resumeTimer);
-        show(current.pendingPosition > 0 ? "Could not reach the saved position. Try a new version or Start over." : "Playback is taking too long. Try a new version.");
+        show(current.custom ? "Playback is taking too long. Try again." : current.pendingPosition > 0 ? "Could not reach the saved position. Try a new version or Start over." : "Playback is taking too long. Try a new version.");
       }, 25000);
     }
     function renew(current, seconds) {
@@ -375,38 +395,109 @@
         return call("resolve", { href: current.href }, current).then(function (resolved) {
           return call("delivery", { deviceId: profile.id, sourceId: resolved.sourceId, delivery: "torbox-direct",
             startPositionSeconds: position || 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId });
-        }).then(function (delivery) {
-          if (!active(current)) { stopSession(delivery.playSessionId); return; }
-          current.id = delivery.playSessionId;
-          current.duration = delivery.durationSeconds;
-          setStream(current, delivery.streamUrl, position || 0, false);
-          renew(current, delivery.refreshAfterSeconds);
-          current.heartbeat = setInterval(function () {
-            if (!active(current) || document.hidden || document.webkitHidden) return;
-            heartbeat(current);
-            save(current, video.ended);
-          }, 10000);
-          show("Starting playback...", true);
-        });
+        }).then(function (delivery) { begin(current, delivery, position); });
       }).catch(function (error) {
         if (active(current)) show(error.message || "Playback could not start. Try a new version.");
       });
     }
+    function begin(current, delivery, position) {
+      if (!active(current)) { stopSession(delivery.playSessionId); return; }
+      current.id = delivery.playSessionId;
+      current.duration = delivery.durationSeconds;
+      setStream(current, delivery.streamUrl, position || 0, false);
+      renew(current, delivery.refreshAfterSeconds);
+      current.heartbeat = setInterval(function () {
+        if (!active(current) || document.hidden || document.webkitHidden) return;
+        heartbeat(current);
+        save(current, video.ended);
+      }, 10000);
+      show("Starting playback...", true);
+    }
+    function prepareCustom(current, position) {
+      var profile = getDevice();
+      show("Starting playback...", true);
+      call("register", profile, current).then(function () {
+        return call("resolve", { href: current.href }, current);
+      }).then(function (resolved) {
+        if (!active(current)) return;
+        current.sourceId = resolved.sourceId;
+        current.itemId = resolved.canonicalItemId;
+        return call("delivery", { deviceId: profile.id, sourceId: resolved.sourceId, delivery: "torbox-direct",
+          startPositionSeconds: position, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId })
+          .then(function (delivery) { begin(current, delivery, position); });
+      }).catch(function (error) {
+        if (active(current)) show(error.status === 404 ? "This video is no longer saved in AirLock." : error.message || "Playback could not start.");
+      });
+    }
+    /** My Content videos get one retry through TorBox's converted (H.264/AAC) stream when the TV can't decode the file. */
+    function convertCustom(current) {
+      if (!current || !current.custom || current.converted || !current.itemId || !active(current)) return false;
+      current.converted = true;
+      var profile = getDevice(), position = current.started ? playbackPosition(current) : 0;
+      clearTimeout(current.watchdog);
+      clearTimeout(current.renewal);
+      clearInterval(current.heartbeat);
+      stopSession(current.id);
+      current.id = null;
+      current.started = false;
+      show("Preparing a compatible TorBox stream from this same file...", true);
+      call("delivery", { deviceId: profile.id, sourceId: current.sourceId, delivery: "torbox-direct", providerStreaming: true,
+        startPositionSeconds: position || 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: current.itemId })
+        .then(function (delivery) { begin(current, delivery, position); })
+        .catch(function (error) { if (active(current)) show(error.message || "This video could not play in this TV's player."); });
+      return true;
+    }
+    /** "S2 E5 \u00b7 Episode name" for episodes; empty for movies and My Content. */
+    function episodeLabel(context) {
+      if (context.season == null || context.episode == null) return "";
+      return "S" + context.season + " E" + context.episode + (context.episodeName ? " \u00b7 " + context.episodeName : "");
+    }
+    /** The overlay's top-left heading: the title, with the season and episode underneath. */
+    function setHeading(title, episode) {
+      var line = byId("player-episode");
+      byId("player-title").textContent = title;
+      line.textContent = episode;
+      line.hidden = !episode;
+    }
+    function stopCurrent() {
+      if (!state) return;
+      var previous = state;
+      save(previous, video.ended, true);
+      state = null;
+      previous.controller.abort();
+      resetMedia(previous);
+    }
+    /**
+     * Personal videos from My Content: no catalog title, versions or captions. Progress is
+     * their own; `startAt` is where to begin and `onProgress` hears each saved place.
+     */
+    function openCustom(item, returnTo, startAt, onProgress) {
+      stopCurrent();
+      state = {
+        custom: true, context: { name: item.title }, returnTo: returnTo, following: null, controller: new AbortController(),
+        sequence: 0, key: "custom:" + item.id, excluded: [], href: item.href, item: item, onProgress: onProgress,
+      };
+      setHeading(item.title, "");
+      next.hidden = true;
+      menu.hidden = true;
+      replace.hidden = true;
+      captions.hidden = true;
+      if (!panel.open) panel.showModal();
+      updateTimeline();
+      toggle.focus();
+      prepareCustom(state, startAt > 0 ? startAt : 0);
+    }
     function open(context, returnTo, following, newVersion, resume, excluded) {
-      if (state) {
-        var previous = state;
-        save(previous, video.ended, true);
-        state = null;
-        previous.controller.abort();
-        resetMedia(previous);
-      }
+      stopCurrent();
       state = {
         context: context, returnTo: returnTo, following: following, controller: new AbortController(), sequence: 0,
         key: context.mediaType === "movie" ? "movie:" + context.tvdbId : "series:" + context.tvdbId + ":s" + context.season + ":e" + context.episode,
         excluded: excluded || [],
         resume: resume,
       };
-      byId("player-title").textContent = context.episodeName ? context.name + " \u00b7 " + context.episodeName : context.name;
+      setHeading(context.name, episodeLabel(context));
+      replace.hidden = false;
+      captions.hidden = false;
       next.hidden = true;
       menu.hidden = true;
       if (!panel.open) panel.showModal();
@@ -485,7 +576,7 @@
     }
     next.onclick = function () { playNext(state); };
     function enableCaptions(current, manual) {
-      if (!current.id || current.loadingCaptions) return;
+      if (!current.id || current.custom || current.loadingCaptions) return;
       current.loadingCaptions = true;
       if (manual) show("Loading captions...", true);
       var c = current.context;
@@ -603,6 +694,8 @@
     };
     video.onplaying = function () {
       if (!state) return;
+      // Sound but no picture: the TV has no decoder for this video track.
+      if (state.custom && video.videoWidth === 0 && convertCustom(state)) return;
       if (state.pendingPosition > 0) { video.pause(); tryResume(state); return; }
       if (!state.started) {
         state.started = true;
@@ -628,7 +721,10 @@
       show("Playback finished.");
       updateNextCountdown();
     };
-    video.onerror = function () { if (state && video.getAttribute("src")) show("This version could not play. Try a new version."); };
+    video.onerror = function () {
+      if (state && video.getAttribute("src") && convertCustom(state)) return;
+      if (state && video.getAttribute("src")) show(state.custom ? "This video could not play in this TV's player." : "This version could not play. Try a new version.");
+    };
     function visibilityChanged() {
       if (state && (document.hidden || document.webkitHidden)) {
         cancelNextCountdown(state);
@@ -686,7 +782,7 @@
       return true;
     }
     return {
-      open: open, keydown: keydown, findCloudCopy: findCloudCopy, syncProgress: syncProgress,
+      open: open, openCustom: openCustom, keydown: keydown, findCloudCopy: findCloudCopy, syncProgress: syncProgress,
       hasPendingProgress: function () { return Object.keys(pendingProgress).length > 0; },
     };
   };

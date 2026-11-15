@@ -9,6 +9,7 @@
 <button data-view="series" aria-label="TV Shows"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="13.5" rx="2.5"/><path d="m8 3 4 4 4-4"/><path d="m10 10.5 5 3.25L10 17z" fill="currentColor" stroke-width="1.2"/></svg><span>TV Shows</span></button>
 <button data-view="watchlist" aria-label="My Watchlist"><svg class="nav-icon-outline" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3.5h10a2 2 0 0 1 2 2v15L12 16l-7 4.5v-15a2 2 0 0 1 2-2z"/></svg><svg class="nav-icon-active" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M7 3.5h10a2 2 0 0 1 2 2v15L12 16l-7 4.5v-15a2 2 0 0 1 2-2z"/></svg><span>My Watchlist</span></button>
 <button data-view="playlists" aria-label="Playlists"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h12M9 12h12M9 19h12"/><path d="m3 3 3.5 2L3 7zm0 7 3.5 2L3 14zm0 7 3.5 2L3 21z" fill="currentColor" stroke-width="1.2"/></svg><span>Playlists</span></button>
+<button data-view="my-content" aria-label="My Content"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke-width="1.2"/></svg><span>My Content</span></button>
 <button data-view="settings" aria-label="Settings"><svg class="nav-icon-outline" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 2.5h3.6l.5 2.5 2 .9 2.2-1.4 2.5 2.5-1.4 2.2.9 2 2.5.5v3.6l-2.5.5-.9 2 1.4 2.2-2.5 2.5-2.2-1.4-2 .9-.5 2.5h-3.6l-.5-2.5-2-.9-2.2 1.4L3 20l1.4-2.2-.9-2-2.5-.5v-3.6l2.5-.5.9-2L3 7l2.5-2.5 2.2 1.4 2-.9z" transform="translate(2 0.2) scale(.83)"/><circle cx="12" cy="11.4" r="3.3"/></svg><svg class="nav-icon-active" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path fill-rule="evenodd" d="m10 2-.5 2.5-2 .8-2.1-1.4L2.8 6.5l1.4 2.1-.8 2L1 11v3l2.4.5.8 2-1.4 2.1 2.6 2.6 2.1-1.4 2 .8.5 2.4h3l.5-2.4 2-.8 2.1 1.4 2.6-2.6-1.4-2.1.8-2L23 14v-3l-2.4-.4-.8-2 1.4-2.1-2.6-2.6-2.1 1.4-2-.8L14 2Zm2 5.5a5 5 0 1 1 0 10 5 5 0 0 1 0-10Z"/></svg><span>Settings</span></button>
 </nav></header>
 <div id="shade" hidden></div>
@@ -55,10 +56,13 @@
   <div id="pages" hidden><button id="prev-page">Previous page</button> <button id="next-page">Next page</button></div>
 </main>
 <dialog id="playlist-page" aria-labelledby="playlist-page-title">
-  <div class="playlist-wallpaper" aria-hidden="true"><img id="playlist-page-art" alt="" hidden></div>
-  <button id="playlist-page-back" type="button">← Back</button>
-  <h1 id="playlist-page-title"></h1>
-  <p id="playlist-page-status" role="status"></p>
+  <header class="playlist-page-head">
+    <div class="playlist-wallpaper" aria-hidden="true"><img id="playlist-page-art" alt="" hidden></div>
+    <button id="playlist-page-back" type="button">← Back</button>
+    <h1 id="playlist-page-title"></h1>
+    <p id="playlist-page-status" role="status"></p>
+    <div id="playlist-page-info" aria-live="polite" hidden><h2 id="playlist-page-item"></h2><p id="playlist-page-item-meta"></p><div id="playlist-page-choices" class="title-actions" hidden></div></div>
+  </header>
   <div id="playlist-page-grid" class="grid"></div>
   <div id="playlist-page-controls"></div>
 </dialog>
@@ -91,7 +95,7 @@
   <video id="player-video" playsinline preload="metadata"></video>
   <section id="player-controls" aria-label="Playback controls">
     <div class="player-top">
-      <h2 id="player-title"></h2>
+      <div class="player-heading"><h2 id="player-title"></h2><p id="player-episode" hidden></p></div>
       <div class="player-actions">
         <button id="player-replace">Try New Version</button>
         <button id="player-close" aria-label="Close playback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>

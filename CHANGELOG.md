@@ -1,5 +1,189 @@
 # Changelog
 
+## 2026-11-15 - My Content: manage collections in place, rename videos everywhere
+
+- Collection pages: a pencil on each card renames the video. **Reorder** makes
+  the cards wiggle so you can drag them (press and hold on touch, or Space and
+  the arrow keys); a trash badge removes a video; **Save changes** or **Cancel**.
+- All content: a + on each card adds it to collections, and **Edit** selects
+  several videos to add at once. Both can create a new collection.
+- The collection editor is now name, description and artwork, with **Delete
+  collection** (confirmed; the videos stay in TorBox). The videos list, custom
+  titles and Add videos are gone from it.
+- A rename now applies everywhere (All content, collections, the player, the
+  TV) instead of per collection. Novi keeps each video's TorBox names, and a new
+  Missing videos page lists videos that left TorBox so they can be found again.
+- Collection management works on phones too.
+- Needs migration `202611150002_custom_videos.sql` (manual). Until it runs,
+  renaming is hidden and old per-collection titles still show.
+- Server and web only; no new TV build.
+
+## 2026-11-15 - TV: season and episode under the show title (issue #24)
+
+- The TV player overlay shows the show name in the top-left with
+  "S2 E5 · Episode name" underneath (just "S2 E5" when the episode has no
+  name). Previously the episode name followed the show name on one line with
+  no numbers. Movies and My Content videos show only their title.
+- Standalone webOS preview version 0.6.40.
+
+## 2026-11-15 - My Content: closing a video returns to where you opened it
+
+- On the web and mobile, closing a My Content video went to the homepage. It
+  now returns to the collection page or All content, wherever the video was
+  opened (`?from=` on the watch link, accepted only for My Content pages).
+  Without one, it returns to My Content.
+- Server and web only; the TV already returns to the page you came from (0.6.39).
+
+## 2026-11-15 - My Content: watch progress on web, mobile and TV
+
+- **Needs migration** `supabase/migrations/202611150001_custom_watch_progress.sql`
+  (one new table; the monthly cleanup function is replaced with the same
+  signature). Until it runs, videos play from the start as before.
+- Novi remembers where each person stopped in each My Content video, across
+  devices. Reaching 90% or the end marks it watched; starting it again marks it
+  unwatched.
+- **Web and mobile:** opening a video resumes from your place. Cards show a
+  progress bar or a Watched tag, and unfinished videos have a "Start over" link.
+- **TV:** choosing a video you stopped part way through asks
+  "Resume from M:SS" or "Start over". Cards show the progress bar or Watched tag,
+  and the information area shows "12:05 of 1:20:31".
+- My Content progress stays out of Continue watching and catalog history.
+- The monthly cleanup also removes progress for videos no longer in My Content.
+- Standalone webOS preview version 0.6.39.
+
+## 2026-11-14 - Remove the edge cache for My Content runtimes
+
+- The runtime migration has run, so Supabase is the only place runtimes are
+  kept. The 30-day Workers edge cache that covered the time before the migration
+  is removed. If Supabase is unreachable, runtimes still come from TorBox and stay
+  in memory, and Novi tries Supabase again after five minutes.
+- Server-only change; the TV app is unchanged (0.6.38).
+
+## 2026-11-14 - Record My Content runtimes in Supabase, with a monthly cleanup
+
+- **Needs migration** `supabase/migrations/202611140003_custom_video_durations.sql`
+  (additive: two tables and one function). Until it runs, runtimes keep using
+  the edge cache as before.
+- Each video's runtime is recorded once in `novi_custom_video_durations`, per
+  server. A list load reads them all in one query; only new videos are looked
+  up in TorBox.
+- Once a month, after a complete listing, Novi deletes recorded runtimes for
+  videos no longer in My Content. An empty list never deletes anything, and each
+  server only cleans its own rows.
+
+## 2026-11-14 - My Content: video runtimes and a TV layout that matches the rest of the app
+
+- My Content cards show each video's runtime (H:MM:SS, or M:SS under an hour)
+  instead of its file size. TorBox only reports a runtime when a stream is
+  prepared, so Novi looks each video up once (four at a time, waiting at most
+  six seconds per load) and keeps it for 30 days in the edge cache. A failed
+  lookup is retried after ten minutes.
+- TV collection posters now fill their card (cropped, as on desktop and
+  mobile) and show the collection name with "N videos · total runtime"
+  underneath. The total appears only once every runtime is known.
+- TV collection pages (and All content) have a fixed information area like the
+  home screen preview: the collection name and description, then the selected
+  video's title, runtime and date added. Without collection wallpaper, the
+  selected video's thumbnail is the backdrop. Other playlist pages are unchanged.
+- The playlist page's wallpaper shading no longer uses the `inset` shorthand,
+  which the TV's Chromium 68 ignores.
+- Lint clean-up in the My Content pages (no behaviour change): the editor resets
+  its form while rendering instead of in an effect, and the web watch page
+  renders outside its try/catch.
+- Standalone webOS preview version 0.6.38.
+
+## 2026-11-14 - TV: convert My Content videos the TV can't decode
+
+- The TV player now falls back to TorBox's converted H.264/AAC stream for
+  My Content videos, as phones do. It switches when:
+  - the video reports an error;
+  - it plays sound with no picture (no decoder for the video track);
+  - it stalls for 25 seconds at the start.
+- Conversion is tried once. If the converted stream also fails, the player shows
+  "This video could not play in this TV's player."
+- The direct session is stopped before the converted one starts. Regular titles
+  are unchanged.
+- Standalone webOS preview version 0.6.37.
+
+## 2026-11-14 - Fix My Content videos failing on phones ("Direct playback could not connect")
+
+- Cause: every saved web download is AV1 video, including the MP4s, and most
+  phones and tablets can't decode AV1. For My Content, Novi never fell back to
+  TorBox's conversion. The player's conversion step required a catalog title,
+  and the server refused conversion for web downloads on the wrong assumption
+  that TorBox converts only torrents.
+- TorBox converts web downloads too (`createstream` with `type=webdownload`). It
+  was checked on two saved AV1 files (one MP4, one WebM): both came out as 1080p
+  H.264/AAC.
+- A My Content video the device can't decode now switches to TorBox's converted
+  stream, as torrents already do. This needs TorBox Pro, like torrent conversion.
+
+## 2026-11-14 - My Content artwork, collection pages and thumbnails
+
+- **Needs a database update:** `supabase/migrations/202611140002_custom_collection_images.sql`
+  (run after `202611140001`). It adds one table, `novi_custom_collection_images`,
+  for an optional poster and wallpaper per collection. It changes no existing
+  object, can be run more than once, and grants access to `service_role` only.
+  Deleting a collection removes its artwork.
+- Videos show their YouTube or Google Drive thumbnail, worked out from the
+  download's source link on the server. The source link is never sent to
+  clients. Other videos keep the title tile.
+- **My Content** is now a grid of collection posters with **View all content**
+  (`/my-content/all`). Each collection has its own page
+  (`/my-content/collections/<id>`) with its wallpaper as a backdrop, its
+  description, and episode-style video cards.
+- Admins upload, replace or remove a poster (2:3) and a wallpaper (16:9) on desktop.
+  The browser shrinks images to 800×1200 or 1920×1080 and re-encodes them as
+  WebP (or JPEG), at most 1 MB. The server accepts only real JPEG or WebP images.
+- Artwork is served from signed, versioned URLs that need no session, so the TV
+  can show it. A tampered link returns 404 without reading the database.
+- Fallbacks: a poster uses the wallpaper, then the first video thumbnail; a
+  wallpaper uses the poster, then the first video thumbnail.
+- Standalone webOS preview version 0.6.36 adds the TV poster grid and
+  collection pages.
+
+## 2026-11-14 - My Content collections (issue #22, phase 2)
+
+- **Needs a database update:** `supabase/migrations/202611140001_custom_collections.sql`
+  adds one table, `novi_custom_collections`, plus one function,
+  `novi_move_custom_collection`. It changes no existing object, can be run more
+  than once, grants access to `service_role` only, and keeps rows separate per
+  `NOVI_SERVER_ID` (preview and production keep separate collections).
+- Administrators create, rename, describe, reorder and delete collections on
+  desktop. The editor orders videos, removes them, gives a video a custom title,
+  and adds saved videos. Videos no longer in AirLock show as missing to admins
+  and are hidden from everyone else.
+- Collections appear as rows above **All saved videos** on desktop, mobile and
+  the TV (view-only outside desktop). Members don't see empty collections.
+- Moving a collection runs as one transaction that renumbers the server's
+  collections, so gaps left by deletes or two moves at once can't misorder them.
+- If the table is missing, My Content still lists videos and admins see "Collections need the
+  database update". Other storage outages say collections are temporarily
+  unavailable.
+- Limits: 100 collections, 500 videos each, names of 1 to 120 characters,
+  descriptions of up to 1,000 characters, custom titles of up to 200 characters.
+- Standalone webOS preview version 0.6.35 shows collection rows on the TV.
+
+## 2026-11-14 - My Content: personal videos saved in TorBox AirLock (issue #22, phase 1)
+
+- New **My Content** tab on the website (desktop nav, the account menu and the
+  Playlists page) and the TV app. It lists the household's TorBox *web
+  downloads* (pasted links such as YouTube or Google Drive) that are saved to
+  AirLock, finished, and contain a video file. No database change.
+- Videos play at `/watch/web/<id>/<file>` through the normal TorBox direct
+  playback path. They register as catalog items `item_custom_web_<id>_<file>`
+  with the source key `web:<id>:<file>`; existing torrent keys are unchanged.
+- TorBox's in-browser conversion only accepts torrents, so a web video in a
+  format the browser can't play gets a clear message instead of conversion.
+- Personal videos have no resume, history, subtitles or other versions. The TV
+  player skips progress saving for them.
+- A video that is deleted or no longer in AirLock returns 404.
+- Titles come from the file name, minus the extension and a trailing YouTube
+  video ID. The list is cached for 60 seconds per Worker instance.
+- Standalone webOS preview version 0.6.34 adds the TV My Content view.
+- Design and plan: `docs/planning/my-content-design.md`,
+  `docs/planning/my-content-phase-1-plan.md`. Collections are phase 2.
+
 ## 2026-11-13 - Related movies within the Workers subrequest budget
 
 - Related movies loaded up to 120 collection titles plus up to 20 TMDB

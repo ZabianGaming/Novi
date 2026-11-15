@@ -64,6 +64,8 @@ test("TV genre pages exhaust the current sorted pool before advancing the provid
   assert.deepEqual(Array.from((await client.browseTvDiscoveryPage("releases", 0, 0)).items.slice(0, 2), item => item.mediaType), ["movie", "series"]);
 });
 
+class TorBoxClientError extends Error { constructor(message, status) { super(message); this.status = status; } }
+let myContentItems = () => [{ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }];
 async function handlerHarness(seasons = []) {
   let currentUser = { id: 'viewer-A', email: 'owner@example.test', app_metadata: {} }, logouts = 0, bearerCalls = 0;
   const writes = [], searches = new Map();
@@ -78,7 +80,7 @@ async function handlerHarness(seasons = []) {
     './updates': { ReleaseAccessError: class extends Error {} },
     '@/modules/accounts/supabase-server': { createSupabaseServerClient: async () => client, withVerifiedNoviAccount: (_client, _user, fn) => fn() },
     '@/modules/accounts/supabase-config': { getSupabaseAuthConfiguration: () => config },
-    '@/modules/accounts/roles': { roleForClaims: () => 'owner' },
+    '@/modules/accounts/roles': { roleForClaims: () => 'owner', isAdmin: (user) => user?.role === 'owner' || user?.role === 'admin' },
     '@supabase/supabase-js': { createClient: () => { bearerCalls++; return client; } },
     '@/modules/accounts/personal-data-cloud': { PersonalDataError: class extends Error {}, checked: ({ data }) => data },
     '@/modules/accounts/recent-searches': {
@@ -87,6 +89,8 @@ async function handlerHarness(seasons = []) {
     },
     '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026", seasons }; } } },
     '@/modules/tvdb/release': release,
+    '@/modules/my-content/library': { loadMyContent: async (admin) => ({ items: myContentItems(), collections: [], collectionsAvailable: true, admin }), loadMyContentProgress: async (userId) => ({ progress: { 'web:12:0': { positionSeconds: 60, durationSeconds: 600, completed: false, userId } }, progressAvailable: true }) },
+    '@/modules/torbox/client': { TorBoxClientError },
   };
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -243,4 +247,22 @@ test("hosted client boots with cookies, omits IPK updates and recovers from acco
     assert.equal(writes.length, 0, 'Browser never persists an IPK bearer token');
     assert.ok(outcome === 'changed' ? redirects.includes('reload') : redirects.some(path => path.startsWith('/login?returnTo=')));
   }
+});
+
+test("TV My Content lists saved videos and reports TorBox failures", async () => {
+  const harness = await handlerHarness();
+  const read = () => harness.handle(new Request("https://novi.test/api?section=my-content", { headers: { authorization: "Bearer preview" } }), false);
+  const ok = await read();
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.deepEqual(body.items, [{ id: "web:12:0", title: "Clip", href: "/watch/web/12/0" }]);
+  assert.deepEqual(body.collections, []);
+  assert.equal(body.admin, true, "the owner account is an administrator");
+  assert.equal(body.progress["web:12:0"].positionSeconds, 60, "the viewer's own places come with the list");
+  assert.equal(body.progressAvailable, true);
+  myContentItems = () => { throw new TorBoxClientError("TorBox rejected the configured API key.", 502); };
+  const failed = await read();
+  assert.equal(failed.status, 502);
+  assert.equal((await failed.json()).detail, "TorBox rejected the configured API key.");
+  myContentItems = () => [];
 });

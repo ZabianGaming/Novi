@@ -14,7 +14,10 @@ interface TorBoxTorrentRecord { airlocked?: boolean; id?: number | string; name?
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
 export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
-export interface TorBoxDownload { airlocked?: boolean; id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
+interface TorBoxWebRecord extends TorBoxTorrentRecord { created_at?: string; original_url?: string; }
+
+export type TorBoxSourceKind = "torrent" | "web";
+export interface TorBoxDownload { kind?: TorBoxSourceKind; createdAt?: string | null; sourceUrl?: string | null; airlocked?: boolean; id: number; name: string; hash: string | null; state: string; progress: number; size: number | null; ready: boolean; cached: boolean; files: TorBoxFile[]; }
 
 export class TorBoxClientError extends Error {
   readonly status:number;readonly code:string;readonly retryAfter?:number;
@@ -49,9 +52,10 @@ export class TorBoxClient {
   }
 
   /** Media stays on TorBox's CDN; never return the rest of its credential-bearing response. */
-  async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false) {
-    const { download, file } = await this.readyFile(torrentId, fileId);
-    const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: "torrent", scrobbling_enabled: "false" });
+  async getProviderStreamSource(torrentId: number, fileId: number, verifyOutput = false, kind: TorBoxSourceKind = "torrent") {
+    const { download, file } = await this.readyFile(torrentId, fileId, kind);
+    // TorBox converts torrents and web downloads alike; web downloads are type "webdownload".
+    const params = new URLSearchParams({ id: String(torrentId), file_id: String(fileId), type: kind === "web" ? "webdownload" : "torrent", scrobbling_enabled: "false" });
     const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
     const data = payload.data as { id?: unknown; file_id?: unknown; hls_url?: unknown } | undefined;
     if (data?.id !== torrentId || data.file_id !== fileId) throw new TorBoxClientError("TorBox returned a playlist for an unexpected file.", 502, "torbox_stream_file_mismatch");
@@ -101,12 +105,40 @@ export class TorBoxClient {
   }
 
   async listDownloads(): Promise<TorBoxDownload[]> {
+    return this.listAccount("torrents", normalizeDownload);
+  }
+
+  /** Web downloads (pasted links) are a separate TorBox list from torrents. */
+  async listWebDownloads(): Promise<TorBoxDownload[]> {
+    return this.listAccount("webdl", normalizeWebDownload);
+  }
+
+  async getWebDownload(webId: number): Promise<TorBoxDownload | null> {
+    if (!Number.isSafeInteger(webId) || webId < 1) return null;
+    try {
+      const payload = await this.call(`webdl/mylist?id=${webId}&bypass_cache=true`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
+      const records = (Array.isArray(payload.data) ? payload.data : payload.data ? [payload.data] : []) as TorBoxWebRecord[];
+      return records.flatMap(normalizeWebDownload).find((download) => download.id === webId) ?? null;
+    }
+    catch (error) { if (error instanceof TorBoxClientError && error.status === 404) return null; throw error; }
+  }
+
+  /** Runtime in seconds; TorBox reports it only in stream metadata ("1:20:31.538503"). */
+  async getWebVideoDuration(webId: number, fileId: number): Promise<number | null> {
+    const params = new URLSearchParams({ id: String(webId), file_id: String(fileId), type: "webdownload", scrobbling_enabled: "false" });
+    const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
+    const data = payload.data as { id?: unknown; file_id?: unknown; metadata?: { video?: { duration?: unknown } } } | undefined;
+    if (data?.id !== webId || data.file_id !== fileId) return null;
+    return parseStreamDuration(data.metadata?.video?.duration);
+  }
+
+  private async listAccount<T>(list: "torrents" | "webdl", normalize: (record: T) => TorBoxDownload[]): Promise<TorBoxDownload[]> {
     const downloads: TorBoxDownload[] = [];
     let offset = 0, pageSize = 1000, receivedBytes = 0;
     for (let requests = 0; offset < 20_000 && requests < 200; requests++) {
       let payload: TorBoxResponse & { responseBytes: number };
       try {
-        payload = await this.call(`torrents/mylist?limit=${pageSize}&offset=${offset}&bypass_cache=true&_novi=${Date.now()}`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
+        payload = await this.call(`${list}/mylist?limit=${pageSize}&offset=${offset}&bypass_cache=true&_novi=${Date.now()}`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
       } catch (error) {
         if (!(error instanceof TorBoxClientError) || error.code !== "torbox_response_too_large" || pageSize === 1) throw error;
         pageSize = Math.max(1, Math.floor(pageSize / 2));
@@ -114,9 +146,9 @@ export class TorBoxClient {
       }
       receivedBytes += payload.responseBytes;
       if (receivedBytes > MAX_ACCOUNT_METADATA_BYTES) break;
-      const records = Array.isArray(payload.data) ? payload.data as TorBoxTorrentRecord[] : payload.data ? [payload.data as TorBoxTorrentRecord] : [];
+      const records = Array.isArray(payload.data) ? payload.data as T[] : payload.data ? [payload.data as T] : [];
       if (records.length > pageSize) throw new TorBoxClientError("TorBox did not honor the requested account page size.", 502, "torbox_listing_incomplete");
-      downloads.push(...records.flatMap(normalizeDownload));
+      downloads.push(...records.flatMap(normalize));
       if (records.length < pageSize) return downloads;
       offset += records.length;
     }
@@ -204,9 +236,13 @@ export class TorBoxClient {
     catch(error){if(error instanceof TorBoxClientError&&error.status===404)return null;throw error;}
   }
 
-  async getStreamSource(torrentId: number, fileId: number): Promise<{ url: URL; mediaType: string | null; size: number | null; releaseName: string | null; fileName: string | null }> {
+  async getStreamSource(torrentId: number, fileId: number, kind: TorBoxSourceKind = "torrent"): Promise<{ url: URL; mediaType: string | null; size: number | null; releaseName: string | null; fileName: string | null }> {
     let file: TorBoxFile | undefined;
     let releaseName: string | null = null;
+    if (kind === "web") {
+      const ready = await this.readyFile(torrentId, fileId, "web");
+      return { url: await this.requestDownloadSource(torrentId, fileId, "web"), mediaType: ready.file.mediaType, size: ready.file.size, releaseName: ready.download.name, fileName: ready.file.name };
+    }
     try {
       const ready = await this.readyFile(torrentId, fileId);
       releaseName = ready.download.name;
@@ -231,10 +267,10 @@ export class TorBoxClient {
     return { url: await this.requestDownloadSource(torrentId, subtitle.id), format: subtitle.name.toLowerCase().endsWith(".vtt") ? "vtt" : "srt", name: subtitle.name };
   }
 
-  private async requestDownloadSource(torrentId: number, fileId: number): Promise<URL> {
+  private async requestDownloadSource(torrentId: number, fileId: number, kind: TorBoxSourceKind = "torrent"): Promise<URL> {
     const apiKey = this.configuration.apiKey!;
-    const params = new URLSearchParams({ token: apiKey, torrent_id: String(torrentId), file_id: String(fileId), redirect: "false" });
-    const response = await this.fetcher(`${TORBOX_API_ROOT}/torrents/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
+    const params = new URLSearchParams({ token: apiKey, [kind === "web" ? "web_id" : "torrent_id"]: String(torrentId), file_id: String(fileId), redirect: "false" });
+    const response = await this.fetcher(`${TORBOX_API_ROOT}/${kind === "web" ? "webdl" : "torrents"}/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_stream_redirect_blocked");
     const temporarilyUnavailable = () => new TorBoxClientError("TorBox is temporarily unable to create a playback link for this file. Please try again shortly.", 503, "torbox_stream_temporarily_unavailable", linkRetryAfter(response.headers.get("retry-after")));
     if (response.status >= 500 || response.status === 429) { await response.body?.cancel(); throw temporarilyUnavailable(); }
@@ -254,8 +290,8 @@ export class TorBoxClient {
   }
 
   /** The download and file must exist, be finished and be playable media. */
-  private async readyFile(torrentId: number, fileId: number): Promise<{ download: TorBoxDownload; file: TorBoxFile }> {
-    const download = await this.getDownload(torrentId);
+  private async readyFile(torrentId: number, fileId: number, kind: TorBoxSourceKind = "torrent"): Promise<{ download: TorBoxDownload; file: TorBoxFile }> {
+    const download = kind === "web" ? await this.getWebDownload(torrentId) : await this.getDownload(torrentId);
     const file = download?.files.find(candidate => candidate.id === fileId);
     if (!download || !file) throw new TorBoxClientError("The TorBox file was not found.", 404, "torbox_file_not_found");
     if (!download.ready) throw new TorBoxClientError("TorBox is still preparing this download.", 409, "torbox_download_not_ready");
@@ -292,7 +328,9 @@ export class TorBoxClient {
     // An empty account is a cache miss, not an acquisition failure. Scope this
     // exception to the observed mylist response; auth and provider outages still fail.
     if (path.startsWith("torrents/mylist?") && (response.ok || response.status === 404)
-      && payload.success === false && payload.detail?.trim() === "No torrents found for this user.") {
+      && payload.success === false && payload.detail?.trim() === "No torrents found for this user."
+      // Observed 2026-11-14: an empty web download list is a 404 ITEM_NOT_FOUND with success:true.
+      || path.startsWith("webdl/mylist?limit=") && response.status === 404 && payload.error === "ITEM_NOT_FOUND") {
       return { success: true, data: [], responseBytes: bytes };
     }
     if (!response.ok || payload.success === false) {
@@ -379,6 +417,20 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
       return [{ id:fileId, name, size: typeof file.size === "number" && file.size >= 0 ? file.size : null, mediaType, streamable: Boolean(mediaType?.startsWith("video/") || mediaType?.startsWith("audio/") || /\.(mkv|mp4|m4v|webm|avi|mov|m4b|m4a|mp3|aac|flac|ogg|opus)$/i.test(name)) }];
     }),
   }];
+}
+function normalizeWebDownload(record: TorBoxWebRecord): TorBoxDownload[] {
+  return normalizeDownload(record).map((download) => ({ ...download, kind: "web" as const, createdAt: typeof record.created_at === "string" ? record.created_at : null, sourceUrl: httpsUrl(record.original_url) }));
+}
+/** "H:MM:SS(.ffffff)" to whole seconds; anything else is unknown. */
+export function parseStreamDuration(value: unknown): number | null {
+  const match = typeof value === "string" ? /^(\d{1,3}):([0-5]\d):([0-5]\d(?:\.\d+)?)$/.exec(value.trim()) : null;
+  if (!match) return null;
+  const seconds = Math.floor(Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]));
+  return seconds > 0 ? seconds : null;
+}
+function httpsUrl(value: unknown) {
+  if (typeof value !== "string" || value.length > 4096) return null;
+  try { return new URL(value).protocol === "https:" ? value : null; } catch { return null; }
 }
 function integerId(value:number|string|undefined,allowZero:boolean){const number=typeof value==="string"&&/^\d+$/.test(value)?Number(value):value;return Number.isSafeInteger(number)&&Number(number)>=(allowZero?0:1)?Number(number):null}
 

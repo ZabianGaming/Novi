@@ -1,8 +1,9 @@
 import { SettingsIcon } from "./settings-icon";
 
-export type MobileIconName = "home" | "heart" | "list" | "user" | "search" | "back" | "clock" | "download" | "settings" | "users" | "chevron" | "play" | "plus" | "book" | "close" | "logout" | "filter" | "sort" | "movie" | "tv";
+export type MobileIconName = "home" | "heart" | "list" | "user" | "search" | "back" | "clock" | "download" | "settings" | "users" | "chevron" | "play" | "plus" | "book" | "close" | "logout" | "filter" | "sort" | "movie" | "tv" | "pencil" | "trash" | "check";
 const paths: Record<Exclude<MobileIconName, "settings">, string> = {
   movie: "M3 4h18v16H3ZM7 4v16m10-16v16M3 9h4m-4 6h4m10-6h4m-4 6h4",
+  pencil: "M4 20h4L19 9l-4-4L4 16Zm9-13 4 4", trash: "M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3", check: "m5 12 5 5 9-10",
   tv: "M3 5h18v13H3Zm5 16h8",
   sort: "M8 4v16m-4-4 4 4 4-4M16 20V4m-4 4 4-4 4 4",
   filter: "M3 4h18l-7 8v7l-4 2v-9Z",
