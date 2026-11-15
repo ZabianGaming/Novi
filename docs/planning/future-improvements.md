@@ -58,10 +58,26 @@ done.
 - Two simultaneous creates can get the same position or pass the 100 cap (the
   read and the insert are separate calls). A transactional create function
   would close it.
-- Admins on phones see "Choose Edit to add some" on empty collections, but the
-  edit controls are desktop-only.
+- Saving a new order replaces the collection's whole list, so a video added
+  from All content (in another tab, or by another admin) while someone is
+  reordering is dropped when they save. Compare `updated_at` before writing.
 - The TV labels the main row "Saved in AirLock"; desktop says "All saved videos".
 - A PATCH with an empty body still writes `updated_at`.
+
+### My Content: put re-added videos back in their collections
+
+- **Where:** `loadMyContent` in `modules/my-content/library.ts`, and the
+  Missing videos page.
+- **Problem:** a video saved to TorBox again gets new IDs, so it does not return
+  to the collections that listed it before; it shows as a new video while the
+  old entry stays on Missing videos.
+- **Why deferred:** owner's choice (2026-11-15), as a follow-up to the video
+  names table.
+- **Start:** when a new video's file name (and size, if recorded) matches a
+  missing video's `file_name` in `novi_custom_videos`, offer "Found
+  'Birthday.mp4' again; put it back in 'Family'?". On yes, swap the old
+  reference for the new one in each collection, in the same position, and carry
+  the display name over.
 
 ### My Content artwork: smaller follow-ups
 

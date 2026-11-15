@@ -5,7 +5,7 @@ import { parsePlaybackTarget, type WatchPlaybackProps } from "@/app/watch/playba
 import { getRuntimeBindings } from "@/modules/runtime";
 import { TorBoxClient } from "@/modules/torbox/client";
 import { registerCustomPlaybackSource, registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
-import { isMyContentVideo, myContentTitle } from "@/modules/my-content/library";
+import { isMyContentVideo, myContentTitle, videoDisplayName } from "@/modules/my-content/library";
 import { localAssetPrefersCompatibleDelivery } from "@/modules/library/playback-compatibility";
 import { cloudSourcesEnabled, sourceByProviderKey } from "../media-sources/cloud-store.ts";
 
@@ -47,7 +47,8 @@ async function resolveWebPlayback(props: WatchPlaybackProps): Promise<WatchPlayb
   const download = await new TorBoxClient().getWebDownload(webId);
   const file = download?.airlocked && download.ready ? download.files.find((item) => item.id === fileId) : undefined;
   if (!file || !isMyContentVideo(file)) throw new WebContentNotFoundError();
-  const title = myContentTitle(file.name);
+  // A rename applies here too; the file name is the fallback.
+  const title = (await videoDisplayName(webId, fileId)) ?? myContentTitle(file.name);
   const { directStreamingEnabled } = await loadTorBoxPlaybackSettings(database);
   const canonicalItemId = await registerCustomPlaybackSource(database, { webId, fileId, title, fileName: file.name });
   return { ...props, title, canonicalItemId, sourceId: `source_torbox_web_${webId}_${fileId}`, torboxDirectStreamingEnabled: directStreamingEnabled, fallbackHlsHref: undefined };

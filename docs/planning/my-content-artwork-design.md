@@ -288,3 +288,42 @@ Each person's place in each video. Needs
 - **Not in Continue watching:** My Content stays separate from catalog history.
 - **Cleanup:** the monthly `novi_prune_custom_video_durations` run now also
   deletes progress for videos no longer in My Content.
+
+## Addendum: managing collections in place and video names (2026-11-15)
+
+Collections are edited on their own pages, not in a list inside the editor. Needs
+`supabase/migrations/202611150002_custom_videos.sql` (after 202611150001).
+
+- **Video names:** `public.novi_custom_videos` (`server_id`, `video_key`,
+  `display_name`, `file_name`, `download_name`, `last_seen_at`, `updated_at`).
+  A rename (`PATCH /api/v1/my-content/videos/web:<id>:<file>`, admins, `{ name }`;
+  null or blank goes back to the file's name) shows everywhere: All content,
+  every collection, the web player and the TV. The migration copies each old
+  per-collection title into `display_name` once (the first collection by
+  position wins) and removes the titles from collection items. Until it runs,
+  the old titles still show and renaming is hidden.
+- **Kept names:** each load records TorBox's file and download names and the
+  last-seen time (written only when new, changed, or a day old), so a video that
+  leaves TorBox keeps its names. The monthly cleanup removes a name row only when
+  the video is gone and no collection lists it.
+- **Collection page:** a pencil in each card's top-right corner (on hover or
+  focus; always shown on touch screens) renames the video. **Reorder** makes the
+  cards wiggle (a still dashed outline with reduced motion). Drag with a mouse,
+  press and hold then drag on touch, or press Space on a card and use the arrow
+  keys. A trash badge removes a video from the collection. **Save changes**
+  writes the new order; **Cancel** discards it. Videos no longer in AirLock keep
+  their place at the end.
+- **All content:** a + in each card's corner adds or removes that video with a
+  checkbox per collection. **Edit** selects several videos, then **Add to
+  collection** adds them all (videos already there are skipped). Both can make a
+  new collection on the spot. `POST /api/v1/my-content/collections/<id>/items`
+  (`{ add, remove }`, item IDs) changes membership on the server.
+- **Editor:** name, description and artwork only. **Delete collection** (bottom
+  left) asks to confirm and deletes the collection only; the videos stay in
+  TorBox.
+- **Missing videos** (`/my-content/missing`, admins): every video a collection
+  lists that is gone from AirLock, with its saved name, file name, download name,
+  last-seen date and collections. **Remove from collections**
+  (`DELETE /api/v1/my-content/videos/<id>/collections`) takes it out of all of
+  them. Linked from the "no longer in AirLock" note on a collection page.
+- **Phones:** collection management now works at phone widths too.

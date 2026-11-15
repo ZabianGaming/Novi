@@ -51,6 +51,6 @@ export function MyContentLibrary({ account }: { account: UserAccount }) {
           <button className={styles.secondaryButton} type="button" disabled={busy || index === visible.length - 1} aria-label={`Move ${collection.name} later`} onClick={() => void move(collection.id, "down")}>→</button>
         </span> : null}
       </li>)}</ul>}
-    {admin && data ? <CollectionEditor open={creating} collection={null} all={data.items} artworkNeedsMigration={data.artworkNeedsMigration} onClose={() => setCreating(false)} onSaved={reload} /> : null}
+    {admin && data ? <CollectionEditor open={creating} collection={null} artworkNeedsMigration={data.artworkNeedsMigration} onClose={() => setCreating(false)} onSaved={reload} /> : null}
   </main>;
 }

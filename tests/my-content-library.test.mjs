@@ -35,7 +35,7 @@ test("items list AirLocked, ready video files, newest first", () => {
     download({ id: 6, files: [file(0, "song.mp3", "audio/mpeg")] }),
   ]);
   assert.deepEqual(items.map((item) => item.id), ["web:2:1", "web:2:0", "web:1:0"]);
-  assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileName: "A two.mkv", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1", imageUrl: null, durationSeconds: null });
+  assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileTitle: "A two", fileName: "A two.mkv", downloadName: "x", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1", imageUrl: null, durationSeconds: null });
 });
 
 test("the listing is reused for 60 seconds", async () => {
@@ -91,14 +91,14 @@ test("bracketed words that are not video IDs stay in the title", () => {
 const listed = (webId, title) => ({ id: `web:${webId}:0`, webId, fileId: 0, title, fileName: title + ".mp4", size: 1, addedAt: null, href: `/watch/web/${webId}/0` });
 const collection = { id: "c1", name: "Party", description: "Fun", position: 0, updatedAt: "", items: [{ kind: "web", id: 2, fileId: 0, title: "Cake" }, { kind: "web", id: 9, fileId: 0 }, { kind: "web", id: 1, fileId: 0 }] };
 
-test("collections keep their order, apply custom titles and hide missing videos from viewers", () => {
+test("collections keep their order, apply old per-collection titles until video names exist, and hide missing videos from viewers", () => {
   const items = [listed(1, "One"), listed(2, "Two")];
   const [viewer] = resolveCollections([collection], items, false);
   assert.deepEqual(viewer.items.map((item) => [item.id, item.title]), [["web:2:0", "Cake"], ["web:1:0", "One"]]);
   assert.deepEqual(viewer.missing, []);
   assert.equal(viewer.description, "Fun");
   const [admin] = resolveCollections([collection], items, true);
-  assert.deepEqual(admin.missing, [{ id: "web:9:0", title: null }]);
+  assert.deepEqual(admin.missing, [{ id: "web:9:0", title: null, fileName: null, downloadName: null, lastSeenAt: null }]);
   assert.deepEqual(admin.refs, collection.items, "admins get the ordered entries for editing");
   assert.equal(viewer.refs, undefined);
   assert.equal(resolveCollections([{ ...collection, items: [] }], items, false).length, 1, "empty collections stay");
@@ -179,4 +179,46 @@ test("the listing carries each video's runtime from TorBox, looked up once", asy
     await listMyContent(client, null);
     assert.deepEqual(lookups.sort(), ["31:0", "32:0"], "known runtimes and recent misses are not looked up again");
   } finally { Date.now = now; if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
+});
+
+test("video names: a rename shows everywhere, missing videos keep their names, and TorBox names are recorded", async () => {
+  const records = new Map([
+    ["1:0", { key: "1:0", displayName: "First birthday", fileName: "One.mp4", downloadName: "One", lastSeenAt: new Date().toISOString() }],
+    ["9:0", { key: "9:0", displayName: null, fileName: "Gone_clip.mp4", downloadName: "Gone pack", lastSeenAt: "2026-10-01T00:00:00Z" }],
+  ]);
+  const written = [];
+  const store = { list: async () => records, record: async (rows) => { written.push(...rows); } };
+  const items = [{ ...listed(1, "One"), fileTitle: "One", downloadName: "One" }, { ...listed(2, "Two"), fileTitle: "Two", downloadName: "Two pack" }];
+  const loaded = await loadMyContent(true, { list: async () => items, collections: async () => [collection], videos: async () => store });
+  assert.equal(loaded.namesAvailable, true);
+  assert.deepEqual(loaded.items.map((item) => item.title), ["First birthday", "Two"], "a rename replaces the file's name");
+  assert.deepEqual(loaded.collections[0].items.map((item) => item.title), ["Two", "First birthday"], "old per-collection titles no longer apply once names exist");
+  assert.deepEqual(loaded.collections[0].missing, [{ id: "web:9:0", title: "Gone clip", fileName: "Gone_clip.mp4", downloadName: "Gone pack", lastSeenAt: "2026-10-01T00:00:00Z" }]);
+  assert.deepEqual(written, [{ key: "2:0", fileName: "Two.mp4", downloadName: "Two pack" }], "only new or changed videos are written");
+  const failing = { list: async () => records, record: async () => { throw new Error("write failed"); } };
+  assert.equal((await loadMyContent(false, { list: async () => items, collections: async () => [], videos: async () => failing })).items.length, 2, "a failed write never blocks the page");
+  const missingTable = Object.assign(new Error("x"), { code: "collection_storage_unavailable", missingTable: true });
+  const before = await loadMyContent(true, { list: async () => items, collections: async () => [collection], videos: async () => ({ list: async () => { throw missingTable; }, record: async () => {} }) });
+  assert.equal(before.namesAvailable, false);
+  assert.equal(before.namesNeedMigration, true);
+  assert.equal(before.collections[0].items[0].title, "Cake", "before the migration the old per-collection title still shows");
+});
+
+test("videos to record: new, renamed in TorBox, or not seen for a day", async () => {
+  const { videosToRecord, parseVideoName, videoKey } = await import("../modules/my-content/videos.ts");
+  const now = Date.parse("2026-11-15T12:00:00Z");
+  const records = new Map([
+    ["1:0", { key: "1:0", displayName: null, fileName: "a.mp4", downloadName: "A", lastSeenAt: "2026-11-15T00:00:00Z" }],
+    ["2:0", { key: "2:0", displayName: null, fileName: "b.mp4", downloadName: "B", lastSeenAt: "2026-11-14T11:00:00Z" }],
+    ["3:0", { key: "3:0", displayName: "Named", fileName: "old.mp4", downloadName: "C", lastSeenAt: "2026-11-15T00:00:00Z" }],
+  ]);
+  const seen = [{ key: "1:0", fileName: "a.mp4", downloadName: "A" }, { key: "2:0", fileName: "b.mp4", downloadName: "B" }, { key: "3:0", fileName: "new.mp4", downloadName: "C" }, { key: "4:0", fileName: "d.mp4", downloadName: "D" }];
+  assert.deepEqual(videosToRecord(seen, records, now).map((video) => video.key), ["2:0", "3:0", "4:0"]);
+  assert.equal(parseVideoName({ name: "  Birthday   party " }), "Birthday party");
+  assert.equal(parseVideoName({ name: "   " }), null, "blank goes back to the file name");
+  assert.equal(parseVideoName({ name: null }), null);
+  assert.throws(() => parseVideoName({ name: "x".repeat(201) }), /200 characters/);
+  assert.throws(() => parseVideoName({}), /new name/);
+  assert.equal(videoKey("web:12:0"), "12:0");
+  for (const bad of ["web:0:1", "12:0", "web:12", "web:1:2:3"]) assert.equal(videoKey(bad), null, bad);
 });

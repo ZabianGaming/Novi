@@ -110,6 +110,57 @@ export async function deleteCollection(id: string): Promise<boolean> {
   return (deleted as unknown[]).length > 0;
 }
 
+/** "web:12:0" → its collection reference; null for anything else. */
+export function itemRef(id: unknown): CollectionItemRef | null {
+  const match = typeof id === "string" ? /^web:([1-9]\d{0,14}):(\d{1,15})$/.exec(id) : null;
+  return match ? { kind: "web", id: Number(match[1]), fileId: Number(match[2]) } : null;
+}
+
+/** `add`/`remove` as lists of item IDs ("web:12:0"); at least one, at most 500 each. */
+export function parseItemChanges(value: unknown): { add: CollectionItemRef[]; remove: CollectionItemRef[] } {
+  const input = value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
+  if (!input) throw new CollectionInputError("Send the videos to add or remove as a JSON object.");
+  const list = (field: "add" | "remove") => {
+    const entries = input[field] ?? [];
+    if (!Array.isArray(entries) || entries.length > MAX_ITEMS) throw new CollectionInputError(`Change up to ${MAX_ITEMS} videos at once.`);
+    return entries.map((entry) => { const ref = itemRef(entry); if (!ref) throw new CollectionInputError("Each video must be a saved web video."); return ref; });
+  };
+  const changes = { add: list("add"), remove: list("remove") };
+  if (!changes.add.length && !changes.remove.length) throw new CollectionInputError("Choose at least one video to add or remove.");
+  return changes;
+}
+
+const refKey = (ref: CollectionItemRef) => `${ref.id}:${ref.fileId}`;
+
+/** Adds videos to the end (skipping ones already there) and removes others, keeping the rest in order. */
+export function changedItems(items: CollectionItemRef[], add: CollectionItemRef[], remove: CollectionItemRef[]): CollectionItemRef[] {
+  const removed = new Set(remove.map(refKey));
+  const kept = items.filter((ref) => !removed.has(refKey(ref)));
+  const present = new Set(kept.map(refKey));
+  for (const ref of add) if (!present.has(refKey(ref)) && !removed.has(refKey(ref))) { kept.push(ref); present.add(refKey(ref)); }
+  if (kept.length > MAX_ITEMS) throw new CollectionInputError(`A collection holds up to ${MAX_ITEMS} videos.`);
+  return kept;
+}
+
+export async function changeCollectionItems(id: string, add: CollectionItemRef[], remove: CollectionItemRef[]): Promise<CustomCollection | null> {
+  const { client, serverId } = connection();
+  const found = await result(() => client.from(TABLE).select(COLUMNS).eq("server_id", serverId).eq("id", id).limit(1));
+  const row = (found as CollectionRow[])[0];
+  if (!row) return null;
+  return updateCollection(id, { items: changedItems(mapRow(row).items, add, remove) });
+}
+
+/** Takes one video out of every collection that lists it; returns how many changed. */
+export async function removeFromAllCollections(ref: CollectionItemRef): Promise<number> {
+  let changed = 0;
+  for (const collection of await rows()) {
+    if (!collection.items.some((item) => refKey(item) === refKey(ref))) continue;
+    await updateCollection(collection.id, { items: changedItems(collection.items, [], [ref]) });
+    changed += 1;
+  }
+  return changed;
+}
+
 /** Moves one place up or down in a single database transaction; at either end nothing changes. */
 export async function moveCollection(id: string, direction: "up" | "down"): Promise<CustomCollection[] | null> {
   const { client, serverId } = connection();

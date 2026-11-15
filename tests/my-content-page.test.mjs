@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { formatRuntime, myContentCardDetail, editorItems, toItemRefs, fitWithin, ARTWORK_LIMITS } from "../app/my-content/my-content-model.ts";
+import { formatRuntime, myContentCardDetail, moveTo, moveBy, reorderedRefs, missingVideos, fitWithin, ARTWORK_LIMITS } from "../app/my-content/my-content-model.ts";
 
 const source = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
@@ -28,30 +28,51 @@ test("the page requires sign-in and returns to My Content", () => {
   assert.match(page, /redirect\("\/login\?returnTo=%2Fmy-content"\)/);
 });
 
-const saved = (webId, title) => ({ id: `web:${webId}:0`, webId, fileId: 0, title, fileName: title, size: 1, addedAt: null, href: "" });
-
-test("the collection editor keeps order and marks videos no longer in AirLock", () => {
-  const rows = editorItems([{ kind: "web", id: 2, fileId: 0, title: "Cake" }, { kind: "web", id: 9, fileId: 0 }, { kind: "web", id: 1, fileId: 0 }], [saved(1, "One"), saved(2, "Two")]);
-  assert.deepEqual(rows, [
-    { id: "web:2:0", title: "Two", customTitle: "Cake", missing: false },
-    { id: "web:9:0", title: "Missing video", customTitle: "", missing: true },
-    { id: "web:1:0", title: "One", customTitle: "", missing: false },
-  ]);
+test("reordering moves a card to where it is dropped, or one place with the keyboard", () => {
+  const order = ["a", "b", "c", "d"];
+  assert.deepEqual(moveTo(order, "a", "c"), ["b", "c", "a", "d"]);
+  assert.deepEqual(moveTo(order, "d", "a"), ["d", "a", "b", "c"]);
+  assert.equal(moveTo(order, "a", "a"), order);
+  assert.deepEqual(moveBy(order, "b", -1), ["b", "a", "c", "d"]);
+  assert.deepEqual(moveBy(order, "c", 1), ["a", "b", "d", "c"]);
+  assert.equal(moveBy(order, "a", -1), order, "the first card cannot move earlier");
+  assert.equal(moveBy(order, "d", 1), order);
 });
 
-test("editor rows become collection items, keeping only real custom titles", () => {
-  assert.deepEqual(toItemRefs([{ id: "web:2:0", customTitle: " Party " }, { id: "web:1:3", customTitle: "" }, { id: "bogus" }]), [
-    { kind: "web", id: 2, fileId: 0, title: "Party" }, { kind: "web", id: 1, fileId: 3 },
-  ]);
+test("saving a new order drops removed videos and keeps ones no longer in AirLock at the end", () => {
+  const refs = [{ kind: "web", id: 1, fileId: 0 }, { kind: "web", id: 9, fileId: 0, title: "Old" }, { kind: "web", id: 2, fileId: 0 }, { kind: "web", id: 3, fileId: 0 }];
+  assert.deepEqual(reorderedRefs(["web:3:0", "web:1:0"], refs, ["web:9:0"]), [{ kind: "web", id: 3, fileId: 0 }, { kind: "web", id: 1, fileId: 0 }, { kind: "web", id: 9, fileId: 0, title: "Old" }]);
 });
 
-test("collection editing is for administrators on desktop widths", () => {
+test("missing videos are listed once with every collection that lists them", () => {
+  const gone = (title) => ({ id: "web:9:0", title, fileName: "gone.mp4", downloadName: "Gone", lastSeenAt: null });
+  const listed = missingVideos([{ id: "c1", name: "Family", missing: [gone(null)] }, { id: "c2", name: "Trips", missing: [gone("Beach")] }, { id: "c3", name: "Empty", missing: [] }]);
+  assert.deepEqual(listed, [{ ...gone("Beach"), collections: [{ id: "c1", name: "Family" }, { id: "c2", name: "Trips" }] }]);
+});
+
+test("collections are managed in place: rename, reorder with a wiggle, add from All content, delete from the editor", () => {
   const library = source("app/my-content/my-content-library.tsx");
   assert.match(library, /isAdmin\(account\)/);
   assert.match(library, /Collections need the database update\. Ask the owner to run the My Content migration\./);
-  assert.match(source("app/my-content/collection-page.tsx"), /window\.confirm\(/);
-  assert.match(source("app/my-content/my-content.module.css"), /@media \(max-width:700px\)\{.*\.adminControls\{display:none\}/);
-  assert.match(source("app/my-content/collection-editor.tsx"), /No longer in AirLock/);
+  const page = source("app/my-content/collection-page.tsx");
+  assert.doesNotMatch(page, /window\.confirm\(/, "deleting uses the editor's confirmation dialog");
+  assert.match(page, /"Save changes"/);
+  assert.match(page, /reorder\.begin\(/);
+  assert.match(page, /icon="pencil"/);
+  assert.match(page, /href="\/my-content\/missing"/);
+  const editor = source("app/my-content/collection-editor.tsx");
+  assert.doesNotMatch(editor, /Videos in this collection|Add videos|already in this collection|Custom title/);
+  assert.match(editor, /Delete collection/);
+  assert.match(editor, /The videos stay in TorBox AirLock/);
+  const all = source("app/my-content/all-content.tsx");
+  assert.match(all, /icon="plus"/);
+  assert.match(all, /Add to collection/);
+  const css = source("app/my-content/my-content.module.css");
+  assert.match(css, /@keyframes wiggle/);
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\[data-reordering\] \.videoCard\{animation:none\}/);
+  assert.match(css, /@media \(hover:none\)\{\.cardCorner\{opacity:1\}/, "touch screens always show the corner buttons");
+  assert.doesNotMatch(css, /\.adminControls\{display:none\}/, "phones can manage collections too");
+  assert.match(source("app/my-content/missing/page.tsx"), /redirect\("\/login\?returnTo=%2Fmy-content%2Fmissing"\)/);
 });
 
 test("artwork is scaled to fit its slot and never enlarged", () => {

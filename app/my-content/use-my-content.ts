@@ -7,6 +7,8 @@ import type { MyContentProgress } from "@/modules/my-content/progress";
 export type MyContentData = {
   items: MyContentItem[]; collections: MyContentCollection[];
   collectionsAvailable: boolean; collectionsNeedMigration: boolean; artworkNeedsMigration: boolean;
+  /** Renaming works (the video names migration has run). */
+  namesAvailable: boolean; namesNeedMigration: boolean;
   /** This person's place in each video, by item ID. */
   progress: Record<string, MyContentProgress>;
 };
@@ -25,6 +27,7 @@ export function useMyContent() {
       if (!controller.signal.aborted) setData({
         items: body.items, collections: body.collections ?? [], collectionsAvailable: body.collectionsAvailable !== false,
         collectionsNeedMigration: body.collectionsNeedMigration === true, artworkNeedsMigration: body.artworkNeedsMigration === true,
+        namesAvailable: body.namesAvailable === true, namesNeedMigration: body.namesNeedMigration === true,
         progress: body.progress && typeof body.progress === "object" ? body.progress : {},
       });
     }).catch((reason: unknown) => {

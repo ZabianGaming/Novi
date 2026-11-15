@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-15 - My Content: manage collections in place, rename videos everywhere
+
+- Collection pages: a pencil on each card renames the video. **Reorder** makes
+  the cards wiggle so you can drag them (press and hold on touch, or Space and
+  the arrow keys); a trash badge removes a video; **Save changes** or **Cancel**.
+- All content: a + on each card adds it to collections, and **Edit** selects
+  several videos to add at once. Both can create a new collection.
+- The collection editor is now name, description and artwork, with **Delete
+  collection** (confirmed; the videos stay in TorBox). The videos list, custom
+  titles and Add videos are gone from it.
+- A rename now applies everywhere (All content, collections, the player, the
+  TV) instead of per collection. Novi keeps each video's TorBox names, and a new
+  Missing videos page lists videos that left TorBox so they can be found again.
+- Collection management works on phones too.
+- Needs migration `202611150002_custom_videos.sql` (manual). Until it runs,
+  renaming is hidden and old per-collection titles still show.
+- Server and web only; no new TV build.
+
 ## 2026-11-15 - TV: season and episode under the show title (issue #24)
 
 - The TV player overlay shows the show name in the top-left with

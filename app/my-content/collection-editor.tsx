@@ -1,21 +1,25 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import type { MyContentCollection, MyContentItem } from "@/modules/my-content/library";
+import type { MyContentCollection } from "@/modules/my-content/library";
 import { useModalDialog } from "../use-modal-dialog";
-import { editorItems, toItemRefs, type EditorRow } from "./my-content-model";
-import { createCollectionRequest, removeArtworkRequest, saveCollectionRequest, uploadArtworkRequest } from "./collection-requests";
+import { createCollectionRequest, deleteCollectionRequest, removeArtworkRequest, saveCollectionRequest, uploadArtworkRequest } from "./collection-requests";
+import { ConfirmDialog } from "./video-dialogs";
 import { prepareArtwork } from "./artwork-upload";
 import styles from "./my-content.module.css";
 
 type Kind = "poster" | "wallpaper";
 type Slot = { src: string | null; uploaded: boolean; busy: boolean };
 
-/** Create a collection (name only) or edit one: name, description, artwork, ordered videos and custom titles. */
-export function CollectionEditor({ collection, all, open, artworkNeedsMigration = false, onClose, onSaved }: { collection: MyContentCollection | null; all: MyContentItem[]; open: boolean; artworkNeedsMigration?: boolean; onClose: () => void; onSaved: () => void }) {
+/**
+ * Create a collection (name only) or edit one: name, description and artwork, plus deleting it.
+ * Videos are added on All content and reordered or removed on the collection page.
+ */
+export function CollectionEditor({ collection, open, artworkNeedsMigration = false, onClose, onSaved, onDeleted }: { collection: MyContentCollection | null; open: boolean; artworkNeedsMigration?: boolean; onClose: () => void; onSaved: () => void; onDeleted?: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null); const titleId = useId();
   const [name, setName] = useState(""); const [description, setDescription] = useState("");
-  const [rows, setRows] = useState<EditorRow[]>([]); const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false); const [error, setError] = useState("");
+  const [confirming, setConfirming] = useState(false); const [deleteError, setDeleteError] = useState("");
   const [slots, setSlots] = useState<Record<Kind, Slot>>({ poster: { src: null, uploaded: false, busy: false }, wallpaper: { src: null, uploaded: false, busy: false } });
   const artworkChanged = useRef(false); const previews = useRef<string[]>([]);
   const openRef = useRef(open);
@@ -27,8 +31,7 @@ export function CollectionEditor({ collection, all, open, artworkNeedsMigration 
   if (open && !snapshot) {
     // Reset the form while rendering the newly opened dialog (no extra effect-driven render).
     setSnapshot({ collection });
-    setName(collection?.name ?? ""); setDescription(collection?.description ?? ""); setError("");
-    setRows(collection ? editorItems(collection.refs ?? [], all) : []);
+    setName(collection?.name ?? ""); setDescription(collection?.description ?? ""); setError(""); setConfirming(false); setDeleteError("");
     setSlots({
       poster: { src: collection?.artwork?.poster ? collection.posterUrl : null, uploaded: Boolean(collection?.artwork?.poster), busy: false },
       wallpaper: { src: collection?.artwork?.wallpaper ? collection.wallpaperUrl : null, uploaded: Boolean(collection?.artwork?.wallpaper), busy: false },
@@ -63,18 +66,18 @@ export function CollectionEditor({ collection, all, open, artworkNeedsMigration 
   }
   function closed() { if (artworkChanged.current) onSaved(); artworkChanged.current = false; onClose(); }
 
-  const chosen = new Set(rows.map((row) => row.id));
-  const available = all.filter((item) => !chosen.has(item.id));
-  const move = (index: number, step: number) => setRows((current) => {
-    const next = current.slice(); const target = index + step;
-    if (target < 0 || target >= next.length) return current;
-    [next[index], next[target]] = [next[target], next[index]]; return next;
-  });
+  /** Deletes the collection only; its videos stay in TorBox AirLock. */
+  async function remove() {
+    if (!collection) return;
+    setBusy(true); setDeleteError("");
+    try { await deleteCollectionRequest(collection.id); setConfirming(false); onDeleted?.(); }
+    catch (reason) { setDeleteError(reason instanceof Error ? reason.message : "The collection could not be deleted."); setBusy(false); }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError("");
     try {
-      if (collection) await saveCollectionRequest(collection.id, { name, description, items: toItemRefs(rows) });
+      if (collection) await saveCollectionRequest(collection.id, { name, description });
       else await createCollectionRequest(name, description);
       artworkChanged.current = false; onSaved(); dialog.current?.close();
     } catch (reason) { setError(reason instanceof Error ? reason.message : "The collection could not be saved."); }
@@ -99,29 +102,16 @@ export function CollectionEditor({ collection, all, open, artworkNeedsMigration 
               {slots[kind].uploaded ? <button type="button" className={styles.secondaryButton} disabled={slots[kind].busy} onClick={() => void changeArtwork(kind, null)}>Remove</button> : null}
             </span>
           </div>)}</div>}
-        <h3 className={styles.editorHeading}>Videos in this collection</h3>
-        {!rows.length ? <p className={styles.muted}>No videos yet. Add some below.</p> : <ol className={styles.editorList}>{rows.map((row, index) => <li key={row.id} data-missing={row.missing || undefined}>
-          <span className={styles.editorTitle}><strong>{row.title}</strong>{row.missing ? <small>No longer in AirLock</small> : null}</span>
-          {!row.missing ? <input aria-label={`Custom title for ${row.title}`} placeholder="Custom title (optional)" maxLength={200} value={row.customTitle} onChange={(event) => { const value = event.target.value; setRows((current) => current.map((entry) => entry.id === row.id ? { ...entry, customTitle: value } : entry)); }} /> : null}
-          <span className={styles.editorActions}>
-            {!row.missing ? <>
-              <button type="button" className={styles.secondaryButton} aria-label={`Move ${row.title} up`} disabled={index === 0} onClick={() => move(index, -1)}>↑</button>
-              <button type="button" className={styles.secondaryButton} aria-label={`Move ${row.title} down`} disabled={index === rows.length - 1} onClick={() => move(index, 1)}>↓</button>
-            </> : null}
-            <button type="button" className={styles.secondaryButton} aria-label={`Remove ${row.title}`} onClick={() => setRows((current) => current.filter((entry) => entry.id !== row.id))}>Remove</button>
-          </span>
-        </li>)}</ol>}
-        <h3 className={styles.editorHeading}>Add videos</h3>
-        {!available.length ? <p className={styles.muted}>Every saved video is already in this collection.</p> : <ul className={styles.editorList}>{available.map((item) => <li key={item.id}>
-          <span className={styles.editorTitle}><strong>{item.title}</strong></span>
-          <span className={styles.editorActions}><button type="button" className={styles.secondaryButton} aria-label={`Add ${item.title}`} onClick={() => setRows((current) => [...current, { id: item.id, title: item.title, customTitle: "", missing: false }])}>Add</button></span>
-        </li>)}</ul>}
       </> : null}
       {error ? <p className={styles.error} role="alert">{error}</p> : null}
       <div className={styles.formActions}>
+        {collection ? <button type="button" className={`${styles.dangerButton} ${styles.leadingAction}`} disabled={busy} onClick={() => { setDeleteError(""); setConfirming(true); }}>Delete collection</button> : null}
         <button type="button" className={styles.secondaryButton} onClick={() => dialog.current?.close()} disabled={busy}>Cancel</button>
         <button type="submit" className={styles.primaryButton} disabled={busy || !name.trim()}>{busy ? "Saving…" : collection ? "Save" : "Create"}</button>
       </div>
     </form>
+    {collection ? <ConfirmDialog open={confirming} title={`Delete "${collection.name}"?`} confirmLabel="Delete collection" busy={busy} error={deleteError} onConfirm={() => void remove()} onCancel={() => setConfirming(false)}>
+      <p>This deletes the collection, its artwork and its order. The videos stay in TorBox AirLock and in All content.</p>
+    </ConfirmDialog> : null}
   </dialog>;
 }

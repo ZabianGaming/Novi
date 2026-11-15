@@ -147,7 +147,7 @@ test("closing a My Content video returns to the page it was opened from", async 
   assert.match(page, /const returnHref = myContentReturnHref\(query\?\.from\) \?\? "\/my-content";/);
   const player = readFileSync(new URL("../app/watch/player.tsx", import.meta.url), "utf8");
   assert.match(player, /: returnHref \?\? \(webId \? "\/my-content" : "\/"\);/);
-  for (const [file, from] of [["all-content.tsx", 'from="/my-content/all"'], ["collection-page.tsx", "from={`/my-content/collections/${collection.id}`}"]]) {
+  for (const [file, from] of [["all-content.tsx", 'from="/my-content/all"'], ["collection-page.tsx", "const from = `/my-content/collections/${id}`;"]]) {
     assert.ok(readFileSync(new URL(`../app/my-content/${file}`, import.meta.url), "utf8").includes(from), file);
   }
 });
