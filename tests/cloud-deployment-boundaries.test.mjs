@@ -125,7 +125,7 @@ test("cloud subtitle lookup skips embedded worker extraction for stale clients w
     "@/modules/subtitles/client": { subtitleFromTorBox: async () => "WEBVTT\n\n", SubtitleProviderError: class extends Error {} },
     "@/modules/subtitles/config": { getSubtitleConfiguration: () => ({ configured: false }) },
     "@/modules/subtitles/subdl": {},
-    "@/modules/subtitles/miss-cache": { recentSubtitleMiss: async () => null, recordSubtitleMiss: async () => undefined },
+    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => null, r2SubtitleCache: () => assert.fail("Cloud uses Supabase, not R2"), readSubtitleCache: async () => null, saveSubtitleTrack: async () => undefined, saveSubtitleMiss: async () => undefined },
     "@/modules/torbox/client": { TorBoxClient: class { async getDownload() { return { name: "Example" }; } async getEnglishSubtitleSource() { return { url: "https://cdn.example/subtitle", format: "srt" }; } } },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/library/client": { LocalLibraryClient: class { async remoteEnglishSubtitle() { workerCalls++; assert.fail("Worker extraction"); } } },

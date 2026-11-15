@@ -10,7 +10,15 @@ the whole season so a season pack can supply the episode. OpenSubtitles matches
 episodes on the parent show (`parent_imdb_id`, `parent_title`) and the season and
 episode numbers. Episode file names are accepted as `S05E03`, `S5E3`, `5x03`,
 multi-episode `S05E02E03`, or season-less `Ep03` / ` - 03`; bare numbers never
-count. When every provider cleanly finds nothing, the miss is remembered in R2 for
-12 hours next to the cached track; provider errors are never remembered. Each
+count.
+
+Results are saved per playable file (`cache-store.ts`). Hosted Workers use the
+Supabase table `novi_subtitle_cache` (migration `202611150003_subtitle_cache.sql`),
+shared by preview and production; local servers use the R2 `MEDIA` binding when
+bound. A found subtitle is served from the cache on every later play; "nothing
+found" is remembered for 12 hours; provider errors are never saved. Production
+prunes subtitles unplayed for 90 days and misses older than 7 days, at most daily;
+preview never prunes. Cache failures, including a missing table, only mean a fresh
+search. Each
 response carries `x-novi-subtitle-attempts` (for example
 `sidecar:none,subdl-search:none,subdl-season:found`) for diagnosis.

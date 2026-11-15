@@ -11,11 +11,17 @@
   the episode.
 - Episode file names are read more widely (`S5E3`, `5x03`, `S05E02E03`, `Ep03`).
   A stray number such as the 1 in `DDP5.1` no longer counts as an episode.
+- Found subtitles are now saved in Supabase, so each episode file is searched
+  once instead of on every play (the hosted app had no working cache before).
+  Preview and production share the saved subtitles. Production removes ones
+  not played for 90 days.
 - When no provider has a subtitle, Novi remembers that for 12 hours instead of
   using SubDL's daily quota on every retry. Quota and outage errors are not
   remembered.
 - Each subtitle response lists the steps Novi tried (`x-novi-subtitle-attempts`).
-- Server only; no migration and no new TV build.
+- Needs migration `202611150003_subtitle_cache.sql` (manual). Until it runs,
+  subtitles still work but are searched on every play.
+- Server only; no new TV build.
 
 ## 2026-11-15 - My Content: manage collections in place, rename videos everywhere
 
