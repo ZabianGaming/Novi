@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-16 - Minimal Select version icon
+
+- Replace the Select version artwork with the owner's minimalist icon, framed to
+  match the existing toolbar size. Use a new asset URL to avoid stale cached art.
+
 ## 2026-11-16 - Compact Select version popup
 
 - Replace the large Play version chooser with a small, scrollable popup: one
