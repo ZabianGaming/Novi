@@ -205,9 +205,11 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   vm.runInNewContext(source, sandbox);
   const calls = [];
   const key = "series:7:s1:e2";
-  let rejectCaptions = false, rejectCompletion = true, offline = false;
+  let rejectCaptions = false, rejectCompletion = true, offline = false, legacyKeepalive = false;
   const api = async (op, body, _signal, _query, keepalive) => {
     calls.push({ op, body, keepalive });
+    // Chromium before 81 (older webOS) refuses keepalive requests that need a CORS preflight.
+    if (op === "progress" && body && keepalive && legacyKeepalive) throw new TypeError("Preflight request for request with keepalive specified is currently not supported");
     if (op === "progress" && !body) return {
       userId: "account", resumeStates: [{ key, generation: 2 }],
       items: [{ key, positionSeconds: 240, resumeGeneration: 2 }],
@@ -390,6 +392,21 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(closed.body.positionSeconds, 19);
   assert.equal(closed.keepalive, true);
 
+  // Issue #26: a TV that refuses keepalive still saves the exit position right away.
+  relaunched.open({ tvdbId: 8, mediaType: "movie", name: "Movie" }, returnTo);
+  await new Promise(resolve => setImmediate(resolve));
+  video.onloadedmetadata();
+  video.onplaying();
+  legacyKeepalive = true;
+  video.currentTime = 1195;
+  element("player-close").onclick();
+  await relaunched.whenSaved();
+  const exits = calls.filter(call => call.op === "progress" && call.body && call.body.positionSeconds === 1195);
+  assert.deepEqual(exits.map(call => call.keepalive), [true, false]);
+  assert.equal(exits[1].body.completed, true);
+  assert.equal(relaunched.hasPendingProgress(), false, "the ordinary retry clears the outbox");
+  legacyKeepalive = false;
+
   let advanced = 0;
   const next = element("player-next");
   const openEpisode = async episodeAutoplay => {
@@ -488,4 +505,44 @@ test("TV buttons share the desktop/iOS style everywhere, including the season me
   assert.doesNotMatch(css.replace(/\.player-actions button \{[^}]*\}|#player-timeline[^{]*\{[^}]*\}/g, ""), /border-radius: 999px/, "no pill buttons outside the player");
   assert.match(css, /#season-options button \{[^}]*border: 0; border-radius: 6px; background: transparent;/);
   assert.match(pairing, /\.tv-pairing button \{[^}]*border-radius: 8px; background: #171a2c;/);
+});
+
+test("closing a title reloads Continue Watching after its progress saves land (issue #25)", async () => {
+  const source = (await readFile(new URL("../installer/webos/standalone/launcher.js", import.meta.url), "utf8")).split(String.fromCharCode(13)).join("");
+  assert.match(source.slice(source.indexOf("function closeTitle()"), source.indexOf("back.onclick = closeTitle;")), /focus\(returnFocus\);\s*refreshContinueRail\(\);/);
+  for (const hook of ["}, function (context) {\n    continueStale = true;", "completionSaved) {\n    continueStale = true;", 'if (action === "watched") continueStale = true;']) {
+    assert.ok(source.includes(hook), hook);
+  }
+  const start = source.indexOf("  var continueStale = false;");
+  const body = source.slice(start, source.indexOf("\n  }\n", start) + 4);
+  const order = [];
+  let release;
+  const card = (tvdbId) => ({ mediaItem: { tvdbId, mediaType: "series" } });
+  const rail = { textContent: "x", contains: button => context.rows[2].includes(button) };
+  const context = {
+    session: {}, view: "home", genre: null, generation: 4, requestController: { signal: { aborted: false } },
+    detail: { open: false }, rows: [], document: {},
+    player: { whenSaved: () => new Promise(resolve => { order.push("saving"); release = resolve; }) },
+    retryTvProgress: () => { order.push("outbox"); },
+    authorized: async (path) => { order.push(path); return { rails: [{ id: "continue", items: [{ tvdbId: 9 }, { tvdbId: 7 }] }] }; },
+    clearTimeout() {}, firstContent: () => null,
+    slots: [{ rail, section: { hidden: false } }],
+    renderRail(index, items) { order.push("render"); context.rows[index + 2] = items.map(item => card(item.tvdbId)); },
+    focus(button) { context.focused = button; },
+  };
+  const old = card(7);
+  context.rows[2] = [card(5), old];
+  context.document.activeElement = old;
+  vm.runInNewContext(body + "\nthis.refresh = refreshContinueRail; this.markStale = function () { continueStale = true; };", context);
+  context.refresh();
+  assert.deepEqual(order, [], "nothing to reload before any playback");
+  context.markStale();
+  context.refresh();
+  context.refresh();
+  assert.deepEqual(order, ["saving"], "waits for the exit save; reloads once");
+  release();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, ["saving", "outbox", "continue&view=home&layout=sidebar&genre=&offset=0&q=", "render"]);
+  assert.equal(context.focused, context.rows[2][1], "focus stays on the same title after it moves");
+  assert.equal(rail.textContent, "");
 });
