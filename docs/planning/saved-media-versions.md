@@ -79,24 +79,25 @@ mode. On narrow screens the manager fills the viewport and navigation becomes a
 horizontal strip. Content has one primary scroll region; candidate/file review
 shares the content area rather than appending forms to the page.
 
-Saved versions, Add version, Watch preference and inspected Torrent details are
-independent destinations. Only Add version has a guided sequence:
-
-1. Choose an intended edition and one of Search releases, Paste magnet or My TorBox.
-2. Inspect and review a movie file or episode mappings. A sole video is selected
-   automatically but still requires review; a pack requires explicit choices.
-3. Review the label, mappings and single Watch-preference decision, then Save.
+The four destinations are Saved versions, Add version, Review and save and Torrent
+details. Add version contains edition/source selection. Inspecting or importing a
+candidate opens Review and save directly, with a sole movie file preselected and
+editable labels, multi-file movie choices or reviewed episode mappings on that tab.
+There is no intermediate Review files screen. Watch preference can also be edited
+independently within Saved versions. Changing tabs preserves the draft.
 
 Search remains based on the catalog identity/edition, as supported by the existing
 API. There is no nonfunctional editable query field. Account search retains blank
 browse and name filtering. Switching source methods preserves their inputs/results;
-Back retains file review. Inspection on wide screens includes a candidate rail;
-small screens use Back to results. Filename/size and inferred edition/quality are
+Returning to Add version retains file selection. Candidate lists scroll in a bounded
+region, with collapsed provider diagnostics after the source results. Filename/size and inferred edition/quality are
 shown without claiming verified codec/runtime metadata.
 
-Full-torrent AirLock is available separately in Torrent details and in final review.
-Its confirmation explains shared storage impact; Save never implicitly protects a
-torrent. Import buttons explicitly say Add to TorBox and inspect, and warn that an
+Full-torrent AirLock is available as a compact action and clickable help marker in
+Torrent details and final review. Raw quota, hash and other technical detail dumps
+are omitted. Confirmation explains shared storage impact; Save never implicitly
+protects a torrent. Pending confirmation reuses the original requested protection
+action through the same button. Import buttons explicitly say Add to TorBox and inspect, and warn that an
 import remains in the provider account if the draft is discarded. Protection
 acceptance can remain pending until refreshed.
 
@@ -108,8 +109,10 @@ preference. Failed mapping saves retain the draft. Standalone preference editing
 and removal continue using their existing APIs.
 
 After saving, the overview refreshes. Movie packs offer Map another movie from this
-torrent, retaining the inspected pack while returning to catalog selection. Draft
-close/Escape requests confirmation; normal navigation and Back do not discard work.
+torrent, retaining the inspected pack while returning to catalog selection. The centered manager supports backdrop click and Escape. Closing a draft offers
+Save and close, Discard changes or Keep editing; an incomplete mapping cannot be
+saved and a failed save stays open. Discard never undoes already applied imports or
+protection. Normal tab navigation does not discard work.
 No backend, schema, automatic-picker or playback behavior changes are part of this
 presentation overhaul. Existing 500-row limits and cached-only imports still apply.
 
@@ -179,3 +182,13 @@ along with TypeScript and scoped ESLint. Tests cover atomic shared-pack storage,
 role/account/server isolation, cached import reuse, invalid/duplicate episode
 mappings, exact/default/fallback playback, alternate-cut exclusion, managed-source
 resume, skipped speculative imports and unapplied-migration compatibility.
+
+
+UI follow-up validation: all 1,585 application regression tests passed. The 14
+focused workflow/presentation tests cover direct Review and save navigation,
+backdrop dismissal, Save/Discard/Keep editing, failed-save retention, partial-save
+retry, safe file selection and encoding-safe metadata. AirLock rendering tests
+verify the compact action/help control and omission of quota/hash/technical dumps;
+controller tests retain the original action while checking pending confirmation.
+TypeScript and scoped ESLint pass. No new schema or provider mutation was used by
+these checks.

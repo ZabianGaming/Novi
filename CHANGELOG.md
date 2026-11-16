@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-16 - Version Manager layout and task tabs
+
+- Catalog matches use consistently sized title cards without the redundant action
+  text. Fixed literal question-mark substitutions in metadata, labels, loading text
+  and the close icon using encoding-safe separators and an SVG close control.
+- Explicitly center the manager in the viewport. Backdrop click and Escape close
+  clean managers; drafts offer Save and close, Discard changes or Keep editing.
+  Failed saves keep the draft open, and existing provider imports are not undone.
+- Navigation is now Saved versions, Add version, Review and save and Torrent
+  details. Inspecting/importing a candidate goes directly to Review and save,
+  where packs and TV episodes retain their required file mapping controls.
+- Candidate lists scroll in a bounded region; provider failure diagnostics move
+  below the Add version controls/results. Existing Watch preferences remain
+  independently editable under Saved versions.
+- Replace the AirLock metadata dump with Add to AirLock (or removal when protected)
+  and a clickable help marker. Pending changes can be checked with the same button.
+  Remove raw technical details from the manager.
+
+
 ## 2026-11-16 - Guided Version Manager UI (issue #27)
 
 - Saved versions now starts with a catalog title search and opens a title-specific

@@ -4,7 +4,7 @@ import { emptyDraft, selectTorrent, selectedMappings, draftError } from "../app/
 const torrent = { id: 7, hash: "a".repeat(40), name: "Collection", ready: true, airlocked: false, size: 500, files: [{ id: 0, name: "Film.Extended.1080p.mkv", size: 100, edition: "extended" }] };
 test("single-file inspection selects file zero but multiple-file packs require deliberate selection", () => {
  const draft = selectTorrent({ ...emptyDraft(), edition: "extended" }, torrent, true);
- assert.equal(draft.fileId, 0); assert.equal(draft.label, "Extended ? 1080p"); assert.equal(draftError(draft, true), null);
+ assert.equal(draft.fileId, 0); assert.equal(draft.label, "Extended \u00b7 1080p"); assert.equal(draftError(draft, true), null);
  const pack = selectTorrent(draft, { ...torrent, hash: "b".repeat(40), files: [...torrent.files, { ...torrent.files[0], id: 2, name: "Second film.mkv" }] }, true);
  assert.equal(pack.fileId, null); assert.match(draftError(pack, true), /Select the complete/);
  assert.equal(pack.preference, "keep");

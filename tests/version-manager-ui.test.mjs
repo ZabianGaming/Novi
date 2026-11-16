@@ -21,6 +21,7 @@ function fixture() {
   state.calls.push({ url, body });
   if (body?.action === "import") return { torrentId: 7, ready: true, detail: "Imported." };
   if (body?.action === "save") { state.versions = [{ id: "saved", label: body.label, edition: body.edition, file_size: 100, file_path: torrent.files[0].name, torrent_id: 7 }]; if (body.makeDefault) state.edition = body.edition; return { count: 1 }; }
+  if (body?.action === "airlock") { state.airlockAttempts = (state.airlockAttempts ?? 0) + 1; return { pending: state.airlockAttempts === 1, airlocked: state.airlockAttempts > 1 }; }
   if (body?.action === "default") { if (state.failPreference) throw new Error("Outage"); state.edition = body.edition; return {}; }
   if (url.includes("mode=files")) return { torrent, total: 0, usage: { used: 0, capacity: 1000 } };
   if (url.includes("mode=account")) return { downloads: [torrent], total: 1 };
@@ -45,13 +46,13 @@ function fixture() {
   await change("Magnet URI", "magnet:?xt=urn:btih:" + "a".repeat(40));
   const form = nodes().find(node => node.type === "form"); form.props.onSubmit({ preventDefault() {} }); render(); await flush();
  }
- render(); return { state, nodes, text, button, field, click, change, flush, importedDraft, render, panel: () => nodes().find(node => node.type === dependencies["./version-manager-panels"].FileReview) };
+ render(); return { state, nodes, text, button, field, click, change, flush, importedDraft, render, storage: () => nodes().find(node => node.type === dependencies["./version-manager-panels"].TorrentDetails), panel: () => nodes().find(node => node.type === dependencies["./version-manager-panels"].FileReview) };
 }
 test("source methods replace one another; Back preserves the imported candidate and does not repeat imports", async () => {
  const f = fixture(); await f.importedDraft();
  assert.equal(f.panel().props.draft.fileId, 0);
- await f.click("Next: review and save"); await f.click("Back"); assert.equal(f.panel().props.draft.fileId, 0);
- await f.click("Back"); assert.ok(f.field("Magnet URI"));
+ await f.click("Back to Add version"); await f.click("Review selected torrent"); assert.equal(f.panel().props.draft.fileId, 0);
+ await f.click("Back to Add version"); assert.ok(f.field("Magnet URI"));
  assert.equal(f.nodes().some(node => node.type === "label" && f.text(node).startsWith("Search your TorBox")), false);
  await f.click("My TorBoxChoose an account download"); assert.ok(f.field("Search your TorBox downloads"));
  assert.equal(f.nodes().some(node => node.type === "label" && f.text(node).startsWith("Magnet URI")), false);
@@ -59,7 +60,7 @@ test("source methods replace one another; Back preserves the imported candidate 
  assert.equal(f.state.calls.filter(call => call.body?.action === "import").length, 1);
 });
 test("mapping saves once when a subsequent preference update fails, and retry preserves the reviewed draft", async () => {
- const f = fixture(); await f.importedDraft(); await f.click("Next: review and save"); await f.change("After saving:", "automatic");
+ const f = fixture(); await f.importedDraft(); await f.change("After saving:", "automatic");
  f.state.failPreference = true; await f.click("Save version");
  assert.equal(f.state.calls.filter(call => call.body?.action === "save").length, 1);
  assert.ok(f.nodes().some(node => node.props?.role === "alert" && /Version saved, but/.test(f.text(node))));
@@ -68,19 +69,58 @@ test("mapping saves once when a subsequent preference update fails, and retry pr
  assert.equal(f.state.calls.filter(call => call.body?.action === "airlock").length, 0);
  assert.ok(f.button("Add version"));
 });
-test("Escape respects discard cancellation and explains that imported torrents remain in TorBox", async () => {
- const f = fixture(); await f.importedDraft(); f.state.confirm = false;
+test("Escape opens Save/Discard/Keep editing, preserves the draft on cancellation, and warns about imports", async () => {
+ const f = fixture(); await f.importedDraft();
  f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush();
- assert.equal(f.state.closed, 0); assert.match(f.state.confirmations[0], /torrent remains in TorBox/);
- assert.equal(f.panel().props.draft.fileId, 0);
+ assert.equal(f.state.closed, 0);
+ assert.ok(f.nodes().some(node => node.props?.role === "alertdialog"));
+ assert.ok(f.nodes().some(node => /Imported torrents remain in TorBox/.test(f.text(node))));
+ await f.click("Keep editing"); assert.equal(f.panel().props.draft.fileId, 0);
+ assert.equal(f.nodes().some(node => node.props?.role === "alertdialog"), false);
 });
 
+
 test("final review can prefer the new edition atomically without an AirLock change", async () => {
- const f = fixture(); await f.importedDraft(); await f.click("Next: review and save"); await f.change("After saving:", "extended");
+ const f = fixture(); await f.importedDraft(); await f.change("After saving:", "extended");
  await f.click("Save version");
  const saves = f.state.calls.filter(call => call.body?.action === "save");
  assert.equal(saves.length, 1); assert.equal(saves[0].body.makeDefault, true); assert.equal(saves[0].body.mappings[0].fileId, 0);
  assert.equal(f.state.calls.filter(call => call.body?.action === "default" || call.body?.action === "airlock").length, 0);
  assert.equal(f.state.edition, "extended");
  assert.ok(f.nodes().some(node => node.type === "span" && /Preferred edition for Watch/.test(f.text(node))));
+});
+
+test("backdrop pointer clicks close clean managers and prompt for dirty drafts", async () => {
+ const f = fixture(); await f.flush();
+ const surface = { getBoundingClientRect: () => ({ left: 100, top: 100, right: 900, bottom: 700 }) };
+ const outside = { currentTarget: surface, target: surface, clientX: 20, clientY: 20 };
+ f.nodes()[0].props.onPointerDown(outside); f.nodes()[0].props.onPointerUp(outside); await f.flush(); assert.equal(f.state.closed, 1);
+ const dirty = fixture(); await dirty.importedDraft();
+ dirty.nodes()[0].props.onPointerDown(outside); dirty.nodes()[0].props.onPointerUp(outside); await dirty.flush();
+ assert.equal(dirty.state.closed, 0); assert.ok(dirty.button("Save and close"));
+ await dirty.click("Discard changes"); assert.equal(dirty.state.closed, 1); assert.equal(dirty.state.calls.filter(call => call.body?.action === "save").length, 0);
+});
+test("Save and close persists the reviewed version and never closes after a failed preference update", async () => {
+ const f = fixture(); await f.importedDraft(); await f.change("After saving:", "automatic"); f.state.failPreference = true;
+ f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush(); await f.click("Save and close");
+ assert.equal(f.state.closed, 0); assert.ok(f.button("Retry Watch preference"));
+ f.state.failPreference = false;
+ f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush(); await f.click("Save and close");
+ assert.equal(f.state.closed, 1); assert.equal(f.state.calls.filter(call => call.body?.action === "save").length, 1);
+});
+test("inspection opens the dedicated Review and save tab with the four requested destinations", async () => {
+ const f = fixture(); await f.importedDraft();
+ const nav = f.nodes().find(node => node.type === "nav");
+ assert.deepEqual(Array.from(nav.props.children, node => f.text(node)), ["Saved versions", "Add version", "Review and save", "Torrent details"]);
+ assert.equal(nav.props.children.find(node => node.props["aria-current"] === "page").props.children, "Review and save");
+ assert.ok(f.button("Save version")); assert.equal(f.nodes().some(node => node.type === "ol"), false);
+});
+
+test("pending AirLock confirmation keeps the original action and does not ask to remove protection", async () => {
+ const f = fixture(); await f.importedDraft(); f.storage().props.onProtect(); await f.flush();
+ assert.equal(f.storage().props.pending, true); assert.equal(f.state.confirmations.length, 1);
+ f.storage().props.onProtect(); await f.flush();
+ const actions = f.state.calls.filter(call => call.body?.action === "airlock");
+ assert.equal(actions.length, 2); assert.equal(actions[0].body.protect, true); assert.equal(actions[1].body.protect, true);
+ assert.equal(f.storage().props.pending, false); assert.equal(f.state.confirmations.length, 1);
 });
