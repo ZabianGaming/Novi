@@ -11,13 +11,14 @@ alternate-cut request never silently becomes the standard cut. Exact-file playba
 still fails rather than substituting. Resume continues the previously watched file;
 an explicit edition switch starts from the beginning.
 
-The web title-detail chooser combines saved edition assertions, the existing
-Preferred Edition and a small reviewed catalog. The initial catalog contains the
-Extended editions of the three Lord of the Rings and three Hobbit films, explicitly
-confirmed by the owner in the feature requirements on 2026-11-16. Exact IMDb IDs
-identify these titles; name/franchise substring matches are deliberately excluded.
-See `modules/acquisition/movie-editions.ts`. This is a bounded seed, not an automatic
-global edition feed. A movie with no IMDb ID can still offer its saved editions.
+External edition discovery is deferred by owner decision. The web title-detail
+chooser is available only for movies or selected episodes with manually saved
+files. Movie edition groups come from those mappings, with Standard / theatrical
+also available to return to normal selection. Built-in LOTR/Hobbit suggestions
+were removed; an edition preference without a saved file does not advertise a new
+choice. Existing preferences and playback precedence are preserved. The full
+Wikipedia-assisted proposal is tracked under
+[future improvements](future-improvements.md#wikipedia-assisted-alternate-movie-edition-discovery).
 
 No indexer request occurs when opening the chooser. Selecting an edition without a
 saved source searches on demand. Knowing a cut exists says nothing about cached
@@ -50,7 +51,7 @@ remain filename/administrator evidence rather than verified stream metadata.
 
 ## Follow-up design
 
-Pilot EIDR against the six seeded films, films with several distinct cuts (such as
+If revisiting EIDR, pilot against the six LOTR/Hobbit films, films with several distinct cuts (such as
 Blade Runner), cuts shorter than the theatrical release and ordinary single-cut
 controls. Measure identity matching, edit labels and missing records before buying
 or committing to a provider. Do not silently add credentials or a paid dependency.
@@ -70,10 +71,9 @@ cache observation and verified playback availability separate in the UI.
 
 ## Validation
 
-The application build and 1,594-test regression run passed after edition playback
-changes. After adding the reviewed catalog and final fallback cases, all 34 focused
-edition, selection and manager checks passed, along with TypeScript and scoped
-ESLint. They cover preference independence, manual priority, same-cut fallback,
-rejection of standard results for Extended, polling persistence, fresh-start
-selection and exact catalog identity matching. Real-media playback and broader
+Edition playback changes passed an application build and 1,594-test regression
+run, followed by 34 focused edition, selection and manager checks. The manual-only
+follow-up passed 39 focused checks plus TypeScript and scoped ESLint, covering
+chooser visibility, saved-only edition groups, failed-lookup handling, episode
+coverage and refresh-after-removal. Real-media playback and broader
 metadata-provider coverage remain manual acceptance work.

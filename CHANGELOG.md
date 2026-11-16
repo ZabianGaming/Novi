@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-16 - Manual-only Play version choices
+
+- Show Play version only after finding manually saved files for the movie or
+  selected episode. Hide it when there are no mappings or the lookup fails;
+  recheck mappings when opening the chooser and when the episode changes.
+- Remove built-in LOTR/Hobbit edition suggestions. Alternate edition groups now
+  come from saved mappings; saved standard/unspecified files retain exact playback
+  choices. Preferred Edition and same-cut manual source priority are unchanged.
+- Defer Wikipedia-assisted edition discovery in `docs/planning/future-improvements.md`,
+  including candidate collection, evidence, identity, refresh and review rules.
+
 ## 2026-11-16 - Edition-specific manual source priority
 
 - Saved sources take priority whenever their edition is requested, independently

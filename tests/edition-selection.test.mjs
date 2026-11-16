@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as problem from "../modules/http/problem.ts";
 import { fileEditionMatches } from "../modules/acquisition/saved-media-types.ts";
-import { movieEditionChoices, REVIEWED_MOVIE_EDITIONS } from "../modules/acquisition/movie-editions.ts";
+import { movieEditionChoices } from "../modules/acquisition/movie-editions.ts";
 function compile(path, dependencies, globals = {}, extra = "") {
  const context = { exports: {}, Response, URLSearchParams, ...globals, require: name => name === "@/modules/http/problem" ? problem : dependencies[name] ?? {} };
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8") + extra, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
@@ -41,10 +41,8 @@ test("file cut labels override pack hints and generic names inherit the release 
  assert.equal(fileEditionMatches("video.mp4", "Film.Extended.1080p", "extended"), true);
 });
 
-test("edition choices combine exact reviewed identities, saved cuts and preferences without inventing cuts", () => {
- assert.equal(Object.keys(REVIEWED_MOVIE_EDITIONS).length, 6);
- for (const id of Object.keys(REVIEWED_MOVIE_EDITIONS)) assert.deepEqual(movieEditionChoices(id, []), ["theatrical", "extended"]);
- for (const id of [undefined, null, "tt0000000", "The Hobbit", "__proto__"]) assert.deepEqual(movieEditionChoices(id, []), ["theatrical"]);
- assert.deepEqual(movieEditionChoices("tt0120737", ["extended", "directors-cut", "unknown", "extended"], "unrated"), ["theatrical", "extended", "directors-cut", "unrated"]);
- assert.deepEqual(movieEditionChoices(null, [], "extended"), ["theatrical", "extended"]);
+test("edition choices offer only saved cuts plus Standard, with no built-in suggestions", () => {
+ assert.deepEqual(movieEditionChoices([]), ["theatrical"]);
+ assert.deepEqual(movieEditionChoices(["extended", "directors-cut", "unknown", "extended"]), ["theatrical", "extended", "directors-cut"]);
+ assert.deepEqual(movieEditionChoices(["unknown"]), ["theatrical"]);
 });

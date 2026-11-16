@@ -61,9 +61,11 @@ outside the current environment. Acceptance and pending confirmation are distinc
 No provider storage changes occur merely by saving a mapping.
 
 The React title-detail action bar offers Play version for a movie or the current
-series playback target. Movies group choices by edition, using saved assertions
-and a reviewed six-film LOTR/Hobbit Extended seed. No global metadata feed is
-connected. See [edition discovery](movie-edition-discovery.md). Exact-file choices
+series playback target only after finding manually saved files. Movies group
+choices by their saved editions, with Standard / theatrical also available.
+No external edition discovery or built-in title suggestions are active; that work
+is deferred in [future improvements](future-improvements.md#wikipedia-assisted-alternate-movie-edition-discovery).
+Exact-file choices
 list labels, edition, file size and full path; TV retains exact episode choices.
 Availability is verified on selection. Explicit selection ignores old resume
 positions. Existing normal playback clients, including TV, use manual defaults

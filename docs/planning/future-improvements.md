@@ -1,6 +1,6 @@
 # Future improvements
 
-Known follow-ups that were found or deliberately deferred during the
+Known follow-ups from product discussions and the
 [2026-11-13 code audit](code-audit-2026-11-13.md) cleanup. Each entry says what
 was observed, why it was left, and where to start. Remove an entry when it is
 done.
@@ -149,6 +149,58 @@ done.
   same change. List the mixed files with the loop in the audit's 7.2.
 
 ## Product and architecture decisions
+
+### Wikipedia-assisted alternate movie edition discovery
+
+- **Deferred by owner (2026-11-16):** focus on users manually saving versions they
+  care about. Do not populate edition choices from external discovery or built-in
+  franchise assumptions for now. Play version is offered only when a movie or the
+  selected episode has saved file mappings. A saved standard-cut encoding or an
+  edition-unspecified file still provides a useful exact-file choice.
+- **Goal:** identify released Extended, Director's, Assembly, Final, Ultimate and
+  other cuts before a user manually saves a source. Existence is separate from
+  saved mappings, torrent availability and verified playback compatibility.
+- **Free discovery source:** use Wikipedia's
+  [Alternative versions of films category](https://en.wikipedia.org/wiki/Category:Alternative_versions_of_films)
+  as a candidate seed through the
+  [categorymembers API](https://www.mediawiki.org/wiki/API:Categorymembers).
+  Supplement it with on-demand movie-article checks and related edition pages;
+  category membership is neither complete nor proof of a released alternate cut.
+  It also includes fan edits, color/3D variants and other unrelated version types.
+- **Identity:** match exact movie IDs, using Wikidata's
+  [IMDb identifier](https://www.wikidata.org/wiki/Property:P345) where available,
+  then verify title/year. Edition-specific articles and redirects may refer back
+  to the parent movie; do not attach a remake or a different film by name alone.
+- **Evidence:** extract explicit statements about released cuts with a supporting
+  article section/reference. Merely finding the words "extended edition" is not
+  enough: reject mentions of unreleased, proposed or nonexistent cuts, deleted
+  scenes alone, collection packaging and fan edits unless supported separately.
+  Use runtime as supporting evidence only; a director's cut can be shorter.
+- **Registry:** persist movie ID, stable cut ID/display name, source URL, page ID,
+  revision ID, evidence, review/confidence state and last-checked time. Automate
+  strong matches only after measuring extraction accuracy; queue ambiguous ones
+  for review. Keep administrator corrections authoritative. Missing information
+  means unknown, never "no alternate editions exist".
+- **Refresh:** periodically refresh category membership and changed source pages;
+  cache per-title checks and use bounded retries/backoff. Follow Wikimedia API
+  usage and content attribution/licensing requirements. Never scan Wikipedia or
+  indexers on every title render, and never require Wikipedia for playback.
+- **Viewer behavior:** confirmed editions may appear under Play version, with
+  automatic same-cut acquisition when no manual source exists. Possible editions
+  remain internal candidates until confirmed. Manually saved sources still take
+  priority within an edition; Preferred Edition alone controls ordinary Watch.
+- **Acceptance:** pilot the six LOTR/Hobbit films, multiple Blade Runner cuts,
+  shorter director's cuts, unreleased-version mentions, redirects, remakes and
+  negative controls. Measure false positives and missed cuts. No free source is
+  assumed to provide an exhaustive global list. Expand the fixed edition taxonomy
+  before storing multiple distinct cuts under a single "director's cut" label.
+- **Other sources:** EIDR distinguishes creative edits, but public known-ID lookup
+  is different from automated search/traversal; verify access and linked-record
+  coverage before integration. TMDB/OMDb general metadata and IMDb's free datasets
+  do not currently establish a complete alternate-edition feed. Movie-Censorship
+  comparisons can support reviewed assertions; no supported API has been verified.
+  See [edition discovery research](movie-edition-discovery.md) for provider links
+  and [saved media versions](saved-media-versions.md) for acquisition rules.
 
 ### Local profiles and Supabase portability
 
