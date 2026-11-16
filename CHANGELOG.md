@@ -16,6 +16,9 @@
   are never recorded, and each page load or TV launch sends at most 10 reports.
 - Needs migration `202611160001_error_reports.sql` (manual). Until it runs,
   nothing is recorded on the hosted app and the Errors view says so.
+- The hosted Logs panel no longer warns "Could not refresh sessions, transcodes,
+  metrics" on every refresh. Sessions now load from Supabase; transcodes and
+  metrics exist only on a local server, so the hosted app stops asking for them.
 - Standalone webOS preview version 0.6.43.
 
 ## 2026-11-16 - TV watch progress: exit saves and Continue Watching (issues #25, #26)

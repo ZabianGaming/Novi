@@ -278,6 +278,9 @@ test("admin session listing requires an administrator and returns only the docum
   }
   const f = deviceFixture(path, { admin: true }); assert.deepEqual(await (await f.invoke()).json(), { sessions: [{ id: "session_one", state: "playing" }] });
   const error = new PlaybackStorageError(); error.message = secret; await unavailable(await deviceFixture(path, { admin: true, error }).invoke());
+  // Hosted: no local database, sessions come from Supabase (Settings > Diagnostics > Logs).
+  const hosted = deviceFixture(path, { admin: true, noDatabase: true }); assert.deepEqual(await (await hosted.invoke()).json(), { sessions: [{ id: "session_one", state: "playing" }] });
+  assert.equal((await deviceFixture(path, { admin: true, noDatabase: true, cloud: false }).invoke()).status, 503, "a local server without its database is still unavailable");
 });
 
 

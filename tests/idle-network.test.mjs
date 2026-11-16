@@ -123,3 +123,10 @@ test("background sync reuses history, backs off when idle, retries pending write
     assert.equal(cleanup, undefined); assert.equal(registrations, 1);
   }
 });
+
+test("the hosted Logs panel asks only for feeds the hosted app has", () => {
+  const source = readFileSync(new URL("../app/settings/diagnostics-logs.tsx", import.meta.url), "utf8");
+  assert.match(source, /const localOnlyFeeds = new Set<string>\(\["Transcodes", "Metrics"\]\);/);
+  assert.match(source, /feeds\.filter\(\(\[name\]\) => !\(hosted && localOnlyFeeds\.has\(name\)\)\)/);
+  assert.match(source, /failures\.length < enabled\.length/);
+});
