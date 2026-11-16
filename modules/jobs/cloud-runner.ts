@@ -1,4 +1,5 @@
 import { enqueueCloudJob, jobRpc, type CloudJobRun } from "./cloud-store.ts";
+import { reportFailure } from "../observability/report-failure.ts";
 import { TaskCancelledError, TaskDeadlineError, TaskLeaseLostError, type DurableTaskContext, type DurableTaskOptions } from "./runner.ts";
 
 export async function runCloudDurableTask<T>(options: DurableTaskOptions, operation: (context: DurableTaskContext) => Promise<T>) {
@@ -48,6 +49,8 @@ export async function runCloudDurableTask<T>(options: DurableTaskOptions, operat
         p_outcome: cancelled ? "cancelled" : "failed", p_detail: error instanceof Error ? error.message.slice(0, 2000) : "Durable task failed.",
         p_error_code: cancelled ? "cancelled" : error instanceof TaskDeadlineError ? "deadline-exceeded" : "operation-failed" });
       if (state === "lease-lost") throw new TaskLeaseLostError();
+      // "failed" is the last attempt; earlier attempts come back as a retry.
+      if (state === "failed") await reportFailure({ code: "task.failed", category: "jobs", severity: "error", message: `Background job ${options.taskKey} failed its last attempt.`, subject: options.taskKey, detail: { errorCode: error instanceof TaskDeadlineError ? "deadline-exceeded" : "operation-failed" } });
     }
     throw error;
   } finally { clearInterval(renew); if (timer) clearTimeout(timer); }

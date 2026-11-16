@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-11-16 - Error logging for analysis (issue #18)
+
+- New **Settings > Diagnostics > Errors** view: failures grouped by type, with
+  how often each happened, on how many titles and devices, and a bar per day
+  to spot patterns. Select a type to see its recent reports.
+- The server records outside-service failures (TorBox, TheTVDB, indexers,
+  subtitle providers), missing migrations, failed watch-progress and playlist
+  saves, TV page and library failures, and background jobs that fail their last
+  attempt.
+- The website and TV app record crashes, pages and rows that fail to load, and
+  playback failures. Reports wait in a small outbox, so a crash or sign-out does
+  not lose them.
+- Noise is kept down: repeats are grouped per hour with a count, normal outcomes
+  are never recorded, and each page load or TV launch sends at most 10 reports.
+- Needs migration `202611160001_error_reports.sql` (manual). Until it runs,
+  nothing is recorded on the hosted app and the Errors view says so.
+- The hosted Logs panel no longer warns "Could not refresh sessions, transcodes,
+  metrics" on every refresh. Sessions now load from Supabase; transcodes and
+  metrics exist only on a local server, so the hosted app stops asking for them.
+- Standalone webOS preview version 0.6.43.
+
 ## 2026-11-16 - TV watch progress: exit saves and Continue Watching (issues #25, #26)
 
 - The TV now saves your place reliably when you close the player or reach the

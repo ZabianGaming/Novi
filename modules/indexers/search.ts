@@ -2,6 +2,11 @@ import { IndexerClient, IndexerClientError } from "./client.ts";
 import { resolveIndexerConfigurations, resolveNativeIndexers } from "./store.ts";
 import { searchNativeIndexer, type NativeSearchInput, type NativeIndexer } from "./native.ts";
 import type { NormalizedIndexerResult, IndexerConfiguration } from "./types.ts";
+import { reportFailure } from "../observability/report-failure.ts";
+
+/** Consecutive failed searches per indexer in this isolate; one failure alone is normal noise. */
+const consecutiveFailures = new Map<string, number>();
+const FAILURES_BEFORE_REPORT = 3;
 
 export interface FederatedSearchResponse {
   results: NormalizedIndexerResult[];
@@ -35,6 +40,14 @@ export async function searchConfiguredIndexers(query: string, context: Omit<Nati
     }
     }),
   ]);
+
+  await Promise.all(searches.map(({ indexer, error }) => {
+    const failures = error ? (consecutiveFailures.get(indexer.id) ?? 0) + 1 : 0;
+    consecutiveFailures.set(indexer.id, failures);
+    if (failures < FAILURES_BEFORE_REPORT) return;
+    return reportFailure({ code: "indexer.failing", category: "indexers", severity: "warning", message: `${indexer.name} failed ${failures} searches in a row.`,
+      subject: indexer.name, detail: { consecutiveFailures: failures, reason: String(error).slice(0, 160) } });
+  }));
 
   return {
     results: searches.flatMap(({ results }) => results).sort((a, b) => (b.seeders ?? 0) - (a.seeders ?? 0)),

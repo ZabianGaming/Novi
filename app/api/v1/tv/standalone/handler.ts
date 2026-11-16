@@ -1,4 +1,5 @@
 import { standalonePlayer } from "./player";
+import { reportFailure } from "@/modules/observability/report-failure";
 import { latestWebosRelease, ReleaseAccessError } from "./updates";
 import { createSupabaseServerClient, withVerifiedNoviAccount } from "@/modules/accounts/supabase-server";
 import { listRecentSearches, updateRecentSearch } from "@/modules/accounts/recent-searches";
@@ -66,6 +67,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
   const token = /^Bearer ([\w.-]{1,8192})$/.exec(request.headers.get("authorization") || "")?.[1];
   if (!browser && !token) return reply({ detail: "Sign in to browse Novi." }, 401);
 
+  let userId: string | null = null;
   try {
     const client = browser ? await createSupabaseServerClient() : createClient(config.url, config.publishableKey, {
       global: { headers: { Authorization: `Bearer ${token}` } },
@@ -75,6 +77,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     const { data, error } = await client.auth.getUser(browser ? undefined : token);
     const user = data?.user;
     if (error && ![400, 401, 403].includes(error.status ?? 0)) {
+      await reportFailure({ code: "auth.unavailable", category: "accounts", severity: "warning", message: "Supabase sign-in could not check a TV session.", detail: { status: error.status ?? null } });
       return reply({ detail: "Novi sign-in is temporarily unavailable. Try again." }, 503);
     }
     if (error || !user) return reply({ detail: "Sign in to browse Novi." }, 401);
@@ -85,6 +88,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     if (browser && request.headers.get("x-novi-tv-account") !== user.id) {
       return reply({ code: "tv_account_changed", detail: "Your account changed. Reload Novi." }, 409);
     }
+    userId = user.id;
     const section = query.get("section");
     if (!write && section === "identity") return reply({ userId: user.id });
     if (browser && section === "logout" && write) {
@@ -301,8 +305,14 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
     });
     return reply({ genres: view !== "watchlist" && section === "discovery" && query.get("layout") === "sidebar" ? CATALOG_GENRES.filter(genre => genre.slug !== "adventure").map(({slug, name}) => slug === "action" ? { slug: "action-adventure", name: "Action & Adventure" } : { slug, name }) : undefined, rails: (result.rails || []).map(rail => ({ ...rail, items: rail.items.map(presentation) })), featured: result.featured?.map(presentation), grid: result.grid && { ...result.grid, items: result.grid.items.map(presentation) }, notice: result.notice });
   } catch (error) {
-    if (error instanceof ReleaseAccessError) return reply({ code: error.code, detail: error.message }, 503);
     if (error instanceof PersonalDataError && error.status === 404) return reply({ detail: error.message }, 404);
+    // Media details, rails, related movies and library actions (watchlist, playlists, watched) end here.
+    const section = query.get("section") || "unknown";
+    const subject = [section, query.get("mediaType") || query.get("view"), query.get("tvdbId")].filter(Boolean).join(":").slice(0, 200);
+    await reportFailure(write
+      ? { code: "library.action_failed", category: "library", severity: "error", message: "A TV library change (watchlist, playlist or watched) failed.", subject, userId, detail: failureDetail(error) }
+      : { code: "section.load_failed", category: "catalog", severity: "error", message: `The TV could not load the ${section} section.`, subject, userId, detail: failureDetail(error) });
+    if (error instanceof ReleaseAccessError) return reply({ code: error.code, detail: error.message }, 503);
     return reply({ detail: "Novi could not load this section. Try refreshing." }, 503);
   }
 }
@@ -356,4 +366,10 @@ async function updateLibrary(request: Request, client: SupabaseClient, owner: st
     checked(await client.rpc("novi_save_progress", { items: records, removed_keys: body.value ? [] : keys }));
   }
   return reply({ saved: true });
+}
+
+/** The error's type and code only: messages can carry provider text or addresses. */
+function failureDetail(error: unknown) {
+  const value = error as { name?: unknown; code?: unknown; status?: unknown } | null;
+  return { error: typeof value?.name === "string" ? value.name.slice(0, 80) : typeof error, ...(typeof value?.code === "string" ? { errorCode: value.code.slice(0, 80) } : {}), ...(typeof value?.status === "number" ? { status: value.status } : {}) };
 }

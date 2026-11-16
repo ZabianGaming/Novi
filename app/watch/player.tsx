@@ -25,6 +25,7 @@ import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirec
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 import { useDeliveryRenewal, useEnglishSubtitles, useSessionHeartbeat } from "./session-effects";
+import { reportClientError } from "../client-errors";
 
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
 type QualityChoice = "auto" | "original" | number;
@@ -112,6 +113,12 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const activeFileId = sessionDelivery?.replacement ? sessionDelivery.replacement.fileId : fileId;
   const activeAssetId = sessionDelivery?.replacement ? sessionDelivery.replacement.assetId : assetId;
   const backHref = context ? `/title/${context.mediaType}/${context.tvdbId}` : returnHref ?? (webId ? "/my-content" : "/");
+  // What a playback failure is recorded against in Settings > Diagnostics.
+  const failureSubject = useRef<string | null>(null);
+  failureSubject.current = context ? `${context.mediaType}:${context.tvdbId}${context.mediaType === "series" && context.seasonNumber != null ? `:s${context.seasonNumber}:e${context.episodeNumber}` : ""}` : webId ? `my-content:${webId}` : null;
+  const reportPlaybackFailure = useCallback((code: string, message: string) => {
+    reportClientError({ code, category: "playback", severity: "error", message, subject: failureSubject.current });
+  }, []);
 
   useImperativeHandle(playerHandle, () => ({ prime() {
     // Must execute inside the original Watch button event, before acquisition awaits.
@@ -133,8 +140,9 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     } else if (result === "failed") {
       setWaiting(false); setControlsVisible(true);
       setPlaybackNotice("Playback could not start. Try Play again.");
+      reportPlaybackFailure("web.playback_start_failed", "Playback could not start.");
     }
-  }, [pending]);
+  }, [pending, reportPlaybackFailure]);
 
   const togglePlayback = useCallback(() => {
     const media = video.current; if (!media) return;
@@ -249,7 +257,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     startupRecovery.current.fail(); video.current?.pause();
     setPlaying(false); setWaiting(false); setControlsVisible(true); setOfferNoviFallback(true);
     setPlaybackNotice("Direct playback could not connect or this file is unsupported on your device.");
-  }, []);
+    reportPlaybackFailure("web.playback_direct_failed", "Direct playback could not connect or the file is unsupported on this device.");
+  }, [reportPlaybackFailure]);
 
   const refreshDirect = useCallback(async (required = true) => {
     const current = sessionDeliveryRef.current;
@@ -357,7 +366,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       }
       pendingSeek.current = pendingSeek.current ?? media.currentTime;
       const delayMs = startupRecovery.current.nextDelay();
-      if (delayMs === null) { media.pause(); setPlaying(false); setWaiting(false); setControlsVisible(true); setPlaybackNotice("Novi could not decode or load this stream. Try Play again or choose another quality."); return; }
+      if (delayMs === null) { media.pause(); setPlaying(false); setWaiting(false); setControlsVisible(true); setPlaybackNotice("Novi could not decode or load this stream. Try Play again or choose another quality."); reportPlaybackFailure("web.playback_stream_failed", "Novi could not decode or load this stream."); return; }
       setWaiting(true); setPlaybackNotice(reason);
       restartTimer = setTimeout(() => { if (!cancelled) setDeliveryRevision((value) => value + 1); }, delayMs);
     };
@@ -402,7 +411,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       } else retryDelivery("Playback needs to reconnect…"); });
     });
     return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
-  }, [canonicalItemId, compatibleDelivery, deliveryRevision, fallbackHlsHref, sessionDelivery, source, startPlayback, pending, openSession, assetId, offerFallback, refreshDirect]);
+  }, [canonicalItemId, compatibleDelivery, deliveryRevision, fallbackHlsHref, sessionDelivery, source, startPlayback, pending, openSession, assetId, offerFallback, refreshDirect, reportPlaybackFailure]);
 
   useEffect(() => { stopTarget.current = sessionDelivery?.id ? `/api/v1/playback/sessions/${sessionDelivery.id}` : compatibleDelivery ? playbackStopHref(fallbackHlsHref) : null; }, [compatibleDelivery, fallbackHlsHref, sessionDelivery]);
 

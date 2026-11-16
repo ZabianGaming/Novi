@@ -8,4 +8,4 @@ export async function GET(request: Request) {
     return json({ playlists: await listPlaylists(userId,target) });
   });
 }
-export async function POST(request: Request) { return authenticated(async (userId) => json({ playlist: await createPlaylist(userId,(await body(request)).name) },201)); }
+export async function POST(request: Request) { return authenticated(async (userId) => json({ playlist: await createPlaylist(userId,(await body(request)).name) },201), "create"); }

@@ -10,6 +10,7 @@ import { POST as renew } from "@/app/api/v1/playback/sessions/[id]/direct-url/ro
 import { GET as captions, POST as anotherCaption } from "@/app/api/v1/subtitles/english/route";
 import { POST as airlock } from "@/app/api/v1/library/airlock/route";
 import { PUT as customProgress } from "@/app/api/v1/my-content/progress/route";
+import { POST as reportErrors } from "@/app/api/v1/diagnostics/errors/route";
 
 /** Only callable after standalone bearer authentication. Hosted routes retain their cookie entry points. */
 export async function standalonePlayer(request: Request, query: URLSearchParams, headers: Record<string, string>) {
@@ -37,6 +38,7 @@ export async function standalonePlayer(request: Request, query: URLSearchParams,
     if (write) method = "PUT";
   }
   if (action === "custom-progress" && write) { run = customProgress; method = "PUT"; }
+  if (action === "errors" && write) run = reportErrors;
   // POST is "Try another subtitle"; the body is ignored and the file is named by the query.
   if (action === "captions") run = write ? anotherCaption : captions;
   if (write && sessionId) {

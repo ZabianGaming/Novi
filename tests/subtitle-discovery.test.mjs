@@ -296,6 +296,7 @@ test("Try another subtitle excludes what was shown and saves the new choice for 
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/library/client": { LocalLibraryClient: class {} },
     "@/modules/torbox/stream-guard": { getGuardedTorBoxSource: () => assert.fail() },
+    "@/modules/observability/report-failure": { reportFailure: async () => {} },
   };
   const context = { exports: {}, Response, URL, URLSearchParams, Set, fetch, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/subtitles/english/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);

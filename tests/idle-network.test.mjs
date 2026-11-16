@@ -64,7 +64,7 @@ function operationsFixture() {
     "../deployment-capabilities": { useDeploymentCapabilities: () => ({ localMaintenance: true }) },
     react, "react/jsx-runtime": { jsx, jsxs: jsx }, "./settings.module.css": { default: {} },
     "./settings-workspace": { SettingsPanel: () => null, useSettingsPane: () => pane },
-    "./network-settings": {}, "./diagnostics-logs": {}, "../visible-poller": { createVisiblePoller },
+    "./network-settings": {}, "./diagnostics-logs": {}, "./error-reports": {}, "../visible-poller": { createVisiblePoller },
   };
   const environment = { exports: {}, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; }, fetch: async (path, options) => {
     calls.push({ path, signal: options.signal });
@@ -122,4 +122,11 @@ test("background sync reuses history, backs off when idle, retries pending write
     assert.equal(action, undefined, "TV streaming does not start the offline-download poller");
     assert.equal(cleanup, undefined); assert.equal(registrations, 1);
   }
+});
+
+test("the hosted Logs panel asks only for feeds the hosted app has", () => {
+  const source = readFileSync(new URL("../app/settings/diagnostics-logs.tsx", import.meta.url), "utf8");
+  assert.match(source, /const localOnlyFeeds = new Set<string>\(\["Transcodes", "Metrics"\]\);/);
+  assert.match(source, /feeds\.filter\(\(\[name\]\) => !\(hosted && localOnlyFeeds\.has\(name\)\)\)/);
+  assert.match(source, /failures\.length < enabled\.length/);
 });

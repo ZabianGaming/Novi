@@ -1,6 +1,7 @@
 import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.ts";
 import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
+import { reportFailure } from "../observability/report-failure.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 const MAX_JSON_BYTES = 1_000_000;
@@ -273,7 +274,12 @@ export class TorBoxClient {
     const response = await this.fetcher(`${TORBOX_API_ROOT}/${kind === "web" ? "webdl" : "torrents"}/requestdl?${params}`, { signal: AbortSignal.timeout(15_000), redirect: "manual", headers: { accept: "application/json" } });
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_stream_redirect_blocked");
     const temporarilyUnavailable = () => new TorBoxClientError("TorBox is temporarily unable to create a playback link for this file. Please try again shortly.", 503, "torbox_stream_temporarily_unavailable", linkRetryAfter(response.headers.get("retry-after")));
-    if (response.status >= 500 || response.status === 429) { await response.body?.cancel(); throw temporarilyUnavailable(); }
+    if (response.status >= 500 || response.status === 429) {
+      await response.body?.cancel();
+      await reportFailure({ code: response.status === 429 ? "torbox.rate_limited" : "torbox.link_unavailable", category: "torbox", severity: "warning",
+        message: response.status === 429 ? "TorBox rate-limited a playback link request." : "TorBox could not create a playback link.", subject: `${kind}:${torrentId}`, detail: { status: response.status } });
+      throw temporarilyUnavailable();
+    }
     const { text } = await boundedResponseText(response, MAX_JSON_BYTES);
     let download: TorBoxResponse;
     try { download = JSON.parse(text) as TorBoxResponse; } catch { throw new TorBoxClientError("TorBox returned an invalid stream response.", 502, "torbox_invalid_stream_response"); }
@@ -319,6 +325,7 @@ export class TorBoxClient {
         headers: { authorization: `Bearer ${apiKey}`, accept: "application/json", ...(init.headers ?? {}) },
       });
     } catch {
+      await reportFailure({ code: "torbox.unreachable", category: "torbox", severity: "warning", message: "TorBox could not be reached.", subject: path.split("?")[0] });
       throw new TorBoxClientError("TorBox could not be reached.", 502, "torbox_unavailable");
     }
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_redirect_blocked");
@@ -335,6 +342,12 @@ export class TorBoxClient {
     }
     if (!response.ok || payload.success === false) {
       const authenticationFailed = response.status === 401 || response.status === 403;
+      // Ordinary 4xx answers (not found, already added) are normal flow, not failures to triage.
+      if (authenticationFailed || response.status === 429 || response.status >= 500) await reportFailure(authenticationFailed
+        ? { code: "torbox.auth_rejected", category: "torbox", severity: "error", message: "TorBox rejected the configured API key.", detail: { status: response.status } }
+        : { code: response.status === 429 ? "torbox.rate_limited" : "torbox.request_failed", category: "torbox", severity: "warning",
+          message: response.status === 429 ? "TorBox rate-limited Novi." : "TorBox rejected a request.", subject: path.split("?")[0],
+          detail: { status: response.status, ...(typeof payload.error === "string" ? { providerError: payload.error.slice(0, 80) } : {}) } });
       throw new TorBoxClientError(authenticationFailed ? "TorBox rejected the configured API key." : "TorBox rejected the request.", authenticationFailed || response.ok ? 502 : response.status, authenticationFailed ? "torbox_auth_failed" : "torbox_request_failed");
     }
     return { ...payload, responseBytes: bytes };

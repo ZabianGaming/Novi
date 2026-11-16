@@ -4,7 +4,7 @@
   // Back: LG (461), Samsung Tizen (10009) and Escape for browsers.
   function isBack(code) { return code === 461 || code === 10009 || code === 27; }
 
-  window.createNoviPlayer = function (api, restoreFocus, onCompleted, captionsEnabled, onCloseProgress) {
+  window.createNoviPlayer = function (api, restoreFocus, onCompleted, captionsEnabled, onCloseProgress, report) {
     function byId(id) { return document.getElementById(id); }
     var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
     var notice = byId("player-notice"), timeline = byId("player-timeline"), toggle = byId("player-toggle");
@@ -24,6 +24,18 @@
     } catch { /* Continue with an in-memory queue when storage is unavailable. */ }
 
     function progressKey(owner, key) { return owner + ":" + key; }
+    /** Records a playback failure for Settings > Diagnostics (issue #18); the launcher queues and limits them. */
+    function fail(code, severity, message, current, detail, subject) {
+      if (!report) return;
+      try { report(code, "playback", severity, message, subject !== undefined ? subject : failureSubject(current), detail || null); }
+      catch { /* Reporting never affects playback. */ }
+    }
+    function failureSubject(current) {
+      if (!current) return null;
+      if (current.custom) return current.item ? "my-content:" + current.item.id : null;
+      var c = current.context || {};
+      return c.tvdbId ? c.mediaType + ":" + c.tvdbId + (c.season != null && c.episode != null ? ":s" + c.season + ":e" + c.episode : "") : null;
+    }
     function persistProgress() {
       var keys = Object.keys(pendingProgress).sort(function (a, b) {
         return String(pendingProgress[b].watchedAt).localeCompare(String(pendingProgress[a].watchedAt));
@@ -40,7 +52,10 @@
         // Older TV browsers (Chromium before 81) refuse keepalive requests that need a CORS
         // preflight, so exit and completion saves failed outright there (issue #26). Retry
         // as an ordinary request; the app stays open after closing the player.
-        if (keepalive && !error.status) return api("progress", record, null, null, false);
+        if (keepalive && !error.status) {
+          fail("keepalive_refused", "warning", "This TV refused a keepalive progress save; Novi resent it normally.", null, null, null);
+          return api("progress", record, null, null, false);
+        }
         throw error;
       }).then(function (result) {
         if (!result || result.state !== "saved") throw new Error("Progress was not acknowledged.");
@@ -51,6 +66,7 @@
       }, function (error) {
         // Invalid or oversized payloads cannot succeed on replay. Retain transient failures.
         if ((error.status === 400 || error.status === 413) && pendingProgress[key] === record) {
+          fail("progress_rejected", "warning", "Novi refused a watch-progress save from this TV.", null, { status: error.status }, record.key);
           delete pendingProgress[key]; persistProgress();
         }
         throw error;
@@ -63,6 +79,8 @@
     function syncProgress(owner) {
       return Promise.all(Object.keys(pendingProgress).map(function (key) {
         var record = pendingProgress[key];
+        var ageHours = (Date.now() - Date.parse(record.watchedAt)) / 3600000;
+        if (ageHours >= 24) fail("progress_stuck", "warning", "A watch-progress save has waited over a day to send.", null, { ageHours: Math.round(ageHours) }, record.key);
         if (record.expectedUserId === owner) return sendProgress(record, false).catch(function () {});
       }));
     }
@@ -313,6 +331,8 @@
         if (!active(current)) return;
         if (convertCustom(current)) return;
         current.resumeFailed = true;
+        if (!current.custom && current.pendingPosition > 0) fail("resume_unreachable", "error", "Playback could not reach the saved position.", current, { position: Math.round(current.pendingPosition) });
+        else fail("playback_timeout", "error", "Playback took too long to start.", current, null);
         clearTimeout(current.resumeTimer);
         show(current.custom ? "Playback is taking too long. Try again." : current.pendingPosition > 0 ? "Could not reach the saved position. Try a new version or Start over." : "Playback is taking too long. Try a new version.");
       }, 25000);
@@ -327,7 +347,13 @@
           samplePosition(current);
           setStream(current, data.streamUrl, playbackPosition(current), video.paused);
           renew(current, data.refreshAfterSeconds);
-        }).catch(function () { if (active(current)) renew(current, 30); });
+          current.renewFailures = 0;
+        }).catch(function () {
+          if (!active(current)) return;
+          current.renewFailures = (current.renewFailures || 0) + 1;
+          if (current.renewFailures === 3) fail("stream_renew_failed", "warning", "The TV could not renew its playback link three times in a row.", current, null);
+          renew(current, 30);
+        });
       }, Math.max(5, seconds) * 1000);
     }
     function acquire(current, input, report) {
@@ -416,7 +442,9 @@
             startPositionSeconds: position || 0, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId });
         }).then(function (delivery) { begin(current, delivery, position); });
       }).catch(function (error) {
-        if (active(current)) show(error.message || "Playback could not start. Try a new version.");
+        if (!active(current)) return;
+        fail("playback_start_failed", "error", error.message || "Playback could not start.", current, { status: error.status || null, newVersion: Boolean(newVersion) });
+        show(error.message || "Playback could not start. Try a new version.");
       });
     }
     function begin(current, delivery, position) {
@@ -445,13 +473,16 @@
           startPositionSeconds: position, quality: "auto", subtitleStreamIndex: "off" }, null, { id: resolved.canonicalItemId })
           .then(function (delivery) { begin(current, delivery, position); });
       }).catch(function (error) {
-        if (active(current)) show(error.status === 404 ? "This video is no longer saved in AirLock." : error.message || "Playback could not start.");
+        if (!active(current)) return;
+        if (error.status !== 404) fail("playback_start_failed", "error", error.message || "Playback could not start.", current, { status: error.status || null });
+        show(error.status === 404 ? "This video is no longer saved in AirLock." : error.message || "Playback could not start.");
       });
     }
     /** My Content videos get one retry through TorBox's converted (H.264/AAC) stream when the TV can't decode the file. */
     function convertCustom(current) {
       if (!current || !current.custom || current.converted || !current.itemId || !active(current)) return false;
       current.converted = true;
+      fail("converted_stream", "warning", "The TV could not play this file directly, so it switched to TorBox's converted stream.", current, null);
       var profile = getDevice(), position = current.started ? playbackPosition(current) : 0;
       clearTimeout(current.watchdog);
       clearTimeout(current.renewal);
@@ -544,6 +575,8 @@
       var excluded = state.excluded.slice();
       if (state.sourcePath && excluded.indexOf(state.sourcePath) < 0) excluded.push(state.sourcePath);
       if (excluded.length > 8) excluded.shift();
+      // More than two new versions for one title points at a bad release choice.
+      if (excluded.length >= 3) fail("version_retries", "warning", "Try a New Version was used " + excluded.length + " times for one title.", state, { versions: excluded.length });
       samplePosition(state);
       open(state.context, state.returnTo, state.following, true, {
         owner: state.owner, generation: state.generation,
@@ -772,6 +805,7 @@
     };
     video.onerror = function () {
       if (state && video.getAttribute("src") && convertCustom(state)) return;
+      if (state && video.getAttribute("src")) fail("playback_error", "error", "This TV's player could not play the stream.", state, { mediaError: video.error ? video.error.code : null, started: Boolean(state.started) });
       if (state && video.getAttribute("src")) show(state.custom ? "This video could not play in this TV's player." : "This version could not play. Try a new version.");
     };
     function visibilityChanged() {

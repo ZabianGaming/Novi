@@ -4,6 +4,7 @@ import { OpenSubtitlesClient, subtitleFromTorBox, type SubtitleSearchInput, type
 import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, type SubtitleCacheSource, type SubtitleCacheStore } from "@/modules/subtitles/cache-store";
 import { getSubtitleConfiguration } from "@/modules/subtitles/config";
 import { resolveProviderSubtitle } from "@/modules/subtitles/resolver";
+import { reportFailure } from "@/modules/observability/report-failure";
 import { SubDlClient } from "@/modules/subtitles/subdl";
 import { TorBoxClient } from "@/modules/torbox/client";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -93,10 +94,18 @@ async function englishSubtitle(request: Request, another: boolean) {
   const { subtitle, error } = await resolveProviderSubtitle(input, providers, trace, { exclude, exhaustive: another });
   if (subtitle) return await remember(subtitle.vtt, subtitle.source, subtitle.id, subtitle.release, [...Array.from(exclude), subtitle.id].slice(-MAX_TRIED));
   const attempts = trace.join(",");
-  if (error) return problem(error.status, error.code, error.message, { headers: { "x-novi-subtitle-attempts": attempts } });
+  const subject = `${mediaType}:${tvdbId ?? title}${mediaType === "series" ? `:s${season}:e${episode}` : ""}`;
+  if (error) {
+    const quota = error.status === 429 || /quota/.test(error.code), rejectedKey = /rejected the configured API key/.test(error.message);
+    await reportFailure({ code: quota ? "subtitles.quota" : rejectedKey ? "subtitles.auth_rejected" : "subtitles.provider_failed", category: "subtitles",
+      severity: rejectedKey ? "error" : "warning", message: error.message, subject: rejectedKey || quota ? null : subject, detail: { providerCode: error.code, attempts } });
+    return problem(error.status, error.code, error.message, { headers: { "x-novi-subtitle-attempts": attempts } });
+  }
   if (another) return problem(404, "english_subtitle_no_alternative", "No other English subtitles were found for this file.", { headers: { "x-novi-subtitle-attempts": attempts } });
   // Only a clean miss from every provider is remembered; errors (quota, outages) are retried next time.
   await saveSubtitleMiss(cache, cacheKey, attempts);
+  // A warning: some titles genuinely have no English subtitle anywhere.
+  await reportFailure({ code: "subtitles.not_found", category: "subtitles", severity: "warning", message: "No English subtitle was found for this file.", subject, detail: { attempts } });
   return problem(404, "english_subtitle_not_found", "No matching English subtitle was found.", { headers: { "x-novi-subtitle-attempts": attempts } });
 }
 

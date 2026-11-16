@@ -173,6 +173,7 @@
 
   function expireRejectedSession(error, revision) {
     if (revision !== authRevision || !savedSessionRejected(error)) return false;
+    reportTvError("signed_out", "accounts", "warning", "The TV's saved sign-in was rejected, so it asked to sign in again.", null, null);
     storeRefreshToken(null);
     showLogin("Session expired. Sign in again.");
     return true;
@@ -227,6 +228,7 @@
         updateStatus.textContent = error.code === "release_access_missing" ? "GitHub release access is not configured for this server." :
           error.code === "release_access_rejected" ? "GitHub denied access to the release feed. Check the server's GitHub token." :
           "Could not check for updates. Try again later.";
+        reportTvError("update_check_failed", "tv", "warning", "The TV could not check for app updates.", null, { errorCode: error.code || null, status: error.status || null });
       }
     }).then(function () {
       updateRequest = null;
@@ -287,6 +289,56 @@
       operation === "acquire" ? 65000 : 35000);
   }
 
+
+  /**
+   * TV error reports for Settings > Diagnostics (issue #18). Reports wait in a small
+   * outbox, so a crash or a sign-out does not lose them; they go out once signed in.
+   * At most 10 per launch and one per code and subject, so a loop cannot flood the log.
+   */
+  var errorOutboxKey = "novi.tv.error-outbox.v1", errorsThisLaunch = 0, errorsSeen = {}, errorFlush = null;
+  function readErrorOutbox() {
+    try { var saved = JSON.parse(localStorage.getItem(errorOutboxKey) || "[]"); return Array.isArray(saved) ? saved.slice(-20) : []; }
+    catch { return []; }
+  }
+  function writeErrorOutbox(list) {
+    try { localStorage.setItem(errorOutboxKey, JSON.stringify(list.slice(-20))); } catch { /* Reports are best effort. */ }
+  }
+  function reportTvError(code, category, severity, message, subject, detail) {
+    try {
+      var key = code + "|" + (subject || "");
+      if (errorsSeen[key] || errorsThisLaunch >= 10) return;
+      errorsSeen[key] = true;
+      errorsThisLaunch++;
+      var list = readErrorOutbox();
+      list.push({ code: "tv." + code, category: category, severity: severity, message: String(message || code).slice(0, 500),
+        subject: subject ? String(subject).slice(0, 200) : null, detail: detail || null });
+      writeErrorOutbox(list);
+      flushTvErrors();
+    } catch { /* Reporting never breaks the app. */ }
+  }
+  function flushTvErrors() {
+    if (!session || errorFlush) return;
+    var list = readErrorOutbox();
+    if (!list.length) return;
+    var batch = list.slice(0, 10), device = null;
+    try { device = localStorage.getItem("novi.tv.playback-device"); } catch { /* Report without a device. */ }
+    errorFlush = playerRequest("errors", { source: "tv", deviceId: /^device_[a-f0-9]{32}$/.test(device || "") ? device : undefined, reports: batch })
+      .then(function () { writeErrorOutbox(readErrorOutbox().slice(batch.length)); }, function (error) {
+        // An invalid batch can never succeed; anything else stays queued for later.
+        if (error.status === 400) writeErrorOutbox(readErrorOutbox().slice(batch.length));
+      }).then(function () { errorFlush = null; });
+  }
+  window.addEventListener("error", function (event) {
+    var message = event && (event.message || event.error && event.error.message);
+    if (!message || /^Script error\.?$/i.test(message)) return;
+    reportTvError("crash", "tv", "error", message, view, { line: event.lineno || null, file: String(event.filename || "").split("/").pop().slice(0, 60) });
+  });
+  window.addEventListener("unhandledrejection", function (event) {
+    var reason = event && event.reason, message = reason && reason.message || (typeof reason === "string" ? reason : "");
+    if (!message || reason && reason.name === "AbortError" || /Request cancelled|Playback closed/.test(message)) return;
+    reportTvError("unhandled_rejection", "tv", "error", message, view, null);
+  });
+
   var progressSyncing = false;
   function retryTvProgress() {
     if (!session || !player || !player.hasPendingProgress() || progressSyncing) return Promise.resolve();
@@ -346,7 +398,7 @@
     }
     setTitlePlaybackActions(item, episode, context.nextEpisode, true, true);
     rebuildDetailRows();
-  }) : null;
+  }, reportTvError) : null;
   var titlePlayback, closedTitleProgress;
   function watchedTimeLabel(position) {
     return position > 0 ? position < 60 ? "Under 1 min watched" : Math.floor(position / 60) + " min watched" : "";
@@ -775,6 +827,7 @@
     }).catch(function (error) {
       if (error.status === 401 || error.status === 403) showLogin("Sign in again to update your library.");
       else if (detail.open && currentTitle === item) feedback.textContent = "Could not save the change. Try again.";
+      if (error.status !== 401 && error.status !== 403) reportTvError("library_action_failed", "library", "error", error.message || "A library change failed.", action + ":" + item.mediaType + ":" + item.tvdbId, { status: error.status || null });
     }).then(function () { writing = false; });
   }
 
@@ -1040,8 +1093,9 @@
       watchRail(list);
       rebuildDetailRows();
       episodeStatus.textContent = data.episodes && data.episodes.length ? "" : "No episodes in this season.";
-    }).catch(function () {
+    }).catch(function (error) {
       if (detail.open && revision === titleRequest) {
+        reportTvError("title_failed", "catalog", "error", "Title details could not load.", currentTitle ? currentTitle.mediaType + ":" + currentTitle.tvdbId : null, { status: error && error.status || null });
         episodeStatus.textContent = "Episodes could not load.";
         actionStatus.textContent = "Title details could not load.";
         retryTitle.hidden = false;
@@ -1158,6 +1212,7 @@
       collection = results[0];
       recommendations = results[1];
       if (!collection && !recommendations) {
+        reportTvError("related_failed", "catalog", "error", "Related movies could not load.", currentTitle ? "movie:" + currentTitle.tvdbId : null, null);
         relatedMovies.textContent = "Related movies could not load.";
         return;
       }
@@ -1396,6 +1451,7 @@
   function loadHome(term) {
     if (!session) return;
     retryTvProgress();
+    flushTvErrors();
     if (qrPairing) qrPairing.hide();
     byId("login-layout").hidden = true;
     if (!launchUpdateChecked) {
@@ -1551,7 +1607,10 @@
         if (current !== generation) return;
         if (error.status === 401 || error.status === 403) {
           showLogin(error.status === 403 ? "This account cannot access Novi preview." : "Session expired. Sign in again.");
-        } else failures++;
+        } else {
+          failures++;
+          reportTvError("section_failed", "catalog", "error", "A " + section + " row could not load.", section + ":" + (genre ? genre.slug : view), { status: error.status || null });
+        }
       }).then(function () {
         if (current !== generation) return;
         if (--remaining === 0) {
@@ -1579,7 +1638,8 @@
       status.textContent = rows[6] || rows[2] ? "" : "No results found.";
       var active = document.activeElement;
       if (page === 0 && !sidebarOpen && active === searchBack) focus((rows[6] || rows[2] || [])[0], true);
-    }).catch(function () {
+    }).catch(function (error) {
+      if (state.generation === generation && !(error && error.status === 401)) reportTvError("search_failed", "catalog", "error", "Search could not load.", null, { status: error && error.status || null });
       if (state.generation === generation) status.textContent = page === 0 ? "Search could not load. Go back to try again." : "More results could not load. Move to another result to retry.";
     }).then(function () { state.busy = false; });
   }
@@ -1722,6 +1782,7 @@
     }).catch(function (error) {
       if (current !== generation || signal.aborted) return;
       if (error.status === 401 || error.status === 403) { showLogin("Sign in again to load My Content."); return; }
+      reportTvError("my_content_failed", "my-content", "error", "My Content could not load.", null, { status: error.status || null });
       status.textContent = "My Content could not be loaded.";
       var retry = document.createElement("button");
       retry.type = "button";
@@ -2044,8 +2105,9 @@
       if (result.page > 0) pageButton("Previous titles", result.page - 1);
       if (result.hasNext) pageButton("More titles", result.page + 1);
       playlistPageStatus.textContent = titles.items.length ? "" : "This playlist is empty.";
-    }).catch(function () {
+    }).catch(function (error) {
       if (controller.signal.aborted) return;
+      reportTvError("playlist_failed", "playlists", "error", "A playlist could not load.", null, { status: error && error.status || null });
       playlistPageStatus.textContent = "Playlist could not load.";
       var retry = document.createElement("button");
       retry.type = "button";
