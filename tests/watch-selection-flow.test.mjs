@@ -1,3 +1,4 @@
+import * as savedMediaTypes from "../modules/acquisition/saved-media-types.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import vm from "node:vm";
@@ -13,19 +14,22 @@ import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { acceptsDynamicRange, dynamicRangeFileHint } from "../modules/profiles/dynamic-range.ts";
 
+class SavedMediaError extends Error { constructor(missingMigration) { super("Storage unavailable"); this.missingMigration = missingMigration; } }
 const hash = "a".repeat(40);
 const input = { title: "Example", year: "2020", tvdbId: 1, mediaType: "movie", query: "Example 2020", scope: "title", directOnly: true, streamingProfile: { preset: "balanced" }, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } };
 const ready = { id: 1, hash, name: "Example.2020.480p.x264", ready: true, cached: true, files: [{ id: 0, name: "Example.2020.480p.x264.mp4", size: 1e8, mediaType: "video/mp4", streamable: true }] };
 
-function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, reference) {
+function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, reference, library) {
   const counts = { account: 0, searches: 0, cache: 0, creates: 0, policy: 0 };
   const stages = [];
   const stored = [];
   const dependencies = {
+    "./saved-media-types.ts": savedMediaTypes,
+    "./saved-media-store.ts": { SavedMediaError, listSavedMedia: async (_target, id) => { if (library.error) throw library.error; return { ...library, versions: id ? library.versions.filter(version => version.id === id) : library.versions }; } },
     "../deployment/profile.ts": { deploymentMode: () => "cloud" },
     "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles) },
-    "./curated-torrents.ts": { lookupCuratedTorrent: async () => curatedFiles ? {
+    "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null },
     "./torbox-file-references.ts": {
@@ -34,7 +38,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ id: "balanced", quality: 70, efficientSize: 60 }) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => { counts.policy++; return { preferConservativeFormats: false }; } },
-    "./version-store": { versionItemKey: () => rejectedHashes.length ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })) },
+    "./version-store": { versionItemKey: () => rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })) },
     "./direct-format": { directFormatAllowed }, "./release-identity": identity,
     "./episode-scope.ts": episodes, "./anime.ts": anime,
     "./release-match": { hasPlausibleMediaIntent: () => true },
@@ -57,9 +61,9 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
-  const context = { exports: {}, require: name => dependencies[name] ?? {} };
+  const context = { exports: {}, process: { env: { NOVI_POLICY_STORE: library ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
 test("saved TorBox references bypass account listing, repair file IDs, and fall back when the torrent is gone", async () => {
@@ -134,4 +138,50 @@ test("ready-first selection never revives a rejected version or violates an SDR 
   const hdr = fixture([{ ...ready, name: "Example.2020.HDR10", files: [{ ...ready.files[0], name: "Example.2020.HDR10.mp4" }] }]);
   await assert.rejects(hdr.start({ hdrCapabilities: {}, streamingProfile: { preset: "balanced", hdrPreference: "sdr" } }), error => error.code === "no_acquisition_candidate");
   assert.equal(hdr.counts.searches, 1);
+});
+
+
+const manualVersion = { id: "11111111-1111-1111-1111-111111111111", media_type: "movie", tvdb_id: 1, edition: "theatrical", label: "Chosen movie", hash, file_path: ready.files[0].name, file_size: ready.files[0].size, torrent_id: 1, file_id: 0 };
+test("a manual default bypasses remembered files and account ranking, with no indexer search", async () => {
+  const f = fixture([ready], true, [], undefined, { hash, torrent_id: 99, file_id: 0 }, { versions: [manualVersion], defaultEdition: "theatrical" });
+  const result = await f.start();
+  assert.equal(result.streamHref, "/watch/1/0");
+  assert.equal(result.releaseTitle, "Chosen movie");
+  assert.equal(f.counts.account, 0); assert.equal(f.counts.searches, 0);
+});
+test("an explicit manual version fails without silently searching or changing editions", async () => {
+  const f = fixture([], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: null });
+  await assert.rejects(f.start({ savedVersionId: manualVersion.id }), error => error.code === "saved_version_unavailable");
+  assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+});
+test("an unavailable preferred standard source falls back without deleting its mapping", async () => {
+  const missing = { ...manualVersion, torrent_id: 99 };
+  const library = { versions: [missing], defaultEdition: "theatrical" };
+  const f = fixture([ready], true, [], undefined, undefined, library);
+  assert.equal((await f.start()).streamHref, "/watch/1/0");
+  assert.equal(library.versions[0].torrent_id, 99);
+});
+test("an unavailable preferred extended cut cannot fall back to the theatrical release", async () => {
+  const f = fixture([], true, [], undefined, undefined, { versions: [{ ...manualVersion, edition: "extended" }], defaultEdition: "extended" });
+  await assert.rejects(f.start(), error => error.code === "no_acquisition_candidate");
+  assert.equal(f.counts.searches, 1); assert.equal(f.counts.creates, 0);
+});
+
+test("a saved default suppresses speculative backup imports", async () => {
+ const f = fixture([ready], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: "theatrical" });
+ await f.prepare(); assert.equal(f.counts.account, 0); assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+});
+test("unmapped new episodes use discovery instead of inheriting another pack file", async () => {
+ const pack = { ...ready, name: "Example.S01", files: [{ ...ready.files[0], name: "Example.S01E01.mp4" }] };
+ const f = fixture([pack], true, [], undefined, undefined, { versions: [], defaultEdition: "unknown" });
+ await assert.rejects(f.start({ mediaType: "series", season: 1, episode: 3, query: "Example S01E03" }), error => error.code === "no_acquisition_candidate");
+ assert.equal(f.counts.searches, 1); assert.equal(f.counts.creates, 0);
+});
+
+test("an unapplied additive migration preserves ordinary playback; a preference outage does not ignore defaults", async () => {
+ const missing = fixture([ready], true, [], undefined, undefined, { error: new SavedMediaError(true) });
+ assert.equal((await missing.start()).streamHref, "/watch/1/0");
+ const outage = fixture([ready], true, [], undefined, undefined, { error: new SavedMediaError(false) });
+ await assert.rejects(outage.start(), error => error.code === "saved_version_unavailable" && error.status === 503);
+ assert.equal(outage.counts.account, 0); assert.equal(outage.counts.searches, 0);
 });

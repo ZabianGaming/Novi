@@ -1,0 +1,130 @@
+# Saved media versions (issue #27)
+
+Status: initial implementation on `feature/saved-media-versions`. The additive
+migration is prepared for manual review; it has not been applied by this work.
+This document records both the agreed direction and the remaining project work.
+
+## Product rules
+
+- Settings owns management; title details own viewing. Administrators curate
+  household sources; signed-in viewers may play saved versions.
+- Edition (theatrical, extended, director's cut, unrated, unknown) is separate
+  from encoding/quality. A title can have multiple encodings of each edition.
+- A torrent is shared storage. Each movie version or episode maps to a specific
+  full file path and size inside it. Movie collections, TV packs and different
+  cuts can share one magnet and one provider torrent.
+- Saving, preferring and protecting are independent. Protection covers the full
+  torrent; it does not select the preferred edition for managed titles.
+- Normal Watch tries the preferred edition's saved files, ranked by the existing
+  streaming fit and checked for device/HDR/language compatibility, then the normal
+  picker. An alternate-cut preference requires positive matching edition evidence
+  in automatic fallback; it must not silently become the theatrical cut.
+- Play version means an exact saved file. If unavailable/incompatible, explain
+  the failure and let the viewer choose an alternative. Never silently substitute.
+- Resume must preserve the viewed cut. Do not transfer a timestamp to a different
+  cut or substitute a protected optional copy. An explicit version switch starts
+  from the beginning in the initial implementation.
+- TV coverage describes verified mapped episodes, not a promise about a release
+  called "Complete". Missing/new episodes use ordinary discovery.
+- Automatic scans and live candidate refreshes must never replace manual entries.
+  Removing a mapping never deletes its torrent or releases protection.
+
+## Initial implementation
+
+**Settings → Library → Saved versions** has Movies, TV shows and Automatic picks
+sections. Existing curated-link management is retained in Automatic picks.
+
+For a catalog title, administrators can search enabled indexers for v1 magnets,
+paste a magnet, or inspect existing TorBox torrents. Search results are candidates,
+not verified matches. Cache status is an observation; cached-only submission guards
+against an entry expiring before import. Uncached imports remain an explicit action
+in TorBox during this phase. Existing account torrents are reused by hash.
+
+After a torrent is ready, choose a complete movie file, enter a label and edition,
+and optionally prefer that edition for normal Watch. Save another encoding in the
+same way. Choose another catalog movie to map another file from the same pack.
+There is no bulk automatic movie-pack match/accept operation yet.
+
+For TV, Match aired episodes proposes unambiguous season/episode filename matches.
+Review the file selectors, correct or omit mappings, then save the selected rows.
+Specials are supported. Ambiguous/missing files remain unselected. Combined-episode
+files are not mapped to multiple episodes automatically. Suggestions/batches and
+the title management list are bounded to 500 rows; episode review pages show 20
+rows. Playback queries each exact episode independently, so future episodes are
+not hidden by a saved pack.
+
+The torrent inspection section displays full size, quota and protection status.
+Protection/release confirms the full-torrent effect, including shared account use
+outside the current environment. Acceptance and pending confirmation are distinct.
+No provider storage changes occur merely by saving a mapping.
+
+The React title-detail action bar offers Play version for a movie or the current
+series playback target. The chooser lists labels, edition, file size and full path.
+Availability is verified on selection. Explicit selection ignores old resume
+positions. Existing normal playback clients, including TV, use manual defaults
+through the shared acquisition service. The standalone TV version chooser is not
+implemented yet.
+
+Resume identifies currently mapped manual sources and retains the same file;
+provider/storage errors remain errors. For managed titles it no longer replaces
+the old source with an unrelated protected copy. An unavailable/incompatible
+manual source requires a deliberate version choice or Start over.
+
+## Storage and rollout
+
+Review `supabase/migrations/202611160002_saved_media_versions.sql` and apply it
+manually. Preview and production share a database; this schema change reaches both
+immediately. No existing curation tables or RPCs are changed.
+
+- `novi_saved_media_torrents`: one canonical v1 magnet per server/account/hash.
+- `novi_saved_media_versions`: durable title/episode-to-file mappings and labels.
+- `novi_saved_media_preferences`: household preferred edition per title/account.
+- `novi_save_media_versions`: atomic source/mapping/default publication.
+
+RLS denies browser roles; server routes enforce administrator mutation privileges.
+All records are scoped to the Novi server and current credential-derived TorBox
+account scope. Changing credentials currently requires relinking; export and account
+reconciliation are follow-ups. Preview provider actions still affect the shared
+TorBox account even though Novi records are server-scoped.
+
+Before this migration is applied, normal playback retains its previous behavior;
+the management/chooser reports the missing database update. Once available, a
+temporary preference-store outage stops selection rather than ignoring a known
+edition preference. Magnets, credentials and temporary stream URLs are not included
+in viewer lists. Source records are retained after the last mapping is removed;
+orphan cleanup/export will be deliberate follow-up work.
+
+## Remaining implementation phases
+
+1. **Resume identity and recovery:** durable edition/version identity in history,
+   separate per-version positions with title-level history, safe account-ID repair
+   and cached reimport, file-specific rejection instead of whole-hash rejection,
+   measured metadata and safe preview playback before publishing a mapping.
+2. **Pack workflow:** bulk movie matching with individual review, pack coverage
+   comparison/replacement, explicit episode/season overrides and precedence,
+   pagination beyond 500 episodes, verified alternate numbering and title aliases.
+   Do not assume equal filenames prove episode order. Multi-part movies, disc
+   images and seamless branching require their own playback support.
+3. **Viewer surfaces:** Play version in the standalone TV client and per-episode
+   actions, grouping by edition with automatic encoding selection, remembered
+   session choices, accessible edition details and optional personal preferences.
+4. **Edition discovery without manual saves:** discover on demand, distinguish
+   known editions from indexer labels and verified playable copies, retain evidence
+   provenance and administrator corrections, bound searches and cache their results.
+   No comprehensive metadata provider is assumed. Search aliases must not weaken
+   title/year identity checks.
+5. **Operations:** durable jobs for uncached acquisition and long pack processing,
+   idempotent retries and reconciliation of database/provider partial outcomes,
+   optimistic concurrency, failure backoff, export/import, credential reconciliation
+   and selection diagnostics. Queue/download budgets must include other account use.
+
+No schema application, live torrent import, AirLock mutation, or real-media playback
+is performed by automated validation. Acceptance after migration should cover
+1080p/4K theatrical and extended variants, a shared movie pack, partial TV coverage,
+new episode fallback, exact-source failure, resume and independent protection.
+
+Initial validation: all 1,573 application tests and the application build pass,
+along with TypeScript and scoped ESLint. Tests cover atomic shared-pack storage,
+role/account/server isolation, cached import reuse, invalid/duplicate episode
+mappings, exact/default/fallback playback, alternate-cut exclusion, managed-source
+resume, skipped speculative imports and unapplied-migration compatibility.

@@ -43,6 +43,7 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
   const tvControls = await load('app/tv/title-controls.tsx',{'./controls':{TvButton:props=>jsx.jsx('button',{disabled:props.disabled||props.busy,children:props.children}),TvStatus:({children,error})=>jsx.jsx('p',{role:error?'alert':'status',children})},'./icons':{TvIcon:()=>null},'../watchlist-button':{WatchlistButton:marker('Watchlist')}});
   const tvPreparation = await load('app/tv/title-preparation.tsx',{'./title-preparation-lock.ts':await import('../app/tv/title-preparation-lock.ts')});
   const playbackUi = await load("app/title-actions.tsx", {
+    "./saved-version-picker": { SavedVersionPicker: marker("Play version") },
     "./downloads/download-button": { DownloadButton: marker("Download") },
     "./airlock-controls": { AirlockControls: marker("Retention") },
     "./retention-controls": { RetentionControls: marker("Retention") },
@@ -62,9 +63,9 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
   const html = renderToStaticMarkup(tree);
   assert.equal((html.match(/data-test-launcher/g) || []).length, 1);
   assert.match(html, /Loading playback/); assert.match(html, /Watchlist/);
-  assert.doesNotMatch(html, /Download|Versions|Playlist|title-management/);
+  assert.doesNotMatch(html, /Download|Versions|Play version|Playlist|title-management/);
   const standard = renderToStaticMarkup(jsx.jsx(playbackUi.TitleActions, { title }));
-  assert.match(standard, /Download/); assert.doesNotMatch(standard, /Versions|title-management/, "playback source maintenance lives in Settings > TorBox");
+  assert.match(standard, /Download/); assert.match(standard, /Play version/); assert.doesNotMatch(standard, /title-management/, "source management remains in Settings");
   const props={episodeKey:'1:1',label:'Play',loaded:true,blocked:false,restart:false,available:true,completed:false,marking:false,progress:null,message:'https://example.invalid/private-source',onPlay(){},onCancel(){},onWatched(){}};
   const preparing=renderToStaticMarkup(jsx.jsx(tvControls.TvEpisodeActionBar,{...props,watching:true,failure:null}));
   assert.match(preparing,/Cancel preparation/);assert.doesNotMatch(preparing,/example.invalid|private-source/);

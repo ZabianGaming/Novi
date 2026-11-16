@@ -70,6 +70,7 @@ describe each delivered part.
 
 ## Planning
 
+- [Saved media versions](planning/saved-media-versions.md) — issue #27 design, initial manual manager, migration and remaining phases.
 - [Future improvements](planning/future-improvements.md) — deferred work and known issues to revisit.
 - [Code audit and remediation plan](planning/code-audit-2026-11-13.md) — the 2026-11-13 audit and its work packages.
 - [My Content design](planning/my-content-design.md) — AirLock personal videos and collections (issue #22).

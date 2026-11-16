@@ -1,4 +1,5 @@
 "use client";
+import { SavedVersionPicker } from "./saved-version-picker";
 import { selectSeriesPlayback } from "./series-playback";
 import { DownloadButton } from "./downloads/download-button";
 import { AirlockControls } from "./airlock-controls";
@@ -69,6 +70,7 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
     <div className={actionStyles.toolbar} data-novi-title-toolbar="" data-novi-media-actions="">
       <div className={actionStyles.primary}>
       {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <button data-novi-action="play" data-tv-primary-ready={canPrepare} className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching} aria-busy={watching}><WatchIcon /><span className={styles.watchButtonText}><span aria-hidden={watching}>{watchLabel}</span>{watching ? <span>Preparing…</span> : null}</span></button> : null}
+      {!unreleasedMovie && (title.mediaType === "movie" || seriesAction) ? <SavedVersionPicker title={title} target={watchTarget} className={styles.startOver} disabled={watching} onMessage={setMessage} /> : null}
       {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button data-novi-action="auxiliary" data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
       {watching && launchPlayback ? <button data-novi-action="auxiliary" data-episode-cancel className={styles.startOver} type="button" onClick={cancel}>Cancel</button> : null}
       </div>

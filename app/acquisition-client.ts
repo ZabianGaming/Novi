@@ -22,18 +22,18 @@ export async function prepareWatch(title: ActionTitle, target: RequestTarget, si
   } catch { /* Speculative discovery must not surface playback errors. */ }
 }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { savedVersionId?: string; rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
   const device = await measuredWebDeviceForPlayback();
   update("Checking playback capabilities...");
   const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
   if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");
-  const body = { ...acquisitionBody(title, target), download: options.download === true, directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
+  const body = { ...acquisitionBody(title, target), ...(options.savedVersionId ? { savedVersionId: options.savedVersionId } : {}), download: options.download === true, directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
   if (options.rejectSource) {
     update("Removing this version from future selections…");
     const rejected = await fetchWithTorBoxRetry("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, phase: "reject", rejectSource: options.rejectSource }), signal }, update);
     if (!rejected.ok) { const problem = await rejected.json().catch(() => null) as { detail?: string } | null; throw new Error(problem?.detail || "Novi could not save this version rejection. Try again."); }
   }
-  if (options.resume !== false && !options.preferSdr && !options.excludedSources?.length && target.kind !== "season") {
+  if (!options.savedVersionId && options.resume !== false && !options.preferSdr && !options.excludedSources?.length && target.kind !== "season") {
     update("Checking your previously watched file…");
     const previous = await previousPlaybackSource({ tvdbId:title.tvdbId, mediaType:title.mediaType, seasonNumber:target.seasonNumber, episodeNumber:target.episodeNumber },device.id,update,signal);
     if (previous) { update("Checking the saved file for this device…"); return previous; }
@@ -41,6 +41,7 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
   update("Finding a playable copy…");
   const payload = await postWatch({ ...body, phase: "acquire" }, signal, update);
   if (payload.streamHref) return payload.streamHref;
+  if (options.savedVersionId) throw new Error(payload.detail || "This version is not ready. Choose another version or use normal Watch.");
   update(payload.detail || "TorBox is preparing the selected release…");
   return pollWatch(title, target, payload, update, body, signal);
 }

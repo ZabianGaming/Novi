@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-11-16 - Saved media versions: initial implementation (issue #27)
+
+- **System Settings > Library > Saved versions** adds Movies and TV shows alongside
+  the existing automatic picks. Search releases, paste a cached magnet or inspect
+  account torrents; review exact files, save labeled editions/encodings and choose
+  a household preferred edition. TV packs map reviewed aired episodes; unmapped
+  and newly released episodes retain automatic discovery.
+- Movie collections and TV packs share a single stored magnet with individual file
+  mappings. Saving/removing a version does not alter provider storage. AirLock is a
+  separate full-torrent action with quota, shared-use confirmation and pending status.
+- Manual defaults precede remembered/account sources; automatic fallback retains
+  requested alternate-cut evidence. React title pages offer **Play version** for
+  exact saved files, starting from the beginning. Managed-title resume retains the
+  viewed file rather than switching to another AirLocked copy.
+- Needs manual review/application of `202611160002_saved_media_versions.sql`.
+  Until then ordinary playback is preserved and saved-version controls explain the
+  database requirement. No live imports or protection changes are made by tests.
+- Initial scope: cached imports, ready single-file movies and reviewed episode
+  mappings. Standalone TV version selection, automatic edition discovery, durable
+  jobs, richer pack tools and per-version progress remain tracked in
+  `docs/planning/saved-media-versions.md`.
+
 ## 2026-11-16 - Error logging for analysis (issue #18)
 
 - New **Settings > Diagnostics > Errors** view: failures grouped by type, with

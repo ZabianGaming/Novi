@@ -1,3 +1,5 @@
+import { listSavedMedia, SavedMediaError } from "@/modules/acquisition/saved-media-store";
+import { mappedFile } from "@/modules/acquisition/saved-media-types";
 import { deploymentMode } from "@/modules/deployment/profile";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
@@ -61,7 +63,16 @@ export async function POST(request: Request) {
     const registered = providerKey ? await sourceByProviderKey(database, provider, providerKey) : null;
     if (registered?.item_id !== expectedItem) return missing();
     const streamingProfile = await readAccountStreamingProfile(user.id);
-    const protectedCopy = await preferredAirlockWatch({
+    let manualVersion = null;
+    let managedTitle = false;
+    if (typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" && target.torrentId) {
+      try {
+        const library = await listSavedMedia({ mediaType: saved.mediaType, tvdbId: saved.tvdbId, season: saved.seasonNumber, episode: saved.episodeNumber });
+        managedTitle = library.versions.length > 0 || library.defaultEdition !== null;
+        manualVersion = library.versions.find(version => version.torrent_id === Number(target.torrentId) && version.file_id === Number(target.fileId)) ?? null;
+      } catch (error) { if (!(error instanceof SavedMediaError && error.missingMigration)) return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
+    }
+    const protectedCopy = !managedTitle ? await preferredAirlockWatch({
       tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
       season: saved.seasonNumber, episode: saved.episodeNumber,
       absoluteEpisode: context.absoluteEpisode, episodeName: context.episodeName, isAnime: context.isAnime,
@@ -69,24 +80,26 @@ export async function POST(request: Request) {
       directOnly: (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,
       streamingProfile,
       hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs) },
-    });
+    }) : null;
     const protectedTarget = protectedCopy?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
     if (protectedTarget) target = { ...target, torrentId: protectedTarget[1], fileId: protectedTarget[2], assetId: undefined };
+    const unavailable = () => manualVersion ? problem(409, "saved_version_unavailable", "Your saved version cannot resume on this device. Choose another version or Start over; Novi has kept your place.") : missing();
     let pathname: string;
     if (target.torrentId && target.fileId) {
       const torrentId = Number(target.torrentId); const fileId = Number(target.fileId);
       if (!integer(torrentId, 1) || !integer(fileId, 0)) return missing();
       const download = await new TorBoxClient().getDownload(torrentId);
+      if (manualVersion && (!download?.ready || mappedFile(manualVersion, download)?.id !== fileId)) return problem(409, "saved_version_unavailable", "Your previously watched saved version is unavailable. Choose another version or Start over; Novi has kept your place.");
       if (!download) return missing();
       const acceptsLanguage = (name: string) => acceptsPlaybackLanguage(name, context.isAnime, streamingProfile.releaseLanguage, saved.name, context.episodeName);
-      if (!acceptsLanguage(download.name)) return missing();
+      if (!acceptsLanguage(download.name)) return unavailable();
       const scope = await versionAccountScope();
-      if (scope && download.hash && (await readVersions(database, scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return missing();
+      if (scope && download.hash && (await readVersions(database, scope, expectedItem)).some(row => row.rejected && row.hash === download.hash)) return unavailable();
       if (!download.ready) return Response.json({ state: "preparing", jobId: String(download.id), detail: "TorBox is still preparing your previously watched file." }, { headers });
-      if (!download.files.some((file) => file.id === fileId && file.streamable)) return missing();
+      if (!download.files.some((file) => file.id === fileId && file.streamable)) return unavailable();
       const file = download.files.find(file => file.id === fileId)!;
-      if (!acceptsLanguage(file.name)) return missing();
-      if ((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return missing();
+      if (!acceptsLanguage(file.name)) return unavailable();
+      if ((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return unavailable();
       if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
       }

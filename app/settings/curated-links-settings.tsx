@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SavedMediaSettings } from "./saved-media-settings";
+import savedStyles from "./saved-media.module.css";
 import { useSettingsPane } from "./settings-workspace";
 import settings from "./settings.module.css";
 import styles from "./curated-links.module.css";
@@ -19,6 +21,17 @@ const formatSize = (size: number | null) => {
 };
 
 export function CuratedLinksSettings() {
+  const [tab, setTab] = useState<"movie" | "series" | "automatic">("movie");
+  return <section className={settings.section}>
+    <div className={settings.heading}><h2>Saved versions</h2><span>Choose exact movie and episode files, set a preferred edition, and protect shared torrents independently.</span></div>
+    <div className={savedStyles.tabs} role="group" aria-label="Saved version sections">{([["movie", "Movies"], ["series", "TV shows"], ["automatic", "Automatic picks"]] as const).map(([id, name]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>)}</div>
+    <div hidden={tab !== "movie"}><SavedMediaSettings mediaType="movie" /></div>
+    <div hidden={tab !== "series"}><SavedMediaSettings mediaType="series" /></div>
+    <div hidden={tab !== "automatic"}><AutomaticCuratedLinksSettings /></div>
+  </section>;
+}
+
+function AutomaticCuratedLinksSettings() {
   const pane = useSettingsPane();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("all");
@@ -86,7 +99,7 @@ export function CuratedLinksSettings() {
   }
 
   return <section className={settings.section}>
-    <div className={settings.heading}><h2>Saved links</h2><span>Browse the releases Novi has saved for playback. Fetch a replacement when a release is unsuitable.</span></div>
+    <div className={settings.heading}><h3>Automatic picks</h3><span>Browse the releases Novi has saved for playback. Fetch a replacement when a release is unsuitable.</span></div>
     <div className={styles.filters}>
       <label>Search<input type="search" maxLength={150} placeholder="Release title or TVDB ID" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
       <label>Media<select value={type} onChange={event => { setType(event.target.value); setPage(0); }}><option value="all">All media</option><option value="movie">Movies</option><option value="series">TV shows</option></select></label>
