@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-16 - Saved version filenames at a glance
+
+- Show each saved file's full name directly beneath its version label, followed
+  by edition, file size and episode information. Filenames no longer require
+  expanding a details control.
+
+
 ## 2026-11-16 - Version Manager layout and task tabs
 
 - Catalog matches use consistently sized title cards without the redundant action

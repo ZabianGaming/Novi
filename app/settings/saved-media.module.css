@@ -22,3 +22,5 @@
 .providerNotice{margin-top:24px;color:var(--text-secondary);font-size:.85rem}.preferenceDetails{margin-block:18px}.airlockControl{margin-top:14px}.airlockControl .inline{align-items:center}.manager .helpButton{display:inline-grid;place-items:center;flex:none;width:40px;min-height:40px;padding:0;border-radius:50%;font-weight:700}
 .closeOverlay{position:absolute;inset:0;z-index:10;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.65)}.closePrompt{width:min(440px,100%);box-sizing:border-box;padding:22px;border:1px solid rgba(var(--brand-tint),.4);border-radius:10px;background:var(--surface-1);box-shadow:0 12px 40px rgba(0,0,0,.4)}.closePrompt .inline{margin-bottom:0}
 @media(max-width:760px){.workspace{inset:0;margin:auto!important}.candidates{max-height:42dvh}.manager .titleChoice{height:108px}.workspaceFooter{flex-wrap:wrap}}
+
+.savedFilename{display:block;overflow-wrap:anywhere;white-space:normal;line-height:1.45}
