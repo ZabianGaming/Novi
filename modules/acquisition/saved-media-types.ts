@@ -45,3 +45,8 @@ export function mappedFile<T extends { id: number; name: string; size: number | 
     && (version.file_size === null || file.size === version.file_size));
   return files.length === 1 ? files[0] : null;
 }
+
+/** A named file's edition overrides its pack label; otherwise use the release hint. */
+export function fileEditionMatches(fileName: string, releaseName: string, edition?: Edition | null) {
+  return editionMatches(detectEdition(fileName) === "unknown" ? releaseName : fileName, edition);
+}

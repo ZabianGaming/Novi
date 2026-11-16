@@ -15,12 +15,14 @@ This document records both the agreed direction and the remaining project work.
   cuts can share one magnet and one provider torrent.
 - Saving, preferring and protecting are independent. Protection covers the full
   torrent; it does not select the preferred edition for managed titles.
-- Normal Watch tries the preferred edition's saved files, ranked by the existing
+- Normal Watch uses Standard / theatrical unless Preferred Edition is set. It
+  tries that edition's saved files, ranked by the existing
   streaming fit and checked for device/HDR/language compatibility, then the normal
   picker. An alternate-cut preference requires positive matching edition evidence
   in automatic fallback; it must not silently become the theatrical cut.
-- Play version means an exact saved file. If unavailable/incompatible, explain
-  the failure and let the viewer choose an alternative. Never silently substitute.
+- Play version offers editions with automatic source selection inside that cut;
+  manually saved sources take priority without changing Preferred Edition. Its
+  expandable exact-file choices fail rather than substituting another source.
 - Resume must preserve the viewed cut. Do not transfer a timestamp to a different
   cut or substitute a protected optional copy. An explicit version switch starts
   from the beginning in the initial implementation.
@@ -59,7 +61,10 @@ outside the current environment. Acceptance and pending confirmation are distinc
 No provider storage changes occur merely by saving a mapping.
 
 The React title-detail action bar offers Play version for a movie or the current
-series playback target. The chooser lists labels, edition, file size and full path.
+series playback target. Movies group choices by edition, using saved assertions
+and a reviewed six-film LOTR/Hobbit Extended seed. No global metadata feed is
+connected. See [edition discovery](movie-edition-discovery.md). Exact-file choices
+list labels, edition, file size and full path; TV retains exact episode choices.
 Availability is verified on selection. Explicit selection ignores old resume
 positions. Existing normal playback clients, including TV, use manual defaults
 through the shared acquisition service. The standalone TV version chooser is not
@@ -160,7 +165,7 @@ orphan cleanup/export will be deliberate follow-up work.
    Do not assume equal filenames prove episode order. Multi-part movies, disc
    images and seamless branching require their own playback support.
 3. **Viewer surfaces:** Play version in the standalone TV client and per-episode
-   actions, grouping by edition with automatic encoding selection, remembered
+   actions, remembered
    session choices, accessible edition details and optional personal preferences.
 4. **Edition discovery without manual saves:** discover on demand, distinguish
    known editions from indexer labels and verified playable copies, retain evidence

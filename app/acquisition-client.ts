@@ -1,3 +1,4 @@
+import type { Edition } from "@/modules/acquisition/saved-media-types";
 import { previousPlaybackSource } from "./resume-source";
 import { fetchWithTorBoxRetry } from "./torbox-retry";
 import { abortableDelay } from "./browser-timers.ts";
@@ -22,18 +23,18 @@ export async function prepareWatch(title: ActionTitle, target: RequestTarget, si
   } catch { /* Speculative discovery must not surface playback errors. */ }
 }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { savedVersionId?: string; rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { edition?: Exclude<Edition, "unknown">; savedVersionId?: string; rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
   const device = await measuredWebDeviceForPlayback();
   update("Checking playback capabilities...");
   const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
   if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");
-  const body = { ...acquisitionBody(title, target), ...(options.savedVersionId ? { savedVersionId: options.savedVersionId } : {}), download: options.download === true, directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
+  const body = { ...acquisitionBody(title, target), edition: options.edition, ...(options.savedVersionId ? { savedVersionId: options.savedVersionId } : {}), download: options.download === true, directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
   if (options.rejectSource) {
     update("Removing this version from future selections…");
     const rejected = await fetchWithTorBoxRetry("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...body, phase: "reject", rejectSource: options.rejectSource }), signal }, update);
     if (!rejected.ok) { const problem = await rejected.json().catch(() => null) as { detail?: string } | null; throw new Error(problem?.detail || "Novi could not save this version rejection. Try again."); }
   }
-  if (!options.savedVersionId && options.resume !== false && !options.preferSdr && !options.excludedSources?.length && target.kind !== "season") {
+  if (!options.edition && !options.savedVersionId && options.resume !== false && !options.preferSdr && !options.excludedSources?.length && target.kind !== "season") {
     update("Checking your previously watched file…");
     const previous = await previousPlaybackSource({ tvdbId:title.tvdbId, mediaType:title.mediaType, seasonNumber:target.seasonNumber, episodeNumber:target.episodeNumber },device.id,update,signal);
     if (previous) { update("Checking the saved file for this device…"); return previous; }
@@ -88,6 +89,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
     if (title.isAnime) parameters.set("isAnime", "1");
     if (title.year) parameters.set("year", title.year);
     if (payload.jobId) parameters.set("jobId", payload.jobId);
+    if ("edition" in retryBody && typeof retryBody.edition === "string") parameters.set("edition", retryBody.edition);
     if (retryBody.runtimeMinutes) parameters.set("runtimeMinutes", String(retryBody.runtimeMinutes));
     if (retryBody.seasonEpisodeCount) parameters.set("seasonEpisodeCount", String(retryBody.seasonEpisodeCount));
     if (Number.isInteger(target.seasonNumber)) parameters.set("season", String(target.seasonNumber));

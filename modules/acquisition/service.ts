@@ -45,9 +45,9 @@ import { listKeptRetentionPolicies, type RetentionTarget } from "../library/rete
 import { lookupCuratedTorrent, promoteCuratedTorrent, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
 import { readTorBoxFileReference, rememberTorBoxFile } from "./torbox-file-references.ts";
 import { listSavedMedia, SavedMediaError } from "./saved-media-store.ts";
-import { editionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
+import { editionMatches, fileEditionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
 
-export interface AcquisitionInput extends HdrContext { savedVersionId?: string; requestedEdition?: Edition | null; manualVersions?: SavedMediaVersion[]; manualLibraryVersions?: SavedMediaVersion[]; successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
+export interface AcquisitionInput extends HdrContext { savedVersionId?: string; edition?: Edition; requestedEdition?: Edition | null; manualVersions?: SavedMediaVersion[]; manualLibraryVersions?: SavedMediaVersion[]; successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; is_anime: number; episode_map: string; minimum_audio_tier: number; created_at: string; updated_at: string; }
 
@@ -188,7 +188,7 @@ async function curatedPreview(client: TorBoxClient, pick: Omit<CuratedTorrent, "
 
 async function promoteVerifiedLiveRelease(client: TorBoxClient, pick: CuratedTorrent, input: AcquisitionInput, candidate: NormalizedIndexerResult, hash: string, magnet: string) {
   const profile = normalizeStreamingProfile(input.streamingProfile);
-  if (input.requestedEdition || pick.hash === hash || (input.mediaType === "series" && pick.scope % 10000 === 0)
+  if (input.requestedEdition && input.requestedEdition !== "theatrical" || pick.hash === hash || (input.mediaType === "series" && pick.scope % 10000 === 0)
     || profile.preset !== "balanced" || profile.gbPerHour !== 1 || profile.releaseLanguage !== "english"
     || profile.hdrPreference !== "auto" || input.preferCompatible || input.preferConservativeFormats || input.download
     || input.rejectedVersionHashes?.length || input.excludedSources?.length) return;
@@ -784,7 +784,7 @@ async function localRangeAllowed(id: string, input: AcquisitionInput) {
 function allowedWatchFile(download: TorBoxDownload, file: TorBoxDownload["files"][number], input: AcquisitionInput, mapped = false) {
   const language = input.streamingProfile?.releaseLanguage;
   const knownEdition = input.manualLibraryVersions?.find(version => version.hash === download.hash && version.file_path === file.name)?.edition;
-  const editionAllowed = !input.requestedEdition || (knownEdition && knownEdition !== "unknown" ? knownEdition === input.requestedEdition : editionMatches(file.name, input.requestedEdition));
+  const editionAllowed = !input.requestedEdition || (knownEdition && knownEdition !== "unknown" ? knownEdition === input.requestedEdition : fileEditionMatches(file.name, download.name, input.requestedEdition));
   if (language === "english" && ![download.name, file.name].every(name =>
     acceptsPlaybackLanguage(name, input.isAnime, language, input.title, input.episodeName))) return false;
   return !input.rejectedVersionHashes?.includes(download.hash ?? "") && (mapped || movieFileMatches(download, file, input) && editionAllowed) && directFormatAllowed(file.name, input, download.name) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
@@ -825,14 +825,14 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = 
   const providerStreaming = Boolean(input.directOnly && !input.download && await client.supportsWebStreaming().catch(() => false));
   let manualVersions: SavedMediaVersion[] = [];
   let manualLibraryVersions: SavedMediaVersion[] = [];
-  let requestedEdition = input.requestedEdition;
+  let requestedEdition = input.edition ?? input.requestedEdition;
   if (typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" && input.tvdbId > 0 && (input.mediaType === "movie" || input.season != null && input.episode != null)) {
     try {
       const library = await listSavedMedia(input, input.savedVersionId);
       manualLibraryVersions = library.versions;
-      const edition = input.savedVersionId ? library.versions[0]?.edition : library.defaultEdition;
+      const edition = input.savedVersionId ? library.versions[0]?.edition : input.edition ?? library.defaultEdition ?? (input.mediaType === "movie" ? "theatrical" : "unknown");
       requestedEdition = input.mediaType === "movie" && edition && edition !== "unknown" ? edition : null;
-      manualVersions = input.savedVersionId ? library.versions : library.versions.filter(version => version.edition === library.defaultEdition);
+      manualVersions = input.savedVersionId ? library.versions : library.versions.filter(version => version.edition === edition);
     } catch (error) {
       if (input.savedVersionId || !(error instanceof SavedMediaError && error.missingMigration)) throw new AcquisitionError("Saved version preferences could not be checked. Try again shortly.", 503, "saved_version_unavailable");
       // An unapplied additive migration must not break ordinary playback.

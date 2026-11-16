@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-16 - Edition-specific manual source priority
+
+- Saved sources take priority whenever their edition is requested, independently
+  of Preferred Edition. Ordinary movie Watch uses Standard / theatrical unless a
+  preferred edition is explicitly set; saving an optional cut does not change it.
+- Play version groups movies by edition and falls back within the requested cut.
+  Exact saved-file choices remain available and never silently substitute. Edition
+  choices start fresh and persist through acquisition polling and source retries.
+- Offer Extended for the six reviewed LOTR/Hobbit titles even without saved files,
+  matching exact IMDb identities. Opening the chooser performs no indexer search;
+  availability is checked on selection. Document metadata-provider research and
+  the remaining work for a broader edition catalog. No schema migration added.
+
 ## 2026-11-16 - Saved version filenames at a glance
 
 - Show each saved file's full name directly beneath its version label, followed

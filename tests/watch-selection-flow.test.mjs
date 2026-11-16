@@ -185,3 +185,43 @@ test("an unapplied additive migration preserves ordinary playback; a preference 
  await assert.rejects(outage.start(), error => error.code === "saved_version_unavailable" && error.status === 503);
  assert.equal(outage.counts.account, 0); assert.equal(outage.counts.searches, 0);
 });
+
+
+test("an explicit edition uses its manual pick regardless of the ordinary Watch preference", async () => {
+ const extended = { ...manualVersion, edition: "extended", label: "Manual extended" };
+ const other = { ...ready, id: 2, hash: "b".repeat(40) };
+ const library = { versions: [extended], defaultEdition: "theatrical" };
+ const f = fixture([other, ready], true, [], undefined, { hash: other.hash, torrent_id: 2, file_id: 0 }, library);
+ assert.equal((await f.start({ edition: "extended" })).releaseTitle, "Manual extended");
+ assert.equal(f.counts.account, 0); assert.equal(f.counts.searches, 0); assert.equal(library.defaultEdition, "theatrical");
+});
+test("saving only an optional Extended source never makes it the ordinary movie default", async () => {
+ const extended = { ...manualVersion, edition: "extended" };
+ const standard = { ...ready, id: 2, hash: "b".repeat(40) };
+ const f = fixture([ready, standard], true, [], undefined, undefined, { versions: [extended], defaultEdition: null });
+ assert.equal((await f.start()).streamHref, "/watch/2/0");
+ assert.equal((await f.start({ edition: "extended" })).streamHref, "/watch/1/0");
+});
+test("explicit Standard overrides a preferred Extended edition and tries saved Standard first", async () => {
+ const standard = { ...manualVersion, label: "Manual standard" };
+ const f = fixture([ready], true, [], undefined, undefined, { versions: [standard], defaultEdition: "extended" });
+ assert.equal((await f.start({ edition: "theatrical" })).releaseTitle, "Manual standard"); assert.equal(f.counts.searches, 0);
+});
+test("the ordinary Standard edition automatically uses its saved source without a preference setting", async () => {
+ const f = fixture([ready], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: null });
+ assert.equal((await f.start()).releaseTitle, "Chosen movie"); assert.equal(f.counts.account, 0);
+});
+
+test("an unavailable explicit Extended mapping falls back to another Extended source, never Standard", async () => {
+ const extended = { ...ready, id: 2, hash: "b".repeat(40), name: "Example.2020.Extended.480p.x264", files: [{ ...ready.files[0], name: "Example.2020.Extended.480p.x264.mp4" }] };
+ const mapping = { ...manualVersion, hash: "c".repeat(40), edition: "extended", torrent_id: 99 };
+ const f = fixture([ready, extended], true, [], undefined, undefined, { versions: [mapping], defaultEdition: null });
+ assert.equal((await f.start({ edition: "extended" })).streamHref, "/watch/2/0");
+ assert.equal(f.counts.searches, 0); assert.equal(mapping.torrent_id, 99);
+});
+
+test("an unsaved explicit Extended request rejects standard search results", async () => {
+ const f = fixture([ready], true, [], undefined, undefined, { versions: [], defaultEdition: null });
+ await assert.rejects(f.start({ edition: "extended" }), error => error.code === "no_acquisition_candidate");
+ assert.equal(f.counts.searches, 1); assert.equal(f.counts.creates, 0);
+});
