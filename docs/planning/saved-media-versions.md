@@ -70,6 +70,57 @@ provider/storage errors remain errors. For managed titles it no longer replaces
 the old source with an unrelated protected copy. An unavailable/incompatible
 manual source requires a deliberate version choice or Start over.
 
+## Guided Version Manager UI
+
+The Settings entry point is now a catalog search hub. Selecting a title opens a
+native modal with a compact title/artwork header, persistent navigation and footer.
+It uses Novi's existing theme tokens and purple selection accent, including light
+mode. On narrow screens the manager fills the viewport and navigation becomes a
+horizontal strip. Content has one primary scroll region; candidate/file review
+shares the content area rather than appending forms to the page.
+
+Saved versions, Add version, Watch preference and inspected Torrent details are
+independent destinations. Only Add version has a guided sequence:
+
+1. Choose an intended edition and one of Search releases, Paste magnet or My TorBox.
+2. Inspect and review a movie file or episode mappings. A sole video is selected
+   automatically but still requires review; a pack requires explicit choices.
+3. Review the label, mappings and single Watch-preference decision, then Save.
+
+Search remains based on the catalog identity/edition, as supported by the existing
+API. There is no nonfunctional editable query field. Account search retains blank
+browse and name filtering. Switching source methods preserves their inputs/results;
+Back retains file review. Inspection on wide screens includes a candidate rail;
+small screens use Back to results. Filename/size and inferred edition/quality are
+shown without claiming verified codec/runtime metadata.
+
+Full-torrent AirLock is available separately in Torrent details and in final review.
+Its confirmation explains shared storage impact; Save never implicitly protects a
+torrent. Import buttons explicitly say Add to TorBox and inspect, and warn that an
+import remains in the provider account if the draft is discarded. Protection
+acceptance can remain pending until refreshed.
+
+The final preference control defaults to Keep current preference. Selecting the
+new edition is saved atomically with its mapping by the existing RPC. An explicit
+change to another existing edition or Automatic uses the existing preference API;
+if that follow-up fails, the mapping remains saved and retry applies only the
+preference. Failed mapping saves retain the draft. Standalone preference editing
+and removal continue using their existing APIs.
+
+After saving, the overview refreshes. Movie packs offer Map another movie from this
+torrent, retaining the inspected pack while returning to catalog selection. Draft
+close/Escape requests confirmation; normal navigation and Back do not discard work.
+No backend, schema, automatic-picker or playback behavior changes are part of this
+presentation overhaul. Existing 500-row limits and cached-only imports still apply.
+
+Overhaul validation: the 1,580-test application suite/build passes. After final
+refresh/focus refinements, all 14 focused UI/workflow and existing management/API
+checks pass, along with TypeScript and scoped ESLint. Tests exercise exclusive
+source modes, Back/input preservation, single-file and pack review, preparing-file
+refresh, partial-save retry, atomic preferred-edition save and discard cancellation.
+Real provider operations and live authenticated visual acceptance remain manual;
+these checks use controlled API/file metadata fixtures.
+
 ## Storage and rollout
 
 Review `supabase/migrations/202611160002_saved_media_versions.sql` and apply it

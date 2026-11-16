@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-16 - Guided Version Manager UI (issue #27)
+
+- Saved versions now starts with a catalog title search and opens a title-specific
+  manager, with a persistent title header, section navigation and footer actions.
+- Add version guides source selection, file review and final save. Search releases,
+  Paste magnet and My TorBox replace each other instead of stacking forms. Wide
+  screens retain a candidate rail; smaller screens show one task at a time.
+- Inspection selects a sole movie file, requires a choice for packs, suggests an
+  editable edition/quality label and retains reviewed TV episode mappings. Back and
+  section navigation preserve the draft; changing torrents clears invalid mappings.
+- Watch preference is chosen once at final review or edited independently. Explicit
+  TorBox imports and full-torrent AirLock actions are clearly separate from saving.
+  A failed preference update after a successful mapping save can be retried without
+  submitting the mapping again. Closing a draft asks before discarding changes.
+- Existing APIs, playback rules, automatic picks and data schema are unchanged.
+
+
 ## 2026-11-16 - Saved media versions: initial implementation (issue #27)
 
 - **System Settings > Library > Saved versions** adds Movies and TV shows alongside
