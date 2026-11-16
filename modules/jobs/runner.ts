@@ -1,4 +1,5 @@
 import { ensureNoviSchema } from "../persistence.ts";
+import { reportFailure } from "../observability/report-failure.ts";
 import { cloudJobStoreEnabled } from "./cloud-store.ts";
 import { runCloudDurableTask } from "./cloud-runner.ts";
 
@@ -63,6 +64,7 @@ export async function runDurableTask<T>(database: D1Database | undefined, option
       database.prepare("UPDATE job_runs SET state = ?, available_at = ?, detail = ?, error_code = ?, heartbeat_at = ?, completed_at = ?, updated_at = ?, claim_token = NULL WHERE id = ? AND claim_token = ?").bind(state, availableAt, message.slice(0, 2_000), errorCode, failedAt.toISOString(), terminal ? failedAt.toISOString() : null, failedAt.toISOString(), row.id, token),
       historyStatement(database, row.id, options, state, stamp, failedAt.toISOString(), message, errorCode),
     ]);
+    if (state === "failed") await reportFailure({ code: "task.failed", category: "jobs", severity: "error", message: `Background job ${options.taskKey} failed its last attempt.`, subject: options.taskKey, detail: { errorCode: errorCode } });
     throw error;
   } finally { if (timer) clearTimeout(timer); }
 }

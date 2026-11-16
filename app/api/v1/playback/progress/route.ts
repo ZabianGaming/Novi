@@ -9,6 +9,7 @@ import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
 import { readResumeFences } from "@/modules/playback/resume-policy";
 import { problemFor, readJson, json, noContent } from "@/modules/http/problem";
+import { reportFailure } from "@/modules/observability/report-failure";
 const problem = problemFor("Playback progress error");
 
 export async function GET(request: Request) {
@@ -26,11 +27,18 @@ export async function PUT(request: Request) {
   const value = await readJson(request, () => problem(400, "invalid_progress", "A JSON progress record is required.")); if (value instanceof Response) return value;
   if (value && typeof value === "object" && "expectedUserId" in value && value.expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep progress for its original account.");
   const item = validProgress(value);
-  if (!item) return problem(400, "invalid_progress", "The playback progress record is invalid.");
+  if (!item) {
+    const key = value && typeof value === "object" && typeof (value as { key?: unknown }).key === "string" ? (value as { key: string }).key.slice(0, 100) : null;
+    await reportFailure({ code: "progress.rejected", category: "progress", severity: "warning", message: "A watch-progress save was invalid and was not kept.", subject: key, userId: user.id });
+    return problem(400, "invalid_progress", "The playback progress record is invalid.");
+  }
   if (!trackablePlayback(item)) return json({ state: "ignored", key: item.key });
   if (!getSupabaseAuthConfiguration().testMode) {
     try { await cloudSaveProgress(user.id, [item]); return json({ state: "saved", key: item.key,resumeStates:await readResumeFences(user.id) }); }
-    catch (error) { return personalDataProblem(error, "Playback progress error"); }
+    catch (error) {
+      await reportFailure({ code: "progress.save_failed", category: "progress", severity: "error", message: "Novi could not save watch progress.", subject: item.key, userId: user.id });
+      return personalDataProblem(error, "Playback progress error");
+    }
   }
   const database = getRuntimeBindings().DB;
   if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");

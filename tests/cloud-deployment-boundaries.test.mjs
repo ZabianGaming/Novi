@@ -131,6 +131,7 @@ test("cloud subtitle lookup skips embedded worker extraction for stale clients w
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/library/client": { LocalLibraryClient: class { async remoteEnglishSubtitle() { workerCalls++; assert.fail("Worker extraction"); } } },
     "@/modules/torbox/stream-guard": { getGuardedTorBoxSource: () => assert.fail("Embedded source fetch") },
+    "@/modules/observability/report-failure": { reportFailure: async () => {} },
   };
   const context = { exports: {}, Response, URL, fetch, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/subtitles/english/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);

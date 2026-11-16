@@ -1,4 +1,5 @@
 import { getTvdbConfiguration } from "./config.ts";
+import { reportFailure } from "../observability/report-failure.ts";
 import { cachedTvdbValue } from "./cache.ts";
 import { CATALOG_GENRES, findGenre, genreFilterPath, type CatalogGenre } from "./genres.ts";
 import { fallbackVariants, hyphenVariants, queryVariants } from "../discovery/search-query.ts";
@@ -340,7 +341,16 @@ export class TvdbClient {
       const token = await this.token();
       let response: Response;
       try { response = await this.fetcher(`${API}/${path}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: AbortSignal.timeout(15_000) }); }
-      catch { throw new TvdbError("TheTVDB is currently unavailable.", 502, "tvdb_unavailable"); }
+      catch {
+        await reportFailure({ code: "tvdb.unreachable", category: "tvdb", severity: "warning", message: "TheTVDB could not be reached.", subject: path.split("?")[0] });
+        throw new TvdbError("TheTVDB is currently unavailable.", 502, "tvdb_unavailable");
+      }
+      if (!response.ok && response.status !== 404) {
+        await reportFailure(response.status === 401
+          ? { code: "tvdb.auth_rejected", category: "tvdb", severity: "error", message: "TheTVDB rejected Novi's sign-in token." }
+          : { code: response.status === 429 ? "tvdb.rate_limited" : "tvdb.unavailable", category: "tvdb", severity: "warning",
+            message: response.status === 429 ? "TheTVDB rate-limited Novi." : "TheTVDB returned an error.", subject: path.split("?")[0], detail: { status: response.status } });
+      }
       if (!response.ok) { if (response.status === 401) tokenCache = null; throw new TvdbError(response.status === 404 ? "Title not found." : "TheTVDB is currently unavailable.", response.status === 404 ? 404 : response.status === 429 ? 429 : 502, response.status === 404 ? "tvdb_title_not_found" : "tvdb_request_failed"); }
       const payload = await response.json() as ApiResponse<T>;
       if (payload.data === undefined) throw new TvdbError("TheTVDB returned an invalid response.", 502, "tvdb_invalid_response");
@@ -355,7 +365,10 @@ export class TvdbClient {
     if (tokenCache && tokenCache.expiresAt > Date.now() && tokenCache.credentialScope === credentialScope) return tokenCache.value;
     const response = await this.fetcher(`${API}/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ apikey: config.apiKey, ...(config.subscriberPin ? { pin: config.subscriberPin } : {}) }), signal: AbortSignal.timeout(12_000) });
     const payload = await response.json() as ApiResponse<{ token?: string }>;
-    if (!response.ok || !payload.data?.token) throw new TvdbError("TheTVDB rejected the configured credentials.", 502, "tvdb_auth_failed");
+    if (!response.ok || !payload.data?.token) {
+      await reportFailure({ code: "tvdb.auth_rejected", category: "tvdb", severity: "error", message: "TheTVDB rejected the configured credentials.", detail: { status: response.status } });
+      throw new TvdbError("TheTVDB rejected the configured credentials.", 502, "tvdb_auth_failed");
+    }
     tokenCache = { value: payload.data.token, expiresAt: Date.now() + TOKEN_TTL, credentialScope };
     return tokenCache.value;
   }

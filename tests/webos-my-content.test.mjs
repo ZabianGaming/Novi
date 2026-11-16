@@ -83,7 +83,7 @@ test("the TV app has a My Content view that opens videos in the custom player", 
   assert.match(launcher, /authorized\("my-content", signal\)/);
   assert.match(launcher, /player\.openCustom\(item, button, startAt, function \(id, saved\) \{ customProgress\[id\] = saved; \}\)/);
   assert.match(launcher, /\["home", "search", "movie", "series", "watchlist", "playlists", "my-content", "settings"\]/);
-  assert.match(build, /0\.6\.42/);
+  assert.match(build, /0\.6\.43/);
 });
 
 test("a My Content video that cannot play does not suggest the hidden version button", async () => {

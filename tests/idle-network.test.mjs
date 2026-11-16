@@ -64,7 +64,7 @@ function operationsFixture() {
     "../deployment-capabilities": { useDeploymentCapabilities: () => ({ localMaintenance: true }) },
     react, "react/jsx-runtime": { jsx, jsxs: jsx }, "./settings.module.css": { default: {} },
     "./settings-workspace": { SettingsPanel: () => null, useSettingsPane: () => pane },
-    "./network-settings": {}, "./diagnostics-logs": {}, "../visible-poller": { createVisiblePoller },
+    "./network-settings": {}, "./diagnostics-logs": {}, "./error-reports": {}, "../visible-poller": { createVisiblePoller },
   };
   const environment = { exports: {}, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; }, fetch: async (path, options) => {
     calls.push({ path, signal: options.signal });

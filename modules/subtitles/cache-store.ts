@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { cloudConfigurationConnection } from "../settings/server-configuration.ts";
+import { reportFailure } from "../observability/report-failure.ts";
 
 /**
  * Saved subtitle results, one per playable file (see the route's cache key). A found subtitle is
@@ -90,6 +91,16 @@ const COLUMNS = "vtt, source, attempts, checked_at, last_used_at";
 const CHOICE_COLUMNS = `${COLUMNS}, subtitle_id, release_name, tried`;
 /** Postgres/PostgREST "column does not exist": migration 202611150004 has not run yet. */
 function missingColumn(error: unknown) { return ["42703", "PGRST204"].includes(String((error as { code?: unknown } | null)?.code)); }
+/** Postgres/PostgREST "table does not exist": migration 202611150003 has not run yet. */
+function missingTable(error: unknown) { return ["42P01", "PGRST205"].includes(String((error as { code?: unknown } | null)?.code)); }
+/** A setup problem worth one warning in Settings > Diagnostics, not a silent fallback. */
+async function reportMissingMigration(migration: string) {
+  await reportFailure({ code: "database.migration_missing", category: "database", severity: "warning", message: `Run Supabase migration ${migration}.`, subject: migration });
+}
+async function checked(error: unknown) {
+  if (missingTable(error)) await reportMissingMigration("202611150003_subtitle_cache.sql");
+  throw error;
+}
 
 /**
  * Prunes only on production (`prune` defaults from NOVI_DEPLOYMENT_ENVIRONMENT): preview shares the database and keeps cleanup disabled.
@@ -110,16 +121,22 @@ export function supabaseSubtitleCache(options: { prune?: boolean; client?: Clien
     const database = client(); const at = new Date(now()).toISOString();
     const base = { ...row, checked_at: at, last_used_at: at };
     const { error } = await database.from(TABLE).upsert({ ...base, subtitle_id: choice.subtitleId, release_name: choice.release, tried: choice.tried }, { onConflict: "cache_key" });
-    if (error && missingColumn(error)) await ok(database.from(TABLE).upsert(base, { onConflict: "cache_key" }));
-    else if (error) throw error;
+    if (error && missingColumn(error)) {
+      await reportMissingMigration("202611150004_subtitle_choices.sql");
+      const retry = await database.from(TABLE).upsert(base, { onConflict: "cache_key" });
+      if (retry.error) await checked(retry.error);
+    } else if (error) await checked(error);
     await maybePrune(database);
   };
   return {
     async read(key) {
       const database = client();
       let { data, error } = await database.from(TABLE).select(CHOICE_COLUMNS).eq("cache_key", key).maybeSingle();
-      if (error && missingColumn(error)) ({ data, error } = await database.from(TABLE).select(COLUMNS).eq("cache_key", key).maybeSingle());
-      if (error) throw error;
+      if (error && missingColumn(error)) {
+        await reportMissingMigration("202611150004_subtitle_choices.sql");
+        ({ data, error } = await database.from(TABLE).select(COLUMNS).eq("cache_key", key).maybeSingle());
+      }
+      if (error) await checked(error);
       const row = data as Row | null;
       if (!row) return null;
       if (row.vtt && now() - Date.parse(row.last_used_at) >= TOUCH_AFTER_MS) { try { await ok(database.from(TABLE).update({ last_used_at: new Date(now()).toISOString() }).eq("cache_key", key)); } catch { /* Only affects pruning. */ } }

@@ -11,6 +11,7 @@ import { tvDisplayBootstrap } from "./tv/bootstrap";
 import { displayAttributesSnapshot, iPadDisplayBootstrap } from "./ipad-display";
 import { DisplayAttributes } from "./display-attributes";
 import { NavigationFeedback } from "./navigation-feedback";
+import { ClientErrorReporter } from "./client-error-reporter";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -53,7 +54,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {/* eslint-disable-next-line @next/next/no-css-tags */}
         <link rel="stylesheet" className="stylus" href="/brand-colors.css" />
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}><DisplayAttributes /><NavigationFeedback />{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider></body>
+      <body className={`${geistSans.variable} ${geistMono.variable}`}><DeploymentCapabilitiesProvider value={deploymentCapabilities()}><ClientErrorReporter /><DisplayAttributes /><NavigationFeedback />{children}<DeviceRegistration /><ConnectionStatus /><OfflineBridge /></DeploymentCapabilitiesProvider></body>
     </html>
   );
 }
