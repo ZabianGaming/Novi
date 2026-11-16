@@ -5,7 +5,6 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as problem from "../modules/http/problem.ts";
 import { fileEditionMatches } from "../modules/acquisition/saved-media-types.ts";
-import { movieEditionChoices } from "../modules/acquisition/movie-editions.ts";
 function compile(path, dependencies, globals = {}, extra = "") {
  const context = { exports: {}, Response, URLSearchParams, ...globals, require: name => name === "@/modules/http/problem" ? problem : dependencies[name] ?? {} };
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8") + extra, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
@@ -39,10 +38,4 @@ test("file cut labels override pack hints and generic names inherit the release 
  assert.equal(fileEditionMatches("video.mp4", "Film.Extended.1080p", "theatrical"), false);
  assert.equal(fileEditionMatches("Film.Theatrical.mp4", "Film.Extended.And.Theatrical.Pack", "theatrical"), true);
  assert.equal(fileEditionMatches("video.mp4", "Film.Extended.1080p", "extended"), true);
-});
-
-test("edition choices offer only saved cuts plus Standard, with no built-in suggestions", () => {
- assert.deepEqual(movieEditionChoices([]), ["theatrical"]);
- assert.deepEqual(movieEditionChoices(["extended", "directors-cut", "unknown", "extended"]), ["theatrical", "extended", "directors-cut"]);
- assert.deepEqual(movieEditionChoices(["unknown"]), ["theatrical"]);
 });

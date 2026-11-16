@@ -3,7 +3,6 @@ import test from "node:test";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { movieEditionChoices } from "../modules/acquisition/movie-editions.ts";
 
 function fixture(versions = [], mediaType = "movie", fail = false) {
  const slots = []; let cursor = 0, effects = [], tree;
@@ -22,8 +21,7 @@ function fixture(versions = [], mediaType = "movie", fail = false) {
   "./playback-history": { playbackHref: href => href },
   "./watch/playback-launcher": { usePlaybackLauncher: () => ({ launch: async (_context, start) => start(() => {}) }) },
   "./use-modal-dialog": { useModalDialog() {} },
-  "@/modules/acquisition/movie-editions": { movieEditionChoices },
-  "./settings/saved-media.module.css": { default: {} },
+  "./saved-version-picker.module.css": { default: {} },
  };
  const context = { exports: {}, AbortController, URLSearchParams, fetch: async (url, init) => {
   state.calls.push({ url, init }); const payload = state.fail ? { detail: "Unavailable" } : { versions: state.versions, defaultEdition: null };
@@ -33,40 +31,57 @@ function fixture(versions = [], mediaType = "movie", fail = false) {
  function render() { cursor = 0; effects = []; tree = context.exports.SavedVersionPicker({ title, target, onMessage() {} }); effects.forEach(fn => fn()); }
  function nodes(node = tree) { if (!node || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(item => nodes(item)); return [node, ...(node.props?.children === undefined ? [] : nodes(node.props.children))]; }
  function text(node) { if (node == null || typeof node === "boolean") return ""; if (Array.isArray(node)) return node.map(text).join(""); return typeof node === "object" ? text(node.props?.children) : String(node); }
- function button(label) { return nodes().find(node => node.type === "button" && text(node) === label); }
+ function button(label) { return nodes().find(node => node.type === "button" && (node.props["aria-label"] ?? text(node)).startsWith(label)); }
  async function flush() { for (let i = 0; i < 10; i++) await Promise.resolve(); render(); }
  async function click(label) { assert.ok(button(label), label); await button(label).props.onClick(); render(); await flush(); }
- render(); return { state, button, flush, click, episode: number => { target = { kind: "episode", seasonNumber: 1, episodeNumber: number }; render(); } };
+ render(); return { state, button, nodes, flush, click, episode: number => { target = { kind: "episode", seasonNumber: 1, episodeNumber: number }; render(); } };
 }
 const extended = { id: "saved", edition: "extended", file_path: "Film.Extended.mp4", label: "Extended 1080p" };
 
-test("Play version stays hidden without manual files, including formerly seeded LOTR titles", async () => {
- const f = fixture(); assert.equal(f.button("Play version"), undefined); await f.flush();
- assert.equal(f.button("Play version"), undefined); assert.equal(f.state.calls.length, 1);
+test("Select version stays hidden without manual files, including formerly seeded LOTR titles", async () => {
+ const f = fixture(); assert.equal(f.button("Select version"), undefined); await f.flush();
+ assert.equal(f.button("Select version"), undefined); assert.equal(f.state.calls.length, 1);
  assert.match(f.state.calls[0].url, /saved-versions/); assert.equal(f.state.acquisitions.length, 0);
- const failed = fixture([], "movie", true); await failed.flush(); assert.equal(failed.button("Play version"), undefined);
+ const failed = fixture([], "movie", true); await failed.flush(); assert.equal(failed.button("Select version"), undefined);
 });
 
-test("manual editions enable the chooser and edition playback remains separate from preference writes", async () => {
- const f = fixture([extended]); await f.flush(); assert.ok(f.button("Play version"));
- await f.click("Play version"); assert.ok(f.button("Play Extended")); assert.equal(f.button("Play Director's cut"), undefined);
- await f.click("Play Extended");
- assert.equal(f.state.acquisitions[0].edition, "extended"); assert.equal(f.state.acquisitions[0].resume, false);
+test("one click on each saved version plays that exact file without changing preferences", async () => {
+ const f = fixture([extended, { ...extended, id: "4k", label: "Extended 4K", file_path: "Film.4K.mkv" }]); await f.flush();
+ assert.equal(f.button("Select version").props["aria-haspopup"], "dialog");
+ await f.click("Select version"); assert.ok(f.button("Extended 1080p")); assert.ok(f.button("Extended 4K"));
+ assert.equal(f.nodes().filter(node => node.type === "li").length, 2);
+ assert.equal(f.nodes().some(node => node.type === "details" || node.type === "summary"), false);
+ assert.equal(f.button("Play Standard"), undefined);
+ assert.ok(f.nodes().some(node => node.type === "image" && node.props.href === "/icons/select-version.png"));
+ await f.click("Extended 4K");
+ assert.equal(f.state.acquisitions[0].savedVersionId, "4k"); assert.equal(f.state.acquisitions[0].edition, undefined); assert.equal(f.state.acquisitions[0].resume, false);
+ assert.equal(f.button("Select version").props["aria-expanded"], false);
  assert.ok(f.state.calls.every(call => !call.init.method || call.init.method === "GET"));
 });
 
 test("saved standard and unspecified files remain explicitly selectable", async () => {
- for (const edition of ["theatrical", "unknown"]) { const f = fixture([{ ...extended, edition }]); await f.flush(); assert.ok(f.button("Play version")); }
+ for (const edition of ["theatrical", "unknown"]) { const f = fixture([{ ...extended, edition }]); await f.flush(); assert.ok(f.button("Select version")); await f.click("Select version"); assert.ok(f.button("Extended 1080p")); }
 });
 
 test("episode changes hide the previous episode's choice and recheck exact coverage", async () => {
- const f = fixture([extended], "series"); await f.flush(); assert.ok(f.button("Play version"));
- f.state.versions = []; f.episode(2); assert.equal(f.button("Play version"), undefined); await f.flush();
- assert.equal(f.button("Play version"), undefined); assert.match(f.state.calls.at(-1).url, /season=1&episode=2/);
+ const f = fixture([extended], "series"); await f.flush(); assert.ok(f.button("Select version"));
+ f.state.versions = []; f.episode(2); assert.equal(f.button("Select version"), undefined); await f.flush();
+ assert.equal(f.button("Select version"), undefined); assert.match(f.state.calls.at(-1).url, /season=1&episode=2/);
 });
 
 test("opening refreshes removed mappings without losing the dialog's close action", async () => {
- const f = fixture([extended]); await f.flush(); f.state.versions = []; await f.click("Play version");
- assert.equal(f.button("Play version"), undefined); assert.ok(f.button("Close")); assert.equal(f.button("Play Extended"), undefined);
+ const f = fixture([extended]); await f.flush(); f.state.versions = []; await f.click("Select version");
+ assert.equal(f.button("Select version"), undefined); assert.ok(f.button("Close")); assert.equal(f.button("Extended 1080p"), undefined);
  assert.equal(f.button("Play Standard / theatrical"), undefined);
+});
+
+test("the compact chooser closes on backdrop clicks and keeps internal clicks open", async () => {
+ const f = fixture([extended]); await f.flush(); await f.click("Select version");
+ const dialog = f.nodes().find(node => node.type === "dialog");
+ const element = { getBoundingClientRect: () => ({ left: 100, right: 500, top: 100, bottom: 400 }) };
+ const outside = { target: element, currentTarget: element, clientX: 10, clientY: 10 };
+ dialog.props.onPointerDown({ ...outside, clientX: 200, clientY: 200 }); dialog.props.onPointerUp(outside); await f.flush();
+ assert.equal(f.button("Select version").props["aria-expanded"], true);
+ dialog.props.onPointerDown(outside); dialog.props.onPointerUp(outside); await f.flush();
+ assert.equal(f.button("Select version").props["aria-expanded"], false); assert.equal(f.state.acquisitions.length, 0);
 });

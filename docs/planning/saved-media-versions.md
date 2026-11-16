@@ -20,9 +20,9 @@ This document records both the agreed direction and the remaining project work.
   streaming fit and checked for device/HDR/language compatibility, then the normal
   picker. An alternate-cut preference requires positive matching edition evidence
   in automatic fallback; it must not silently become the theatrical cut.
-- Play version offers editions with automatic source selection inside that cut;
-  manually saved sources take priority without changing Preferred Edition. Its
-  expandable exact-file choices fail rather than substituting another source.
+- Select version offers one clickable row per saved file in a compact modal.
+  Selecting a row starts that exact file without changing Preferred Edition;
+  unavailable/incompatible files fail rather than silently substituting a source.
 - Resume must preserve the viewed cut. Do not transfer a timestamp to a different
   cut or substitute a protected optional copy. An explicit version switch starts
   from the beginning in the initial implementation.
@@ -60,13 +60,15 @@ Protection/release confirms the full-torrent effect, including shared account us
 outside the current environment. Acceptance and pending confirmation are distinct.
 No provider storage changes occur merely by saving a mapping.
 
-The React title-detail action bar offers Play version for a movie or the current
-series playback target only after finding manually saved files. Movies group
-choices by their saved editions, with Standard / theatrical also available.
+The React title-detail action bar offers Select version for a movie or the current
+series playback target only after finding manually saved files. Its supplied icon
+is the first secondary action beside playback, before Watchlist. The compact modal
+lists each saved file directly by label with edition/size below; clicking anywhere
+on a row plays it. The full filename is available as the row tooltip. Close, Escape
+and backdrop clicks dismiss the modal. There are no edition groups, expandable
+details, automatic Standard option or separate Play buttons.
 No external edition discovery or built-in title suggestions are active; that work
 is deferred in [future improvements](future-improvements.md#wikipedia-assisted-alternate-movie-edition-discovery).
-Exact-file choices
-list labels, edition, file size and full path; TV retains exact episode choices.
 Availability is verified on selection. Explicit selection ignores old resume
 positions. Existing normal playback clients, including TV, use manual defaults
 through the shared acquisition service. The standalone TV version chooser is not
@@ -166,7 +168,7 @@ orphan cleanup/export will be deliberate follow-up work.
    pagination beyond 500 episodes, verified alternate numbering and title aliases.
    Do not assume equal filenames prove episode order. Multi-part movies, disc
    images and seamless branching require their own playback support.
-3. **Viewer surfaces:** Play version in the standalone TV client and per-episode
+3. **Viewer surfaces:** Select version in the standalone TV client and per-episode
    actions, remembered
    session choices, accessible edition details and optional personal preferences.
 4. **Edition discovery without manual saves:** discover on demand, distinguish

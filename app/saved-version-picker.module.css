@@ -1,0 +1,13 @@
+.dialog{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(420px,calc(100vw - 32px));max-height:min(540px,calc(100dvh - 32px));padding:0;overflow:auto;border:1px solid rgba(var(--brand-tint),.3);border-radius:10px;background:var(--surface-1);color:var(--foreground);box-shadow:0 16px 60px rgba(0,0,0,.45);font-size:.95rem;line-height:1.4;overscroll-behavior:contain}
+.dialog::backdrop{background:rgba(0,0,0,.65)}
+.heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px 10px 18px;border-bottom:1px solid rgba(var(--brand-tint),.18);position:sticky;top:0;background:var(--surface-1);z-index:1}
+.heading h2{margin:0;font-size:1.05rem;font-weight:600}
+.heading button{display:grid;place-items:center;width:36px;height:36px;flex:none;padding:8px;background:transparent;color:inherit;border:0;border-radius:6px;cursor:pointer}
+.heading svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8}
+.versions{list-style:none;margin:0;padding:5px}
+.versions li+li{border-top:1px solid rgba(var(--brand-tint),.12)}
+.version{display:flex;flex-direction:column;gap:3px;width:100%;min-height:62px;box-sizing:border-box;padding:11px 13px;border:0;border-radius:5px;background:transparent;color:inherit;text-align:left;font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.version strong{font-weight:600}.version small{font-size:.83rem;color:var(--text-secondary)}
+.version:hover,.heading button:hover{background:var(--surface-2)}
+.dialog button:focus-visible{outline:2px solid var(--brand-bright);outline-offset:-2px;background:var(--surface-2)}
+.dialog p{padding:14px 18px;margin:0;color:var(--text-secondary)}

@@ -3,7 +3,7 @@
 ## Current behavior
 
 Edition selection and source selection are independent. With no Preferred Edition,
-new movie playback requests Standard / theatrical. An explicit Play version edition
+new movie playback requests Standard / theatrical. An explicit edition request
 overrides Preferred Edition for that playback only. Within the requested edition,
 manually saved files take priority, ranked by device/profile fit; unavailable or
 incompatible mappings fall back to automatic selection of the same edition. An
@@ -13,15 +13,15 @@ an explicit edition switch starts from the beginning.
 
 External edition discovery is deferred by owner decision. The web title-detail
 chooser is available only for movies or selected episodes with manually saved
-files. Movie edition groups come from those mappings, with Standard / theatrical
-also available to return to normal selection. Built-in LOTR/Hobbit suggestions
+files. Select version lists those exact files as directly clickable rows in a small
+modal, with an icon before the other secondary title actions. Built-in LOTR/Hobbit suggestions
 were removed; an edition preference without a saved file does not advertise a new
 choice. Existing preferences and playback precedence are preserved. The full
 Wikipedia-assisted proposal is tracked under
 [future improvements](future-improvements.md#wikipedia-assisted-alternate-movie-edition-discovery).
 
-No indexer request occurs when opening the chooser. Selecting an edition without a
-saved source searches on demand. Knowing a cut exists says nothing about cached
+No indexer request occurs when opening the chooser or selecting an exact file.
+Normal Watch retains its existing same-edition fallback. Knowing a cut exists says nothing about cached
 availability, identity, actual runtime or device compatibility. The current labels
 remain filename/administrator evidence rather than verified stream metadata.
 

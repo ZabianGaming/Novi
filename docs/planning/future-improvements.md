@@ -154,7 +154,7 @@ done.
 
 - **Deferred by owner (2026-11-16):** focus on users manually saving versions they
   care about. Do not populate edition choices from external discovery or built-in
-  franchise assumptions for now. Play version is offered only when a movie or the
+  franchise assumptions for now. Select version is offered only when a movie or the
   selected episode has saved file mappings. A saved standard-cut encoding or an
   edition-unspecified file still provides a useful exact-file choice.
 - **Goal:** identify released Extended, Director's, Assembly, Final, Ultimate and
@@ -185,7 +185,8 @@ done.
   cache per-title checks and use bounded retries/backoff. Follow Wikimedia API
   usage and content attribution/licensing requirements. Never scan Wikipedia or
   indexers on every title render, and never require Wikipedia for playback.
-- **Viewer behavior:** confirmed editions may appear under Play version, with
+- **Future viewer behavior:** confirmed editions could be offered alongside saved
+  files in Select version, with
   automatic same-cut acquisition when no manual source exists. Possible editions
   remain internal candidates until confirmed. Manually saved sources still take
   priority within an edition; Preferred Edition alone controls ordinary Watch.

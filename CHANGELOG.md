@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-16 - Compact Select version popup
+
+- Replace the large Play version chooser with a small, scrollable popup: one
+  clickable row per saved file, showing its label, edition and size. Remove edition
+  groups, expandable file lists, automatic Standard choices and extra Play buttons.
+- Rename the action Select version and use the owner's supplied icon as the first
+  secondary title action, before Watchlist. Match existing icon button sizing.
+- Row selection plays the exact saved file from the beginning without changing
+  Preferred Edition. Close, Escape and backdrop clicks dismiss the popup; saved
+  mapping checks and episode coverage remain unchanged.
+
 ## 2026-11-16 - Hosted saved-version chooser access
 
 - Allow the signed-in saved-version lookup through the cloud request guard. It
