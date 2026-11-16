@@ -48,6 +48,10 @@ comfort, playback and cross-device behavior before a production release.
 - [ ] If a copy needs replacement, use Try another version. It should keep focus
   while switching and resume near the previous position. There is no need to
   reject a healthy copy just to finish the other checks.
+- [ ] With captions on, open Settings and choose **Try Another Subtitle**. The
+  notice should name the new subtitle's release, captions should stay on, and
+  playback should not pause. When none is left it says "No other subtitles
+  found." and keeps the current captions.
 
 ## 4. Progress, suspension and relaunch
 

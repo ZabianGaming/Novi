@@ -7,7 +7,7 @@ import { POST as delivery } from "@/app/api/v1/items/[itemId]/playback-info/rout
 import * as session from "@/app/api/v1/playback/sessions/[id]/route";
 import { POST as start } from "@/app/api/v1/playback/sessions/[id]/start/route";
 import { POST as renew } from "@/app/api/v1/playback/sessions/[id]/direct-url/route";
-import { GET as captions } from "@/app/api/v1/subtitles/english/route";
+import { GET as captions, POST as anotherCaption } from "@/app/api/v1/subtitles/english/route";
 import { POST as airlock } from "@/app/api/v1/library/airlock/route";
 import { PUT as customProgress } from "@/app/api/v1/my-content/progress/route";
 
@@ -37,7 +37,8 @@ export async function standalonePlayer(request: Request, query: URLSearchParams,
     if (write) method = "PUT";
   }
   if (action === "custom-progress" && write) { run = customProgress; method = "PUT"; }
-  if (action === "captions" && !write) run = captions;
+  // POST is "Try another subtitle"; the body is ignored and the file is named by the query.
+  if (action === "captions") run = write ? anotherCaption : captions;
   if (write && sessionId) {
     if (action === "start") run = input => start(input, context);
     if (action === "renew") run = input => renew(input, context);
@@ -50,7 +51,7 @@ export async function standalonePlayer(request: Request, query: URLSearchParams,
   if (body && body.length > 16000) return Response.json({ detail: "Player request is too large." }, { status: 413, headers });
   const response = await run(new Request(url, { method, body, signal: request.signal,
     headers: body ? { "Content-Type": "application/json" } : undefined }));
-  if (action === "captions" && response.ok) return Response.json({ vtt: await response.text() }, { headers });
+  if (action === "captions" && response.ok) return Response.json({ vtt: await response.text(), id: response.headers.get("x-novi-subtitle-id"), source: response.headers.get("x-novi-subtitle-source"), release: response.headers.get("x-novi-subtitle-release") || "" }, { headers });
   const outputHeaders = new Headers(headers);
   for (const name of ["content-type", "retry-after"]) {
     const value = response.headers.get(name);

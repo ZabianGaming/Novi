@@ -1,5 +1,45 @@
 # Changelog
 
+## 2026-11-15 - Subtitles: Try another subtitle, and better first picks (issue #21)
+
+- **Try another subtitle** in the web player (CC menu and Settings > Subtitles)
+  and on the TV (Settings > **Try Another Subtitle**). Use it when captions
+  drift out of sync. Novi swaps in the next-best English subtitle for that file
+  without pausing, and it becomes that file's subtitle for everyone. It never
+  offers one already tried; when none is left, the current one stays.
+- The first pick now prefers subtitles made for the same kind of copy as the
+  video (streaming, TV broadcast or disc) and the same streaming service and
+  group. Copies place ad-break gaps differently, which caused drift after a
+  break. OpenSubtitles now ranks by this too, not mostly by download count.
+- The player shows which subtitle release is in use.
+- Needs migration `202611150004_subtitle_choices.sql` (manual, after
+  `202611150003`). Until it runs, subtitles still save and play, but Try another
+  subtitle can repeat a choice after the page reloads.
+- Standalone webOS preview version 0.6.41.
+
+## 2026-11-15 - Subtitles: find more TV episode subtitles (issue #21)
+
+- OpenSubtitles now finds TV episodes. It used to compare the show against the
+  episode's own title, IMDb ID and air year, so it rejected every episode. Its
+  searches are also built in the form the API expects, so it no longer redirects
+  them (Novi refuses redirects).
+- SubDL "not found" no longer stops the search with an error. Novi tries the IMDb
+  ID, then SubDL's title ID, then the whole season so a season pack can supply
+  the episode.
+- Episode file names are read more widely (`S5E3`, `5x03`, `S05E02E03`, `Ep03`).
+  A stray number such as the 1 in `DDP5.1` no longer counts as an episode.
+- Found subtitles are now saved in Supabase, so each episode file is searched
+  once instead of on every play (the hosted app had no working cache before).
+  Preview and production share the saved subtitles. Production removes ones
+  not played for 90 days.
+- When no provider has a subtitle, Novi remembers that for 12 hours instead of
+  using SubDL's daily quota on every retry. Quota and outage errors are not
+  remembered.
+- Each subtitle response lists the steps Novi tried (`x-novi-subtitle-attempts`).
+- Needs migration `202611150003_subtitle_cache.sql` (manual). Until it runs,
+  subtitles still work but are searched on every play.
+- Server only; no new TV build.
+
 ## 2026-11-15 - My Content: manage collections in place, rename videos everywhere
 
 - Collection pages: a pencil on each card renames the video. **Reorder** makes

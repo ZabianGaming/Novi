@@ -11,7 +11,7 @@
     var closeButton = byId("player-close"), replace = byId("player-replace"), next = byId("player-next");
     var settings = byId("player-settings"), menu = byId("player-menu"), menuClose = byId("player-menu-close");
     var rewind = byId("player-rewind"), forward = byId("player-forward"), restart = byId("player-restart");
-    var captions = byId("player-captions"), audio = byId("player-audio"), state, hideTimer, device;
+    var captions = byId("player-captions"), captionsNext = byId("player-captions-next"), audio = byId("player-audio"), state, hideTimer, device;
     var queueStorage = "novi.tv.progress-outbox.v1";
     var pendingProgress = Object.create(null), sendingProgress = Object.create(null);
     try {
@@ -254,6 +254,7 @@
       }
       captions.textContent = "CC";
       captions.setAttribute("aria-pressed", "false");
+      captionsNext.hidden = true;
       audio.hidden = true;
       menu.hidden = true;
       settings.setAttribute("aria-expanded", "false");
@@ -575,28 +576,58 @@
       }
     }
     next.onclick = function () { playNext(state); };
+    function captionQuery(current) {
+      var c = current.context;
+      return { title: c.name, mediaType: c.mediaType, tvdbId: c.tvdbId, year: c.year, imdbId: c.imdbId, season: c.season,
+        episode: c.episode, torrentId: current.torrentId, fileId: current.fileId };
+    }
+    // Replaces any current subtitle track; remembers which subtitles this file has already shown.
+    function attachTrack(current, result) {
+      if (current.track) {
+        current.track.remove();
+        URL.revokeObjectURL(current.trackUrl);
+      }
+      var track = document.createElement("track");
+      current.trackUrl = URL.createObjectURL(new Blob([result.vtt], { type: "text/vtt" }));
+      track.kind = "subtitles";
+      track.srclang = "en";
+      track.label = "English";
+      track.src = current.trackUrl;
+      current.track = track;
+      video.appendChild(track);
+      track.track.mode = "showing";
+      current.subtitleTried = current.subtitleTried || [];
+      if (result.id && current.subtitleTried.indexOf(result.id) < 0) current.subtitleTried.push(result.id);
+      captions.setAttribute("aria-pressed", "true");
+      captionsNext.hidden = false;
+    }
     function enableCaptions(current, manual) {
       if (!current.id || current.custom || current.loadingCaptions) return;
       current.loadingCaptions = true;
       if (manual) show("Loading captions...", true);
-      var c = current.context;
-      call("captions", null, current, { title: c.name, mediaType: c.mediaType, tvdbId: c.tvdbId, year: c.year,
-        imdbId: c.imdbId, season: c.season, episode: c.episode, torrentId: current.torrentId, fileId: current.fileId }).then(function (result) {
+      call("captions", null, current, captionQuery(current)).then(function (result) {
         if (!active(current)) return;
-        var track = document.createElement("track");
-        current.trackUrl = URL.createObjectURL(new Blob([result.vtt], { type: "text/vtt" }));
-        track.kind = "subtitles";
-        track.srclang = "en";
-        track.label = "English";
-        track.src = current.trackUrl;
-        current.track = track;
-        video.appendChild(track);
-        track.track.mode = "showing";
-        captions.setAttribute("aria-pressed", "true");
+        attachTrack(current, result);
         if (manual) show("");
       }).catch(function () { if (manual && active(current)) show("Captions unavailable."); })
         .then(function () { current.loadingCaptions = false; });
     }
+    // "Try Another Subtitle": the server picks the next-best subtitle not yet shown for this file.
+    captionsNext.onclick = function () {
+      var current = state;
+      if (!current || !current.id || current.custom || !current.track || current.loadingCaptions) return;
+      current.loadingCaptions = true;
+      show("Finding another subtitle...", true);
+      var query = captionQuery(current);
+      if (current.subtitleTried && current.subtitleTried.length) query.tried = current.subtitleTried.slice(-20).join(",");
+      call("captions", {}, current, query).then(function (result) {
+        if (!active(current)) return;
+        attachTrack(current, result);
+        show(result.release ? "Subtitles: " + result.release : "Using another subtitle.");
+      }).catch(function (error) {
+        if (active(current)) show(error && error.status === 404 ? "No other subtitles found." : "Another subtitle could not be loaded.");
+      }).then(function () { current.loadingCaptions = false; });
+    };
     captions.onclick = function () {
       var current = state;
       if (!current || !current.id || current.loadingCaptions) return;
