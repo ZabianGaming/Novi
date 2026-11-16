@@ -25,7 +25,8 @@ export function cloudRequestGuard(pathname: string) {
   if (deploymentMode() !== "cloud") return null;
   const path = pathname.replace(/\/+$/, "");
   const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
-  const local = (under("/api/v1/library") && !under("/api/v1/library/airlock"))
+  // Saved versions are account-scoped TorBox mappings, not local media storage.
+  const local = (under("/api/v1/library") && !under("/api/v1/library/airlock") && path !== "/api/v1/library/saved-versions")
     || (under("/api/v1/downloads") && !under("/api/v1/downloads/direct"))
     || ["/api/v1/admin/backups", "/api/v1/admin/network", "/api/v1/admin/retention", "/api/v1/admin/playback/transcodes",
       "/api/v1/internal/network", "/api/v1/internal/tasks", "/api/v1/admin/system/metrics",

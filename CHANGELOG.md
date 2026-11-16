@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-16 - Hosted saved-version chooser access
+
+- Allow the signed-in saved-version lookup through the cloud request guard. It
+  was incorrectly treated as a local-library operation, so the details page hid
+  Play version even when Settings showed saved files. Local-only library routes
+  remain blocked and normal authentication still applies.
+- Add request-boundary and compiled cloud-runtime regression checks.
+
 ## 2026-11-16 - Manual-only Play version choices
 
 - Show Play version only after finding manually saved files for the movie or

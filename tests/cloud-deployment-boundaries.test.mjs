@@ -38,6 +38,11 @@ test("cloud request boundary rejects local endpoints and keeps supported flows a
   assert.doesNotThrow(requireLocalCapability);
 }));
 
+test("cloud permits the exact saved TorBox version lookup without opening local library routes", () => cloud(async () => {
+  for (const path of ["/api/v1/library/saved-versions", "/api/v1/library/saved-versions/"]) assert.equal(cloudRequestGuard(path), null);
+  for (const path of ["/api/v1/library/saved-versions/other", "/api/v1/library/saved-versions-extra", "/api/v1/library/status"]) assert.equal(cloudRequestGuard(path)?.status, 409);
+}));
+
 test("cloud ignores poisoned D1 bindings and refuses local-store misconfiguration", () => cloud(async () => {
   const poison = new Proxy({}, { get() { assert.fail("D1 was accessed"); } });
   globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: poison };
@@ -67,9 +72,11 @@ test("request proxy applies the cloud boundary after user authentication and ori
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../proxy.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const request = (path, hostile = false) => ({ url: `https://novi.test${path}`, nextUrl: new URL(`https://novi.test${path}`), method: "GET", cookies: { getAll: () => [] }, headers: new Headers(hostile ? { "x-hostile": "1" } : {}) });
   assert.equal((await context.exports.proxy(request("/api/v1/library/layout"))).status, 401);
+  assert.equal((await context.exports.proxy(request("/api/v1/library/saved-versions"))).status, 401);
   authenticated = true;
   assert.equal((await context.exports.proxy(request("/api/v1/library/layout"))).status, 409);
   assert.equal((await context.exports.proxy(request("/api/v1/library/airlock"))).status, 200);
+  assert.equal((await context.exports.proxy(request("/api/v1/library/saved-versions"))).status, 200);
   assert.equal((await context.exports.proxy(request("/api/v1/library/airlock", true))).status, 403);
 }));
 

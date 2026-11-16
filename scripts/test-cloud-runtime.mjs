@@ -81,6 +81,13 @@ for (const cold of [true, false]) {
     assert.equal(profile.status, 200, await profile.clone().text()); assert.equal((await profile.json()).profile.preset, "balanced");
     const unsupported = await dispatch(worker, "https://novi.test/api/v1/library/retention", { headers: { cookie } });
     assert.equal(unsupported.status, 409, await unsupported.clone().text());
+    // Invalid identity reaches the viewer handler without reading provider data.
+    // This catches accidentally classifying saved TorBox mappings as local media.
+    const savedVersions = await dispatch(worker, "https://novi.test/api/v1/library/saved-versions?mediaType=movie&tvdbId=0", { headers: { cookie } });
+    assert.equal(savedVersions.status, 400, await savedVersions.clone().text());
+    assert.equal((await savedVersions.json()).detail, "Choose a valid movie or episode.");
+    const privateVersions = await dispatch(worker, "https://novi.test/api/v1/library/saved-versions?mediaType=movie&tvdbId=1");
+    assert.equal(privateVersions.status, 401);
     const crossOrigin = await dispatch(worker, "https://novi.test/api/v1/auth/session", { method: "POST", headers: { origin: "https://foreign.test" } });
     assert.equal(crossOrigin.status, 403);
     for (const path of ["/tv", "/tv?view=watchlist", "/tv/title/movie/42", "/tv/app"]) {
