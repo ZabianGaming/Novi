@@ -289,10 +289,10 @@
 
   var progressSyncing = false;
   function retryTvProgress() {
-    if (!session || !player || !player.hasPendingProgress() || progressSyncing) return;
+    if (!session || !player || !player.hasPendingProgress() || progressSyncing) return Promise.resolve();
     var revision = authRevision;
     progressSyncing = true;
-    authorized("identity").then(function (identity) {
+    return authorized("identity").then(function (identity) {
       if (revision === authRevision) return player.syncProgress(identity.userId);
     }).catch(function () {}).then(function () { progressSyncing = false; });
   }
@@ -307,6 +307,7 @@
   var player = window.createNoviPlayer ? window.createNoviPlayer(playerRequest, function (button) {
     focus(button && document.body.contains(button) ? button : detail.open ? watch : null);
   }, function (context) {
+    continueStale = true;
     if (!detail.open || !currentTitle || currentTitle.tvdbId !== context.tvdbId || currentTitle.mediaType !== context.mediaType) return;
     var card = context.mediaType === "series" && episodeCards.find(function (entry) {
       return entry.episode.seasonNumber === context.season && entry.episode.episodeNumber === context.episode;
@@ -317,6 +318,7 @@
     }
     if (!byId("player").open) loadTitle("");
   }, captionsEnabled, function (context, position, duration, completed, completionSaved) {
+    continueStale = true;
     var item = currentTitle;
     if (!detail.open || !item || item.tvdbId !== context.tvdbId || item.mediaType !== context.mediaType) return;
     var episode = context.mediaType === "series" ? {
@@ -758,6 +760,7 @@
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     }).then(function () {
+      if (action === "watched") continueStale = true;
       if (!detail.open || currentTitle !== item || revision !== titleRequest) return;
       if (action === "watched" && closedTitleProgress) {
         var resumeEpisode = closedTitleProgress.episode;
@@ -1212,6 +1215,44 @@
     currentTitle = null;
     detail.close();
     focus(returnFocus);
+    refreshContinueRail();
+  }
+
+  /**
+   * The home page stays mounted under the title page, so Continue Watching kept the
+   * times from before playback (issue #25). After watching or marking episodes, reload
+   * just that rail once the progress saves land, keeping focus on the same title.
+   */
+  var continueStale = false;
+  function refreshContinueRail() {
+    if (!continueStale || !session || view !== "home" || genre || !requestController) return;
+    continueStale = false;
+    var current = generation, signal = requestController.signal;
+    (player ? player.whenSaved() : Promise.resolve()).then(retryTvProgress).then(function () {
+      if (current !== generation || signal.aborted) return;
+      return authorized("continue&view=home&layout=sidebar&genre=&offset=0&q=", signal);
+    }).then(function (data) {
+      if (!data || current !== generation || signal.aborted) return;
+      if (detail.open) { continueStale = true; return; }
+      var slot = slots[0], rail = (data.rails || []).find(function (entry) { return entry.id === "continue"; });
+      if (!rail) return;
+      var active = document.activeElement, hadFocus = slot.rail.contains(active);
+      var focusedItem = hadFocus && active.mediaItem, focusedIndex = hadFocus ? (rows[2] || []).indexOf(active) : -1;
+      clearTimeout(slot.cardTimer);
+      slot.moreCards = null;
+      slot.rail.textContent = "";
+      slot.section.hidden = true;
+      rows[2] = [];
+      renderRail(0, rail.items);
+      if (!hadFocus) return;
+      function sameTitle(button) {
+        return focusedItem && button.mediaItem.tvdbId === focusedItem.tvdbId && button.mediaItem.mediaType === focusedItem.mediaType;
+      }
+      // Cards mount in batches; mount on until the title (or its old position) is there.
+      while (slot.moreCards && !(rows[2] || []).some(sameTitle)) slot.moreCards();
+      var buttons = rows[2] || [];
+      focus(buttons.find(sameTitle) || buttons[Math.min(Math.max(0, focusedIndex), buttons.length - 1)] || firstContent());
+    }).catch(function () { continueStale = true; });
   }
   back.onclick = closeTitle;
   detail.addEventListener("cancel", function (event) { event.preventDefault(); closeTitle(); });

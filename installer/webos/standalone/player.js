@@ -36,7 +36,13 @@
       var key = progressKey(record.expectedUserId, record.key);
       var previous = sendingProgress[key];
       if (previous && previous.record === record && (!keepalive || previous.keepalive)) return previous.request;
-      var request = api("progress", record, null, null, keepalive).then(function (result) {
+      var request = api("progress", record, null, null, keepalive).catch(function (error) {
+        // Older TV browsers (Chromium before 81) refuse keepalive requests that need a CORS
+        // preflight, so exit and completion saves failed outright there (issue #26). Retry
+        // as an ordinary request; the app stays open after closing the player.
+        if (keepalive && !error.status) return api("progress", record, null, null, false);
+        throw error;
+      }).then(function (result) {
         if (!result || result.state !== "saved") throw new Error("Progress was not acknowledged.");
         return result;
       }).then(function (result) {
@@ -217,7 +223,7 @@
         persistProgress();
       }
       function write() { return sendProgress(record, Boolean(exiting || completed)); }
-      write().catch(function (error) {
+      trackSave(write().catch(function (error) {
         if ((completed || exiting) && pendingProgress[key] === record && (!error.status || error.status >= 500)) return write();
         throw error;
       }).then(function (result) {
@@ -228,7 +234,19 @@
           if (currentGeneration && onCompleted) onCompleted(context);
         }
       }).catch(function () { /* The outbox retries an unsent checkpoint. */ })
-        .then(function () { if (completed) current.completionPending = false; });
+        .then(function () { if (completed) current.completionPending = false; }));
+    }
+    var savesInFlight = [];
+    function trackSave(promise) {
+      savesInFlight.push(promise);
+      promise.then(function () { savesInFlight.splice(savesInFlight.indexOf(promise), 1); });
+    }
+    /** Resolves once the progress saves in flight settle (at most 8 seconds), so Continue Watching reloads after them. */
+    function whenSaved() {
+      return Promise.race([
+        Promise.all(savesInFlight.slice()),
+        new Promise(function (resolve) { setTimeout(resolve, 8000); }),
+      ]);
     }
     function heartbeat(current) {
       if (!current || !current.id || !current.started) return;
@@ -814,7 +832,7 @@
     }
     return {
       open: open, openCustom: openCustom, keydown: keydown, findCloudCopy: findCloudCopy, syncProgress: syncProgress,
-      hasPendingProgress: function () { return Object.keys(pendingProgress).length > 0; },
+      hasPendingProgress: function () { return Object.keys(pendingProgress).length > 0; }, whenSaved: whenSaved,
     };
   };
 })();

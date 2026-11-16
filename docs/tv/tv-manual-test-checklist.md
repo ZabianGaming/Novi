@@ -52,6 +52,9 @@ comfort, playback and cross-device behavior before a production release.
   notice should name the new subtitle's release, captions should stay on, and
   playback should not pause. When none is left it says "No other subtitles
   found." and keeps the current captions.
+- [ ] Watch an episode to its last minute, close the player with the X, then go
+  Back to Home. Continue Watching should show the next episode (or, for a
+  partly watched title, the new time left) without visiting another page.
 
 ## 4. Progress, suspension and relaunch
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-16 - TV watch progress: exit saves and Continue Watching (issues #25, #26)
+
+- The TV now saves your place reliably when you close the player or reach the
+  last 10%. Those saves use a "keepalive" request, which older TV browsers
+  (Chromium before 81) refuse for Novi's signed-in requests. The save failed and
+  waited in the offline queue, so Novi kept the last routine checkpoint, often
+  several minutes before the end. The TV now retries such a save as a normal
+  request straight away.
+- Continue Watching on the TV home page updates when you leave a title. The home
+  page stayed loaded under the title page, so it kept the times from before you
+  watched until you visited another page. After playback (or marking episodes
+  watched), Novi reloads that row once the save lands: new time left, and the
+  next episode after a finished one. Focus stays on the same title.
+- Standalone webOS preview version 0.6.42.
+
 ## 2026-11-15 - Subtitles: Try another subtitle, and better first picks (issue #21)
 
 - **Try another subtitle** in the web player (CC menu and Settings > Subtitles)
