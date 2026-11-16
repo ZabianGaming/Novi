@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-15 - Subtitles: Try another subtitle, and better first picks (issue #21)
+
+- **Try another subtitle** in the web player (CC menu and Settings > Subtitles)
+  and on the TV (Settings > **Try Another Subtitle**). Use it when captions
+  drift out of sync. Novi swaps in the next-best English subtitle for that file
+  without pausing, and it becomes that file's subtitle for everyone. It never
+  offers one already tried; when none is left, the current one stays.
+- The first pick now prefers subtitles made for the same kind of copy as the
+  video (streaming, TV broadcast or disc) and the same streaming service and
+  group. Copies place ad-break gaps differently, which caused drift after a
+  break. OpenSubtitles now ranks by this too, not mostly by download count.
+- The player shows which subtitle release is in use.
+- Needs migration `202611150004_subtitle_choices.sql` (manual, after
+  `202611150003`). Until it runs, subtitles still save and play, but Try another
+  subtitle can repeat a choice after the page reloads.
+- Standalone webOS preview version 0.6.41.
+
 ## 2026-11-15 - Subtitles: find more TV episode subtitles (issue #21)
 
 - OpenSubtitles now finds TV episodes. It used to compare the show against the

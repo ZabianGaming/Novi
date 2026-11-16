@@ -14,11 +14,19 @@ export const SUBTITLE_MISS_TTL_MS = 12 * 60 * 60_000;
 /** Larger subtitles are served but not saved. */
 export const SUBTITLE_CACHE_MAX_BYTES = 2 * 1024 * 1024;
 export type SubtitleCacheSource = "embedded" | "subdl" | "opensubtitles";
-export interface SubtitleCacheEntry { vtt: string | null; source: string; attempts: string; checkedAt: number }
+/**
+ * `subtitleId` names the saved subtitle (`subdl:/subtitle/...`, `opensubtitles:<file id>` or
+ * `embedded:track`); `tried` lists every subtitle already offered for the file, so "Try another
+ * subtitle" never repeats one.
+ */
+export interface SubtitleChoice { subtitleId: string | null; release: string; tried: string[] }
+export interface SubtitleCacheEntry extends SubtitleChoice { vtt: string | null; source: string; attempts: string; checkedAt: number }
+const NO_CHOICE: SubtitleChoice = { subtitleId: null, release: "", tried: [] };
+const MAX_TRIED = 50;
 
 export interface SubtitleCacheStore {
   read(key: string): Promise<SubtitleCacheEntry | null>;
-  saveTrack(key: string, vtt: string, source: SubtitleCacheSource): Promise<void>;
+  saveTrack(key: string, vtt: string, source: SubtitleCacheSource, choice: SubtitleChoice): Promise<void>;
   saveMiss(key: string, attempts: string): Promise<void>;
 }
 
@@ -33,9 +41,10 @@ export async function readSubtitleCache(store: SubtitleCacheStore | null, key: s
     return Number.isFinite(age) && age >= 0 && age < SUBTITLE_MISS_TTL_MS ? entry : null;
   } catch { return null; }
 }
-export async function saveSubtitleTrack(store: SubtitleCacheStore | null, key: string | null, vtt: string, source: SubtitleCacheSource) {
+export async function saveSubtitleTrack(store: SubtitleCacheStore | null, key: string | null, vtt: string, source: SubtitleCacheSource, choice: SubtitleChoice = NO_CHOICE) {
   if (!store || !key || new TextEncoder().encode(vtt).length > SUBTITLE_CACHE_MAX_BYTES) return;
-  try { await store.saveTrack(key, vtt, source); } catch { /* A missing cache only costs a repeat search. */ }
+  const clean: SubtitleChoice = { subtitleId: choice.subtitleId?.slice(0, 240) || null, release: choice.release.slice(0, 300), tried: [...new Set(choice.tried)].filter((id) => id.length <= 240).slice(-MAX_TRIED) };
+  try { await store.saveTrack(key, vtt, source, clean); } catch { /* A missing cache only costs a repeat search. */ }
 }
 export async function saveSubtitleMiss(store: SubtitleCacheStore | null, key: string | null, attempts: string) {
   if (!store || !key) return;
@@ -47,11 +56,15 @@ export function r2SubtitleCache(bucket: Pick<R2Bucket, "get" | "head" | "put">):
   return {
     async read(key) {
       const track = await bucket.get(key);
-      if (track) return { vtt: await new Response(track.body).text(), source: track.customMetadata?.source || "novi-cache", attempts: "", checkedAt: track.uploaded?.getTime?.() ?? 0 };
+      if (track) {
+        const metadata = track.customMetadata ?? {};
+        return { vtt: await new Response(track.body).text(), source: metadata.source || "novi-cache", attempts: "", checkedAt: track.uploaded?.getTime?.() ?? 0, subtitleId: metadata.subtitleId || null, release: metadata.release || "", tried: metadata.tried ? metadata.tried.split(" ").filter(Boolean) : [] };
+      }
       const miss = await bucket.head(missKey(key));
-      return miss ? { vtt: null, source: "none", attempts: miss.customMetadata?.attempts || "", checkedAt: Number(miss.customMetadata?.checkedAt) } : null;
+      return miss ? { vtt: null, source: "none", attempts: miss.customMetadata?.attempts || "", checkedAt: Number(miss.customMetadata?.checkedAt), ...NO_CHOICE } : null;
     },
-    async saveTrack(key, vtt, source) { await bucket.put(key, vtt, { httpMetadata: { contentType: "text/vtt; charset=utf-8" }, customMetadata: { source } }); },
+    // R2 metadata is limited to 2 KB in total, so only the most recent tried IDs are kept here.
+    async saveTrack(key, vtt, source, choice) { await bucket.put(key, vtt, { httpMetadata: { contentType: "text/vtt; charset=utf-8" }, customMetadata: { source, ...(choice.subtitleId ? { subtitleId: choice.subtitleId } : {}), ...(choice.release ? { release: choice.release.slice(0, 200) } : {}), ...(choice.tried.length ? { tried: choice.tried.slice(-12).join(" ") } : {}) } }); },
     async saveMiss(key, attempts) { await bucket.put(missKey(key), "", { customMetadata: { checkedAt: String(Date.now()), attempts } }); },
   };
 }
@@ -72,7 +85,11 @@ interface Client {
   };
   rpc(name: string): Result;
 }
-interface Row { vtt: string | null; source: string; attempts: string; checked_at: string; last_used_at: string }
+interface Row { vtt: string | null; source: string; attempts: string; checked_at: string; last_used_at: string; subtitle_id?: string | null; release_name?: string | null; tried?: string[] | null }
+const COLUMNS = "vtt, source, attempts, checked_at, last_used_at";
+const CHOICE_COLUMNS = `${COLUMNS}, subtitle_id, release_name, tried`;
+/** Postgres/PostgREST "column does not exist": migration 202611150004 has not run yet. */
+function missingColumn(error: unknown) { return ["42703", "PGRST204"].includes(String((error as { code?: unknown } | null)?.code)); }
 
 /**
  * Prunes only on production (`prune` defaults from NOVI_DEPLOYMENT_ENVIRONMENT): preview shares the database and keeps cleanup disabled.
@@ -88,23 +105,28 @@ export function supabaseSubtitleCache(options: { prune?: boolean; client?: Clien
     lastPruneAttempt = now();
     try { await ok(database.rpc("novi_prune_subtitle_cache")); } catch { /* Retried by a later write. */ }
   };
-  const upsert = async (row: { cache_key: string; vtt: string | null; source: string; attempts: string }) => {
+  // Until the choices migration runs, the store keeps working without the choice columns.
+  const upsert = async (row: { cache_key: string; vtt: string | null; source: string; attempts: string }, choice: SubtitleChoice) => {
     const database = client(); const at = new Date(now()).toISOString();
-    await ok(database.from(TABLE).upsert({ ...row, checked_at: at, last_used_at: at }, { onConflict: "cache_key" }));
+    const base = { ...row, checked_at: at, last_used_at: at };
+    const { error } = await database.from(TABLE).upsert({ ...base, subtitle_id: choice.subtitleId, release_name: choice.release, tried: choice.tried }, { onConflict: "cache_key" });
+    if (error && missingColumn(error)) await ok(database.from(TABLE).upsert(base, { onConflict: "cache_key" }));
+    else if (error) throw error;
     await maybePrune(database);
   };
   return {
     async read(key) {
       const database = client();
-      const { data, error } = await database.from(TABLE).select("vtt, source, attempts, checked_at, last_used_at").eq("cache_key", key).maybeSingle();
+      let { data, error } = await database.from(TABLE).select(CHOICE_COLUMNS).eq("cache_key", key).maybeSingle();
+      if (error && missingColumn(error)) ({ data, error } = await database.from(TABLE).select(COLUMNS).eq("cache_key", key).maybeSingle());
       if (error) throw error;
       const row = data as Row | null;
       if (!row) return null;
       if (row.vtt && now() - Date.parse(row.last_used_at) >= TOUCH_AFTER_MS) { try { await ok(database.from(TABLE).update({ last_used_at: new Date(now()).toISOString() }).eq("cache_key", key)); } catch { /* Only affects pruning. */ } }
-      return { vtt: row.vtt, source: row.source, attempts: row.attempts, checkedAt: Date.parse(row.checked_at) };
+      return { vtt: row.vtt, source: row.source, attempts: row.attempts, checkedAt: Date.parse(row.checked_at), subtitleId: row.subtitle_id || null, release: row.release_name || "", tried: Array.isArray(row.tried) ? row.tried : [] };
     },
-    async saveTrack(key, vtt, source) { await upsert({ cache_key: key, vtt, source, attempts: "" }); },
-    async saveMiss(key, attempts) { await upsert({ cache_key: key, vtt: null, source: "none", attempts }); },
+    async saveTrack(key, vtt, source, choice) { await upsert({ cache_key: key, vtt, source, attempts: "" }, choice); },
+    async saveMiss(key, attempts) { await upsert({ cache_key: key, vtt: null, source: "none", attempts }, NO_CHOICE); },
   };
 }
 

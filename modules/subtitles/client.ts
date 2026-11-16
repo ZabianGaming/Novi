@@ -1,13 +1,20 @@
 import { getSubtitleConfiguration } from "./config.ts";
+import { subtitleReleaseScore } from "./selection.ts";
 
 const API = "https://api.opensubtitles.com/api/v1";
 interface SubtitleFeatureDetails { feature_type?: string; title?: string; movie_name?: string; year?: number; imdb_id?: number | string; parent_title?: string; parent_imdb_id?: number | string; season_number?: number; episode_number?: number; }
-interface SearchResponse { data?: Array<{ attributes?: { language?: string; download_count?: number; from_trusted?: boolean; machine_translated?: boolean; ai_translated?: boolean; hearing_impaired?: boolean; feature_details?: SubtitleFeatureDetails; files?: Array<{ file_id?: number; file_name?: string }> } }>; }
+interface SearchResponse { data?: Array<{ attributes?: { language?: string; release?: string; download_count?: number; from_trusted?: boolean; machine_translated?: boolean; ai_translated?: boolean; hearing_impaired?: boolean; feature_details?: SubtitleFeatureDetails; files?: Array<{ file_id?: number; file_name?: string }> } }>; }
 interface DownloadResponse { link?: string; file_name?: string; }
 export interface SubtitleSearchInput { mediaType: "series" | "movie"; title: string; year: string | null; imdbId: string | null; season: number | null; episode: number | null; releaseName?: string | null; }
 
 /** Step results such as `subdl-search:none`, reported to the player for diagnosis. */
 export type SubtitleTrace = string[];
+
+/**
+ * One downloadable provider subtitle. `id` is stable per file (`subdl:/subtitle/...` or
+ * `opensubtitles:<file id>`) so "Try another subtitle" can skip ones already tried.
+ */
+export interface SubtitleCandidate { id: string; provider: "subdl" | "opensubtitles"; release: string; score: number; format?: string; url?: string; fileId?: number }
 
 export class SubtitleProviderError extends Error {
   readonly status: number;
@@ -19,17 +26,27 @@ export class OpenSubtitlesClient {
   private readonly fetcher: typeof fetch;
   constructor(fetcher: typeof fetch = fetch) { this.fetcher = fetcher; }
 
-  async englishTrack(input: SubtitleSearchInput, trace: SubtitleTrace = []): Promise<string | null> {
-    const configuration = getSubtitleConfiguration();
-    if (!configuration.openSubtitlesApiKey) return null;
+  /** Acceptable subtitles best first, without downloading; `exclude` holds candidate IDs to skip. */
+  async candidates(input: SubtitleSearchInput, trace: SubtitleTrace = [], options: { exclude?: ReadonlySet<string> } = {}): Promise<SubtitleCandidate[]> {
+    if (!getSubtitleConfiguration().openSubtitlesApiKey) return [];
     const search = await this.json<SearchResponse>(`${API}/subtitles?${openSubtitlesSearchParameters(input)}`, { method: "GET" });
-    const candidate = (search.data ?? []).flatMap((item) => {
+    const seen = new Set<string>();
+    const ranked = (search.data ?? []).flatMap((item): SubtitleCandidate[] => {
       if (!matchesOpenSubtitlesIdentity(item.attributes?.feature_details, input)) return [];
-      const file = item.attributes?.files?.find((entry) => Number.isSafeInteger(entry.file_id));
-      return file ? [{ fileId: file.file_id!, score: score(item.attributes) }] : [];
-    }).sort((left, right) => right.score - left.score)[0];
-    trace.push(`opensubtitles:${candidate ? "found" : (search.data?.length ? "no-match" : "none")}`);
-    if (!candidate) return null;
+      const file = item.attributes?.files?.find((entry) => Number.isSafeInteger(entry.file_id) && entry.file_id! > 0);
+      if (!file) return [];
+      const id = `opensubtitles:${file.file_id}`;
+      if (seen.has(id)) return [];
+      seen.add(id);
+      const release = item.attributes?.release || file.file_name || "";
+      return [{ id, provider: "opensubtitles", release, fileId: file.file_id!, score: score(item.attributes, input.releaseName, release) }];
+    }).sort((left, right) => right.score - left.score);
+    const available = ranked.filter((candidate) => !options.exclude?.has(candidate.id));
+    trace.push(`opensubtitles:${available.length ? "found" : ranked.length ? "no-match" : (search.data?.length ? "no-match" : "none")}`);
+    return available;
+  }
+
+  async download(candidate: SubtitleCandidate): Promise<string> {
     const download = await this.json<DownloadResponse>(`${API}/download`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file_id: candidate.fileId, sub_format: "srt" }) });
     if (!download.link) throw new SubtitleProviderError("OpenSubtitles did not return a download link.", 502, "subtitle_download_link_missing");
     let url: URL;
@@ -38,8 +55,13 @@ export class OpenSubtitlesClient {
     const response = await this.fetcher(url, { redirect: "manual", signal: AbortSignal.timeout(15_000) });
     if (response.status >= 300 && response.status < 400) throw new SubtitleProviderError("OpenSubtitles returned an unexpected redirect.", 502, "subtitle_download_redirect_blocked");
     if (!response.ok) throw new SubtitleProviderError("OpenSubtitles could not provide the selected subtitle.", 502, "subtitle_download_failed");
-    const text = await limitedSubtitleText(response);
-    return subtitleTextToWebVtt(text);
+    return subtitleTextToWebVtt(await limitedSubtitleText(response));
+  }
+
+  /** The best subtitle, downloaded; null when none is acceptable. */
+  async englishTrack(input: SubtitleSearchInput, trace: SubtitleTrace = []): Promise<string | null> {
+    const [best] = await this.candidates(input, trace);
+    return best ? await this.download(best) : null;
   }
 
   private async json<T>(url: string, init: RequestInit): Promise<T> {
@@ -89,7 +111,16 @@ export function assSubtitleToWebVtt(value: string) {
 function splitAssFields(value: string, count: number) { const result: string[] = []; let rest = value; for (let index = 1; index < count; index += 1) { const comma = rest.indexOf(","); if (comma === -1) break; result.push(rest.slice(0, comma).trim()); rest = rest.slice(comma + 1); } result.push(rest.trim()); return result; }
 function assTime(value: string) { const match = value.trim().match(/^(\d+):(\d{2}):(\d{2})[.:](\d{1,3})$/); if (!match) return value.trim(); const fraction = match[4].padEnd(3, "0").slice(0, 3); return `${match[1].padStart(2, "0")}:${match[2]}:${match[3]}.${fraction}`; }
 function escapeWebVttText(value: string) { return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/-->/g, "--&gt;"); }
-function score(attributes: NonNullable<SearchResponse["data"]>[number]["attributes"]) { if (!attributes) return 0; return (attributes.from_trusted ? 100_000 : 0) + (attributes.machine_translated ? -50_000 : 0) + (attributes.ai_translated ? -10_000 : 0) + (attributes.hearing_impaired ? -100 : 0) + (attributes.download_count ?? 0); }
+/**
+ * Trust and translation quality first, then how well the release fits the playing video (which
+ * decides whether ad-break gaps line up), then popularity on a log scale so a hugely downloaded
+ * subtitle for another cut does not outrank a well-matched one.
+ */
+function score(attributes: NonNullable<SearchResponse["data"]>[number]["attributes"], releaseName: string | null | undefined, release: string) {
+  if (!attributes) return 0;
+  return 10_000 + (attributes.from_trusted ? 600 : 0) + (attributes.machine_translated ? -5_000 : 0) + (attributes.ai_translated ? -2_000 : 0) + (attributes.hearing_impaired ? -100 : 0)
+    + subtitleReleaseScore(releaseName, release) + Math.round(150 * Math.log10(1 + Math.max(0, attributes.download_count ?? 0)));
+}
 /**
  * OpenSubtitles redirects requests whose parameters are unsorted, upper-case or carry IMDb leading
  * zeros, and Novi refuses redirects, so the query is built in its canonical form. With an IMDb ID

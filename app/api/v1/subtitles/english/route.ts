@@ -1,8 +1,9 @@
 import { deploymentMode } from "@/modules/deployment/profile";
 import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
-import { OpenSubtitlesClient, SubtitleProviderError, subtitleFromTorBox, type SubtitleSearchInput, type SubtitleTrace } from "@/modules/subtitles/client";
-import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, type SubtitleCacheSource } from "@/modules/subtitles/cache-store";
+import { OpenSubtitlesClient, subtitleFromTorBox, type SubtitleSearchInput, type SubtitleTrace } from "@/modules/subtitles/client";
+import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, type SubtitleCacheSource, type SubtitleCacheStore } from "@/modules/subtitles/cache-store";
 import { getSubtitleConfiguration } from "@/modules/subtitles/config";
+import { resolveProviderSubtitle } from "@/modules/subtitles/resolver";
 import { SubDlClient } from "@/modules/subtitles/subdl";
 import { TorBoxClient } from "@/modules/torbox/client";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -11,7 +12,21 @@ import { getGuardedTorBoxSource } from "@/modules/torbox/stream-guard";
 import { problemFor } from "@/modules/http/problem";
 const problem = problemFor("Subtitle error");
 
-export async function GET(request: Request) {
+/** IDs a player has already been given for this file (`tried=a,b`), plus what the cache recorded. */
+const CANDIDATE_ID = /^[a-z-]{2,20}:[A-Za-z0-9._/:-]{1,200}$/;
+const MAX_TRIED = 50;
+
+/** Finds the English subtitle for a file: saved choice, embedded, TorBox sidecar, then SubDL and OpenSubtitles. */
+export async function GET(request: Request) { return await englishSubtitle(request, false); }
+
+/**
+ * "Try another subtitle": downloads the best provider subtitle not yet tried for this file and makes
+ * it the saved choice for everyone who plays that file. 404 `english_subtitle_no_alternative` when
+ * none is left; the current saved choice is then kept.
+ */
+export async function POST(request: Request) { return await englishSubtitle(request, true); }
+
+async function englishSubtitle(request: Request, another: boolean) {
   const parameters = new URL(request.url).searchParams;
   const title = parameters.get("title")?.trim() || "";
   const mediaType = parameters.get("mediaType");
@@ -29,54 +44,71 @@ export async function GET(request: Request) {
   const cacheKey = tvdbId ? subtitleCacheKey(mediaType, tvdbId, season, episode, torrentId, fileId, assetId) : null;
   // Hosted Workers save results in Supabase (shared by preview and production); local servers use R2 when bound.
   const media = cloud ? undefined : getRuntimeBindings().MEDIA;
-  const cache = cloud ? supabaseSubtitleCache() : media ? r2SubtitleCache(media) : null;
+  const cache: SubtitleCacheStore | null = cloud ? supabaseSubtitleCache() : media ? r2SubtitleCache(media) : null;
   const cached = await readSubtitleCache(cache, cacheKey);
-  if (cached?.vtt) return new Response(cached.vtt, { headers: { "content-type": "text/vtt; charset=utf-8", "cache-control": "private, max-age=86400", "x-novi-subtitle-source": cached.source || "novi-cache", "x-novi-subtitle-cache": "hit", "x-content-type-options": "nosniff" } });
-  const stored = Boolean(cache && cacheKey);
-  const remember = async (value: string, source: SubtitleCacheSource) => { await saveSubtitleTrack(cache, cacheKey, value, source); return track(value, source, stored, trace); };
+  if (cached?.vtt && !another) return track(cached.vtt, { source: cached.source || "novi-cache", id: cached.subtitleId, release: cached.release, cache: "hit", maxAge: 86400 });
   // Each step appends e.g. "sidecar:none" or "subdl-season:found"; the player gets them in x-novi-subtitle-attempts.
   const trace: SubtitleTrace = [];
+  const stored = Boolean(cache && cacheKey);
   const worker = new LocalLibraryClient();
   const torbox = new TorBoxClient();
   let releaseName: string | null = null;
-  if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
-    try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) return await remember(embedded, "embedded"); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
-  } else if (torrentId !== null && fileId !== null && !direct) {
-    try { const source = await getGuardedTorBoxSource(torrentId, fileId); releaseName = [source.releaseName, source.fileName].filter(Boolean).join(" ") || null; const embedded = await worker.remoteEnglishSubtitle({ torrentId, fileId, sourceUrl: source.url }); if (embedded) return await remember(embedded, "embedded"); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
+  const remember = async (vtt: string, source: SubtitleCacheSource, id: string, release: string, tried: string[]) => {
+    await saveSubtitleTrack(cache, cacheKey, vtt, source, { subtitleId: id, release, tried });
+    return track(vtt, { source, id, release, cache: stored ? "stored" : null, trace });
+  };
+
+  if (!another) {
+    if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
+      try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) return await remember(embedded, "embedded", "embedded:track", "", ["embedded:track"]); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
+    } else if (torrentId !== null && fileId !== null && !direct) {
+      try { const source = await getGuardedTorBoxSource(torrentId, fileId); releaseName = [source.releaseName, source.fileName].filter(Boolean).join(" ") || null; const embedded = await worker.remoteEnglishSubtitle({ torrentId, fileId, sourceUrl: source.url }); if (embedded) return await remember(embedded, "embedded", "embedded:track", "", ["embedded:track"]); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
+    }
   }
-  if (torrentId !== null && direct) {
-    trace.push("embedded:skipped");
+  if (torrentId !== null && (direct || another) && !releaseName) {
+    if (!another) trace.push("embedded:skipped");
     // Direct playback must not start FFprobe/FFmpeg reads merely to discover CC.
-    try { const download = await torbox.getDownload(torrentId); releaseName = download?.name ?? null; } catch { /* Sidecars and external providers can still work. */ }
+    try { const download = await torbox.getDownload(torrentId); releaseName = [download?.name, download?.files.find((file) => file.id === fileId)?.name].filter(Boolean).join(" ") || null; } catch { /* Providers can still work without it. */ }
   }
-  if (torrentId !== null && fileId !== null) {
+  if (!another && torrentId !== null && fileId !== null) {
     try {
       const sidecar = await torbox.getEnglishSubtitleSource(torrentId, fileId);
-      if (sidecar) return track(await subtitleFromTorBox(fetch, sidecar.url, sidecar.format), "torbox-sidecar", false, trace);
+      if (sidecar) return track(await subtitleFromTorBox(fetch, sidecar.url, sidecar.format), { source: "torbox-sidecar", id: "torbox:sidecar", release: sidecar.name, cache: null, trace });
       trace.push("sidecar:none");
     } catch { trace.push("sidecar:error"); }
   }
   const configuration = getSubtitleConfiguration();
   if (!configuration.configured) return problem(404, "english_subtitle_unavailable", "No included English subtitle was found. Configure SubDL or OpenSubtitles for external discovery.");
+  if (cached && !another) return problem(404, "english_subtitle_not_found", "No matching English subtitle was found. Novi will search again later.", { headers: { "x-novi-subtitle-cache": "miss", "x-novi-subtitle-attempts": cached.attempts || "cached" } });
+
   const input: SubtitleSearchInput = { mediaType, title, year: parameters.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null, season, episode, releaseName };
-  if (cached) return problem(404, "english_subtitle_not_found", "No matching English subtitle was found. Novi will search again later.", { headers: { "x-novi-subtitle-cache": "miss", "x-novi-subtitle-attempts": cached.attempts || "cached" } });
-  let providerError: SubtitleProviderError | null = null;
-  const fail = (error: unknown, fallback: SubtitleProviderError) => { const value = error instanceof SubtitleProviderError ? error : fallback; trace.push(`${value.code}:error`); return value; };
-  if (configuration.subDlConfigured) {
-    try { const value = await new SubDlClient().englishTrack(input, trace); if (value) return await remember(value, "subdl"); }
-    catch (error) { providerError = fail(error, new SubtitleProviderError("Novi could not resolve a SubDL subtitle.", 502, "subdl_resolution_failed")); }
+  const exclude = new Set<string>();
+  if (another) {
+    for (const id of [...(cached?.tried ?? []), cached?.subtitleId ?? "", ...(parameters.get("tried") ?? "").split(",")]) if (CANDIDATE_ID.test(id.trim())) exclude.add(id.trim());
   }
-  if (configuration.openSubtitlesConfigured) {
-    try { const value = await new OpenSubtitlesClient().englishTrack(input, trace); if (value) return await remember(value, "opensubtitles"); }
-    catch (error) { providerError = fail(error, new SubtitleProviderError("Novi could not resolve an English subtitle.", 502, "subtitle_resolution_failed")); }
-  }
+  const providers = [
+    ["subdl", configuration.subDlConfigured ? new SubDlClient() : null],
+    ["opensubtitles", configuration.openSubtitlesConfigured ? new OpenSubtitlesClient() : null],
+  ] as const;
+  const { subtitle, error } = await resolveProviderSubtitle(input, providers, trace, { exclude, exhaustive: another });
+  if (subtitle) return await remember(subtitle.vtt, subtitle.source, subtitle.id, subtitle.release, [...Array.from(exclude), subtitle.id].slice(-MAX_TRIED));
   const attempts = trace.join(",");
-  if (providerError) return problem(providerError.status, providerError.code, providerError.message, { headers: { "x-novi-subtitle-attempts": attempts } });
+  if (error) return problem(error.status, error.code, error.message, { headers: { "x-novi-subtitle-attempts": attempts } });
+  if (another) return problem(404, "english_subtitle_no_alternative", "No other English subtitles were found for this file.", { headers: { "x-novi-subtitle-attempts": attempts } });
   // Only a clean miss from every provider is remembered; errors (quota, outages) are retried next time.
   await saveSubtitleMiss(cache, cacheKey, attempts);
   return problem(404, "english_subtitle_not_found", "No matching English subtitle was found.", { headers: { "x-novi-subtitle-attempts": attempts } });
 }
 
-function track(value: string, source: string, cached = false, trace: SubtitleTrace = []) { return new Response(value, { headers: { "content-type": "text/vtt; charset=utf-8", "cache-control": "private, max-age=3600", "x-novi-subtitle-source": source, ...(cached ? { "x-novi-subtitle-cache": "stored" } : {}), ...(trace.length ? { "x-novi-subtitle-attempts": trace.join(",") } : {}), "x-content-type-options": "nosniff" } }); }
+function track(value: string, options: { source: string; id: string | null; release: string; cache: "hit" | "stored" | null; trace?: SubtitleTrace; maxAge?: number }) {
+  return new Response(value, { headers: {
+    "content-type": "text/vtt; charset=utf-8", "cache-control": `private, max-age=${options.maxAge ?? 3600}`, "x-novi-subtitle-source": options.source,
+    ...(options.id ? { "x-novi-subtitle-id": options.id } : {}), ...(options.release ? { "x-novi-subtitle-release": headerText(options.release) } : {}),
+    ...(options.cache ? { "x-novi-subtitle-cache": options.cache } : {}), ...(options.trace?.length ? { "x-novi-subtitle-attempts": options.trace.join(",") } : {}),
+    "x-content-type-options": "nosniff",
+  } });
+}
+/** Release names come from providers; headers carry only printable ASCII. */
+function headerText(value: string) { return value.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 200); }
 function integer(value: string | null, minimum: number) { if (value === null || value === "") return null; const parsed = Number(value); return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : null; }
 function subtitleCacheKey(mediaType: "series" | "movie", tvdbId: number, season: number | null, episode: number | null, torrentId: number | null, fileId: number | null, assetId: string | null) { return `subtitles/v3/en/${mediaType}/${tvdbId}/${season ?? "title"}-${episode ?? "title"}/${torrentId ?? assetId ?? "library"}-${fileId ?? "asset"}.vtt`; }

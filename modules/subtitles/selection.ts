@@ -12,10 +12,23 @@ interface SubDlFile { file_n_id?: string; name?: string; release_name?: string; 
 export interface SubDlResult { release_name?: string; lang?: string; language?: string; hi?: boolean; season?: number | string | null; episode?: number | string | null; unpack_files?: SubDlFile[]; }
 export interface SubDlResponse { status?: boolean; subtitles?: SubDlResult[]; error?: string | { message?: string }; }
 
+export type RankedSubDlFile = { file: SubDlFile & { url: string }; release: string; score: number };
+
+/** Every acceptable file, best first; ties keep provider order. */
+export function rankSubDlFiles(payload: SubDlResponse, input: SubtitleMatchInput, resolvedIdentity = Boolean(input.imdbId)): RankedSubDlFile[] {
+  return (payload.subtitles ?? []).flatMap((result) => (result.unpack_files ?? []).map((file) => ({ file, release: displayRelease(file, result, input), score: candidateScore(file, result, input, resolvedIdentity) })))
+    .filter((entry): entry is RankedSubDlFile => entry.score > 0 && typeof entry.file.url === "string")
+    .sort((left, right) => right.score - left.score);
+}
+
+/** The name shown in the player: a season pack's own file name names the episode; otherwise the release. */
+function displayRelease(file: SubDlFile, result: SubDlResult, input: SubtitleMatchInput) {
+  const episodeFile = input.season !== null && input.episode !== null && file.name && episodeMarkerMatch(file.name, input.season, input.episode) !== null ? file.name : null;
+  return (file.release_name || episodeFile || result.release_name || file.name || "").replace(/\.(?:srt|vtt|ass|ssa)$/i, "");
+}
+
 export function selectBestSubDlFile(payload: SubDlResponse, input: SubtitleMatchInput, resolvedIdentity = Boolean(input.imdbId)) {
-  return (payload.subtitles ?? []).flatMap((result) => (result.unpack_files ?? []).map((file) => ({ file, score: candidateScore(file, result, input, resolvedIdentity) })))
-    .filter(({ file, score }) => score > 0 && typeof file.url === "string")
-    .sort((left, right) => right.score - left.score)[0]?.file;
+  return rankSubDlFiles(payload, input, resolvedIdentity)[0]?.file;
 }
 
 function candidateScore(file: SubDlFile, result: SubDlResult, input: SubtitleMatchInput, resolvedIdentity: boolean) {
@@ -27,7 +40,7 @@ function candidateScore(file: SubDlFile, result: SubDlResult, input: SubtitleMat
     const years: string[] = [...(identity.match(/\b(?:18|19|20)\d{2}\b/g) ?? [])];
     if (input.year && years.length && !years.includes(input.year)) return 0;
     if (!resolvedIdentity && input.year && !years.includes(input.year)) return 0;
-    return english + (file.hi || result.hi ? 0 : 10) + (input.year && years.includes(input.year) ? 100 : 0) + releaseAffinity(input.releaseName, identity);
+    return english + (file.hi || result.hi ? 0 : 10) + (input.year && years.includes(input.year) ? 100 : 0) + subtitleReleaseScore(input.releaseName, identity);
   }
   if (input.season === null || input.episode === null) return 0;
   const fields = fieldsMatch(file, result, input.season, input.episode);
@@ -35,7 +48,7 @@ function candidateScore(file: SubDlFile, result: SubDlResult, input: SubtitleMat
   // The first name that carries an episode marker decides; a contradicting marker rejects the file.
   const named = [file.name, file.release_name, result.release_name].map((name) => episodeMarkerMatch(name || "", input.season!, input.episode!)).find((verdict) => verdict !== null) ?? null;
   if (named === false || (named === null && fields !== true)) return 0;
-  return english + 500 + (file.hi || result.hi ? 0 : 10) + releaseAffinity(input.releaseName, `${result.release_name || ""} ${file.release_name || ""} ${file.name || ""}`);
+  return english + 500 + (file.hi || result.hi ? 0 : 10) + subtitleReleaseScore(input.releaseName, `${result.release_name || ""} ${file.release_name || ""} ${file.name || ""}`);
 }
 
 /** True/false when the provider's numeric season/episode fields confirm or contradict the target; null when absent. */
@@ -79,6 +92,32 @@ function releaseAffinity(releaseName: string | null | undefined, subtitleName: s
   let sharedWeight = 0; let unionWeight = 0;
   for (const token of union) { const weight = releaseTokenWeight(token); unionWeight += weight; if (release.has(token) && subtitle.has(token)) sharedWeight += weight; }
   return unionWeight ? Math.round(500 * sharedWeight / unionWeight) : 0;
+}
+/**
+ * How well a subtitle's release name fits the playing video. Shared name tokens (mostly the release
+ * group) count, and so does the source: streaming, broadcast and disc copies of an episode place
+ * ad-break gaps differently, so a subtitle for another source drifts after the first break.
+ * Never pushes an acceptable subtitle to zero; it only reorders.
+ */
+export function subtitleReleaseScore(releaseName: string | null | undefined, subtitleName: string) {
+  if (!releaseName) return 0;
+  const release = releaseTokens(releaseName); const subtitle = releaseTokens(subtitleName);
+  return releaseAffinity(releaseName, subtitleName) + sourceAffinity(release, subtitle);
+}
+const SOURCE_CLASSES: Array<[string, RegExp]> = [
+  ["web", /^(?:web|webdl|webrip|amzn|nf|hulu|dsnp|atvp|hmax|pcok|pmtp|roku|tubi|crav|vudu)$/],
+  ["broadcast", /^(?:hdtv|pdtv|sdtv|dsr|tvrip|dvb|ahdtv)$/],
+  ["disc", /^(?:bluray|bdrip|brrip|bdremux|remux|dvdrip|dvd|bd)$/],
+];
+const SERVICES = /^(?:amzn|nf|hulu|dsnp|atvp|hmax|pcok|pmtp|roku|tubi|crav|vudu)$/;
+function sourceClass(tokens: Set<string>) { for (const [name, pattern] of SOURCE_CLASSES) for (const token of tokens) if (pattern.test(token)) return name; return null; }
+function sourceAffinity(release: Set<string>, subtitle: Set<string>) {
+  let score = 0;
+  const releaseSource = sourceClass(release); const subtitleSource = sourceClass(subtitle);
+  if (releaseSource && subtitleSource) score += releaseSource === subtitleSource ? 150 : -300;
+  const releaseService = [...release].find((token) => SERVICES.test(token)); const subtitleService = [...subtitle].find((token) => SERVICES.test(token));
+  if (releaseService && subtitleService) score += releaseService === subtitleService ? 150 : -100;
+  return score;
 }
 function releaseTokens(value: string) { return new Set(value.normalize("NFKD").toLowerCase().replace(/\b(?:en|eng|english)\d?\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/).filter(Boolean)); }
 function releaseTokenWeight(token: string) { return /^(?:18|19|20)\d{2}$|^(?:2160p|1080p|720p|480p|4k|cam|rip|web|dl|webrip|bluray|x26[45]|h26[45]|hevc|av1|aac|ac3|mkv|mp4)$/.test(token) ? 1 : 6; }

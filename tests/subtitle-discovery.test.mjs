@@ -1,8 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { episodeMarkerMatch, selectBestSubDlFile } from "../modules/subtitles/selection.ts";
+import { episodeMarkerMatch, rankSubDlFiles, selectBestSubDlFile, subtitleReleaseScore } from "../modules/subtitles/selection.ts";
 import { matchesOpenSubtitlesIdentity, OpenSubtitlesClient, openSubtitlesSearchParameters } from "../modules/subtitles/client.ts";
-import { SubDlClient } from "../modules/subtitles/subdl.ts";
+import { SubDlClient, subDlCandidateId } from "../modules/subtitles/subdl.ts";
+import { resolveProviderSubtitle } from "../modules/subtitles/resolver.ts";
+import { SubtitleProviderError } from "../modules/subtitles/client.ts";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import * as httpProblem from "../modules/http/problem.ts";
 import { readFile } from "node:fs/promises";
 import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, SUBTITLE_CACHE_MAX_BYTES, SUBTITLE_MISS_TTL_MS } from "../modules/subtitles/cache-store.ts";
 
@@ -116,9 +122,10 @@ test("subtitle cache serves saved tracks and remembers misses only for the TTL",
   await saveSubtitleMiss(store, KEY, "sidecar:none,subdl-search:none");
   const checkedAt = Number(objects.get(KEY.replace(/\.vtt$/, ".miss")).customMetadata.checkedAt);
   assert.equal((await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS - 1))?.attempts, "sidecar:none,subdl-search:none");
+  assert.deepEqual((await readSubtitleCache(store, KEY, checkedAt))?.tried, []);
   assert.equal(await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS), null, "an old miss is searched again");
-  await saveSubtitleTrack(store, KEY, VTT, "subdl");
-  assert.deepEqual(await readSubtitleCache(store, KEY, checkedAt + 10 * SUBTITLE_MISS_TTL_MS), { vtt: VTT, source: "subdl", attempts: "", checkedAt: 0 }, "saved tracks never expire by age");
+  await saveSubtitleTrack(store, KEY, VTT, "subdl", { subtitleId: "subdl:/subtitle/2-2/b.zip", release: "The.Rookie.S05E03.WEB", tried: ["subdl:/subtitle/1-1/a.zip", "subdl:/subtitle/2-2/b.zip"] });
+  assert.deepEqual(await readSubtitleCache(store, KEY, checkedAt + 10 * SUBTITLE_MISS_TTL_MS), { vtt: VTT, source: "subdl", attempts: "", checkedAt: 0, subtitleId: "subdl:/subtitle/2-2/b.zip", release: "The.Rookie.S05E03.WEB", tried: ["subdl:/subtitle/1-1/a.zip", "subdl:/subtitle/2-2/b.zip"] }, "saved tracks never expire by age and keep their choice");
   await saveSubtitleTrack(store, "subtitles/v3/en/series/1/1-1/1-1.vtt", "x".repeat(SUBTITLE_CACHE_MAX_BYTES + 1), "subdl");
   assert.equal(objects.has("subtitles/v3/en/series/1/1-1/1-1.vtt"), false, "oversized tracks are not saved");
   assert.equal(await readSubtitleCache({ async read() { throw new Error("down"); } }, KEY), null);
@@ -145,8 +152,9 @@ test("Supabase subtitle cache saves, touches and prunes only when allowed", asyn
   let clock = Date.parse("2026-11-15T12:00:00Z");
   const preview = fakeSupabase();
   const store = supabaseSubtitleCache({ prune: false, client: preview.client, now: () => clock });
-  await store.saveTrack(KEY, VTT, "opensubtitles");
-  assert.deepEqual(preview.rows.get(KEY), { cache_key: KEY, vtt: VTT, source: "opensubtitles", attempts: "", checked_at: "2026-11-15T12:00:00.000Z", last_used_at: "2026-11-15T12:00:00.000Z" });
+  await store.saveTrack(KEY, VTT, "opensubtitles", { subtitleId: "opensubtitles:42", release: "The.Rookie.S05E03.1080p.WEB", tried: ["opensubtitles:42"] });
+  assert.deepEqual(preview.rows.get(KEY), { cache_key: KEY, vtt: VTT, source: "opensubtitles", attempts: "", checked_at: "2026-11-15T12:00:00.000Z", last_used_at: "2026-11-15T12:00:00.000Z", subtitle_id: "opensubtitles:42", release_name: "The.Rookie.S05E03.1080p.WEB", tried: ["opensubtitles:42"] });
+  assert.equal((await store.read(KEY)).subtitleId, "opensubtitles:42");
   assert.equal(preview.calls.some(([kind]) => kind === "rpc"), false, "preview never prunes the shared table");
   assert.equal((await store.read(KEY)).vtt, VTT);
   assert.equal(preview.calls.some(([kind]) => kind === "touch"), false, "fresh rows are not rewritten on read");
@@ -154,10 +162,11 @@ test("Supabase subtitle cache saves, touches and prunes only when allowed", asyn
   await store.read(KEY);
   assert.equal(preview.rows.get(KEY).last_used_at, new Date(clock).toISOString(), "a day-old row records the play");
   await store.saveMiss("subtitles/v3/en/series/1/5-4/9-2.vtt", "subdl-search:none");
-  assert.deepEqual(await store.read("subtitles/v3/en/series/1/5-4/9-2.vtt"), { vtt: null, source: "none", attempts: "subdl-search:none", checkedAt: clock });
+  assert.deepEqual(await store.read("subtitles/v3/en/series/1/5-4/9-2.vtt"), { vtt: null, source: "none", attempts: "subdl-search:none", checkedAt: clock, subtitleId: null, release: "", tried: [] });
   const production = fakeSupabase();
   const live = supabaseSubtitleCache({ prune: true, client: production.client, now: () => clock });
-  await live.saveTrack(KEY, VTT, "subdl"); await live.saveTrack(KEY, VTT, "subdl");
+  const choice = { subtitleId: null, release: "", tried: [] };
+  await live.saveTrack(KEY, VTT, "subdl", choice); await live.saveTrack(KEY, VTT, "subdl", choice);
   assert.deepEqual(production.calls.filter(([kind]) => kind === "rpc"), [["rpc", "novi_prune_subtitle_cache"]], "asks at most once per isolate window");
 });
 
@@ -185,4 +194,130 @@ test("subtitle cache migration is additive, enforces its shape and prunes stale 
   const grants = await pg.query("select grantee from information_schema.role_table_grants where table_name like 'novi_subtitle_cache%' and grantee in ('anon','authenticated')");
   assert.equal(grants.rows.length, 0);
   await pg.close();
+});
+
+test("release scoring prefers the same source and service, so ad-break gaps line up", () => {
+  const video = "The.Rookie.S05E03.1080p.AMZN.WEB-DL.DDP5.1.H.264-NTb";
+  assert.ok(subtitleReleaseScore(video, "The.Rookie.S05E03.720p.HDTV.x264-SYNCOPY") < subtitleReleaseScore(video, "The.Rookie.S05E03.1080p.WEB.h264-GOSSIP"), "streaming beats broadcast");
+  assert.ok(subtitleReleaseScore(video, "The.Rookie.S05E03.1080p.HULU.WEB-DL-FLUX") < subtitleReleaseScore(video, "The.Rookie.S05E03.720p.AMZN.WEB-DL-NTb"), "same service and group win");
+  assert.equal(subtitleReleaseScore(null, "anything"), 0);
+  const ranked = rankSubDlFiles(pack(["The.Rookie.S05E03.HDTV.x264-SYNCOPY.srt", "The.Rookie.S05E03.1080p.AMZN.WEB-DL-NTb.srt"]), { ...rookie, releaseName: video }, true);
+  assert.deepEqual(ranked.map((entry) => entry.file.name), ["The.Rookie.S05E03.1080p.AMZN.WEB-DL-NTb.srt", "The.Rookie.S05E03.HDTV.x264-SYNCOPY.srt"]);
+  assert.ok(ranked.every((entry) => entry.score > 0), "a mismatched source is ranked lower, not rejected");
+});
+
+test("SubDL candidate IDs are stable download paths", () => {
+  assert.equal(subDlCandidateId("/subtitle/123-456/file.zip?api_key=secret"), "subdl:/subtitle/123-456/file.zip");
+  assert.equal(subDlCandidateId("https://evil.example/subtitle/1/x"), null);
+  assert.equal(subDlCandidateId("/other/1"), null);
+});
+
+test("SubDL candidates skip excluded subtitles and search every step when exhaustive", withKeys({ SUBDL_API_KEY: "test-key" }, async () => {
+  const steps = [];
+  const client = new SubDlClient(async (url) => {
+    const value = new URL(String(url));
+    if (value.pathname.endsWith("/movies/search")) return Response.json({ status: true, results: [{ sd_id: "sd-rookie", name: "The Rookie", year: 2018 }] });
+    steps.push(value.searchParams.has("sd_id") ? (value.searchParams.has("episode") ? "title" : "season") : "search");
+    if (value.searchParams.has("episode") && value.searchParams.has("imdb_id")) return Response.json(pack(["The.Rookie.S05E03.WEB-A.srt", "The.Rookie.S05E03.WEB-B.srt"]));
+    return Response.json(pack(["The.Rookie.S05E03.WEB-C.srt", "The.Rookie.S05E03.WEB-A.srt"]));
+  });
+  const first = await client.candidates(rookie, []);
+  assert.deepEqual(first.map((entry) => entry.release), ["The.Rookie.S05E03.WEB-A", "The.Rookie.S05E03.WEB-B"], "a season pack shows the episode file's own name");
+  assert.deepEqual(steps, ["search"], "a normal search stops at the first step with results");
+  steps.length = 0;
+  const exclude = new Set(first.map((entry) => entry.id));
+  const more = await client.candidates(rookie, [], { exclude, exhaustive: true });
+  assert.deepEqual(steps, ["search", "title", "season"]);
+  assert.equal(more.length, 0, "the later steps here only repeat the same download paths");
+}));
+
+test("provider resolution skips tried subtitles, moves past broken downloads and keeps the error", async () => {
+  const provider = (ids, download) => ({ async candidates(_input, trace, options) { trace.push("candidates"); return ids.map((id) => ({ id, provider: "subdl", release: `release ${id}`, score: 1 })).filter((entry) => !options.exclude?.has(entry.id)); }, download });
+  const working = await resolveProviderSubtitle(rookie, [["subdl", provider(["a", "b", "c"], async (candidate) => { if (candidate.id === "b") throw new SubtitleProviderError("broken", 502, "subdl_download_failed"); return `vtt ${candidate.id}`; })]], [], { exclude: new Set(["a"]) });
+  assert.deepEqual(working.subtitle, { vtt: "vtt c", source: "subdl", id: "c", release: "release c" });
+  const quota = await resolveProviderSubtitle(rookie, [
+    ["subdl", provider(["a", "b"], async () => { throw new SubtitleProviderError("quota", 429, "subdl_quota"); })],
+    ["opensubtitles", provider(["opensubtitles:1"], async () => "vtt os")],
+  ], []);
+  assert.equal(quota.subtitle?.source, "opensubtitles", "a quota stop falls through to the next provider");
+  const none = await resolveProviderSubtitle(rookie, [["subdl", { async candidates() { throw new Error("boom"); }, async download() { assert.fail(); } }], ["opensubtitles", null]], []);
+  assert.equal(none.subtitle, null);
+  assert.equal(none.error?.code, "subdl_resolution_failed");
+});
+
+test("Supabase subtitle cache keeps working before the choices migration runs", async () => {
+  const missing = { code: "PGRST204" };
+  const writes = [];
+  const client = {
+    from() {
+      return {
+        select(columns) { return { eq() { return { async maybeSingle() { return columns.includes("subtitle_id") ? { data: null, error: { code: "42703" } } : { data: { vtt: VTT, source: "subdl", attempts: "", checked_at: "2026-11-15T00:00:00Z", last_used_at: new Date().toISOString() }, error: null }; } }; } }; },
+        async upsert(row) { writes.push(row); return "subtitle_id" in row ? { error: missing } : { error: null }; },
+        update() { return { async eq() { return { error: null }; } }; },
+      };
+    },
+    async rpc() { return { error: null }; },
+  };
+  const store = supabaseSubtitleCache({ prune: false, client });
+  assert.deepEqual(await store.read(KEY), { vtt: VTT, source: "subdl", attempts: "", checkedAt: Date.parse("2026-11-15T00:00:00Z"), subtitleId: null, release: "", tried: [] });
+  await store.saveTrack(KEY, VTT, "subdl", { subtitleId: "subdl:/subtitle/1/a", release: "x", tried: ["subdl:/subtitle/1/a"] });
+  assert.equal(writes.length, 2);
+  assert.equal("subtitle_id" in writes[1], false, "retries without the new columns");
+});
+
+test("subtitle choices migration adds the columns and validates them", async () => {
+  const { PGlite } = await import("@electric-sql/pglite");
+  const pg = new PGlite();
+  await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+  await pg.exec(await readFile(new URL("../supabase/migrations/202611150003_subtitle_cache.sql", import.meta.url), "utf8"));
+  await pg.query("insert into public.novi_subtitle_cache (cache_key, vtt, source) values ($1, $2, 'subdl')", [KEY, VTT]);
+  const sql = await readFile(new URL("../supabase/migrations/202611150004_subtitle_choices.sql", import.meta.url), "utf8");
+  assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table (?!public\.novi_subtitle_cache\b)|drop |create )/i, "touches nothing else");
+  await pg.exec(sql); await pg.exec(sql);
+  assert.deepEqual((await pg.query("select subtitle_id, release_name, tried from public.novi_subtitle_cache")).rows, [{ subtitle_id: null, release_name: "", tried: [] }], "existing rows keep working");
+  await pg.query("update public.novi_subtitle_cache set subtitle_id = 'subdl:/subtitle/123-456/file.zip', release_name = 'The.Rookie.S05E03.WEB', tried = array['opensubtitles:42', 'subdl:/subtitle/123-456/file.zip']");
+  await assert.rejects(pg.query("update public.novi_subtitle_cache set subtitle_id = 'not an id'"), /check/i);
+  await assert.rejects(pg.query("update public.novi_subtitle_cache set tried = array_fill('opensubtitles:1'::text, array[51])"), /check/i);
+  await pg.close();
+});
+
+test("Try another subtitle excludes what was shown and saves the new choice for the file", async () => {
+  let resolvedWith = null; let saved = null;
+  const cached = { vtt: VTT, source: "subdl", attempts: "", checkedAt: 0, subtitleId: "subdl:/subtitle/2/b", release: "old", tried: ["subdl:/subtitle/1/a", "subdl:/subtitle/2/b"] };
+  const dependencies = {
+    "@/modules/deployment/profile": { deploymentMode: () => "cloud" },
+    "@/modules/deployment/capabilities": { unsupportedCloudResponse: () => new Response(null, { status: 409 }) },
+    "@/modules/subtitles/client": { OpenSubtitlesClient: class {}, subtitleFromTorBox: () => assert.fail("Sidecars are not retried") },
+    "@/modules/subtitles/config": { getSubtitleConfiguration: () => ({ configured: true, subDlConfigured: true, openSubtitlesConfigured: true }) },
+    "@/modules/subtitles/subdl": { SubDlClient: class {} },
+    "@/modules/subtitles/resolver": { resolveProviderSubtitle: async (input, providers, trace, options) => { resolvedWith = { input, options }; return { subtitle: { vtt: "WEBVTT\n\nnew", source: "opensubtitles", id: "opensubtitles:42", release: "The.Rookie.S05E03.1080p.WEBé" }, error: null }; } },
+    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => ({}), r2SubtitleCache: () => assert.fail(), readSubtitleCache: async () => cached, saveSubtitleTrack: async (_store, key, vtt, source, choice) => { saved = { key, vtt, source, choice }; }, saveSubtitleMiss: async () => assert.fail() },
+    "@/modules/torbox/client": { TorBoxClient: class { async getDownload() { return { name: "The.Rookie.S05E03.1080p.AMZN.WEB-DL-NTb", files: [{ id: 3, name: "The.Rookie.S05E03.mkv" }] }; } async getEnglishSubtitleSource() { assert.fail("Sidecars are not retried"); } } },
+    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
+    "@/modules/library/client": { LocalLibraryClient: class {} },
+    "@/modules/torbox/stream-guard": { getGuardedTorBoxSource: () => assert.fail() },
+  };
+  const context = { exports: {}, Response, URL, URLSearchParams, Set, fetch, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
+  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/subtitles/english/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
+  const url = "https://novi.test/api/v1/subtitles/english?title=The%20Rookie&mediaType=series&tvdbId=361753&season=5&episode=3&torrentId=9&fileId=3&tried=subdl:/subtitle/3/c,not%20valid";
+  const cachedHit = await context.exports.GET(new Request(url));
+  assert.equal(cachedHit.headers.get("x-novi-subtitle-cache"), "hit");
+  assert.equal(cachedHit.headers.get("x-novi-subtitle-id"), "subdl:/subtitle/2/b");
+  const response = await context.exports.POST(new Request(url, { method: "POST" }));
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("x-novi-subtitle-id"), "opensubtitles:42");
+  assert.equal(response.headers.get("x-novi-subtitle-release"), "The.Rookie.S05E03.1080p.WEBe");
+  assert.deepEqual([...resolvedWith.options.exclude].sort(), ["subdl:/subtitle/1/a", "subdl:/subtitle/2/b", "subdl:/subtitle/3/c"]);
+  assert.equal(resolvedWith.options.exhaustive, true);
+  assert.match(resolvedWith.input.releaseName, /AMZN\.WEB-DL-NTb The\.Rookie\.S05E03\.mkv/);
+  assert.equal(saved.key, "subtitles/v3/en/series/361753/5-3/9-3.vtt");
+  assert.equal(saved.choice.subtitleId, "opensubtitles:42");
+  assert.equal(saved.choice.tried.at(-1), "opensubtitles:42");
+  assert.equal(saved.choice.tried.length, 4);
+  dependencies["@/modules/subtitles/resolver"].resolveProviderSubtitle = async () => ({ subtitle: null, error: null });
+  saved = null;
+  const exhausted = await context.exports.POST(new Request(url, { method: "POST" }));
+  assert.equal(exhausted.status, 404);
+  assert.match((await exhausted.json()).type, /english_subtitle_no_alternative$/);
+  assert.equal(saved, null, "the current choice is kept");
 });

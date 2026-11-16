@@ -22,3 +22,13 @@ preview never prunes. Cache failures, including a missing table, only mean a fre
 search. Each
 response carries `x-novi-subtitle-attempts` (for example
 `sidecar:none,subdl-search:none,subdl-season:found`) for diagnosis.
+
+Candidates are ranked by how well their release fits the playing video. The
+source matters most (streaming, broadcast and disc copies place ad-break gaps
+differently), then the streaming service and release group. **Try another
+subtitle** (`POST` on the same route; the TV sends `op=captions` as a POST)
+downloads the best provider subtitle not yet shown for that file and saves it as
+the file's choice for everyone. The cache row records the chosen `subtitle_id`,
+its `release_name` and every ID already `tried` (migration
+`202611150004_subtitle_choices.sql`); a `404 english_subtitle_no_alternative`
+means none is left and the current choice stays.
