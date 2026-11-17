@@ -16,6 +16,10 @@ function fixture(viewerRoute = false) {
     "@/modules/http/problem": problem,
     "@/modules/acquisition/saved-media-store": { SavedMediaError,
       listSavedMedia: async target => { state.actions.push(["list", target]); return { versions: [], defaultEdition: null }; },
+      listSavedMediaSources: async (...args) => { state.actions.push(["sources", ...args]); return { sources: [], total: 0 }; },
+      listSavedMediaSourceVersions: async (...args) => { state.actions.push(["source-versions", ...args]); return { versions: [], total: 0 }; },
+      editSavedMedia: async (...args) => state.actions.push(["edit", ...args]),
+      removeSavedMediaSource: async (...args) => state.actions.push(["remove-source", ...args]),
       setSavedMediaDefault: async (...args) => state.actions.push(["default", ...args]),
       removeSavedMedia: async (...args) => state.actions.push(["remove", ...args]),
     },
@@ -59,4 +63,24 @@ test("household viewers can list exact episode versions but cannot supply malfor
   assert.equal(response.status, 200); assert.equal(f.state.actions[0][1].season, 0);
   assert.equal((await f.get("mediaType=series&tvdbId=7&season=0")).status, 400);
   f.state.user = null; assert.equal((await f.get("mediaType=movie&tvdbId=7")).status, 401);
+});
+
+test("manual inventory and metadata editing enforce admin access, bounded pagination and exact identities", async () => {
+ const f = fixture(), hash = "a".repeat(40), id = "11111111-1111-1111-1111-111111111111";
+ f.state.admin = false;
+ assert.equal((await f.get("mode=all")).status, 403);
+ assert.equal((await f.post({ action: "remove-source", hash })).status, 403);
+ f.state.admin = true;
+ assert.equal((await f.get("mode=all&page=2&q=Film")).status, 200);
+ assert.deepEqual(f.state.actions[0], ["sources", 2, "Film"]);
+ assert.equal((await f.get(`mode=source-versions&hash=${hash}&page=1`)).status, 200);
+ assert.deepEqual(f.state.actions[1], ["source-versions", hash, 1]);
+ for (const query of ["mode=all&page=-1", "mode=all&page=1.5", "mode=all&page=10001", "mode=source-versions&hash=bad", `mode=all&q=${"x".repeat(121)}`]) assert.equal((await f.get(query)).status, 400);
+ const body = { action: "edit", mediaType: "movie", tvdbId: 7, id, label: " Extended 1080p ", edition: "extended" };
+ assert.equal((await f.post(body)).status, 200);
+ assert.equal(f.state.actions.at(-1)[3], "Extended 1080p");
+ for (const invalid of [{ ...body, label: " " }, { ...body, edition: "4k" }, { ...body, id: "bad" }]) assert.equal((await f.post(invalid)).status, 400);
+ assert.equal((await f.post({ action: "remove-source", hash })).status, 200);
+ assert.deepEqual(f.state.actions.at(-1), ["remove-source", hash]);
+ assert.equal((await f.post({ action: "remove-source", hash: "bad" })).status, 400);
 });

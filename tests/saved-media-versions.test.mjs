@@ -61,6 +61,18 @@ test("saved versions deduplicate movie packs, retain editions/encodings, isolate
     assert.equal((await db.query("select count(*)::int as n from novi_saved_media_torrents")).rows[0].n, 3);
     await save([version(7, "unknown", "show/S01E01.mkv", { media_type: "series", season: 1, episode: 1 }), version(7, "unknown", "show/S01E02.mkv", { media_type: "series", season: 1, episode: 2 })], true);
     assert.equal((await db.query("select count(*)::int as n from novi_saved_media_versions where media_type='series' and season=1 and episode=3")).rows[0].n, 0, "future episodes have no invented mapping");
+    const tvVersion = (episode, file) => version(8, "unknown", file, { media_type: "series", season: 1, episode, file_id: episode - 1 });
+    for (const episode of [3, 4, 5]) {
+      const hash = String(episode).repeat(40);
+      await db.query("select novi_save_media_versions($1,$2,$3,$4,false)", ["home", account, { hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: `Episode ${episode}`, size: 100 }, [tvVersion(episode, `Single.S01E${episode}.mkv`)]]);
+    }
+    const originals = (await db.query("select id,hash,file_path from novi_saved_media_versions where tvdb_id=8 order by episode")).rows;
+    const packHash = "6".repeat(40), packRows = Array.from({ length: 20 }, (_, i) => tvVersion(i + 1, `Pack.S01E${i + 1}.mkv`));
+    const packArgs = ["home", account, { hash: packHash, magnet: `magnet:?xt=urn:btih:${packHash}`, title: "Season pack", size: 2000 }, packRows];
+    await db.query("select novi_save_media_versions($1,$2,$3,$4,false)", packArgs);
+    await db.query("select novi_save_media_versions($1,$2,$3,$4,false)", packArgs);
+    assert.equal((await db.query("select count(*)::int as n from novi_saved_media_versions where tvdb_id=8")).rows[0].n, 23, "season packs add alternate mappings and re-saving the same pack is idempotent");
+    assert.deepEqual((await db.query("select id,hash,file_path from novi_saved_media_versions where tvdb_id=8 and hash<>$1 order by episode", [packHash])).rows, originals, "individual episode links and IDs are preserved");
     await db.exec("reset role; set role authenticated");
     await assert.rejects(db.query("select * from novi_saved_media_versions"), /permission denied/);
     await assert.rejects(save([version(1, "extended", "3-1080p.mkv")]), /permission denied/);

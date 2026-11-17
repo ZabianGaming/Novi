@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SavedMediaSettings } from "./saved-media-settings";
+import { AllSavedMediaSettings } from "./all-saved-media";
 import savedStyles from "./saved-media.module.css";
 import { useSettingsPane } from "./settings-workspace";
 import settings from "./settings.module.css";
@@ -21,12 +22,13 @@ const formatSize = (size: number | null) => {
 };
 
 export function CuratedLinksSettings() {
-  const [tab, setTab] = useState<"movie" | "series" | "automatic">("movie");
+  const [tab, setTab] = useState<"movie" | "series" | "manual" | "automatic">("movie");
   return <section className={settings.section}>
     <div className={settings.heading}><h2>Saved versions</h2><span>Choose exact movie and episode files, set a preferred edition, and protect shared torrents independently.</span></div>
-    <div className={savedStyles.tabs} role="group" aria-label="Saved version sections">{([["movie", "Movies"], ["series", "TV shows"], ["automatic", "Automatic picks"]] as const).map(([id, name]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>)}</div>
+    <div className={savedStyles.tabs} role="group" aria-label="Saved version sections">{([["movie", "Movies"], ["series", "TV shows"], ["manual", "All manually saved"], ["automatic", "Automatic picks"]] as const).map(([id, name]) => <button type="button" key={id} aria-pressed={tab === id} onClick={() => setTab(id)}>{name}</button>)}</div>
     <div hidden={tab !== "movie"}><SavedMediaSettings mediaType="movie" /></div>
     <div hidden={tab !== "series"}><SavedMediaSettings mediaType="series" /></div>
+    <div hidden={tab !== "manual"}><AllSavedMediaSettings active={tab === "manual"} /></div>
     <div hidden={tab !== "automatic"}><AutomaticCuratedLinksSettings /></div>
   </section>;
 }

@@ -36,6 +36,29 @@ This document records both the agreed direction and the remaining project work.
 **Settings → Library → Saved versions** has Movies, TV shows and Automatic picks
 sections. Existing curated-link management is retained in Automatic picks.
 
+All manually saved is a fourth tab: an inventory of active manually mapped torrents
+for the current Novi server/TorBox account. It pages 25 torrents at a time, searches
+release names and expands each torrent into paged saved mappings (50 per page).
+Administrators can copy its magnet, edit a mapping's label/edition, remove a single
+mapping, remove all mappings for that source with confirmation, or open the full
+Version Manager through Manage title. Editing metadata leaves file identity and
+Preferred Edition unchanged. Switching tabs preserves inline drafts; returning
+refreshes the inventory. Source records without mappings are hidden.
+
+Removing mappings never deletes provider downloads or AirLock protection. Canonical
+source rows and Preferred Edition settings retain their existing lifecycle; orphan
+source cleanup remains deferred. Inventory operations require administrator access,
+scope every read/write to server and account, and add no schema migration.
+
+Season-pack saves are additive. Saving a new 20-episode pack alongside separate
+saved sources for episodes 3, 4 and 5 retains those sources, giving 23 mappings for
+20 episodes. Playback ranks eligible saved files within the requested edition using
+the normal streaming-fit rules; neither pack membership nor an individual torrent
+is an explicit precedence override. Exact Select version plays the chosen file.
+Re-saving the same target/episode/hash/file path updates that mapping in place;
+it does not duplicate it or delete alternatives. Replacing covered episode sources
+would need a separate, deliberate operation with a review of affected mappings.
+
 For a catalog title, administrators can search enabled indexers for v1 magnets,
 paste a magnet, or inspect existing TorBox torrents. Search results are candidates,
 not verified matches. Cache status is an observation; cached-only submission guards

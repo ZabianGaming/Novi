@@ -10,7 +10,7 @@ import { emptyDraft, selectTorrent, suggestedLabel, selectedMappings, draftError
 import styles from "./saved-media.module.css";
 
 type View = "saved" | "add" | "review" | "details";
-export function VersionManager({ title, open, initialPack, onClose, onMapAnother }: { title: CatalogItem; open: boolean; initialPack: InspectedTorrent | null; onClose: () => void; onMapAnother: (torrent: InspectedTorrent) => void }) {
+export function VersionManager({ title, open, initialPack, onClose, onMapAnother }: { title: CatalogItem; open: boolean; initialPack: InspectedTorrent | null; onClose: () => void; onMapAnother?: (torrent: InspectedTorrent) => void }) {
   const dialog = useRef<HTMLDialogElement>(null), body = useRef<HTMLDivElement>(null), lock = useRef(false);
   const outsidePointer = useRef(false), keepEditing = useRef<HTMLButtonElement>(null);
   const headingId = useId();
@@ -158,7 +158,7 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
           })}</div>}
           {truncated && <p>Showing the first 500 mappings. Additional episodes remain saved.</p>}
           <details className={styles.preferenceDetails}><summary>Watch preference</summary><h3>Normal Watch preference</h3><p>Change the preferred edition without adding a version.</p><label>Preferred edition<select disabled={busy || !loaded} value={preference} onChange={event => setPreference(event.target.value as typeof preference)}><option value="automatic">{movie ? "Standard / theatrical (automatic source)" : "Automatic selection"}</option>{[...new Set([...versions.map(version => version.edition), ...(defaultEdition ? [defaultEdition] : [])])].map(value => <option key={value} value={value}>{editionNames[value]}</option>)}</select></label><FallbackExplanation /><p className={styles.help}>This affects the edition used for normal Watch, not an exact file selected through Play version. AirLock protection is independent.</p><button type="button" disabled={busy || !loaded || preference === (defaultEdition ?? "automatic")} onClick={() => void savePreference()}>Save Watch preference</button></details>
-          {movie && lastPack && <button type="button" disabled={busy} onClick={() => onMapAnother(lastPack)}>Map another movie from this torrent</button>}
+          {movie && lastPack && onMapAnother && <button type="button" disabled={busy} onClick={() => onMapAnother?.(lastPack)}>Map another movie from this torrent</button>}
         </>}
         {view === "details" && details && <><h3>Torrent details</h3><p className={styles.releaseName}>{details.torrent.name}</p><TorrentDetails details={details} pending={airlockPending?.id === details.torrent.id} busy={busy} onProtect={() => void protect()} onRefresh={() => void run(() => inspect(details.torrent.id, false))} /></>}
         {view === "add" && <>

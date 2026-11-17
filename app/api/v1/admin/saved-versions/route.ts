@@ -2,11 +2,12 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { isAdmin } from "@/modules/accounts/roles";
 import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import { parseMediaTarget, validEdition, validVersionId } from "@/modules/acquisition/saved-media-types";
-import { listSavedMedia, removeSavedMedia, savedMediaPackMembers, SavedMediaError, setSavedMediaDefault } from "@/modules/acquisition/saved-media-store";
+import { editSavedMedia, listSavedMedia, listSavedMediaSources, listSavedMediaSourceVersions, removeSavedMedia, removeSavedMediaSource, savedMediaPackMembers, SavedMediaError, setSavedMediaDefault } from "@/modules/acquisition/saved-media-store";
 import { importManualMagnet, inspectSavedMediaTorrent, saveManualMappings, searchManualMedia, suggestEpisodeMappings } from "@/modules/acquisition/saved-media-management";
 import { NO_STORE } from "@/modules/http/problem";
 
 const positive = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+const validHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 function target(value: Record<string, unknown>) {
   try { return parseMediaTarget(value); } catch (error) { throw new SavedMediaError((error as Error).message, 400); }
 }
@@ -14,6 +15,14 @@ export async function GET(request: Request) {
   return admin(async () => {
     const params = new URL(request.url).searchParams;
     const mode = params.get("mode");
+    if (mode === "all" || mode === "source-versions") {
+      const page = Number(params.get("page") ?? 0), query = (params.get("q") ?? "").trim();
+      if (!Number.isInteger(page) || page < 0 || page > 10000 || query.length > 120) throw new SavedMediaError("Invalid saved-version list request.", 400);
+      if (mode === "all") return listSavedMediaSources(page, query);
+      const hash = params.get("hash");
+      if (!validHash(hash)) throw new SavedMediaError("Choose a valid saved torrent.", 400);
+      return listSavedMediaSourceVersions(hash, page);
+    }
     const torbox = new TorBoxClient();
     if (mode === "account") {
       const page = Number(params.get("page") ?? 0);
@@ -67,7 +76,15 @@ export async function POST(request: Request) {
       const download = await new TorBoxClient().setAirlocked(body.torrentId, body.protect);
       return { airlocked: download.airlocked === true, pending: download.airlockPending === true };
     }
+    if (body.action === "remove-source") {
+      if (!validHash(body.hash)) throw new SavedMediaError("Choose a valid saved torrent.", 400);
+      await removeSavedMediaSource(body.hash); return { removed: true };
+    }
     const media = target(body);
+    if (body.action === "edit") {
+      if (!validVersionId(body.id) || !validEdition(body.edition) || typeof body.label !== "string" || !body.label.trim() || body.label.trim().length > 120) throw new SavedMediaError("Enter a version label and valid edition.", 400);
+      await editSavedMedia(media, body.id, body.label.trim(), body.edition); return { saved: true };
+    }
     if (body.action === "remove") {
       if (!validVersionId(body.id)) throw new SavedMediaError("Invalid version.", 400);
       await removeSavedMedia(media, body.id); return { removed: true };

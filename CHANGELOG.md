@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-16 - All manually saved inventory
+
+- Add All manually saved beside Movies, TV shows and Automatic picks. List active
+  manual torrents with release-name search, torrent/file pagination, copy magnet,
+  metadata editing, full title management and confirmed mapping removals.
+- Keep reads and writes scoped to the current server/TorBox account and restricted
+  to administrators. Removal does not affect TorBox downloads or AirLock; orphan
+  canonical source rows are hidden. No schema migration is required.
+- Document and regression-test additive season packs: existing individual episode
+  mappings survive, while re-saving an identical pack updates rather than duplicates.
+
 ## 2026-11-16 - Collapsible TV version lists
 
 - Collapse optional episode mapping controls under Review or fix episode matches.

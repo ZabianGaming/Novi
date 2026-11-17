@@ -71,3 +71,42 @@ export async function savedMediaPackMembers(hash: string) {
   if (error) throw storageError(error);
   return { members: data ?? [], total: count ?? 0 };
 }
+
+/** Inventory only torrents with active mappings; orphan source rows stay hidden. */
+export async function listSavedMediaSources(page: number, query: string) {
+  const { client, serverId, account } = await savedMediaConnection();
+  let request = client.from("novi_saved_media_torrents")
+    .select("hash,magnet,title,size,novi_saved_media_versions!inner(id)", { count: "exact" })
+    .eq("server_id", serverId).eq("account_scope", account)
+    .limit(1, { referencedTable: "novi_saved_media_versions" });
+  if (query) request = request.ilike("title", `%${query.replace(/[\\%_]/g, "\\$&")}%`);
+  const { data, count, error } = await request.order("title").order("hash").range(page * 25, page * 25 + 24).abortSignal(AbortSignal.timeout(5000));
+  if (error) throw storageError(error);
+  return { sources: (data ?? []).map(({ hash, magnet, title, size }) => ({ hash, magnet, title, size })), total: count ?? 0 };
+}
+
+export async function listSavedMediaSourceVersions(hash: string, page: number) {
+  const { client, serverId, account } = await savedMediaConnection();
+  const { data, count, error } = await client.from("novi_saved_media_versions").select(columns, { count: "exact" })
+    .eq("server_id", serverId).eq("account_scope", account).eq("hash", hash)
+    .order("media_type").order("tvdb_id").order("season").order("episode").order("id")
+    .range(page * 50, page * 50 + 49).abortSignal(AbortSignal.timeout(5000));
+  if (error) throw storageError(error);
+  return { versions: data ?? [], total: count ?? 0 };
+}
+
+export async function editSavedMedia(target: SavedMediaTarget, id: string, label: string, edition: Edition) {
+  const { client, serverId, account } = await savedMediaConnection();
+  const { data, error } = await client.from("novi_saved_media_versions").update({ label, edition, updated_at: new Date().toISOString() })
+    .eq("server_id", serverId).eq("account_scope", account).eq("media_type", target.mediaType).eq("tvdb_id", target.tvdbId).eq("id", id)
+    .select("id").maybeSingle();
+  if (error) throw storageError(error);
+  if (!data) throw new SavedMediaError("This saved version no longer exists. Refresh the list.", 404);
+}
+
+/** Remove household mappings only, never provider downloads or AirLock policy. */
+export async function removeSavedMediaSource(hash: string) {
+  const { client, serverId, account } = await savedMediaConnection();
+  const { error } = await client.from("novi_saved_media_versions").delete().eq("server_id", serverId).eq("account_scope", account).eq("hash", hash);
+  if (error) throw storageError(error);
+}
