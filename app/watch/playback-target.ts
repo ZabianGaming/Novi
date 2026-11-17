@@ -20,6 +20,8 @@ export type WatchPlaybackProps = {
   resumeFromStart?: boolean; context: PlaybackContext | null;
   torboxDirectStreamingEnabled?: boolean;
   resumeSource?: boolean; resumePositionSeconds?: number | null;
+  /** Explicit same-file attempt; browser acceptance is checked during playback. */
+  manualPlayback?: boolean;
   /** My Content: the page to return to on close. */
   returnHref?: string | null;
 };
@@ -45,7 +47,7 @@ export function parsePlaybackTarget(href: string): WatchPlaybackProps {
     ...(query.get("isAnime") === "1" ? { isAnime: true } : {}), ...(integer("absoluteEpisode", 0) !== null ? { absoluteEpisode: integer("absoluteEpisode", 0) } : {}), tvdbId, mediaType, name: name.slice(0, 240), year: query.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null,
     seasonNumber: integer("season", 0), episodeNumber: integer("episode", 0), episodeTvdbId: integer("episodeTvdbId", 1), episodeName: query.get("episodeName")?.slice(0, 240) || null, imageUrl,
   } : null;
-  return { ...(torbox ? { torrentId: torbox[1], fileId: torbox[2] } : { assetId: local![1] }), context, resumeSource:query.get("resumeSource") === "1", resumePositionSeconds, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: query.get("delivery") === "hls" };
+  return { ...(torbox ? { torrentId: torbox[1], fileId: torbox[2], ...(query.get("manual") === "1" ? { manualPlayback: true } : {}) } : { assetId: local![1] }), context, resumeSource:query.get("resumeSource") === "1", resumePositionSeconds, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: query.get("delivery") === "hls" };
 }
 
 export function standaloneCloseAction(backHref: string, referrer: string, origin: string): "back" | "replace" {

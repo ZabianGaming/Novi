@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-16 - Attempt playback for explicit saved-file choices
+
+- Exact Select version choices bypass filename/device format and HDR filtering at
+  acquisition, carrying an explicit manual-playback marker to session creation.
+  Account access, saved hash/path/size, readiness, source and language checks remain.
+- Manual sessions can attempt TorBox's browser stream without the automatic
+  conversion-profile restrictions; if provider streaming is unavailable, try the
+  original file. Browser decoding decides whether the delivered stream can play.
+  These attempts are not labelled as verified conversion or tone-mapped output.
+- Keep retry/renewal on the selected file. Disable automatic replacement searches,
+  SDR-copy substitution and speculative backup searches during manual playback.
+  Automatic acquisition and playback retain their existing conservative checks.
+
 ## 2026-11-16 - Specific saved-version playback errors
 
 - Replace the generic exact-file failure with distinct errors for missing torrents,

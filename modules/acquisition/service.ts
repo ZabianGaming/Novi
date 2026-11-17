@@ -134,13 +134,11 @@ async function inspectManualVersion(input: AcquisitionInput, client: TorBoxClien
       const file = mappedFile(version, download);
       if (!file) { reject("The saved video no longer matches this torrent's hash, file path or size. Inspect and relink the version in Settings.", "saved_version_file_changed"); continue; }
       if (!allowedWatchFile(download, file, input, true)) {
-        if (!directFormatAllowed(file.name, input, download.name)) reject("This saved file does not pass Novi's browser-format checks. TorBox's web player may use conversion that this Novi playback path does not support.", "saved_version_format_incompatible");
-        else if (input.hdrCapabilities && !acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities)) reject("This saved file's HDR or Dolby Vision format is not supported by this device or the current playback preference.", "saved_version_hdr_incompatible");
-        else reject("This saved file is excluded by the current source rejection or playback language settings. Check those preferences or choose another version.", "saved_version_filtered");
+        reject("This saved file is excluded by the current source rejection or playback language settings. Check those preferences or choose another version.", "saved_version_filtered");
         continue;
       }
       const compatible = input.directOnly || isBrowserCompatibleName(`${download.name} ${file.name}`);
-      return { state: "ready", jobId: String(download.id), streamHref: `/watch/${download.id}/${file.id}${compatible ? "" : "?delivery=hls"}`, progress: 1,
+      return { state: "ready", jobId: String(download.id), streamHref: `/watch/${download.id}/${file.id}${input.savedVersionId ? "?manual=1" : compatible ? "" : "?delivery=hls"}`, progress: 1,
         releaseTitle: version.label, providerName: "TorBox", detail: "Using a manually saved version." };
     } catch (error) {
       // Exact selection must preserve provider failures and the actual rejection;
@@ -799,7 +797,9 @@ function allowedWatchFile(download: TorBoxDownload, file: TorBoxDownload["files"
   const editionAllowed = !input.requestedEdition || (knownEdition && knownEdition !== "unknown" ? knownEdition === input.requestedEdition : fileEditionMatches(file.name, download.name, input.requestedEdition));
   if (language === "english" && ![download.name, file.name].every(name =>
     acceptsPlaybackLanguage(name, input.isAnime, language, input.title, input.episodeName))) return false;
-  return !input.rejectedVersionHashes?.includes(download.hash ?? "") && (mapped || movieFileMatches(download, file, input) && editionAllowed) && directFormatAllowed(file.name, input, download.name) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (!input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
+  // Exact saved-file choices defer format/HDR acceptance to actual playback.
+  // Automatic picks (including preferred-edition saved sources) keep their filters.
+  return !input.rejectedVersionHashes?.includes(download.hash ?? "") && (mapped || movieFileMatches(download, file, input) && editionAllowed) && (Boolean(input.savedVersionId) || directFormatAllowed(file.name, input, download.name)) && !input.excludedSources?.includes(`/watch/${download.id}/${file.id}`) && (Boolean(input.savedVersionId) || !input.hdrCapabilities || acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities));
 }
 
 /** A collection matching one movie must never lend that identity to its other files. */

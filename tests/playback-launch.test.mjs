@@ -63,6 +63,10 @@ test("playback targets preserve episode/resume context and sanitize optional met
   assert.equal(target.torrentId, "123"); assert.equal(target.fileId, "4");
   assert.equal(target.context.seasonNumber, 0); assert.equal(target.context.episodeNumber, 2);
   assert.equal(target.resumeFromStart, true); assert.equal(target.preferCompatibleDelivery, true);
+  assert.equal(target.manualPlayback, undefined);
+  assert.equal(parsePlaybackTarget("/watch/123/4?manual=1").manualPlayback, true);
+  assert.equal(parsePlaybackTarget("/watch/web/123/4?manual=1").manualPlayback, undefined);
+  assert.equal(parsePlaybackTarget("/watch/local/12345678-1234-1234-1234-123456789012?manual=1").manualPlayback, undefined);
   assert.equal(target.context.imdbId, null); assert.equal(target.context.imageUrl, null);
   assert.equal(parsePlaybackTarget("/watch/local/12345678-1234-1234-1234-123456789012").assetId, "12345678-1234-1234-1234-123456789012");
   for (const href of ["https://evil.test/watch/1/2", "//evil.test/watch/1/2", "/watch/1/2/../../../api/private", "/watch/1/2\\evil", "/watch/x/y"]) assert.throws(() => parsePlaybackTarget(href));

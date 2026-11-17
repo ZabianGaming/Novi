@@ -233,19 +233,21 @@ test("a saved MKV with an accompanying text file plays through an eligible provi
  const version = { ...manualVersion, edition: "extended", file_path: name };
  const f = fixture([torrent], true, [], undefined, undefined, { versions: [version], defaultEdition: null, providerStreaming: true });
  const result = await f.start({ savedVersionId: version.id, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } });
- assert.equal(result.streamHref, "/watch/1/0"); assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+ assert.equal(result.streamHref, "/watch/1/0?manual=1"); assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
 });
 
-test("LOTR HEVC 10-bit examples report the format gate when this device needs video conversion", async () => {
+test("explicit LOTR 10-bit selections attempt playback while automatic edition picks keep format/HDR gates", async () => {
  const prefix = "The.Lord.of.the.Rings.The.Fellowship.of.the.Ring.2001.EXTENDED.";
  for (const suffix of ["2160p.UHD.BluRay.x265.10bit.HDR.TrueHD.7.1.Atmos-RARBG.mkv", "1080p.BluRay.DDP5.1.x265.10bit-GalaxyRG265.mkv"]) {
   const name = prefix + suffix;
   const movie = { ...ready.files[0], name };
   const torrent = { ...ready, name, files: [movie, { id: 1, name: "readme.txt", size: 400, streamable: false }] };
   const version = { ...manualVersion, edition: "extended", file_path: name };
-  const f = fixture([torrent], true, [], undefined, undefined, { versions: [version], defaultEdition: null, providerStreaming: true });
-  await assert.rejects(f.start({ savedVersionId: version.id, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } }), error => error.code === "saved_version_format_incompatible" && /browser-format checks/.test(error.message));
+  const f = fixture([torrent], true, [], undefined, undefined, { versions: [version], defaultEdition: "extended", providerStreaming: true });
+  const options = { deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] }, hdrCapabilities: { supportsHdr10: false } };
+  assert.equal((await f.start({ ...options, savedVersionId: version.id })).streamHref, "/watch/1/0?manual=1");
   assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+  await assert.rejects(f.start(options), error => error.code === "no_acquisition_candidate");
  }
 });
 
@@ -255,7 +257,7 @@ test("an HEVC-capable device can select a saved 1080p 10-bit MKV for provider re
  const version = { ...manualVersion, edition: "extended", file_path: name };
  const f = fixture([torrent], true, [], undefined, undefined, { versions: [version], defaultEdition: null, providerStreaming: true });
  const result = await f.start({ savedVersionId: version.id, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264", "hevc"], audioCodecs: ["aac"] }] } });
- assert.equal(result.streamHref, "/watch/1/0");
+ assert.equal(result.streamHref, "/watch/1/0?manual=1");
 });
 
 test("exact saved selections distinguish unready torrents, changed file mappings and provider failures", async () => {

@@ -225,6 +225,27 @@ test("playback creation catches device and session outages, with no local identi
   const f = playbackInfoFixture(null); assert.equal((await f.invoke()).status, 201); assert.ok(f.calls.includes("create"));
 });
 
+test("manual playback attempts the selected TorBox stream without changing automatic format gates", async () => {
+ const options = { pro: true, fileName: "Film.2160p.UHD.x265.10bit.HDR.mkv", profile: { id: "profile_one", maxWidth: 1920, maxHeight: 1080, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } };
+ const manual = playbackInfoFixture(null, options);
+ const response = await manual.invoke({ manualPlayback: true, sourceId: "source_one" });
+ assert.equal(response.status, 201, await response.clone().text());
+ assert.equal((await response.json()).providerStreaming, true);
+ assert.ok(manual.calls.includes("provider-hls")); assert.ok(!manual.calls.includes("probe"));
+ const automatic = playbackInfoFixture(null, options);
+ assert.equal((await automatic.invoke({ sourceId: "source_one" })).status, 409);
+ assert.ok(!automatic.calls.includes("provider-hls"));
+ const original = playbackInfoFixture(null, { ...options, pro: false });
+ const raw = await original.invoke({ manualPlayback: true, sourceId: "source_one" });
+ assert.equal(raw.status, 201); assert.equal((await raw.json()).providerStreaming, false);
+ assert.ok(!original.calls.includes("provider-hls"));
+ const forced = playbackInfoFixture(null, options);
+ assert.equal((await forced.invoke({ manualPlayback: true, sourceId: "source_one", providerStreaming: true })).status, 201);
+ assert.equal((await playbackInfoFixture(null).invoke({ manualPlayback: true })).status, 400);
+ assert.equal((await playbackInfoFixture(null).invoke({ manualPlayback: "yes", sourceId: "source_one" })).status, 400);
+ assert.equal((await playbackInfoFixture(null, options).invoke({ manualPlayback: true, sourceId: "not-this-items-source" })).status, 409);
+});
+
 test("direct session creation refuses known codecs outside the current device profile without opening a worker",async()=>{
  const f=playbackInfoFixture(null,{fileName:"Example.1080p.x265.mp4",profile:{id:"profile_one",directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}});
  const response=await f.invoke({delivery:"torbox-direct"});

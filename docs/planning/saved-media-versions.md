@@ -74,14 +74,38 @@ positions. Existing normal playback clients, including TV, use manual defaults
 through the shared acquisition service. The standalone TV version chooser is not
 implemented yet.
 
-Exact-file errors distinguish a missing/unready torrent, a changed hash/path/size,
-format/HDR rejection and playback preference filters; provider failures remain
-provider failures. Extra text files in a torrent do not affect the saved video
-mapping. Filename-based video conversion eligibility remains conservative: the
-current verified conversion path excludes 10-bit input, HDR and sources above
-1080p. This limit does not exclude remuxing when the device supports the original
-video codec; HDR checks still apply independently. A file
-playing in TorBox's web player does not establish support through Novi's path.
+Exact-file errors distinguish a missing/unready torrent, a changed hash/path/size
+and playback preference filters; provider failures remain provider failures. Extra
+text files in a torrent do not affect the saved video mapping.
+
+Select version carries an explicit `manual=1` marker through watch resolution to
+the player. Session requests set `manualPlayback` and must name an exact source
+belonging to the item. This is an explicit playback preference, not an access
+override: normal user/device/source/account validation and safe link checks apply.
+Manual acquisition does not pre-reject container, codec, 10-bit, resolution or HDR
+hints. If those hints require another delivery method and TorBox streaming is
+available, request its browser stream; otherwise attempt the original file. Raw
+decode failures can retry TorBox streaming for the same file. Provider failures,
+unsupported delivered streams and actual browser decoding failures remain errors.
+
+Manual attempts skip the automatic conversion-profile verifier; they do not claim
+H.264/AAC verification, certified resolution or HDR-to-SDR tone mapping. A successful
+start is not proof that every device will display HDR correctly. The browser/player
+handles the delivered stream. The existing conversion verifier and all format/HDR
+filters remain unchanged for automatic choices, including Preferred Edition sources.
+No own conversion server, provider-output parser expansion or schema change is added.
+
+During manual playback, do not search for replacement/SDR copies or prepare backup
+torrents. Retry and renew the same source. The in-player automatic Try another
+version action is hidden; changing files requires a deliberate Select version
+choice from title details. Preferred Edition is not changed.
+
+Manual-attempt validation: all 1,609 regression tests pass, along with 85 focused
+selection/player/route checks, TypeScript and scoped ESLint. Tests cover the two
+reported LOTR filenames, unchanged automatic rejection, exact-source propagation,
+source ownership, provider attempts, original-file fallback and no replacement
+search after a manual decode/provider failure. Live TorBox playback and HDR color
+appearance on the owner's devices remain acceptance checks.
 
 Resume identifies currently mapped manual sources and retains the same file;
 provider/storage errors remain errors. For managed titles it no longer replaces

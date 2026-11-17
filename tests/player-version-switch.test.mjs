@@ -8,7 +8,7 @@ import { playbackTimeline, seekPlayback } from "../app/watch/timeline.ts";
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
 
-export function versionPlayerFixture(title = "Example", jitter = false, cloud = false, conversionStatus = 201, tv = false) {
+export function versionPlayerFixture(title = "Example", jitter = false, cloud = false, conversionStatus = 201, tv = false, manualPlayback = false) {
   const slots=[], effects=[], requests=[], replacements=[], intervals=[], lifecycle=new Map();
   let cursor=0, initialized=false, failReplacement=false, reportFrameDrops;
   let renew=async()=>({url:"https://media.fixture/prepared",refreshAfterSeconds:600});
@@ -44,7 +44,7 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/watch/session-effects.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,sessionEffects);
   deps["./session-effects"]=sessionEffects.exports;
   vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,environment);
-  const props={canonicalItemId:"item_movie_tvdb_1",sourceId:"source_torbox_1_0",torrentId:"1",fileId:"0",torboxDirectStreamingEnabled:true,context:{tvdbId:1,mediaType:"movie",name:title,year:"2020"}};
+  const props={manualPlayback,canonicalItemId:"item_movie_tvdb_1",sourceId:"source_torbox_1_0",torrentId:"1",fileId:"0",torboxDirectStreamingEnabled:true,context:{tvdbId:1,mediaType:"movie",name:title,year:"2020"}};
   const render=()=>{cursor=0;const tree=environment.exports.NoviPlayer(props);initialized=true;return tree;};
   const find=predicate=>{let found;const walk=node=>{if(!node||typeof node!=="object")return;if(Array.isArray(node))return node.forEach(walk);if(predicate(node))found=node;walk(node.props?.children);};walk(render());return found;};
   render();
@@ -157,6 +157,22 @@ test("decode recovery tries the same file through TorBox once before searching a
   assert.equal(body.providerStreaming, true); assert.equal(body.sourceId, "source_torbox_1_0");
   assert.equal(body.startPositionSeconds, 567.25); assert.equal(body.delivery, "torbox-direct");
   assert.equal(f.replacements.length, 0);
+});
+
+test("manual playback retries only the selected file and never searches for a replacement", async () => {
+  for (const status of [201, 409, 503]) {
+    const f = versionPlayerFixture("Manual", false, true, status, false, true);
+    assert.equal(f.find(node => node.type === "button" && node.props?.title === "Reject this copy and resume another at your current position"), undefined);
+    assert.equal(f.recover(), true);
+    await new Promise(resolve => setImmediate(resolve));
+    const request = f.requests.find(row => row.url?.includes("playback-info"));
+    const body = JSON.parse(request.body);
+    assert.equal(body.manualPlayback, true); assert.equal(body.providerStreaming, true);
+    assert.equal(body.sourceId, "source_torbox_1_0");
+    assert.equal(f.replacements.length, 0);
+    f.recover(); await new Promise(resolve => setImmediate(resolve));
+    assert.equal(f.replacements.length, 0);
+  }
 });
 
 test("unsupported conversion advances to another source but a provider outage does not reject the file", async () => {
