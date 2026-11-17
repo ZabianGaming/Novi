@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
+import type { SearchProviderStatus } from "@/modules/indexers/search";
 import { EDITIONS, type Edition, type SavedMediaVersion, type SavedMediaLibrary } from "@/modules/acquisition/saved-media-types";
 import { useModalDialog } from "../use-modal-dialog";
 import { TitleIdentity } from "./version-manager-title";
@@ -26,6 +27,7 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
   const [error, setError] = useState(""), [notice, setNotice] = useState(""), [preference, setPreference] = useState("automatic");
   const [accountQuery, setAccountQuery] = useState(""), [account, setAccount] = useState<AccountTorrent[]>([]), [page, setPage] = useState(0), [total, setTotal] = useState(0), [accountSearched, setAccountSearched] = useState(false);
   const [magnet, setMagnet] = useState(""), [releases, setReleases] = useState<ReleaseCandidate[]>([]), [releaseSearched, setReleaseSearched] = useState(false), [failures, setFailures] = useState(0), [checkedAt, setCheckedAt] = useState("");
+  const [searchInfo, setSearchInfo] = useState<{ providers: SearchProviderStatus[]; oldestResultAt: number | null; staleResults: boolean; temporaryCache: boolean } | null>(null);
   const [details, setDetails] = useState<{ torrent: InspectedTorrent; total: number; usage: { used: number | null; capacity: number | null } } | null>(null);
   const [imported, setImported] = useState(false), [lastPack, setLastPack] = useState<InspectedTorrent | null>(null);
   const target = { mediaType: title.mediaType, tvdbId: title.tvdbId }, movie = title.mediaType === "movie";
@@ -95,7 +97,14 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
   function changeEdition(edition: Edition) {
     setDraft(old => ({ ...old, edition, label: old.labelEdited ? old.label : suggestedLabel(edition, old.torrent?.files.find(file => file.id === old.fileId)?.name) }));
     // Existing results belonged to a different edition query. Retain manual magnet/account input.
-    setReleases([]); setReleaseSearched(false); setFailures(0); setCheckedAt("");
+    setReleases([]); setReleaseSearched(false); setFailures(0); setCheckedAt(""); setSearchInfo(null);
+  }
+  async function searchReleases(force = false) {
+    await run(async () => {
+      const result = await mediaRequest<{ results: ReleaseCandidate[]; failedProviders: number; providers?: SearchProviderStatus[]; oldestResultAt?: number | null; staleResults?: boolean; temporaryCache?: boolean }>(`${api}?mode=search&${targetQuery}&edition=${draft.edition}${force ? "&refresh=1" : ""}`);
+      setReleases(result.results); setFailures(result.failedProviders); setCheckedAt(new Date().toLocaleTimeString()); setReleaseSearched(true);
+      setSearchInfo({ providers: result.providers ?? [], oldestResultAt: result.oldestResultAt ?? null, staleResults: result.staleResults ?? false, temporaryCache: result.temporaryCache ?? false });
+    });
   }
   async function inspect(id: number, editing: boolean) {
     const result = await mediaRequest<NonNullable<typeof details>>(`${api}?mode=files&torrentId=${id}`);
@@ -192,15 +201,19 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
           <>
             <label>Edition you want to save<select disabled={busy} value={draft.edition} onChange={event => changeEdition(event.target.value as Edition)}>{EDITIONS.map(value => <option key={value} value={value}>{editionNames[value]}</option>)}</select></label><p className={styles.help}>This is your intended cut. Review the actual files before saving; a search label does not verify the edition.</p>
             <div className={styles.sourceMethods} role="group" aria-label="Release source">{([["search", "Search releases"], ["magnet", "Paste magnet"], ["account", "My TorBox"]] as const).map(([method, name]) => <button type="button" key={method} aria-pressed={draft.method === method} disabled={busy} onClick={() => setDraft(old => ({ ...old, method }))}>{name}<small>{method === "search" ? "Find release candidates" : method === "magnet" ? "Use a known magnet" : "Choose an account download"}</small></button>)}</div>
-            {draft.method === "search" && <><p>Search configured indexers for <strong>{title.name}</strong> &middot; {editionNames[draft.edition]}.</p><button type="button" disabled={busy} onClick={() => void run(async () => { const result = await mediaRequest<{ results: ReleaseCandidate[]; failedProviders: number }>(`${api}?mode=search&${targetQuery}&edition=${draft.edition}`); setReleases(result.results); setFailures(result.failedProviders); setCheckedAt(new Date().toLocaleTimeString()); setReleaseSearched(true); })}>Search releases</button>
+            {draft.method === "search" && <><p>Search configured indexers for <strong>{title.name}</strong> &middot; {editionNames[draft.edition]}.</p><button type="button" disabled={busy} onClick={() => void searchReleases()}>Search releases</button>{releaseSearched && <button type="button" disabled={busy} title="Refresh when results are at least one minute old; provider cooldowns still apply." onClick={() => void searchReleases(true)}>Refresh results</button>}
 
-              {releaseSearched && <p>{releases.length} magnet candidates &middot; cache checked at {checkedAt}</p>}{releaseSearched && !releases.length && <p>No magnet candidates found. Try another source method.</p>}
+              {releaseSearched && <p>{releases.length} magnet candidates{searchInfo?.oldestResultAt ? ` \u00b7 Search results from ${new Date(searchInfo.oldestResultAt).toLocaleTimeString()}` : ""} &middot; TorBox cache checked at {checkedAt}{searchInfo?.staleResults ? ". Using older results while providers are unavailable." : ""}</p>}{releaseSearched && !releases.length && <p>No magnet candidates found. Try another source method.</p>}
               <ul className={styles.candidates}>{releases.map(release => <li key={release.hash} data-selected={draft.torrent?.hash === release.hash}><div><strong>{release.name}</strong><span>{mediaBytes(release.size)} &middot; {editionNames[release.edition]} &middot; {release.cached ? "Cached when checked" : "Not cached when checked"}</span></div><button type="button" disabled={busy || !release.cached} onClick={() => void run(() => importMagnet(release.magnet))}>Add to TorBox and inspect</button></li>)}</ul>
             </>}
             {draft.method === "magnet" && <form onSubmit={event => { event.preventDefault(); void run(() => importMagnet(magnet)); }}><label>Magnet URI<input required maxLength={8192} value={magnet} onChange={event => setMagnet(event.target.value)} placeholder="magnet:?xt=urn:btih:..." /></label><p className={styles.help}>Cached imports only. Existing torrents are reused by hash. Importing changes your TorBox account before you save a version.</p><button disabled={busy}>Add to TorBox and inspect</button></form>}
             {draft.method === "account" && <><form className={styles.inline} onSubmit={event => { event.preventDefault(); void run(() => browse()); }}><label>Search your TorBox downloads<input value={accountQuery} maxLength={150} onChange={event => setAccountQuery(event.target.value)} /></label><button disabled={busy}>Browse account torrents</button></form><p className={styles.help}>Leave the search blank to list all account torrents. This does not search TorBox&apos;s shared cache.</p>{accountSearched && !account.length && <p>No matching account torrents. Change the search or refresh after an import.</p>}<ul className={styles.candidates}>{account.map(item => <li key={item.id} data-selected={draft.torrent?.id === item.id}><div><strong>{item.name}</strong><span>{mediaBytes(item.size)} &middot; {item.ready ? "Ready" : "Preparing"}{item.airlocked ? " \u00b7 AirLock protected" : ""}</span></div><button type="button" disabled={busy} onClick={() => void run(() => inspect(item.id, true))}>Inspect files</button></li>)}</ul>{total > 50 && <div className={styles.inline}><button type="button" disabled={busy || page === 0} onClick={() => void run(() => browse(page - 1))}>Previous torrents</button><span>{page * 50 + 1}-{Math.min(total, page * 50 + 50)} of {total}</span><button type="button" disabled={busy || (page + 1) * 50 >= total} onClick={() => void run(() => browse(page + 1))}>Next torrents</button></div>}</>}
           </>
-          {failures > 0 && <details className={styles.providerNotice}><summary>{failures} search provider(s) did not respond successfully</summary>Results may be incomplete. Retry the search or use a known magnet or account download.</details>}
+          {(failures > 0 || Boolean(searchInfo?.temporaryCache)) && <details className={styles.providerNotice}><summary>{failures > 0 ? `${failures} search provider(s) did not respond successfully` : "Search cache diagnostics"}</summary>
+            {failures > 0 && <p>Results may be incomplete. Refresh respects provider cooldowns and a minimum one-minute interval.</p>}
+            <ul>{searchInfo?.providers.filter(provider => provider.status !== "ok").map(provider => <li key={provider.id}>{provider.name}: {provider.reason}{provider.retryAt ? ` Retry after ${new Date(provider.retryAt).toLocaleTimeString()}.` : ""}</li>)}</ul>
+            {searchInfo?.temporaryCache && <p>Shared search caching is unavailable; temporary caching is active.</p>}
+          </details>}
         </>}
         {view === "review" && draft.torrent && <><FileReview key={draft.torrent?.hash} draft={draft} movie={movie} busy={busy || draft.mappingSaved} onChange={setDraft} onRefresh={() => draft.torrent && void run(() => inspect(draft.torrent!.id, true))} onSuggest={() => draft.torrent && void run(() => loadEpisodeMatches(draft.torrent!.id))} />
 <h4>What will be saved</h4><dl className={styles.summary}><dt>Title</dt><dd>{title.name}</dd>{movie && <><dt>Edition</dt><dd>{editionNames[draft.edition]}</dd></>}<dt>Version label</dt><dd>{draft.label}</dd><dt>Torrent</dt><dd>{draft.torrent?.name}</dd><dt>Files</dt><dd>{movie ? draft.torrent?.files.find(file => file.id === draft.fileId)?.name : `${fileCount} episode file${fileCount === 1 ? "" : "s"} selected to save`}</dd></dl>

@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-11-17 - Shared indexer search caching
+
+- Cache provider candidates for 30 minutes, successful empty searches for three
+  minutes, and retain successful results for up to 24 hours during failures.
+  Share hosted results, provider cooldowns and fenced request leases through
+  Supabase; use bounded temporary caching when that store is unavailable.
+- Honor Retry-After and back off repeated HTTP 429s. Coalesce identical requests,
+  serialize calls to each upstream, and include IMDb-based 1337x results through
+  Torrentio without making a second redundant provider request.
+- Show candidate timestamps, stale-result notices, provider failure reasons and
+  retry times in Version Manager. Refresh observes a one-minute minimum and
+  provider cooldowns. TorBox availability remains separately checked on search
+  and before import; no manual mappings or automatic-selection filters change.
+- Prepare `202611170001_indexer_search_cache.sql` for manual application. Expired
+  payload eviction is bounded and production-only; preview never prunes shared
+  cache data or starts scheduled maintenance.
+
 ## 2026-11-16 - Named default versions and unified saving
 
 - Replace Watch preference with a compact Default version dropdown above saved

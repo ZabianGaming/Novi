@@ -10,14 +10,14 @@ import { matchesEpisodeFile } from "../modules/acquisition/episode-scope.ts";
 class SavedMediaError extends Error { constructor(message, status = 503) { super(message); this.status = status; } }
 function fixture() {
   const hash = "a".repeat(40);
-  const state = { writes: [], creates: 0, cached: true, downloads: [], title: { seasons: [{ episodes: [{ seasonNumber: 1, episodeNumber: 1 }, { seasonNumber: 1, episodeNumber: 2 }] }] } };
+  const state = { writes: [], creates: 0, cacheChecks: 0, searches: [], response: { results: [], providers: [] }, cached: true, downloads: [], title: { name: "The Hobbit", year: "2012", imdbId: "tt0903624", seasons: [{ episodes: [{ seasonNumber: 1, episodeNumber: 1 }, { seasonNumber: 1, episodeNumber: 2 }] }] } };
   state.download = { id: 19, hash, name: "A shared movie pack", size: 200, ready: true, files: [{ id: 0, name: "First.Movie.2020.Extended.mkv", size: 100, streamable: true }, { id: 1, name: "Second.Movie.2022.mkv", size: 100, streamable: true }] };
   const client = { getDownload: async () => state.download, listDownloads: async () => state.downloads,
-    cachedHashes: async () => new Set(state.cached ? [hash] : []), createTorrent: async (magnet, cachedOnly) => { state.creates++; assert.equal(cachedOnly, true); assert.equal(magnet, `magnet:?xt=urn:btih:${hash}`); return { jobId: "19" }; } };
+    cachedHashes: async () => { state.cacheChecks++; return new Set(state.cached ? [hash] : []); }, createTorrent: async (magnet, cachedOnly) => { state.creates++; assert.equal(cachedOnly, true); assert.equal(magnet, `magnet:?xt=urn:btih:${hash}`); return { jobId: "19" }; } };
   const dependencies = {
     "../torbox/client.ts": { TorBoxClient: class { constructor() { return client; } } },
     "../tvdb/client.ts": { TvdbClient: class { async getTitle() { return state.title; } } },
-    "../indexers/search.ts": {}, "./torrent-hash.ts": { magnetInfoHash }, "./episode-scope.ts": { matchesEpisodeFile },
+    "../indexers/search.ts": { searchConfiguredIndexers: async (...args) => { state.searches.push(args); return state.response; } }, "./torrent-hash.ts": { magnetInfoHash }, "./episode-scope.ts": { matchesEpisodeFile },
     "./saved-media-types.ts": types,
     "./saved-media-store.ts": { SavedMediaError, saveMediaBatch: async (...args) => { state.writes.push(args); return args[1].length; } },
   };
@@ -33,6 +33,20 @@ test("cached imports reuse account packs and cannot become uncached downloads", 
   f.state.downloads = []; f.state.cached = false;
   await assert.rejects(f.importManualMagnet(magnet, f.client), error => error.status === 409); assert.equal(f.state.creates, 0);
   f.state.cached = true; await f.importManualMagnet(magnet, f.client); assert.equal(f.state.creates, 1);
+});
+
+test("manual searches expose cache age and provider cooldowns but recheck TorBox availability independently", async () => {
+ const f = fixture(), checkedAt = Date.now() - 600_000;
+ f.state.response = { results: [{ providerId: "torrentio", protocol: "native", sourceUrl: `magnet:?xt=urn:btih:${f.hash}`, title: "Extended release", size: 100 }],
+   providers: [{ id: "torrentio", name: "Torrentio", status: "failed", reason: "Rate limited", resultCount: 1, cache: "stale", checkedAt, retryAt: Date.now() + 60_000, cacheMode: "shared" }] };
+ const first = await f.searchManualMedia({ mediaType: "movie", tvdbId: 1 }, "extended", f.client);
+ assert.equal(first.results[0].cached, true); assert.equal(first.oldestResultAt, checkedAt); assert.equal(first.staleResults, true); assert.equal(first.failedProviders, 1);
+ f.state.cached = false;
+ const second = await f.searchManualMedia({ mediaType: "movie", tvdbId: 1 }, "extended", f.client, true);
+ assert.equal(second.results[0].cached, false); assert.equal(second.results.length, 1, "uncached candidates remain visible");
+ assert.equal(f.state.cacheChecks, 2); assert.equal(f.state.searches[1][3].force, true);
+ await assert.rejects(f.importManualMagnet(`magnet:?xt=urn:btih:${f.hash}`, f.client), error => error.status === 409);
+ assert.equal(f.state.creates, 0, "old search results cannot bypass the cached-only import check");
 });
 test("movie pack saves resolve file metadata server-side and preserve one shared magnet", async () => {
   const f = fixture();

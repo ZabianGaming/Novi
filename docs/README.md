@@ -26,6 +26,7 @@ Move a document to `archive/` once it only records history.
 - [Moving Novi to another server](operations/server-handoff.md) — moving a local server to new hardware.
 - [Playback debugging](operations/playback-debugging.md) — diagnosing playback failures.
 - [Error logging](operations/error-logging.md) — which failures are recorded, how noise is limited, and where reports are kept.
+- [Indexer search caching](operations/indexer-search-caching.md) — shared candidates, provider cooldowns, refresh and cache migration.
 - [Local torrent curation](operations/local-torrent-curation.md) — the curation desktop tool and its workflow.
 
 ## TV

@@ -8,6 +8,8 @@ Owns native public-provider adapters and federated Torznab/Newznab search. It no
 - Publishes: `IndexerSearchCompleted.v1`
 - API: `GET/POST/PATCH/DELETE /api/v1/indexers/configurations`, plus `/definitions`, `/health`, and `/search?query=`
 - Failure behavior: one provider failure is reported without discarding results from healthy providers
+- Search cache: shared Supabase results/cooldowns with bounded temporary fallback;
+  see [search caching](../../docs/operations/indexer-search-caching.md) for policy and manual migration.
 - Local checks: `npm test`
 
 The built-in public adapters are enabled by default and persist their toggles in `native_indexer_settings`. AudiobookBay is a dedicated audiobook-only source adapter and has the highest default priority for audiobook requests. Provider failures are isolated and visible in the Settings test-search status chips.

@@ -1,13 +1,14 @@
 import { XMLParser } from "fast-xml-parser";
 import { assertSafeIndexerUrl, IndexerPolicyError } from "./network-policy.ts";
 import type { IndexerConfiguration, NormalizedIndexerResult } from "./types";
+import { retryAfterMs } from "./retry-after.ts";
 
 const parser = new XMLParser({ ignoreAttributes: false, attributeNamePrefix: "", parseTagValue: false });
 
 type XmlRecord = Record<string, unknown>;
 
 export class IndexerClientError extends Error {
-  constructor(message: string, readonly code: string, readonly status = 502) {
+  constructor(message: string, readonly code: string, readonly status = 502, readonly retryAfterMs?: number) {
     super(message);
     this.name = "IndexerClientError";
   }
@@ -51,7 +52,7 @@ export class IndexerClient {
     }
     if (!response.ok) {
       const status = response.status === 429 ? 429 : 502;
-      throw new IndexerClientError(`${indexer.name} rejected the search request.`, "indexer_search_failed", status);
+      throw new IndexerClientError(`${indexer.name} rejected the search request (HTTP ${response.status}).`, "indexer_search_failed", status, retryAfterMs(response.headers.get("retry-after")));
     }
 
     const xml = await response.text();

@@ -14,18 +14,22 @@ export async function inspectSavedMediaTorrent(id: number, torbox = new TorBoxCl
     airlocked: download.airlocked === true, files: download.files.filter(isMainVideo).map(file => ({ id: file.id, name: file.name, size: file.size, edition: detectEdition(file.name) })) };
 }
 
-export async function searchManualMedia(target: SavedMediaTarget, edition: Edition, torbox = new TorBoxClient()) {
+export async function searchManualMedia(target: SavedMediaTarget, edition: Edition, torbox = new TorBoxClient(), force = false) {
   const title = await new TvdbClient().getTitle(target.mediaType, target.tvdbId);
   const suffix = target.mediaType === "series" ? " Complete" : edition === "unknown" || edition === "theatrical" ? "" : ` ${edition.replaceAll("-", " ")}`;
-  const response = await searchConfiguredIndexers(`${title.name}${target.mediaType === "movie" && title.year ? ` ${title.year}` : ""}${suffix}`, { imdbId: title.imdbId, mediaType: target.mediaType });
-  const unique = new Map<string, { hash: string; magnet: string; name: string; size: number | null; edition: Edition }>();
+  const response = await searchConfiguredIndexers(`${title.name}${target.mediaType === "movie" && title.year ? ` ${title.year}` : ""}${suffix}`, { imdbId: title.imdbId, mediaType: target.mediaType }, undefined, { force });
+  const unique = new Map<string, { hash: string; magnet: string; name: string; size: number | null; edition: Edition; providerId: string }>();
   for (const result of response.results) {
     const hash = magnetInfoHash(result.sourceUrl ?? "");
-    if (result.protocol !== "newznab" && hash && !unique.has(hash)) unique.set(hash, { hash, magnet: `magnet:?xt=urn:btih:${hash}`, name: result.title, size: result.size, edition: detectEdition(result.title) });
+    if (result.protocol !== "newznab" && hash && !unique.has(hash)) unique.set(hash, { hash, magnet: `magnet:?xt=urn:btih:${hash}`, name: result.title, size: result.size, edition: detectEdition(result.title), providerId: result.providerId });
   }
   const results = [...unique.values()].slice(0, 60);
   const cached = await torbox.cachedHashes(results.map(result => result.hash));
-  return { results: results.map(result => ({ ...result, cached: cached.has(result.hash) })), failedProviders: response.providers.filter(provider => provider.status !== "ok").length };
+  const contributing = new Set(results.map(result => result.providerId));
+  const timestamps = response.providers.filter(provider => contributing.has(provider.id) && provider.checkedAt != null).map(provider => provider.checkedAt!);
+  return { results: results.map(result => ({ hash: result.hash, magnet: result.magnet, name: result.name, size: result.size, edition: result.edition, cached: cached.has(result.hash) })), providers: response.providers,
+    oldestResultAt: timestamps.length ? Math.min(...timestamps) : null, staleResults: response.providers.some(provider => contributing.has(provider.id) && provider.cache === "stale"),
+    temporaryCache: response.providers.some(provider => provider.cacheMode === "temporary"), failedProviders: response.providers.filter(provider => provider.status !== "ok").length };
 }
 
 /** Cached-only import is explicit and repeatable; no automatic uncached queueing. */

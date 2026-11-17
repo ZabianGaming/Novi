@@ -1,6 +1,7 @@
 import { parse } from "node-html-parser";
 import type { NormalizedIndexerResult } from "./types";
 import { parseAudiobookBayDetail, parseAudiobookBaySearch } from "./audiobookbay.ts";
+import { retryAfterMs } from "./retry-after.ts";
 
 export interface NativeIndexer {
   id: string;
@@ -31,7 +32,8 @@ export const nativeIndexerDefaults: readonly NativeIndexer[] = [
 class NativeIndexerError extends Error {
   readonly code: string;
   readonly status: number;
-  constructor(message: string, code = "native_indexer_failed", status = 502) { super(message); this.code = code; this.status = status; this.name = "NativeIndexerError"; }
+  readonly retryAfterMs?: number;
+  constructor(message: string, code = "native_indexer_failed", status = 502, retryDelay?: number) { super(message); this.code = code; this.status = status; this.retryAfterMs = retryDelay; this.name = "NativeIndexerError"; }
 }
 
 export async function searchNativeIndexer(indexer: NativeIndexer, input: NativeSearchInput, signal?: AbortSignal): Promise<NormalizedIndexerResult[]> {
@@ -163,7 +165,7 @@ async function searchTorrentio(indexer: NativeIndexer, input: NativeSearchInput,
 function result(indexer: NativeIndexer, resultId: string, title: string, timestamp: number | null, size: number | null, seeders: number | null, leechers: number | null, sourceUrl: string, categories: number[]): NormalizedIndexerResult {
   return { providerId: indexer.id, providerName: indexer.name, protocol: "native", resultId, title, publishedAt: timestamp ? new Date(timestamp * 1000).toISOString() : null, size, categories, seeders, peers: leechers, grabs: null, sourceUrl };
 }
-async function responseText(url: URL, accept: string, signal?: AbortSignal, redirect: RequestRedirect = "follow") { const response = await fetch(url, { headers: { accept, "user-agent": "Novi/0.10 (+https://github.com/ManneredZebra/Novi)" }, redirect, signal }); if (response.status >= 300 && response.status < 400) throw new NativeIndexerError("Provider returned a redirect that Novi blocked.", "provider_redirect_blocked"); if (!response.ok) throw new NativeIndexerError(`Provider returned HTTP ${response.status}.`, response.status === 403 ? "provider_access_blocked" : "provider_unavailable", response.status === 429 ? 429 : 502); const text = await response.text(); if (text.length > 2_000_000) throw new NativeIndexerError("Provider returned an oversized response.", "provider_response_too_large"); return text; }
+async function responseText(url: URL, accept: string, signal?: AbortSignal, redirect: RequestRedirect = "follow") { const response = await fetch(url, { headers: { accept, "user-agent": "Novi/0.10 (+https://github.com/ManneredZebra/Novi)" }, redirect, signal }); if (response.status >= 300 && response.status < 400) throw new NativeIndexerError("Provider returned a redirect that Novi blocked.", "provider_redirect_blocked"); if (!response.ok) throw new NativeIndexerError(`Provider returned HTTP ${response.status}.`, response.status === 403 ? "provider_access_blocked" : "provider_unavailable", response.status === 429 ? 429 : 502, retryAfterMs(response.headers.get("retry-after"))); const text = await response.text(); if (text.length > 2_000_000) throw new NativeIndexerError("Provider returned an oversized response.", "provider_response_too_large"); return text; }
 async function responseJson<T>(url: URL, signal?: AbortSignal): Promise<T> { const text = await responseText(url, "application/json", signal); try { return JSON.parse(text) as T; } catch { throw new NativeIndexerError("Provider returned invalid JSON.", "provider_invalid_response"); } }
 function record(value: unknown): Record<string, unknown> { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {}; }
 function string(value: unknown) { return typeof value === "string" || typeof value === "number" ? String(value).trim() : ""; }

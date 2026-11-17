@@ -26,6 +26,7 @@ function fixture(mediaType = "movie", initial = {}) {
   if (url.includes("mode=suggest")) { if (state.failMatching) throw new Error("Matching unavailable"); return { mappings: [{ season: 1, episode: 1, name: "Pilot", fileId: 0 }, { season: 2, episode: 1, name: "Later", fileId: null }], totalEpisodes: 2 }; }
   if (url.includes("mode=files")) return { torrent, total: 0, usage: { used: 0, capacity: 1000 } };
   if (url.includes("mode=account")) return { downloads: [torrent], total: 1 };
+  if (url.includes("mode=search")) return state.searchResponse ?? { results: [], failedProviders: 0 };
   if (state.failRefresh) throw new Error("Refresh unavailable");
   return { versions: state.versions, defaultEdition: state.edition, defaultVersionId: state.defaultVersionId, defaultSourceHash: state.defaultSourceHash, truncated: false };
  }
@@ -210,4 +211,15 @@ test("preference-only Save and close preserves failures and closes only after su
  assert.equal(f.state.closed, 0); assert.equal(f.field("Default version").props.value, "chosen");
  f.state.failPreference = false; await f.click("Save");
  f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush(); assert.equal(f.state.closed, 1);
+});
+
+test("search diagnostics show cache age and rate-limit reasons, and Refresh requests respect the server cache path", async () => {
+ const f = fixture("movie", { searchResponse: { results: [], failedProviders: 1, oldestResultAt: Date.now() - 600_000, staleResults: true, temporaryCache: false,
+   providers: [{ id: "torrentio", name: "Torrentio", status: "failed", reason: "Provider is cooling down after a rate limit.", retryAt: Date.now() + 60_000 }] } });
+ await f.flush(); await f.click("Add version"); await f.click("Search releases");
+ assert.ok(f.nodes().some(node => node.type === "p" && /Search results from.*TorBox cache checked at/.test(f.text(node))));
+ const details = f.nodes().find(node => node.type === "details" && node.props.className === "providerNotice");
+ assert.ok(details); assert.equal(details.props.open, undefined);
+ assert.match(f.text(details), /Torrentio: Provider is cooling down.*Retry after/);
+ await f.click("Refresh results"); assert.match(f.state.calls.at(-1).url, /refresh=1/);
 });

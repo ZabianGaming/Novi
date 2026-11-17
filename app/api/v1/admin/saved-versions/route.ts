@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     if (mode === "search") {
       const edition = params.get("edition") ?? "unknown";
       if (!validEdition(edition)) throw new SavedMediaError("Invalid edition.", 400);
-      return searchManualMedia(media, edition);
+      return searchManualMedia(media, edition, undefined, params.get("refresh") === "1");
     }
     if (mode === "suggest") {
       const id = Number(params.get("torrentId"));
