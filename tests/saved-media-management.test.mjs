@@ -57,3 +57,12 @@ test("TV saves reject invented episodes, duplicate coverage and unsafe/combined 
   await assert.rejects(f.saveManualMappings(target, input, f.client), error => error.status === 409);
   assert.equal(f.state.writes.length, 0);
 });
+
+test("TV suggestions sort seasons and episodes numerically before applying the review limit", async () => {
+ const f = fixture();
+ f.state.title.seasons = [8, 1, 7].map(season => ({ episodes: [10, 2, 1].map(episode => ({ seasonNumber: season, episodeNumber: episode, name: `${season}:${episode}`, aired: "2020-01-01" })) }));
+ f.state.download.files = [{ id: 0, name: "The.Rookie.S01E01.mkv", size: 100, streamable: true }];
+ const result = await f.suggestEpisodeMappings({ mediaType: "series", tvdbId: 1 }, 19);
+ assert.deepEqual(Array.from(result.mappings, row => `${row.season}:${row.episode}`), ["1:1", "1:2", "1:10", "7:1", "7:2", "7:10", "8:1", "8:2", "8:10"]);
+ assert.equal(result.mappings[0].fileId, 0); assert.equal(result.totalEpisodes, 9); assert.equal(f.state.writes.length, 0);
+});

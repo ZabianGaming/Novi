@@ -47,12 +47,17 @@ and optionally prefer that edition for normal Watch. Save another encoding in th
 same way. Choose another catalog movie to map another file from the same pack.
 There is no bulk automatic movie-pack match/accept operation yet.
 
-For TV, Match aired episodes proposes unambiguous season/episode filename matches.
-Review the file selectors, correct or omit mappings, then save the selected rows.
+For TV, inspecting a ready torrent automatically proposes unambiguous aired
+season/episode filename matches. These are suggestions, not evidence of human
+review or verified episode contents. Review the file selectors, correct or omit
+mappings, then save the selected rows.
 Specials are supported. Ambiguous/missing files remain unselected. Combined-episode
 files are not mapped to multiple episodes automatically. Suggestions/batches and
 the title management list are bounded to 500 rows; episode review pages show 20
-rows. Playback queries each exact episode independently, so future episodes are
+rows per season. The reviewer defaults to the first season with matches and hides
+unmatched episodes; season selection and Show unmatched episodes expose manual
+assignment. Catalog seasons/episodes are sorted numerically before the 500-row
+limit. Playback queries each exact episode independently, so future episodes are
 not hidden by a saved pack.
 
 The torrent inspection section displays full size, quota and protection status.
@@ -120,6 +125,13 @@ It uses Novi's existing theme tokens and purple selection accent, including ligh
 mode. On narrow screens the manager fills the viewport and navigation becomes a
 horizontal strip. Content has one primary scroll region; candidate/file review
 shares the content area rather than appending forms to the page.
+
+Review omits its redundant tab heading and existing-torrent banner. TV labels use
+the resolution (or Saved episodes), without an unknown-edition prefix. TV review
+omits movie-edition preference controls and describes the summary as episode files
+selected to save, never "reviewed mappings". Loading/failure/no-aired-episodes states
+are distinct; a failed match request retains inspection and can be retried without
+another import. Save stays disabled until a ready torrent has selected files.
 
 The four destinations are Saved versions, Add version, Review and save and Torrent
 details. Add version contains edition/source selection. Inspecting or importing a

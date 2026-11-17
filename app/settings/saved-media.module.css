@@ -24,3 +24,4 @@
 @media(max-width:760px){.workspace{inset:0;margin:auto!important}.candidates{max-height:42dvh}.manager .titleChoice{height:108px}.workspaceFooter{flex-wrap:wrap}}
 
 .savedFilename{display:block;overflow-wrap:anywhere;white-space:normal;line-height:1.45}
+.episodeControls{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:14px}.episodeControls>label:first-child{min-width:150px}.manager .checkRow{display:flex;align-items:center;gap:8px;min-height:42px}.manager .checkRow input{width:18px;height:18px;min-height:0;padding:0;flex:none}

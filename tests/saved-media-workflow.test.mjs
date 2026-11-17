@@ -9,6 +9,11 @@ test("single-file inspection selects file zero but multiple-file packs require d
  assert.equal(pack.fileId, null); assert.match(draftError(pack, true), /Select the complete/);
  assert.equal(pack.preference, "keep");
 });
+
+test("TV pack labels use quality without a misleading unknown-edition prefix", () => {
+ assert.equal(selectTorrent(emptyDraft(), { ...torrent, name: "Show.S01.COMPLETE.720p" }, false).label, "720p");
+ assert.equal(selectTorrent(emptyDraft(), { ...torrent, name: "Show pack" }, false).label, "Saved episodes");
+});
 test("status refresh rematches file identity and clears ambiguous or missing selections", () => {
  const draft = selectTorrent(emptyDraft(), torrent, true);
  const reordered = selectTorrent(draft, { ...torrent, files: [{ ...torrent.files[0], id: 3 }] }, true);

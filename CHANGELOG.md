@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-16 - Season-focused TV version review
+
+- Automatically propose aired-episode matches when inspecting a ready TV torrent.
+  Review defaults to a matched season and selected files, with a season dropdown
+  and optional unmatched rows instead of an all-show episode list or 0/0 counter.
+- Sort seasons and episodes numerically. Correct mappings by episode identity,
+  including when lists are filtered or paged. Keep partial/new episode fallback.
+- Remove the redundant review heading and torrent-import notice. Label selected
+  episode files honestly as suggestions to check, omit movie-only edition controls
+  in TV review, and use quality-based TV labels. Matching failures retain a retry.
+- Record the deferred evidence-based automatic-format ranking proposal in future
+  improvements; automatic playback selection is unchanged by this UI update.
+
 ## 2026-11-16 - Attempt playback for explicit saved-file choices
 
 - Exact Select version choices bypass filename/device format and HDR filtering at

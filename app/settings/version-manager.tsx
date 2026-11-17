@@ -86,12 +86,21 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
   async function inspect(id: number, editing: boolean) {
     const result = await mediaRequest<NonNullable<typeof details>>(`${api}?mode=files&torrentId=${id}`);
     setDetails(result);
-    if (editing) { setDraft(old => selectTorrent(old, result.torrent, movie)); setView("review"); }
+    if (editing) {
+      const needsMatches = !movie && result.torrent.ready && (draft.torrent?.hash !== result.torrent.hash || !draft.episodeMatchesLoaded);
+      setDraft(old => selectTorrent(old, result.torrent, movie)); setView("review");
+      if (needsMatches) await loadEpisodeMatches(id);
+    }
     else setView("details");
+  }
+  async function loadEpisodeMatches(id: number) {
+    const result = await mediaRequest<{ mappings: EpisodeMapping[]; totalEpisodes: number }>(`${api}?mode=suggest&${targetQuery}&torrentId=${id}`);
+    setDraft(old => old.torrent?.id === id ? { ...old, mappings: result.mappings, episodeMatchesLoaded: true } : old);
+    setNotice(result.totalEpisodes > 500 ? "Only the first 500 aired catalog episodes are loaded. Later episodes are not included in this review." : "");
   }
   async function importMagnet(value: string) {
     const result = await mediaRequest<{ torrentId: number | null; ready: boolean; detail: string }>(api, { action: "import", magnet: value });
-    setImported(true); setNotice(`${result.detail} Saving a version is a separate step; this torrent remains in TorBox if you close the manager.`);
+    setImported(true); setNotice("");
     if (result.torrentId) await inspect(result.torrentId, true);
     else setNotice(`${result.detail} Use My TorBox to find the imported torrent when it appears.`);
   }
@@ -161,18 +170,18 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
           </>
           {failures > 0 && <details className={styles.providerNotice}><summary>{failures} search provider(s) did not respond successfully</summary>Results may be incomplete. Retry the search or use a known magnet or account download.</details>}
         </>}
-        {view === "review" && draft.torrent && <><h3>Review and save</h3><FileReview key={draft.torrent?.hash} draft={draft} movie={movie} busy={busy || draft.mappingSaved} onChange={setDraft} onRefresh={() => draft.torrent && void run(() => inspect(draft.torrent!.id, true))} onSuggest={() => draft.torrent && void run(async () => { const result = await mediaRequest<{ mappings: EpisodeMapping[]; totalEpisodes: number }>(`${api}?mode=suggest&${targetQuery}&torrentId=${draft.torrent!.id}`); setDraft(old => ({ ...old, mappings: result.mappings })); setNotice(`Review ${result.mappings.length} aired episodes${result.totalEpisodes > 500 ? " (first 500)" : ""}. Missing or ambiguous files remain unselected.`); })} />
-<h4>What will be saved</h4><dl className={styles.summary}><dt>Title</dt><dd>{title.name}</dd><dt>Edition</dt><dd>{editionNames[draft.edition]}</dd><dt>Version label</dt><dd>{draft.label}</dd><dt>Torrent</dt><dd>{draft.torrent?.name}</dd><dt>Files</dt><dd>{movie ? draft.torrent?.files.find(file => file.id === draft.fileId)?.name : `${fileCount} reviewed episode mappings`}</dd></dl>
-            <label>After saving: normal Watch preference<select disabled={busy} value={draft.preference} onChange={event => setDraft(old => ({ ...old, preference: event.target.value as VersionDraft["preference"] }))}><option value="keep">Keep current preference ({preference === "automatic" ? movie ? "Standard / theatrical" : "automatic" : editionNames[preference]})</option><option value="automatic">{movie ? "Use Standard / theatrical" : "Use automatic selection"}</option>{availableEditions.map(value => <option key={value} value={value}>Prefer {editionNames[value]}</option>)}</select></label><FallbackExplanation />
+        {view === "review" && draft.torrent && <><FileReview key={draft.torrent?.hash} draft={draft} movie={movie} busy={busy || draft.mappingSaved} onChange={setDraft} onRefresh={() => draft.torrent && void run(() => inspect(draft.torrent!.id, true))} onSuggest={() => draft.torrent && void run(() => loadEpisodeMatches(draft.torrent!.id))} />
+<h4>What will be saved</h4><dl className={styles.summary}><dt>Title</dt><dd>{title.name}</dd>{movie && <><dt>Edition</dt><dd>{editionNames[draft.edition]}</dd></>}<dt>Version label</dt><dd>{draft.label}</dd><dt>Torrent</dt><dd>{draft.torrent?.name}</dd><dt>Files</dt><dd>{movie ? draft.torrent?.files.find(file => file.id === draft.fileId)?.name : `${fileCount} episode file${fileCount === 1 ? "" : "s"} selected to save`}</dd></dl>
+            {movie && <><label>After saving: normal Watch preference<select disabled={busy} value={draft.preference} onChange={event => setDraft(old => ({ ...old, preference: event.target.value as VersionDraft["preference"] }))}><option value="keep">Keep current preference ({preference === "automatic" ? movie ? "Standard / theatrical" : "automatic" : editionNames[preference]})</option><option value="automatic">{movie ? "Use Standard / theatrical" : "Use automatic selection"}</option>{availableEditions.map(value => <option key={value} value={value}>Prefer {editionNames[value]}</option>)}</select></label><FallbackExplanation /></>}
             {details && draft.torrent?.id === details.torrent.id ? <TorrentDetails details={details} pending={airlockPending?.id === details.torrent.id} busy={busy} onProtect={() => void protect()} /> : <button type="button" disabled={busy} onClick={() => draft.torrent && void run(() => inspect(draft.torrent!.id, false))}>Load AirLock status</button>}
-            <p className={styles.help}>Save stores the reviewed mappings and your preference choice. Adding to AirLock is a separate action.</p>
+            <p className={styles.help}>Save records these file selections{movie ? " and your preference choice" : ""}. Adding to AirLock is a separate action.</p>
         </>}
       </div>
     </div>
     <footer className={styles.workspaceFooter} inert={closeChoice}><div>{view === "review" && !draft.mappingSaved && <button type="button" disabled={busy} onClick={add}>Back to Add version</button>}</div><div>
       {view === "saved" && <button type="button" className={styles.primaryButton} disabled={busy || !loaded} onClick={add}>Add version</button>}
       {view === "add" && draft.torrent && <button type="button" className={styles.primaryButton} disabled={busy} onClick={() => setView("review")}>Review selected torrent</button>}
-      {view === "review" && <button type="button" className={styles.primaryButton} disabled={busy || !draft.torrent} onClick={() => void save()}>{draft.mappingSaved ? "Retry Watch preference" : "Save version"}</button>}
+      {view === "review" && <button type="button" className={styles.primaryButton} disabled={busy || !draft.torrent?.ready || !draft.mappingSaved && fileCount === 0} onClick={() => void save()}>{draft.mappingSaved ? "Retry Watch preference" : "Save version"}</button>}
     </div></footer>
     {closeChoice && <div className={styles.closeOverlay}><div role="alertdialog" aria-modal="true" aria-labelledby={closeHeadingId} className={styles.closePrompt}>
       <h3 id={closeHeadingId}>Save changes before closing?</h3><p>{draft.mappingSaved ? "The version is already saved. Its Watch preference still needs to be applied." : "Save your reviewed version or preference, discard the draft, or keep editing."}</p>

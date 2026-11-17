@@ -150,6 +150,42 @@ done.
 
 ## Product and architecture decisions
 
+### Replace automatic format exclusions with evidence-based playback ranking
+
+- **Deferred by owner (2026-11-16):** automatic acquisition keeps its current
+  conservative format/HDR checks. Explicit Select version choices can attempt
+  playback through TorBox or the original file without those format exclusions.
+  The owner confirmed both the 1080p 10-bit HEVC and 4K HDR HEVC LOTR test files
+  played successfully in Novi, including on mobile. This demonstrates false
+  exclusions; it does not establish universal compatibility or verified tone mapping.
+- **Keep strict:** movie/episode/cut identity, saved hash/path/size, provider/account
+  access, readiness, explicit source exclusions and applicable language preferences.
+  Source identity must never be relaxed to improve format compatibility.
+- **Future ranking:** favor likely smooth direct playback first, then promising
+  provider-streaming alternatives. MKV, 10-bit, 4K and HDR filename tags should not
+  alone permanently exclude a source when a compatible delivery path is available.
+  Retain deliberate user quality/HDR preferences rather than silently changing cuts.
+- **Bound attempts:** try a small configurable number of candidates within a time
+  budget, staying in the requested edition and preserving resume identity. Prefer
+  cached/reused torrents; do not fan out speculative imports or conversion requests.
+  Manual playback remains an exact-file choice without automatic substitution.
+- **Evaluate output:** inspect the stream TorBox actually supplies, distinguish
+  source metadata from output metadata, estimate device support and confirm actual
+  browser startup/sustained playback. The current bounded H.264/AAC inspection is
+  not complete bit-depth, profile, resolution or HDR/tone-mapping verification.
+- **Remember evidence:** scope successes/failures to account/provider, exact file
+  identity, device capability/profile version and delivery method. Expire/invalidate
+  stale evidence. A TorBox-converted success must not certify the original file for
+  direct playback, another device, or an unrelated encoding/cut.
+- **Failure policy:** distinguish genuine unsupported decoding/audio/HDR/delivery
+  formats from expired links, provider outages and rate limits. Retry transient
+  failures with bounded backoff; do not mark the file permanently incompatible.
+  Browser capability estimates and filename hints are not definitive playback proof.
+- **Acceptance:** compare automatic startup success, time to first frame, buffering,
+  conversion cost and provider requests against the current policy. Include the
+  owner's successful files, unsupported audio, HDR on SDR displays, stale links,
+  device changes, unavailable provider streaming and same-edition fallback.
+
 ### Wikipedia-assisted alternate movie edition discovery
 
 - **Deferred by owner (2026-11-16):** focus on users manually saving versions they

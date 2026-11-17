@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as workflow from "../app/settings/saved-media-workflow.ts";
 import { EDITIONS } from "../modules/acquisition/saved-media-types.ts";
-function fixture() {
+function fixture(mediaType = "movie") {
  const slots = []; let cursor = 0; let pending = []; let tree;
- const state = { calls: [], versions: [], edition: null, closed: 0, confirm: true, confirmations: [], failPreference: false };
+ const state = { calls: [], versions: [], edition: null, closed: 0, confirm: true, confirmations: [], failPreference: false, failMatching: false };
  const torrent = { id: 7, hash: "a".repeat(40), name: "Movie pack", size: 500, ready: true, airlocked: false, files: [{ id: 0, name: "Movie.Extended.1080p.mkv", size: 100, edition: "extended" }] };
  const jsx = (type, props) => ({ type, props });
  const react = {
@@ -23,6 +23,7 @@ function fixture() {
   if (body?.action === "save") { state.versions = [{ id: "saved", label: body.label, edition: body.edition, file_size: 100, file_path: torrent.files[0].name, torrent_id: 7 }]; if (body.makeDefault) state.edition = body.edition; return { count: 1 }; }
   if (body?.action === "airlock") { state.airlockAttempts = (state.airlockAttempts ?? 0) + 1; return { pending: state.airlockAttempts === 1, airlocked: state.airlockAttempts > 1 }; }
   if (body?.action === "default") { if (state.failPreference) throw new Error("Outage"); state.edition = body.edition; return {}; }
+  if (url.includes("mode=suggest")) { if (state.failMatching) throw new Error("Matching unavailable"); return { mappings: [{ season: 1, episode: 1, name: "Pilot", fileId: 0 }, { season: 2, episode: 1, name: "Later", fileId: null }], totalEpisodes: 2 }; }
   if (url.includes("mode=files")) return { torrent, total: 0, usage: { used: 0, capacity: 1000 } };
   if (url.includes("mode=account")) return { downloads: [torrent], total: 1 };
   return { versions: state.versions, defaultEdition: state.edition, truncated: false };
@@ -33,7 +34,7 @@ function fixture() {
   "./saved-media.module.css": { default: new Proxy({}, { get: (_, key) => key }) } };
  const context = { exports: {}, AbortController, Date, window: { addEventListener() {}, removeEventListener() {}, confirm: text => { state.confirmations.push(text); return state.confirm; } }, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
  vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/settings/version-manager.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, context);
- function render() { cursor = 0; pending = []; tree = context.exports.VersionManager({ title: { tvdbId: 1, mediaType: "movie", name: "Movie", year: "2020" }, open: true, initialPack: null, onClose: () => state.closed++, onMapAnother() {} }); pending.forEach(fn => fn()); return tree; }
+ function render() { cursor = 0; pending = []; tree = context.exports.VersionManager({ title: { tvdbId: 1, mediaType, name: "Movie", year: "2020" }, open: true, initialPack: null, onClose: () => state.closed++, onMapAnother() {} }); pending.forEach(fn => fn()); return tree; }
  function nodes(node = tree) { if (!node || typeof node !== "object") return []; if (Array.isArray(node)) return node.flatMap(item => nodes(item)); return [node, ...(node.props?.children === undefined ? [] : nodes(node.props.children))]; }
  function text(node) { if (node == null || typeof node === "boolean") return ""; if (Array.isArray(node)) return node.map(text).join(""); if (typeof node === "object") return text(node.props?.children); return String(node); }
  function button(label) { const node = nodes().find(node => node.type === "button" && text(node) === label); assert.ok(node, `Button: ${label}`); return node; }
@@ -123,4 +124,24 @@ test("pending AirLock confirmation keeps the original action and does not ask to
  const actions = f.state.calls.filter(call => call.body?.action === "airlock");
  assert.equal(actions.length, 2); assert.equal(actions[0].body.protect, true); assert.equal(actions[1].body.protect, true);
  assert.equal(f.storage().props.pending, false); assert.equal(f.state.confirmations.length, 1);
+});
+
+test("TV inspection loads proposed matches automatically and removes movie-only review controls", async () => {
+ const f = fixture("series"); await f.importedDraft();
+ assert.equal(f.panel().props.draft.mappings.length, 2);
+ assert.equal(f.state.calls.filter(call => call.url.includes("mode=suggest")).length, 1);
+ assert.ok(f.nodes().some(node => node.type === "dd" && f.text(node) === "1 episode file selected to save"));
+ assert.equal(f.nodes().some(node => node.type === "h3" && f.text(node) === "Review and save"), false);
+ assert.equal(f.nodes().some(node => node.type === "label" && f.text(node).startsWith("After saving:")), false);
+ assert.equal(f.nodes().some(node => /Using the existing TorBox torrent/.test(typeof node.props?.children === "string" ? node.props.children : "")), false);
+ await f.click("Back to Add version"); await f.click("Review selected torrent");
+ assert.equal(f.state.calls.filter(call => call.url.includes("mode=suggest")).length, 1);
+});
+
+test("TV matching failures retain inspection and expose a retry without importing twice", async () => {
+ const f = fixture("series"); f.state.failMatching = true; await f.importedDraft();
+ assert.ok(f.panel().props.draft.torrent); assert.equal(f.panel().props.draft.mappings.length, 0);
+ f.state.failMatching = false; f.panel().props.onSuggest(); await f.flush();
+ assert.equal(f.panel().props.draft.mappings.length, 2);
+ assert.equal(f.state.calls.filter(call => call.body?.action === "import").length, 1);
 });

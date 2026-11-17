@@ -41,7 +41,8 @@ export async function importManualMagnet(magnet: string, torbox = new TorBoxClie
 
 export async function suggestEpisodeMappings(target: SavedMediaTarget, torrentId: number) {
   const [title, torrent] = await Promise.all([new TvdbClient().getTitle(target.mediaType, target.tvdbId), inspectSavedMediaTorrent(torrentId)]);
-  const episodes = title.seasons.flatMap(season => season.episodes).filter(episode => episode.aired && episode.aired <= new Date().toISOString().slice(0, 10));
+  const episodes = title.seasons.flatMap(season => season.episodes).filter(episode => episode.aired && episode.aired <= new Date().toISOString().slice(0, 10))
+    .sort((a, b) => a.seasonNumber - b.seasonNumber || a.episodeNumber - b.episodeNumber);
   const mappings = episodes.map(episode => {
     const files = torrent.files.filter(file => matchesEpisodeFile(file.name, episode.seasonNumber, episode.episodeNumber, null));
     return { season: episode.seasonNumber, episode: episode.episodeNumber, name: episode.name, fileId: files.length === 1 ? files[0].id : null };
