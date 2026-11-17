@@ -32,6 +32,9 @@ test("TV pack review defaults to the matched season and hides unrelated/unmatche
  assert.deepEqual(Array.from(season.props.children, option => option.props.value), [1, 7, 8]);
  assert.ok(f.label("S1 E1")); assert.equal(f.label("S7 E1"), undefined); assert.equal(f.label("S8 E1"), undefined); assert.equal(f.label("S1 E21"), undefined);
  assert.match(f.text(), /20 of 21 episodes in this season/); assert.match(f.text(), /Filename matches are suggestions/);
+ const review = f.nodes().find(node => node.type === "details");
+ assert.equal(review.props.open, undefined); assert.match(f.text(review.props.children[0]), /Review or fix episode matches/);
+ assert.match(f.text(), /20 of 21 video files have an episode match/); assert.match(f.text(), /1 video file needs an episode assignment/);
  assert.doesNotMatch(f.text(), /reviewed episode mappings|Match aired episodes|0 \/ 0/);
 });
 

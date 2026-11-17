@@ -145,3 +145,22 @@ test("TV matching failures retain inspection and expose a retry without importin
  assert.equal(f.panel().props.draft.mappings.length, 2);
  assert.equal(f.state.calls.filter(call => call.body?.action === "import").length, 1);
 });
+
+test("saved TV versions collapse by numeric season and distinguish episode counts from encodings", async () => {
+ const f = fixture("series"); await f.flush();
+ f.state.versions = [
+  { id: "s8", season: 8, episode: 2, label: "E2 720p" },
+  { id: "s1e10", season: 1, episode: 10, label: "E10 720p" },
+  { id: "s1e2b", season: 1, episode: 2, label: "E2 4K" },
+  { id: "s1e2a", season: 1, episode: 2, label: "E2 1080p" },
+  { id: "special", season: 0, episode: 1, label: "Special" },
+ ].map(version => ({ ...version, edition: "unknown", file_path: `${version.id}.mkv`, file_size: 100, torrent_id: 7 }));
+ await f.click("Refresh versions");
+ const groups = f.nodes().filter(node => node.type === "details" && /^(?:Season|Specials)/.test(f.text(node.props.children[0])));
+ assert.equal(groups.length, 3); assert.ok(groups.every(node => node.props.open === undefined));
+ assert.deepEqual(groups.map(group => f.text(group.props.children[0])), ["Specials 1 episode \u00b7 1 version", "Season 1 2 episodes \u00b7 3 versions", "Season 8 1 episode \u00b7 1 version"]);
+ assert.deepEqual(f.nodes(groups[1]).filter(node => node.type === "strong").map(node => f.text(node)), ["E2 1080p", "E2 4K", "E10 720p"]);
+ const remove = f.nodes(groups[1]).find(node => node.type === "button" && f.text(node) === "Remove");
+ remove.props.onClick(); await f.flush();
+ assert.equal(f.state.calls.find(call => call.body?.action === "remove").body.id, "s1e2a");
+});

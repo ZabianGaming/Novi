@@ -25,3 +25,4 @@
 
 .savedFilename{display:block;overflow-wrap:anywhere;white-space:normal;line-height:1.45}
 .episodeControls{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap;margin-top:14px}.episodeControls>label:first-child{min-width:150px}.manager .checkRow{display:flex;align-items:center;gap:8px;min-height:42px}.manager .checkRow input{width:18px;height:18px;min-height:0;padding:0;flex:none}
+.mappingReview,.seasonGroup{border-block:1px solid rgba(var(--brand-tint),.18);margin-block:12px}.manager .mappingReview>summary,.manager .seasonGroup>summary{padding:12px 4px;font-weight:600}.savedSeasons{margin-block:14px}.seasonGroup+.seasonGroup{border-top:0;margin-top:0}.seasonGroup summary span{margin-left:12px;font-weight:400;font-size:.85rem;color:var(--text-secondary)}.seasonGroup .versionList{margin-top:0}.mappingReview summary:focus-visible,.seasonGroup summary:focus-visible{outline:2px solid var(--brand);outline-offset:2px}

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-16 - Collapsible TV version lists
+
+- Collapse optional episode mapping controls under Review or fix episode matches.
+  Keep the matched-video total and unmatched-file count visible before saving.
+- Group saved TV versions into collapsed season sections, with Specials first and
+  numeric season/episode ordering. Summaries show episode coverage and version
+  counts separately. File actions and movie lists retain their behavior.
+
 ## 2026-11-16 - Season-focused TV version review
 
 - Automatically propose aired-episode matches when inspecting a ready TV torrent.

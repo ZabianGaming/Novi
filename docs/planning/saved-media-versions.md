@@ -60,6 +60,14 @@ assignment. Catalog seasons/episodes are sorted numerically before the 500-row
 limit. Playback queries each exact episode independently, so future episodes are
 not hidden by a saved pack.
 
+Episode mapping controls are collapsed by default under Review or fix episode
+matches. The video-file match total and any unmatched-file count remain visible
+outside it. Users can save proposed matches directly or expand the section to
+inspect/correct them. Saved TV versions are grouped in independently collapsible
+seasons (including Specials), sorted numerically with episodes in numeric order.
+Season summaries distinguish unique episode coverage from total saved encodings;
+movie saved-version lists stay flat.
+
 The torrent inspection section displays full size, quota and protection status.
 Protection/release confirms the full-torrent effect, including shared account use
 outside the current environment. Acceptance and pending confirmation are distinct.
