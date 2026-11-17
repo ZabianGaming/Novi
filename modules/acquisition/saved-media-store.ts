@@ -1,6 +1,6 @@
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { versionAccountScope } from "./version-store.ts";
-import type { Edition, SavedMediaSource, SavedMediaTarget, SavedMediaVersion } from "./saved-media-types.ts";
+import type { Edition, SavedMediaLibrary, SavedMediaSource, SavedMediaTarget, SavedMediaVersion } from "./saved-media-types.ts";
 
 export class SavedMediaError extends Error {
   constructor(message: string, readonly status = 503, readonly missingMigration = false) { super(message); }
@@ -16,7 +16,7 @@ function storageError(error?: { code?: string } | null) {
   return new SavedMediaError(missing ? "Saved versions need the database update. Ask the owner to review and apply migration 202611160002_saved_media_versions.sql." : "Saved versions are temporarily unavailable. Try again shortly.", 503, missing);
 }
 
-export async function listSavedMedia(target: SavedMediaTarget, id?: string) {
+export async function listSavedMedia(target: SavedMediaTarget, id?: string): Promise<SavedMediaLibrary> {
   const { client, serverId, account } = await savedMediaConnection();
   let query = client.from("novi_saved_media_versions").select(columns).eq("server_id", serverId).eq("account_scope", account)
     .eq("media_type", target.mediaType).eq("tvdb_id", target.tvdbId);
@@ -25,35 +25,31 @@ export async function listSavedMedia(target: SavedMediaTarget, id?: string) {
   if (id) query = query.eq("id", id);
   const [versions, preference] = await Promise.all([
     query.order("season").order("episode").order("updated_at", { ascending: false }).limit(501).abortSignal(AbortSignal.timeout(2500)),
-    client.from("novi_saved_media_preferences").select("edition").eq("server_id", serverId).eq("account_scope", account)
+    client.from("novi_saved_media_preferences").select("*").eq("server_id", serverId).eq("account_scope", account)
       .eq("media_type", target.mediaType).eq("tvdb_id", target.tvdbId).abortSignal(AbortSignal.timeout(2500)).maybeSingle(),
   ]);
   if (versions.error || preference.error) throw storageError(versions.error ?? preference.error);
-  return { versions: (versions.data ?? []).slice(0, 500) as SavedMediaVersion[], defaultEdition: (preference.data?.edition ?? null) as Edition | null, truncated: (versions.data?.length ?? 0) > 500 };
+  return { versions: (versions.data ?? []).slice(0, 500) as SavedMediaVersion[], defaultEdition: (preference.data?.edition ?? null) as Edition | null,
+    defaultVersionId: preference.data?.default_version_id ?? null, defaultSourceHash: preference.data?.default_source_hash ?? null, truncated: (versions.data?.length ?? 0) > 500 };
 }
 
 export async function saveMediaBatch(source: SavedMediaSource, versions: Array<Omit<SavedMediaVersion, "id" | "updated_at" | "hash">>, makeDefault: boolean) {
   const { client, serverId, account } = await savedMediaConnection();
-  const { data, error } = await client.rpc("novi_save_media_versions", {
-    p_server: serverId, p_account: account, p_source: source, p_versions: versions, p_default: makeDefault,
+  const { data, error } = await client.rpc(makeDefault ? "novi_save_media_default_versions" : "novi_save_media_versions", {
+    p_server: serverId, p_account: account, p_source: source, p_versions: versions, ...(!makeDefault ? { p_default: false } : {}),
   });
+  if (makeDefault && error?.code === "PGRST202") throw new SavedMediaError("Default version needs the database update. Ask the owner to review and apply migration 202611160003_saved_media_default_sources.sql.", 503);
   if (error) throw storageError(error);
   return Number(data);
 }
 
-export async function setSavedMediaDefault(target: SavedMediaTarget, edition: Edition | null) {
+export async function setSavedMediaDefault(target: SavedMediaTarget, edition: Edition | null, versionId?: string | null) {
   const { client, serverId, account } = await savedMediaConnection();
-  if (edition !== null) {
-    const { data, error } = await client.from("novi_saved_media_versions").select("id").eq("server_id", serverId).eq("account_scope", account)
-      .eq("media_type", target.mediaType).eq("tvdb_id", target.tvdbId).eq("edition", edition).limit(1);
-    if (error) throw storageError(error);
-    if (!data?.length) throw new SavedMediaError("Save a version of this edition first.", 409);
-  }
-  const table = client.from("novi_saved_media_preferences");
-  const result = edition === null
-    ? await table.delete().eq("server_id", serverId).eq("account_scope", account).eq("media_type", target.mediaType).eq("tvdb_id", target.tvdbId)
-    : await table.upsert({ server_id: serverId, account_scope: account, media_type: target.mediaType, tvdb_id: target.tvdbId, edition }, { onConflict: "server_id,account_scope,media_type,tvdb_id" });
-  if (result.error) throw storageError(result.error);
+  const { error } = await client.rpc("novi_set_saved_media_default", { p_server: serverId, p_account: account, p_media_type: target.mediaType,
+    p_tvdb_id: target.tvdbId, p_version: versionId ?? null, p_edition: edition });
+  if (error?.code === "PGRST202") throw new SavedMediaError("Default version needs the database update. Ask the owner to review and apply migration 202611160003_saved_media_default_sources.sql.", 503);
+  if (error?.code === "P0001") throw new SavedMediaError("This saved version is no longer available for this title. Refresh the list and choose again.", 409);
+  if (error) throw storageError(error);
 }
 
 /** Removing a mapping never changes shared provider storage or another movie. */

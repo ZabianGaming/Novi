@@ -7,7 +7,7 @@ test("single-file inspection selects file zero but multiple-file packs require d
  assert.equal(draft.fileId, 0); assert.equal(draft.label, "Extended \u00b7 1080p"); assert.equal(draftError(draft, true), null);
  const pack = selectTorrent(draft, { ...torrent, hash: "b".repeat(40), files: [...torrent.files, { ...torrent.files[0], id: 2, name: "Second film.mkv" }] }, true);
  assert.equal(pack.fileId, null); assert.match(draftError(pack, true), /Select the complete/);
- assert.equal(pack.preference, "keep");
+ assert.equal(pack.mappingSaved, false);
 });
 
 test("TV pack labels use quality without a misleading unknown-edition prefix", () => {

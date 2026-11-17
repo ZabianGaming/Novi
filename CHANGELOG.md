@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-16 - Named default versions and unified saving
+
+- Replace Watch preference with a compact Default version dropdown above saved
+  versions. Options use administrator labels; TV packs appear once per source
+  and edition. Move Add version beside the dropdown and keep a general Save
+  button in the footer across sections, including retry and save-on-close flows.
+- Persist named movie-file defaults and TV source defaults, ahead of other saved
+  encodings, while retaining same-edition fallback. Preferred sources use the
+  manual playback attempt path; Resume preserves validated manual playback and
+  the previously viewed source. Automatic format selection remains unchanged.
+- Prepare `202611160003_saved_media_default_sources.sql` for manual review and
+  application. Existing edition preferences remain readable before migration;
+  named default writes report the required update rather than silently saving
+  only an edition. Automatic-association cleanup remains deferred to issue #28.
+
 ## 2026-11-16 - All manually saved inventory
 
 - Add All manually saved beside Movies, TV shows and Automatic picks. List active

@@ -1,4 +1,4 @@
-import type { Edition } from "@/modules/acquisition/saved-media-types";
+import type { Edition, SavedMediaLibrary, SavedMediaVersion } from "@/modules/acquisition/saved-media-types";
 
 export type SourceMethod = "search" | "magnet" | "account";
 export type AddStage = "source" | "review";
@@ -9,11 +9,16 @@ export interface ReleaseCandidate { hash: string; magnet: string; name: string; 
 export interface VersionDraft {
   stage: AddStage; method: SourceMethod; edition: Edition; label: string; labelEdited: boolean;
   torrent: InspectedTorrent | null; fileId: number | null; mappings: EpisodeMapping[]; episodeMatchesLoaded: boolean;
-  preference: "keep" | "automatic" | Edition; mappingSaved: boolean;
+  mappingSaved: boolean;
 }
 export const editionNames: Record<Edition, string> = { unknown: "Edition unknown", theatrical: "Standard / theatrical", extended: "Extended", "directors-cut": "Director's cut", unrated: "Unrated" };
 export const mediaBytes = (bytes: number | null) => bytes === null ? "Size unknown" : bytes >= 1e12 ? `${(bytes / 1e12).toFixed(2)} TB` : `${(bytes / 1e9).toFixed(2)} GB`;
-export function emptyDraft(): VersionDraft { return { stage: "source", method: "search", edition: "unknown", label: "", labelEdited: false, torrent: null, fileId: null, mappings: [], episodeMatchesLoaded: false, preference: "keep", mappingSaved: false }; }
+export function emptyDraft(): VersionDraft { return { stage: "source", method: "search", edition: "unknown", label: "", labelEdited: false, torrent: null, fileId: null, mappings: [], episodeMatchesLoaded: false, mappingSaved: false }; }
+export const defaultVersionKey = (version: SavedMediaVersion, movie: boolean) => movie ? version.id : `source:${version.hash}:${version.edition}`;
+export function libraryDefaultKey(library: SavedMediaLibrary, movie: boolean) {
+  if (!movie && library.defaultSourceHash) return `source:${library.defaultSourceHash}:${library.defaultEdition}`;
+  return library.defaultVersionId ?? (library.defaultEdition ? `edition:${library.defaultEdition}` : "automatic");
+}
 export function suggestedLabel(edition: Edition, filename = "", includeEdition = true) {
   const resolution = filename.match(/(?:^|[^a-z0-9])(2160p|1080p|720p|480p|4k)(?:$|[^a-z0-9])/i)?.[1];
   return [(includeEdition ? editionNames[edition] : null), resolution?.toLowerCase() === "2160p" ? "4K" : resolution].filter(Boolean).join(" \u00b7 ") || "Saved episodes";

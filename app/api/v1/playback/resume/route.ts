@@ -64,12 +64,15 @@ export async function POST(request: Request) {
     if (registered?.item_id !== expectedItem) return missing();
     const streamingProfile = await readAccountStreamingProfile(user.id);
     let manualVersion = null;
+    let manualAttempt = false;
     let managedTitle = false;
     if (typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" && target.torrentId) {
       try {
         const library = await listSavedMedia({ mediaType: saved.mediaType, tvdbId: saved.tvdbId, season: saved.seasonNumber, episode: saved.episodeNumber });
         managedTitle = library.versions.length > 0 || library.defaultEdition !== null;
         manualVersion = library.versions.find(version => version.torrent_id === Number(target.torrentId) && version.file_id === Number(target.fileId)) ?? null;
+        manualAttempt = Boolean(manualVersion && (target.manualPlayback || manualVersion.edition === library.defaultEdition
+          && (saved.mediaType === "movie" ? manualVersion.id === library.defaultVersionId : manualVersion.hash === library.defaultSourceHash)));
       } catch (error) { if (!(error instanceof SavedMediaError && error.missingMigration)) return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
     }
     const protectedCopy = !managedTitle ? await preferredAirlockWatch({
@@ -99,7 +102,7 @@ export async function POST(request: Request) {
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return unavailable();
       const file = download.files.find(file => file.id === fileId)!;
       if (!acceptsLanguage(file.name)) return unavailable();
-      if ((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return unavailable();
+      if (!manualAttempt && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return unavailable();
       if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
       }
@@ -117,6 +120,7 @@ export async function POST(request: Request) {
     // Rebuild from saved metadata, discarding stale delivery flags and any arbitrary query fields.
     const query = playbackSearchParams(saved, { resume: true });
     query.set("resumeSource", "1");
+    if (manualAttempt) query.set("manual", "1");
     query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
     const streamHref = `${pathname}?${query}`;
     const trace = createWatchTrace({ tvdbId: saved.tvdbId, mediaType: saved.mediaType, season: saved.seasonNumber, episode: saved.episodeNumber, userId: user.id, deviceId: device.id }, { database, mode: "resume" });

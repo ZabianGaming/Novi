@@ -1,11 +1,11 @@
 "use client";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { CatalogItem } from "@/modules/tvdb/client";
-import { EDITIONS, type Edition, type SavedMediaVersion } from "@/modules/acquisition/saved-media-types";
+import { EDITIONS, type Edition, type SavedMediaVersion, type SavedMediaLibrary } from "@/modules/acquisition/saved-media-types";
 import { useModalDialog } from "../use-modal-dialog";
 import { TitleIdentity } from "./version-manager-title";
 import { FileReview, TorrentDetails } from "./version-manager-panels";
-import { emptyDraft, selectTorrent, suggestedLabel, selectedMappings, draftError, editionNames, mediaBytes, mediaRequest, savedVersionsEndpoint as api,
+import { emptyDraft, selectTorrent, suggestedLabel, defaultVersionKey, libraryDefaultKey, selectedMappings, draftError, editionNames, mediaBytes, mediaRequest, savedVersionsEndpoint as api,
   type AccountTorrent, type InspectedTorrent, type EpisodeMapping, type ReleaseCandidate, type VersionDraft } from "./saved-media-workflow";
 import styles from "./saved-media.module.css";
 
@@ -21,7 +21,9 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
   const [draft, setDraft] = useState<VersionDraft>(() => initialPack ? selectTorrent(emptyDraft(), initialPack, true) : emptyDraft());
   const [versions, setVersions] = useState<SavedMediaVersion[]>([]), [defaultEdition, setDefaultEdition] = useState<Edition | null>(null), [truncated, setTruncated] = useState(false);
   const [loaded, setLoaded] = useState(false), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false);
-  const [error, setError] = useState(""), [notice, setNotice] = useState(""), [preference, setPreference] = useState<"automatic" | Edition>("automatic");
+  const preferenceBaseline = useRef("automatic");
+  const [savedPreference, setSavedPreference] = useState("automatic");
+  const [error, setError] = useState(""), [notice, setNotice] = useState(""), [preference, setPreference] = useState("automatic");
   const [accountQuery, setAccountQuery] = useState(""), [account, setAccount] = useState<AccountTorrent[]>([]), [page, setPage] = useState(0), [total, setTotal] = useState(0), [accountSearched, setAccountSearched] = useState(false);
   const [magnet, setMagnet] = useState(""), [releases, setReleases] = useState<ReleaseCandidate[]>([]), [releaseSearched, setReleaseSearched] = useState(false), [failures, setFailures] = useState(0), [checkedAt, setCheckedAt] = useState("");
   const [details, setDetails] = useState<{ torrent: InspectedTorrent; total: number; usage: { used: number | null; capacity: number | null } } | null>(null);
@@ -29,21 +31,26 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
   const target = { mediaType: title.mediaType, tvdbId: title.tvdbId }, movie = title.mediaType === "movie";
   const targetQuery = `mediaType=${title.mediaType}&tvdbId=${title.tvdbId}`;
   useModalDialog(dialog, open);
-  const acceptLibrary = useCallback((result: { versions: SavedMediaVersion[]; defaultEdition: Edition | null; truncated: boolean }) => {
-    setVersions(result.versions); setDefaultEdition(result.defaultEdition); setPreference(result.defaultEdition ?? "automatic"); setTruncated(result.truncated); setLoaded(true);
-  }, []);
-  async function refreshVersions() { acceptLibrary(await mediaRequest(`${api}?${targetQuery}`)); }
+  const acceptLibrary = useCallback((result: SavedMediaLibrary, resetPreference = false) => {
+    const next = libraryDefaultKey(result, title.mediaType === "movie"), previous = preferenceBaseline.current;
+    setVersions(result.versions); setDefaultEdition(result.defaultEdition); setSavedPreference(next);
+    setPreference(current => resetPreference || current === previous ? next : current); preferenceBaseline.current = next;
+    setTruncated(result.truncated); setLoaded(true);
+  }, [title.mediaType]);
+  async function refreshVersions(resetPreference = false) { acceptLibrary(await mediaRequest<SavedMediaLibrary>(`${api}?${targetQuery}`), resetPreference); }
   useEffect(() => {
     if (!open) return;
     const controller = new AbortController();
-    void mediaRequest<{ versions: SavedMediaVersion[]; defaultEdition: Edition | null; truncated: boolean }>(`${api}?${targetQuery}`, undefined, controller.signal)
+    void mediaRequest<SavedMediaLibrary>(`${api}?${targetQuery}`, undefined, controller.signal)
       .then(result => { if (!controller.signal.aborted) acceptLibrary(result); })
       .catch(error => { if (!controller.signal.aborted) setError(error.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [open, targetQuery, acceptLibrary]);
   useEffect(() => { body.current?.scrollTo({ top: 0 }); body.current?.focus({ preventScroll: true }); }, [view, draft.stage]);
-  const dirty = Boolean(draft.torrent || draft.labelEdited || magnet || draft.edition !== "unknown" || preference !== (defaultEdition ?? "automatic"));
+  const hasVersionDraft = Boolean(draft.torrent || draft.labelEdited || magnet || draft.edition !== "unknown");
+  const dirty = hasVersionDraft || preference !== savedPreference;
+  const canSave = hasVersionDraft ? Boolean(draft.torrent) && !draftError(draft, movie) : preference !== savedPreference;
   useEffect(() => {
     if (!open || !dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -56,7 +63,7 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
     finally { lock.current = false; setBusy(false); }
   }
   function finishClose() {
-    setCloseChoice(false); setDraft(emptyDraft()); setMagnet(""); setPreference(defaultEdition ?? "automatic"); setImported(false); setView("saved"); setError(""); setNotice(""); setLoaded(false); setLoading(true); onClose();
+    setCloseChoice(false); setDraft(emptyDraft()); setMagnet(""); setPreference(savedPreference); setImported(false); setView("saved"); setError(""); setNotice(""); setLoaded(false); setLoading(true); onClose();
   }
   function close() {
     if (lock.current || closeChoice) return;
@@ -67,15 +74,22 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom;
   }
-  async function savePreference() {
-    return run(async () => { await mediaRequest(api, { ...target, action: "default", edition: preference === "automatic" ? null : preference }); await refreshVersions(); setNotice("Watch preference saved. AirLock protection is unchanged."); });
+  async function writeDefault(selection: string) {
+    if (selection.startsWith("edition:")) await mediaRequest(api, { ...target, action: "default", edition: selection.slice(8) });
+    else {
+      const selected = versions.find(version => defaultVersionKey(version, movie) === selection);
+      if (selection !== "automatic" && !selected) throw new Error("Refresh the list and choose an available default version.");
+      await mediaRequest(api, { ...target, action: "default", versionId: selected?.id ?? null });
+    }
+  }
+  async function saveChanges() {
+    if (hasVersionDraft) return save();
+    if (preference === savedPreference) return false;
+    return run(async () => { await writeDefault(preference); await refreshVersions(true); setNotice("Changes saved."); });
   }
   async function saveAndClose() {
     setCloseChoice(false);
-    if (draft.torrent) {
-      setView("review");
-      if (await save()) finishClose();
-    } else if (preference !== (defaultEdition ?? "automatic") && await savePreference()) finishClose();
+    if (await saveChanges()) finishClose();
   }
   function add() { setView("add"); setError(""); }
   function changeEdition(edition: Edition) {
@@ -110,19 +124,24 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
   }
   async function save() {
     const message = draftError(draft, movie); if (message) { setError(message); return false; }
-    const intended = draft.preference === "keep" && preference !== (defaultEdition ?? "automatic") ? preference : draft.preference;
     return run(async () => {
       if (!draft.mappingSaved) {
         await mediaRequest(api, { ...target, action: "save", torrentId: draft.torrent!.id, edition: draft.edition, label: draft.label.trim(),
-          makeDefault: intended === draft.edition, mappings: selectedMappings(draft, movie) });
+          makeDefault: preference === "draft", mappings: selectedMappings(draft, movie) });
         setDraft(old => ({ ...old, mappingSaved: true }));
       }
       try {
-        if (intended !== "keep" && (draft.mappingSaved || intended !== draft.edition)) await mediaRequest(api, { ...target, action: "default", edition: intended === "automatic" ? null : intended });
-      } catch { throw new Error("Version saved, but the Watch preference could not be updated. Retry the preference change; the mapping will not be saved again."); }
+        if (preference === "draft" && draft.mappingSaved) {
+          const library = await mediaRequest<SavedMediaLibrary>(`${api}?${targetQuery}`);
+          const selected = library.versions.find(version => version.hash === draft.torrent!.hash && version.edition === draft.edition
+            && (!movie || version.file_path === draft.torrent!.files.find(file => file.id === draft.fileId)?.name));
+          if (!selected) throw new Error("Saved mapping could not be found.");
+          await mediaRequest(api, { ...target, action: "default", versionId: selected.id });
+        } else if (preference !== "draft" && preference !== savedPreference) await writeDefault(preference);
+      } catch (error) { throw new Error(`Version saved, but the default version could not be updated. Save again to retry. ${error instanceof Error ? error.message : ""}`); }
+      try { await refreshVersions(true); } catch { throw new Error("Changes saved, but the list could not refresh. Save again to refresh; files will not be saved twice."); }
       setLastPack(draft.torrent); setDraft(emptyDraft()); setMagnet(""); setImported(false); setView("saved");
-      setNotice("Version saved. AirLock protection is unchanged by saving.");
-      try { await refreshVersions(); } catch { setError("Version saved, but the list could not refresh. Use Refresh versions to retry."); }
+      setNotice("Changes saved.");
     });
   }
   async function protect() {
@@ -136,12 +155,19 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
       setAirlockPending(result.pending ? { id: torrent.id, protect: desired } : null);
       setDetails(old => old ? { ...old, torrent: { ...old.torrent, airlocked: result.airlocked } } : old);
       setDraft(old => old.torrent?.id === torrent.id ? { ...old, torrent: { ...old.torrent, airlocked: result.airlocked } } : old);
-      setNotice(result.pending ? "TorBox accepted the protection change. Use Check AirLock status to confirm; it is still pending." : "TorBox confirmed the protection change. Watch preference is unchanged.");
+      setNotice(result.pending ? "TorBox accepted the protection change. Use Check AirLock status to confirm; it is still pending." : "TorBox confirmed the protection change. Default version is unchanged.");
     });
   }
-  const availableEditions = [...new Set([...versions.map(version => version.edition), ...(defaultEdition ? [defaultEdition] : []), draft.edition])];
+  const defaultOptions = [...new Map(versions.map(version => [defaultVersionKey(version, movie), version])).entries()];
+  const defaultControl = <label>Default version<select disabled={busy || !loaded} value={preference} onChange={event => setPreference(event.target.value)}>
+    <option value="automatic">{movie ? "Automatic (standard / theatrical)" : "Automatic"}</option>
+    {savedPreference.startsWith("edition:") && <option value={savedPreference}>{editionNames[defaultEdition!]} (edition default)</option>}
+    {!savedPreference.startsWith("edition:") && savedPreference !== "automatic" && !defaultOptions.some(([key]) => key === savedPreference) && <option value={savedPreference} disabled>Saved default (unavailable in this list)</option>}
+    {defaultOptions.map(([key, version]) => <option key={key} value={key} title={version.file_path}>{version.label}</option>)}
+    {draft.torrent && <option value="draft" disabled={Boolean(draftError(draft, movie))}>{draft.label || "New version"}</option>}
+  </select></label>;
   const savedSeasons = [...new Set(versions.map(version => version.season))].sort((a, b) => a - b);
-  const savedRows = new Map(versions.map(version => [version.id, <li className={styles.savedRow} key={version.id}><div><strong>{version.label}</strong><small className={styles.savedFilename}>{version.file_path}</small><span>{editionNames[version.edition]} &middot; {mediaBytes(version.file_size)}{movie ? "" : ` \u00b7 S${version.season} E${version.episode}`}</span>{version.edition === defaultEdition && <span className={styles.preferenceMark}>Preferred edition for Watch</span>}</div><button type="button" disabled={busy} onClick={() => void run(() => inspect(version.torrent_id, false))}>Torrent details</button><button type="button" disabled={busy} onClick={() => { if (window.confirm("Remove this mapping? The torrent, its protection and other mappings stay in place.")) void run(async () => { await mediaRequest(api, { ...target, action: "remove", id: version.id }); await refreshVersions(); setNotice("Removed this mapping."); }); }}>Remove</button></li>]));
+  const savedRows = new Map(versions.map(version => [version.id, <li className={styles.savedRow} key={version.id}><div><strong>{version.label}</strong><small className={styles.savedFilename}>{version.file_path}</small><span>{editionNames[version.edition]} &middot; {mediaBytes(version.file_size)}{movie ? "" : ` \u00b7 S${version.season} E${version.episode}`}</span>{defaultVersionKey(version, movie) === savedPreference && <span className={styles.preferenceMark}>Default version</span>}</div><button type="button" disabled={busy} onClick={() => void run(() => inspect(version.torrent_id, false))}>Torrent details</button><button type="button" disabled={busy} onClick={() => { if (window.confirm("Remove this mapping? The torrent, its protection and other mappings stay in place.")) void run(async () => { await mediaRequest(api, { ...target, action: "remove", id: version.id }); await refreshVersions(); setNotice("Removed this mapping."); }); }}>Remove</button></li>]));
   const fileCount = selectedMappings(draft, movie).length;
   return <dialog ref={dialog} className={`${styles.workspace} ${styles.manager}`} aria-labelledby={headingId} onPointerDown={event => { outsidePointer.current = isOutside(event); }} onPointerUp={event => { if (outsidePointer.current && isOutside(event)) close(); outsidePointer.current = false; }} onCancel={event => { event.preventDefault(); if (closeChoice) { setCloseChoice(false); body.current?.focus(); } else close(); }} onClose={() => { if (open) onClose(); }}>
     <header className={styles.workspaceHeader}><div><h2 id={headingId}>Version manager</h2><TitleIdentity title={title} /></div><button type="button" aria-label="Close version manager" disabled={busy || closeChoice} onClick={close}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" /></svg></button></header>
@@ -150,14 +176,14 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
       <div ref={body} tabIndex={-1} className={styles.workspaceContent}>
         {error && <p className={styles.error} role="alert">{error}</p>}{notice && <p className={styles.notice} role="status">{notice}</p>}
         {busy && <p className={styles.help} role="status">Processing request...</p>}
-        {view === "saved" && <><div className={styles.heading}><h3>Saved versions ({versions.length}{truncated ? "+" : ""})</h3><button type="button" disabled={busy} onClick={() => void run(refreshVersions)}>Refresh versions</button></div><p className={styles.help}>Normal Watch: {defaultEdition ? `prefer ${editionNames[defaultEdition]}` : movie ? "Standard / theatrical" : "automatic selection"}. Saved files of a preferred edition are ranked for the playback device.</p>
+        {view === "saved" && <><div className={styles.defaultVersionBar}>{defaultControl}<button type="button" disabled={busy || !loaded} onClick={add}>Add version</button></div>
+          <div className={styles.heading}><h3>Saved versions ({versions.length}{truncated ? "+" : ""})</h3><button type="button" disabled={busy} onClick={() => void run(() => refreshVersions())}>Refresh versions</button></div>
           {loading ? <p role="status">Loading saved versions...</p> : !versions.length ? <p>No versions saved. Novi will continue selecting releases automatically{defaultEdition ? " using the current edition preference" : ""}.</p> : movie ? <ul className={styles.versionList}>{[...savedRows.values()]}</ul> : <div className={styles.savedSeasons}>{savedSeasons.map(season => {
             const rows = versions.filter(version => version.season === season).sort((a, b) => a.episode - b.episode || a.label.localeCompare(b.label));
             const episodes = new Set(rows.map(version => version.episode)).size;
             return <details key={season} className={styles.seasonGroup}><summary>{season === 0 ? "Specials" : `Season ${season}`} <span>{episodes} {episodes === 1 ? "episode" : "episodes"} &middot; {rows.length} {rows.length === 1 ? "version" : "versions"}</span></summary><ul className={styles.versionList}>{rows.map(row => savedRows.get(row.id))}</ul></details>;
           })}</div>}
           {truncated && <p>Showing the first 500 mappings. Additional episodes remain saved.</p>}
-          <details className={styles.preferenceDetails}><summary>Watch preference</summary><h3>Normal Watch preference</h3><p>Change the preferred edition without adding a version.</p><label>Preferred edition<select disabled={busy || !loaded} value={preference} onChange={event => setPreference(event.target.value as typeof preference)}><option value="automatic">{movie ? "Standard / theatrical (automatic source)" : "Automatic selection"}</option>{[...new Set([...versions.map(version => version.edition), ...(defaultEdition ? [defaultEdition] : [])])].map(value => <option key={value} value={value}>{editionNames[value]}</option>)}</select></label><FallbackExplanation /><p className={styles.help}>This affects the edition used for normal Watch, not an exact file selected through Play version. AirLock protection is independent.</p><button type="button" disabled={busy || !loaded || preference === (defaultEdition ?? "automatic")} onClick={() => void savePreference()}>Save Watch preference</button></details>
           {movie && lastPack && onMapAnother && <button type="button" disabled={busy} onClick={() => onMapAnother?.(lastPack)}>Map another movie from this torrent</button>}
         </>}
         {view === "details" && details && <><h3>Torrent details</h3><p className={styles.releaseName}>{details.torrent.name}</p><TorrentDetails details={details} pending={airlockPending?.id === details.torrent.id} busy={busy} onProtect={() => void protect()} onRefresh={() => void run(() => inspect(details.torrent.id, false))} /></>}
@@ -178,25 +204,21 @@ export function VersionManager({ title, open, initialPack, onClose, onMapAnother
         </>}
         {view === "review" && draft.torrent && <><FileReview key={draft.torrent?.hash} draft={draft} movie={movie} busy={busy || draft.mappingSaved} onChange={setDraft} onRefresh={() => draft.torrent && void run(() => inspect(draft.torrent!.id, true))} onSuggest={() => draft.torrent && void run(() => loadEpisodeMatches(draft.torrent!.id))} />
 <h4>What will be saved</h4><dl className={styles.summary}><dt>Title</dt><dd>{title.name}</dd>{movie && <><dt>Edition</dt><dd>{editionNames[draft.edition]}</dd></>}<dt>Version label</dt><dd>{draft.label}</dd><dt>Torrent</dt><dd>{draft.torrent?.name}</dd><dt>Files</dt><dd>{movie ? draft.torrent?.files.find(file => file.id === draft.fileId)?.name : `${fileCount} episode file${fileCount === 1 ? "" : "s"} selected to save`}</dd></dl>
-            {movie && <><label>After saving: normal Watch preference<select disabled={busy} value={draft.preference} onChange={event => setDraft(old => ({ ...old, preference: event.target.value as VersionDraft["preference"] }))}><option value="keep">Keep current preference ({preference === "automatic" ? movie ? "Standard / theatrical" : "automatic" : editionNames[preference]})</option><option value="automatic">{movie ? "Use Standard / theatrical" : "Use automatic selection"}</option>{availableEditions.map(value => <option key={value} value={value}>Prefer {editionNames[value]}</option>)}</select></label><FallbackExplanation /></>}
+            {defaultControl}
             {details && draft.torrent?.id === details.torrent.id ? <TorrentDetails details={details} pending={airlockPending?.id === details.torrent.id} busy={busy} onProtect={() => void protect()} /> : <button type="button" disabled={busy} onClick={() => draft.torrent && void run(() => inspect(draft.torrent!.id, false))}>Load AirLock status</button>}
-            <p className={styles.help}>Save records these file selections{movie ? " and your preference choice" : ""}. Adding to AirLock is a separate action.</p>
+            <p className={styles.help}>Save records your file selections and default version. AirLock changes are applied separately.</p>
         </>}
       </div>
     </div>
     <footer className={styles.workspaceFooter} inert={closeChoice}><div>{view === "review" && !draft.mappingSaved && <button type="button" disabled={busy} onClick={add}>Back to Add version</button>}</div><div>
-      {view === "saved" && <button type="button" className={styles.primaryButton} disabled={busy || !loaded} onClick={add}>Add version</button>}
-      {view === "add" && draft.torrent && <button type="button" className={styles.primaryButton} disabled={busy} onClick={() => setView("review")}>Review selected torrent</button>}
-      {view === "review" && <button type="button" className={styles.primaryButton} disabled={busy || !draft.torrent?.ready || !draft.mappingSaved && fileCount === 0} onClick={() => void save()}>{draft.mappingSaved ? "Retry Watch preference" : "Save version"}</button>}
+      {view === "add" && draft.torrent && <button type="button" disabled={busy} onClick={() => setView("review")}>Review selected torrent</button>}
+      <button type="button" className={styles.primaryButton} disabled={busy || !loaded || !canSave} onClick={() => void saveChanges()}>Save</button>
     </div></footer>
     {closeChoice && <div className={styles.closeOverlay}><div role="alertdialog" aria-modal="true" aria-labelledby={closeHeadingId} className={styles.closePrompt}>
-      <h3 id={closeHeadingId}>Save changes before closing?</h3><p>{draft.mappingSaved ? "The version is already saved. Its Watch preference still needs to be applied." : "Save your reviewed version or preference, discard the draft, or keep editing."}</p>
+      <h3 id={closeHeadingId}>Save changes before closing?</h3><p>{draft.mappingSaved ? "The files are already saved. Save again to finish applying your changes." : "Save your changes, discard the draft, or keep editing."}</p>
       {imported && <p className={styles.help}>Imported torrents remain in TorBox. Discarding does not undo imports or AirLock changes already applied.</p>}
-      {(draft.torrent ? draftError(draft, movie) : preference === (defaultEdition ?? "automatic")) && <p className={styles.help}>Finish selecting a ready file and label before saving.</p>}
-      <div className={styles.inline}><button ref={keepEditing} type="button" disabled={busy} onClick={() => { setCloseChoice(false); body.current?.focus(); }}>Keep editing</button><button type="button" disabled={busy} onClick={finishClose}>Discard changes</button><button type="button" className={styles.primaryButton} disabled={busy || (draft.torrent ? Boolean(draftError(draft, movie)) : preference === (defaultEdition ?? "automatic"))} onClick={() => void saveAndClose()}>Save and close</button></div>
+      {!canSave && <p className={styles.help}>Finish selecting a ready file and label before saving.</p>}
+      <div className={styles.inline}><button ref={keepEditing} type="button" disabled={busy} onClick={() => { setCloseChoice(false); body.current?.focus(); }}>Keep editing</button><button type="button" disabled={busy} onClick={finishClose}>Discard changes</button><button type="button" className={styles.primaryButton} disabled={busy || !canSave} onClick={() => void saveAndClose()}>Save and close</button></div>
     </div></div>}
   </dialog>;
-}
-function FallbackExplanation() {
-  return <p className={styles.help}>Preferred Edition changes only the edition used by normal Watch. Each requested edition tries its manually saved sources first, then searches for the same cut if needed. Choosing an exact saved file does not substitute another source.</p>;
 }

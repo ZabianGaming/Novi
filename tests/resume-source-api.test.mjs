@@ -127,3 +127,18 @@ test('manual editions resume the same file even when another torrent is AirLock 
  const unavailable=await f.request();assert.equal(unavailable.status,409);
  assert.match((await unavailable.json()).type,/saved_version_unavailable$/);
 });
+
+
+test('resume retains manual playback for a validated named default without switching the viewed source', async () => {
+ const hash = 'a'.repeat(40), file = { id: 2, name: 'Example.2020.2160p.x265.10bit.HDR.mkv', size: 100, streamable: true };
+ const version = { id: 'chosen', edition: 'extended', torrent_id: 25, file_id: 2, hash, file_path: file.name, file_size: file.size };
+ const f = fixture({ manualLibrary: { versions: [version], defaultEdition: 'extended', defaultVersionId: 'chosen', defaultSourceHash: hash }, download: { id: 25, hash, ready: true, name: file.name, files: [file] } });
+ const response = await f.request(); assert.equal(response.status, 200);
+ const body = await response.json(), url = new URL(body.streamHref, 'https://novi.test');
+ assert.equal(url.pathname, '/watch/25/2'); assert.equal(url.searchParams.get('manual'), '1'); assert.equal(body.positionSeconds, 85);
+ f.state.manualLibrary.defaultVersionId = 'another-source';
+ const strict = await f.request(); assert.equal(strict.status, 409, 'an unselected source retains normal format checks');
+ f.state.history[0].playbackHref += '&manual=1';
+ const explicit = await f.request(); assert.equal(explicit.status, 200, 'an existing explicit manual session remains resumable after changing the default');
+ assert.equal(new URL((await explicit.json()).streamHref, 'https://novi.test').searchParams.get('manual'), '1');
+});

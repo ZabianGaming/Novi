@@ -5,9 +5,9 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import * as workflow from "../app/settings/saved-media-workflow.ts";
 import { EDITIONS } from "../modules/acquisition/saved-media-types.ts";
-function fixture(mediaType = "movie") {
+function fixture(mediaType = "movie", initial = {}) {
  const slots = []; let cursor = 0; let pending = []; let tree;
- const state = { calls: [], versions: [], edition: null, closed: 0, confirm: true, confirmations: [], failPreference: false, failMatching: false };
+ const state = { calls: [], versions: [], edition: null, closed: 0, confirm: true, confirmations: [], failPreference: false, failMatching: false, defaultVersionId: null, defaultSourceHash: null, failRefresh: false, ...initial };
  const torrent = { id: 7, hash: "a".repeat(40), name: "Movie pack", size: 500, ready: true, airlocked: false, files: [{ id: 0, name: "Movie.Extended.1080p.mkv", size: 100, edition: "extended" }] };
  const jsx = (type, props) => ({ type, props });
  const react = {
@@ -20,13 +20,14 @@ function fixture(mediaType = "movie") {
  async function request(url, body) {
   state.calls.push({ url, body });
   if (body?.action === "import") return { torrentId: 7, ready: true, detail: "Imported." };
-  if (body?.action === "save") { state.versions = [{ id: "saved", label: body.label, edition: body.edition, file_size: 100, file_path: torrent.files[0].name, torrent_id: 7 }]; if (body.makeDefault) state.edition = body.edition; return { count: 1 }; }
+  if (body?.action === "save") { state.versions = [{ id: "saved", label: body.label, edition: body.edition, file_size: 100, file_path: torrent.files[0].name, torrent_id: 7, hash: torrent.hash }]; if (body.makeDefault) { state.edition = body.edition; state.defaultVersionId = "saved"; state.defaultSourceHash = torrent.hash; } return { count: 1 }; }
   if (body?.action === "airlock") { state.airlockAttempts = (state.airlockAttempts ?? 0) + 1; return { pending: state.airlockAttempts === 1, airlocked: state.airlockAttempts > 1 }; }
-  if (body?.action === "default") { if (state.failPreference) throw new Error("Outage"); state.edition = body.edition; return {}; }
+  if (body?.action === "default") { if (state.failPreference) throw new Error("Outage"); const selected = state.versions.find(version => version.id === body.versionId); state.edition = selected?.edition ?? body.edition ?? null; state.defaultVersionId = selected?.id ?? null; state.defaultSourceHash = selected?.hash ?? null; return {}; }
   if (url.includes("mode=suggest")) { if (state.failMatching) throw new Error("Matching unavailable"); return { mappings: [{ season: 1, episode: 1, name: "Pilot", fileId: 0 }, { season: 2, episode: 1, name: "Later", fileId: null }], totalEpisodes: 2 }; }
   if (url.includes("mode=files")) return { torrent, total: 0, usage: { used: 0, capacity: 1000 } };
   if (url.includes("mode=account")) return { downloads: [torrent], total: 1 };
-  return { versions: state.versions, defaultEdition: state.edition, truncated: false };
+  if (state.failRefresh) throw new Error("Refresh unavailable");
+  return { versions: state.versions, defaultEdition: state.edition, defaultVersionId: state.defaultVersionId, defaultSourceHash: state.defaultSourceHash, truncated: false };
  }
  const dependencies = { react, "react/jsx-runtime": { jsx, jsxs: jsx }, "@/modules/acquisition/saved-media-types": { EDITIONS },
   "../use-modal-dialog": { useModalDialog() {} }, "./version-manager-title": { TitleIdentity() {} },
@@ -61,11 +62,11 @@ test("source methods replace one another; Back preserves the imported candidate 
  assert.equal(f.state.calls.filter(call => call.body?.action === "import").length, 1);
 });
 test("mapping saves once when a subsequent preference update fails, and retry preserves the reviewed draft", async () => {
- const f = fixture(); await f.importedDraft(); await f.change("After saving:", "automatic");
- f.state.failPreference = true; await f.click("Save version");
+ const f = fixture("movie", { edition: "extended" }); await f.importedDraft(); await f.change("Default version", "automatic");
+ f.state.failPreference = true; await f.click("Save");
  assert.equal(f.state.calls.filter(call => call.body?.action === "save").length, 1);
  assert.ok(f.nodes().some(node => node.props?.role === "alert" && /Version saved, but/.test(f.text(node))));
- f.state.failPreference = false; await f.click("Retry Watch preference");
+ f.state.failPreference = false; await f.click("Save");
  assert.equal(f.state.calls.filter(call => call.body?.action === "save").length, 1);
  assert.equal(f.state.calls.filter(call => call.body?.action === "airlock").length, 0);
  assert.ok(f.button("Add version"));
@@ -82,13 +83,13 @@ test("Escape opens Save/Discard/Keep editing, preserves the draft on cancellatio
 
 
 test("final review can prefer the new edition atomically without an AirLock change", async () => {
- const f = fixture(); await f.importedDraft(); await f.change("After saving:", "extended");
- await f.click("Save version");
+ const f = fixture(); await f.importedDraft(); await f.change("Default version", "draft");
+ await f.click("Save");
  const saves = f.state.calls.filter(call => call.body?.action === "save");
  assert.equal(saves.length, 1); assert.equal(saves[0].body.makeDefault, true); assert.equal(saves[0].body.mappings[0].fileId, 0);
  assert.equal(f.state.calls.filter(call => call.body?.action === "default" || call.body?.action === "airlock").length, 0);
  assert.equal(f.state.edition, "extended");
- assert.ok(f.nodes().some(node => node.type === "span" && /Preferred edition for Watch/.test(f.text(node))));
+ assert.ok(f.nodes().some(node => node.type === "span" && /^Default version$/.test(f.text(node))));
 });
 
 test("backdrop pointer clicks close clean managers and prompt for dirty drafts", async () => {
@@ -102,9 +103,9 @@ test("backdrop pointer clicks close clean managers and prompt for dirty drafts",
  await dirty.click("Discard changes"); assert.equal(dirty.state.closed, 1); assert.equal(dirty.state.calls.filter(call => call.body?.action === "save").length, 0);
 });
 test("Save and close persists the reviewed version and never closes after a failed preference update", async () => {
- const f = fixture(); await f.importedDraft(); await f.change("After saving:", "automatic"); f.state.failPreference = true;
+ const f = fixture("movie", { edition: "extended" }); await f.importedDraft(); await f.change("Default version", "automatic"); f.state.failPreference = true;
  f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush(); await f.click("Save and close");
- assert.equal(f.state.closed, 0); assert.ok(f.button("Retry Watch preference"));
+ assert.equal(f.state.closed, 0); assert.ok(f.button("Save"));
  f.state.failPreference = false;
  f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush(); await f.click("Save and close");
  assert.equal(f.state.closed, 1); assert.equal(f.state.calls.filter(call => call.body?.action === "save").length, 1);
@@ -114,7 +115,7 @@ test("inspection opens the dedicated Review and save tab with the four requested
  const nav = f.nodes().find(node => node.type === "nav");
  assert.deepEqual(Array.from(nav.props.children, node => f.text(node)), ["Saved versions", "Add version", "Review and save", "Torrent details"]);
  assert.equal(nav.props.children.find(node => node.props["aria-current"] === "page").props.children, "Review and save");
- assert.ok(f.button("Save version")); assert.equal(f.nodes().some(node => node.type === "ol"), false);
+ assert.ok(f.button("Save")); assert.equal(f.nodes().some(node => node.type === "ol"), false);
 });
 
 test("pending AirLock confirmation keeps the original action and does not ask to remove protection", async () => {
@@ -163,4 +164,50 @@ test("saved TV versions collapse by numeric season and distinguish episode count
  const remove = f.nodes(groups[1]).find(node => node.type === "button" && f.text(node) === "Remove");
  remove.props.onClick(); await f.flush();
  assert.equal(f.state.calls.find(call => call.body?.action === "remove").body.id, "s1e2a");
+});
+
+test("Default version lists saved labels above the list beside Add version, and Save applies it from any tab", async () => {
+ const f = fixture("movie", { versions: [{ id: "chosen", hash: "b".repeat(40), label: "4K extended", edition: "extended", file_path: "4k.mkv", torrent_id: 8 }] });
+ await f.flush(); assert.equal(f.button("Save").props.disabled, true);
+ const dropdown = f.field("Default version");
+ assert.ok(f.nodes(dropdown).some(node => node.type === "option" && f.text(node) === "4K extended" && node.props.value === "chosen"));
+ const bar = f.nodes().find(node => node.props?.className === "defaultVersionBar");
+ assert.ok(f.nodes(bar).includes(dropdown)); assert.ok(f.nodes(bar).some(node => node.type === "button" && f.text(node) === "Add version"));
+ assert.equal(f.nodes().some(node => /Watch preference|Normal Watch:|Saved files of a preferred/.test(typeof node.props?.children === "string" ? node.props.children : "")), false);
+ await f.change("Default version", "chosen"); await f.click("Refresh versions");
+ assert.equal(f.field("Default version").props.value, "chosen", "refresh keeps unsaved selection");
+ await f.click("Add version"); await f.click("Save");
+ const action = f.state.calls.find(call => call.body?.action === "default");
+ assert.equal(action.body.versionId, "chosen"); assert.equal(action.body.edition, undefined);
+ assert.equal(f.state.calls.filter(call => call.body?.action === "save").length, 0);
+ assert.equal(f.button("Save").props.disabled, true);
+});
+
+test("TV defaults list a named pack once instead of listing every mapped episode", async () => {
+ const hash = "b".repeat(40);
+ const f = fixture("series", { versions: [1, 2, 3].map(episode => ({ id: `ep${episode}`, hash, label: "Season 1 1080p", edition: "unknown", season: 1, episode, file_path: `${episode}.mkv`, torrent_id: 8 })) });
+ await f.flush();
+ const options = f.nodes(f.field("Default version")).filter(node => node.type === "option" && f.text(node) === "Season 1 1080p");
+ assert.equal(options.length, 1);
+ await f.change("Default version", options[0].props.value); await f.click("Save");
+ assert.ok(f.state.calls.find(call => call.body?.action === "default").body.versionId.startsWith("ep"));
+});
+
+test("refresh failure after a successful mapping save keeps the draft and retries without saving twice", async () => {
+ const f = fixture(); await f.importedDraft(); await f.change("Default version", "draft");
+ f.state.failRefresh = true; await f.click("Save");
+ assert.ok(f.panel().props.draft.mappingSaved); assert.equal(f.state.closed, 0);
+ f.state.failRefresh = false; await f.click("Save");
+ assert.equal(f.state.calls.filter(call => call.body?.action === "save").length, 1);
+ assert.equal(f.field("Default version").props.value, "saved");
+ assert.equal(f.button("Save").props.disabled, true);
+});
+
+test("preference-only Save and close preserves failures and closes only after successful saving", async () => {
+ const f = fixture("movie", { versions: [{ id: "chosen", hash: "b".repeat(40), label: "My copy", edition: "theatrical", file_path: "movie.mkv", torrent_id: 8 }] });
+ await f.flush(); await f.change("Default version", "chosen"); f.state.failPreference = true;
+ f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush(); await f.click("Save and close");
+ assert.equal(f.state.closed, 0); assert.equal(f.field("Default version").props.value, "chosen");
+ f.state.failPreference = false; await f.click("Save");
+ f.nodes()[0].props.onCancel({ preventDefault() {} }); await f.flush(); assert.equal(f.state.closed, 1);
 });

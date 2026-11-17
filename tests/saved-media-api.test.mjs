@@ -84,3 +84,14 @@ test("manual inventory and metadata editing enforce admin access, bounded pagina
  assert.deepEqual(f.state.actions.at(-1), ["remove-source", hash]);
  assert.equal((await f.post({ action: "remove-source", hash: "bad" })).status, 400);
 });
+
+test("named defaults accept only a valid saved identity or explicit automatic selection", async () => {
+ const f = fixture(), id = "11111111-1111-1111-1111-111111111111";
+ const body = { action: "default", mediaType: "movie", tvdbId: 7, versionId: id };
+ for (const invalid of [{ ...body, versionId: "bad" }, { ...body, versionId: false }, { ...body, edition: "extended" }]) assert.equal((await f.post(invalid)).status, 400);
+ assert.equal(f.state.actions.length, 0);
+ assert.equal((await f.post(body)).status, 200);
+ assert.equal(f.state.actions[0][2], null); assert.equal(f.state.actions[0][3], id);
+ assert.equal((await f.post({ ...body, versionId: null })).status, 200);
+ assert.equal(f.state.actions[1][3], null);
+});

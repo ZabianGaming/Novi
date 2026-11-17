@@ -47,7 +47,7 @@ export function TorrentDetails({ details, pending = false, busy, onProtect }: { 
   const id = useId();
   return <section className={styles.airlockControl} aria-label="AirLock protection">
     <div className={styles.inline}><button type="button" disabled={busy || !details.torrent.ready} onClick={onProtect}>{pending ? "Check AirLock status" : details.torrent.airlocked ? "Remove from AirLock" : "Add to AirLock"}</button><button type="button" className={styles.helpButton} aria-label="About AirLock" aria-expanded={help} aria-controls={id} onClick={() => setHelp(value => !value)}>?</button></div>
-    {help && <p id={id} className={styles.help}>AirLock protects the entire torrent, including other movies or episodes, and uses the full torrent&apos;s storage allowance. Other environments may use this shared account. Protection is separate from saving a version or choosing its Watch preference.</p>}
+    {help && <p id={id} className={styles.help}>AirLock protects the entire torrent, including other movies or episodes, and uses the full torrent&apos;s storage allowance. Other environments may use this shared account. Protection is separate from saving a version or choosing its default version.</p>}
     {!details.torrent.ready && <p className={styles.help}>The torrent must finish preparing before it can be added to AirLock.</p>}
   </section>;
 }

@@ -8,6 +8,10 @@ export interface SavedMediaVersion {
   torrent_id: number; file_id: number; updated_at: string;
 }
 export interface SavedMediaSource { hash: string; magnet: string; title: string; size: number | null }
+export interface SavedMediaLibrary {
+  versions: SavedMediaVersion[]; defaultEdition: Edition | null; truncated: boolean;
+  defaultVersionId?: string | null; defaultSourceHash?: string | null;
+}
 export const validVersionId = (id: unknown): id is string => typeof id === "string" && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id);
 export const validEdition = (edition: unknown): edition is Edition => EDITIONS.includes(edition as Edition);
 export function parseMediaTarget(value: Record<string, unknown>): SavedMediaTarget {

@@ -90,6 +90,10 @@ export async function POST(request: Request) {
       await removeSavedMedia(media, body.id); return { removed: true };
     }
     if (body.action === "default") {
+      if (Object.hasOwn(body, "versionId")) {
+        if (Object.hasOwn(body, "edition") || body.versionId !== null && !validVersionId(body.versionId)) throw new SavedMediaError("Choose a saved default version.", 400);
+        await setSavedMediaDefault(media, null, body.versionId as string | null); return { saved: true };
+      }
       if (body.edition !== null && !validEdition(body.edition)) throw new SavedMediaError("Invalid edition.", 400);
       await setSavedMediaDefault(media, body.edition); return { saved: true };
     }

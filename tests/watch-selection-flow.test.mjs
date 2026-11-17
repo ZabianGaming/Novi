@@ -66,6 +66,27 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   return { counts, stages, stored, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
+test("named movie defaults beat other saved encodings and use the manual attempt path", async () => {
+ const optional = { id: "optional", edition: "theatrical", hash, torrent_id: 1, file_path: ready.files[0].name, file_size: ready.files[0].size, label: "Optional copy" };
+ const selected = { ...ready, id: 2, hash: "b".repeat(40), name: "Example.2020.2160p.x265.10bit.HDR", files: [{ ...ready.files[0], name: "Example.2020.2160p.x265.10bit.HDR.mkv" }] };
+ const preferred = { ...optional, id: "preferred", hash: selected.hash, torrent_id: 2, file_path: selected.files[0].name, label: "My known-good copy" };
+ const library = { versions: [optional, preferred], defaultEdition: "theatrical", defaultVersionId: preferred.id, defaultSourceHash: preferred.hash };
+ const f = fixture([ready, selected], true, [], undefined, undefined, library);
+ assert.equal((await f.start()).streamHref, "/watch/2/0?manual=1");
+ assert.equal(f.counts.account, 0); assert.equal(f.counts.searches, 0);
+ const missing = fixture([ready], true, [], undefined, undefined, library);
+ assert.equal((await missing.start()).streamHref, "/watch/1/0");
+ assert.equal(library.defaultVersionId, "preferred", "temporary failure does not clear the preference");
+});
+
+test("TV defaults select a pack by source for the requested episode, without pinning its representative file", async () => {
+ const current = { ...ready, id: 2, hash: "b".repeat(40), name: "Show.S01.COMPLETE", files: [{ ...ready.files[0], id: 4, name: "Show.S01E02.x265.10bit.mkv" }] };
+ const version = { id: "episode-two", edition: "unknown", hash: current.hash, torrent_id: 2, file_path: current.files[0].name, file_size: current.files[0].size, label: "Season 1" };
+ const f = fixture([current], true, [], undefined, undefined, { versions: [version], defaultEdition: "unknown", defaultVersionId: "episode-one", defaultSourceHash: current.hash });
+ assert.equal((await f.start({ mediaType: "series", season: 1, episode: 2 })).streamHref, "/watch/2/4?manual=1");
+ assert.equal(f.counts.searches, 0);
+});
+
 test("saved TorBox references bypass account listing, repair file IDs, and fall back when the torrent is gone", async () => {
   const valid = fixture([ready], true, [], undefined, { hash, torrent_id: 1, file_id: 0 });
   assert.equal((await valid.start()).streamHref, "/watch/1/0");

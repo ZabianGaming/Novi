@@ -20,6 +20,11 @@ This document records both the agreed direction and the remaining project work.
   streaming fit and checked for device/HDR/language compatibility, then the normal
   picker. An alternate-cut preference requires positive matching edition evidence
   in automatic fallback; it must not silently become the theatrical cut.
+- Default version now selects an administrator-labelled saved source. It sets
+  the normal Watch edition and prioritizes that exact movie mapping or, for TV,
+  the selected pack's mappings within that edition. It does not change an active
+  Resume source or remove automatic associations. Additional saved encodings
+  remain selectable. A missing preferred source falls back without clearing it.
 - Select version offers one clickable row per saved file in a compact modal.
   Selecting a row starts that exact file without changing Preferred Edition;
   unavailable/incompatible files fail rather than silently substituting a source.
@@ -50,11 +55,43 @@ source rows and Preferred Edition settings retain their existing lifecycle; orph
 source cleanup remains deferred. Inventory operations require administrator access,
 scope every read/write to server and account, and add no schema migration.
 
+The Version Manager's Saved versions pane starts with a compact Default version
+dropdown and Add version at its right, above the saved list. Options use the
+mapping's current custom label (for example, "4K extended"), rather than generic
+edition names. TV options group the same source/edition into one pack choice.
+Automatic remains available; existing edition-only preferences remain visible
+until deliberately replaced. Review uses the same default selection and can
+choose the newly labelled draft. The footer's Save applies pending file mappings
+and the default from every section. Save stays disabled without saveable changes.
+Refreshing versions preserves an unsaved selection. Failed default updates or
+refreshes preserve already-saved mapping state so retries do not duplicate writes.
+AirLock and confirmed Remove actions remain immediate, separate operations.
+
+Named defaults require manual review/application of
+`supabase/migrations/202611160003_saved_media_default_sources.sql` after the base
+saved-media migration. This work does not apply it to the shared hosted database.
+The additive columns store an exact mapping ID and its source hash. Movie priority
+uses the mapping ID; TV priority uses the hash for each requested episode, never
+the representative episode's file. Missing/unmapped episodes keep the usual
+fallback. Removing a representative TV mapping does not discard pack priority;
+removed movie defaults retain edition fallback. Existing edition-only preferences
+are preserved without inventing a source choice. Named default writes fail with
+the migration filename when it is absent. A distinct atomic draft-save RPC avoids
+silently treating a source preference as an edition-only preference on old schema.
+
+Preferred-source playback uses the explicit manual same-file attempt path while
+retaining identity, readiness, rejection, language and source-exclusion checks.
+Other automatic candidates retain format/HDR gates. Resume revalidates its own
+mapped file and retains manual playback for an explicit manual session or the
+current named default; changing the default never transfers its timestamp.
+Future automatic-association retirement belongs to
+[issue #28](https://github.com/ManneredZebra/Novi/issues/28), not this migration.
+
 Season-pack saves are additive. Saving a new 20-episode pack alongside separate
 saved sources for episodes 3, 4 and 5 retains those sources, giving 23 mappings for
-20 episodes. Playback ranks eligible saved files within the requested edition using
-the normal streaming-fit rules; neither pack membership nor an individual torrent
-is an explicit precedence override. Exact Select version plays the chosen file.
+20 episodes. A named default takes priority within its edition; other eligible
+saved files use the normal streaming-fit ranking. Pack membership alone is not
+a precedence override. Exact Select version plays the chosen file.
 Re-saving the same target/episode/hash/file path updates that mapping in place;
 it does not duplicate it or delete alternatives. Replacing covered episode sources
 would need a separate, deliberate operation with a review of affected mappings.
