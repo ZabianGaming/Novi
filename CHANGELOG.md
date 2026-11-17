@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-16 - Specific saved-version playback errors
+
+- Replace the generic exact-file failure with distinct errors for missing torrents,
+  preparing torrents, changed file mappings, browser format/HDR limits and source
+  or language filters. Preserve provider errors rather than masking them as device
+  incompatibility. Normal Watch still tries alternative saved sources.
+- Verify that an MKV plus a text file remains selectable, and reproduce the two
+  supplied LOTR HEVC 10-bit filenames failing the existing conversion-format gate
+  when video conversion is required. An HEVC-capable device retains the remux path.
+  This diagnostic fix does not expand the verified TorBox conversion profile.
+
 ## 2026-11-16 - Updated Select version artwork
 
 - Use the owner's latest stacked-panels image for Select version, preserving

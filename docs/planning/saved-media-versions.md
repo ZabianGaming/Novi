@@ -74,6 +74,15 @@ positions. Existing normal playback clients, including TV, use manual defaults
 through the shared acquisition service. The standalone TV version chooser is not
 implemented yet.
 
+Exact-file errors distinguish a missing/unready torrent, a changed hash/path/size,
+format/HDR rejection and playback preference filters; provider failures remain
+provider failures. Extra text files in a torrent do not affect the saved video
+mapping. Filename-based video conversion eligibility remains conservative: the
+current verified conversion path excludes 10-bit input, HDR and sources above
+1080p. This limit does not exclude remuxing when the device supports the original
+video codec; HDR checks still apply independently. A file
+playing in TorBox's web player does not establish support through Novi's path.
+
 Resume identifies currently mapped manual sources and retains the same file;
 provider/storage errors remain errors. For managed titles it no longer replaces
 the old source with an unrelated protected copy. An unavailable/incompatible

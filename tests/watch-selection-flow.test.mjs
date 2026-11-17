@@ -53,9 +53,9 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       return { results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] };
     } },
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
-      async supportsWebStreaming() { return false; }
+      async supportsWebStreaming() { return library?.providerStreaming ?? false; }
       async listDownloads() { counts.account++; return downloads; }
-      async getDownload(id) { return downloads.find(download => download.id === id) ?? null; }
+      async getDownload(id) { if (library?.providerError) throw library.providerError; return downloads.find(download => download.id === id) ?? null; }
       async cachedHashes(hashes) { counts.cache++; return new Set(cached ? hashes : []); }
       async cachedFiles() { return new Map([[hash, curatedFiles]]); }
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
@@ -151,7 +151,7 @@ test("a manual default bypasses remembered files and account ranking, with no in
 });
 test("an explicit manual version fails without silently searching or changing editions", async () => {
   const f = fixture([], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: null });
-  await assert.rejects(f.start({ savedVersionId: manualVersion.id }), error => error.code === "saved_version_unavailable");
+  await assert.rejects(f.start({ savedVersionId: manualVersion.id }), error => error.code === "saved_version_torrent_missing");
   assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
 });
 test("an unavailable preferred standard source falls back without deleting its mapping", async () => {
@@ -224,4 +224,46 @@ test("an unsaved explicit Extended request rejects standard search results", asy
  const f = fixture([ready], true, [], undefined, undefined, { versions: [], defaultEdition: null });
  await assert.rejects(f.start({ edition: "extended" }), error => error.code === "no_acquisition_candidate");
  assert.equal(f.counts.searches, 1); assert.equal(f.counts.creates, 0);
+});
+
+test("a saved MKV with an accompanying text file plays through an eligible provider conversion path", async () => {
+ const name = "Example.2020.EXTENDED.1080p.x265.mkv";
+ const movie = { ...ready.files[0], name };
+ const torrent = { ...ready, name, files: [movie, { id: 1, name: "readme.txt", size: 400, streamable: false }] };
+ const version = { ...manualVersion, edition: "extended", file_path: name };
+ const f = fixture([torrent], true, [], undefined, undefined, { versions: [version], defaultEdition: null, providerStreaming: true });
+ const result = await f.start({ savedVersionId: version.id, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } });
+ assert.equal(result.streamHref, "/watch/1/0"); assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+});
+
+test("LOTR HEVC 10-bit examples report the format gate when this device needs video conversion", async () => {
+ const prefix = "The.Lord.of.the.Rings.The.Fellowship.of.the.Ring.2001.EXTENDED.";
+ for (const suffix of ["2160p.UHD.BluRay.x265.10bit.HDR.TrueHD.7.1.Atmos-RARBG.mkv", "1080p.BluRay.DDP5.1.x265.10bit-GalaxyRG265.mkv"]) {
+  const name = prefix + suffix;
+  const movie = { ...ready.files[0], name };
+  const torrent = { ...ready, name, files: [movie, { id: 1, name: "readme.txt", size: 400, streamable: false }] };
+  const version = { ...manualVersion, edition: "extended", file_path: name };
+  const f = fixture([torrent], true, [], undefined, undefined, { versions: [version], defaultEdition: null, providerStreaming: true });
+  await assert.rejects(f.start({ savedVersionId: version.id, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } }), error => error.code === "saved_version_format_incompatible" && /browser-format checks/.test(error.message));
+  assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+ }
+});
+
+test("an HEVC-capable device can select a saved 1080p 10-bit MKV for provider remuxing", async () => {
+ const name = "The.Lord.of.the.Rings.The.Fellowship.of.the.Ring.2001.EXTENDED.1080p.BluRay.DDP5.1.x265.10bit-GalaxyRG265.mkv";
+ const torrent = { ...ready, name, files: [{ ...ready.files[0], name }, { id: 1, name: "readme.txt", size: 400, streamable: false }] };
+ const version = { ...manualVersion, edition: "extended", file_path: name };
+ const f = fixture([torrent], true, [], undefined, undefined, { versions: [version], defaultEdition: null, providerStreaming: true });
+ const result = await f.start({ savedVersionId: version.id, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264", "hevc"], audioCodecs: ["aac"] }] } });
+ assert.equal(result.streamHref, "/watch/1/0");
+});
+
+test("exact saved selections distinguish unready torrents, changed file mappings and provider failures", async () => {
+ const unready = fixture([{ ...ready, ready: false }], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: null });
+ await assert.rejects(unready.start({ savedVersionId: manualVersion.id }), error => error.code === "saved_version_not_ready");
+ const changed = fixture([{ ...ready, files: [{ ...ready.files[0], size: 1 }] }], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: null });
+ await assert.rejects(changed.start({ savedVersionId: manualVersion.id }), error => error.code === "saved_version_file_changed");
+ const providerError = new Error("Provider temporarily unavailable");
+ const unavailable = fixture([], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: null, providerError });
+ await assert.rejects(unavailable.start({ savedVersionId: manualVersion.id }), error => error === providerError);
 });

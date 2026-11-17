@@ -120,6 +120,7 @@ async function inspectAccountDownloads(client: TorBoxClient, input: AcquisitionI
 /** Manual identity comes from an administrator's exact file mapping. Safety,
  * language, source exclusions and device/HDR checks still apply. No broad rematch. */
 async function inspectManualVersion(input: AcquisitionInput, client: TorBoxClient): Promise<WatchState | null> {
+  const reject = (detail: string, code: string) => { if (input.savedVersionId) throw new AcquisitionError(detail, 409, code); };
   const versions = [...(input.manualVersions ?? [])].sort((a, b) =>
     streamingFit(`${b.label} ${b.file_path}`, b.file_size, normalizeStreamingProfile(input.streamingProfile), { ...input, individualFile: true })
     - streamingFit(`${a.label} ${a.file_path}`, a.file_size, normalizeStreamingProfile(input.streamingProfile), { ...input, individualFile: true }));
@@ -128,13 +129,24 @@ async function inspectManualVersion(input: AcquisitionInput, client: TorBoxClien
     try {
       if (!downloads.has(version.torrent_id)) downloads.set(version.torrent_id, await client.getDownload(version.torrent_id));
       const download = downloads.get(version.torrent_id);
-      if (!download?.ready) continue;
+      if (!download) { reject("This saved torrent is no longer available in the connected TorBox account. Inspect and relink the version in Settings.", "saved_version_torrent_missing"); continue; }
+      if (!download.ready) { reject("TorBox has not marked this saved torrent ready for playback. Check its status and try again when it is ready.", "saved_version_not_ready"); continue; }
       const file = mappedFile(version, download);
-      if (!file || !allowedWatchFile(download, file, input, true)) continue;
+      if (!file) { reject("The saved video no longer matches this torrent's hash, file path or size. Inspect and relink the version in Settings.", "saved_version_file_changed"); continue; }
+      if (!allowedWatchFile(download, file, input, true)) {
+        if (!directFormatAllowed(file.name, input, download.name)) reject("This saved file does not pass Novi's browser-format checks. TorBox's web player may use conversion that this Novi playback path does not support.", "saved_version_format_incompatible");
+        else if (input.hdrCapabilities && !acceptsDynamicRange(dynamicRangeFileHint(download.name, file.name), input.streamingProfile?.hdrPreference, input.hdrCapabilities)) reject("This saved file's HDR or Dolby Vision format is not supported by this device or the current playback preference.", "saved_version_hdr_incompatible");
+        else reject("This saved file is excluded by the current source rejection or playback language settings. Check those preferences or choose another version.", "saved_version_filtered");
+        continue;
+      }
       const compatible = input.directOnly || isBrowserCompatibleName(`${download.name} ${file.name}`);
       return { state: "ready", jobId: String(download.id), streamHref: `/watch/${download.id}/${file.id}${compatible ? "" : "?delivery=hls"}`, progress: 1,
         releaseTitle: version.label, providerName: "TorBox", detail: "Using a manually saved version." };
-    } catch { /* Try the next saved encoding, without changing the saved mapping. */ }
+    } catch (error) {
+      // Exact selection must preserve provider failures and the actual rejection;
+      // normal Watch may still try another saved encoding without changing mappings.
+      if (input.savedVersionId) throw error;
+    }
   }
   if (input.savedVersionId) throw new AcquisitionError("This saved version is unavailable or incompatible with this device. Choose another version or use normal Watch.", 409, "saved_version_unavailable");
   return null;
