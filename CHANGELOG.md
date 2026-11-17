@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-16 - Updated Select version artwork
+
+- Use the owner's latest stacked-panels image for Select version, preserving
+  toolbar placement and sizing with a fresh asset URL.
+
 ## 2026-11-16 - Minimal Select version icon
 
 - Replace the Select version artwork with the owner's minimalist icon, framed to

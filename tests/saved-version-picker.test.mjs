@@ -52,7 +52,7 @@ test("one click on each saved version plays that exact file without changing pre
  assert.equal(f.nodes().filter(node => node.type === "li").length, 2);
  assert.equal(f.nodes().some(node => node.type === "details" || node.type === "summary"), false);
  assert.equal(f.button("Play Standard"), undefined);
- assert.ok(f.nodes().some(node => node.type === "image" && node.props.href === "/icons/select-version-minimal.png"));
+ assert.ok(f.nodes().some(node => node.type === "image" && node.props.href === "/icons/select-version-options.png"));
  await f.click("Extended 4K");
  assert.equal(f.state.acquisitions[0].savedVersionId, "4k"); assert.equal(f.state.acquisitions[0].edition, undefined); assert.equal(f.state.acquisitions[0].resume, false);
  assert.equal(f.button("Select version").props["aria-expanded"], false);
