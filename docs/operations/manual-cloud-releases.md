@@ -116,9 +116,12 @@ for the exact revision being reviewed. Rerunning an old failed main run tests it
 old code, so it cannot validate a fix committed on a new branch.
 
 Cloud checks pin Ubuntu 24.04 to avoid unreviewed runner-image upgrades. Media
-tests reuse FFmpeg/FFprobe when present; fallback installation has a five-minute
+tests reuse FFmpeg/FFprobe when present; fallback installation has a fifteen-minute
 step limit and bounded network retries. Inspect this step separately from test
-execution when a run is unusually slow. For example, run 42152015240 spent
+execution when a run is unusually slow. Run 44218689124 exhausted the former
+five-minute setup limit while still downloading codec packages; its application
+tests never started, while both cloud artifact jobs passed. The application job
+retains its overall thirty-minute limit. For example, run 42152015240 spent
 25 minutes downloading Ubuntu packages, while all 1,308 application tests passed
 in about three minutes. Its failure was a separate stale TV-shell assertion in
 the cloud runtime job. TV entry checks must allow both HTTP and React-streamed

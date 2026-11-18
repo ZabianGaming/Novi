@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-17 - CI media dependency setup allowance
+
+- Allow fifteen minutes for cold-runner FFmpeg installation instead of five,
+  retaining bounded network retries, required codec tests and the application's
+  overall thirty-minute job limit. The failed f147a4b workflow timed out during
+  package downloads before application tests started; cloud artifact checks passed.
+
 ## 2026-11-17 - Shared indexer search caching
 
 - Cache provider candidates for 30 minutes, successful empty searches for three
