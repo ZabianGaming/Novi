@@ -87,6 +87,8 @@ current named default; changing the default never transfers its timestamp.
 Automatic-pick retirement is the scheduled maintenance task "Retire superseded
 automatic picks" ([issue #28](https://github.com/ManneredZebra/Novi/issues/28);
 see [scheduled maintenance](../operations/scheduled-maintenance.md)), not this migration.
+Saved source records left without any mapping are removed by the scheduled task
+"Remove orphaned saved sources"; a source still named as a default is kept.
 
 Season-pack saves are additive. Saving a new 20-episode pack alongside separate
 saved sources for episodes 3, 4 and 5 retains those sources, giving 23 mappings for

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-18 - Remove orphaned saved sources
+
+- Add the scheduled maintenance task "Remove orphaned saved sources" (issue #28),
+  every 30 days in batches of 500. It removes saved magnet records that no saved
+  version for any title or episode uses and no title names as its default source,
+  rechecked under the saved-media lock at deletion. Saved versions, preferences,
+  automatic picks, TorBox downloads and AirLock are untouched.
+- Prepare additive `202611180002_prune_orphaned_saved_sources.sql` for manual application.
+
 ## 2026-11-18 - Retire superseded automatic picks
 
 - Add the scheduled maintenance task "Retire superseded automatic picks" (issue

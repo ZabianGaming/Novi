@@ -118,13 +118,33 @@ chosen by the owner on 2026-11-18:
   next run retires it again.
 - Skipped when TorBox is not configured, since manual mappings belong to an account.
 
+### Remove orphaned saved sources (`saved-sources.remove-orphaned`)
+
+Every 30 days, at most 500 records per batch. Removing a manual saved version, or
+a whole saved source, deletes its mappings but keeps the saved magnet record
+(`novi_saved_media_torrents`), hidden from Settings. This task removes those records:
+
+- **Removed:** a saved source for the configured TorBox account that no saved
+  version for any title or episode uses.
+- **Kept:** a source still named as a title's default source, sources under other
+  TorBox accounts or servers, and every source with at least one mapping (manual
+  alternatives you still have saved are never removed).
+- **Never touched:** saved versions, preferences, automatic picks, TorBox
+  downloads and AirLock.
+- **Rechecked at deletion:** `novi_prune_orphaned_saved_media_torrents` runs
+  under the saved-media lock that saves also take, and the saved-version foreign
+  key refuses deleting a record that still has a mapping.
+- Skipped when TorBox is not configured, since saved sources belong to an account.
+
 ## Before merging to production
 
 Apply `supabase/migrations/202611170002_scheduled_maintenance.sql` manually
 (after 202611140003, 202611150001 and 202611150002), then
 `202611180001_retire_superseded_picks.sql` (after 202611070001 and 202611160002;
-one additive function). Until the second is applied, the picks task fails with a
-storage error in Settings and retries; the My Content task is unaffected. It is additive: one table and
+one additive function), then `202611180002_prune_orphaned_saved_sources.sql`
+(after 202611160002 and 202611160003; one additive function). Until a task's
+migration is applied, that task fails with a storage error in Settings and
+retries; the other tasks are unaffected. It is additive: one table and
 six functions; the existing cleanup function is unchanged. Without it,
 production keeps the page-load cleanup, Settings shows the migration name, and
 each window cron tick reports a storage error.
