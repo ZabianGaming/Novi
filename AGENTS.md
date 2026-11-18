@@ -48,6 +48,14 @@ its own server ID and maintenance/cleanup stays disabled.
 
 See [local cloud releases](docs/operations/manual-cloud-releases.md) for the routine.
 
+# Scheduled maintenance
+
+Implement any new scheduled or repeatable housekeeping (cleanups, pruning,
+retiring superseded records) as a `MaintenanceTask` in `modules/maintenance`.
+Do not add separate crons, schedulers, page-load cleanups or per-task timestamp
+tables. See [scheduled maintenance](docs/operations/scheduled-maintenance.md) and
+[ADR 0002](architecture/decisions/0002-scheduled-maintenance.md).
+
 # Documentation
 
 Put new documents in the matching `docs/` folder and add a line to

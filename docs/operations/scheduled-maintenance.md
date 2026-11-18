@@ -6,6 +6,29 @@ records the outcome and retries failures. Settings › Maintenance › Scheduled
 maintenance shows each task's schedule, last result and next run, with Run now
 and an expandable Diagnostics section.
 
+## Policy
+
+**All future scheduled or repeatable maintenance uses this framework.** Do not
+add a separate cron, scheduler, page-load or request-time cleanup, or
+task-specific "last run" table. Implement a `MaintenanceTask` and list it in
+`MAINTENANCE_TASKS` (see [Adding a task](#adding-a-task)). This applies to
+deferred housekeeping: removing obsolete or superseded records, duplicate
+cleanup, and pruning built-up data. Recorded in
+[ADR 0002](../../architecture/decisions/0002-scheduled-maintenance.md).
+
+Work that must run every few seconds or minutes to keep Novi operating
+(acquisition ticks, session expiry, event dispatch) stays in the task framework
+(`modules/tasks`) and [cloud maintenance](cloud-maintenance.md).
+
+Every maintenance task must:
+
+- run one bounded, idempotent batch per call and recheck eligibility in each batch;
+- skip (change nothing) when its inputs are incomplete or failed;
+- scope every read and write to the current server;
+- ship any database change as a reviewed, manual migration;
+- never run on a preview that shares the production database (the framework
+  enforces this; do not add per-task overrides).
+
 This is separate from the operational sweep in
 [cloud maintenance](cloud-maintenance.md) (session expiry, event dispatch),
 which stays disabled on hosted Workers.

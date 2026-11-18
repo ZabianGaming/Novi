@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-17 - Scheduled maintenance policy
+
+- Record ADR 0002: all future scheduled or repeatable housekeeping is a
+  `MaintenanceTask` in `modules/maintenance`, not a separate cron, scheduler,
+  page-load cleanup or per-task timestamp table. Add the policy and task
+  requirements to the scheduled-maintenance runbook, and point README, AGENTS,
+  cloud maintenance and the docs index to it. Document the two maintenance
+  admin endpoints in the OpenAPI contract.
+
 ## 2026-11-17 - Scheduled maintenance
 
 - Add a reusable scheduled-maintenance framework (issue #28): tasks declare an
