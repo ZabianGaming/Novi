@@ -24,6 +24,7 @@ import { RuntimeSettings } from "./runtime-settings";
 import { hydrateRuntimeConfiguration } from "@/modules/settings/runtime-configuration";
 import { OperationsSettings } from "./operations-settings";
 import { CuratedLinksSettings } from "./curated-links-settings";
+import { MaintenanceSettings } from "./maintenance-settings";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,7 @@ export default async function SettingsPage() {
 
       {isAdmin(user) ? <SettingsPanel id="library"><section className={styles.section} id="library"><div className={styles.heading}><div><h2>Folders and naming</h2></div><span>Novi renames and files every kept download using these templates. Viewers never see this.</span></div><LibrarySettings /><section className={styles.storageSection} id="storage"><div className={styles.heading}><div><h3>Storage destination</h3></div></div><div className={styles.storageCard}><span className={storageConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>{localLibrary.configured ? "Local device library" : "Novi managed library storage"}</strong><p>{localLibrary.configured ? "Requests download sequentially into staging, pass FFprobe video/audio verification, and are atomically promoted before Novi marks them available." : "Private object storage is used when available. Start the local media worker to save and stream media from this server device."}</p></div><span>{storageConfigured ? "Connected" : "Unavailable"}</span></div></section></section></SettingsPanel> : null}
 
+      <SettingsPanel id="maintenance"><MaintenanceSettings /></SettingsPanel>
       <OperationsSettings overviewConnections={[
         { name: "Supabase accounts", configured: auth.configured, status: auth.configured ? "Configured" : "Setup required", detail: "Account authentication and cloud progress. Configuration status; sign-in verifies the connection." },
         { name: "TVDB metadata", configured: getTvdbConfiguration().configured, status: getTvdbConfiguration().configured ? "Configured" : "Setup required", detail: "Catalog credentials. Browsing verifies the provider connection." },

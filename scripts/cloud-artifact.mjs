@@ -13,9 +13,12 @@ export async function verifyCloudArtifact(directory, target, secrets = []) {
   }
   const expected = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_DEPLOYMENT_ENVIRONMENT: target,
     ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])),
-    NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false" };
+    NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false",
+    NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false" };
+  // Only production carries the scheduled-maintenance Cron Trigger.
+  const crons = target === "production" ? ["*/15 7-10 * * *"] : [];
   if (JSON.stringify(Object.entries(config.vars ?? {}).sort()) !== JSON.stringify(Object.entries(expected).sort())) throw new Error("Cloud artifact contains unexpected or missing environment values.");
-  if ((config.triggers?.crons?.length ?? 0) || config.workers_dev !== true || config.preview_urls !== false || !config.keep_vars || config.assets?.binding !== "ASSETS"
+  if (JSON.stringify(config.triggers?.crons ?? []) !== JSON.stringify(crons) || config.workers_dev !== true || config.preview_urls !== false || !config.keep_vars || config.assets?.binding !== "ASSETS"
     || config.main !== "index.js" || config.assets.directory !== "../client") throw new Error("Cloud artifact exposure/trigger/assets mismatch.");
   const needles = [...new Set(secrets.filter(value => typeof value === "string" && value.length >= 12))].map(value => Buffer.from(value));
   async function inspect(path) {

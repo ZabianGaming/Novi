@@ -76,14 +76,22 @@ export async function videoDurations(scope: string, targets: DurationTarget[], l
   return new Map(result);
 }
 
+/** Whether scheduled maintenance (modules/maintenance) runs the cleanup for this deployment. */
+export type CleanupOwnership = () => Promise<boolean>;
+const scheduledMaintenanceOwnsCleanup: CleanupOwnership = async () =>
+  (await import("../maintenance/trigger.ts")).maintenanceOwnsMyContentCleanup().catch(() => false);
+
 /**
- * Monthly cleanup of recorded runtimes for videos that left My Content. `keep` must be
- * the complete current list. Supabase allows one run per 30 days per server; this
- * isolate asks at most every six hours. Returns rows removed, or null when skipped.
+ * Previous page-load cleanup of recorded runtimes for videos that left My Content,
+ * kept for deployments where scheduled maintenance ("Clean obsolete My Content
+ * records") has not taken over. `keep` must be the complete current list. Supabase
+ * allows one run per 30 days per server; this isolate asks at most every six hours.
+ * Returns rows removed, or null when skipped.
  */
-export async function pruneVideoDurations(keep: string[], store: DurationStore | null): Promise<number | null> {
+export async function pruneVideoDurations(keep: string[], store: DurationStore | null, scheduled: CleanupOwnership = scheduledMaintenanceOwnsCleanup): Promise<number | null> {
   if (!keep.length || !storeUsable(store) || Date.now() < nextPruneCheck) return null;
   nextPruneCheck = Date.now() + PRUNE_CHECK_MS;
+  if (await scheduled()) return null;
   try { return await store.prune(keep); } catch { storeFailed(); return null; }
 }
 

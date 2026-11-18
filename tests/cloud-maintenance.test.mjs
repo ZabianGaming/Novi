@@ -106,9 +106,10 @@ test("HTTP maintenance refuses viewer/local tokens, sanitizes outages and does n
 }));
 
 test("Cloudflare scheduled entry waits for the sweep and reports failures without invoking HTTP routing", async () => {
-  let executions = 0, fail = false; const promises = [];
+  let executions = 0, housekeeping = 0, fail = false; const promises = [];
   const dependencies = {
     "../modules/tasks/cloud-maintenance": { runCloudMaintenance: async () => { executions++; if (fail) throw Error("Scheduled failure"); } },
+    "../modules/maintenance/trigger": { runHostedMaintenance: async () => { housekeeping++; } },
     "../modules/deployment/profile": { assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": {},
     "vinext/server/image-optimization": {},
@@ -118,9 +119,10 @@ test("Cloudflare scheduled entry waits for the sweep and reports failures withou
   vm.runInNewContext(ts.transpileModule(await readFile(new URL("../worker/index.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const ctx = { waitUntil: promise => { promises.push(promise); promise.catch(() => {}); } };
   await context.exports.default.scheduled({ scheduledTime: Date.now() }, undefined, ctx);
-  assert.equal(executions, 1); assert.equal(promises.length, 1);
+  assert.equal(executions, 1); assert.equal(housekeeping, 1, "scheduled maintenance runs on the same trigger"); assert.equal(promises.length, 1);
   fail = true;
   await assert.rejects(context.exports.default.scheduled({ scheduledTime: Date.now() }, undefined, ctx), /Scheduled failure/);
+  assert.equal(housekeeping, 2, "an operational sweep failure does not stop housekeeping");
   await assert.rejects(promises[1]);
 });
 
@@ -128,6 +130,7 @@ test("HTTP maintenance reaches normal auth routing before its own bounded settin
   let bootstrap = 0, routing = 0;
   const dependencies = {
     "../modules/tasks/cloud-maintenance": {},
+    "../modules/maintenance/trigger": {},
     "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudOperationalStores() {}, assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": { hydrateRuntimeConfiguration: () => { bootstrap++; return new Promise(() => {}); } },
     "vinext/server/image-optimization": {},

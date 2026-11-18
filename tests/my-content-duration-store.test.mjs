@@ -46,11 +46,19 @@ test("when Supabase is unavailable, runtimes still load from TorBox", async () =
 test("cleanup needs a non-empty list and is attempted at most every six hours per isolate", async () => {
   resetVideoDurations();
   const store = memoryStore();
-  assert.equal(await pruneVideoDurations([], store), null, "an empty list never prunes");
-  assert.equal(await pruneVideoDurations(["1:0"], store), 2);
-  assert.equal(await pruneVideoDurations(["1:0"], store), null);
+  const unscheduled = async () => false;
+  assert.equal(await pruneVideoDurations([], store, unscheduled), null, "an empty list never prunes");
+  assert.equal(await pruneVideoDurations(["1:0"], store, unscheduled), 2);
+  assert.equal(await pruneVideoDurations(["1:0"], store, unscheduled), null);
   assert.deepEqual(store.calls.prune, [["1:0"]]);
-  assert.equal(await pruneVideoDurations(["1:0"], null), null);
+  assert.equal(await pruneVideoDurations(["1:0"], null, unscheduled), null);
+});
+
+test("once scheduled maintenance owns the cleanup, page loads no longer prune", async () => {
+  resetVideoDurations();
+  const store = memoryStore();
+  assert.equal(await pruneVideoDurations(["1:0"], store, async () => true), null);
+  assert.deepEqual(store.calls.prune, []);
 });
 
 test("the Supabase store reads, records and prunes only this server's rows", async () => {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-11-17 - Scheduled maintenance
+
+- Add a reusable scheduled-maintenance framework (issue #28): tasks declare an
+  interval and batch limit; a shared runner keeps durable per-server state in
+  Supabase (last success, next due, result, error, cursor), runs due tasks in the
+  3–6 AM America/New_York window, catches up missed windows, leases each task
+  against overlap, continues large runs in idempotent batches, and retries
+  failures within hours rather than a month.
+- Move the monthly My Content cleanup into it as "Clean obsolete My Content
+  records" with the same protections (complete TorBox listing, never on an empty
+  listing, names kept for collections). It adopts the previous cleanup's last run;
+  the page-load cleanup steps aside only once maintenance is enabled and migrated.
+- Add Settings > Maintenance > Scheduled maintenance with schedule, last result,
+  next run, Run now and diagnostics. Local Novi triggers it through the existing
+  task framework; production adds a window Cron Trigger. The shared preview never
+  runs it.
+- Prepare `202611170002_scheduled_maintenance.sql` for manual application before
+  the production merge; it is additive and leaves the existing cleanup unchanged.
+
 ## 2026-11-17 - CI media dependency setup allowance
 
 - Allow fifteen minutes for cold-runner FFmpeg installation instead of five,

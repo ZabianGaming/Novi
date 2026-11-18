@@ -33,7 +33,7 @@ export function assertCloudDeploymentIdentity(environment: Record<string, string
   if (consent !== undefined && consent !== "true" && consent !== "false") throw new Error("Shared preview consent must be true or false.");
   const shared = consent === "true";
   if (target === "preview" ? id === productionId || project === productionProject && !shared : shared || id !== productionId || project !== productionProject) throw new Error("Cloud preview requires a distinct server and explicit shared-project consent; production must match its pins.");
-  if (target === "preview" && shared && ["NOVI_CLOUD_MAINTENANCE_ENABLED", "NOVI_RETENTION_EXECUTION_ENABLED", "NOVI_RESUME_EXPIRY_ENABLED"].some(key => environment[key] !== undefined && environment[key] !== "false")) throw new Error("Shared-project previews must keep maintenance and cleanup disabled.");
+  if (target === "preview" && shared && ["NOVI_CLOUD_MAINTENANCE_ENABLED", "NOVI_RETENTION_EXECUTION_ENABLED", "NOVI_RESUME_EXPIRY_ENABLED", "NOVI_SCHEDULED_MAINTENANCE_ENABLED"].some(key => environment[key] !== undefined && environment[key] !== "false")) throw new Error("Shared-project previews must keep maintenance and cleanup disabled.");
   if (!environment.SUPABASE_PUBLISHABLE_KEY?.trim() || !environment.SUPABASE_SECRET_KEY?.trim() || !environment.NOVI_OWNER_EMAIL?.trim()
     || (environment.NOVI_CONFIG_ENCRYPTION_KEY?.length ?? 0) < 32 || (environment.NOVI_PLAYBACK_TOKEN_SECRET?.length ?? 0) < 32) throw new Error("Cloud deployment credentials are incomplete.");
 }

@@ -16,6 +16,11 @@ test("cloud profile is explicit and removes local application values before plug
   assert.equal(cloudWorkerConfig("production").name, "novi");
   assert.equal(cloudWorkerConfig("preview").name, "novi-cloud-preview");
   assert.equal(cloudWorkerConfig("production").workers_dev, true); assert.equal(cloudWorkerConfig("preview").vars.NOVI_CLOUD_MAINTENANCE_ENABLED, "false");
+  // Scheduled maintenance: production only, with its window Cron Trigger; never the shared preview.
+  assert.equal(cloudWorkerConfig("production").vars.NOVI_SCHEDULED_MAINTENANCE_ENABLED, "true");
+  assert.equal(cloudWorkerConfig("preview").vars.NOVI_SCHEDULED_MAINTENANCE_ENABLED, "false");
+  assert.deepEqual(cloudWorkerConfig("production").triggers.crons, ["*/15 7-10 * * *"]);
+  assert.deepEqual(cloudWorkerConfig("preview").triggers.crons, []);
 });
 
 test("cloud identity requires separate preview projects and namespaces and pins production", () => {
@@ -27,7 +32,7 @@ test("cloud identity requires separate preview projects and namespaces and pins 
   assert.doesNotThrow(() => assertCloudDeploymentIdentity({ NOVI_DEPLOYMENT_MODE: "local" }));
   const shared = { ...env, SUPABASE_URL: env.NOVI_PRODUCTION_SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" };
   assert.doesNotThrow(() => assertCloudDeploymentIdentity(shared));
-  for (const edit of [{ NOVI_SERVER_ID: "home" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "TRUE" }, { NOVI_CLOUD_MAINTENANCE_ENABLED: "true" }, { NOVI_RETENTION_EXECUTION_ENABLED: "true" }, { NOVI_RESUME_EXPIRY_ENABLED: "true" }, { NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home" }]) assert.throws(() => assertCloudDeploymentIdentity({ ...shared, ...edit }));
+  for (const edit of [{ NOVI_SERVER_ID: "home" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "TRUE" }, { NOVI_CLOUD_MAINTENANCE_ENABLED: "true" }, { NOVI_RETENTION_EXECUTION_ENABLED: "true" }, { NOVI_RESUME_EXPIRY_ENABLED: "true" }, { NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" }, { NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home" }]) assert.throws(() => assertCloudDeploymentIdentity({ ...shared, ...edit }));
 });
 
 test("artifact inspection rejects local bindings, credential files and leaked build credentials", async () => {
@@ -44,6 +49,9 @@ test("artifact inspection rejects local bindings, credential files and leaked bu
     await assert.rejects(verifyCloudArtifact(directory, "preview"));
     await save({ ...production, name: "novi-cloud-production" }); await assert.rejects(verifyCloudArtifact(directory, "production"));
     await save({ ...production, workers_dev: false }); await assert.rejects(verifyCloudArtifact(directory, "production"));
+    await save({ ...production, triggers: { crons: [] } }); await assert.rejects(verifyCloudArtifact(directory, "production"), /trigger/);
+    await save({ ...config, triggers: { crons: ["*/15 7-10 * * *"] } }); await assert.rejects(verifyCloudArtifact(directory, "preview"), /trigger/);
+    await save({ ...config, vars: { ...config.vars, NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" } }); await assert.rejects(verifyCloudArtifact(directory, "preview"));
     await assert.rejects(verifyCloudArtifact(directory, "invalid"));
     await save({ ...config, d1_databases: [{ binding: "DB" }] }); await assert.rejects(verifyCloudArtifact(directory, "preview"));
     await save(config);

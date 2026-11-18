@@ -60,7 +60,8 @@ export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads
     const store = durationStore !== undefined ? durationStore : (await import("./duration-store.ts")).supabaseDurationStore;
     const durations = await videoDurations(account, items, (webId, fileId) => client.getWebVideoDuration!(webId, fileId), undefined, store);
     items = items.map((item) => ({ ...item, durationSeconds: durations.get(`${item.webId}:${item.fileId}`) ?? null }));
-    // The listing is complete (the client refuses partial ones), so it can drive the monthly cleanup.
+    // The listing is complete (the client refuses partial ones), so it can drive the previous
+    // monthly cleanup where scheduled maintenance has not taken it over.
     await pruneVideoDurations(items.map((item) => `${item.webId}:${item.fileId}`), store);
   }
   // Keep a list with runtimes still missing only briefly, so they appear on the next load.
