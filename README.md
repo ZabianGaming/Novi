@@ -341,7 +341,12 @@ transcode endpoints under `/internal/v2`.
 Library maintenance uses debounced incremental filesystem events for normal
 operation and generation-safe reconciliation for repair. Scheduled work has
 definitions, leased runs, progress, cancellation, history, retry/dead-letter
-state, and event-outbox delivery. Administrators can inspect devices, tasks,
+state, and event-outbox delivery. Deferred housekeeping (for example cleaning
+obsolete My Content records) runs through one shared scheduled-maintenance
+framework in a 3–6 AM Eastern window, with durable schedules, batching, leases,
+retries and Run now; all future maintenance tasks use it (see
+[docs/operations/scheduled-maintenance.md](docs/operations/scheduled-maintenance.md)).
+Administrators can inspect devices, tasks,
 activity, system health, and active playback from Settings. Continue Watching
 and Continue Listening always open the relevant details page; media starts only
 after an explicit action there.

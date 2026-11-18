@@ -714,6 +714,25 @@ paths:
       responses:
         "200": { description: Scheduled tasks and runs }
         "403": { description: Administrator access required }
+  /api/v1/admin/maintenance:
+    get:
+      operationId: listScheduledMaintenance
+      summary: Lists scheduled maintenance tasks with schedule, last result and next run
+      responses:
+        "200": { description: Availability, storage status, window and per-task state }
+        "403": { description: Administrator access required }
+  /api/v1/admin/maintenance/{taskKey}/run:
+    post:
+      operationId: runScheduledMaintenanceNow
+      summary: Runs a maintenance task immediately, bypassing the window; leases still prevent overlap
+      parameters:
+        - { name: taskKey, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: Batch outcome and refreshed task state }
+        "403": { description: Administrator access required }
+        "404": { description: Unknown maintenance task }
+        "409": { description: Maintenance disabled for this deployment, or the task is already running }
+        "503": { description: Maintenance storage unavailable or migration required }
   /api/v1/admin/system/health:
     get:
       operationId: getSystemHealth

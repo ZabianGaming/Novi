@@ -53,7 +53,8 @@ afterward. Results: [hosted connectivity report](../archive/cloud-migration/clou
   before plugin evaluation, uses a separate empty dotenv directory, omits Sites
   packaging and verifies the result before copying it into ignored `dist-cloud/`.
   Provider, NEXT_PUBLIC and VITE credential canaries stayed out of both bundles.
-- Cloud has only ASSETS; no D1, R2, service/media-worker bindings or crons.
+- Cloud has only ASSETS; no D1, R2 or service/media-worker bindings. Production
+  has one window Cron Trigger for [scheduled maintenance](scheduled-maintenance.md).
   Maintenance and both cleanup executors are off. Invocation logs are off;
   runtime metrics remain available. No production route is configured.
 - `npm run test:cloud-runtime` executes the actual compiled app in local workerd,

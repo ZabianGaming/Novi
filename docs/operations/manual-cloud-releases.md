@@ -81,7 +81,8 @@ Preview requires `NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT="true"`; production
 requires `"false"` and must match the production server/project pins. Each private
 file must use the exact Worker HTTPS origin in `NOVI_PUBLIC_URL`.
 Maintenance, retention execution and resume expiry remain disabled, with no local
-DB/media bindings or scheduled triggers. Account preferences/history are shared;
+DB/media bindings. Only production carries a Cron Trigger, for
+[scheduled maintenance](scheduled-maintenance.md); the preview has none. Account preferences/history are shared;
 operational settings remain server-scoped. Preview can affect shared providers.
 
 Keep migrations manual and reviewed: preview schema changes affect production

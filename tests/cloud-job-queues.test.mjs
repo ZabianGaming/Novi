@@ -145,7 +145,7 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
     await t.test("scheduler, manual enqueue, worker, admin reads and durable metrics select cloud", async () => {
       process.env.NOVI_EVENT_STORE = "supabase"; process.env.NOVI_CATALOG_STORE = "supabase";
       await seedTaskDefinitions(local);
-      assert.equal((await listTaskDefinitions(local)).length, 17);
+      assert.equal((await listTaskDefinitions(local)).length, 18);
       const registry = new TaskExecutorRegistry().register("events.dispatch", async (payload, context) => { await context.heartbeat(0.5); return payload; });
       const now = new Date();
       const before = await scalar("select count(*)::integer as value from novi_job_runs");

@@ -7,6 +7,7 @@ import { cloudQueueEnabled, queueRecords } from "../acquisition/cloud-queue.ts";
 import { listKeptRetentionPolicies } from "../library/retention.ts";
 import { cloudPolicyEnabled } from "../settings/cloud-policy-store.ts";
 import { acquisitionReconciliationVersion } from "./wake.ts";
+import { maintenanceTickReady } from "../maintenance/trigger.ts";
 
 type ReadinessKey = "events" | "catalog" | "playback" | "acquisitions" | "retention" | "pending_acquisitions" | "sessions" | "jobs" | "event_backlog";
 
@@ -32,6 +33,8 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
   };
   if (keys.has("events.dispatch")) ready.set("events.dispatch", Boolean(cloud.catalog) || (cloudEventsEnabled() ? Boolean(cloud.events) : await exists("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL AND next_attempt_at <= ? LIMIT 1", now.toISOString())));
   if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", cloudPlaybackEnabled() ? Boolean(cloud.playback) : await exists("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ? LIMIT 1", new Date(now.getTime() - 90_000).toISOString()));
+  // Outside the maintenance window this needs no storage access and queues nothing.
+  if (keys.has("maintenance.run-due")) ready.set("maintenance.run-due", maintenanceTickReady(now));
   if (keys.has("playback.reconcile-transcodes")) ready.set("playback.reconcile-transcodes", await exists("SELECT 1 FROM transcode_jobs WHERE state IN ('starting','running') LIMIT 1"));
   return ready;
 }

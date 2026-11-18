@@ -10,7 +10,7 @@ const groups = [
   { name: "Library", items: [["library", "Folders & naming"], ["curated-links", "Saved versions"]] },
   { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Playback quality"]] },
   { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
-  { name: "Maintenance", items: [["tasks", "Tasks"], ["backups", "Config Backups"]] },
+  { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"], ["backups", "Config Backups"]] },
   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
 ] as const;
 export const localSettingsPanes = new Set(["library", "network-connections", "playback-transcoding", "tasks", "backups"]);

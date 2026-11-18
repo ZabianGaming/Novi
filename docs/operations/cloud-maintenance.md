@@ -1,5 +1,10 @@
 # Cloud maintenance — phase 3
 
+> This covers the operational sweep (sessions, events, retention). Deferred,
+> interval-based housekeeping (cleaning obsolete or superseded records) must use
+> [scheduled maintenance](scheduled-maintenance.md) instead; see
+> [ADR 0002](../../architecture/decisions/0002-scheduled-maintenance.md).
+
 Implemented; disabled by default. No live configuration or database changes made.
 Local Novi continues using its media-worker task tick. Cloud acquisition stays
 foreground/reopen-driven; maintenance never searches for or imports media.

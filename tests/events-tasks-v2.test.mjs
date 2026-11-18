@@ -59,7 +59,7 @@ test("device installation ids are scoped to their owning user", async () => {
 
 test("Tasks v2 seeds definitions, enforces monotonic progress, and observes cancellation", async () => {
   const { database, close } = await fixture(); try {
-    await seedTaskDefinitions(database); assert.equal((await database.prepare("SELECT count(*) AS count FROM task_definitions").first()).count, 17);
+    await seedTaskDefinitions(database); assert.equal((await database.prepare("SELECT count(*) AS count FROM task_definitions").first()).count, 18);
     const completed = await runDurableTask(database, { taskKey: "media.probe", idempotencyKey: "one" }, async ({ heartbeat }) => { await heartbeat(0.8); await heartbeat(0.2); return { ok: true }; });
     assert.equal((await database.prepare("SELECT progress FROM job_runs WHERE id=?").bind(completed.id).first()).progress, 1);
     await assert.rejects(runDurableTask(database, { taskKey: "media.probe", idempotencyKey: "two" }, async ({ throwIfCancelled }) => { const row = await database.prepare("SELECT id FROM job_runs WHERE idempotency_key='two'").first(); await requestTaskCancellation(database, row.id); await throwIfCancelled(); }), TaskCancelledError);

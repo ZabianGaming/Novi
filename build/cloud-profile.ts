@@ -19,10 +19,16 @@ export function isolateCloudBuildEnvironment(environment = process.env) {
   environment.CLOUDFLARE_INCLUDE_PROCESS_ENV = "false";
 }
 
+/** Cron Triggers run in UTC; 07:00–10:45 UTC covers 03:00–06:00 America/New_York in
+ * both EST and EDT. The code checks the exact window (modules/maintenance/schedule.ts). */
+export const PRODUCTION_MAINTENANCE_CRONS = ["*/15 7-10 * * *"] as const;
+
 export function cloudWorkerConfig(target: "preview" | "production") {
   return {
     name: target === "production" ? "novi" : "novi-cloud-preview",
     workers_dev: true,
+    // Only production runs scheduled maintenance; the preview shares its database.
+    triggers: { crons: target === "production" ? [...PRODUCTION_MAINTENANCE_CRONS] : [] },
     vars: {
       NOVI_DEPLOYMENT_MODE: "cloud",
       NOVI_DEPLOYMENT_ENVIRONMENT: target,
@@ -30,6 +36,7 @@ export function cloudWorkerConfig(target: "preview" | "production") {
       NOVI_CLOUD_MAINTENANCE_ENABLED: "false",
       NOVI_RETENTION_EXECUTION_ENABLED: "false",
       NOVI_RESUME_EXPIRY_ENABLED: "false",
+      NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false",
     },
   };
 }

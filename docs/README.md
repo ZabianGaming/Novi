@@ -21,7 +21,8 @@ Move a document to `archive/` once it only records history.
 
 - [Local Cloudflare releases](operations/manual-cloud-releases.md) — the routine for preview and production deploys.
 - [Cloud deployment](operations/cloud-deployment.md) — hosted Worker configuration and deployment.
-- [Cloud maintenance](operations/cloud-maintenance.md) — scheduled maintenance and cleanup jobs.
+- [Cloud maintenance](operations/cloud-maintenance.md) — the hosted operational sweep (sessions, events), disabled by default.
+- [Scheduled maintenance](operations/scheduled-maintenance.md) — **the required framework for all scheduled housekeeping**: policy, 3–6 AM Eastern window, Run now, and adding a task ([ADR 0002](../architecture/decisions/0002-scheduled-maintenance.md)).
 - [Preview using the existing Supabase project](operations/shared-project-preview.md) — how preview shares production's Supabase project.
 - [Moving Novi to another server](operations/server-handoff.md) — moving a local server to new hardware.
 - [Playback debugging](operations/playback-debugging.md) — diagnosing playback failures.

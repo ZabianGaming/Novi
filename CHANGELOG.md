@@ -1,5 +1,53 @@
 # Changelog
 
+## 2026-11-18 - Remove orphaned saved sources
+
+- Add the scheduled maintenance task "Remove orphaned saved sources" (issue #28),
+  every 30 days in batches of 500. It removes saved magnet records that no saved
+  version for any title or episode uses and no title names as its default source,
+  rechecked under the saved-media lock at deletion. Saved versions, preferences,
+  automatic picks, TorBox downloads and AirLock are untouched.
+- Prepare additive `202611180002_prune_orphaned_saved_sources.sql` for manual application.
+
+## 2026-11-18 - Retire superseded automatic picks
+
+- Add the scheduled maintenance task "Retire superseded automatic picks" (issue
+  #28, Task 2), every 30 days in batches of 200. It removes automatic picks once
+  every target they serve has a manual Standard-edition (theatrical/unknown)
+  mapping for the configured TorBox account. Alternate-cut-only titles and partly
+  mapped packs keep their picks; shared torrents stay while other titles use them.
+  TorBox downloads, AirLock, file references, playback versions and manual
+  mappings are untouched, and eligibility is rechecked under lock at deletion.
+- Prepare additive `202611180001_retire_superseded_picks.sql` for manual application.
+
+## 2026-11-17 - Scheduled maintenance policy
+
+- Record ADR 0002: all future scheduled or repeatable housekeeping is a
+  `MaintenanceTask` in `modules/maintenance`, not a separate cron, scheduler,
+  page-load cleanup or per-task timestamp table. Add the policy and task
+  requirements to the scheduled-maintenance runbook, and point README, AGENTS,
+  cloud maintenance and the docs index to it. Document the two maintenance
+  admin endpoints in the OpenAPI contract.
+
+## 2026-11-17 - Scheduled maintenance
+
+- Add a reusable scheduled-maintenance framework (issue #28): tasks declare an
+  interval and batch limit; a shared runner keeps durable per-server state in
+  Supabase (last success, next due, result, error, cursor), runs due tasks in the
+  3–6 AM America/New_York window, catches up missed windows, leases each task
+  against overlap, continues large runs in idempotent batches, and retries
+  failures within hours rather than a month.
+- Move the monthly My Content cleanup into it as "Clean obsolete My Content
+  records" with the same protections (complete TorBox listing, never on an empty
+  listing, names kept for collections). It adopts the previous cleanup's last run;
+  the page-load cleanup steps aside only once maintenance is enabled and migrated.
+- Add Settings > Maintenance > Scheduled maintenance with schedule, last result,
+  next run, Run now and diagnostics. Local Novi triggers it through the existing
+  task framework; production adds a window Cron Trigger. The shared preview never
+  runs it.
+- Prepare `202611170002_scheduled_maintenance.sql` for manual application before
+  the production merge; it is additive and leaves the existing cleanup unchanged.
+
 ## 2026-11-17 - CI media dependency setup allowance
 
 - Allow fifteen minutes for cold-runner FFmpeg installation instead of five,

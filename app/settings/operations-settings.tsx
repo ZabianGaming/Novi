@@ -10,7 +10,7 @@ import { SettingsPanel, useSettingsPane } from "./settings-workspace";
 interface Task { taskKey: string; name: string; description: string; enabled: boolean; runnable: boolean; concurrencyGroup: string } interface Run { id: string; taskKey: string; state: string; progress: number }
 interface Backup { id: string; state: string; sizeBytes: number; reason: string; verifiedAt: string | null; restoredAt: string | null; createdAt: string }
 interface Health { status: string; checkedAt?: string; dependencies: Array<{ key: string; status: string; required?: boolean; latencyMs?: number; message?: string }> }
-const hiddenTasks = new Set(["playback.reconcile-transcodes", "jobs.recover-leases", "events.dispatch", "activity.prune", "backup.create"]);
+const hiddenTasks = new Set(["playback.reconcile-transcodes", "jobs.recover-leases", "events.dispatch", "activity.prune", "backup.create", "maintenance.run-due"]);
 const cardDependencies = new Set(["database", "media-worker", "source-local", "source-r2", "source-torbox"]);
 const initialPlayback = { maximumBitRate: 20_000_000, hardwareAcceleration: "auto", hdrToneMapping: true, adaptiveHls: true, maximumTranscodes: 2, cacheHours: 6 };
 export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
