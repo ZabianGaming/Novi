@@ -91,10 +91,40 @@ page-load cleanup waits another 30 days. The page-load cleanup stays in place
 and steps aside only where scheduled maintenance is enabled **and** its migration
 exists. Until then, or on the preview, behavior is exactly as before.
 
+### Retire superseded automatic picks (`automatic-picks.retire-superseded`)
+
+Every 30 days. Removes automatic picks (Settings › Saved versions › Automatic
+picks; also promoted by playback) once a manual mapping has superseded them, as
+chosen by the owner on 2026-11-18:
+
+- **Scope:** automatic picks only. Remembered TorBox file references and
+  auto-saved playback versions (including rejection tombstones) are untouched.
+- **Superseded:** a movie pick when the movie has a manual mapping in the
+  Standard edition (theatrical or unknown) for the configured TorBox account; a
+  series pick only when every episode it covers has one. A title mapped only to
+  an alternate cut keeps its automatic Standard pick; a partly mapped pack keeps
+  its whole pick.
+- **Shared packs:** only the superseded title's pick row goes; the torrent is
+  removed only once no other title or episode uses it.
+- **Never touched:** TorBox downloads, AirLock protection, manual mappings,
+  preferences and other servers' picks.
+- **Rechecked at deletion:** one database function
+  (`novi_retire_superseded_curated_picks`) evaluates eligibility under the
+  curation and saved-media locks and share-locks the supporting manual mappings,
+  at most 200 picks per batch.
+- **No "replaced" marker:** that marker also excludes the torrent from automatic
+  search for the title, which would remove the fallback used when a manual file
+  is unavailable. If curation or playback later re-adds a superseded pick, the
+  next run retires it again.
+- Skipped when TorBox is not configured, since manual mappings belong to an account.
+
 ## Before merging to production
 
 Apply `supabase/migrations/202611170002_scheduled_maintenance.sql` manually
-(after 202611140003, 202611150001 and 202611150002). It is additive: one table and
+(after 202611140003, 202611150001 and 202611150002), then
+`202611180001_retire_superseded_picks.sql` (after 202611070001 and 202611160002;
+one additive function). Until the second is applied, the picks task fails with a
+storage error in Settings and retries; the My Content task is unaffected. It is additive: one table and
 six functions; the existing cleanup function is unchanged. Without it,
 production keeps the page-load cleanup, Settings shows the migration name, and
 each window cron tick reports a storage error.
@@ -110,6 +140,4 @@ each window cron tick reports a storage error.
 3. Recheck eligibility inside each batch, scope every change to the server, and
    add any database function through a reviewed, manual migration.
 
-Candidates: retiring superseded automatic link grabs/stores (issue #28 Task 2),
-which must preserve manual alternatives, shared sources still serving other
-titles/episodes, and TorBox downloads/AirLock protection.
+Future candidates: duplicate magnet cleanup and pruning other built-up data.

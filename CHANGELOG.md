@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-18 - Retire superseded automatic picks
+
+- Add the scheduled maintenance task "Retire superseded automatic picks" (issue
+  #28, Task 2), every 30 days in batches of 200. It removes automatic picks once
+  every target they serve has a manual Standard-edition (theatrical/unknown)
+  mapping for the configured TorBox account. Alternate-cut-only titles and partly
+  mapped packs keep their picks; shared torrents stay while other titles use them.
+  TorBox downloads, AirLock, file references, playback versions and manual
+  mappings are untouched, and eligibility is rechecked under lock at deletion.
+- Prepare additive `202611180001_retire_superseded_picks.sql` for manual application.
+
 ## 2026-11-17 - Scheduled maintenance policy
 
 - Record ADR 0002: all future scheduled or repeatable housekeeping is a

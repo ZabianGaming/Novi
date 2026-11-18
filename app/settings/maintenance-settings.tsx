@@ -22,6 +22,10 @@ function every(days: number) { return days === 1 ? "Daily" : days === 7 ? "Weekl
 function summary(result: Record<string, unknown> | null) {
   if (!result) return null;
   if (typeof result.reason === "string") return result.reason;
+  if (typeof result.retired === "number") {
+    const retired = result.retired, torrents = Number(result.torrents) || 0;
+    return `Retired ${retired} automatic pick${retired === 1 ? "" : "s"} and ${torrents} unused torrent${torrents === 1 ? "" : "s"}.`;
+  }
   if (!["durations", "progress", "names"].some(key => typeof result[key] === "number")) return null;
   const [durations, progress, names] = ["durations", "progress", "names"].map(key => Number(result[key]) || 0);
   return `Removed ${durations} runtime${durations === 1 ? "" : "s"}, ${progress} watch position${progress === 1 ? "" : "s"} and ${names} name${names === 1 ? "" : "s"}${typeof result.listed === "number" ? ` · ${result.listed} videos listed` : ""}.`;

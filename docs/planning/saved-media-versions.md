@@ -84,8 +84,9 @@ retaining identity, readiness, rejection, language and source-exclusion checks.
 Other automatic candidates retain format/HDR gates. Resume revalidates its own
 mapped file and retains manual playback for an explicit manual session or the
 current named default; changing the default never transfers its timestamp.
-Future automatic-association retirement belongs to
-[issue #28](https://github.com/ManneredZebra/Novi/issues/28), not this migration.
+Automatic-pick retirement is the scheduled maintenance task "Retire superseded
+automatic picks" ([issue #28](https://github.com/ManneredZebra/Novi/issues/28);
+see [scheduled maintenance](../operations/scheduled-maintenance.md)), not this migration.
 
 Season-pack saves are additive. Saving a new 20-episode pack alongside separate
 saved sources for episodes 3, 4 and 5 retains those sources, giving 23 mappings for

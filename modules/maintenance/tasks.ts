@@ -36,8 +36,10 @@ export interface MaintenanceTask {
 }
 
 export { myContentCleanupTask } from "./my-content-cleanup.ts";
+export { supersededPicksTask } from "./superseded-picks.ts";
 import { myContentCleanupTask } from "./my-content-cleanup.ts";
+import { supersededPicksTask } from "./superseded-picks.ts";
 
-export const MAINTENANCE_TASKS: readonly MaintenanceTask[] = [myContentCleanupTask];
+export const MAINTENANCE_TASKS: readonly MaintenanceTask[] = [myContentCleanupTask, supersededPicksTask];
 
 export function maintenanceTask(key: string) { return MAINTENANCE_TASKS.find(task => task.key === key) ?? null; }
