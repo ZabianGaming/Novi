@@ -6,7 +6,9 @@ import { maintenanceConnection, maintenanceResult } from "./store.ts";
  * no longer in TorBox AirLock. Moved from the page-load cleanup (durations.ts) with
  * the same protections: it only acts on a complete, successfully fetched listing
  * (the TorBox client refuses partial ones and errors stop the run), never on an
- * empty listing, and keeps names a collection still lists. Each batch re-lists
+ * empty listing, and keeps names a collection still lists. It keeps every file
+ * TorBox lists (myContentRetentionKeys), not only the videos shown, and skips a
+ * listing where a saved download arrived without its files. Each batch re-lists
  * TorBox, so a video that returns between batches is kept.
  */
 type Totals = { durations: number; progress: number; names: number; batches: number }
@@ -17,18 +19,23 @@ function totals(cursor: unknown): Totals {
 }
 
 export interface MyContentCleanupSources {
-  /** Keys ("webId:fileId") of every video currently in My Content; throws unless the listing is complete. */
-  listing(): Promise<string[] | null>;
+  /**
+   * Keys ("webId:fileId") of every file TorBox lists as a web download; throws unless the
+   * listing is complete. Null when TorBox is not configured; `skip` when the listing cannot
+   * prove which videos are gone.
+   */
+  listing(): Promise<string[] | null | { skip: string }>;
   removeMissing(keep: string[], limit: number): Promise<{ skipped?: boolean; durations?: number; progress?: number; names?: number; more?: boolean }>;
   previousSuccess(): Promise<Date | null>;
 }
 
 export const defaultMyContentCleanupSources: MyContentCleanupSources = {
   async listing() {
-    const [{ getTorBoxConfiguration }, { TorBoxClient }, { myContentItems }] = await Promise.all([
+    const [{ getTorBoxConfiguration }, { TorBoxClient }, { myContentRetentionKeys }] = await Promise.all([
       import("../torbox/config.ts"), import("../torbox/client.ts"), import("../my-content/library.ts")]);
     if (!getTorBoxConfiguration().configured) return null;
-    return myContentItems(await new TorBoxClient().listWebDownloads()).map(item => `${item.webId}:${item.fileId}`);
+    const keys = myContentRetentionKeys(await new TorBoxClient().listWebDownloads());
+    return keys ?? { skip: "TorBox listed a saved download without its files; nothing is removed from an uncertain listing." };
   },
   async removeMissing(keep, limit) {
     const { client, serverId } = maintenanceConnection();
@@ -47,7 +54,7 @@ export function createMyContentCleanupTask(sources: MyContentCleanupSources = de
     key: "my-content.cleanup",
     name: "Clean obsolete My Content records",
     description: "Removes saved runtimes, watch progress and names for videos no longer in TorBox AirLock.",
-    conditions: "Needs a complete, successfully fetched TorBox listing; never runs on an empty listing and keeps names a collection still lists.",
+    conditions: "Needs a complete, successfully fetched TorBox listing; never runs on an empty listing or one where a saved download has no files. Keeps every listed file (ready or not) and names a collection still lists.",
     intervalDays: 30,
     batchLimit: 500,
     leaseSeconds: 120,
@@ -57,6 +64,7 @@ export function createMyContentCleanupTask(sources: MyContentCleanupSources = de
       const keep = await sources.listing();
       signal.throwIfAborted();
       if (keep === null) return { outcome: "skipped", result: sum, reason: "TorBox is not configured." };
+      if (!Array.isArray(keep)) return { outcome: "skipped", result: sum, reason: keep.skip };
       if (!keep.length) return { outcome: "skipped", result: sum, reason: "TorBox listed no My Content videos; nothing is removed on an empty listing." };
       const removed = await sources.removeMissing(keep, limit);
       if (removed.skipped) return { outcome: "skipped", result: sum, reason: "The listing was empty; nothing was removed." };

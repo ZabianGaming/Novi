@@ -45,6 +45,18 @@ export function myContentItems(downloads: TorBoxDownload[]): MyContentItem[] {
     .sort((left, right) => (right.addedAt ?? "").localeCompare(left.addedAt ?? "") || left.title.localeCompare(right.title));
 }
 
+/**
+ * Keys ("webId:fileId") the My Content cleanup must keep: every file of every listed web
+ * download, whether or not it is ready, AirLocked or a video, so a download that is briefly
+ * in another state never loses its runtimes, watch progress or names. Null when a saved
+ * (AirLocked) or finished download arrived without its files: that listing cannot prove
+ * which videos are gone, so nothing may be removed from it.
+ */
+export function myContentRetentionKeys(downloads: TorBoxDownload[]): string[] | null {
+  if (downloads.some((download) => (download.airlocked || download.ready) && !download.files.length)) return null;
+  return downloads.flatMap((download) => download.files.map((file) => `${download.id}:${file.id}`));
+}
+
 async function accountKey() {
   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(getTorBoxConfiguration().apiKey ?? ""));
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -54,7 +66,8 @@ async function accountKey() {
 export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads"> & Partial<Pick<TorBoxClient, "getWebVideoDuration">> = new TorBoxClient(), durationStore?: DurationStore | null): Promise<MyContentItem[]> {
   const account = await accountKey();
   if (cached && cached.account === account && cached.expiresAt > Date.now()) return cached.items;
-  let items = myContentItems(await client.listWebDownloads());
+  const downloads = await client.listWebDownloads();
+  let items = myContentItems(downloads);
   if (client.getWebVideoDuration) {
     // Loaded on demand so listing videos does not depend on Supabase being configured.
     const store = durationStore !== undefined ? durationStore : (await import("./duration-store.ts")).supabaseDurationStore;
@@ -62,7 +75,8 @@ export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads
     items = items.map((item) => ({ ...item, durationSeconds: durations.get(`${item.webId}:${item.fileId}`) ?? null }));
     // The listing is complete (the client refuses partial ones), so it can drive the previous
     // monthly cleanup where scheduled maintenance has not taken it over.
-    await pruneVideoDurations(items.map((item) => `${item.webId}:${item.fileId}`), store);
+    const keep = myContentRetentionKeys(downloads);
+    if (keep) await pruneVideoDurations(keep, store);
   }
   // Keep a list with runtimes still missing only briefly, so they appear on the next load.
   const complete = items.every((item) => item.durationSeconds !== null) || !client.getWebVideoDuration;

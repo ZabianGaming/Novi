@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
-import { isMyContentVideo, myContentItems, myContentTitle, listMyContent, resolveCollections, loadMyContent } from "../modules/my-content/library.ts";
+import { isMyContentVideo, myContentItems, myContentRetentionKeys, myContentTitle, listMyContent, resolveCollections, loadMyContent } from "../modules/my-content/library.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
 const file = (id, name, mediaType = null) => ({ id, name, size: 10, mediaType, streamable: true });
@@ -36,6 +36,35 @@ test("items list AirLocked, ready video files, newest first", () => {
   ]);
   assert.deepEqual(items.map((item) => item.id), ["web:2:1", "web:2:0", "web:1:0"]);
   assert.deepEqual(items[0], { id: "web:2:1", webId: 2, fileId: 1, title: "A two", fileTitle: "A two", fileName: "A two.mkv", downloadName: "x", size: 10, addedAt: "2026-11-05T00:00:00Z", href: "/watch/web/2/1", imageUrl: null, durationSeconds: null });
+});
+
+test("cleanup keeps every listed file, not only the videos shown", () => {
+  const keys = myContentRetentionKeys([
+    download({ id: 1 }),
+    download({ id: 3, airlocked: false }),
+    download({ id: 4, ready: false, airlocked: false }),
+    download({ id: 5, ready: false, files: [file(0, "a.mp4"), file(2, "notes.txt")] }),
+    download({ id: 6, ready: false, airlocked: false, files: [] }),
+  ]);
+  assert.deepEqual(keys, ["1:0", "3:0", "4:0", "5:0", "5:2"], "not-ready, un-AirLocked and non-video files are kept; a still-downloading item has no files yet");
+});
+
+test("cleanup refuses a listing where a saved download arrived without its files", () => {
+  assert.equal(myContentRetentionKeys([download({ id: 1 }), download({ id: 2, files: [] })]), null, "an AirLocked download without files");
+  assert.equal(myContentRetentionKeys([download({ id: 1 }), download({ id: 2, airlocked: false, ready: true, files: [] })]), null, "a finished download without files");
+});
+
+test("the page-load cleanup keeps files that are briefly not ready", async () => {
+  const previous = process.env.TORBOX_API_KEY; process.env.TORBOX_API_KEY = "my-content-retention-key";
+  const { resetVideoDurations } = await import("../modules/my-content/durations.ts");
+  resetVideoDurations();
+  try {
+    const pruned = [];
+    const store = { async read() { return new Map(); }, async write() {}, async prune(keep) { pruned.push(keep); return 0; } };
+    const client = { listWebDownloads: async () => [download({ id: 1 }), download({ id: 2, ready: false })], getWebVideoDuration: async () => 60 };
+    assert.equal((await listMyContent(client, store)).length, 1, "only the ready video is shown");
+    assert.deepEqual(pruned, [["1:0", "2:0"]], "but the not-ready one is kept by the cleanup");
+  } finally { resetVideoDurations(); if (previous === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previous; }
 });
 
 test("the listing is reused for 60 seconds", async () => {

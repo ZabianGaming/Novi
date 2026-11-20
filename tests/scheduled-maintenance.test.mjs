@@ -112,6 +112,15 @@ test("a due cleanup runs in the window, records its result and schedules the nex
   assert.equal((await runDueMaintenance({ store, tasks: [task], now: () => at("2026-02-01T08:30:00Z") }))[0].ran, false, "not again the next day");
 });
 
+test("a listing missing a saved download's files is skipped without removing anything", async () => {
+  const store = memoryStore();
+  const sources = cleanupSources({ listing: { skip: "TorBox listed an AirLock download without its files." } });
+  const [outcome] = await runDueMaintenance({ store, tasks: [createMyContentCleanupTask(sources)], now: () => IN_WINDOW });
+  assert.equal(outcome.status, "skipped");
+  assert.equal(sources.calls.remove.length, 0);
+  assert.match(store.rows["my-content.cleanup"].lastResult.reason, /without its files/);
+});
+
 test("never on an empty or failed listing: nothing is removed and it is retried soon", async () => {
   for (const listing of [[], new Error("TorBox returned an incomplete listing.")]) {
     const store = memoryStore();

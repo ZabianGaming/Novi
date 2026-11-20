@@ -40,6 +40,8 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### A.1 (medium) The cleanup's keep-list is the filtered display list
 
+**Done 2026-11-20:** `myContentRetentionKeys` in `modules/my-content/library.ts` drives both cleanups.
+
 - **Where:** `modules/maintenance/my-content-cleanup.ts:27-32` (`listing()`), which uses
   `myContentItems()` in `modules/my-content/library.ts:38-46`; the older page-load path in
   `library.ts:65` does the same.

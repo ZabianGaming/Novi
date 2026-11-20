@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-20 - Keep My Content records for downloads briefly not ready (audit A.1)
+
+- The My Content cleanup (scheduled task and the page-load fallback) now keeps
+  every file TorBox lists, not only the videos shown, so a web download that is
+  briefly not ready or not AirLocked no longer loses its runtimes, watch progress
+  or names. A listing where an AirLocked or finished download arrives without its
+  files is skipped. No migration.
+
 ## 2026-11-20 - Code audit of recent feature merges
 
 - Add `docs/planning/code-audit-2026-11-20.md`: a review of the five merges since

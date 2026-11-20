@@ -81,6 +81,10 @@ gated by `novi_prune_custom_video_durations`). The protections are unchanged:
 - it needs a complete, successful TorBox listing (the client refuses partial
   ones; any error fails the batch before anything is deleted);
 - it never runs on an empty listing;
+- it keeps every file TorBox lists, whether or not the download is ready,
+  AirLocked or a video, so a download briefly in another state keeps its records
+  (`myContentRetentionKeys`; the page-load cleanup uses the same list);
+- it skips a listing where an AirLocked or finished download has no files;
 - names a collection still lists are kept;
 - each batch re-lists TorBox, so a video that returns is kept.
 
