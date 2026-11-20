@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-20 - Keep concurrent My Content collection edits (audit C.1, C.2)
+
+- Adding, removing or "remove from all collections" now writes only over the
+  collection version it read. If another edit lands in between, the change is
+  reapplied to the newer collection; after three conflicts the request returns
+  409 `collection_conflict` ("changed at the same moment. Try again.") and nothing
+  is overwritten. Renaming or saving the whole editor list is unchanged.
+- One unreadable stored entry no longer hides the whole collection or erases it
+  on the next change: valid entries are still shown and unreadable ones are
+  written back untouched. No migration.
+
 ## 2026-11-20 - Keep My Content records for downloads briefly not ready (audit A.1)
 
 - The My Content cleanup (scheduled task and the page-load fallback) now keeps

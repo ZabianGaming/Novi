@@ -159,6 +159,8 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### C.1 (low-medium) Collection item changes can lose concurrent edits
 
+**Done 2026-11-20:** writes match `updated_at`, reapply on conflict (3 attempts), then 409 `collection_conflict`.
+
 - **Where:** `modules/my-content/collections.ts:145-162` (`changeCollectionItems`,
   `removeFromAllCollections`).
 - **Problem:** both read the row, compute a new `items` array and write it back with no
@@ -169,6 +171,8 @@ reviewed migration that the owner applies manually (the database is shared).
   `novi-custom-collections:<server>` advisory lock.
 
 ### C.2 (low) One invalid stored item empties the whole collection on the next write
+
+**Done 2026-11-20:** stored items are read one at a time; unreadable entries are written back untouched.
 
 - **Where:** `mapRow`, `collections.ts:73`.
 - **Problem:** `parseCollectionInput` is all-or-nothing, so any unexpected stored entry makes
