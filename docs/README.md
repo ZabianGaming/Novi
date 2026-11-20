@@ -75,7 +75,7 @@ describe each delivered part.
 - [Saved media versions](planning/saved-media-versions.md) — issue #27 design, initial manual manager, migration and remaining phases.
 - [Movie edition discovery](planning/movie-edition-discovery.md) — manual edition/source precedence and deferred metadata-provider research.
 - [Future improvements](planning/future-improvements.md) — deferred work and known issues to revisit.
-- [Code audit and remediation plan](planning/code-audit-2026-11-13.md) — the 2026-11-13 audit and its work packages.
+- [Code audit (2026-11-20)](planning/code-audit-2026-11-20.md) — review of the five feature merges since the previous audit, with work packages.
 - [My Content design](planning/my-content-design.md) — AirLock personal videos and collections (issue #22).
 - [My Content phase 1 plan](planning/my-content-phase-1-plan.md) — task-by-task implementation plan for the My Content tab.
 - [My Content phase 2 plan](planning/my-content-phase-2-plan.md) — collections: migration, admin routes, desktop editor and TV rows.
@@ -83,6 +83,10 @@ describe each delivered part.
 - [My Content artwork plan](planning/my-content-artwork-plan.md) — task-by-task plan for thumbnails, artwork uploads and collection pages.
 
 ## Archive
+
+### Code audits
+
+- [Code audit and remediation plan (2026-11-13)](archive/code-audits/code-audit-2026-11-13.md) — the first full audit; its work packages are done.
 
 ### TV
 

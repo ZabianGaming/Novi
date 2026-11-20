@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-20 - Code audit of recent feature merges
+
+- Add `docs/planning/code-audit-2026-11-20.md`: a review of the five merges since
+  the 2026-11-13 audit (My Content, subtitle finding, TV watch progress, error
+  logging, scheduled maintenance). No critical or high-severity issues; work
+  packages cover the My Content cleanup keep-list, collection edit races, error
+  report limits and redaction, maintenance runner resilience and two owner decisions.
+- Archive the completed 2026-11-13 audit under `docs/archive/code-audits/`.
+- Baseline: typecheck and lint clean; 1,663 tests pass.
+
 ## 2026-11-18 - Remove orphaned saved sources
 
 - Add the scheduled maintenance task "Remove orphaned saved sources" (issue #28),
