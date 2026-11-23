@@ -108,7 +108,7 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### B.1 (low-medium) The per-device limit uses a client-chosen device ID
 
-**Done 2026-11-23:** migration `202611230001_error_report_user_limit.sql` adds a cap of 200 app reports per user per hour, under one lock per user. It is pending until it is applied with `npm run db:migrate`.
+**Done 2026-11-23:** migration `202611230001_error_report_user_limit.sql` adds a cap of 200 app reports per user per hour, under one lock per user. Applied 2026-11-23 with `npm run db:migrate`.
 
 
 - **Where:** `app/api/v1/diagnostics/errors/route.ts:20` and `novi_report_error` in

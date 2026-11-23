@@ -14,7 +14,8 @@
   Supabase migrations in order through the Management API and records them in
   `novi_schema_migrations`. It refuses drops, truncates and out-of-order files.
   AGENTS.md now has the agent apply reviewed, additive migrations during
-  releases. Needs `SUPABASE_ACCESS_TOKEN` in `.env.local`.
+  releases. Needs `SUPABASE_ACCESS_TOKEN` in `.env.local`. The hosted schema is
+  baselined through `202611180002`, and `202611230001` is applied.
 
 ## 2026-11-20 - Keep concurrent My Content collection edits (audit C.1, C.2)
 
