@@ -46,15 +46,17 @@ activity log (Settings > Diagnostics > Logs), as before.
   occurrence count. The panel totals rows per code and day.
 - **Throttled:** a server isolate writes the same failure at most every 10 seconds.
 - **Limited:** each web page load or TV launch sends at most 10 reports, one per
-  code and item; the database keeps at most 50 app reports per device per hour.
+  code and item; the database keeps at most 50 app reports per device and 200
+  per user per hour, so a client that changes its device ID gains nothing.
 - **Small:** reports hold a code, a short message, the item and small details.
   Keys that look like paths, URLs, tokens or passwords are redacted, and server
-  reports keep an error's type and code, not its message.
+  reports keep an error's type and code, not its message. Links in a message or
+  subject lose their query string and fragment, which can carry signatures or tickets.
 
 ## Where it is stored
 
-- **Hosted:** Supabase table `novi_error_reports` (migration
-  `202611160001_error_reports.sql`, run manually). Rows are per server, so
+- **Hosted:** Supabase table `novi_error_reports` (migrations
+  `202611160001_error_reports.sql` and `202611230001_error_report_user_limit.sql`). Rows are per server, so
   preview and production keep separate reports in the shared database.
   Production deletes reports older than 90 days, at most daily; preview never
   prunes.

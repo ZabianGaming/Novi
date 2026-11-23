@@ -48,6 +48,11 @@ export const ERROR_CODE = /^[a-z][a-z0-9_.-]{1,79}$/;
 export const ERROR_CATEGORY = /^[a-z][a-z0-9-]{1,39}$/;
 const SOURCES: readonly ErrorSource[] = ["server", "web", "tv"];
 
+/** Drops query strings and fragments from links, which can carry signatures, tickets or keys. */
+export function redactLinks(text: string): string {
+  return text.replace(/\b((?:https?|wss?):\/\/[^\s?#]+)[?#]\S*/gi, "$1?…");
+}
+
 /** A clean report, or null when the code, category or severity is not valid. */
 export function normalizeErrorReport(input: ErrorReport): Required<ErrorReport> | null {
   if (!input || !ERROR_CODE.test(String(input.code)) || !ERROR_CATEGORY.test(String(input.category))) return null;
@@ -55,11 +60,12 @@ export function normalizeErrorReport(input: ErrorReport): Required<ErrorReport> 
   const source = input.source ?? "server";
   if (!SOURCES.includes(source)) return null;
   const text = (value: unknown, max: number) => typeof value === "string" && value.trim() ? value.trim().replace(/\s+/g, " ").slice(0, max) : null;
+  const plain = (value: unknown, max: number) => typeof value === "string" ? text(redactLinks(value), max) : null;
   let detail = input.detail && typeof input.detail === "object" && !Array.isArray(input.detail) ? sanitizeActivityDetail(input.detail) : null;
   if (detail && JSON.stringify(detail).length > 4000) detail = { truncated: true };
   return {
     code: input.code, category: input.category, severity: input.severity, source,
-    message: text(input.message, 500) ?? input.code, subject: text(input.subject, 200),
+    message: plain(input.message, 500) ?? input.code, subject: plain(input.subject, 200),
     userId: text(input.userId, 200), deviceId: text(input.deviceId, 200), requestId: text(input.requestId, 200), detail,
   };
 }

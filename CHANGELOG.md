@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-11-23 - Error report limits and link redaction (audit B.1-B.3); migrations applied automatically
+
+- App error reports are also capped at 200 per user per hour, so a client that
+  rotates its device ID no longer gets a fresh budget. The per-device cap of 50
+  stays. Migration `202611230001_error_report_user_limit.sql` is additive and
+  keeps the same function signatures.
+- The Diagnostics summary's day counts now match the row's category, not just
+  its code (same migration).
+- Links in error messages and subjects lose their query strings and fragments
+  before they are stored.
+- New `npm run db:migrate` (`scripts/apply-migrations.mjs`) applies pending
+  Supabase migrations in order through the Management API and records them in
+  `novi_schema_migrations`. It refuses drops, truncates and out-of-order files.
+  AGENTS.md now has the agent apply reviewed, additive migrations during
+  releases. Needs `SUPABASE_ACCESS_TOKEN` in `.env.local`.
+
 ## 2026-11-20 - Keep concurrent My Content collection edits (audit C.1, C.2)
 
 - Adding, removing or "remove from all collections" now writes only over the

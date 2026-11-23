@@ -238,3 +238,33 @@ test("the TV queues its error reports, limits them per launch and sends them onc
   assert.ok(sent.flatMap(entry => entry.payload.reports).length <= 10, "at most 10 per launch");
   assert.match(source, /createNoviPlayer\(playerRequest[\s\S]*?\}, reportTvError\) : null;/, "the player reports through the same outbox");
 });
+
+test("the user limit migration caps app reports per user however the device ID changes, and day counts follow the category", async () => {
+  const { pg } = await database();
+  try {
+    const sql = await migration("202611230001_error_report_user_limit.sql");
+    assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table|drop |create table|create or replace function (?!public\.novi_(?:report_error|error_report_summary)\())/i, "touches nothing else");
+    await pg.exec(sql); await pg.exec(sql);
+    const app = (deviceId, userId = "u1") => report(pg, { ...base, code: "web.crash", source: "web", category: "web", deviceId, userId });
+    for (let index = 0; index < 50; index++) assert.equal(await app("device_a"), "stored");
+    assert.equal(await app("device_a"), "limited", "the per-device cap stays");
+    for (let index = 0; index < 150; index++) assert.equal(await app(`rotated_${index}`), "stored");
+    assert.equal(await app("rotated_new"), "limited", "200 app reports per user per hour, whatever the device ID");
+    assert.equal(await app("rotated_new", "u2"), "stored", "another user has their own budget");
+    assert.equal(await report(pg, base), "stored", "server reports are never limited");
+
+    await report(pg, { ...base, code: "shared.code", category: "one", subject: "a" });
+    await report(pg, { ...base, code: "shared.code", category: "two", subject: "b" });
+    await report(pg, { ...base, code: "shared.code", category: "two", subject: "x" });
+    const summary = (await pg.query("select public.novi_error_report_summary('home', 14) as value")).rows[0].value.filter(row => row.code === "shared.code");
+    const total = row => Object.values(row.days).reduce((a, b) => a + b, 0);
+    assert.deepEqual(summary.map(row => [row.category, row.occurrences, total(row)]).sort(), [["one", 1, 1], ["two", 2, 2]]);
+  } finally { await pg.close(); }
+});
+
+test("links in error messages and subjects lose their query strings and fragments", () => {
+  const clean = normalizeErrorReport({ ...base, message: "Failed https://cdn.example/art.jpg?sig=abc&exp=1 and wss://x.test/a#token=1 then http://plain.test/ok.", subject: "https://torbox.example/dl/1?ticket=t" });
+  assert.equal(clean.message, "Failed https://cdn.example/art.jpg?… and wss://x.test/a?… then http://plain.test/ok.");
+  assert.equal(clean.subject, "https://torbox.example/dl/1?…");
+  assert.equal(normalizeErrorReport({ ...base, message: "No link here?" }).message, "No link here?");
+});

@@ -108,6 +108,9 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### B.1 (low-medium) The per-device limit uses a client-chosen device ID
 
+**Done 2026-11-23:** migration `202611230001_error_report_user_limit.sql` adds a cap of 200 app reports per user per hour, under one lock per user. It is pending until it is applied with `npm run db:migrate`.
+
+
 - **Where:** `app/api/v1/diagnostics/errors/route.ts:20` and `novi_report_error` in
   `supabase/migrations/202611160001_error_reports.sql` (the `recent >= 50` check).
 - **Problem:** the hourly cap of 50 app reports is per `(device_id, user_id)`, and the client
@@ -119,6 +122,9 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### B.2 (low) Raw error messages are stored without redaction
 
+**Done 2026-11-23:** `redactLinks` in `normalizeErrorReport`.
+
+
 - **Where:** `normalizeErrorReport` in `modules/observability/error-reports.ts:52`;
   `app/client-errors.ts:84` (crash hooks) sends `event.message` verbatim.
 - **Problem:** `detail` is sanitized (`sanitizeActivityDetail`), but `message` is not. Browser
@@ -128,6 +134,9 @@ reviewed migration that the owner applies manually (the database is shared).
   `message` and `subject` (e.g. replace `/(https?:\/\/[^\s?#]+)[?#]\S*/g` with `$1?…`).
 
 ### B.3 (low) The summary's per-day counts ignore the category
+
+**Done 2026-11-23:** included in the B.1 migration.
+
 
 - **Where:** `novi_error_report_summary`, the inner `days` subquery.
 - **Problem:** the outer query groups by `(code, category)` but the day totals filter only by
