@@ -25,7 +25,8 @@ export interface MyContentCleanupSources {
    * prove which videos are gone.
    */
   listing(): Promise<string[] | null | { skip: string }>;
-  removeMissing(keep: string[], limit: number): Promise<{ skipped?: boolean; durations?: number; progress?: number; names?: number; more?: boolean }>;
+  /** Aborted at the batch deadline, so a batch never outlives its lease. */
+  removeMissing(keep: string[], limit: number, signal: AbortSignal): Promise<{ skipped?: boolean; durations?: number; progress?: number; names?: number; more?: boolean }>;
   previousSuccess(): Promise<Date | null>;
 }
 
@@ -37,9 +38,9 @@ export const defaultMyContentCleanupSources: MyContentCleanupSources = {
     const keys = myContentRetentionKeys(await new TorBoxClient().listWebDownloads());
     return keys ?? { skip: "TorBox listed a saved download without its files; nothing is removed from an uncertain listing." };
   },
-  async removeMissing(keep, limit) {
+  async removeMissing(keep, limit, signal) {
     const { client, serverId } = maintenanceConnection();
-    return await maintenanceResult(() => client.rpc("novi_maintain_custom_videos", { p_server_id: serverId, p_keep: keep, p_limit: limit })) as Record<string, number | boolean>;
+    return await maintenanceResult(() => client.rpc("novi_maintain_custom_videos", { p_server_id: serverId, p_keep: keep, p_limit: limit }).abortSignal(signal)) as Record<string, number | boolean>;
   },
   async previousSuccess() {
     const { client, serverId } = maintenanceConnection();
@@ -66,7 +67,7 @@ export function createMyContentCleanupTask(sources: MyContentCleanupSources = de
       if (keep === null) return { outcome: "skipped", result: sum, reason: "TorBox is not configured." };
       if (!Array.isArray(keep)) return { outcome: "skipped", result: sum, reason: keep.skip };
       if (!keep.length) return { outcome: "skipped", result: sum, reason: "TorBox listed no My Content videos; nothing is removed on an empty listing." };
-      const removed = await sources.removeMissing(keep, limit);
+      const removed = await sources.removeMissing(keep, limit, signal);
       if (removed.skipped) return { outcome: "skipped", result: sum, reason: "The listing was empty; nothing was removed." };
       const next: Totals = { durations: sum.durations + count(removed.durations), progress: sum.progress + count(removed.progress), names: sum.names + count(removed.names), batches: sum.batches + 1 };
       const result = { ...next, listed: keep.length };

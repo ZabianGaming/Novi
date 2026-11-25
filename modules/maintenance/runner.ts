@@ -1,6 +1,6 @@
 import { reportFailure } from "../observability/report-failure.ts";
 import { isMaintenanceDue, nextDueAfterSuccess, nextWindowStart, retryAt } from "./schedule.ts";
-import { supabaseMaintenanceStore, type MaintenanceFinish, type MaintenanceState, type MaintenanceStore } from "./store.ts";
+import { MaintenanceStorageError, supabaseMaintenanceStore, type MaintenanceFinish, type MaintenanceState, type MaintenanceStore } from "./store.ts";
 import { MAINTENANCE_TASKS, type MaintenanceBatch, type MaintenanceTask } from "./tasks.ts";
 
 /**
@@ -27,6 +27,8 @@ export interface MaintenanceRunOptions {
 
 export type MaintenanceTaskOutcome =
   | { taskKey: string; ran: false; reason: "not-due" | "busy" }
+  /** The task's schedule state could not be read or written; later tasks still run. */
+  | { taskKey: string; ran: false; reason: "storage"; code: string; error: string }
   | { taskKey: string; ran: true; status: MaintenanceFinish["status"]; batches: number; result: Record<string, unknown>; error?: string; leaseLost?: boolean };
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : "Maintenance task failed.").slice(0, 2000);
@@ -45,11 +47,19 @@ export async function runDueMaintenance(options: MaintenanceRunOptions = {}): Pr
   const outcomes: MaintenanceTaskOutcome[] = [];
   for (const task of tasks) {
     options.signal?.throwIfAborted();
-    let state = states.get(task.key) ?? null;
-    if (!state) state = await adopt(task, store);
-    if (options.force === task.key) { await store.requestRun(task.key); state = { ...state, runRequestedAt: now().toISOString() }; }
-    if (!isMaintenanceDue(state, now())) { outcomes.push({ taskKey: task.key, ran: false, reason: "not-due" }); continue; }
-    outcomes.push(await runTask(task, store, now, options.maxBatches ?? 1, options.signal));
+    try {
+      let state = states.get(task.key) ?? null;
+      if (!state) state = await adopt(task, store);
+      if (options.force === task.key) { await store.requestRun(task.key); state = { ...state, runRequestedAt: now().toISOString() }; }
+      if (!isMaintenanceDue(state, now())) { outcomes.push({ taskKey: task.key, ran: false, reason: "not-due" }); continue; }
+      outcomes.push(await runTask(task, store, now, options.maxBatches ?? 1, options.signal));
+    } catch (error) {
+      // A storage failure for one task (e.g. its migration is missing) never skips the others.
+      // Its lease, if claimed, expires on its own; the next sweep resumes from the stored cursor.
+      if (options.signal?.aborted) throw error;
+      outcomes.push({ taskKey: task.key, ran: false, reason: "storage", code: error instanceof MaintenanceStorageError ? error.code : "maintenance_storage_unavailable", error: errorMessage(error) });
+      await reportFailure({ code: "maintenance.storage_failed", category: "jobs", severity: "warning", message: `Scheduled maintenance could not record ${task.key}.`, subject: task.key });
+    }
   }
   return outcomes;
 }

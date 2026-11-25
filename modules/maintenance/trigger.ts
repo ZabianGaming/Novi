@@ -11,6 +11,17 @@ import { supabaseMaintenanceStore } from "./store.ts";
  * - Settings > Scheduled maintenance: Run now.
  */
 let continuationPending = false;
+
+/**
+ * Whether the local tick should keep running outside the window. Any partial run
+ * turns it on; only a full sweep turns it off, so a Run now that finishes never
+ * cancels a sweep's unfinished task.
+ */
+export function nextContinuationPending(previous: boolean, outcomes: readonly MaintenanceTaskOutcome[], forced: boolean) {
+  if (outcomes.some(outcome => outcome.ran && outcome.status === "partial")) return true;
+  return forced ? previous : false;
+}
+
 const inFlight = new Map<string, Promise<unknown>>();
 
 /** Cheap pre-check for the local tick: no storage access outside the window. */
@@ -28,7 +39,7 @@ export async function runMaintenanceTick(options: { force?: string; maxBatches?:
   inFlight.set(key, run);
   try {
     const outcomes = await run;
-    continuationPending = outcomes.some(outcome => outcome.ran && outcome.status === "partial");
+    continuationPending = nextContinuationPending(continuationPending, outcomes, Boolean(options.force));
     return { skipped: false as const, reason: null, outcomes };
   } finally { inFlight.delete(key); }
 }

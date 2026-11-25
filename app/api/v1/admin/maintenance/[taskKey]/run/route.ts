@@ -20,6 +20,7 @@ export async function POST(request: Request, context: { params: Promise<{ taskKe
   try {
     const run = await runMaintenanceTick({ force: key, maxBatches: 3, signal: AbortSignal.any([request.signal, AbortSignal.timeout(25_000)]) });
     const outcome = run.outcomes.find(item => item.taskKey === key);
+    if (outcome && !outcome.ran && outcome.reason === "storage") return problem(503, outcome.code, outcome.error);
     if (run.skipped || !outcome?.ran) return problem(409, "maintenance_task_busy", "This task is already running. Try again when it finishes.");
     return json({ outcome, ...(await maintenanceOverview()) });
   } catch (error) {

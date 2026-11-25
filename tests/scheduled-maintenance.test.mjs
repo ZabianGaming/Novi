@@ -6,6 +6,10 @@ import { runDueMaintenance } from "../modules/maintenance/runner.ts";
 import { createMyContentCleanupTask } from "../modules/maintenance/my-content-cleanup.ts";
 import { scheduledMaintenanceAvailability } from "../modules/maintenance/config.ts";
 import { MAINTENANCE_TASKS } from "../modules/maintenance/tasks.ts";
+import { MaintenanceStorageError } from "../modules/maintenance/store.ts";
+import { nextContinuationPending } from "../modules/maintenance/trigger.ts";
+import { createSupersededPicksTask } from "../modules/maintenance/superseded-picks.ts";
+import { createOrphanedSavedSourcesTask } from "../modules/maintenance/orphaned-saved-sources.ts";
 import { DEFAULT_TASKS } from "../modules/tasks/registry.ts";
 
 const at = (iso) => new Date(iso);
@@ -249,4 +253,52 @@ test("the migration's bounded cleanup keeps the old rules, scopes by server, and
   const grants = await pg.query("select grantee from information_schema.role_table_grants where table_name = 'novi_maintenance_tasks' and grantee in ('anon','authenticated')");
   assert.equal(grants.rows.length, 0);
   await pg.close();
+});
+
+test("one task's storage failure is recorded and the sweep still runs the others", async () => {
+  const store = memoryStore();
+  const claim = store.claim;
+  store.claim = async (key, ...rest) => { if (key === "first") throw new MaintenanceStorageError(true); return claim(key, ...rest); };
+  const task = createMyContentCleanupTask(cleanupSources());
+  const outcomes = await runDueMaintenance({ store, tasks: [{ ...task, key: "first" }, { ...task, key: "second" }], now: () => IN_WINDOW });
+  assert.deepEqual(outcomes.map(({ taskKey, ran, reason, code, status }) => ({ taskKey, ran, reason, code, status })), [
+    { taskKey: "first", ran: false, reason: "storage", code: "maintenance_migration_required", status: undefined },
+    { taskKey: "second", ran: true, reason: undefined, code: undefined, status: "succeeded" },
+  ]);
+  assert.match(outcomes[0].error, /needs migration/);
+  const failing = memoryStore();
+  failing.list = async () => { throw new MaintenanceStorageError(); };
+  await assert.rejects(runDueMaintenance({ store: failing, tasks: [task], now: () => IN_WINDOW }), MaintenanceStorageError, "an unreadable schedule is still fatal");
+  const aborted = AbortSignal.abort();
+  await assert.rejects(runDueMaintenance({ store: memoryStore(), tasks: [task], now: () => IN_WINDOW, signal: aborted }), /abort/i);
+});
+
+test("a Run now that finishes never cancels a sweep's unfinished task", () => {
+  const partial = [{ taskKey: "a", ran: true, status: "partial", batches: 1, result: {} }];
+  const finished = [{ taskKey: "a", ran: true, status: "succeeded", batches: 1, result: {} }];
+  assert.equal(nextContinuationPending(false, partial, false), true);
+  assert.equal(nextContinuationPending(false, partial, true), true, "a partial Run now continues too");
+  assert.equal(nextContinuationPending(true, finished, true), true, "a finished Run now keeps the sweep's flag");
+  assert.equal(nextContinuationPending(false, finished, true), false);
+  assert.equal(nextContinuationPending(true, finished, false), false, "only a sweep clears it");
+});
+
+test("each batch's database call gets the batch deadline signal", async () => {
+  const ACCOUNT = "a".repeat(64);
+  const seen = [];
+  const controller = new AbortController();
+  const tasks = [
+    createSupersededPicksTask({ account: async () => ACCOUNT, retire: async (account, limit, signal) => { seen.push(signal); return { retired: 0 }; } }),
+    createOrphanedSavedSourcesTask({ account: async () => ACCOUNT, prune: async (account, limit, signal) => { seen.push(signal); return { removed: 0 }; } }),
+    createMyContentCleanupTask({ ...cleanupSources(), removeMissing: async (keep, limit, signal) => { seen.push(signal); return { durations: 0 }; } }),
+  ];
+  await runDueMaintenance({ store: memoryStore(), tasks, now: () => IN_WINDOW, signal: controller.signal });
+  assert.equal(seen.length, 3);
+  assert.ok(seen.every(signal => signal instanceof AbortSignal && !signal.aborted));
+  controller.abort();
+  assert.ok(seen.every(signal => signal.aborted), "the outer abort reaches each call");
+  for (const name of ["superseded-picks", "orphaned-saved-sources", "my-content-cleanup"]) {
+    const source = await readFile(new URL(`../modules/maintenance/${name}.ts`, import.meta.url), "utf8");
+    assert.match(source, /client\.rpc\("novi_(?:retire|prune|maintain)_[a-z_]+", \{[^}]*\}\)\.abortSignal\(signal\)/, name);
+  }
 });

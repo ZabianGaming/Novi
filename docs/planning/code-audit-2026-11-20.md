@@ -63,6 +63,9 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### A.2 (low) One task's storage error stops the whole sweep
 
+**Done 2026-11-25:** each task's storage step is caught. The task is reported as `storage` (with `maintenance.storage_failed`) and the sweep continues; Run now answers 503.
+
+
 - **Where:** `modules/maintenance/runner.ts:46-53`.
 - **Problem:** `adopt`, `claim` and `finish` errors propagate out of the `for` loop, so a
   failure on the first task (e.g. a missing function from a not-yet-applied migration such as
@@ -74,6 +77,9 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### A.3 (low) A Run now resets the local continuation flag
 
+**Done 2026-11-25:** `nextContinuationPending`: any partial run sets the flag; only a sweep clears it.
+
+
 - **Where:** `modules/maintenance/trigger.ts:31`.
 - **Problem:** `continuationPending` is recomputed from whichever run finished last. A forced
   run that completes sets it to `false` while a scheduled sweep still has a `partial` task, so
@@ -82,6 +88,9 @@ reviewed migration that the owner applies manually (the database is shared).
   `true` from any partial outcome and clear it only from a sweep.
 
 ### A.4 (low) Batch RPCs ignore the abort signal
+
+**Done 2026-11-25:** the three batch sources take the signal and call `.abortSignal(signal)`.
+
 
 - **Where:** the `retire`, `prune` and `removeMissing` sources in
   `superseded-picks.ts`, `orphaned-saved-sources.ts`, `my-content-cleanup.ts`.

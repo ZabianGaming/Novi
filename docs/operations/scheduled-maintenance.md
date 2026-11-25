@@ -53,8 +53,17 @@ which stays disabled on hosted Workers.
   The last error is also reported to Settings › Diagnostics (`maintenance.failed`).
 - **Skipped:** when a task's conditions are not met (for example an empty TorBox
   listing) nothing is changed and it is looked at again in the next window.
+- **Storage errors:** if a task's schedule cannot be read or written (for example its
+  migration is missing), that task is reported as `storage` and
+  `maintenance.storage_failed`. The rest of the sweep still runs. Run now answers 503
+  with the storage code.
 - **Concurrency:** an atomic, expiring lease per task (`novi_claim_maintenance_task`);
-  outcomes are fenced by the lease token (`novi_finish_maintenance_task`).
+  outcomes are fenced by the lease token (`novi_finish_maintenance_task`). Each
+  batch's database call is aborted at the batch deadline, 5 seconds before the lease
+  ends, so a batch never outlives its lease.
+- **Local continuation:** a partial run keeps the local tick going outside the window.
+  Only a scheduled sweep clears this, so a Run now that finishes doesn't stop a
+  sweep's unfinished task.
 
 ## Triggers
 
@@ -162,6 +171,8 @@ each window cron tick reports a storage error.
 2. Add it to `MAINTENANCE_TASKS`. Supply `previousSuccess()` only when replacing
    an existing schedule.
 3. Recheck eligibility inside each batch, scope every change to the server, and
-   add any database function through a reviewed, manual migration.
+   add any database function through a reviewed, additive migration (applied with
+   `npm run db:migrate`). Pass the batch `signal` to every database call
+   (`.abortSignal(signal)`).
 
 Future candidates: duplicate magnet cleanup and pruning other built-up data.

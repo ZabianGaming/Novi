@@ -22,14 +22,15 @@ function totals(cursor: unknown): Totals {
 export interface OrphanedSavedSourceSources {
   /** The TorBox account scope saved sources belong to; null when TorBox is not configured. */
   account(): Promise<string | null>;
-  prune(account: string, limit: number): Promise<{ removed?: number; more?: boolean }>;
+  /** Aborted at the batch deadline, so a batch never outlives its lease. */
+  prune(account: string, limit: number, signal: AbortSignal): Promise<{ removed?: number; more?: boolean }>;
 }
 
 export const defaultOrphanedSavedSourceSources: OrphanedSavedSourceSources = {
   async account() { return (await import("../acquisition/version-store.ts")).versionAccountScope(); },
-  async prune(account, limit) {
+  async prune(account, limit, signal) {
     const { client, serverId } = maintenanceConnection();
-    return await maintenanceResult(() => client.rpc("novi_prune_orphaned_saved_media_torrents", { p_server_id: serverId, p_account: account, p_limit: limit })) as Record<string, number | boolean>;
+    return await maintenanceResult(() => client.rpc("novi_prune_orphaned_saved_media_torrents", { p_server_id: serverId, p_account: account, p_limit: limit }).abortSignal(signal)) as Record<string, number | boolean>;
   },
 };
 
@@ -47,7 +48,7 @@ export function createOrphanedSavedSourcesTask(sources: OrphanedSavedSourceSourc
       const account = await sources.account();
       signal.throwIfAborted();
       if (!account) return { outcome: "skipped", result: sum, reason: "TorBox is not configured, so saved sources cannot be checked." };
-      const pruned = await sources.prune(account, limit);
+      const pruned = await sources.prune(account, limit, signal);
       const next: Totals = { removed: sum.removed + count(pruned.removed), batches: sum.batches + 1 };
       return pruned.more ? { outcome: "more", result: next, cursor: next } : { outcome: "done", result: next };
     },

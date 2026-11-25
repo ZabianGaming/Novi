@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-25 - Scheduled maintenance runner hardening (audit A.2-A.4)
+
+- A storage error for one maintenance task (for example a missing migration) no
+  longer stops the rest of the sweep. That task is reported as `storage` and as a
+  `maintenance.storage_failed` warning, and Run now answers 503 with the storage
+  code instead of "already running".
+- A Run now that finishes no longer cancels a scheduled sweep's unfinished task
+  on local servers. Only a sweep clears the continue-outside-the-window flag.
+- Each maintenance batch's Supabase call now aborts at the batch deadline, so a
+  batch can't outlive its lease. No migration.
+
 ## 2026-11-24 - Subtitles no longer skip quick lines
 
 - Fix the web player skipping short or rapidly changing subtitles (most visible
