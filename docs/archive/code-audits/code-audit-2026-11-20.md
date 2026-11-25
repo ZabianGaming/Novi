@@ -1,7 +1,10 @@
 # Novi code audit (2026-11-20)
 
+**Status: complete (2026-11-25).** Every finding is fixed on `code-audit-2026-11-20`
+except A.5 and D.2, which the owner kept as they are (admin management behaviour).
+
 Scope: the five feature merges into `main` since the previous audit
-([2026-11-13](../archive/code-audits/code-audit-2026-11-13.md), merged as `068f333`):
+([2026-11-13](code-audit-2026-11-13.md), merged as `068f333`):
 
 | Merge | Branch | Size |
 |---|---|---|
@@ -102,6 +105,9 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### A.5 (low, OWNER DECISION) My Content records are not scoped to a TorBox account
 
+**Decided 2026-11-25: keep as is.** Account changes are rare, and the owner treats this as admin management behaviour.
+
+
 - **Where:** `novi_custom_video_durations`, `novi_custom_watch_progress`,
   `novi_custom_videos` (keyed by `server_id` only).
 - **Problem:** if the server's TorBox API key is changed to another account, the next cleanup
@@ -154,6 +160,9 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### B.4 (low) The web outbox sends one batch per page load and can race between tabs
 
+**Done 2026-11-25:** each queued report has a local id, sent reports are removed by id, and a flush sends up to two batches of 10. Ids are not sent.
+
+
 - **Where:** `app/client-errors.ts:61`.
 - **Problem:** only the first 10 queued reports are sent per flush, and the remainder wait for
   the next visit. Two tabs flushing at once both read the same outbox and both remove
@@ -162,6 +171,9 @@ reviewed migration that the owner applies manually (the database is shared).
   random `id`) instead of by count, and loop while the outbox is non-empty (max 2 batches).
 
 ### B.5 (low) Reporting adds latency on failure paths
+
+**Done 2026-11-25:** in Worker requests, `reportFailure` hands the write to `ctx.waitUntil` (`withRequestLifetime` in `worker/index.ts`). Elsewhere the 1.5 s bounded await stays. The hosted store reuses one Supabase client per configuration.
+
 
 - **Where:** `reportFailure` awaited inside `TorBoxClient.call` (`modules/torbox/client.ts`),
   `requestDownloadSource`, the subtitle route and the TV handler.
@@ -205,6 +217,9 @@ reviewed migration that the owner applies manually (the database is shared).
 
 ### D.1 (low) `manualPlayback` relaxes playback guards on the client's word
 
+**Done 2026-11-25:** `savedManualSourceAllowed` (`modules/playback/manual-source.ts`) honours the flag only for a saved version of the same title and file. Otherwise the normal guards apply. A storage outage answers 503 `saved_version_unavailable`.
+
+
 - **Where:** `app/api/v1/items/[itemId]/playback-info/route.ts:45`.
 - **Problem:** any client can send `manualPlayback: true` with a `sourceId` to skip the HDR
   check and provider-output verification. It cannot reach content it could not otherwise
@@ -215,6 +230,9 @@ reviewed migration that the owner applies manually (the database is shared).
   otherwise treat it as `false`.
 
 ### D.2 (low, OWNER DECISION) "Try another subtitle" changes the shared choice for everyone
+
+**Decided 2026-11-25: keep as is.** The shared choice is the intended admin management behaviour.
+
 
 - **Where:** `app/api/v1/subtitles/english/route.ts` (`POST`).
 - **Behaviour:** any signed-in user's "Try another subtitle" replaces the saved subtitle for
@@ -246,4 +264,6 @@ reviewed migration that the owner applies manually (the database is shared).
 | B.1, B.2 error reports | noise budget, possible link leakage into logs | low (needs migration) | next |
 | A.2–A.4 runner | resilience | low | any time |
 | B.3–B.5, D.1 | correctness and polish | low | any time |
-| A.5, D.2 | owner decisions | — | ask |
+| A.5, D.2 | owner decisions | — | kept as is |
+
+All rows are done (2026-11-20 to 2026-11-25).

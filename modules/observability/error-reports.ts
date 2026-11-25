@@ -72,6 +72,7 @@ export function normalizeErrorReport(input: ErrorReport): Required<ErrorReport> 
 
 type Result<T = unknown> = PromiseLike<{ data: T; error: unknown }>;
 interface Client { rpc(name: string, args: Record<string, unknown>): Result }
+let sharedClient: { key: string; client: Client } | null = null;
 
 /**
  * Hosted store. Prunes reports older than 90 days only on production (`prune`
@@ -82,7 +83,10 @@ export function supabaseErrorReports(options: { client?: Client; serverId?: stri
   const connection = () => {
     if (options.client && options.serverId) return { client: options.client, serverId: options.serverId };
     const { url, secret, serverId } = cloudConfigurationConnection();
-    return { serverId, client: createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) as unknown as Client };
+    // One client per isolate and configuration, instead of one per report.
+    const key = `${url}|${serverId}|${secret}`;
+    if (sharedClient?.key !== key) sharedClient = { key, client: createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) as unknown as Client };
+    return { serverId, client: sharedClient.client };
   };
   const call = async <T>(name: string, args: Record<string, unknown>) => {
     const { client, serverId } = connection();

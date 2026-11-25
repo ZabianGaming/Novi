@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-25 - Finish the 2026-11-20 audit (B.4, B.5, D.1)
+
+- Web error outbox: each queued report has a local id, and only sent reports are
+  removed. Two tabs flushing at once no longer drop each other's reports, and a
+  visit sends up to 20 queued reports (two batches of 10) instead of 10.
+- Hosted failure reports are written in the background with the Worker's
+  `ctx.waitUntil` instead of adding up to 1.5 s to the failing request, and the
+  hosted error store reuses one Supabase client.
+- Playback: `manualPlayback` now relaxes the HDR and provider-output checks only
+  when the file is a saved version of that title. Other requests keep the normal
+  guards, and a storage outage answers 503 `saved_version_unavailable`.
+- A.5 and D.2 are kept as they are by owner decision. The audit is complete and
+  moved to `docs/archive/code-audits/`. No migration.
+
 ## 2026-11-25 - Scheduled maintenance runner hardening (audit A.2-A.4)
 
 - A storage error for one maintenance task (for example a missing migration) no

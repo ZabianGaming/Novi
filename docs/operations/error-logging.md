@@ -64,12 +64,16 @@ activity log (Settings > Diagnostics > Logs), as before.
 
 Web and TV apps send reports to `POST /api/v1/diagnostics/errors` (signed in).
 Each keeps a small outbox (`novi.error-outbox.v1`, `novi.tv.error-outbox.v1`), so
-a crash or sign-out does not lose them; they are sent on the next visit.
+a crash or sign-out does not lose them; they are sent on the next visit. The web
+outbox sends up to two batches of 10 per visit and removes only the reports it
+sent, so two open tabs never drop each other's reports.
 Administrators read them from `GET /api/v1/admin/errors`.
 
 ## Adding a report
 
 Server code calls `reportFailure` from `modules/observability/report-failure.ts`
-on a failure path. It never throws and gives up after 1.5 seconds. Pick a stable
+on a failure path. It never throws. In a hosted Worker request it writes the report
+in the background (`ctx.waitUntil`), so the failing request is not slowed; local
+servers wait at most 1.5 seconds. Pick a stable
 `area.what_happened` code, `error` when the user's action failed and `warning`
 when it worked after a fallback or the setup needs attention.

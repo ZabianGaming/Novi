@@ -31,6 +31,7 @@ import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityS
 import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
 import { problemFor, readJson } from "@/modules/http/problem";
 import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
+import { savedManualSourceAllowed } from "@/modules/playback/manual-source";
 const routeProblem = problemFor("Playback error");
 const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => routeProblem(status, code, detail, { extra, headers: typeof extra.retryAfterSeconds === "number" ? { "retry-after": String(extra.retryAfterSeconds) } : {} });
 
@@ -43,8 +44,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   const input = await readJson<RequestBody>(request, () => problem(400, "invalid_playback_request", "A JSON playback request is required.")); if (input instanceof Response) return input;
   if (input.manualPlayback !== undefined && typeof input.manualPlayback !== "boolean") return problem(400, "invalid_manual_playback", "The manual playback request is invalid.");
-  const manualPlayback = input.manualPlayback === true;
-  if (manualPlayback && !input.sourceId) return problem(400, "manual_source_required", "Manual playback must identify the exact source.");
+  const manualRequested = input.manualPlayback === true;
+  if (manualRequested && !input.sourceId) return problem(400, "manual_source_required", "Manual playback must identify the exact source.");
   if (input.providerStreaming !== undefined && typeof input.providerStreaming !== "boolean") return problem(400, "invalid_provider_streaming", "The provider streaming request is invalid.");
   if (input.resumeSource !== undefined && typeof input.resumeSource !== "boolean") return problem(400, "invalid_resume_source", "The resume-source check is invalid.");
   if (input.resumeSource && !input.sourceId) return problem(400, "resume_source_required", "Resume must identify the previously watched source.");
@@ -81,6 +82,12 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       row = await sourceOwnership(database, source.id);
       const identity = parseTorBoxSourceKey(row.providerKey);
       if (!identity) throw new Error("TorBox source identity is invalid.");
+      // The client's word alone never relaxes the guards: the file must be a saved version of this title.
+      let manualPlayback = false;
+      if (manualRequested) {
+        try { manualPlayback = await savedManualSourceAllowed(canonicalId, identity); }
+        catch { return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
+      }
       let direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, kind: identity.kind });
       if (!manualPlayback && input.providerStreaming && !["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))) return problem(409, "direct_source_incompatible", "HDR conversion is not verified for this provider route.");
       const originalAllowed = directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName);

@@ -5,6 +5,7 @@ import { deploymentMode, assertCloudOperationalStores, assertCloudDeploymentIden
 import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
 import handler from "vinext/server/app-router-entry";
 import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configuration";
+import { withRequestLifetime } from "../modules/observability/request-lifetime";
 
 interface Env {
   ASSETS?: Fetcher;
@@ -117,7 +118,8 @@ const worker = {
       }, allowedWidths);
     }
 
-    return handler.fetch(request, env as Env, ctx);
+    // Error reports made while handling the request finish after the response.
+    return withRequestLifetime(ctx, () => handler.fetch(request, env as Env, ctx));
   },
 };
 
