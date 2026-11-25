@@ -117,6 +117,7 @@ function service(downloads, rows = []) {
   "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => false },
   "./curated-torrents.ts": { replacedCuratedHashes: count("replacedCurated", async () => []), lookupCuratedTorrent: count("curated", async () => null) },
   "./torbox-file-references.ts": { readTorBoxFileReference: count("fileReference", async () => null), rememberTorBoxFile: count("rememberFile", async () => {}) },
+  "./added-torrents.ts": { recordAddedTorrent: count("recordAdded", async () => {}) },
   "../profiles/search-profiles": { getPlaybackQuality: count("quality", async () => ({ id: "balanced", quality: 70, efficientSize: 60 })), resolveSearchProfile: count("searchProfile", async () => ({ id: "balanced" })) },
   "../playback/settings.ts": { loadPlaybackSettings: count("playbackSettings", async () => ({ preferConservativeFormats: false })) },
   "./version-store": { versionItemKey: () => "item", versionAccountScope: async () => "scope", readVersions: count("readVersions", async () => rows), saveVersions: count("saveVersions", async () => {}) },

@@ -44,6 +44,7 @@ import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 import { listKeptRetentionPolicies, type RetentionTarget } from "../library/retention.ts";
 import { lookupCuratedTorrent, promoteCuratedTorrent, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
 import { readTorBoxFileReference, rememberTorBoxFile } from "./torbox-file-references.ts";
+import { recordAddedTorrent } from "./added-torrents.ts";
 import { listSavedMedia, SavedMediaError } from "./saved-media-store.ts";
 import { editionMatches, fileEditionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
 
@@ -185,6 +186,7 @@ async function startCuratedWatch(client: TorBoxClient, pick: CuratedTorrent, inp
     })) return null;
     report("prepare");
     const job = await client.createTorrent(pick.magnet, true);
+    await recordAddedTorrent(job, { hash: pick.hash }, "curated");
     return { state: "preparing", jobId: job.jobId, detail: "Preparing a saved TorBox release.", providerName: "TorBox", releaseTitle: pick.title };
   } catch { return null; }
 }
@@ -617,22 +619,23 @@ export async function prepareWatchBackups(input: AcquisitionInput) {
       try { plan = await submitBestTorrent(client, { ...input, skipSavedVersions: true }, true, downloads, { saveOnly: true, selected: true }); }
       catch (error) { if (error instanceof AcquisitionError && error.status === 404) break; throw error; }
       if (!("versions" in plan) || !plan.versions?.length) break;
-      for (const entry of plan.versions) {
-        if (verified.has(entry.hash)) continue;
-        try {
-          let download = downloads.find(row => row.hash === entry.hash);
-          if (!download) {
-            const job = entry.source?.file ? await client.createTorrentFile(entry.source.file, entry.source.filename || "release.torrent", true) : await client.createTorrent(`magnet:?xt=urn:btih:${entry.hash}`, true);
-            download = await client.getDownload(Number(job.jobId)) ?? undefined;
-            if (download) downloads.push(download);
-          }
-          if (!download?.ready) continue;
-          const file = selectMediaFile(download, input.season, input.episode, input.absoluteEpisode, input);
-          if (file) verified.set(entry.hash, { hash: entry.hash, candidate: { ...entry.candidate, torrentId: download.id, fileId: file.id, fileName: file.name, size: file.size } });
-        } catch (error) {
-          // No uncached fallback; stop on provider limits instead of amplifying them.
-          if (error instanceof TorBoxClientError && (error.status === 429 || error.status === 401 || error.status === 403 || error.retryAfter)) throw error;
-        }
+      // Verify backups from TorBox's cache instead of adding them to the account: an
+      // unused backup would otherwise stay in TorBox forever. A backup is added only
+      // when playback actually falls back to it.
+      const pending = plan.versions.filter(entry => !verified.has(entry.hash));
+      let previews: Awaited<ReturnType<TorBoxClient["cachedFiles"]>>;
+      try { previews = await client.cachedFiles(pending.filter(entry => !downloads.some(row => row.hash === entry.hash && row.ready)).map(entry => entry.hash)); }
+      catch (error) {
+        if (error instanceof TorBoxClientError && (error.status === 429 || error.status === 401 || error.status === 403 || error.retryAfter)) throw error;
+        break;
+      }
+      for (const entry of pending) {
+        const existing = downloads.find(row => row.hash === entry.hash && row.ready);
+        const files = previews.get(entry.hash);
+        const preview: TorBoxDownload | null = existing ?? (files?.length ? { id: -1, name: entry.candidate.title, hash: entry.hash, state: "cached", progress: 1, size: entry.candidate.size ?? null, ready: true, cached: true,
+          files: files.map((file, id) => ({ ...file, id, streamable: true })) } : null);
+        const file = preview && selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
+        if (file) verified.set(entry.hash, { hash: entry.hash, candidate: { ...entry.candidate, ...(existing ? { torrentId: existing.id, fileId: file.id } : {}), fileName: file.name, size: file.size } });
       }
     }
     if (verified.size) await saveVersions(databaseBinding(), scope, item, [...verified.values()].slice(0, 3), undefined, selectionIdentity(input));
@@ -696,6 +699,8 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     await assertQueueLease(false);
     report("prepare");
     const job = source.magnet ? await torbox.createTorrent(source.magnet, useCache) : await torbox.createTorrentFile(source.file!, source.filename || "release.torrent", useCache);
+    // Record only Watch's own adds of a release the account did not already hold.
+    if (attempt.selected && !(sourceHash && knownDownloads.some(download => download.hash === sourceHash))) await recordAddedTorrent(job, { hash: sourceHash }, "playback");
     if (attempt.curated && !reusable.length && availability.selected && sourceHash && source.magnet) {
       await promoteVerifiedLiveRelease(torbox, attempt.curated, input, candidate, sourceHash, source.magnet);
     }

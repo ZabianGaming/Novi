@@ -23,6 +23,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   const counts = { account: 0, searches: 0, cache: 0, creates: 0, policy: 0 };
   const stages = [];
   const stored = [];
+  const added = [];
   const dependencies = {
     "./saved-media-types.ts": savedMediaTypes,
     "./saved-media-store.ts": { SavedMediaError, listSavedMedia: async (_target, id) => { if (library.error) throw library.error; return { ...library, versions: id ? library.versions.filter(version => version.id === id) : library.versions }; } },
@@ -32,6 +33,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null },
+    "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }) },
     "./torbox-file-references.ts": {
       readTorBoxFileReference: async () => reference,
       rememberTorBoxFile: async (_input, value) => stored.push(value),
@@ -63,7 +65,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   };
   const context = { exports: {}, process: { env: { NOVI_POLICY_STORE: library ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, added, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
 test("named movie defaults beat other saved encodings and use the manual attempt path", async () => {
@@ -289,4 +291,14 @@ test("exact saved selections distinguish unready torrents, changed file mappings
  const providerError = new Error("Provider temporarily unavailable");
  const unavailable = fixture([], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: null, providerError });
  await assert.rejects(unavailable.start({ savedVersionId: manualVersion.id }), error => error === providerError);
+});
+
+test("Watch records only torrents it adds itself, for the weekly TorBox cleanup", async () => {
+ const fresh = fixture([]);
+ assert.equal((await fresh.start()).jobId, "99");
+ assert.deepEqual(fresh.added, [{ jobId: "99", hash, purpose: "playback" }]);
+ const preparing = { ...ready, ready: false, progress: 0.2, files: [] };
+ const existing = fixture([preparing]);
+ await existing.start();
+ assert.deepEqual(existing.added, [], "a release already in the account is never recorded as Novi's");
 });
