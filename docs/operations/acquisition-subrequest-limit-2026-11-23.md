@@ -68,6 +68,30 @@ error per code and title per launch, so these did not appear in Diagnostics.
 
 ## Prevention
 
+Status (2026-11-25): items 1–3 are implemented and released to preview. Item 4 is
+declined: hosted Novi stays on Workers Free. Mitigations are still open.
+`tests/acquisition-subrequest-budget.test.mjs` keeps the savings from regressing.
+
+- **1. Batched indexer cache:** two round trips per search instead of 14. Needs
+  migration `202611250001_indexer_search_batches.sql`.
+- **1. Reads done once per request:** saved playback versions, search profiles
+  and the conservative-format setting. The TV's Supabase account lookup is also
+  reused for the streaming profile instead of calling `auth/v1/user` again.
+  Together that saves 4 more.
+- **2. Shared TorBox account listing:** on hosted Workers, playback lookups in one
+  isolate share a listing started up to 20 s earlier, including one still in
+  flight. Adding or editing a torrent discards it, and AirLock, admin and library
+  flows still read fresh. Local servers always read fresh.
+- **3. Cheap polls:** polling a `jobId` that TorBox has not listed yet answers
+  `missing` instead of downloading the whole account. The web player re-acquires
+  after three misses, and the TV keeps polling.
+
+Expected cold TV acquisition with 7 indexers: about 34 subrequests, down from 50.
+Not done: matching still scans every torrent in the listing, about 20 ms per pass
+locally. A title pre-check is not safe with the current identity rules.
+
+The original plan:
+
 1. **Cut subrequests per acquisition.**
    - Batch the indexer search cache: one claim RPC and one finish RPC for all
      providers, saving about 12 calls.

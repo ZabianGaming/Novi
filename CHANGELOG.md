@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-25 - Keep TV acquisitions inside Workers Free limits
+
+- Indexer searches claim and record every provider's cache entry in one Supabase
+  call each, instead of two calls per provider (14 → 2 with seven indexers). Adds
+  additive migration `202611250001_indexer_search_batches.sql`. Until it is
+  applied, Novi falls back to the per-provider calls.
+- A playback request reads saved versions, search profiles and the
+  conservative-format setting once. TV requests reuse the account they already
+  verified for the streaming profile. A cold acquisition drops from 50
+  subrequests to about 34.
+- On hosted Workers, playback lookups share one recent TorBox account listing
+  (up to 20 s, also while in flight) instead of downloading and parsing it
+  (4.3 MB here) on every attempt. Adding or editing a torrent discards it.
+  AirLock, admin and local servers read fresh.
+- Polling a download TorBox has not listed yet answers `missing` instead of
+  listing the whole account every 3 seconds.
+- `tests/acquisition-subrequest-budget.test.mjs` pins these savings.
+
 ## 2026-11-25 - Investigate TV acquisition errors from Workers limits
 
 - Document why the TV showed "Acquisition storage is temporarily unavailable"
