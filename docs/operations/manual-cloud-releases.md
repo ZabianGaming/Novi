@@ -85,8 +85,15 @@ DB/media bindings. Only production carries a Cron Trigger, for
 [scheduled maintenance](scheduled-maintenance.md); the preview has none. Account preferences/history are shared;
 operational settings remain server-scoped. Preview can affect shared providers.
 
-Keep migrations manual and reviewed: preview schema changes affect production
-immediately. Preserve production Auth Site URL and both exact `/auth/callback`
+Schema migrations are applied with `npm run db:migrate` after pushing and before
+the deploy. Preview schema changes affect production immediately, so migrations
+stay additive and safe for the code production is running. The runner applies
+pending `supabase/migrations` files in order through the Supabase Management API
+and records them in `novi_schema_migrations`. It refuses drops, truncates and
+out-of-order files unless the owner approves `--allow-destructive`. It needs
+`SUPABASE_ACCESS_TOKEN` in `.env.local`. Use `--status` to list pending files and
+`--dry-run` to check them, and run `--baseline <file>` once to record a schema that
+was migrated by hand. Preserve production Auth Site URL and both exact `/auth/callback`
 allowlist entries. Local uploads do not configure Supabase redirects or domains.
 See [shared preview setup](shared-project-preview.md) for the existing installation.
 

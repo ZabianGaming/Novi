@@ -1,7 +1,7 @@
 # Future improvements
 
 Known follow-ups from product discussions and the
-[2026-11-13 code audit](code-audit-2026-11-13.md) cleanup. Each entry says what
+[2026-11-13 code audit](../archive/code-audits/code-audit-2026-11-13.md) cleanup. Each entry says what
 was observed, why it was left, and where to start. Remove an entry when it is
 done.
 

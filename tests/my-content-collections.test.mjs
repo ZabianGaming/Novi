@@ -11,6 +11,7 @@ let fail = false;
 let failCode = "42P01";
 let moveCalls = [];
 let moveResult = () => [];
+let beforePatch = null;
 const row = (id, position, extra = {}) => ({ id, server_id: "family-preview", name: "Collection " + id, description: "", position, items: [], updated_at: "2026-11-14T00:00:00Z", ...extra });
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
@@ -21,12 +22,15 @@ globalThis.fetch = async (input, init) => {
   if (fail) return Response.json({ code: failCode, message: "relation \"novi_custom_collections\" does not exist secret-detail" }, { status: failCode === "42P01" ? 404 : 500 });
   if (!url.pathname.includes("/rpc/")) assert.equal(url.searchParams.get("server_id"), request.method === "POST" ? null : "eq.family-preview");
   if (url.pathname.endsWith("/rpc/novi_move_custom_collection")) { moveCalls.push(body); return Response.json(moveResult(body)); }
-  if (request.method === "GET") return Response.json(rows);
+  if (request.method === "GET") { const id = url.searchParams.get("id")?.slice(3); return Response.json(id ? rows.filter((entry) => entry.id === id) : rows); }
   if (request.method === "POST") return Response.json([{ ...row("new", body.position), ...body, id: "00000000-0000-4000-8000-000000000009" }], { status: 201 });
   if (request.method === "PATCH") {
+    beforePatch?.();
     const id = url.searchParams.get("id").slice(3);
-    const match = rows.find((entry) => entry.id === id);
-    return Response.json(match ? [{ ...match, ...body }] : []);
+    const version = url.searchParams.get("updated_at")?.slice(3);
+    const match = rows.find((entry) => entry.id === id && (!version || entry.updated_at === version));
+    if (match) Object.assign(match, body);
+    return Response.json(match ? [{ ...match }] : []);
   }
   if (request.method === "DELETE") {
     const id = url.searchParams.get("id").slice(3);
@@ -39,7 +43,7 @@ after(() => {
   globalThis.fetch = originalFetch;
   for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
 });
-const reset = (list = []) => { rows = list; requests = []; fail = false; failCode = "42P01"; moveCalls = []; moveResult = () => []; };
+const reset = (list = []) => { rows = list; requests = []; fail = false; failCode = "42P01"; moveCalls = []; moveResult = () => []; beforePatch = null; };
 
 test("collection input is trimmed and validated", () => {
   const parsed = store.parseCollectionInput({ name: "  Kids  ", description: " Fun ", items: [{ kind: "web", id: 1, fileId: 0, title: "" }, { kind: "web", id: 2, fileId: 3, title: " Party " }] }, false);
@@ -155,4 +159,53 @@ test("the move function renumbers every row so gaps left by deletes cannot misor
   const execute = await pg.query("select grantee from information_schema.routine_privileges where routine_name = 'novi_move_custom_collection' and grantee in ('PUBLIC','anon','authenticated')");
   assert.equal(execute.rows.length, 0, "only service_role may call it");
   await pg.close();
+});
+
+const web = (id, fileId = 0) => ({ kind: "web", id, fileId });
+const patches = () => requests.filter((entry) => entry.method === "PATCH");
+
+test("adding videos only writes over the version it read", async () => {
+  reset([row("a", 0, { items: [web(1)] })]);
+  await store.changeCollectionItems("a", [web(2)], []);
+  assert.equal(patches()[0].url.searchParams.get("updated_at"), "eq.2026-11-14T00:00:00Z");
+  assert.deepEqual(rows[0].items, [web(1), web(2)]);
+});
+
+test("a concurrent edit is kept: the change is reapplied to the newer collection", async () => {
+  reset([row("a", 0, { items: [web(1)] })]);
+  let raced = false;
+  beforePatch = () => { if (!raced) { raced = true; Object.assign(rows[0], { items: [web(1), web(5)], updated_at: "2026-11-14T00:00:01Z" }); } };
+  const result = await store.changeCollectionItems("a", [web(2)], []);
+  assert.deepEqual(rows[0].items, [web(1), web(5), web(2)], "the other edit's video survives");
+  assert.deepEqual(result.items, [web(1), web(5), web(2)]);
+  assert.equal(patches().length, 2);
+});
+
+test("repeated conflicts give up with a conflict error instead of overwriting", async () => {
+  reset([row("a", 0, { items: [web(1)] })]);
+  let tick = 0;
+  beforePatch = () => { rows[0].updated_at = `2026-11-14T00:00:0${++tick}Z`; };
+  await assert.rejects(store.changeCollectionItems("a", [web(2)], []), (error) => error instanceof store.CollectionConflictError && error.status === 409);
+  assert.deepEqual(rows[0].items, [web(1)]);
+});
+
+test("a collection deleted meanwhile reports as missing", async () => {
+  reset([row("a", 0, { items: [web(1)] })]);
+  beforePatch = () => { rows = []; };
+  assert.equal(await store.changeCollectionItems("a", [web(2)], []), null);
+});
+
+test("removing a video everywhere uses the same guarded write", async () => {
+  reset([row("a", 0, { items: [web(1), web(2)] }), row("b", 1, { items: [web(3)] }), row("c", 2, { items: [web(2)] })]);
+  assert.equal(await store.removeFromAllCollections(web(2)), 2);
+  assert.deepEqual(rows.map((entry) => entry.items), [[web(1)], [web(3)], []]);
+  assert.ok(patches().every((entry) => entry.url.searchParams.get("updated_at")), "every write is conditional");
+});
+
+test("one invalid stored entry no longer hides or erases the rest of a collection", async () => {
+  const bad = { kind: "youtube", id: "x" };
+  reset([row("a", 0, { items: [web(1), bad, web(2), web(1)] })]);
+  assert.deepEqual((await store.listCollections())[0].items, [web(1), web(2)], "valid entries are still shown; the duplicate is dropped");
+  await store.changeCollectionItems("a", [web(3)], [web(2)]);
+  assert.deepEqual(rows[0].items, [web(1), web(3), bad], "the unreadable entry is written back untouched");
 });

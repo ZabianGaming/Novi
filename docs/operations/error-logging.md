@@ -46,15 +46,17 @@ activity log (Settings > Diagnostics > Logs), as before.
   occurrence count. The panel totals rows per code and day.
 - **Throttled:** a server isolate writes the same failure at most every 10 seconds.
 - **Limited:** each web page load or TV launch sends at most 10 reports, one per
-  code and item; the database keeps at most 50 app reports per device per hour.
+  code and item; the database keeps at most 50 app reports per device and 200
+  per user per hour, so a client that changes its device ID gains nothing.
 - **Small:** reports hold a code, a short message, the item and small details.
   Keys that look like paths, URLs, tokens or passwords are redacted, and server
-  reports keep an error's type and code, not its message.
+  reports keep an error's type and code, not its message. Links in a message or
+  subject lose their query string and fragment, which can carry signatures or tickets.
 
 ## Where it is stored
 
-- **Hosted:** Supabase table `novi_error_reports` (migration
-  `202611160001_error_reports.sql`, run manually). Rows are per server, so
+- **Hosted:** Supabase table `novi_error_reports` (migrations
+  `202611160001_error_reports.sql` and `202611230001_error_report_user_limit.sql`). Rows are per server, so
   preview and production keep separate reports in the shared database.
   Production deletes reports older than 90 days, at most daily; preview never
   prunes.
@@ -62,12 +64,16 @@ activity log (Settings > Diagnostics > Logs), as before.
 
 Web and TV apps send reports to `POST /api/v1/diagnostics/errors` (signed in).
 Each keeps a small outbox (`novi.error-outbox.v1`, `novi.tv.error-outbox.v1`), so
-a crash or sign-out does not lose them; they are sent on the next visit.
+a crash or sign-out does not lose them; they are sent on the next visit. The web
+outbox sends up to two batches of 10 per visit and removes only the reports it
+sent, so two open tabs never drop each other's reports.
 Administrators read them from `GET /api/v1/admin/errors`.
 
 ## Adding a report
 
 Server code calls `reportFailure` from `modules/observability/report-failure.ts`
-on a failure path. It never throws and gives up after 1.5 seconds. Pick a stable
+on a failure path. It never throws. In a hosted Worker request it writes the report
+in the background (`ctx.waitUntil`), so the failing request is not slowed; local
+servers wait at most 1.5 seconds. Pick a stable
 `area.what_happened` code, `error` when the user's action failed and `warning`
 when it worked after a fallback or the setup needs attention.

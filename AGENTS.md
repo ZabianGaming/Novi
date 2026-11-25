@@ -33,8 +33,19 @@ its own server ID and maintenance/cleanup stays disabled.
   into `main`; do not recreate it unless requested. Feature branches go directly
   into `main` after preview acceptance. Delete branches
   only when fully merged and no other active worktree or release needs them.
-- Keep schema migrations manual and reviewed while preview and production share
-  a database. A preview migration changes the production schema immediately.
+- Apply schema migrations with `npm run db:migrate` (`scripts/apply-migrations.mjs`).
+  The owner authorized applying them automatically on 2026-11-23, without asking each time.
+  Preview and production share one database, so a migration changes the live schema immediately.
+  - Only apply a migration that is part of the completed request and passes its PGlite tests.
+  - Apply it after pushing and before `deploy:cloud`.
+  - Keep migrations additive and safe for the code production is running now.
+    Idempotent, with the same function signatures or new ones, and no drops.
+  - The runner refuses drops, truncates and out-of-order files.
+    Use `--allow-destructive` only when the owner explicitly approves that change.
+  - Never edit a migration that has already been applied. Add a new one.
+  - Report the migrations applied along with the release outcome.
+  - The runner needs `SUPABASE_ACCESS_TOKEN` in `.env.local`. If it is missing, ask for it
+    with a secret request and leave the migration pending.
 - Keep credentials, local environment files, runtime databases, media, logs and
   generated verification images out of Git. Respect `.gitignore`. Routine code
   deployments preserve existing Worker secrets and dashboard variables; no local

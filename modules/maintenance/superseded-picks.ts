@@ -23,14 +23,15 @@ function totals(cursor: unknown): Totals {
 export interface SupersededPickSources {
   /** The TorBox account scope manual mappings belong to; null when TorBox is not configured. */
   account(): Promise<string | null>;
-  retire(account: string, limit: number): Promise<{ retired?: number; torrents?: number; more?: boolean }>;
+  /** Aborted at the batch deadline, so a batch never outlives its lease. */
+  retire(account: string, limit: number, signal: AbortSignal): Promise<{ retired?: number; torrents?: number; more?: boolean }>;
 }
 
 export const defaultSupersededPickSources: SupersededPickSources = {
   async account() { return (await import("../acquisition/version-store.ts")).versionAccountScope(); },
-  async retire(account, limit) {
+  async retire(account, limit, signal) {
     const { client, serverId } = maintenanceConnection();
-    return await maintenanceResult(() => client.rpc("novi_retire_superseded_curated_picks", { p_server_id: serverId, p_account: account, p_limit: limit })) as Record<string, number | boolean>;
+    return await maintenanceResult(() => client.rpc("novi_retire_superseded_curated_picks", { p_server_id: serverId, p_account: account, p_limit: limit }).abortSignal(signal)) as Record<string, number | boolean>;
   },
 };
 
@@ -48,7 +49,7 @@ export function createSupersededPicksTask(sources: SupersededPickSources = defau
       const account = await sources.account();
       signal.throwIfAborted();
       if (!account) return { outcome: "skipped", result: sum, reason: "TorBox is not configured, so manual versions cannot be checked." };
-      const removed = await sources.retire(account, limit);
+      const removed = await sources.retire(account, limit, signal);
       const next: Totals = { retired: sum.retired + count(removed.retired), torrents: sum.torrents + count(removed.torrents), batches: sum.batches + 1 };
       return removed.more ? { outcome: "more", result: next, cursor: next } : { outcome: "done", result: next };
     },
