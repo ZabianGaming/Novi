@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-11-24 - Subtitles no longer skip quick lines
+
+- Fix the web player skipping short or rapidly changing subtitles (most visible
+  in full screen). Captions are now chosen from the video clock every frame
+  instead of the browser's `cuechange`/`activeCues`, which refresh too coarsely
+  to show cues shorter than a few hundred milliseconds.
+
+## 2026-11-19 - Subtitles in desktop full screen
+
+- Fix subtitles disappearing in desktop full screen once the player controls fade
+  out. The web player now draws caption text in its own layer above the video
+  (track mode `hidden`) instead of relying on the browser's native cue painting,
+  and lifts captions above the controls while they are visible. iOS native video
+  full screen keeps native captions.
+
 ## 2026-11-18 - Remove orphaned saved sources
 
 - Add the scheduled maintenance task "Remove orphaned saved sources" (issue #28),

@@ -25,6 +25,7 @@ import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirec
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 import { useDeliveryRenewal, useEnglishSubtitles, useSessionHeartbeat } from "./session-effects";
+import { captionTrackMode, cueTextAt } from "./captions";
 import { reportClientError } from "../client-errors";
 
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
@@ -91,6 +92,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const [nativeVideoFullscreen, setNativeVideoFullscreen] = useState(false);
+  const [captionText, setCaptionText] = useState("");
   const nativeControls = false;
   const tvControls=useSyncExternalStore(subscribeTvMode,readTvMode,()=>false);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -560,9 +563,39 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   const subtitle = useEnglishSubtitles(context, { torrentId: activeTorrentId, fileId: activeFileId, assetId: activeAssetId, delivery: sessionDelivery?.delivery, pending });
 
+  const captionMode = captionTrackMode(subtitleChoice === "english" && Boolean(subtitle.url), nativeVideoFullscreen);
+
   useEffect(() => {
-    if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";
-  }, [subtitle.url, subtitleChoice]);
+    if (externalTrack.current) externalTrack.current.track.mode = captionMode;
+  }, [captionMode, subtitle.url]);
+
+  // Captions are drawn in Novi's own layer: native cue painting disappears in
+  // desktop fullscreen once the player overlay fades out. Cues are sampled from
+  // the video clock every frame because `cuechange`/`activeCues` update too
+  // coarsely and skip short cues (see ./captions).
+  useEffect(() => {
+    const track = externalTrack.current?.track;
+    if (!track || captionMode !== "hidden") { setCaptionText(""); return; }
+    let frame = 0, shown = "";
+    const update = () => {
+      const media = video.current;
+      const text = media ? cueTextAt(track.cues as ArrayLike<{ startTime: number; endTime: number; text?: string }> | null, media.currentTime) : "";
+      if (text !== shown) { shown = text; setCaptionText(text); }
+      frame = requestAnimationFrame(update);
+    };
+    update();
+    return () => { cancelAnimationFrame(frame); setCaptionText(""); };
+  }, [captionMode, subtitle.url]);
+
+  // iOS plays fullscreen video outside the page, where only native cues can appear.
+  useEffect(() => {
+    const media = video.current;
+    if (!media) return;
+    const begin = () => setNativeVideoFullscreen(true), end = () => setNativeVideoFullscreen(false);
+    media.addEventListener("webkitbeginfullscreen", begin);
+    media.addEventListener("webkitendfullscreen", end);
+    return () => { media.removeEventListener("webkitbeginfullscreen", begin); media.removeEventListener("webkitendfullscreen", end); };
+  }, []);
 
   useEffect(() => {
     const save = () => persist();
@@ -583,7 +616,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     if (startupRecovery.current.terminal) return;
     if (!needsPlayGesture.current) setPlaybackNotice("Starting playback…");
     setDuration(playbackTimeline(video.current, sessionDelivery?.durationSeconds).duration);
-    if (externalTrack.current) externalTrack.current.track.mode = subtitleChoice === "english" && subtitle.url ? "showing" : "disabled";
+    if (externalTrack.current) externalTrack.current.track.mode = captionMode;
     if(pendingSeek.current!==null){seek(pendingSeek.current);pendingSeek.current=null;if(pendingPaused.current){video.current.pause();setWaiting(false);setPlaying(false);setPlaybackNotice(null);}return}
     if (!context) return;
     const saved = readPlaybackHistory().find((item) => item.key === playbackKey(context));
@@ -609,7 +642,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   function chooseSubtitles(choice: "english" | "off") {
     setSubtitleChoice(choice);
     setSubtitlesOpen(false);
-    if (externalTrack.current) externalTrack.current.track.mode = choice === "english" && subtitle.url ? "showing" : "disabled";
+    if (externalTrack.current) externalTrack.current.track.mode = captionTrackMode(choice === "english" && Boolean(subtitle.url), nativeVideoFullscreen);
     revealControls();
   }
 
@@ -658,6 +691,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => persist()} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
+      {captionText ? <div className={`${styles.captions} ${controlsVisible || subtitlesOpen || settingsOpen || tvControls ? styles.captionsRaised : ""}`} aria-hidden="true"><span>{captionText}</span></div> : null}
       {!nativeControls && !tvControls ? <button className={styles.surfaceButton} data-tv-surface type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
       {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
