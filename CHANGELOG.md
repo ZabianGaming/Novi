@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-24 - Subtitles no longer skip quick lines
+
+- Fix the web player skipping short or rapidly changing subtitles (most visible
+  in full screen). Captions are now chosen from the video clock every frame
+  instead of the browser's `cuechange`/`activeCues`, which refresh too coarsely
+  to show cues shorter than a few hundred milliseconds.
+
 ## 2026-11-23 - Error report limits and link redaction (audit B.1-B.3); migrations applied automatically
 
 - App error reports are also capped at 200 per user per hour, so a client that
@@ -45,6 +52,15 @@
   report limits and redaction, maintenance runner resilience and two owner decisions.
 - Archive the completed 2026-11-13 audit under `docs/archive/code-audits/`.
 - Baseline: typecheck and lint clean; 1,663 tests pass.
+
+## 2026-11-19 - Subtitles in desktop full screen
+
+- Fix subtitles disappearing in desktop full screen once the player controls fade
+  out. The web player now draws caption text in its own layer above the video
+  (track mode `hidden`) instead of relying on the browser's native cue painting,
+  and lifts captions above the controls while they are visible. iOS native video
+  full screen keeps native captions.
+
 
 ## 2026-11-18 - Remove orphaned saved sources
 

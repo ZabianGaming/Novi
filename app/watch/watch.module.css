@@ -47,3 +47,4 @@
 :global(html[data-novi-tv="true"]) .centerControl .playButton svg{width:42px;height:42px}
 :global(html[data-novi-tv="true"]) .centerControl .skipButton svg{width:36px;height:36px}
 :global(html[data-novi-tv="true"]) .chrome button:hover:not(:disabled){transform:none}
+.captions{position:absolute;left:0;right:0;bottom:7%;z-index:2;padding:0 5%;text-align:center;pointer-events:none;transition:bottom .32s ease}.captionsRaised{bottom:150px;bottom:max(7%,150px)}.captions span{white-space:pre-line;font-family:Arial,sans-serif;font-size:24px;font-size:clamp(16px,2.2vw,32px);line-height:1.35;color:#fff;background:rgba(0,0,0,.78);padding:.05em .35em;-webkit-box-decoration-break:clone;box-decoration-break:clone;text-shadow:0 2px 4px #000}@media(prefers-reduced-motion:reduce){.captions{transition:none}}
