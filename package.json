@@ -30,7 +30,8 @@
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "curate:torrents": "node --experimental-transform-types --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/curate-torrents.mjs",
     "build:curation-desktop": "node scripts/build-curation-desktop.mjs",
-    "deploy:cloud": "node scripts/deploy-cloud.mjs"
+    "deploy:cloud": "node scripts/deploy-cloud.mjs",
+    "db:migrate": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/apply-migrations.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.4",

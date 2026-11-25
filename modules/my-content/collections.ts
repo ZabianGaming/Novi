@@ -12,6 +12,12 @@ export class CollectionStorageError extends Error {
   readonly missingTable: boolean;
   constructor(missingTable = false) { super("My Content collections are unavailable. Check the collections migration and deployment credentials."); this.name = "CollectionStorageError"; this.missingTable = missingTable; }
 }
+/** Another change kept landing between reading and writing the collection; nothing was written. */
+export class CollectionConflictError extends Error {
+  readonly status = 409;
+  readonly code = "collection_conflict";
+  constructor() { super("This collection was changed at the same moment. Try again."); this.name = "CollectionConflictError"; }
+}
 export class CollectionInputError extends Error {
   readonly status = 400;
   readonly code = "invalid_collection";
@@ -39,6 +45,7 @@ export async function result<T>(operation: () => PromiseLike<{ data: T; error: u
   throw new CollectionStorageError(["42P01", "PGRST205", "PGRST202"].includes(String((failure as { code?: unknown })?.code)));
 }
 
+const refKey = (ref: CollectionItemRef) => `${ref.id}:${ref.fileId}`;
 const integer = (value: unknown, minimum: number) => typeof value === "number" && Number.isSafeInteger(value) && value >= minimum;
 
 export function parseCollectionInput(value: unknown, partial: boolean): { name?: string; description?: string; items?: CollectionItemRef[] } {
@@ -70,11 +77,25 @@ export function parseCollectionInput(value: unknown, partial: boolean): { name?:
   return parsed;
 }
 
+/**
+ * Stored items one entry at a time: valid references (first copy of each) and the raw
+ * entries that could not be read. Writes were validated, so `unreadable` is normally empty;
+ * it is kept so a later change never erases entries this version does not understand.
+ */
+function storedItems(value: unknown): { items: CollectionItemRef[]; unreadable: unknown[] } {
+  const items: CollectionItemRef[] = [], unreadable: unknown[] = [], seen = new Set<string>();
+  for (const entry of Array.isArray(value) ? value : []) {
+    let ref: CollectionItemRef | undefined;
+    try { ref = parseCollectionInput({ items: [entry] }, true).items?.[0]; } catch { ref = undefined; }
+    if (!ref) { unreadable.push(entry); continue; }
+    if (seen.has(refKey(ref))) continue;
+    seen.add(refKey(ref)); items.push(ref);
+  }
+  return { items, unreadable };
+}
+
 function mapRow(row: CollectionRow): CustomCollection {
-  let items: CollectionItemRef[] = [];
-  // Stored rows were validated on write; drop anything unexpected rather than fail the page.
-  try { items = parseCollectionInput({ items: row.items }, true).items ?? []; } catch { items = []; }
-  return { id: row.id, name: row.name, description: row.description ?? "", position: row.position, items, updatedAt: row.updated_at };
+  return { id: row.id, name: row.name, description: row.description ?? "", position: row.position, items: storedItems(row.items).items, updatedAt: row.updated_at };
 }
 
 async function rows(): Promise<CustomCollection[]> {
@@ -130,8 +151,6 @@ export function parseItemChanges(value: unknown): { add: CollectionItemRef[]; re
   return changes;
 }
 
-const refKey = (ref: CollectionItemRef) => `${ref.id}:${ref.fileId}`;
-
 /** Adds videos to the end (skipping ones already there) and removes others, keeping the rest in order. */
 export function changedItems(items: CollectionItemRef[], add: CollectionItemRef[], remove: CollectionItemRef[]): CollectionItemRef[] {
   const removed = new Set(remove.map(refKey));
@@ -142,21 +161,51 @@ export function changedItems(items: CollectionItemRef[], add: CollectionItemRef[
   return kept;
 }
 
-export async function changeCollectionItems(id: string, add: CollectionItemRef[], remove: CollectionItemRef[]): Promise<CustomCollection | null> {
+const WRITE_ATTEMPTS = 3;
+
+/**
+ * Applies `change` to the collection's current items and writes them only over the version
+ * it read (matching updated_at). When another edit lands in between, it rereads and applies
+ * the change again, so neither edit is lost. Entries that could not be read are written back
+ * untouched. Null when the collection is gone, or when `change` returns null (nothing to do).
+ */
+async function changeItems(id: string, change: (items: CollectionItemRef[]) => CollectionItemRef[] | null, initial?: CollectionRow): Promise<CustomCollection | null> {
   const { client, serverId } = connection();
-  const found = await result(() => client.from(TABLE).select(COLUMNS).eq("server_id", serverId).eq("id", id).limit(1));
-  const row = (found as CollectionRow[])[0];
-  if (!row) return null;
-  return updateCollection(id, { items: changedItems(mapRow(row).items, add, remove) });
+  let row = initial;
+  for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+    if (!row) {
+      const found = await result(() => client.from(TABLE).select(COLUMNS).eq("server_id", serverId).eq("id", id).limit(1));
+      row = (found as CollectionRow[])[0];
+      if (!row) return null;
+    }
+    const stored = storedItems(row.items);
+    const items = change(stored.items);
+    if (!items) return null;
+    if (items.length + stored.unreadable.length > MAX_ITEMS) throw new CollectionInputError(`A collection holds up to ${MAX_ITEMS} videos.`);
+    const version = row.updated_at;
+    const updated = await result(() => client.from(TABLE).update({ items: [...items, ...stored.unreadable], updated_at: new Date().toISOString() })
+      .eq("server_id", serverId).eq("id", id).eq("updated_at", version).select(COLUMNS));
+    const saved = (updated as CollectionRow[])[0];
+    if (saved) return mapRow(saved);
+    row = undefined; // Changed or deleted since it was read: look again.
+  }
+  throw new CollectionConflictError();
+}
+
+export async function changeCollectionItems(id: string, add: CollectionItemRef[], remove: CollectionItemRef[]): Promise<CustomCollection | null> {
+  return changeItems(id, (items) => changedItems(items, add, remove));
 }
 
 /** Takes one video out of every collection that lists it; returns how many changed. */
 export async function removeFromAllCollections(ref: CollectionItemRef): Promise<number> {
+  const { client, serverId } = connection();
+  const listed = await result(() => client.from(TABLE).select(COLUMNS).eq("server_id", serverId).limit(MAX_COLLECTIONS + 1)) as CollectionRow[];
+  const lists = (items: CollectionItemRef[]) => items.some((item) => refKey(item) === refKey(ref));
   let changed = 0;
-  for (const collection of await rows()) {
-    if (!collection.items.some((item) => refKey(item) === refKey(ref))) continue;
-    await updateCollection(collection.id, { items: changedItems(collection.items, [], [ref]) });
-    changed += 1;
+  for (const row of listed) {
+    if (!lists(storedItems(row.items).items)) continue;
+    const saved = await changeItems(row.id, (items) => lists(items) ? changedItems(items, [], [ref]) : null, row);
+    if (saved) changed += 1;
   }
   return changed;
 }

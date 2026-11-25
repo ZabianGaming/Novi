@@ -204,6 +204,7 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
     "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
     "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
+    "@/modules/playback/manual-source": { savedManualSourceAllowed: async (item, ref) => { calls.push(`saved-check:${item}:${ref.id}:${ref.fileId}`); if (options.savedManual instanceof Error) throw options.savedManual; return options.savedManual ?? true; } },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
   Object.assign(dependencies, {
@@ -244,6 +245,20 @@ test("manual playback attempts the selected TorBox stream without changing autom
  assert.equal((await playbackInfoFixture(null).invoke({ manualPlayback: true })).status, 400);
  assert.equal((await playbackInfoFixture(null).invoke({ manualPlayback: "yes", sourceId: "source_one" })).status, 400);
  assert.equal((await playbackInfoFixture(null, options).invoke({ manualPlayback: true, sourceId: "not-this-items-source" })).status, 409);
+});
+
+test("manual playback of a file that is not a saved version keeps the normal guards", async () => {
+ const options = { pro: true, fileName: "Film.2160p.UHD.x265.10bit.HDR.mkv", profile: { id: "profile_one", maxWidth: 1920, maxHeight: 1080, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } };
+ const claimed = playbackInfoFixture(null, { ...options, savedManual: false });
+ assert.equal((await claimed.invoke({ manualPlayback: true, sourceId: "source_one", providerStreaming: true })).status, 409, "the HDR guard applies");
+ assert.ok(claimed.calls.includes("saved-check:item_one:1:2"));
+ assert.ok(!claimed.calls.includes("provider-hls"));
+ const outage = await playbackInfoFixture(null, { ...options, savedManual: new Error("down") }).invoke({ manualPlayback: true, sourceId: "source_one" });
+ assert.equal(outage.status, 503);
+ assert.match((await outage.json()).type, /saved_version_unavailable$/);
+ const automatic = playbackInfoFixture(null, options);
+ await automatic.invoke({ sourceId: "source_one" });
+ assert.ok(!automatic.calls.some(call => call.startsWith("saved-check")), "only manual requests are checked");
 });
 
 test("direct session creation refuses known codecs outside the current device profile without opening a worker",async()=>{

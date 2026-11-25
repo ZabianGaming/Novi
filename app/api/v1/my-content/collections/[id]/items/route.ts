@@ -1,6 +1,6 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { isAdmin } from "@/modules/accounts/roles";
-import { changeCollectionItems, parseItemChanges, CollectionInputError, CollectionStorageError } from "@/modules/my-content/collections";
+import { changeCollectionItems, parseItemChanges, CollectionInputError, CollectionConflictError, CollectionStorageError } from "@/modules/my-content/collections";
 import { json, problemFor } from "@/modules/http/problem";
 
 const problem = problemFor("My Content collection error");
@@ -19,6 +19,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return collection ? json({ collection }) : problem(404, "collection_not_found", "That collection no longer exists.");
   } catch (error) {
     if (error instanceof CollectionInputError) return problem(400, error.code, error.message);
+    if (error instanceof CollectionConflictError) return problem(409, error.code, error.message);
     if (error instanceof CollectionStorageError) return problem(503, error.code, error.missingTable ? "Collections need the database update. Ask the owner to run the My Content migration." : "Collections are temporarily unavailable. Try again shortly.");
     throw error;
   }

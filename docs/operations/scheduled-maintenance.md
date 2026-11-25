@@ -53,8 +53,17 @@ which stays disabled on hosted Workers.
   The last error is also reported to Settings › Diagnostics (`maintenance.failed`).
 - **Skipped:** when a task's conditions are not met (for example an empty TorBox
   listing) nothing is changed and it is looked at again in the next window.
+- **Storage errors:** if a task's schedule cannot be read or written (for example its
+  migration is missing), that task is reported as `storage` and
+  `maintenance.storage_failed`. The rest of the sweep still runs. Run now answers 503
+  with the storage code.
 - **Concurrency:** an atomic, expiring lease per task (`novi_claim_maintenance_task`);
-  outcomes are fenced by the lease token (`novi_finish_maintenance_task`).
+  outcomes are fenced by the lease token (`novi_finish_maintenance_task`). Each
+  batch's database call is aborted at the batch deadline, 5 seconds before the lease
+  ends, so a batch never outlives its lease.
+- **Local continuation:** a partial run keeps the local tick going outside the window.
+  Only a scheduled sweep clears this, so a Run now that finishes doesn't stop a
+  sweep's unfinished task.
 
 ## Triggers
 
@@ -81,6 +90,10 @@ gated by `novi_prune_custom_video_durations`). The protections are unchanged:
 - it needs a complete, successful TorBox listing (the client refuses partial
   ones; any error fails the batch before anything is deleted);
 - it never runs on an empty listing;
+- it keeps every file TorBox lists, whether or not the download is ready,
+  AirLocked or a video, so a download briefly in another state keeps its records
+  (`myContentRetentionKeys`; the page-load cleanup uses the same list);
+- it skips a listing where an AirLocked or finished download has no files;
 - names a collection still lists are kept;
 - each batch re-lists TorBox, so a video that returns is kept.
 
@@ -158,6 +171,8 @@ each window cron tick reports a storage error.
 2. Add it to `MAINTENANCE_TASKS`. Supply `previousSuccess()` only when replacing
    an existing schedule.
 3. Recheck eligibility inside each batch, scope every change to the server, and
-   add any database function through a reviewed, manual migration.
+   add any database function through a reviewed, additive migration (applied with
+   `npm run db:migrate`). Pass the batch `signal` to every database call
+   (`.abortSignal(signal)`).
 
 Future candidates: duplicate magnet cleanup and pruning other built-up data.

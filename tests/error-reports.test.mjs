@@ -8,6 +8,7 @@ import {
   normalizeErrorReport, reportError, setErrorReportStoreForTests, summarizeErrorReports, supabaseErrorReports,
 } from "../modules/observability/error-reports.ts";
 import { reportFailure } from "../modules/observability/report-failure.ts";
+import { withRequestLifetime } from "../modules/observability/request-lifetime.ts";
 import {
   flushClientErrors, ignoredClientError, installClientErrorReporting, reportClientError, resetClientErrorsForTests,
 } from "../app/client-errors.ts";
@@ -198,7 +199,9 @@ test("web error reports skip noise, survive a crash in the outbox and send once 
   assert.deepEqual(sent.at(-1).body.reports.map(entry => entry.code), ["web.chunk_load_failed"], "aborts are not errors");
   for (let index = 0; index < 12; index++) reportClientError({ code: "web.crash", category: "web", severity: "error", message: "x", subject: String(index) });
   await flushClientErrors();
-  assert.ok(sent.flatMap(entry => entry.body.reports).filter(entry => entry.code === "web.crash").length <= 10, "at most 10 per page");
+  const numbered = sent.flatMap(entry => entry.body.reports).filter(entry => entry.code === "web.crash" && /^\d+$/.test(entry.subject));
+  assert.equal(numbered.length, 9, "at most 10 per page (the chunk error used one)");
+  assert.equal(new Set(numbered.map(entry => entry.subject)).size, 9, "each sent once");
   remove();
   assert.deepEqual(listeners, {});
   resetClientErrorsForTests();
@@ -237,4 +240,91 @@ test("the TV queues its error reports, limits them per launch and sends them onc
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(sent.flatMap(entry => entry.payload.reports).length <= 10, "at most 10 per launch");
   assert.match(source, /createNoviPlayer\(playerRequest[\s\S]*?\}, reportTvError\) : null;/, "the player reports through the same outbox");
+});
+
+test("the user limit migration caps app reports per user however the device ID changes, and day counts follow the category", async () => {
+  const { pg } = await database();
+  try {
+    const sql = await migration("202611230001_error_report_user_limit.sql");
+    assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table|drop |create table|create or replace function (?!public\.novi_(?:report_error|error_report_summary)\())/i, "touches nothing else");
+    await pg.exec(sql); await pg.exec(sql);
+    const app = (deviceId, userId = "u1") => report(pg, { ...base, code: "web.crash", source: "web", category: "web", deviceId, userId });
+    for (let index = 0; index < 50; index++) assert.equal(await app("device_a"), "stored");
+    assert.equal(await app("device_a"), "limited", "the per-device cap stays");
+    for (let index = 0; index < 150; index++) assert.equal(await app(`rotated_${index}`), "stored");
+    assert.equal(await app("rotated_new"), "limited", "200 app reports per user per hour, whatever the device ID");
+    assert.equal(await app("rotated_new", "u2"), "stored", "another user has their own budget");
+    assert.equal(await report(pg, base), "stored", "server reports are never limited");
+
+    await report(pg, { ...base, code: "shared.code", category: "one", subject: "a" });
+    await report(pg, { ...base, code: "shared.code", category: "two", subject: "b" });
+    await report(pg, { ...base, code: "shared.code", category: "two", subject: "x" });
+    const summary = (await pg.query("select public.novi_error_report_summary('home', 14) as value")).rows[0].value.filter(row => row.code === "shared.code");
+    const total = row => Object.values(row.days).reduce((a, b) => a + b, 0);
+    assert.deepEqual(summary.map(row => [row.category, row.occurrences, total(row)]).sort(), [["one", 1, 1], ["two", 2, 2]]);
+  } finally { await pg.close(); }
+});
+
+test("links in error messages and subjects lose their query strings and fragments", () => {
+  const clean = normalizeErrorReport({ ...base, message: "Failed https://cdn.example/art.jpg?sig=abc&exp=1 and wss://x.test/a#token=1 then http://plain.test/ok.", subject: "https://torbox.example/dl/1?ticket=t" });
+  assert.equal(clean.message, "Failed https://cdn.example/art.jpg?… and wss://x.test/a?… then http://plain.test/ok.");
+  assert.equal(clean.subject, "https://torbox.example/dl/1?…");
+  assert.equal(normalizeErrorReport({ ...base, message: "No link here?" }).message, "No link here?");
+});
+
+test("the web outbox removes only the reports it sent, even when another tab flushes at once, and sends up to 20 per visit", async () => {
+  const saved = new Map(), sent = [];
+  const storage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, value) };
+  const outbox = () => JSON.parse(saved.get("novi.error-outbox.v1") || "[]");
+  let duringSend = null;
+  const send = async (path, init) => { const body = JSON.parse(init.body); sent.push(body); if (duringSend) { const run = duringSend; duringSend = null; run(); } return new Response(null, { status: 200 }); };
+  resetClientErrorsForTests({ storage, send: async () => new Response(null, { status: 401 }), deviceId: () => null });
+  for (let index = 0; index < 10; index++) reportClientError({ code: "web.crash", category: "web", severity: "error", message: "x", subject: `a${index}` });
+  await flushClientErrors();
+  assert.equal(outbox().length, 10);
+  assert.ok(outbox().every(entry => typeof entry.id === "string"));
+  // Old entry from before ids existed, plus ten more queued in another tab.
+  saved.set("novi.error-outbox.v1", JSON.stringify([{ code: "web.legacy", category: "web", severity: "error", message: "old", subject: null }, ...outbox()]));
+  resetClientErrorsForTests({ storage, send: async () => new Response(null, { status: 401 }), deviceId: () => null });
+  for (let index = 0; index < 9; index++) reportClientError({ code: "web.crash", category: "web", severity: "error", message: "y", subject: `b${index}` });
+  await flushClientErrors();
+  assert.equal(outbox().length, 20);
+
+  resetClientErrorsForTests({ storage, send, deviceId: () => null });
+  // While the first request is in flight, another tab queues a new report.
+  duringSend = () => saved.set("novi.error-outbox.v1", JSON.stringify([...outbox(), { id: "other-tab", code: "web.crash", category: "web", severity: "error", message: "new", subject: "c" }].slice(-20)));
+  await flushClientErrors();
+  assert.equal(sent.length, 2, "two batches in one visit");
+  assert.ok(sent.every(body => body.reports.length <= 10 && body.reports.every(report => !("id" in report))), "ids stay local");
+  assert.equal(sent[0].reports[0].code, "web.legacy");
+  assert.deepEqual(outbox().map(entry => entry.id), ["other-tab"], "the other tab's unsent report is kept, not removed by count");
+  assert.equal(new Set(sent.flatMap(body => body.reports).map(report => report.subject)).size, 20, "no report sent twice");
+  resetClientErrorsForTests();
+});
+
+test("in a Worker request a failure report is written in the background instead of delaying the response", async () => {
+  let release;
+  const written = [];
+  setErrorReportStoreForTests({ report: record => new Promise(resolve => { release = () => { written.push(record); resolve("stored"); }; }), list: async () => [], summary: async () => [] });
+  try {
+    const pending = [];
+    await withRequestLifetime({ waitUntil: promise => pending.push(promise) }, () => reportFailure({ ...base, subject: "background" }));
+    assert.equal(pending.length, 1, "handed to waitUntil");
+    assert.equal(written.length, 0, "the caller did not wait for the write");
+    await new Promise(resolve => setTimeout(resolve, 10));
+    release();
+    await pending[0];
+    assert.equal(written.length, 1, "the report is still written");
+    let waited = false;
+    setErrorReportStoreForTests({ report: async () => { await new Promise(resolve => setTimeout(resolve, 10)); waited = true; return "stored"; }, list: async () => [], summary: async () => [] });
+    await reportFailure({ ...base, subject: "local" });
+    assert.equal(waited, true, "without a Worker request the bounded await stays");
+  } finally { setErrorReportStoreForTests(undefined); }
+});
+
+test("the hosted store reuses one Supabase client per configuration", async () => {
+  const source = await readFile(new URL("../modules/observability/error-reports.ts", import.meta.url), "utf8");
+  assert.match(source, /if \(sharedClient\?\.key !== key\) sharedClient = \{ key, client: createClient\(/);
+  const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
+  assert.match(worker, /withRequestLifetime\(ctx, \(\) => handler\.fetch\(request, env as Env, ctx\)\)/);
 });

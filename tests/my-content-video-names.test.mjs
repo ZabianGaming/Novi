@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import ts from "typescript";
 import * as httpProblem from "../modules/http/problem.ts";
-import { changedItems, itemRef, parseItemChanges, CollectionInputError, CollectionStorageError } from "../modules/my-content/collections.ts";
+import { changedItems, itemRef, parseItemChanges, CollectionConflictError, CollectionInputError, CollectionStorageError } from "../modules/my-content/collections.ts";
 import { parseVideoName, videoKey, VideoNameInputError } from "../modules/my-content/videos.ts";
 
 const ref = (id, fileId = 0, extra = {}) => ({ kind: "web", id, fileId, ...extra });
@@ -34,7 +34,7 @@ function load(path, dependencies) {
 function routes(user, overrides = {}) {
   const calls = [];
   const collections = {
-    parseItemChanges, itemRef, CollectionInputError, CollectionStorageError,
+    parseItemChanges, itemRef, CollectionConflictError, CollectionInputError, CollectionStorageError,
     changeCollectionItems: async (...args) => { calls.push(["change", ...args]); return overrides.change ? overrides.change(...args) : { id: ID }; },
     removeFromAllCollections: async (...args) => { calls.push(["removeAll", ...args]); return overrides.removeAll ? overrides.removeAll(...args) : 2; },
   };
@@ -144,4 +144,13 @@ test("the video names migration copies old titles once, strips them from collect
   const grants = await pg.query("select grantee from information_schema.role_table_grants where table_name = 'novi_custom_videos' and grantee in ('anon','authenticated')");
   assert.equal(grants.rows.length, 0);
   await pg.close();
+});
+
+test("a collection changed at the same moment asks the administrator to retry", async () => {
+  const conflict = () => { throw new CollectionConflictError(); };
+  const api = routes(admin, { change: conflict, removeAll: conflict });
+  for (const response of [await api.change({ add: ["web:1:0"] }), await api.removeAll()]) {
+    assert.equal(response.status, 409);
+    assert.match((await response.json()).type, /\/collection_conflict$/);
+  }
 });

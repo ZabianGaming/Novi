@@ -1,11 +1,82 @@
 # Changelog
 
+## 2026-11-25 - Finish the 2026-11-20 audit (B.4, B.5, D.1)
+
+- Web error outbox: each queued report has a local id, and only sent reports are
+  removed. Two tabs flushing at once no longer drop each other's reports, and a
+  visit sends up to 20 queued reports (two batches of 10) instead of 10.
+- Hosted failure reports are written in the background with the Worker's
+  `ctx.waitUntil` instead of adding up to 1.5 s to the failing request, and the
+  hosted error store reuses one Supabase client.
+- Playback: `manualPlayback` now relaxes the HDR and provider-output checks only
+  when the file is a saved version of that title. Other requests keep the normal
+  guards, and a storage outage answers 503 `saved_version_unavailable`.
+- A.5 and D.2 are kept as they are by owner decision. The audit is complete and
+  moved to `docs/archive/code-audits/`. No migration.
+
+## 2026-11-25 - Scheduled maintenance runner hardening (audit A.2-A.4)
+
+- A storage error for one maintenance task (for example a missing migration) no
+  longer stops the rest of the sweep. That task is reported as `storage` and as a
+  `maintenance.storage_failed` warning, and Run now answers 503 with the storage
+  code instead of "already running".
+- A Run now that finishes no longer cancels a scheduled sweep's unfinished task
+  on local servers. Only a sweep clears the continue-outside-the-window flag.
+- Each maintenance batch's Supabase call now aborts at the batch deadline, so a
+  batch can't outlive its lease. No migration.
+
 ## 2026-11-24 - Subtitles no longer skip quick lines
 
 - Fix the web player skipping short or rapidly changing subtitles (most visible
   in full screen). Captions are now chosen from the video clock every frame
   instead of the browser's `cuechange`/`activeCues`, which refresh too coarsely
   to show cues shorter than a few hundred milliseconds.
+
+## 2026-11-23 - Error report limits and link redaction (audit B.1-B.3); migrations applied automatically
+
+- App error reports are also capped at 200 per user per hour, so a client that
+  rotates its device ID no longer gets a fresh budget. The per-device cap of 50
+  stays. Migration `202611230001_error_report_user_limit.sql` is additive and
+  keeps the same function signatures.
+- The Diagnostics summary's day counts now match the row's category, not just
+  its code (same migration).
+- Links in error messages and subjects lose their query strings and fragments
+  before they are stored.
+- New `npm run db:migrate` (`scripts/apply-migrations.mjs`) applies pending
+  Supabase migrations in order through the Management API and records them in
+  `novi_schema_migrations`. It refuses drops, truncates and out-of-order files.
+  AGENTS.md now has the agent apply reviewed, additive migrations during
+  releases. Needs `SUPABASE_ACCESS_TOKEN` in `.env.local`. The hosted schema is
+  baselined through `202611180002`, and `202611230001` is applied.
+
+## 2026-11-20 - Keep concurrent My Content collection edits (audit C.1, C.2)
+
+- Adding, removing or "remove from all collections" now writes only over the
+  collection version it read. If another edit lands in between, the change is
+  reapplied to the newer collection; after three conflicts the request returns
+  409 `collection_conflict` ("changed at the same moment. Try again.") and nothing
+  is overwritten. Renaming or saving the whole editor list is unchanged.
+- One unreadable stored entry no longer hides the whole collection or erases it
+  on the next change: valid entries are still shown and unreadable ones are
+  written back untouched. No migration.
+
+## 2026-11-20 - Keep My Content records for downloads briefly not ready (audit A.1)
+
+- The My Content cleanup (scheduled task and the page-load fallback) now keeps
+  every file TorBox lists, not only the videos shown, so a web download that is
+  briefly not ready or not AirLocked no longer loses its runtimes, watch progress
+  or names. A listing where an AirLocked or finished download arrives without its
+  files is skipped. No migration.
+
+## 2026-11-20 - Code audit of recent feature merges
+
+- Add `docs/planning/code-audit-2026-11-20.md`: a review of the five merges since
+  the 2026-11-13 audit (My Content, subtitle finding, TV watch progress, error
+  logging, scheduled maintenance). No critical or high-severity issues; work
+  packages cover the My Content cleanup keep-list, collection edit races, error
+  report limits and redaction, maintenance runner resilience and two owner decisions.
+- Archive the completed 2026-11-13 audit under `docs/archive/code-audits/`.
+- Baseline: typecheck and lint clean; 1,663 tests pass.
 
 ## 2026-11-19 - Subtitles in desktop full screen
 
@@ -14,6 +85,7 @@
   (track mode `hidden`) instead of relying on the browser's native cue painting,
   and lifts captions above the controls while they are visible. iOS native video
   full screen keeps native captions.
+
 
 ## 2026-11-18 - Remove orphaned saved sources
 

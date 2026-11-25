@@ -112,6 +112,7 @@ test("Cloudflare scheduled entry waits for the sweep and reports failures withou
     "../modules/maintenance/trigger": { runHostedMaintenance: async () => { housekeeping++; } },
     "../modules/deployment/profile": { assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": {},
+    "../modules/observability/request-lifetime": { withRequestLifetime: (_ctx, operation) => operation() },
     "vinext/server/image-optimization": {},
     "vinext/server/app-router-entry": {},
   };
@@ -133,6 +134,7 @@ test("HTTP maintenance reaches normal auth routing before its own bounded settin
     "../modules/maintenance/trigger": {},
     "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudOperationalStores() {}, assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": { hydrateRuntimeConfiguration: () => { bootstrap++; return new Promise(() => {}); } },
+    "../modules/observability/request-lifetime": { withRequestLifetime: (_ctx, operation) => operation() },
     "vinext/server/image-optimization": {},
     "vinext/server/app-router-entry": { default: { fetch: async () => { routing++; return new Response(null, { status: 401 }); } } },
   };
