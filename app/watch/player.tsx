@@ -25,7 +25,7 @@ import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirec
 import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 import { useDeliveryRenewal, useEnglishSubtitles, useSessionHeartbeat } from "./session-effects";
-import { activeCueText, captionTrackMode } from "./captions";
+import { captionTrackMode, cueTextAt } from "./captions";
 import { reportClientError } from "../client-errors";
 
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
@@ -570,14 +570,21 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   }, [captionMode, subtitle.url]);
 
   // Captions are drawn in Novi's own layer: native cue painting disappears in
-  // desktop fullscreen once the player overlay fades out (see ./captions).
+  // desktop fullscreen once the player overlay fades out. Cues are sampled from
+  // the video clock every frame because `cuechange`/`activeCues` update too
+  // coarsely and skip short cues (see ./captions).
   useEffect(() => {
     const track = externalTrack.current?.track;
-    if (!track) { setCaptionText(""); return; }
-    const update = () => setCaptionText(track.mode === "hidden" ? activeCueText(track.activeCues as ArrayLike<{ text?: string }> | null) : "");
-    track.addEventListener("cuechange", update);
+    if (!track || captionMode !== "hidden") { setCaptionText(""); return; }
+    let frame = 0, shown = "";
+    const update = () => {
+      const media = video.current;
+      const text = media ? cueTextAt(track.cues as ArrayLike<{ startTime: number; endTime: number; text?: string }> | null, media.currentTime) : "";
+      if (text !== shown) { shown = text; setCaptionText(text); }
+      frame = requestAnimationFrame(update);
+    };
     update();
-    return () => track.removeEventListener("cuechange", update);
+    return () => { cancelAnimationFrame(frame); setCaptionText(""); };
   }, [captionMode, subtitle.url]);
 
   // iOS plays fullscreen video outside the page, where only native cues can appear.

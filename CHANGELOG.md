@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-24 - Subtitles no longer skip quick lines
+
+- Fix the web player skipping short or rapidly changing subtitles (most visible
+  in full screen). Captions are now chosen from the video clock every frame
+  instead of the browser's `cuechange`/`activeCues`, which refresh too coarsely
+  to show cues shorter than a few hundred milliseconds.
+
 ## 2026-11-19 - Subtitles in desktop full screen
 
 - Fix subtitles disappearing in desktop full screen once the player controls fade

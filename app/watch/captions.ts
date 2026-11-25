@@ -36,6 +36,24 @@ export function activeCueText(cues: ArrayLike<{ text?: string }> | null | undefi
   return lines.join("\n");
 }
 
+type TimedCue = { startTime: number; endTime: number; text?: string };
+
+/**
+ * Caption text at a media time, read straight from the track's cues. Browsers
+ * only refresh `activeCues` at their media-time update rate (up to ~250 ms, and
+ * less often in fullscreen), so short cues can be skipped entirely; sampling
+ * every frame shows each cue for its full duration.
+ */
+export function cueTextAt(cues: ArrayLike<TimedCue> | null | undefined, time: number): string {
+  if (!cues || !Number.isFinite(time)) return "";
+  const active: TimedCue[] = [];
+  for (let index = 0; index < cues.length; index++) {
+    const cue = cues[index];
+    if (cue && cue.startTime <= time && time < cue.endTime) active.push(cue);
+  }
+  return activeCueText(active);
+}
+
 /** Track mode: Novi renders captions ("hidden" keeps cues active) unless the browser owns fullscreen video. */
 export function captionTrackMode(enabled: boolean, nativeVideoFullscreen: boolean): TextTrackMode {
   if (!enabled) return "disabled";
