@@ -87,6 +87,11 @@ declined: hosted Novi stays on Workers Free. Mitigations are still open.
   after three misses, and the TV keeps polling.
 
 Expected cold TV acquisition with 7 indexers: about 34 subrequests, down from 50.
+Growth of the listing itself is handled by the weekly "Remove unused TorBox
+downloads" task and by verifying backups without adding them (see
+[scheduled maintenance](scheduled-maintenance.md)). Torrents added before
+2026-11-25 are not removed automatically.
+
 Not done: matching still scans every torrent in the listing, about 20 ms per pass
 locally. A title pre-check is not safe with the current identity rules.
 

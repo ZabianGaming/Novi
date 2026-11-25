@@ -1,5 +1,23 @@
 # Changelog
 
+## 2026-11-25 - Weekly removal of unused TorBox downloads
+
+- Add the scheduled maintenance task "Remove unused TorBox downloads"
+  (`torbox.remove-unused`, weekly, 25 removals per batch). It removes only
+  torrents Novi itself added for Watch, recorded at the time and confirmed by
+  TorBox's creation time, after 14 days unused. It never touches torrents added
+  outside Novi, through the manual TorBox page, for saved versions or for
+  audiobooks. It keeps AirLocked torrents, saved versions and default sources,
+  unfinished downloads, and anything part-way watched or watched in the last 30
+  days. Torrents added before this change are not recorded and are left alone.
+- Backups are verified from TorBox's cache instead of being added to the account
+  (up to three per title before). A backup is added only when playback falls back
+  to it.
+- Diagnostics warns (`torbox.account_large`, at most hourly) when the TorBox
+  torrent list is over 2 MB.
+- Additive migration `202611250002_torbox_added_torrents.sql`: one table, three
+  functions.
+
 ## 2026-11-25 - Keep TV acquisitions inside Workers Free limits
 
 - Indexer searches claim and record every provider's cache entry in one Supabase

@@ -14,6 +14,7 @@ the player, aborted requests, empty searches, or the first try of a retried step
 | `torbox.auth_rejected` | error | TorBox rejected the API key |
 | `torbox.rate_limited` | warning | TorBox answered 429 |
 | `torbox.link_unavailable`, `torbox.request_failed`, `torbox.unreachable` | warning | TorBox outage or 5xx |
+| `torbox.account_large` | warning | The TorBox torrent list is over 2 MB (at most hourly); see "Remove unused TorBox downloads" |
 | `tvdb.auth_rejected` | error | TheTVDB rejected the credentials or token |
 | `tvdb.rate_limited`, `tvdb.unavailable`, `tvdb.unreachable` | warning | TheTVDB outage, 5xx or 429 |
 | `indexer.failing` | warning | One indexer failed 3 searches in a row |
