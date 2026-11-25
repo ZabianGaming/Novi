@@ -1,5 +1,49 @@
 # Changelog
 
+## 2026-11-25 - Weekly removal of unused TorBox downloads
+
+- Add the scheduled maintenance task "Remove unused TorBox downloads"
+  (`torbox.remove-unused`, weekly, 25 removals per batch). It removes only
+  torrents Novi itself added for Watch, recorded at the time and confirmed by
+  TorBox's creation time, after 14 days unused. It never touches torrents added
+  outside Novi, through the manual TorBox page, for saved versions or for
+  audiobooks. It keeps AirLocked torrents, saved versions and default sources,
+  unfinished downloads, and anything part-way watched or watched in the last 30
+  days. Torrents added before this change are not recorded and are left alone.
+- Backups are verified from TorBox's cache instead of being added to the account
+  (up to three per title before). A backup is added only when playback falls back
+  to it.
+- Diagnostics warns (`torbox.account_large`, at most hourly) when the TorBox
+  torrent list is over 2 MB.
+- Additive migration `202611250002_torbox_added_torrents.sql`: one table, three
+  functions.
+
+## 2026-11-25 - Keep TV acquisitions inside Workers Free limits
+
+- Indexer searches claim and record every provider's cache entry in one Supabase
+  call each, instead of two calls per provider (14 → 2 with seven indexers). Adds
+  additive migration `202611250001_indexer_search_batches.sql`. Until it is
+  applied, Novi falls back to the per-provider calls.
+- A playback request reads saved versions, search profiles and the
+  conservative-format setting once. TV requests reuse the account they already
+  verified for the streaming profile. A cold acquisition drops from 50
+  subrequests to about 34.
+- On hosted Workers, playback lookups share one recent TorBox account listing
+  (up to 20 s, also while in flight) instead of downloading and parsing it
+  (4.3 MB here) on every attempt. Adding or editing a torrent discards it.
+  AirLock, admin and local servers read fresh.
+- Polling a download TorBox has not listed yet answers `missing` instead of
+  listing the whole account every 3 seconds.
+- `tests/acquisition-subrequest-budget.test.mjs` pins these savings.
+
+## 2026-11-25 - Investigate TV acquisition errors from Workers limits
+
+- Document why the TV showed "Acquisition storage is temporarily unavailable"
+  and "Request failed" on 2026-11-23. Cold acquisitions reach Workers Free's
+  50-subrequest cap, and a full TorBox account listing on every poll gets
+  requests terminated. Includes the prevention and mitigation plan
+  (`docs/operations/acquisition-subrequest-limit-2026-11-23.md`). No code changes.
+
 ## 2026-11-25 - Finish the 2026-11-20 audit (B.4, B.5, D.1)
 
 - Web error outbox: each queued report has a local id, and only sent reports are

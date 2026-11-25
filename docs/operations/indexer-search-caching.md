@@ -41,6 +41,16 @@ Concurrent identical requests in an isolate share one promise. Other isolates
 wait a bounded interval for a shared result; a slow/busy provider produces a
 retry message rather than launching a competing request.
 
+A federated search claims every provider in one call
+(`novi_claim_indexer_searches`) and records every outcome in one call after the
+last provider answers (`novi_finish_indexer_searches`). That is two round trips
+per search instead of two per provider, which keeps a cold acquisition inside
+Workers Free's 50 subrequests (see
+[the 2026-11-23 investigation](acquisition-subrequest-limit-2026-11-23.md)).
+Busy providers are re-claimed together. Until
+`202611250001_indexer_search_batches.sql` is applied, the store falls back to the
+per-provider functions.
+
 Apply `supabase/migrations/202611170001_indexer_search_cache.sql` manually after
 review. This implementation does not apply migrations to the shared hosted
 database. Both the tables and RPCs deny anonymous/authenticated client access.

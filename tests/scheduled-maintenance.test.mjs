@@ -207,7 +207,7 @@ test("scheduled maintenance runs only on production and local servers with Supab
 test("the local trigger is a task in the existing framework; each task is registered once", () => {
   const trigger = DEFAULT_TASKS.find(task => task.taskKey === "maintenance.run-due");
   assert.deepEqual(trigger.defaultTrigger, { everySeconds: 900 });
-  assert.deepEqual(MAINTENANCE_TASKS.map(task => [task.key, task.intervalDays]), [["my-content.cleanup", 30], ["automatic-picks.retire-superseded", 30], ["saved-sources.remove-orphaned", 30]]);
+  assert.deepEqual(MAINTENANCE_TASKS.map(task => [task.key, task.intervalDays]), [["my-content.cleanup", 30], ["automatic-picks.retire-superseded", 30], ["saved-sources.remove-orphaned", 30], ["torbox.remove-unused", 7]]);
 });
 
 test("the migration's bounded cleanup keeps the old rules, scopes by server, and its lease fences finishes", async () => {

@@ -2,16 +2,30 @@ import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.
 import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 import { reportFailure } from "../observability/report-failure.ts";
+import { deploymentMode } from "../deployment/profile.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 const MAX_JSON_BYTES = 1_000_000;
 const MAX_TORRENT_METADATA_BYTES = 8 * 1024 * 1024;
 const MAX_ACCOUNT_METADATA_BYTES = 32 * 1024 * 1024;
 const streamingPlans = new Map<string, { available: boolean; expiresAt: number }>();
+/**
+ * The account listing is several MB for a large account (4.3 MB for 353 torrents
+ * on 2026-11-25) and parsing it costs more CPU than Workers Free allows per
+ * request. On hosted Workers, playback lookups may share one recent listing per
+ * isolate; writes through this client discard it. A local server has no such
+ * limits and always reads fresh. Keyed by fetcher so injected test fetchers
+ * never share entries.
+ */
+export const ACCOUNT_LISTING_REUSE_MS = 20_000;
+/** Above this the listing risks Workers Free's per-request CPU and memory limits. */
+export const LARGE_ACCOUNT_LISTING_BYTES = 2 * 1024 * 1024;
+let largeListingReportedAt = 0;
+const accountListings = new WeakMap<typeof fetch, Map<string, { startedAt: number; downloads: Promise<TorBoxDownload[]> }>>();
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
 interface TorBoxFileRecord { id?: number | string; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
-interface TorBoxTorrentRecord { airlocked?: boolean; id?: number | string; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
+interface TorBoxTorrentRecord { created_at?: string; airlocked?: boolean; id?: number | string; name?: string; hash?: string; size?: number; download_state?: string; progress?: number; download_finished?: boolean; download_present?: boolean; cached?: boolean; eta?: number; files?: TorBoxFileRecord[]; }
 
 export interface TorBoxJob { state: "submitted"; jobId: string | null; detail: string; }
 export interface TorBoxFile { id: number; name: string; size: number | null; mediaType: string | null; streamable: boolean; }
@@ -95,7 +109,8 @@ export class TorBoxClient {
     body.set("add_only_if_cached", String(cachedOnly));
     body.set("seed", "3");
     body.set("allow_zip", "false");
-    const payload = await this.call("torrents/createtorrent", { method: "POST", body });
+    this.forgetAccountListing();
+    const payload = await this.call("torrents/createtorrent", { method: "POST", body }).finally(() => this.forgetAccountListing());
     const data = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data) ? payload.data as Record<string, unknown> : {};
     const rawId = data.torrent_id ?? data.id;
     return {
@@ -105,8 +120,30 @@ export class TorBoxClient {
     };
   }
 
-  async listDownloads(): Promise<TorBoxDownload[]> {
-    return this.listAccount("torrents", normalizeDownload);
+  /**
+   * `maxAgeMs` lets read-only playback lookups reuse a listing started at most that
+   * long ago (capped at ACCOUNT_LISTING_REUSE_MS), including one still in flight.
+   * Callers that verify a change they just made must omit it.
+   */
+  async listDownloads(options: { maxAgeMs?: number } = {}): Promise<TorBoxDownload[]> {
+    const key = this.configuration.apiKey;
+    if (!key) return this.listAccount("torrents", normalizeDownload);
+    let listings = accountListings.get(this.fetcher);
+    if (!listings) { listings = new Map(); accountListings.set(this.fetcher, listings); }
+    const maxAge = deploymentMode() === "cloud" ? Math.min(Math.max(0, options.maxAgeMs ?? 0), ACCOUNT_LISTING_REUSE_MS) : 0;
+    const existing = listings.get(key);
+    if (existing && maxAge > 0 && Date.now() - existing.startedAt <= maxAge) return [...await existing.downloads];
+    const entry = { startedAt: Date.now(), downloads: this.listAccount("torrents", normalizeDownload) };
+    listings.delete(key); listings.set(key, entry);
+    while (listings.size > 4) listings.delete(listings.keys().next().value!);
+    entry.downloads.catch(() => { if (listings.get(key) === entry) listings.delete(key); });
+    return [...await entry.downloads];
+  }
+
+  /** Discard a shared listing after this account changes. */
+  private forgetAccountListing() {
+    const key = this.configuration.apiKey;
+    if (key) accountListings.get(this.fetcher)?.delete(key);
   }
 
   /** Web downloads (pasted links) are a separate TorBox list from torrents. */
@@ -150,7 +187,15 @@ export class TorBoxClient {
       const records = Array.isArray(payload.data) ? payload.data as T[] : payload.data ? [payload.data as T] : [];
       if (records.length > pageSize) throw new TorBoxClientError("TorBox did not honor the requested account page size.", 502, "torbox_listing_incomplete");
       downloads.push(...records.flatMap(normalize));
-      if (records.length < pageSize) return downloads;
+      if (records.length < pageSize) {
+        if (list === "torrents" && receivedBytes > LARGE_ACCOUNT_LISTING_BYTES && Date.now() - largeListingReportedAt > 60 * 60_000) {
+          largeListingReportedAt = Date.now();
+          await reportFailure({ code: "torbox.account_large", category: "torbox", severity: "warning",
+            message: "The TorBox torrent list is large enough to slow or fail playback on hosted Novi.",
+            detail: { megabytes: Math.round(receivedBytes / 104857.6) / 10, torrents: downloads.length } });
+        }
+        return downloads;
+      }
       offset += records.length;
     }
     throw new TorBoxClientError("The TorBox account listing is too large to verify completely.", 502, "torbox_listing_incomplete");
@@ -185,11 +230,20 @@ export class TorBoxClient {
       if (capacity === null || used === null || capacity <= 0) throw new TorBoxClientError("This TorBox account has no available AirLock allowance.", 409, "airlock_unavailable");
       if (download.size === null || download.size > capacity - used) throw new TorBoxClientError("The full torrent size is unknown or exceeds this account's AirLock allowance.", 409, "airlock_too_large");
     }
+    this.forgetAccountListing();
     await this.call("torrents/edittorrent", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ torrent_id: torrentId, airlocked }) });
     const verified = (await this.listDownloads()).find(item => item.id === torrentId);
     // Provider metadata/usage caches can disagree after a successful edit. Keep
     // acceptance distinct from confirmation; the browser polls until it settles.
     return { ...(verified ?? download), airlockPending: verified?.airlocked !== airlocked };
+  }
+
+  /** Permanently removes one torrent from the TorBox account. */
+  async deleteTorrent(torrentId: number): Promise<void> {
+    if (!Number.isSafeInteger(torrentId) || torrentId < 1) throw new TorBoxClientError("Invalid torrent.", 400, "invalid_torrent");
+    this.forgetAccountListing();
+    try { await this.call("torrents/controltorrent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ torrent_id: torrentId, operation: "delete" }) }); }
+    finally { this.forgetAccountListing(); }
   }
 
   async airlockUsage(): Promise<{ capacity: number | null; used: number | null }> {
@@ -423,6 +477,7 @@ function normalizeDownload(record: TorBoxTorrentRecord): TorBoxDownload[] {
     progress: typeof record.progress === "number" ? Math.min(1, Math.max(0, record.progress)) : ready ? 1 : 0,
     size: typeof record.size === "number" && record.size >= 0 ? record.size : null,
     ready, cached: record.cached === true, airlocked: record.airlocked === true,
+    createdAt: typeof record.created_at === "string" && Number.isFinite(Date.parse(record.created_at)) ? record.created_at : null,
     files: (record.files ?? []).flatMap((file): TorBoxFile[] => {
       const fileId=integerId(file.id,true);if (fileId===null || !(file.short_name || file.name) || file.infected === true) return [];
       const mediaType = file.mimetype || null;

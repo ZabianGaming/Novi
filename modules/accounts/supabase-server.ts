@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { getSupabaseAuthConfiguration } from "./supabase-config";
@@ -7,10 +7,17 @@ import { roleForClaims, type AccountRole } from "./roles";
 
 interface NoviUser { id: string; email: string; displayName: string; role: AccountRole; }
 
-const verifiedAccount = new AsyncLocalStorage<{ client: SupabaseClient; user: NoviUser }>();
+const verifiedAccount = new AsyncLocalStorage<{ client: SupabaseClient; user: NoviUser; authUser?: User }>();
 
-export function withVerifiedNoviAccount<T>(client: SupabaseClient, user: NoviUser, run: () => T): T {
-  return verifiedAccount.run({ client, user }, run);
+/** `authUser` is the account the caller just fetched with `auth.getUser()`, reused instead of fetching it again. */
+export function withVerifiedNoviAccount<T>(client: SupabaseClient, user: NoviUser, run: () => T, authUser?: User): T {
+  return verifiedAccount.run({ client, user, authUser }, run);
+}
+
+/** The current account as fetched for this request, when the caller verified it with `auth.getUser()`. */
+export function verifiedAuthUser(client: SupabaseClient | null | undefined): User | null {
+  const scoped = verifiedAccount.getStore();
+  return scoped?.authUser && client === scoped.client ? scoped.authUser : null;
 }
 
 export async function createSupabaseServerClient() {

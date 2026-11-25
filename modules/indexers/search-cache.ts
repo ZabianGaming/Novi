@@ -5,11 +5,17 @@ const LEASE_MS = 15_000, ERROR_MS = 30_000;
 export interface SearchEntry { results: NormalizedIndexerResult[]; checkedAt: number }
 export interface SearchClaim { state: "fetch" | "hit" | "busy" | "cooldown" | "backoff"; entry: SearchEntry | null; token?: string; retryAt?: number }
 export interface SearchFailure { status: number; retryAfterMs?: number; reason: string }
+export interface SearchClaimRequest { provider: string; query: string; force: boolean }
+export interface SearchFinishRequest { provider: string; query: string; token: string; results: NormalizedIndexerResult[] | null; failure: SearchFailure | null }
 export interface SearchCacheStore {
   mode: "shared" | "temporary";
   claim(provider: string, query: string, force: boolean): Promise<SearchClaim>;
   finish(provider: string, query: string, token: string, results: NormalizedIndexerResult[] | null, failure: SearchFailure | null): Promise<number | undefined>;
+  /** Optional batch forms: one round trip for every provider in a federated search. */
+  claimMany?(requests: SearchClaimRequest[]): Promise<SearchClaim[]>;
+  finishMany?(requests: SearchFinishRequest[]): Promise<Array<number | undefined>>;
 }
+export interface SearchRequest { provider: string; query: string; load: () => Promise<NormalizedIndexerResult[]>; force?: boolean }
 export interface CachedSearch {
   results: NormalizedIndexerResult[]; cache: "live" | "cached" | "stale" | "unavailable";
   checkedAt?: number; retryAt?: number; error?: string; attempted?: boolean; mode: SearchCacheStore["mode"];
@@ -20,39 +26,74 @@ export function searchFailure(error: unknown): SearchFailure {
   const status = value?.status === 429 ? 429 : Number(value?.message?.match(/HTTP (\d{3})/)?.[1] ?? value?.status ?? 502);
   return { status, retryAfterMs: value?.retryAfterMs, reason: timedOut ? "Search timed out." : `Provider request failed (HTTP ${Number.isInteger(status) ? status : 502}).` };
 }
-/** Same-isolate coalescing plus database leases across isolates. No background refresh. */
+/**
+ * Same-isolate coalescing plus database leases across isolates. No background refresh.
+ * `many` claims every provider together and records every outcome together, so a
+ * federated search costs two storage round trips instead of two per provider
+ * (Workers Free allows 50 outgoing requests per request).
+ */
 export function createSearchCache(store: SearchCacheStore, now = Date.now, pause = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {
   const pending = new Map<string, Promise<CachedSearch>>();
-  return function search(provider: string, query: string, load: () => Promise<NormalizedIndexerResult[]>, force = false): Promise<CachedSearch> {
-    const key = `${provider}:${query}`, existing = pending.get(key);
-    if (existing) return existing;
-    if (pending.size >= 256) return Promise.resolve({ results: [], cache: "unavailable", error: "Search capacity reached. Try again shortly.", mode: store.mode });
-    const work = (async (): Promise<CachedSearch> => {
-      let claim = await store.claim(provider, query, force);
-      // Another query can own this provider lease. Wait within the upstream deadline,
-      // then expose a short retry instead of launching a competing provider request.
-      for (const delay of [1000, 2000, 3000, 2500]) {
-        if (claim.state !== "busy") break;
-        await pause(delay); claim = await store.claim(provider, query, false);
-      }
+  const claimAll = (requests: SearchClaimRequest[]) => !requests.length ? Promise.resolve([]) : store.claimMany ? store.claimMany(requests)
+    : Promise.all(requests.map(request => store.claim(request.provider, request.query, request.force)));
+  const finishAll = (requests: SearchFinishRequest[]) => !requests.length ? Promise.resolve([]) : store.finishMany ? store.finishMany(requests)
+    : Promise.all(requests.map(request => store.finish(request.provider, request.query, request.token, request.results, request.failure)));
+  const unavailable = (error: string): CachedSearch => ({ results: [], cache: "unavailable", error, mode: store.mode });
+
+  async function run(requests: SearchRequest[]): Promise<CachedSearch[]> {
+    const claims = await claimAll(requests.map(request => ({ provider: request.provider, query: request.query, force: Boolean(request.force) })));
+    // Another query can own a provider lease. Wait within the upstream deadline,
+    // then expose a short retry instead of launching a competing provider request.
+    for (const delay of [1000, 2000, 3000, 2500]) {
+      const busy = claims.flatMap((claim, index) => claim.state === "busy" ? [index] : []);
+      if (!busy.length) break;
+      await pause(delay);
+      const retried = await claimAll(busy.map(index => ({ provider: requests[index].provider, query: requests[index].query, force: false })));
+      busy.forEach((index, position) => { claims[index] = retried[position]; });
+    }
+    const loads = await Promise.all(requests.map(async (request, index) => {
+      if (claims[index].state !== "fetch") return null;
+      try { return { results: await request.load(), checkedAt: now(), failure: null }; }
+      catch (error) { return { results: null, checkedAt: now(), failure: searchFailure(error) }; }
+    }));
+    const finishing = loads.flatMap((load, index) => load ? [{ index, request: { provider: requests[index].provider, query: requests[index].query, token: claims[index].token!, results: load.results, failure: load.failure } }] : []);
+    // Recording an outcome must never discard results that were already fetched.
+    const retries = await finishAll(finishing.map(item => item.request)).catch(() => [] as Array<number | undefined>);
+    const retryAt = new Map(finishing.map((item, position) => [item.index, retries[position]]));
+    return requests.map((_request, index) => {
+      const claim = claims[index], load = loads[index];
       const usable = claim.entry && now() - claim.entry.checkedAt >= 0 && now() - claim.entry.checkedAt < SEARCH_STALE_MS ? claim.entry : null;
       if (claim.state === "hit") return { results: claim.entry!.results, checkedAt: claim.entry!.checkedAt, cache: "cached", mode: store.mode };
-      if (claim.state !== "fetch") return { results: usable?.results ?? [], checkedAt: usable?.checkedAt, retryAt: claim.retryAt,
+      if (!load) return { results: usable?.results ?? [], checkedAt: usable?.checkedAt, retryAt: claim.retryAt,
         cache: usable ? "stale" : "unavailable", error: claim.state === "cooldown" ? "Provider is cooling down after a rate limit." : claim.state === "busy" ? "Another search is in progress. Try again shortly." : "Provider recently failed; retrying is temporarily paused.", mode: store.mode };
-      try {
-        const results = await load(), checkedAt = now();
-        await store.finish(provider, query, claim.token!, results, null);
-        return { results, checkedAt, cache: "live", mode: store.mode };
-      } catch (error) {
-        const failure = searchFailure(error);
-        const retryAt = await store.finish(provider, query, claim.token!, null, failure);
-        return { results: usable?.results ?? [], checkedAt: usable?.checkedAt, retryAt, cache: usable ? "stale" : "unavailable", error: failure.reason, attempted: true, mode: store.mode };
-      }
-    })();
-    pending.set(key, work);
-    void work.finally(() => { if (pending.get(key) === work) pending.delete(key); }).catch(() => {});
-    return work;
+      if (load.results) return { results: load.results, checkedAt: load.checkedAt, cache: "live", mode: store.mode };
+      return { results: usable?.results ?? [], checkedAt: usable?.checkedAt, retryAt: retryAt.get(index), cache: usable ? "stale" : "unavailable", error: load.failure!.reason, attempted: true, mode: store.mode };
+    });
+  }
+
+  function many(requests: SearchRequest[]): Promise<CachedSearch[]> {
+    const output: Array<Promise<CachedSearch>> = [], fresh: SearchRequest[] = [], settle: Array<(value: CachedSearch) => void> = [];
+    for (const request of requests) {
+      const key = `${request.provider}:${request.query}`, existing = pending.get(key);
+      if (existing) { output.push(existing); continue; }
+      if (pending.size >= 256) { output.push(Promise.resolve(unavailable("Search capacity reached. Try again shortly."))); continue; }
+      const work = new Promise<CachedSearch>(resolve => { settle.push(resolve); });
+      pending.set(key, work); fresh.push(request); output.push(work);
+      void work.finally(() => { if (pending.get(key) === work) pending.delete(key); }).catch(() => {});
+    }
+    if (fresh.length) run(fresh).then(results => results.forEach((result, index) => settle[index](result)),
+      () => settle.forEach(resolve => resolve(unavailable("The search cache is temporarily unavailable."))));
+    return Promise.all(output);
+  }
+
+  // Simultaneous callers for one key receive the same promise.
+  const search = (provider: string, query: string, load: () => Promise<NormalizedIndexerResult[]>, force = false): Promise<CachedSearch> => {
+    const key = `${provider}:${query}`, existing = pending.get(key);
+    if (existing) return existing;
+    const result = many([{ provider, query, load, force }]).then(([value]) => value);
+    return pending.get(key) ?? result;
   };
+  return Object.assign(search, { many });
 }
 
 /** Bounded fallback for local installs or an unapplied/unavailable shared store. */

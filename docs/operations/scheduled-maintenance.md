@@ -149,6 +149,42 @@ a whole saved source, deletes its mappings but keeps the saved magnet record
   key refuses deleting a record that still has a mapping.
 - Skipped when TorBox is not configured, since saved sources belong to an account.
 
+### Remove unused TorBox downloads (`torbox.remove-unused`)
+
+Every 7 days, at most 25 removals per batch (each is one TorBox request). The
+TorBox torrent list is downloaded and parsed on cold acquisitions, and unused
+torrents pushed it to 4.3 MB by 2026-11-25, enough to get hosted requests
+stopped ([investigation](acquisition-subrequest-limit-2026-11-23.md)). Chosen by
+the owner on 2026-11-25:
+
+- **Only Novi's own adds:** Watch records each torrent it adds
+  (`novi_torbox_added_torrents`, migration 202611250002), with the time and
+  purpose (`playback` or `curated`). Only recorded torrents are considered.
+  Torrents added in TorBox itself, through Novi's manual TorBox page, for saved
+  versions or for audiobooks are never recorded and never removed. Torrents added
+  before this change are not recorded either, so they are never removed
+  automatically.
+- **Proof of creation:** TorBox's own creation time must be no more than 10
+  minutes before Novi's record. When Novi "adds" a torrent that was already in
+  the account, TorBox returns the existing one; its earlier creation time shows
+  it isn't Novi's. That record is dropped and the torrent is kept for good.
+- **Removed:** a recorded torrent added at least 14 days ago that is finished and
+  unused.
+- **Kept:** AirLocked torrents, saved versions and default sources, torrents
+  still downloading, anything any account is part-way through (any age) or
+  finished watching in the last 30 days, and torrents without a TorBox creation
+  time.
+- **Rechecked each batch:** a fresh, complete TorBox listing (never acting on an
+  empty one) and a fresh read of every protection
+  (`novi_torbox_cleanup_plan`). Records for removed or vanished torrents are
+  dropped (`novi_forget_torbox_added_torrents`), including when a later removal
+  in the batch fails.
+- **Per server:** records belong to the server that added the torrent. The
+  preview never runs maintenance, so torrents the preview adds are not removed.
+
+Backups no longer add torrents at all: Watch verifies up to three backup releases
+from TorBox's cache, and a backup is added only when playback falls back to it.
+
 ## Before merging to production
 
 Apply `supabase/migrations/202611170002_scheduled_maintenance.sql` manually
@@ -175,4 +211,5 @@ each window cron tick reports a storage error.
    `npm run db:migrate`). Pass the batch `signal` to every database call
    (`.abortSignal(signal)`).
 
-Future candidates: duplicate magnet cleanup and pruning other built-up data.
+Future candidates: duplicate magnet cleanup, pruning other built-up data, and
+(on request) adopting torrents Novi added before 2026-11-25 into the TorBox cleanup.

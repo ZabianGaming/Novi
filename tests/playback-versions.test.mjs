@@ -71,7 +71,7 @@ test("Supabase schema is repeatable, service-only and keeps rejection tombstones
   } finally { await pg.close(); }
 });
 
-test("acquisition saves three, provisions cached backups and switches without another indexer search", async () => {
+test("acquisition saves three, verifies cached backups without adding them and switches without another indexer search", async () => {
   const root = await mkdtemp(join(tmpdir(), "novi-versions-flow-")), db = createLocalD1(join(root, "state.sqlite"));
   const previous = process.env.NOVI_SOURCE_STORE; process.env.NOVI_SOURCE_STORE = "local";
   let searches = 0, cacheChecks = 0, enabled = false, nearTarget = true;
@@ -82,6 +82,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     "./preparation-cache": { PreparationCache }, "./cache-priority": { findCachedRelease },
     "./curated-torrents.ts": { lookupCuratedTorrent: async () => null },
     "./torbox-file-references.ts": { readTorBoxFileReference: async () => null, rememberTorBoxFile: async () => {} },
+    "./added-torrents.ts": { recordAddedTorrent: async () => {} },
     "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
@@ -102,6 +103,7 @@ test("acquisition saves three, provisions cached backups and switches without an
       async listDownloads() { return [...downloads.values()]; }
       async cachedHashes(hashes) { cacheChecks++; return new Set(hashes); }
       async getDownload(id) { return downloads.get(id); }
+      async cachedFiles(hashes) { return new Map(hashes.map(value => [value, [{ name: candidate(Number.parseInt(value, 16)).title, size: 1e9, mediaType: "video/mp4" }]])); }
       async createTorrent(magnet, cachedOnly) {
         assert.equal(cachedOnly, true, "preparation must never start an uncached download");
         const id = Number.parseInt(magnetInfoHash(magnet),16); submissions.push(id);
@@ -121,7 +123,7 @@ test("acquisition saves three, provisions cached backups and switches without an
     assert.equal(first.jobId, "1"); assert.equal(searches, 1);
     assert.equal((await readVersions(db, scope, item)).filter(row => !row.rejected).length, 3);
     await exports.prepareWatchBackups(input);
-    assert.deepEqual([...downloads.keys()], [1,2,3]);
+    assert.deepEqual([...downloads.keys()], [1], "backups are verified from TorBox's cache, never added to the account");
     assert.ok((await readVersions(db, scope, item)).every(row => row.candidate.fileName?.endsWith(".mp4")));
     const deviceInput={...input,deviceId:"device-one"};
     await saveVersionSuccess(db,scope,item,await playbackDeviceKey(deviceInput.deviceId,input.deviceProfile),hash(3));

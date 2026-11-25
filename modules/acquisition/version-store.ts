@@ -65,7 +65,9 @@ export async function saveVersions(database: D1Database | null | undefined, scop
     title: candidate.title, size: candidate.size, categories: candidate.categories, seeders: candidate.seeders, peers: candidate.peers, grabs: candidate.grabs, publishedAt: candidate.publishedAt,
     ...(candidate.languageTags?.length ? { languageTags: candidate.languageTags } : {}),
     ...(selectionKey ? { selectionKey } : {}),
-    ...(Number.isSafeInteger(candidate.torrentId) ? { torrentId: candidate.torrentId, fileId: candidate.fileId, fileName: candidate.fileName } : {}),
+    ...(Number.isSafeInteger(candidate.torrentId) ? { torrentId: candidate.torrentId, fileId: candidate.fileId } : {}),
+    // Cache-verified backups have a file but no TorBox torrent until playback adds one.
+    ...(typeof candidate.fileName === "string" ? { fileName: candidate.fileName.slice(0, 500) } : {}),
   } }));
   try {
     if (cloudSourcesEnabled()) {

@@ -118,7 +118,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
         const term = typeof input?.query === "string" ? input.query.trim() : "";
         if (term.length < 2 || term.length > 120) return reply({ detail: "Enter a search of 2–120 characters." }, 400);
         return reply({ queries: await updateRecentSearch(user.id, term, false) });
-      });
+      }, user);
     }
     if (write) return await updateLibrary(request, client, user.id, headers);
     if (section === "my-content") {
