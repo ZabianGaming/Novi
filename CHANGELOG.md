@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-25 - Investigate TV acquisition errors from Workers limits
+
+- Document why the TV showed "Acquisition storage is temporarily unavailable"
+  and "Request failed" on 2026-11-23. Cold acquisitions reach Workers Free's
+  50-subrequest cap, and a full TorBox account listing on every poll gets
+  requests terminated. Includes the prevention and mitigation plan
+  (`docs/operations/acquisition-subrequest-limit-2026-11-23.md`). No code changes.
+
 ## 2026-11-24 - Subtitles no longer skip quick lines
 
 - Fix the web player skipping short or rapidly changing subtitles (most visible
