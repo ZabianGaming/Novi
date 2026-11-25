@@ -5,7 +5,7 @@ import { searchNativeIndexer, type NativeSearchInput, type NativeIndexer } from 
 import type { NormalizedIndexerResult, IndexerConfiguration } from "./types.ts";
 import { reportFailure } from "../observability/report-failure.ts";
 import { providerSearchCache } from "./search-cache-store.ts";
-import type { CachedSearch } from "./search-cache.ts";
+import type { CachedSearch, SearchRequest } from "./search-cache.ts";
 
 const consecutiveFailures = new Map<string, number>();
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -22,33 +22,38 @@ export async function searchConfiguredIndexers(query: string, context: Omit<Nati
   if (!indexers.length && !nativeIndexers.length) throw new IndexerClientError("No indexers are enabled.", "indexers_not_configured", 503);
   const cache = providerSearchCache(), client = new IndexerClient();
   const normalized = query.normalize("NFKC").trim().replace(/\s+/g," ").toLowerCase();
-  const searches = await Promise.all([
-    ...nativeIndexers.map(async indexer => {
+  type Planned = { indexer: { id: string; name: string }; included: boolean; request?: SearchRequest };
+  const planned: Planned[] = [
+    ...nativeIndexers.map((indexer): Planned => {
       // IMDb-based 1337x is a Torrentio request. The full Torrentio response
       // already includes it, so avoid a second call to the same upstream.
       if (indexer.id === "1337x" && /^tt\d{7,10}$/.test(context.imdbId ?? "") && nativeIndexers.some(item => item.id === "torrentio"))
-        return { indexer, cached: { results: [], cache: "cached", mode: "temporary" } as CachedSearch, included: true };
+        return { indexer, included: true };
       const family = indexer.id === "1337x" && context.imdbId ? "torrentio" : indexer.id;
       const metadataSearch = family === "torrentio" && context.imdbId;
       const key = digest({ v: 1, provider: indexer.id, query: metadataSearch ? "" : normalized, imdbId: context.imdbId ?? null,
         mediaType: context.mediaType ?? null, season: context.season ?? null, episode: context.episode ?? null });
-      const cached = await cache(digest({ native: family }), key, async () => {
+      return { indexer, included: false, request: { provider: digest({ native: family }), query: key, force: options.force, load: async () => {
         const controller = new AbortController(), timer = setTimeout(() => controller.abort(),8000);
         try { return await searchNativeIndexer(indexer,{query,...context},controller.signal); } finally { clearTimeout(timer); }
-      }, options.force);
-      return { indexer, cached, included: false };
+      } } };
     }),
-    ...indexers.map(async indexer => {
+    ...indexers.map((indexer): Planned => {
       // Credentials participate only in opaque hashes, never cache table keys or diagnostics.
       const provider = digest({ endpoint: indexer.baseUrl, credential: indexer.apiKey, private: indexer.allowPrivateAddress });
       const key = digest({ v: 1, configuration: indexer, query: normalized, context });
-      const cached = await cache(provider,key,async () => {
+      return { indexer, included: false, request: { provider, query: key, force: options.force, load: async () => {
         const controller = new AbortController(), timer = setTimeout(() => controller.abort(),8000);
         try { return await client.search(indexer,query,controller.signal); } finally { clearTimeout(timer); }
-      },options.force);
-      return { indexer, cached, included: false };
+      } } };
     }),
-  ]);
+  ];
+  // One claim and one finish round trip for every provider (Workers Free allows 50 subrequests).
+  const requests = planned.flatMap(item => item.request ? [item.request] : []);
+  const outcomes = cache.many ? await cache.many(requests) : await Promise.all(requests.map(request => cache(request.provider, request.query, request.load, request.force)));
+  let next = 0;
+  const searches = planned.map(({ indexer, included, request }) => ({ indexer, included,
+    cached: request ? outcomes[next++] : { results: [], cache: "cached", mode: "temporary" } as CachedSearch }));
   await Promise.all(searches.map(({indexer,cached}) => {
     if (!cached.error) { consecutiveFailures.delete(indexer.id); return; }
     if (!cached.attempted) return;
