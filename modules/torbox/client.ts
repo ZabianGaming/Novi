@@ -2,12 +2,23 @@ import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.
 import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 import { reportFailure } from "../observability/report-failure.ts";
+import { deploymentMode } from "../deployment/profile.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 const MAX_JSON_BYTES = 1_000_000;
 const MAX_TORRENT_METADATA_BYTES = 8 * 1024 * 1024;
 const MAX_ACCOUNT_METADATA_BYTES = 32 * 1024 * 1024;
 const streamingPlans = new Map<string, { available: boolean; expiresAt: number }>();
+/**
+ * The account listing is several MB for a large account (4.3 MB for 353 torrents
+ * on 2026-11-25) and parsing it costs more CPU than Workers Free allows per
+ * request. On hosted Workers, playback lookups may share one recent listing per
+ * isolate; writes through this client discard it. A local server has no such
+ * limits and always reads fresh. Keyed by fetcher so injected test fetchers
+ * never share entries.
+ */
+export const ACCOUNT_LISTING_REUSE_MS = 20_000;
+const accountListings = new WeakMap<typeof fetch, Map<string, { startedAt: number; downloads: Promise<TorBoxDownload[]> }>>();
 interface TorBoxResponse { success?: boolean; error?: string | null; detail?: string; data?: unknown; }
 
 interface TorBoxFileRecord { id?: number | string; name?: string; short_name?: string; size?: number; mimetype?: string; infected?: boolean; }
@@ -95,7 +106,8 @@ export class TorBoxClient {
     body.set("add_only_if_cached", String(cachedOnly));
     body.set("seed", "3");
     body.set("allow_zip", "false");
-    const payload = await this.call("torrents/createtorrent", { method: "POST", body });
+    this.forgetAccountListing();
+    const payload = await this.call("torrents/createtorrent", { method: "POST", body }).finally(() => this.forgetAccountListing());
     const data = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data) ? payload.data as Record<string, unknown> : {};
     const rawId = data.torrent_id ?? data.id;
     return {
@@ -105,8 +117,30 @@ export class TorBoxClient {
     };
   }
 
-  async listDownloads(): Promise<TorBoxDownload[]> {
-    return this.listAccount("torrents", normalizeDownload);
+  /**
+   * `maxAgeMs` lets read-only playback lookups reuse a listing started at most that
+   * long ago (capped at ACCOUNT_LISTING_REUSE_MS), including one still in flight.
+   * Callers that verify a change they just made must omit it.
+   */
+  async listDownloads(options: { maxAgeMs?: number } = {}): Promise<TorBoxDownload[]> {
+    const key = this.configuration.apiKey;
+    if (!key) return this.listAccount("torrents", normalizeDownload);
+    let listings = accountListings.get(this.fetcher);
+    if (!listings) { listings = new Map(); accountListings.set(this.fetcher, listings); }
+    const maxAge = deploymentMode() === "cloud" ? Math.min(Math.max(0, options.maxAgeMs ?? 0), ACCOUNT_LISTING_REUSE_MS) : 0;
+    const existing = listings.get(key);
+    if (existing && maxAge > 0 && Date.now() - existing.startedAt <= maxAge) return [...await existing.downloads];
+    const entry = { startedAt: Date.now(), downloads: this.listAccount("torrents", normalizeDownload) };
+    listings.delete(key); listings.set(key, entry);
+    while (listings.size > 4) listings.delete(listings.keys().next().value!);
+    entry.downloads.catch(() => { if (listings.get(key) === entry) listings.delete(key); });
+    return [...await entry.downloads];
+  }
+
+  /** Discard a shared listing after this account changes. */
+  private forgetAccountListing() {
+    const key = this.configuration.apiKey;
+    if (key) accountListings.get(this.fetcher)?.delete(key);
   }
 
   /** Web downloads (pasted links) are a separate TorBox list from torrents. */
@@ -185,6 +219,7 @@ export class TorBoxClient {
       if (capacity === null || used === null || capacity <= 0) throw new TorBoxClientError("This TorBox account has no available AirLock allowance.", 409, "airlock_unavailable");
       if (download.size === null || download.size > capacity - used) throw new TorBoxClientError("The full torrent size is unknown or exceeds this account's AirLock allowance.", 409, "airlock_too_large");
     }
+    this.forgetAccountListing();
     await this.call("torrents/edittorrent", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ torrent_id: torrentId, airlocked }) });
     const verified = (await this.listDownloads()).find(item => item.id === torrentId);
     // Provider metadata/usage caches can disagree after a successful edit. Keep

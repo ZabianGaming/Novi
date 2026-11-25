@@ -149,5 +149,7 @@ async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<ty
   input.deviceProfile = device.profile;
   input.devicePlatform = device.platform;
   const settings = await loadPlaybackSettings(database);
+  // Selection reuses this instead of reading the same setting again.
+  input.serverPlaybackSettings = { preferConservativeFormats: settings.preferConservativeFormats };
   input.hdrCapabilities = { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs), maxBitRate: Math.min(settings.maximumBitRate, device.profile.maxStreamingBitRate) };
 }
