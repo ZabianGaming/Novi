@@ -10,6 +10,7 @@ import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
+import { introSkipTarget, type IntroMarker } from "@/modules/playback/intro-markers";
 import { resolutionLabel } from "@/modules/library/quality";
 import { saveMyContentProgress } from "../my-content/progress-client";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
@@ -32,7 +33,8 @@ type PlaybackStream = { index:number; codec:string; language:string|null; title:
 type QualityChoice = "auto" | "original" | number;
 /** The file's own resolution as reported by the server (probe, provider metadata or name). */
 type SourceVideo = { label:string; width:number|null; height:number|null; basis:"probe"|"name" };
-type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
+type EpisodeMarkers = { intro?: IntroMarker };
+type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; episodeMarkers?:EpisodeMarkers; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
@@ -41,6 +43,17 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   if (!noviDelivery) torboxDirectStreamingEnabled = true;
   const player = useRef<HTMLElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const introButton = useRef<HTMLButtonElement | null>(null);
+  const bindIntroButton = useCallback((button: HTMLButtonElement | null) => {
+    const previous = introButton.current;
+    introButton.current = button;
+    if (!button && previous && document.activeElement === previous) {
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body || !player.current?.isConnected) return;
+        player.current.querySelector<HTMLElement>('[data-player-primary], [data-tv-surface]')?.focus({ preventScroll: true });
+      });
+    }
+  }, []);
   // Decoded output size; it follows conversion and quality choices, so it is shown apart from the file's resolution.
   const [playingSize, setPlayingSize] = useState<{ width:number; height:number } | null>(null);
   useEffect(() => {
@@ -186,7 +199,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
         } catch (error) { stopTarget.current = previous; throw error; }
       };
       if (forceVideo) await stopCurrent();
-      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
+      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;episodeMarkers?:EpisodeMarkers;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
       let replacement = current?.replacement;
       let sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
       if (chooseDirectCopy && manualPlayback) throw new Error("This is an exact saved-file selection. Close the player and select another version to change files.");
@@ -220,7 +233,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
       const previous=stopTarget.current; stopTarget.current=null;
       startupRecovery.current = new StartupRecovery();
-      setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality,sourceVideo:value.sourceVideo??null});
+      setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,episodeMarkers:value.episodeMarkers,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality,sourceVideo:value.sourceVideo??null});
       setCompatibleDelivery(Boolean(value.masterPlaylistUrl)); setWaiting(true); setSettingsOpen(false);
       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
     } catch (error) {
@@ -684,6 +697,19 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const versionButton = !manualPlayback && !pending && context && canonicalItemId && !assetId && torboxDirectStreamingEnabled && sessionDelivery?.sourceId?.startsWith("source_torbox_")
     ? <button className={styles.versionButton} type="button" disabled={!tvControls && switchingVersion} aria-disabled={switchingVersion || undefined} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} title="Reject this copy and resume another at your current position">{switchingVersion ? "Switching version…" : "Try another version"}</button> : null;
 
+  function availableIntro(position: number) {
+    const media = video.current;
+    if (!media || media.readyState < 1 || media.error || media.ended || media.seeking || pendingSeek.current !== null || pending || waiting || switchingVersion || sessionDelivery?.providerStreaming) return null;
+    const timelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : media.duration;
+    return introSkipTarget(sessionDelivery?.episodeMarkers?.intro, position, timelineDuration);
+  }
+  const skipIntroButton = availableIntro(currentTime) !== null ? <button ref={bindIntroButton} className={styles.introAction} type="button" onClick={() => {
+    const target = availableIntro(video.current?.currentTime ?? NaN);
+    if (target === null) return;
+    player.current?.querySelector<HTMLElement>(tvControls ? '[data-player-primary]' : '[data-tv-surface]')?.focus({ preventScroll: true });
+    seek(target);
+  }}>Skip Intro</button> : null;
+
   return <main className={styles.page}>
     <section ref={player} onFocusCapture={revealControls} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
@@ -696,7 +722,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
       {nativeControls && versionButton ? <div className={styles.mobileVersion}>{versionButton}</div> : null}
-      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} extra={<>{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : null}
+      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} extra={<>{skipIntroButton}{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : skipIntroButton && !settingsOpen && !subtitlesOpen ? <div className={styles.episodeAction}>{skipIntroButton}</div> : null}
       {!nativeControls && !tvControls ? <div className={`${styles.chrome} ${controlsVisible || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><div className={styles.topActions}>{versionButton}<button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button></div></div>
         <div className={styles.centerControl}><div className={styles.centerButtons}>

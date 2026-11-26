@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-26 - Pilot Skip Intro for exact playback sources
+
+- Carry optional intro markers in playback delivery for episodes. The browser
+  and standalone TV players offer Skip Intro during the marked sequence and
+  seek to two seconds before its end.
+- Use explicitly named intro chapters when a Novi delivery probe is already
+  running, or optional reviewed markers for a specific episode and source.
+
 ## 2026-11-26 - Research and plan Skip Intro and Next Episode markers
 
 - Document detection options and live provider comparisons for issue #30, with

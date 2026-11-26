@@ -13,12 +13,13 @@ import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/dire
 import * as quality from "../modules/library/quality.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 import * as sourceKey from "../modules/torbox/source-key.ts";
+import * as introMarkers from "../modules/playback/intro-markers.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
 class ProviderError extends Error {}
-function compile(path, dependencies) {
-  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name === "@/modules/torbox/source-key") return sourceKey; if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+function compile(path, dependencies, env = {}) {
+  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, process: { env }, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name === "@/modules/torbox/source-key") return sourceKey; if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -191,7 +192,8 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/runtime": { getRuntimeBindings: () => options.noDatabase ? {} : ({ DB: { batch() { throw new Error("Cloud playback must not publish local session identities"); } } }) },
     "@/modules/domain/ids": { itemId: value => value },
     "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: options.profile ?? { id: "profile_one" } }) },
-    "@/modules/media-items/repository": { D1LibraryItemRepository: class { get() { return operation("item", { id: "item_one" }); } } },
+    "@/modules/media-items/repository": { D1LibraryItemRepository: class { get() { return operation("item", { id: "item_one", kind: options.kind }); } } },
+    "@/modules/playback/intro-markers": introMarkers,
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
     "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
@@ -215,8 +217,28 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 10000000 }) },
   });
-  return { calls, invoke: (body = {}) => compile(path, dependencies).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
+  return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
 }
+
+test("reviewed intro delivery identifies the exact episode file and omits provider conversions", async () => {
+  const marker = { startSeconds: 15, endSeconds: 40, durationSeconds: 1200 };
+  const options = { deployment: "cloud", kind: "episode", noDatabase: true, fileName: "Episode.mp4",
+    reviewedIntros: JSON.stringify([{ itemId: "item_one", sourceId: "source_one", ...marker }]),
+    profile: { id: "profile_one", directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } };
+  const direct = playbackInfoFixture(null, options);
+  const response = await direct.invoke();
+  assert.equal(response.status, 201);
+  assert.deepEqual((await response.json()).episodeMarkers, { intro: marker });
+  assert.equal(direct.calls.includes("probe"), false);
+
+  const other = await playbackInfoFixture(null, { ...options, reviewedIntros: options.reviewedIntros.replace("source_one", "other_source") }).invoke();
+  assert.equal(other.status, 201);
+  assert.equal((await other.json()).episodeMarkers, undefined);
+
+  const converted = await playbackInfoFixture(null, { ...options, fileName: "Episode.mkv", pro: true }).invoke();
+  assert.equal(converted.status, 201);
+  assert.equal((await converted.json()).episodeMarkers, undefined);
+});
 
 test("playback creation catches device and session outages, with no local identity writes in cloud mode", async () => {
   for (const stage of ["device", "create", "transition"]) {

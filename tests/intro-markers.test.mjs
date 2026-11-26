@@ -1,0 +1,38 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { introFromChapters, introSkipTarget, reviewedIntro } from "../modules/playback/intro-markers.ts";
+
+const marker = { startSeconds: 15, endSeconds: 35, durationSeconds: 1200 };
+
+test("a named intro leaves the cold open and a two-second lead-in", () => {
+  const probe = { duration: 1200, chapters: [
+    { title: "Recap", start: 0, end: 15 },
+    { title: " Opening Credits ", start: 15, end: 35 },
+  ] };
+  assert.deepEqual(introFromChapters(probe), marker);
+  assert.equal(introSkipTarget(marker, 14.9, 1200), null);
+  assert.equal(introSkipTarget(marker, 15, 1200), 33);
+  assert.equal(introSkipTarget(marker, 32.9, 1200), 33);
+  assert.equal(introSkipTarget(marker, 33, 1200), null);
+  assert.equal(introSkipTarget(marker, 15, 1230), null);
+  assert.equal(introSkipTarget(marker, 15, Infinity), null);
+  assert.equal(introSkipTarget({ ...marker, startSeconds: 0 }, 0, 1200), 33);
+});
+
+test("ambiguous names, malformed times, and missing bounds do not produce an intro", () => {
+  const chapter = { title: "Intro", start: 15, end: 35 };
+  for (const chapters of [[chapter, chapter], [{ ...chapter, title: "Distributor Intro" }], [{ ...chapter, end: 1230 }], [{ ...chapter, end: 140 }], [{ ...chapter, start: 33 }]]) {
+    assert.equal(introFromChapters({ duration: 1200, chapters }), undefined);
+  }
+  assert.equal(introFromChapters({ duration: null, chapters: [chapter] }), undefined);
+});
+
+test("reviewed markers identify one episode and source", () => {
+  const entry = { itemId: "ep", sourceId: "original", ...marker };
+  const config = JSON.stringify([entry]);
+  assert.deepEqual(reviewedIntro(config, "ep", "original"), marker);
+  assert.equal(reviewedIntro(config, "ep", "replacement"), undefined);
+  assert.equal(reviewedIntro(config, "other-ep", "original"), undefined);
+  assert.equal(reviewedIntro(JSON.stringify([entry, entry]), "ep", "original"), undefined);
+  assert.equal(reviewedIntro("{invalid", "ep", "original"), undefined);
+});

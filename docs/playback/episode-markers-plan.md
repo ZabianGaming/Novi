@@ -7,6 +7,23 @@ credits transition with known timestamps.
 
 ## Phase 1 — Skip Intro on web and TV, early Next Episode on TV
 
+The first implementation adds the optional intro marker and both Skip Intro
+controls. The final-credits marker and early Next Episode countdown are the
+remaining Phase 1 work. At present, chapter detection uses results from an
+existing Novi delivery probe, with a two-minute cap on labeled chapters to
+avoid treating unusually broad chapters as intros. Direct TorBox playback can
+use a reviewed marker for the original file. TorBox-compatible conversions omit
+the marker because their timeline alignment has not been verified.
+
+For a reviewed pilot file, set `NOVI_EPISODE_INTROS` as a server-side JSON
+array. Each entry has `itemId` (canonical episode ID), `sourceId` (the selected
+source ID), `startSeconds`, `endSeconds`, and `durationSeconds` (measured full
+runtime). For example, a test episode backed by a 1,200-second file can use
+`[{"itemId":"item_series_tvdb_1_s1_e2","sourceId":"source_torbox_3_4","startSeconds":15,"endSeconds":35,"durationSeconds":1200}]`.
+Leave the variable unset outside a reviewed pilot. The player checks the
+runtime before offering the action, and each delivery response carries only
+the marker for its selected episode and source.
+
 1. **Deliver exact-file markers.** Add optional `episodeMarkers` to the
    [playback-info response](../../app/api/v1/items/%5BitemId%5D/playback-info/route.ts)
    and pass it through the [standalone TV delivery adapter](../../app/api/v1/tv/standalone/player.ts).

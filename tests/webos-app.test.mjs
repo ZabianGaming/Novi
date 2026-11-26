@@ -182,7 +182,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
       elements.set(id, {
         hidden: false, paused: true, currentTime: 0, duration: 1200, readyState: 2, style: { setProperty() {} },
         classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle() {}, contains: name => classes.has(name) },
-        focus() { document.activeElement = this; }, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
+        focus() { document.activeElement = this; }, click() { this.onclick?.(); }, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
         showModal() { this.open = true; }, close() { this.open = false; },
         load() {}, play() { this.paused = false; return Promise.resolve(); },
         pause() { this.paused = true; }, removeAttribute() { delete this.src; },
@@ -225,7 +225,8 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (op === "resume") return { streamHref: "/watch/11/22" };
     if (op === "acquire") return { streamHref: "/watch/33/44" };
     if (op === "resolve") return { sourceId: "source_torbox_11_22", canonicalItemId: "item_movie_tvdb_7" };
-    if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test" };
+    if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test",
+      ...(calls.filter(call => call.op === "delivery").length === 1 ? { episodeMarkers: { intro: { startSeconds: 15, endSeconds: 35, durationSeconds: 1200 } } } : {}) };
     if (op === "captions") {
       if (rejectCaptions) throw new Error("No captions");
       return { vtt: "WEBVTT\n" };
@@ -258,6 +259,22 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(video.paused, false);
   video.onplaying();
   assert.equal(element("player-spinner").hidden, true);
+  const skipIntro = element("player-skip-intro");
+  assert.equal(skipIntro.hidden, true, "The intro action is hidden after resume past the intro");
+  video.currentTime = 14;
+  video.ontimeupdate();
+  assert.equal(skipIntro.hidden, true, "The cold open plays before the action appears");
+  video.currentTime = 15;
+  video.ontimeupdate();
+  assert.equal(skipIntro.hidden, false);
+  skipIntro.focus();
+  player.keydown({ keyCode: 13, target: skipIntro, preventDefault() {} });
+  assert.equal(video.currentTime, 33);
+  assert.equal(video.paused, false);
+  assert.equal(skipIntro.hidden, true);
+  assert.equal(document.activeElement, element("player-toggle"));
+  video.currentTime = 240;
+  video.ontimeupdate();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(video.child.track.mode, "showing");
   element("player-captions").onclick();
@@ -286,6 +303,9 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.onseeked();
   video.onplaying();
   await new Promise(resolve => setImmediate(resolve));
+  video.currentTime = 15;
+  video.ontimeupdate();
+  assert.equal(skipIntro.hidden, true, "A replacement with no markers cannot use the previous file's intro");
   element("player-captions").onclick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(element("player-notice").textContent, "Captions unavailable.");

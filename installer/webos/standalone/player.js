@@ -9,6 +9,7 @@
     var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
     var notice = byId("player-notice"), timeline = byId("player-timeline"), toggle = byId("player-toggle");
     var closeButton = byId("player-close"), replace = byId("player-replace"), next = byId("player-next");
+    var skipIntro = byId("player-skip-intro");
     var settings = byId("player-settings"), menu = byId("player-menu"), menuClose = byId("player-menu-close");
     var rewind = byId("player-rewind"), forward = byId("player-forward"), restart = byId("player-restart");
     var captions = byId("player-captions"), captionsNext = byId("player-captions-next"), audio = byId("player-audio"), state, hideTimer, device;
@@ -130,7 +131,7 @@
       // captions) so its text stays readable; it auto-hides once that clears.
       if (!video.paused && menu.hidden && !loadingShown()) {
         hideTimer = setTimeout(function () {
-          if (!video.paused && menu.hidden && !loadingShown()) controls.classList.add("controls-hidden");
+          if (!video.paused && menu.hidden && !loadingShown() && document.activeElement !== skipIntro) controls.classList.add("controls-hidden");
         }, 3500);
       }
     }
@@ -168,7 +169,26 @@
       timeline.value = duration ? Math.min(position, duration) : 0;
       timeline.style.setProperty("--seek-progress", (duration ? Math.min(100, position / duration * 100) : 0) + "%");
       byId("player-time").textContent = time(position) + " / " + time(duration);
+      updateIntro();
     }
+    function introTarget() {
+      var marker = state && state.intro, duration = video.duration, position = video.currentTime;
+      if (!marker || !state.streamReady || state.pendingPosition > 0 || !menu.hidden || loadingShown() || video.seeking || video.error || video.ended ||
+          !Number.isFinite(marker.startSeconds) || !Number.isFinite(marker.endSeconds) || !Number.isFinite(marker.durationSeconds) ||
+          !Number.isFinite(duration) || marker.startSeconds < 0 || Math.abs(duration - marker.durationSeconds) > 1 ||
+          marker.endSeconds > marker.durationSeconds || marker.endSeconds > duration) return null;
+      var target = marker.endSeconds - 2;
+      return position >= marker.startSeconds && position < target ? target : null;
+    }
+    function updateIntro() {
+      if (introTarget() !== null && next.hidden) { skipIntro.hidden = false; return; }
+      if (!skipIntro.hidden && document.activeElement === skipIntro) { reveal(); toggle.focus(); }
+      skipIntro.hidden = true;
+    }
+    skipIntro.onclick = function () {
+      var target = introTarget();
+      if (target !== null) seek(target);
+    };
     function delay(current, ms) {
       return new Promise(function (resolve) { setTimeout(resolve, ms); }).then(function () {
         if (current.controller.signal.aborted) throw new Error("Playback closed");
@@ -275,6 +295,7 @@
     function resetMedia(current) {
       cancelNextCountdown(current);
       next.hidden = true;
+      skipIntro.hidden = true;
       clearTimeout(current.watchdog);
       clearTimeout(current.resumeTimer);
       clearTimeout(current.renewal);
@@ -319,6 +340,7 @@
     }
     function setStream(current, source, position, paused) {
       clearTimeout(current.resumeTimer);
+      skipIntro.hidden = true;
       current.pendingPosition = position;
       current.seekTarget = null;
       current.stayPaused = paused;
@@ -451,6 +473,7 @@
       if (!active(current)) { stopSession(delivery.playSessionId); return; }
       current.id = delivery.playSessionId;
       current.duration = delivery.durationSeconds;
+      current.intro = !delivery.providerStreaming && delivery.episodeMarkers && delivery.episodeMarkers.intro;
       setStream(current, delivery.streamUrl, position || 0, false);
       renew(current, delivery.refreshAfterSeconds);
       current.heartbeat = setInterval(function () {
@@ -601,6 +624,7 @@
       next.textContent = "Next Episode: S" + episode.seasonNumber + " E" + episode.episodeNumber;
       next.classList.remove("counting-down");
       next.hidden = false;
+      updateIntro();
       setMenu(false);
       next.focus();
       if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
@@ -700,6 +724,7 @@
     }
     function setMenu(open) {
       menu.hidden = !open;
+      updateIntro();
       settings.setAttribute("aria-expanded", String(open));
       if (open) {
         byId("player-info").textContent = video.videoWidth ? video.videoWidth + " \u00d7 " + video.videoHeight : "Waiting for video";
@@ -788,6 +813,7 @@
       updateNextCountdown();
       updateAudio();
       show("");
+      updateIntro();
     };
     video.onpause = function () {
       setPlaying(false);
@@ -796,9 +822,10 @@
       save(state, video.ended);
       reveal();
     };
-    video.onwaiting = function () { if (state && !video.paused && !video.error) show("Buffering...", true); };
+    video.onwaiting = function () { if (state && !video.paused && !video.error) { show("Buffering...", true); updateIntro(); } };
     video.onended = function () {
       if (!state) return;
+      updateIntro();
       save(state, true);
       show("Playback finished.");
       updateNextCountdown();
@@ -841,6 +868,7 @@
         event.preventDefault();
       } else if (isBack(code) || code === 413) { close(); event.preventDefault(); }
       else if (code === 13 && selected === next && !next.hidden) { playNext(state); event.preventDefault(); }
+      else if (code === 13 && selected === skipIntro && !skipIntro.hidden) { skipIntro.click(); event.preventDefault(); }
       else if (code === 415 || code === 19 || code === 179 || code === 10252 || (code === 13 && hidden)) {
         if (code === 415 && video.paused || code === 19 && !video.paused || code === 179 || code === 10252 || code === 13) toggle.click();
         event.preventDefault();
@@ -848,7 +876,7 @@
         seekBy(code === 412 || code === 37 ? -15 : 15);
         event.preventDefault();
       } else if (code >= 37 && code <= 40) {
-        var groups = [[replace, closeButton], [rewind, toggle, forward], [next], [timeline], [captions, settings]].map(function (group) {
+        var groups = [[replace, closeButton], [rewind, toggle, forward], [skipIntro, next], [timeline], [captions, settings]].map(function (group) {
           return group.filter(function (button) { return !button.hidden && !button.disabled; });
         }).filter(function (group) { return group.length; });
         var groupIndex = groups.findIndex(function (group) { return group.indexOf(selected) >= 0; });
