@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-26 - Delete merged branches after each release
+
+- `AGENTS.md` now requires deleting a merged branch locally and on GitHub (and
+  any worktree on it) once `main` is pushed and production is deployed. Local
+  deletes use the safe `git branch -d`.
+- The general branch workflow moved to the owner's global agent instructions;
+  `AGENTS.md` now keeps only Novi's own steps (preview and production deploys,
+  migrations, the shared database) and points to them.
+
 ## 2026-11-25 - Weekly removal of unused TorBox downloads
 
 - Add the scheduled maintenance task "Remove unused TorBox downloads"
