@@ -31,8 +31,16 @@ its own server ID and maintenance/cleanup stays disabled.
   commits when practical, and report the resulting commit(s) and release outcome.
 - Never force-push. The owner retired `develop` on 2026-10-28 after merging it
   into `main`; do not recreate it unless requested. Feature branches go directly
-  into `main` after preview acceptance. Delete branches
-  only when fully merged and no other active worktree or release needs them.
+  into `main` after preview acceptance.
+- After every merge into `main`, once `main` is pushed and the production deploy
+  succeeds, delete the merged branch everywhere (the commits remain in `main`):
+  - Remove any worktree checked out on it first (`git worktree remove`).
+  - Delete the local branch with `git branch -d`, which refuses unmerged work.
+    Never use `-D` unless the owner explicitly says to discard that branch.
+  - Delete it on GitHub (`git push origin --delete <branch>`); if it is already
+    gone there, that is fine. Then `git fetch --prune origin`.
+  - Keep a branch only while another unmerged branch is built on top of it.
+  - A failed production deploy keeps the branch until the release succeeds.
 - Apply schema migrations with `npm run db:migrate` (`scripts/apply-migrations.mjs`).
   The owner authorized applying them automatically on 2026-11-23, without asking each time.
   Preview and production share one database, so a migration changes the live schema immediately.
