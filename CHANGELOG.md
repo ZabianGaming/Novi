@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-26 - Research Skip Intro and Next Episode markers
+
+- Document detection options and live provider comparisons for issue #30, with
+  a proposed exact-file marker pilot and safeguards for credits autoplay.
+
 ## 2026-11-26 - Delete merged branches after each release
 
 - `AGENTS.md` now requires deleting a merged branch locally and on GitHub (and
