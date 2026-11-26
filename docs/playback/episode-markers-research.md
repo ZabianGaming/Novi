@@ -4,6 +4,9 @@
 button that respects cold opens and differences between releases, and a Next
 Episode countdown that starts when the credits begin.
 
+See the [implementation plan](episode-markers-plan.md) for the pilot scope,
+player behavior, and acceptance checks.
+
 ## Recommended first version
 
 Start with markers tied to the exact video file. Use explicitly labeled chapters
