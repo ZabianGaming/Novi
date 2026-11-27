@@ -2,7 +2,7 @@
 
 ## Windows app
 
-Open **Novi Curation.exe** from `outputs/curation-desktop`. It includes its
+Open **Novi Curation.exe** from the top-level `Curator` folder. It includes its
 scanner and Node runtime. The React interface uses the Microsoft Edge
 WebView2 Runtime and opens in dark mode by default. Use the theme button to
 switch themes. The app remembers your choice.
@@ -49,7 +49,8 @@ Scan databases and the selected configuration file path are kept in
 `%LOCALAPPDATA%\Novi Curation`. The executable contains no credentials. To
 rebuild it, use Windows x64 with Node 22 and Rust, install the npm dependencies
 and fetch the locked Cargo dependencies once, then run
-`npm run build:curation-desktop`.
+`npm run build:curation-desktop` from the repository root. The build places the
+executable in `Curator`, next to the scanner and desktop source.
 
 The scanner runs locally and records proposed picks. Use Node 22
 or newer and install Novi's dependencies. Set `TVDB_API_KEY` in the local

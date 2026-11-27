@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-27 - Put local curation in the top-level Curator folder
+
+- Move the local scanner, Windows desktop source, and executable build output
+  into `Curator`. The npm command names and local scan data paths stay the same.
+
 ## 2026-11-27 - Show local curation scan activity by title
 
 - The desktop Activity header shows the current movie or show. Scan log entries

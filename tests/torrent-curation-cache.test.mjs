@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "../scripts/torrent-curation-cache.mjs";
+import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "../Curator/torrent-curation-cache.mjs";
 
 const pick = digit => ({ hash: digit.repeat(40), magnet: "magnet:?xt=urn:btih:" + digit.repeat(40), title: digit });
 

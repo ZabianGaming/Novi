@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { publishRows, resolvePublishServer } from "../scripts/torrent-curation-publish.mjs";
+import { publishRows, resolvePublishServer } from "../Curator/torrent-curation-publish.mjs";
 
 const day = "2026-11-07";
 const hash = digit => digit.repeat(40);

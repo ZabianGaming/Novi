@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { scanTitle, targetQueue } from "../scripts/torrent-curation-scan.mjs";
-import { existingCoverage, fillGaps } from "../scripts/torrent-curation-coverage.mjs";
+import { scanTitle, targetQueue } from "../Curator/torrent-curation-scan.mjs";
+import { existingCoverage, fillGaps } from "../Curator/torrent-curation-coverage.mjs";
 
 const hash = digit => digit.repeat(40);
 const release = (title, digit, seeders = 12) => ({

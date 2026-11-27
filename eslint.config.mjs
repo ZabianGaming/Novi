@@ -22,7 +22,7 @@ const eslintConfig = defineConfig([
     ".vite/**",
     "work/**",
     "outputs/**",
-    "tools/**",
+    "Curator/desktop/**",
     "knip.json",
   ]),
   eslint.configs.recommended,

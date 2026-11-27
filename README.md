@@ -101,6 +101,12 @@ and a loopback-only media worker at port 3101. Open
 `http://localhost:3000`. From another device on the same private network, open
 `http://SERVER-IP:3000` and allow inbound TCP 3000 in the host firewall.
 
+### Local curator on Windows
+
+Open **Novi Curation.exe** in [Curator](Curator). To build it from source, run
+`npm run build:curation-desktop` from the repository root. See the
+[local curation guide](docs/operations/local-torrent-curation.md) for setup and usage.
+
 ## First-run setup
 
 Novi intentionally keeps only two bootstrap secrets outside the UI. Generate
