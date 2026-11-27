@@ -703,13 +703,34 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const versionButton = !manualPlayback && !pending && context && canonicalItemId && !assetId && torboxDirectStreamingEnabled && sessionDelivery?.sourceId?.startsWith("source_torbox_")
     ? <button className={styles.versionButton} type="button" disabled={!tvControls && switchingVersion} aria-disabled={switchingVersion || undefined} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} title="Reject this copy and resume another at your current position">{switchingVersion ? "Switching version…" : "Try another version"}</button> : null;
 
+  const introSession = sessionDelivery?.id;
+  const deliveredIntro = sessionDelivery?.episodeMarkers?.intro;
+  const introTimelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : video.current?.duration ?? 0;
+  const lookupRuntime = Number.isFinite(introTimelineDuration) && (video.current?.readyState ?? 0) >= 1 && pendingSeek.current === null
+    ? Math.round(introTimelineDuration * 10) * 100 : 0;
+  const [communityIntro, setCommunityIntro] = useState<{ sessionId: string; marker: IntroMarker } | null>(null);
+  const lookupIntro = !deliveredIntro && !pending && !switchingVersion && (context?.mediaType === "series" || /^item_series_tvdb_\d+_s\d+_e\d+$/.test(canonicalItemId ?? ""));
+  useEffect(() => {
+    if (!lookupIntro || !introSession || lookupRuntime < 10_000 || lookupRuntime > 21_600_000) return;
+    const controller = new AbortController();
+    void fetch(`/api/v1/playback/sessions/${encodeURIComponent(introSession)}/community-intro?durationMs=${lookupRuntime}`, { signal: controller.signal }).then(async response => {
+      if (!response.ok) throw new Error("Intro lookup unavailable.");
+      const result = await response.json() as { status: string; intro?: IntroMarker };
+      if (controller.signal.aborted) return;
+      reportDiagnostic.current("intro-provider", { markerLookup: result.status });
+      if (result.status === "matched" && result.intro) setCommunityIntro({ sessionId: introSession, marker: result.intro });
+    }).catch(() => {
+      if (!controller.signal.aborted) reportDiagnostic.current("intro-provider", { markerLookup: "unavailable" });
+    });
+    return () => controller.abort();
+  }, [introSession, lookupIntro, lookupRuntime]);
+  const introMarker = deliveredIntro ?? (communityIntro?.sessionId === introSession ? communityIntro?.marker : undefined);
+
   function introAction(position: number) {
     const media = video.current;
-    const marker = sessionDelivery?.episodeMarkers?.intro;
-    if (!marker) return sessionDelivery?.providerStreaming ? "provider-conversion" : "no-marker";
+    if (!introMarker) return sessionDelivery?.providerStreaming ? "provider-conversion" : "no-marker";
     if (!media || media.readyState < 1 || media.error || media.ended || media.seeking || pendingSeek.current !== null || pending || waiting || switchingVersion) return "player-not-ready";
-    const timelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : media.duration;
-    const decision = introSkipDecision(marker, position, timelineDuration);
+    const decision = introSkipDecision(introMarker, position, introTimelineDuration);
     if (typeof decision !== "number" || tvControls) return decision;
     if (nativeVideoFullscreen) return "native-fullscreen";
     if (settingsOpen || subtitlesOpen) return "menu-open";
@@ -717,7 +738,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   }
   const introDecision = introAction(currentTime);
   const introStatus = typeof introDecision === "number" ? "shown" : introDecision;
-  const hasIntroMarker = Boolean(sessionDelivery?.episodeMarkers?.intro);
+  const hasIntroMarker = Boolean(introMarker);
   useEffect(() => {
     if (!tvControls && !pending && sessionDelivery?.id && (context?.mediaType === "series" || /^item_series_tvdb_\d+_s\d+_e\d+$/.test(canonicalItemId ?? ""))) {
       reportDiagnostic.current("intro-button", { introStatus, hasIntroMarker });

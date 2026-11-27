@@ -6,6 +6,7 @@ import * as progress from "@/app/api/v1/playback/progress/route";
 import { POST as delivery } from "@/app/api/v1/items/[itemId]/playback-info/route";
 import * as session from "@/app/api/v1/playback/sessions/[id]/route";
 import { POST as start } from "@/app/api/v1/playback/sessions/[id]/start/route";
+import { GET as communityIntro } from "@/app/api/v1/playback/sessions/[id]/community-intro/route";
 import { POST as renew } from "@/app/api/v1/playback/sessions/[id]/direct-url/route";
 import { GET as captions, POST as anotherCaption } from "@/app/api/v1/subtitles/english/route";
 import { POST as airlock } from "@/app/api/v1/library/airlock/route";
@@ -41,6 +42,7 @@ export async function standalonePlayer(request: Request, query: URLSearchParams,
   if (action === "errors" && write) run = reportErrors;
   // POST is "Try another subtitle"; the body is ignored and the file is named by the query.
   if (action === "captions") run = write ? anotherCaption : captions;
+  if (action === "community-intro" && request.method === "GET" && sessionId) run = input => communityIntro(input, context);
   if (write && sessionId) {
     if (action === "start") run = input => start(input, context);
     if (action === "renew") run = input => renew(input, context);

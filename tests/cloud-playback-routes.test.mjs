@@ -15,6 +15,7 @@ import * as httpProblem from "../modules/http/problem.ts";
 import * as sourceKey from "../modules/torbox/source-key.ts";
 import * as introMarkers from "../modules/playback/intro-markers.ts";
 import * as creditsMarkers from "../modules/playback/credits-markers.ts";
+import { theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
@@ -25,6 +26,33 @@ function compile(path, dependencies, env = {}) {
   return context.exports;
 }
 const sessionPath = "../app/api/v1/playback/sessions/[id]/";
+
+test("community intro reads are owned-session scoped and validate duration before calling the provider", async () => {
+  const id = "session_" + "a".repeat(32);
+  let user = null, session = null;
+  const calls = [];
+  const route = compile(sessionPath + "community-intro/route.ts", {
+    "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
+    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
+    "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
+    "@/modules/playback/theintrodb": { theIntroDbEpisode, lookupTheIntroDb: async (episode, duration) => { calls.push([episode, duration]); return { status: "no-data" }; } },
+  });
+  const invoke = (duration = "3415000", key = id) => route.GET(new Request(`https://novi.test/marker?durationMs=${duration}`), { params: Promise.resolve({ id: key }) });
+  assert.equal((await invoke()).status, 401);
+  user = { id: "viewer" };
+  assert.equal((await invoke("Infinity")).status, 400);
+  assert.equal((await invoke("3415000", "bad")).status, 400);
+  assert.equal((await invoke()).status, 404);
+  assert.deepEqual(calls, [[id, "viewer"]]);
+  session = { itemId: "item_series_tvdb_364412_s1_e4", state: "playing" };
+  const result = await invoke();
+  assert.deepEqual(await result.json(), { status: "no-data" });
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  assert.deepEqual(calls.at(-1), [{ series: 364412, season: 1, episode: 4 }, 3415000]);
+  session = { itemId: "item_movie_tvdb_364412", state: "playing" };
+  assert.deepEqual(await (await invoke()).json(), { status: "no-data" });
+  assert.deepEqual(calls.at(-1), [id, "viewer"]);
+});
 function fixture(path, overrides = {}) {
   const state = { user: { id: "viewer" }, session: { id: "session_one", deviceId: "device_one", sourceId: "source_one", itemId: "item_one", tokenRevision: 2, state: "opening", plan: { signature: "torbox-direct:session_one", video: {}, audio: {}, renditions: [], maxBitRate: 10 } }, source: { provider: "torbox", provider_key: "1:2" }, failAt: null, ...overrides };
   const calls = [];

@@ -61,6 +61,12 @@ test("intro diagnostics report each status once and allow only known status valu
   ] });
   assert.deepEqual(missing.detail, { introStatus: "no-marker", hasIntroMarker: false });
   assert.deepEqual(unexpected.detail, {});
+  const [lookup, invalidLookup] = validatePlaybackDiagnostics({ events: [
+    { event: "intro-provider", markerLookup: "version-mismatch", sourceUrl: "private" },
+    { event: "intro-provider", markerLookup: "unexpected-private-value" },
+  ] });
+  assert.deepEqual(lookup.detail, { markerLookup: "version-mismatch" });
+  assert.deepEqual(invalidLookup.detail, {});
 });
 
 test("progressing or paused media does not generate repeated stall samples", (context) => {

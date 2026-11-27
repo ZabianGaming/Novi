@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-26 - Look up Skip Intro markers in TheIntroDB
+
+- Use anonymous TheIntroDB v4 reads as a fallback for manual Skip Intro on web
+  and standalone TV. Match a known runtime group and require corroboration.
+- Keep reviewed file markers first and log community lookup outcomes. Credits
+  autoplay continues to use verified final credits.
+
 ## 2026-11-26 - Offer Next Episode after final credits begin
 
 - Browser and standalone TV playback offer Next Episode five seconds into a

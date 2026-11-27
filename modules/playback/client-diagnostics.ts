@@ -1,5 +1,6 @@
-const PLAYBACK_DIAGNOSTIC_EVENTS = new Set(["link-refresh-start", "link-prepared", "link-activated", "link-refresh-failed", "provider-conversion", "source-success", "frame-sample", "attached", "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied", "no-progress", "play-started", "play-blocked", "play-failed", "play-interrupted", "hls-error", "seek-requested", "seek-rejected", "intro-button"]);
+const PLAYBACK_DIAGNOSTIC_EVENTS = new Set(["link-refresh-start", "link-prepared", "link-activated", "link-refresh-failed", "provider-conversion", "source-success", "frame-sample", "attached", "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied", "no-progress", "play-started", "play-blocked", "play-failed", "play-interrupted", "hls-error", "seek-requested", "seek-rejected", "intro-button", "intro-provider"]);
 const INTRO_BUTTON_STATUSES = new Set(["shown", "no-marker", "provider-conversion", "invalid-marker", "timeline-unavailable", "duration-mismatch", "player-not-ready", "before-intro", "after-intro", "native-fullscreen", "menu-open"]);
+const INTRO_LOOKUP_STATUSES = new Set(["matched", "no-data", "version-mismatch", "ambiguous", "unavailable"]);
 
 /** Accept only bounded playback facts, never URLs, tokens or raw error messages. */
 export function validatePlaybackDiagnostics(input: unknown) {
@@ -18,6 +19,7 @@ export function validatePlaybackDiagnostics(input: unknown) {
       if (typeof row.introStatus === "string" && INTRO_BUTTON_STATUSES.has(row.introStatus)) detail.introStatus = row.introStatus;
       if (typeof row.hasIntroMarker === "boolean") detail.hasIntroMarker = row.hasIntroMarker;
     }
+    if (row.event === "intro-provider" && typeof row.markerLookup === "string" && INTRO_LOOKUP_STATUSES.has(row.markerLookup)) detail.markerLookup = row.markerLookup;
     if (Array.isArray(row.buffered)) detail.buffered = row.buffered.slice(-3).filter((range) => Array.isArray(range) && range.length === 2 && range.every((number) => typeof number === "number" && Number.isFinite(number) && number >= 0 && number <= 604800) && range[1] >= range[0]);
     return { event: row.event, detail };
   });

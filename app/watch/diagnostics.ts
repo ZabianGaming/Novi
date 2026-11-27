@@ -50,9 +50,11 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   };
   const record = (event: string, extra: Record<string, unknown> = {}) => {
     if (disposed || count >= 180) return;
-    if (event === "intro-button" && typeof extra.introStatus === "string") {
-      if (reportedIntroStatuses.has(extra.introStatus)) return;
-      reportedIntroStatuses.add(extra.introStatus);
+    const introStatus = event === "intro-button" ? extra.introStatus : event === "intro-provider" ? extra.markerLookup : null;
+    if (typeof introStatus === "string") {
+      const key = `${event}:${introStatus}`;
+      if (reportedIntroStatuses.has(key)) return;
+      reportedIntroStatuses.add(key);
     }
     count++; queue.push({ ...extra, ...mediaDiagnosticSnapshot(media), event, elapsedMs: Math.round(performance.now() - started), visibility: typeof document === "undefined" ? "unknown" : document.visibilityState });
     if (queue.length >= 8 || event === "error" || event === "play-blocked" || event === "hls-error") flush();

@@ -185,6 +185,18 @@
       if (!skipIntro.hidden && document.activeElement === skipIntro) { reveal(); toggle.focus(); }
       skipIntro.hidden = true;
     }
+    function findCommunityIntro(current) {
+      if (!current.id || current.intro || current.introLookup || current.context.mediaType !== "series" || !current.streamReady ||
+          !Number.isFinite(video.duration) || video.duration < 10 || video.duration > 21600) return;
+      current.introLookup = true;
+      var durationMs = Math.round(video.duration * 10) * 100;
+      call("community-intro", null, current, { id: current.id, durationMs: durationMs }).then(function (result) {
+        if (active(current) && !current.intro && result.status === "matched" && result.intro) {
+          current.intro = result.intro;
+          updateIntro();
+        }
+      }).catch(function () {});
+    }
     skipIntro.onclick = function () {
       var target = introTarget();
       if (target !== null) seek(target);
@@ -795,6 +807,7 @@
       // Some TV engines resume after a stall without firing "playing".
       if (state && notice.textContent === "Buffering..." && !video.paused && !video.seeking && video.readyState >= 3) show("");
       samplePosition(state);
+      if (state) findCommunityIntro(state);
       updateTimeline();
       updateNextCountdown();
       if (!state || state.completed || state.completionPending || Date.now() - (state.completionAttempt || 0) < 3000) return;

@@ -120,7 +120,16 @@ physical devices, including the Play action when autoplay needs a gesture.
 
 ## Phase 3 — Broader detection coverage
 
-Evaluate community providers against hand-labeled files in the background.
+The first community integration uses [TheIntroDB v4](https://theintrodb.github.io/theintrodb-npm/getting-started.html)
+for manual Skip Intro. Browser and standalone TV request it after the playback
+timeline is available when delivery lacks an exact-file intro marker. Novi
+looks up the episode ID and measured runtime, and uses one corroborated intro
+from a runtime group within two seconds. It rejects ambiguous markers and recap
+overlap. Public reads require no API key. This integration does not feed the
+credits countdown. It sends only the public series ID, season, episode and
+runtime to TheIntroDB and keeps a short in-memory cache.
+
+Evaluate community matches against hand-labeled files in the background.
 Record coverage and boundary errors per provider, including cuts with similar
 runtimes. Test audio fingerprinting on the local media worker for recurring
 intros, then evaluate visual and audio evidence near the end for credits.

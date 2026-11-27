@@ -207,6 +207,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   const key = "series:7:s1:e2";
   let rejectCaptions = false, rejectCompletion = true, offline = false, legacyKeepalive = false;
   let reviewedCredits = false;
+  let communityResult = {};
   const api = async (op, body, _signal, _query, keepalive) => {
     calls.push({ op, body, keepalive });
     // Chromium before 81 (older webOS) refuses keepalive requests that need a CORS preflight.
@@ -229,6 +230,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test",
       ...(calls.filter(call => call.op === "delivery").length === 1 ? { episodeMarkers: { intro: { startSeconds: 15, endSeconds: 35, durationSeconds: 1200 } } } : {}),
       ...(reviewedCredits ? { episodeMarkers: { credits: { startSeconds: 1000, durationSeconds: 1200 } } } : {}) };
+    if (op === "community-intro") return communityResult;
     if (op === "captions") {
       if (rejectCaptions) throw new Error("No captions");
       return { vtt: "WEBVTT\n" };
@@ -505,6 +507,17 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.currentTime = 1016; video.ontimeupdate();
   assert.equal(advanced, 4, "A key press cancels the credits countdown");
   assert.equal(next.hidden, false, "Manual Next Episode is still available");
+  element("player-close").onclick();
+
+  reviewedCredits = false;
+  communityResult = { status: "matched", intro: { startSeconds: 20, endSeconds: 40, durationSeconds: 1200 } };
+  await openEpisode(true, false);
+  video.currentTime = 25; video.ontimeupdate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(skipIntro.hidden, false, "A matched community intro powers the manual TV action");
+  skipIntro.onclick();
+  assert.equal(video.currentTime, 38);
+  assert.equal(next.hidden, true, "Community results leave the credits workflow alone");
   element("player-close").onclick();
 });
 

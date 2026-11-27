@@ -77,6 +77,11 @@ two-second lead-in, when a skip would seek backward. `hasIntroMarker` records
 whether the client received a marker. Use a fresh playback attempt on preview
 to capture these events.
 
+`playback.client.intro-provider` reports the optional TheIntroDB lookup
+outcome. `matched` is a candidate accepted for manual Skip Intro. `no-data`,
+`version-mismatch`, `ambiguous`, and `unavailable` explain why no community
+marker was applied. Use `intro-button` to see whether it actually appeared.
+
 Logs apply to new attempts after refreshing Novi; past Safari events cannot be
 reconstructed. Diagnostic failure does not interrupt video playback.
 
