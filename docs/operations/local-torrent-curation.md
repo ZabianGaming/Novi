@@ -7,10 +7,10 @@ scanner and Node runtime. The React interface uses the Microsoft Edge
 WebView2 Runtime and opens in dark mode by default. Use the theme button to
 switch themes. The app remembers your choice.
 
-Choose your Novi `.env.local` file if the app does
-not find it automatically. The file supplies TVDB and optional TorBox
-credentials, plus Supabase credentials for publishing. Publish targets use the
-existing preview deployment profile beside the configuration directory, or
+Choose your Novi `.env.local` file if the app does not find it automatically.
+The desktop app uses TVDB, TorBox and Supabase credentials to scan against saved
+coverage and publish results. Targets use the existing preview deployment profile
+beside the configuration directory, or
 `NOVI_CURATION_DEV_SERVER_ID` and `NOVI_PRODUCTION_SERVER_ID` in the environment file.
 
 Select **Dev / preview** or **Production**, set movie and TV show counts, and
