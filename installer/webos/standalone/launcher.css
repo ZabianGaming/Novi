@@ -171,8 +171,9 @@ body.signing-in main::after { display: none; }
 .player-spacer { flex: 1; }
 #player-timeline { width: 100%; margin: 0 0 16px; padding: 0; accent-color: #f5f6fc; }
 #player-time { white-space: nowrap; }
-#player-next { position: absolute; right: 48px; bottom: 144px; padding: 12px 22px; border-radius: 6px; border-color: transparent; color: #111; background: linear-gradient(#fff, #fff) no-repeat left center / 0% 100% #b5b5b5; font-weight: 700; }
-#player-skip-intro { position: absolute; right: 48px; bottom: 144px; padding: 12px 22px; border-radius: 6px; border-color: #d7d1e5; color: #fff; background: #211d2e; font-weight: 700; }
+#player-next, #player-skip-intro { position: absolute; right: 48px; bottom: 144px; padding: 12px 22px; border-radius: 6px; border-color: transparent; color: #111; font-weight: 700; }
+#player-next { background: linear-gradient(#fff, #fff) no-repeat left center / 0% 100% #b5b5b5; }
+#player-skip-intro { background: #fff; }
 #player-next.counting-down { background-size: var(--next-fill, 0%) 100%; transition: background-size 300ms linear; }
 @media (prefers-reduced-motion: reduce) { #player-next.counting-down { transition: none; } }
 @media (prefers-reduced-motion: reduce) { #player-controls { transition: none; } }

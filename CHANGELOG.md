@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-26 - Raise and restyle Skip Intro
+
+- Keep the browser action outside the auto-hiding playback controls, raise it
+  above the desktop control bar, and use a white button across players.
+
 ## 2026-11-26 - Accept separately reviewed TorBox conversion intro markers
 
 - Allow Skip Intro on a TorBox-compatible stream when its exact file and
