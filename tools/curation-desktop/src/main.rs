@@ -26,6 +26,7 @@ struct Queue {
     shows: u16,
     preset: &'static str,
     playlists: bool,
+    starter_only: bool,
 }
 
 impl Queue {
@@ -52,6 +53,7 @@ impl Queue {
             shows,
             preset,
             playlists,
+            starter_only: false,
         })
     }
 
@@ -66,6 +68,9 @@ impl Queue {
         ];
         if self.playlists {
             args.push("--include-playlists".into());
+        }
+        if self.starter_only {
+            args.push("--starter-only".into());
         }
         args
     }
@@ -99,7 +104,7 @@ impl Run {
                 "The last scan record is invalid.",
             )
         };
-        let [id, movies, shows, preset, playlists] = fields.as_slice() else {
+        let [id, movies, shows, preset, playlists, rest @ ..] = fields.as_slice() else {
             return Err(invalid());
         };
         let preset = match *preset {
@@ -108,10 +113,12 @@ impl Run {
             "cinema" => "cinema",
             _ => return Err(invalid()),
         };
+        let mut queue =
+            Queue::new(movies, shows, preset, *playlists == "true").map_err(|_| invalid())?;
+        queue.starter_only = rest == ["true"];
         Ok(Self {
             id: id.parse().map_err(|_| invalid())?,
-            queue: Queue::new(movies, shows, preset, *playlists == "true")
-                .map_err(|_| invalid())?,
+            queue,
         })
     }
 
@@ -119,12 +126,13 @@ impl Run {
         fs::write(
             data.join(format!("last-{}.txt", target.name())),
             format!(
-                "{} {} {} {} {}",
+                "{} {} {} {} {} {}",
                 self.id,
                 self.queue.movies,
                 self.queue.shows,
                 self.queue.preset,
-                self.queue.playlists
+                self.queue.playlists,
+                self.queue.starter_only
             ),
         )
     }
@@ -164,7 +172,14 @@ impl Drop for Runtime {
 
 enum Event {
     Line(String),
+    Reviews(serde_json::Value),
     Finished(String),
+}
+
+enum Review {
+    List,
+    Keep(u32),
+    Promote(u32),
 }
 
 struct Job {
@@ -177,6 +192,7 @@ struct Job {
     add_cached: bool,
     queue_uncached: bool,
     retry: bool,
+    review: Option<Review>,
 }
 impl Job {
     fn execute(&self, stop: &AtomicBool, events: &Sender<Event>) -> io::Result<()> {
@@ -204,13 +220,34 @@ impl Job {
                 profile.with_file_name("torbox-cache-budget.sqlite"),
             );
         }
+        if let Some(review) = &self.review {
+            command
+                .arg("review")
+                .arg("--target")
+                .arg(self.target.name())
+                .arg("--db")
+                .arg(&database);
+            match review {
+                Review::List => {}
+                Review::Keep(id) => {
+                    command.arg("--keep").arg(id.to_string());
+                }
+                Review::Promote(id) => {
+                    command.arg("--promote").arg(id.to_string());
+                }
+            }
+            return run_child(&mut command, stop, events);
+        }
         if self.scan {
             let mut scan = runtime.command();
             scan.current_dir(&self.data)
+                .env("NOVI_CURATION_PROFILE_PATH", &profile)
                 .arg("--env-file")
                 .arg(&self.config)
                 .arg(&scanner)
                 .arg("scan")
+                .arg("--target")
+                .arg(self.target.name())
                 .arg("--db")
                 .arg(&database)
                 .args(self.run.queue.args());
@@ -260,7 +297,11 @@ fn run_child(command: &mut Command, stop: &AtomicBool, events: &Sender<Event>) -
         let sender = events.clone();
         thread::spawn(move || {
             for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                let _ = sender.send(Event::Line(line));
+                let event = line
+                    .strip_prefix("NOVI_REVIEW ")
+                    .and_then(|payload| serde_json::from_str(payload).ok())
+                    .map_or_else(|| Event::Line(line), Event::Reviews);
+                let _ = sender.send(event);
             }
         })
     };
@@ -302,6 +343,7 @@ fn timestamp() -> u128 {
 fn launch(job: Job, stop: Arc<AtomicBool>, events: Sender<Event>) {
     thread::spawn(move || {
         let status = match job.execute(&stop, &events) {
+            Ok(()) if job.review.is_some() => "Pack review updated.".into(),
             Ok(()) if job.publish => "Publish complete.".into(),
             Ok(()) => "Scan complete. Review the activity before publishing.".into(),
             Err(error) => error.to_string(),

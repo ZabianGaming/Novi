@@ -1,4 +1,4 @@
-use super::{launch, timestamp, Event, Job, Queue, Run, Target};
+use super::{launch, timestamp, Event, Job, Queue, Review, Run, Target};
 use serde::Deserialize;
 use serde_json::json;
 use std::borrow::Cow;
@@ -56,6 +56,11 @@ enum Request {
         dark: bool,
     },
     Stop,
+    Review {
+        production: bool,
+        decision: Option<String>,
+        id: Option<u32>,
+    },
     Run {
         action: Action,
         production: bool,
@@ -63,6 +68,8 @@ enum Request {
         shows: String,
         preset: String,
         playlists: bool,
+        #[serde(default)]
+        starter_only: bool,
         #[serde(flatten)]
         publishing: Publishing,
     },
@@ -81,6 +88,7 @@ struct App {
     dark: bool,
     status: String,
     log: VecDeque<String>,
+    reviews: Option<serde_json::Value>,
     events: Option<mpsc::Receiver<Event>>,
     stop: Option<Arc<AtomicBool>>,
     closing: bool,
@@ -96,6 +104,7 @@ impl App {
             dark,
             status: "Ready".into(),
             log: VecDeque::new(),
+            reviews: None,
             events: None,
             stop: None,
             closing: false,
@@ -112,7 +121,7 @@ impl App {
     fn send(&self, web: &WebView) {
         let state = json!({
             "config": self.config, "dark": self.dark, "status": self.status, "busy": self.events.is_some(),
-            "log": self.log, "devLast": Run::load(&self.data, Target::Dev).is_ok(),
+            "log": self.log, "reviews": self.reviews, "devLast": Run::load(&self.data, Target::Dev).is_ok(),
             "productionLast": Run::load(&self.data, Target::Production).is_ok(),
         });
         let _ = web.evaluate_script(&format!(
@@ -199,6 +208,9 @@ impl App {
         self.events = Some(receiver);
         self.stop = Some(stop.clone());
         self.log.clear();
+        if matches!(action, Action::Start | Action::Resume) {
+            self.reviews = None;
+        }
         let scan = !matches!(action, Action::Publish);
         self.status = if scan { "Scanning…" } else { "Publishing…" }.into();
         self.push(format!(
@@ -219,6 +231,45 @@ impl App {
                 add_cached: publishing.add_cached,
                 queue_uncached: publishing.queue_uncached,
                 retry: matches!(action, Action::Resume),
+                review: None,
+            },
+            stop,
+            sender,
+        );
+    }
+
+    fn review(&mut self, hwnd: HWND, target: Target, review: Review) {
+        if self.events.is_some() {
+            return;
+        }
+        let Some(config) = self.config.clone().filter(|path| path.is_file()) else {
+            self.status = "Choose a valid Novi environment file.".into();
+            return;
+        };
+        let Ok(run) = Run::load(&self.data, target) else {
+            self.status = "Run a scan for this target first.".into();
+            return;
+        };
+        if matches!(review, Review::Promote(_)) && message(hwnd,
+            &format!("Make the verified pack the default on {}? TorBox may add the cached pack to your account.", target.name()),
+            MB_YESNO | MB_DEFBUTTON2 | MB_ICONWARNING) != IDYES { return; }
+        let (sender, receiver) = mpsc::channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.events = Some(receiver);
+        self.stop = Some(stop.clone());
+        self.status = "Checking pack review…".into();
+        launch(
+            Job {
+                data: self.data.clone(),
+                config,
+                target,
+                run,
+                scan: false,
+                publish: false,
+                add_cached: false,
+                queue_uncached: false,
+                retry: false,
+                review: Some(review),
             },
             stop,
             sender,
@@ -238,6 +289,7 @@ impl App {
             changed = true;
             match event {
                 Event::Line(line) => self.push(line),
+                Event::Reviews(reviews) => self.reviews = Some(reviews),
                 Event::Finished(status) => {
                     self.events = None;
                     self.stop = None;
@@ -394,6 +446,26 @@ pub fn run(data: PathBuf) {
                         }
                     }
                     Request::Stop => app.stop(),
+                    Request::Review {
+                        production,
+                        decision,
+                        id,
+                    } => {
+                        let target = if production {
+                            Target::Production
+                        } else {
+                            Target::Dev
+                        };
+                        let review = match (decision.as_deref(), id) {
+                            (None, None) => Some(Review::List),
+                            (Some("keep"), Some(id)) => Some(Review::Keep(id)),
+                            (Some("promote"), Some(id)) => Some(Review::Promote(id)),
+                            _ => None,
+                        };
+                        if let Some(review) = review {
+                            app.review(hwnd, target, review);
+                        }
+                    }
                     Request::Run {
                         action,
                         production,
@@ -401,6 +473,7 @@ pub fn run(data: PathBuf) {
                         shows,
                         preset,
                         playlists,
+                        starter_only,
                         publishing,
                     } => {
                         let preset = match preset.as_str() {
@@ -417,7 +490,10 @@ pub fn run(data: PathBuf) {
                             hwnd,
                             action,
                             target,
-                            Queue::new(&movies, &shows, preset, playlists),
+                            Queue::new(&movies, &shows, preset, playlists).map(|mut queue| {
+                                queue.starter_only = starter_only;
+                                queue
+                            }),
                             publishing,
                         );
                     }

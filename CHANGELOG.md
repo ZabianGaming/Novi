@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-11-27 - Check saved coverage before local curation
+
+- Target-aware scans keep manual versions and verified cached picks, then search
+  for uncovered titles and episodes. Search quotas skip already-covered titles.
+- TV starter scans prioritize current-year premieres and look for a cached S1E1,
+  retaining verified additional coverage from season and multi-season packs.
+- The desktop app can review overlapping packs and explicitly promote a verified
+  pack to the manual default. Publishing rechecks coverage and protects manual
+  mappings through the additive `202611270001_coverage_aware_curation.sql` migration.
+
 ## 2026-11-26 - Delete merged branches after each release
 
 - `AGENTS.md` now requires deleting a merged branch locally and on GitHub (and

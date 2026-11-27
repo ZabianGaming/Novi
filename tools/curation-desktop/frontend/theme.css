@@ -39,7 +39,7 @@ button, select { cursor: pointer; }
 h1, h2, p { margin: 0; }
 h1 { font-size: 28px; font-weight: 650; letter-spacing: -.035em; line-height: 1.2; }
 h2 { font-size: 16px; font-weight: 650; }
-.workspace { width: min(100%, 960px); height: 100vh; min-height: 640px; margin: auto; padding: 24px; display: grid; grid-template-rows: auto auto minmax(160px, 1fr); gap: 16px; }
+.workspace { width: min(100%, 960px); min-height: 100vh; margin: auto; padding: 24px; display: grid; grid-template-rows: auto auto auto minmax(160px, 1fr); gap: 16px; }
 .page-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 2px; }
 .page-heading p { margin-top: 5px; color: var(--text-secondary); }
 .panel { background: var(--bg-secondary); border: 1px solid var(--border-secondary); border-radius: 12px; box-shadow: var(--shadow-xs); overflow: hidden; }
@@ -88,9 +88,18 @@ h2 { font-size: 16px; font-weight: 650; }
 }
 .activity textarea::placeholder { color: var(--text-tertiary); }
 .activity textarea:focus-visible { outline-offset: -3px; }
+.review-empty { padding: 0 16px 13px; color: var(--text-secondary); }
+.review-list { list-style: none; padding: 0; margin: 0; max-height: 340px; overflow: auto; }
+.review-list li { padding: 12px 16px; border-top: 1px solid var(--border-secondary); }
+.review-list dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin: 8px 0; }
+.review-list dt { font-weight: 600; color: var(--text-secondary); }
+.review-list dd { margin: 2px 0 0; overflow-wrap: anywhere; }
+.review-list small { display: block; margin-top: 3px; color: var(--text-tertiary); }
+.review-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 620px) {
-    .workspace { height: auto; min-height: 100vh; padding: 16px; grid-template-rows: auto auto minmax(190px, 1fr); }
+    .workspace { padding: 16px; grid-template-rows: auto auto auto minmax(190px, 1fr); }
     .scan-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .options { grid-template-columns: 1fr; }
     .stop { margin-inline-start: 0; }
+    .review-list dl { grid-template-columns: 1fr; }
 }

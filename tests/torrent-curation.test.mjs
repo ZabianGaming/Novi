@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scanTitle, targetQueue } from "../scripts/torrent-curation-scan.mjs";
+import { existingCoverage, fillGaps } from "../scripts/torrent-curation-coverage.mjs";
 
 const hash = digit => digit.repeat(40);
 const release = (title, digit, seeders = 12) => ({
@@ -99,4 +100,48 @@ test("a targeted episode refresh does not search the show or season", async () =
   const result = await scanTitle(title, { ...dependencies, onlyScope: 20001 });
   assert.deepEqual(dependencies.searched, ["Example Show S02E01"]);
   assert.deepEqual(result.selections[0].coverage, [20001]);
+});
+
+test("a cached automatic movie and a manual movie both bypass discovery", async () => {
+  const movie = { name: "Example Film", tvdbId: 1, year: "2020", mediaType: "movie", runtime: 100 };
+  const dependencies = fixture({}, {});
+  const save = { manual: [], automatic: [{ hash: hash("a"), scope: 0, preset: "balanced", coverage: [] }] };
+  const cached = new Map([[hash("a"), [file("Example.Film.2020.1080p.mkv", 1_667_000_000)]]]);
+  const covered = existingCoverage(movie, asOf, "balanced", save, cached);
+  assert.equal((await scanTitle(movie, { ...dependencies, savedCoverage: covered })).covered, true);
+  assert.equal(existingCoverage(movie, asOf, "balanced", save, new Map()).covered.size, 0);
+  const manual = existingCoverage(movie, asOf, "balanced", { ...save, manual: [{ season: 0, episode: 0 }] }, new Map());
+  assert.equal((await scanTitle(movie, { ...dependencies, savedCoverage: manual })).covered, true);
+  assert.deepEqual(dependencies.searched, []);
+});
+
+test("a verified multi-season pack fills gaps without replacing the manual default", async () => {
+  const dependencies = fixture({ "Example Show": [release("Example.Show.S01-S02.1080p", "a")] }, {
+    [hash("a")]: ["Example.Show.S01E01.mkv", "Example.Show.S01E02.mkv", "Example.Show.S02E01.mkv"].map(name => file(name, 500_000_000)),
+  });
+  const saved = { preference: { default_source_hash: hash("b") }, manual: [1, 2].map(ep => ({ season: 1, episode: ep, hash: hash("b") })), automatic: [] };
+  const savedCoverage = { ...existingCoverage(series, asOf, "balanced", saved, new Map()), saved };
+  const result = await scanTitle(series, { ...dependencies, savedCoverage });
+  assert.deepEqual(dependencies.searched, ["Example Show"]);
+  assert.deepEqual(result.selections.map(pick => pick.coverage), [[20001]]);
+  assert.equal(result.reviews[0].defaultHash, hash("b"));
+  assert.deepEqual(result.reviews[0].coverage.map(file => [file.season, file.episode]), [[1, 1], [1, 2], [2, 1]]);
+  assert.equal(result.missing, 0);
+});
+
+test("TV starter mode caches the correct S1E1 and skips searches for subsequent episodes", async () => {
+  const dependencies = fixture({ "Example Show S01E01": [release("Example.Show.S01E01.1080p", "a"), release("Example.Show.S01E01.1080p.HEVC", "b")] }, {
+    [hash("a")]: [file("Example.Show.S01E02.1080p.mkv", 500_000_000)],
+    [hash("b")]: [file("Example.Show.S01E01.1080p.mkv", 500_000_000)],
+  });
+  const result = await scanTitle(series, { ...dependencies, starterOnly: true });
+  assert.deepEqual(dependencies.searched, ["Example Show", "Example Show S01", "Example Show S01E01"]);
+  assert.deepEqual(result.selections.map(pick => [pick.hash, pick.coverage]), [[hash("b"), [10001]]]);
+});
+
+test("publishing a wide pack uses a narrower scope when the scope already contains a valid pick", () => {
+  const row = { media_type: "series", scope: 0, coverage: [10001, 20001, 20002], preset: "balanced" };
+  const saved = { automatic: [{ scope: 0, coverage: [10001], preset: "balanced" }] };
+  const proposals = fillGaps(row, saved, { covered: new Set([10001]), stale: [] });
+  assert.deepEqual(proposals.map(pick => [pick.scope, pick.coverage]), [[20000, [20001, 20002]]]);
 });
