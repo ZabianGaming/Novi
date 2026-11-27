@@ -41,6 +41,7 @@ function fixture(path, overrides = {}) {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
     "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: repository, InvalidSessionTransitionError: InvalidTransition },
+    "@/modules/playback/next-episode-preparation": { prepareAfterPlaybackStarts: () => { calls.push("prepare"); } },
     "@/modules/playback/transcode-repository": { D1TranscodeRepository: class {} },
     "@/modules/library/quality": quality,
     "@/modules/library/client": { LocalLibraryClient: class {} },
@@ -59,6 +60,18 @@ function fixture(path, overrides = {}) {
   };
   return { route: compile(sessionPath + path, dependencies), calls, state };
 }
+
+test("the start route schedules preparation only after a successful owned playback transition", async () => {
+  const f = fixture("start/route.ts"); f.state.session.state = "playing";
+  assert.equal((await invoke(f)).status, 200);
+  assert.deepEqual(f.calls, ["transition", "prepare"]);
+  const missing = fixture("start/route.ts", { session: null });
+  assert.equal((await invoke(missing)).status, 404);
+  assert.deepEqual(missing.calls, ["transition"]);
+  const signedOut = fixture("start/route.ts", { user: null });
+  assert.equal((await invoke(signedOut)).status, 401);
+  assert.deepEqual(signedOut.calls, []);
+});
 function invoke(f, method = "POST", body) {
   return f.route[method](new Request("https://novi.test/playback?token=signed", { method, ...(body !== undefined ? { body: typeof body === "string" ? body : JSON.stringify(body), headers: { "content-type": "application/json" } } : {}) }), { params: Promise.resolve({ id: "session_one", rendition: "source", file: "index.m3u8" }) });
 }

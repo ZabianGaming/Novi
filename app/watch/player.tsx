@@ -420,7 +420,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   useEffect(() => { stopTarget.current = sessionDelivery?.id ? `/api/v1/playback/sessions/${sessionDelivery.id}` : compatibleDelivery ? playbackStopHref(fallbackHlsHref) : null; }, [compatibleDelivery, fallbackHlsHref, sessionDelivery]);
 
-  useSessionHeartbeat(video, sessionDelivery?.id);
+  useSessionHeartbeat(video, sessionDelivery?.id, context?.mediaType === "series");
 
   /**
    * Stop pulling media and tell the server to stop producing it. Without this the

@@ -10,6 +10,11 @@ export function hasEpisodeLabel(value: string) {
   return episodeMarkers(value).length > 0 || /(?:^|[^a-z0-9])(?:ep?|episode)[ ._-]*\d+|(?:^|\s|\])-[ ._-]*\d+|(?:^|[^a-z0-9])\d{4,7}(?=$|[^a-z0-9])/i.test(value);
 }
 
+export function completeSeriesTitle(value: string) {
+  const marker = /(^|[^a-z0-9])(?:complete(?:[ ._-]+series)?|all[ ._-]+seasons|full[ ._-]+series)(?![a-z0-9])/i;
+  return marker.test(value) ? value.replace(marker, "$1 ") : null;
+}
+
 /** Ranges describe candidate packs only; the requested file is checked separately. */
 export function matchesSeasonPack(value: string, season: number) {
   if (episodeMarkers(value).length) return false;

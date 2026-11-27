@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-27 - Find episode packs and prepare the next aired episode
+
+- Watch Now checks verified cached season and multi-season packs when a TV
+  episode has no immediately available exact match.
+- Web and TV playback starts prepare the immediate aired successor in the
+  background. Novi reuses an existing copy or adds one eligible release to
+  TorBox. Hosted preparation is deduplicated by the additive
+  `202611270002_next_episode_preparation.sql` migration.
+
 ## 2026-11-27 - Clarify local curation scan results
 
 - Report picks found, missing episodes, and provider errors separately. Skipped

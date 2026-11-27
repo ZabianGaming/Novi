@@ -4,7 +4,7 @@ import type { AcquisitionInput, WatchState } from "./service.ts";
 import { WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
 
 type TraceInput = Pick<AcquisitionInput, "tvdbId" | "mediaType" | "season" | "episode" | "userId" | "deviceId">;
-type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number };
+type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number };
 
 /** One durable, allowlisted summary per selection; never store raw requests or provider responses. */
 export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) {

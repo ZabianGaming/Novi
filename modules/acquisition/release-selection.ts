@@ -3,7 +3,7 @@ import type { NormalizedIndexerResult } from "../indexers/types";
 import type { SearchProfile } from "../profiles/search-profiles";
 import type { TorBoxDownload } from "../torbox/client";
 import { animeAudioTier } from "./anime.ts";
-import { matchesEpisodeRelease } from "./episode-scope.ts";
+import { completeSeriesTitle, matchesEpisodeRelease } from "./episode-scope.ts";
 import { rankBrowserCandidates } from "./playback-profile.ts";
 import { evaluateIndexerRelease } from "./release-identity.ts";
 import { acceptsPlaybackLanguage } from "./release-language.ts";
@@ -24,6 +24,8 @@ interface ReleaseSelectionInput extends HdrContext {
   minimumAudioTier?: number;
   runtimeMinutes?: number | null;
   seasonEpisodeCount?: number | null;
+  /** Extra title forms are permitted only when TorBox will verify the exact file. */
+  cachedPackSearch?: boolean;
 }
 
 /** The production acquisition decision, kept pure so fixture tests exercise the exact same path. */
@@ -47,12 +49,15 @@ export function isRelevantRelease(candidate: NormalizedIndexerResult, input: Rel
   if (!acceptsPlaybackLanguage(candidate.title, input.isAnime, language, input.title, input.episodeName)) return false;
   if (language === "english" && candidate.languageTags?.some(tag => !acceptsPlaybackLanguage(`[${tag}]`, false, language))) return false;
   if (!hasPlausibleMediaIntent(candidate.title, input.title, input.mediaType, input.year, candidate.providerId)) return false;
-  if (!evaluateIndexerRelease(candidate.title, input, candidate.categories, candidate.providerId).accepted) return false;
+  const complete = input.cachedPackSearch ? completeSeriesTitle(candidate.title) : null;
+  const identity = evaluateIndexerRelease(complete ?? candidate.title, complete ? { ...input, season: null } : input, candidate.categories, candidate.providerId);
+  if (!identity.accepted) return false;
   if (input.mediaType !== "series") return true;
   const scope = input.query.match(/\bS(\d{1,3})(?:E(\d{1,4}))?\b/i);
   const season = input.season ?? (scope ? Number(scope[1]) : null);
   const episode = input.episode ?? (scope?.[2] ? Number(scope[2]) : null);
-  return season == null || matchesEpisodeRelease(candidate.title, season, episode, input.isAnime ? input.absoluteEpisode : null);
+  return season == null || matchesEpisodeRelease(candidate.title, season, episode, input.isAnime ? input.absoluteEpisode : null)
+    || Boolean(complete && identity.identity.mediaType !== "series");
 }
 
 function matchesRejectedDownload(candidate: NormalizedIndexerResult, rejected: TorBoxDownload[]) {

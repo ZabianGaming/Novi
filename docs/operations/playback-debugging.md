@@ -1,5 +1,18 @@
 # Playback debugging
 
+TV Watch Now starts with exact-episode discovery. If that yields no usable cached
+source, it can check season and series text queries. Broader results need a
+TorBox file list that contains a playable match for the exact episode. Hosted
+fallback caps each text round to two indexers to stay within the request budget.
+
+When a web or TV playback session starts, Novi validates the immediate successor
+against TVDB. An unknown or future air date stops preparation. It checks the
+current pack and other account copies before adding one release to TorBox.
+Cached packs need a verified file. An eligible exact-episode release can start
+downloading in the background when no verified cached pick is available.
+Activity traces identify this work with the `next-episode` mode. Hosted starts
+deduplicate per server and TorBox account for ten minutes.
+
 ## Local diagnostics
 
 - The web terminal contains Vite, request, and build errors. Terminal output is
