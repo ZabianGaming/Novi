@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-27 - Show local curation scan activity by title
+
+- The desktop Activity header shows the current movie or show. Scan log entries
+  include title names, local timestamps, and elapsed time for completed searches.
+
 ## 2026-11-27 - Check saved coverage before local curation
 
 - Target-aware scans keep manual versions and verified cached picks, then search

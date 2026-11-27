@@ -107,7 +107,10 @@ async function main() {
   try {
     db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
       + "CREATE TABLE IF NOT EXISTS targets (position INTEGER PRIMARY KEY, media_type TEXT NOT NULL, tvdb_id INTEGER NOT NULL,"
-      + " status TEXT NOT NULL DEFAULT 'pending', result TEXT);");
+      + " status TEXT NOT NULL DEFAULT 'pending', result TEXT, title_name TEXT);");
+    if (!db.prepare("PRAGMA table_info(targets)").all().some(column => column.name === "title_name")) {
+      db.exec("ALTER TABLE targets ADD COLUMN title_name TEXT");
+    }
     const existing = db.prepare("SELECT value FROM settings WHERE key='run'").get();
     if (existing && topMovies !== null && JSON.parse(existing.value).topMovies !== topMovies) {
       throw new Error("Use a new database to start a different top-movies scan.");
@@ -135,11 +138,11 @@ async function main() {
       const premieres = run.starterOnly && run.quotas?.series ? await tvdb.recentSeriesTitles(0, run.asOf.slice(0, 4)) : [];
       const queue = targetQueue([...premieres.filter(title => !title.releaseDate || title.releaseDate <= run.asOf), ...playlists, ...starterTitles, ...movieTitles, ...seriesTitles])
         .filter(target => !run.quotas || run.quotas[target.mediaType] > 0);
-      const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id) VALUES (?, ?, ?)");
+      const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id, title_name) VALUES (?, ?, ?, ?)");
       db.exec("BEGIN IMMEDIATE");
       try {
         db.prepare("INSERT INTO settings VALUES ('run', ?)").run(JSON.stringify(run));
-        queue.forEach(({ mediaType, tvdbId }, index) => insert.run(index, mediaType, tvdbId));
+        queue.forEach(({ mediaType, tvdbId, name }, index) => insert.run(index, mediaType, tvdbId, name ?? null));
         db.exec("COMMIT");
       } catch (error) {
         db.exec("ROLLBACK");
@@ -159,6 +162,7 @@ async function main() {
       }
     }
     const save = db.prepare("UPDATE targets SET status=?, result=? WHERE position=?");
+    const rememberName = db.prepare("UPDATE targets SET title_name=? WHERE position=?");
     let lastSearch = 0;
     const search = async (query, context) => {
       await delay(Math.max(0, 1000 - (Date.now() - lastSearch)));
@@ -198,39 +202,76 @@ async function main() {
     for await (const row of scanQueue(db, tvdb, run, rows, attempted)) {
       if (processed >= maxTitles) break;
       if (row.status === "pending" && run.quotas && (attempted.get(row.media_type) ?? 0) >= run.quotas[row.media_type]) continue;
+      const label = targetKey(row.media_type, row.tvdb_id);
+      let name = activityName(row.title_name) || label;
+      const started = performance.now();
+      showCurrent(`Checking ${name}`);
+      logActivity(`Started ${name}`);
       if (connection && !batch.includes(row.position)) {
         const targets = [row, ...db.prepare("SELECT * FROM targets WHERE position > ? AND status='pending' ORDER BY position LIMIT 24").all(row.position)];
         saved = await readCoverage(connection.client, connection.serverId, connection.account, targets);
         cached = await cachedCoverage(saved, run.preset, cachedFiles);
         batch = targets.map(target => target.position);
       }
-      const label = row.media_type + ":" + row.tvdb_id;
       try {
         const existing = saved.get(label);
         const title = row.media_type === "movie" && existing?.manual.length
-          ? { name: label, mediaType: "movie" } : await tvdb.getTitle(row.media_type, row.tvdb_id);
+          ? { name, mediaType: "movie" } : await tvdb.getTitle(row.media_type, row.tvdb_id);
+        name = activityName(title.name) || name;
+        if (name !== label && name !== row.title_name) rememberName.run(name, row.position);
         const asOf = run.scanThrough ?? run.asOf;
         const coverage = existing && { ...existingCoverage(title, asOf, run.preset, existing, cached), saved: existing };
-        const result = { ...await scanTitle(title, { ...run, asOf, search, cachedFiles, findCollections, savedCoverage: coverage }), asOf };
+        let searching = false;
+        const markSearch = () => {
+          if (searching) return;
+          searching = true;
+          showCurrent(`Searching ${name}`);
+          if (!row.title_name) logActivity(`Searching ${name}`);
+        };
+        const result = { ...await scanTitle(title, {
+          ...run, asOf, cachedFiles, savedCoverage: coverage,
+          search: (...args) => { markSearch(); return search(...args); },
+          findCollections: item => { markSearch(); return findCollections(item); },
+        }), asOf };
         if (result.covered) {
           const reviews = row.result ? JSON.parse(row.result).reviews : undefined;
           save.run("covered", JSON.stringify({ ...result, reviews }), row.position);
+          logActivity(`${name} · Skipped (already covered or no aired target)`);
           skipped++;
           if (row.status !== "pending") attempted.set(row.media_type, attempted.get(row.media_type) - 1);
           continue;
         }
         const status = result.missing || result.providerFailures ? "partial" : "done";
         save.run(status, JSON.stringify(result), row.position);
-        console.log(label + " " + status + " (" + result.selections.length + " picks, " + result.missing + " missing)");
+        const errors = result.providerFailures ? `, ${result.providerFailures} provider errors` : "";
+        logActivity(`${name} (${label}) · ${status} in ${elapsed(started)} (${result.selections.length} picks, ${result.missing} missing${errors})`);
       } catch (error) {
         save.run("failed", row.result, row.position);
-        console.error(label + " failed (" + (error.code || error.name || "error") + ")");
+        logActivity(`${name} (${label}) · Failed after ${elapsed(started)} (${error.code || error.name || "error"})`);
       }
       processed++;
       if (row.status === "pending") attempted.set(row.media_type, (attempted.get(row.media_type) ?? 0) + 1);
     }
-    console.log(`${processed} titles searched or attempted. ${skipped} titles already covered or have no aired target.`);
-  } finally { db.close(); }
+    logActivity(`${processed} titles searched or attempted. ${skipped} titles already covered or have no aired target.`);
+  } finally { showCurrent(null); db.close(); }
+}
+
+function activityName(name) {
+  return String(name ?? "").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").trim();
+}
+
+function logActivity(message) {
+  const time = new Date().toLocaleTimeString("en-GB", { hour12: false });
+  console.log(`[${time}] ${message}`);
+}
+
+function showCurrent(message) {
+  if (process.env.NOVI_CURATION_DESKTOP === "1") console.log(`NOVI_SCAN ${JSON.stringify(message)}`);
+}
+
+function elapsed(started) {
+  const seconds = Math.round((performance.now() - started) / 1000);
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 async function* scanQueue(db, tvdb, run, rows, attempted) {
@@ -238,7 +279,7 @@ async function* scanQueue(db, tvdb, run, rows, attempted) {
   if (!run.quotas) return;
   const existing = new Set(db.prepare("SELECT media_type,tvdb_id FROM targets").all().map(row => targetKey(row.media_type, row.tvdb_id)));
   let position = db.prepare("SELECT coalesce(max(position), -1) + 1 AS next FROM targets").get().next;
-  const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id) VALUES (?, ?, ?)");
+  const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id, title_name) VALUES (?, ?, ?, ?)");
   const save = db.prepare("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
   for (const media_type of ["movie", "series"]) {
     const pageKey = `page:${media_type}`;
@@ -253,8 +294,8 @@ async function* scanQueue(db, tvdb, run, rows, attempted) {
           const key = targetKey(media_type, title.tvdbId);
           if (existing.has(key) || (title.releaseDate && title.releaseDate > run.asOf)) continue;
           existing.add(key);
-          insert.run(position, media_type, title.tvdbId);
-          pending.push({ position: position++, media_type, tvdb_id: title.tvdbId, status: "pending" });
+          insert.run(position, media_type, title.tvdbId, title.name ?? null);
+          pending.push({ position: position++, media_type, tvdb_id: title.tvdbId, title_name: title.name, status: "pending" });
         }
         save.run(pageKey, String(page + 1));
         db.exec("COMMIT");

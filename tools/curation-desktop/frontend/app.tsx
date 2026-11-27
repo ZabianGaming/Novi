@@ -7,6 +7,7 @@ interface Snapshot {
     config: string | null;
     dark: boolean;
     status: string;
+    currentScan: string | null;
     busy: boolean;
     log: string[];
     devLast: boolean;
@@ -29,7 +30,7 @@ interface PackReview {
     currentExample?: string;
 }
 
-const initial: Snapshot = { config: null, dark: true, status: "Ready", busy: false, log: [], devLast: false, productionLast: false, reviews: null };
+const initial: Snapshot = { config: null, dark: true, status: "Ready", currentScan: null, busy: false, log: [], devLast: false, productionLast: false, reviews: null };
 
 function send(request: object) {
     (window as Window & { ipc?: { postMessage: (message: string) => void } }).ipc?.postMessage(JSON.stringify(request));
@@ -162,7 +163,10 @@ function App() {
         </section>
 
         <section className="panel activity" aria-labelledby="activity-heading">
-            <div className="activity-heading"><h2 id="activity-heading">Activity</h2>
+            <div className="activity-heading">
+                <div className="activity-label"><h2 id="activity-heading">Activity</h2>
+                    <span className="activity-current" aria-live="polite" title={state.currentScan ?? undefined}>{state.currentScan}</span>
+                </div>
                 <span className="status" role="status">{state.busy && <span className="status-dot" aria-hidden="true" />}{state.status}</span>
             </div>
             <textarea ref={log} aria-label="Scan output" readOnly value={state.log.join("\n")} placeholder="Scan and publish progress will appear here." />

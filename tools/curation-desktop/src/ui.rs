@@ -87,6 +87,7 @@ struct App {
     config: Option<PathBuf>,
     dark: bool,
     status: String,
+    current_scan: Option<String>,
     log: VecDeque<String>,
     reviews: Option<serde_json::Value>,
     events: Option<mpsc::Receiver<Event>>,
@@ -103,6 +104,7 @@ impl App {
             config,
             dark,
             status: "Ready".into(),
+            current_scan: None,
             log: VecDeque::new(),
             reviews: None,
             events: None,
@@ -121,6 +123,7 @@ impl App {
     fn send(&self, web: &WebView) {
         let state = json!({
             "config": self.config, "dark": self.dark, "status": self.status, "busy": self.events.is_some(),
+            "currentScan": self.current_scan,
             "log": self.log, "reviews": self.reviews, "devLast": Run::load(&self.data, Target::Dev).is_ok(),
             "productionLast": Run::load(&self.data, Target::Production).is_ok(),
         });
@@ -289,10 +292,12 @@ impl App {
             changed = true;
             match event {
                 Event::Line(line) => self.push(line),
+                Event::CurrentScan(current) => self.current_scan = current,
                 Event::Reviews(reviews) => self.reviews = Some(reviews),
                 Event::Finished(status) => {
                     self.events = None;
                     self.stop = None;
+                    self.current_scan = None;
                     self.status = status;
                 }
             }

@@ -23,6 +23,8 @@ export function targetQueue(items) {
     if (!Number.isSafeInteger(tvdbId) || tvdbId < 1 || !["movie", "series"].includes(mediaType)) continue;
     const key = mediaType + ":" + tvdbId;
     if (!targets.has(key)) targets.set(key, { tvdbId, mediaType });
+    const name = item.name || item.title;
+    if (name && !targets.get(key).name) targets.get(key).name = name;
   }
   return [...targets.values()];
 }
