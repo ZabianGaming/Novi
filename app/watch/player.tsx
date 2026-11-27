@@ -10,7 +10,7 @@ import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
-import { introSkipTarget, type IntroMarker } from "@/modules/playback/intro-markers";
+import { introSkipDecision, type IntroMarker } from "@/modules/playback/intro-markers";
 import { resolutionLabel } from "@/modules/library/quality";
 import { saveMyContentProgress } from "../my-content/progress-client";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
@@ -697,15 +697,31 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const versionButton = !manualPlayback && !pending && context && canonicalItemId && !assetId && torboxDirectStreamingEnabled && sessionDelivery?.sourceId?.startsWith("source_torbox_")
     ? <button className={styles.versionButton} type="button" disabled={!tvControls && switchingVersion} aria-disabled={switchingVersion || undefined} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} title="Reject this copy and resume another at your current position">{switchingVersion ? "Switching version…" : "Try another version"}</button> : null;
 
-  function availableIntro(position: number) {
+  function introAction(position: number) {
     const media = video.current;
-    if (!media || media.readyState < 1 || media.error || media.ended || media.seeking || pendingSeek.current !== null || pending || waiting || switchingVersion || sessionDelivery?.providerStreaming) return null;
+    if (sessionDelivery?.providerStreaming) return "provider-conversion";
+    const marker = sessionDelivery?.episodeMarkers?.intro;
+    if (!marker) return "no-marker";
+    if (!media || media.readyState < 1 || media.error || media.ended || media.seeking || pendingSeek.current !== null || pending || waiting || switchingVersion) return "player-not-ready";
     const timelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : media.duration;
-    return introSkipTarget(sessionDelivery?.episodeMarkers?.intro, position, timelineDuration);
+    const decision = introSkipDecision(marker, position, timelineDuration);
+    if (typeof decision !== "number" || tvControls) return decision;
+    if (nativeVideoFullscreen) return "native-fullscreen";
+    if (settingsOpen || subtitlesOpen) return "menu-open";
+    return decision;
   }
-  const skipIntroButton = availableIntro(currentTime) !== null ? <button ref={bindIntroButton} className={styles.introAction} type="button" onClick={() => {
-    const target = availableIntro(video.current?.currentTime ?? NaN);
-    if (target === null) return;
+  const introDecision = introAction(currentTime);
+  const introStatus = typeof introDecision === "number" ? "shown" : introDecision;
+  const hasIntroMarker = Boolean(sessionDelivery?.episodeMarkers?.intro);
+  useEffect(() => {
+    if (!tvControls && !pending && sessionDelivery?.id && (context?.mediaType === "series" || /^item_series_tvdb_\d+_s\d+_e\d+$/.test(canonicalItemId ?? ""))) {
+      reportDiagnostic.current("intro-button", { introStatus, hasIntroMarker });
+    }
+  }, [canonicalItemId, context?.mediaType, hasIntroMarker, introStatus, pending, sessionDelivery?.id, tvControls]);
+
+  const skipIntroButton = typeof introDecision === "number" ? <button ref={bindIntroButton} className={styles.introAction} type="button" onClick={() => {
+    const target = introAction(video.current?.currentTime ?? NaN);
+    if (typeof target !== "number") return;
     player.current?.querySelector<HTMLElement>(tvControls ? '[data-player-primary]' : '[data-tv-surface]')?.focus({ preventScroll: true });
     seek(target);
   }}>Skip Intro</button> : null;
@@ -722,7 +738,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
       {nativeControls && versionButton ? <div className={styles.mobileVersion}>{versionButton}</div> : null}
-      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} extra={<>{skipIntroButton}{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : skipIntroButton && !settingsOpen && !subtitlesOpen ? <div className={styles.episodeAction}>{skipIntroButton}</div> : null}
+      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} extra={<>{skipIntroButton}{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : skipIntroButton ? <div className={styles.episodeAction}>{skipIntroButton}</div> : null}
       {!nativeControls && !tvControls ? <div className={`${styles.chrome} ${controlsVisible || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><div className={styles.topActions}>{versionButton}<button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button></div></div>
         <div className={styles.centerControl}><div className={styles.centerButtons}>

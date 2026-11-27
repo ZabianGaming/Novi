@@ -29,6 +29,7 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   let previousPosition = media.currentTime, frameSamples = 0;
   let frameBaseline: FrameSample | null = null;
   let reportedFrameDrops = false;
+  const reportedIntroStatuses = new Set<string>();
   const success = new SourceSuccessTracker();
   const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
   const hasHeavyFrameDrops = () => !disposed && visible() && !media.paused && !media.ended && !media.seeking && media.readyState >= 3 && heavyFrameDrops(frameBaseline, mediaDiagnosticSnapshot(media));
@@ -49,6 +50,10 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   };
   const record = (event: string, extra: Record<string, unknown> = {}) => {
     if (disposed || count >= 180) return;
+    if (event === "intro-button" && typeof extra.introStatus === "string") {
+      if (reportedIntroStatuses.has(extra.introStatus)) return;
+      reportedIntroStatuses.add(extra.introStatus);
+    }
     count++; queue.push({ ...extra, ...mediaDiagnosticSnapshot(media), event, elapsedMs: Math.round(performance.now() - started), visibility: typeof document === "undefined" ? "unknown" : document.visibilityState });
     if (queue.length >= 8 || event === "error" || event === "play-blocked" || event === "hls-error") flush();
   };

@@ -13,11 +13,14 @@ function validIntro(marker: IntroMarker | undefined): marker is IntroMarker {
     marker.endSeconds - marker.startSeconds > INTRO_LEAD_IN && marker.endSeconds <= marker.durationSeconds);
 }
 
-export function introSkipTarget(marker: IntroMarker | undefined, position: number, duration: number): number | null {
-  if (!validIntro(marker) || !Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0 ||
-    Math.abs(duration - marker.durationSeconds) > 1 || marker.endSeconds > duration) return null;
+export function introSkipDecision(marker: IntroMarker | undefined, position: number, duration: number) {
+  if (!marker) return "no-marker";
+  if (!validIntro(marker)) return "invalid-marker";
+  if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return "timeline-unavailable";
+  if (Math.abs(duration - marker.durationSeconds) > 1 || marker.endSeconds > duration) return "duration-mismatch";
   const target = marker.endSeconds - INTRO_LEAD_IN;
-  return position >= marker.startSeconds && position < target ? target : null;
+  if (position < marker.startSeconds) return "before-intro";
+  return position < target ? target : "after-intro";
 }
 
 export function introFromChapters(probe: { duration: number | null; chapters?: { title: string | null; start: number; end: number }[] }): IntroMarker | undefined {

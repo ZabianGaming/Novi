@@ -41,6 +41,28 @@ test("client event budgets bound noisy error loops and keep batches small", (con
   assert.ok(sent.every((batch) => batch.events.length <= 8));
 });
 
+test("intro diagnostics report each status once and allow only known status values", (context) => {
+  context.mock.timers.enable({ apis: ["setInterval"] });
+  const sent = [];
+  const logger = installPlaybackDiagnostics(new Media(), "session_fixture", async (_url, init) => {
+    sent.push(...validatePlaybackDiagnostics(JSON.parse(init.body)));
+    return new Response();
+  });
+  for (const introStatus of ["before-intro", "shown", "after-intro", "shown"]) {
+    logger.record("intro-button", { introStatus, hasIntroMarker: true });
+  }
+  logger.dispose();
+  const entries = sent.filter(entry => entry.event === "intro-button");
+  assert.deepEqual(entries.map(entry => entry.detail.introStatus), ["before-intro", "shown", "after-intro"]);
+  assert.ok(entries.every(entry => entry.detail.hasIntroMarker));
+  const [missing, unexpected] = validatePlaybackDiagnostics({ events: [
+    { event: "intro-button", introStatus: "no-marker", hasIntroMarker: false },
+    { event: "intro-button", introStatus: "unexpected-private-value", hasIntroMarker: "true" },
+  ] });
+  assert.deepEqual(missing.detail, { introStatus: "no-marker", hasIntroMarker: false });
+  assert.deepEqual(unexpected.detail, {});
+});
+
 test("progressing or paused media does not generate repeated stall samples", (context) => {
   context.mock.timers.enable({ apis: ["setInterval"] }); const sent = []; const media = new Media(); media.readyState = 4;
   const logger = installPlaybackDiagnostics(media, "session_fixture", async (_url, init) => { sent.push(JSON.parse(init.body)); return new Response(); });

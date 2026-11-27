@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { introFromChapters, introSkipTarget, reviewedIntro } from "../modules/playback/intro-markers.ts";
+import { introFromChapters, introSkipDecision, reviewedIntro } from "../modules/playback/intro-markers.ts";
 
 const marker = { startSeconds: 15, endSeconds: 35, durationSeconds: 1200 };
 
@@ -10,13 +10,15 @@ test("a named intro leaves the cold open and a two-second lead-in", () => {
     { title: " Opening Credits ", start: 15, end: 35 },
   ] };
   assert.deepEqual(introFromChapters(probe), marker);
-  assert.equal(introSkipTarget(marker, 14.9, 1200), null);
-  assert.equal(introSkipTarget(marker, 15, 1200), 33);
-  assert.equal(introSkipTarget(marker, 32.9, 1200), 33);
-  assert.equal(introSkipTarget(marker, 33, 1200), null);
-  assert.equal(introSkipTarget(marker, 15, 1230), null);
-  assert.equal(introSkipTarget(marker, 15, Infinity), null);
-  assert.equal(introSkipTarget({ ...marker, startSeconds: 0 }, 0, 1200), 33);
+  assert.equal(introSkipDecision(marker, 14.9, 1200), "before-intro");
+  assert.equal(introSkipDecision(marker, 15, 1200), 33);
+  assert.equal(introSkipDecision(marker, 32.9, 1200), 33);
+  assert.equal(introSkipDecision(marker, 33, 1200), "after-intro");
+  assert.equal(introSkipDecision(marker, 15, 1230), "duration-mismatch");
+  assert.equal(introSkipDecision(marker, 15, Infinity), "timeline-unavailable");
+  assert.equal(introSkipDecision(undefined, 15, 1200), "no-marker");
+  assert.equal(introSkipDecision({ ...marker, endSeconds: 16 }, 15, 1200), "invalid-marker");
+  assert.equal(introSkipDecision({ ...marker, startSeconds: 0 }, 0, 1200), 33);
 });
 
 test("ambiguous names, malformed times, and missing bounds do not produce an intro", () => {

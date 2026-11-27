@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-26 - Log Skip Intro visibility in playback activity
+
+- Record whether the browser showed Skip Intro, lacked a marker, used TorBox
+  provider conversion, or suppressed the button on the current timeline.
+  Send each status at most once per episode playback session.
+
 ## 2026-11-26 - Pilot Skip Intro for exact playback sources
 
 - Carry optional intro markers in playback delivery for episodes. The browser
