@@ -77,8 +77,9 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
   }, context);
   const baseQuery = [title.name, title.year].filter(Boolean).join(" ");
   if (title.mediaType === "movie") {
-    if (savedCoverage?.covered.has(0)) return { selections, missing: 0, providerFailures, covered: true };
-    if (isUpcomingRelease(title, new Date(asOf))) return { selections, missing: 0, providerFailures, ...(savedCoverage ? { covered: true } : {}) };
+    if (savedCoverage?.covered.has(0)) return { selections, missing: 0, providerFailures,
+      skipReason: savedCoverage.manual.has(0) ? "manual" : "cached" };
+    if (isUpcomingRelease(title, new Date(asOf))) return { selections, missing: 0, providerFailures, skipReason: "unreleased" };
     for (const collection of await findCollections(title)) {
       const members = collection.members.filter(member => !isUpcomingRelease(member, new Date(asOf)));
       if (members.length < 2) continue;
@@ -121,13 +122,19 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     ...season, episodes: season.episodes.filter(episode => episode.aired && episode.aired <= asOf && episode.episodeNumber > 0),
   })).filter(season => season.seasonNumber > 0 && season.episodes.length);
   const all = seasons.flatMap(season => season.episodes);
+  if (!all.length) return { selections, missing: 0, providerFailures, skipReason: starterOnly ? "starter-not-aired" : "no-aired-episodes" };
   if (savedCoverage || starterOnly) {
     const key = episode => coverageKey(episode.seasonNumber, episode.episodeNumber);
-    const target = episode => !starterOnly || key(episode) === 10001;
+    const targets = all.filter(episode => !starterOnly || key(episode) === 10001).map(key);
+    if (!targets.length) return { selections, missing: 0, providerFailures, skipReason: "starter-not-aired" };
     const covered = savedCoverage?.covered ?? new Set();
     const manual = savedCoverage?.manual ?? new Set();
-    const remaining = new Set(all.filter(episode => target(episode) && !covered.has(key(episode))).map(key));
-    if (!remaining.size) return { selections, missing: 0, providerFailures, covered: true };
+    const remaining = new Set(targets.filter(target => !covered.has(target)));
+    if (!remaining.size) {
+      const manualCount = targets.filter(target => manual.has(target)).length;
+      return { selections, missing: 0, providerFailures,
+        skipReason: manualCount === targets.length ? "manual" : manualCount ? "mixed" : "cached" };
+    }
     const reviews = [];
     const verified = (release, episodes) => episodes.flatMap(episode => {
       const files = matchingFiles(release.files, title, preset, episode, release.title);
@@ -183,7 +190,6 @@ export async function scanTitle(title, { preset, search, cachedFiles, asOf,
     }
     return { selections, missing: remaining.size, providerFailures, reviews };
   }
-  if (!all.length) return { selections, missing: 0, providerFailures };
   const covers = (release, episodes) => episodes.every(episode => release.files.some(file =>
     VIDEO.test(file.name) && !SAMPLE.test(file.name)
       && matchesEpisodeFile(file.name, episode.seasonNumber, episode.episodeNumber, null)));

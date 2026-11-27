@@ -20,6 +20,15 @@ import { versionAccountScope } from "../modules/acquisition/version-store.ts";
 import { syncFileReferences } from "./torrent-curation-references.mjs";
 import { airedEpisodes, cachedCoverage, coverageKey, existingCoverage, fillGaps, matchingFiles, readCoverage, targetKey } from "./torrent-curation-coverage.mjs";
 
+const skipMessages = {
+  manual: "already covered by manually saved links",
+  cached: "already covered by saved picks still cached in TorBox",
+  mixed: "already covered by manual links and cached picks",
+  unreleased: "movie has not been released",
+  "no-aired-episodes": "no aired episodes listed",
+  "starter-not-aired": "S1E1 is not listed as aired",
+};
+
 try {
   await main();
 } catch (error) {
@@ -233,18 +242,25 @@ async function main() {
           search: (...args) => { markSearch(); return search(...args); },
           findCollections: item => { markSearch(); return findCollections(item); },
         }), asOf };
-        if (result.covered) {
+        if (result.skipReason) {
           const reviews = row.result ? JSON.parse(row.result).reviews : undefined;
           save.run("covered", JSON.stringify({ ...result, reviews }), row.position);
-          logActivity(`${name} · Skipped (already covered or no aired target)`);
+          logActivity(`${name} · Skipped (${skipMessages[result.skipReason]})`);
           skipped++;
           if (row.status !== "pending") attempted.set(row.media_type, attempted.get(row.media_type) - 1);
           continue;
         }
         const status = result.missing || result.providerFailures ? "partial" : "done";
         save.run(status, JSON.stringify(result), row.position);
-        const errors = result.providerFailures ? `, ${result.providerFailures} provider errors` : "";
-        logActivity(`${name} (${label}) · ${status} in ${elapsed(started)} (${result.selections.length} picks, ${result.missing} missing${errors})`);
+        const picks = result.selections.length;
+        const cachedPicks = result.selections.filter(pick => pick.cached).length;
+        const detail = [
+          picks && (cachedPicks === picks ? "cached in TorBox" : `${cachedPicks} cached in TorBox`),
+          row.media_type === "series" && result.missing && countLabel(result.missing, "episode", " missing"),
+          result.providerFailures && countLabel(result.providerFailures, "provider error"),
+        ].filter(Boolean);
+        const outcome = picks ? `Found ${countLabel(picks, "pick")}` : "No pick found";
+        logActivity(`${name} (${label}) · ${outcome} in ${elapsed(started)}${detail.length ? ` (${detail.join(", ")})` : ""}`);
       } catch (error) {
         save.run("failed", row.result, row.position);
         logActivity(`${name} (${label}) · Failed after ${elapsed(started)} (${error.code || error.name || "error"})`);
@@ -252,12 +268,16 @@ async function main() {
       processed++;
       if (row.status === "pending") attempted.set(row.media_type, (attempted.get(row.media_type) ?? 0) + 1);
     }
-    logActivity(`${processed} titles searched or attempted. ${skipped} titles already covered or have no aired target.`);
+    logActivity(`Searched or attempted ${countLabel(processed, "title")}. Skipped ${countLabel(skipped, "title")}.`);
   } finally { showCurrent(null); db.close(); }
 }
 
 function activityName(name) {
   return String(name ?? "").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").trim();
+}
+
+function countLabel(count, noun, suffix = "") {
+  return `${count} ${noun}${count === 1 ? "" : "s"}${suffix}`;
 }
 
 function logActivity(message) {

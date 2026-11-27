@@ -21,7 +21,8 @@ Production publishing asks for confirmation. **Stop** retains completed work.
 **Resume / retry last** reopens the last scan for the selected environment and
 also retries failed or partial titles.
 The Activity header shows the title being checked or searched. The scan log
-records local timestamps and elapsed time for each search.
+records local timestamps and elapsed time for each search. It reports picks
+found separately from provider errors and states why each title was skipped.
 
 The selected environment and TorBox account determine which saved coverage the
 scanner checks. It skips compatible manual mappings and verifies cached automatic

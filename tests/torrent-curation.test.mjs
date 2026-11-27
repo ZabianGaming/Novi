@@ -108,10 +108,20 @@ test("a cached automatic movie and a manual movie both bypass discovery", async 
   const save = { manual: [], automatic: [{ hash: hash("a"), scope: 0, preset: "balanced", coverage: [] }] };
   const cached = new Map([[hash("a"), [file("Example.Film.2020.1080p.mkv", 1_667_000_000)]]]);
   const covered = existingCoverage(movie, asOf, "balanced", save, cached);
-  assert.equal((await scanTitle(movie, { ...dependencies, savedCoverage: covered })).covered, true);
+  assert.equal((await scanTitle(movie, { ...dependencies, savedCoverage: covered })).skipReason, "cached");
   assert.equal(existingCoverage(movie, asOf, "balanced", save, new Map()).covered.size, 0);
   const manual = existingCoverage(movie, asOf, "balanced", { ...save, manual: [{ season: 0, episode: 0 }] }, new Map());
-  assert.equal((await scanTitle(movie, { ...dependencies, savedCoverage: manual })).covered, true);
+  assert.equal((await scanTitle(movie, { ...dependencies, savedCoverage: manual })).skipReason, "manual");
+  assert.deepEqual(dependencies.searched, []);
+});
+
+test("unreleased titles and missing aired episodes have separate skip reasons", async () => {
+  const dependencies = fixture({}, {});
+  const upcoming = { name: "Example Film", mediaType: "movie", releaseDate: "2027-01-01" };
+  assert.equal((await scanTitle(upcoming, dependencies)).skipReason, "unreleased");
+  assert.equal((await scanTitle({ ...series, seasons: [] }, dependencies)).skipReason, "no-aired-episodes");
+  const onlyLaterEpisodes = { ...series, seasons: [series.seasons[1]] };
+  assert.equal((await scanTitle(onlyLaterEpisodes, { ...dependencies, starterOnly: true })).skipReason, "starter-not-aired");
   assert.deepEqual(dependencies.searched, []);
 });
 

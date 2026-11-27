@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-27 - Clarify local curation scan results
+
+- Report picks found, missing episodes, and provider errors separately. Skipped
+  titles show whether they already have manual or cached coverage or have yet to air.
+
 ## 2026-11-27 - Put local curation in the top-level Curator folder
 
 - Move the local scanner, Windows desktop source, and executable build output
