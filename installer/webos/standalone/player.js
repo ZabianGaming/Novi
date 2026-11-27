@@ -473,7 +473,7 @@
       if (!active(current)) { stopSession(delivery.playSessionId); return; }
       current.id = delivery.playSessionId;
       current.duration = delivery.durationSeconds;
-      current.intro = !delivery.providerStreaming && delivery.episodeMarkers && delivery.episodeMarkers.intro;
+      current.intro = delivery.episodeMarkers && delivery.episodeMarkers.intro;
       setStream(current, delivery.streamUrl, position || 0, false);
       renew(current, delivery.refreshAfterSeconds);
       current.heartbeat = setInterval(function () {

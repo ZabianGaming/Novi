@@ -35,6 +35,10 @@ test("reviewed markers identify one episode and source", () => {
   assert.deepEqual(reviewedIntro(config, "ep", "original"), marker);
   assert.equal(reviewedIntro(config, "ep", "replacement"), undefined);
   assert.equal(reviewedIntro(config, "other-ep", "original"), undefined);
+  assert.equal(reviewedIntro(config, "ep", "original", "torbox-provider"), undefined);
+  const conversion = { ...entry, timeline: "torbox-provider", durationSeconds: 1202 };
+  assert.equal(reviewedIntro(JSON.stringify([conversion]), "ep", "original"), undefined);
+  assert.deepEqual(reviewedIntro(JSON.stringify([entry, conversion]), "ep", "original", "torbox-provider"), { ...marker, durationSeconds: 1202 });
   assert.equal(reviewedIntro(JSON.stringify([entry, entry]), "ep", "original"), undefined);
   assert.equal(reviewedIntro("{invalid", "ep", "original"), undefined);
 });

@@ -699,9 +699,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   function introAction(position: number) {
     const media = video.current;
-    if (sessionDelivery?.providerStreaming) return "provider-conversion";
     const marker = sessionDelivery?.episodeMarkers?.intro;
-    if (!marker) return "no-marker";
+    if (!marker) return sessionDelivery?.providerStreaming ? "provider-conversion" : "no-marker";
     if (!media || media.readyState < 1 || media.error || media.ended || media.seeking || pendingSeek.current !== null || pending || waiting || switchingVersion) return "player-not-ready";
     const timelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : media.duration;
     const decision = introSkipDecision(marker, position, timelineDuration);

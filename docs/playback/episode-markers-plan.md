@@ -12,14 +12,17 @@ controls. The final-credits marker and early Next Episode countdown are the
 remaining Phase 1 work. At present, chapter detection uses results from an
 existing Novi delivery probe, with a two-minute cap on labeled chapters to
 avoid treating unusually broad chapters as intros. Direct TorBox playback can
-use a reviewed marker for the original file. TorBox-compatible conversions omit
-the marker because their timeline alignment has not been verified.
+use a reviewed marker for the original file. TorBox-compatible conversions can
+use a separately reviewed marker measured on the converted timeline.
 
 For a reviewed pilot file, set `NOVI_EPISODE_INTROS` as a server-side JSON
 array. Each entry has `itemId` (canonical episode ID), `sourceId` (the selected
 source ID), `startSeconds`, `endSeconds`, and `durationSeconds` (measured full
 runtime). For example, a test episode backed by a 1,200-second file can use
 `[{"itemId":"item_series_tvdb_1_s1_e2","sourceId":"source_torbox_3_4","startSeconds":15,"endSeconds":35,"durationSeconds":1200}]`.
+For TorBox-compatible delivery, include `"timeline":"torbox-provider"` and use
+the full duration and intro boundaries observed on that delivery. Unqualified
+entries apply to the original timeline.
 Leave the variable unset outside a reviewed pilot. The player checks the
 runtime before offering the action, and each delivery response carries only
 the marker for its selected episode and source.

@@ -33,12 +33,12 @@ export function introFromChapters(probe: { duration: number | null; chapters?: {
   return validIntro(marker) ? marker : undefined;
 }
 
-export function reviewedIntro(config: string | undefined, itemId: string, sourceId: string): IntroMarker | undefined {
+export function reviewedIntro(config: string | undefined, itemId: string, sourceId: string, timeline: "original" | "torbox-provider" = "original"): IntroMarker | undefined {
   if (!config) return;
   try {
     const entries = JSON.parse(config);
     if (!Array.isArray(entries)) return;
-    const matches = entries.filter(entry => entry?.itemId === itemId && entry?.sourceId === sourceId);
+    const matches = entries.filter(entry => entry?.itemId === itemId && entry?.sourceId === sourceId && (entry.timeline ?? "original") === timeline);
     if (matches.length !== 1) return;
     const { startSeconds, endSeconds, durationSeconds } = matches[0];
     const marker = { startSeconds, endSeconds, durationSeconds };

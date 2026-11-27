@@ -69,7 +69,8 @@ Session startup failures record the worker error code and status separately.
 The browser episode player reports `playback.client.intro-button` in the same
 activity log, once per status per session. `introStatus: shown` means Novi
 displayed Skip Intro. `no-marker` means the delivery supplied no intro marker,
-and `provider-conversion` identifies TorBox's alternate delivery path. A received
+and `provider-conversion` identifies TorBox's alternate delivery path without a
+reviewed marker for its timeline. A received
 marker can also report `duration-mismatch`, `timeline-unavailable`, or why the
 button was suppressed at the current playhead. `after-intro` includes the final
 two-second lead-in, when a skip would seek backward. `hasIntroMarker` records

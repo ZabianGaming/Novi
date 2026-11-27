@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-26 - Accept separately reviewed TorBox conversion intro markers
+
+- Allow Skip Intro on a TorBox-compatible stream when its exact file and
+  converted timeline have a reviewed marker. Original-file markers stay scoped
+  to original-timeline deliveries.
+
 ## 2026-11-26 - Log Skip Intro visibility in playback activity
 
 - Record whether the browser showed Skip Intro, lacked a marker, used TorBox

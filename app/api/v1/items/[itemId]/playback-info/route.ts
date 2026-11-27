@@ -70,7 +70,8 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let row: { providerKey: string } | null = null;
   let remoteInput: string | undefined;
   let planningSource = source;
-  let intro = item.kind === "episode" ? reviewedIntro(process.env.NOVI_EPISODE_INTROS, canonicalId, source.id) : undefined;
+  const introConfig = item.kind === "episode" ? process.env.NOVI_EPISODE_INTROS : undefined;
+  let intro = reviewedIntro(introConfig, canonicalId, source.id);
   let sourceRange: DynamicRange = "unknown";
   let plan: Awaited<ReturnType<typeof planPlayback>> | null = null;
   let sessionCreated = false;
@@ -126,9 +127,10 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       if (!session) throw new Error("Playback session could not be created.");
       sessionCreated = true;
       await sessions.transition(playSessionId, user.id, "ready");
+      const deliveryIntro = providerStreaming ? reviewedIntro(introConfig, canonicalId, source.id, "torbox-provider") : intro;
       return Response.json({
         durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
-        ...(!providerStreaming && intro ? { episodeMarkers: { intro } } : {}),
+        ...(deliveryIntro ? { episodeMarkers: { intro: deliveryIntro } } : {}),
         delivery: "torbox-direct", providerStreaming, refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
         selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,

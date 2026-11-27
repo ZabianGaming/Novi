@@ -220,7 +220,7 @@ function playbackInfoFixture(failAt, options = {}) {
   return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
 }
 
-test("reviewed intro delivery identifies the exact episode file and omits provider conversions", async () => {
+test("reviewed intro delivery identifies the exact episode file and timeline", async () => {
   const marker = { startSeconds: 15, endSeconds: 40, durationSeconds: 1200 };
   const options = { deployment: "cloud", kind: "episode", noDatabase: true, fileName: "Episode.mp4",
     reviewedIntros: JSON.stringify([{ itemId: "item_one", sourceId: "source_one", ...marker }]),
@@ -238,6 +238,12 @@ test("reviewed intro delivery identifies the exact episode file and omits provid
   const converted = await playbackInfoFixture(null, { ...options, fileName: "Episode.mkv", pro: true }).invoke();
   assert.equal(converted.status, 201);
   assert.equal((await converted.json()).episodeMarkers, undefined);
+
+  const conversionMarker = { startSeconds: 18, endSeconds: 43, durationSeconds: 1202 };
+  const reviewedIntros = JSON.stringify([...JSON.parse(options.reviewedIntros), { itemId: "item_one", sourceId: "source_one", timeline: "torbox-provider", ...conversionMarker }]);
+  const reviewedConversion = await playbackInfoFixture(null, { ...options, fileName: "Episode.mkv", pro: true, reviewedIntros }).invoke();
+  assert.equal(reviewedConversion.status, 201);
+  assert.deepEqual((await reviewedConversion.json()).episodeMarkers, { intro: conversionMarker });
 });
 
 test("playback creation catches device and session outages, with no local identity writes in cloud mode", async () => {
