@@ -127,6 +127,7 @@ Two tests read `retention-r23-enable.sql` and `resume-recovery-export.sql`.
 
 ### Playback and acquisition
 
+- [Preview playback failures (2026-11-26)](archive/playback-and-acquisition/preview-playback-2026-11-26.md) — indexer cooldown and TorBox link creation failures.
 - [TorBox conversion before source replacement](archive/playback-and-acquisition/torbox-transcoding-fallback-plan.md)
 - [Prepared sources and recovery](archive/playback-and-acquisition/source-preparation-next-phase.md)
 - [Windows picture jitter — 2026-10-19](archive/playback-and-acquisition/playback-jitter-investigation.md)
