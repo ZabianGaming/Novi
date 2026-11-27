@@ -93,12 +93,12 @@ export function playbackHref(href: string, context: PlaybackContext, options: { 
   return `${pathname}?${parameters}`;
 }
 
-export function savePlaybackProgress(context: PlaybackContext, playbackHrefValue: string, positionSeconds: number, durationSeconds: number, ended = false, inferNearEndCompletion = true) {
+export function savePlaybackProgress(context: PlaybackContext, playbackHrefValue: string, positionSeconds: number, durationSeconds: number, ended = false, inferNearEndCompletion = true, advancedAtCredits = false) {
   const duration = finite(durationSeconds);
   const position = Math.min(finite(positionSeconds), duration || Number.MAX_SAFE_INTEGER);
-  const completed = completedPlayback(position, duration, ended, inferNearEndCompletion);
+  const completed = advancedAtCredits || completedPlayback(position, duration, ended, inferNearEndCompletion);
   if (!trackablePlayback({ positionSeconds: position, completed })) return;
-  writeItem({ ...context, key: playbackKey(context), playbackHref: playbackHrefValue, positionSeconds: completed ? duration : position, durationSeconds: duration, completed, watchedAt: new Date().toISOString() });
+  writeItem({ ...context, key: playbackKey(context), playbackHref: playbackHrefValue, positionSeconds: completed && !advancedAtCredits ? duration : position, durationSeconds: duration, completed, watchedAt: new Date().toISOString() });
 }
 
 export function setPlaybackWatched(context: PlaybackContext, completed: boolean, expectedAccount?: string) {

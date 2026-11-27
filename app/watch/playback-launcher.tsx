@@ -11,7 +11,7 @@ import { createPlaybackPreparation, prepareLaunchedPlayback } from "./playback-s
 
 type Launch = (context: PlaybackContext, acquire: (update: (message: string) => void, signal: AbortSignal) => Promise<string>, report: (message: string | null) => void) => Promise<void>;
 const LauncherContext = createContext<{ launch: Launch; cancel: () => void } | null>(null);
-type LaunchState = { context: PlaybackContext; message: string; props: WatchPlaybackProps | null; href?: string; opened?: boolean };
+type LaunchState = { context: PlaybackContext; message: string; props: WatchPlaybackProps | null; href?: string; opened?: boolean; episodeRevision?: number };
 
 export function PlaybackLauncherProvider({ children, onClosed }: { children: ReactNode; onClosed?: () => void }) {
   const [active, setActive] = useState<LaunchState | null>(null);
@@ -26,6 +26,9 @@ export function PlaybackLauncherProvider({ children, onClosed }: { children: Rea
     if (!current || current.signal.aborted) return;
     if (ready) current.finish();
     else current.report(message);
+  }, []);
+  const advanceEpisode = useCallback((href: string, delivery: WatchPlaybackProps) => {
+    setActive(current => current?.opened ? { ...current, href, props: delivery, context: delivery.context ?? current.context, episodeRevision: (current.episodeRevision ?? 0) + 1 } : current);
   }, []);
   const close = useCallback(() => {
     const wasOpen = Boolean(dialog.current?.open);
@@ -89,7 +92,7 @@ export function PlaybackLauncherProvider({ children, onClosed }: { children: Rea
   return <LauncherContext.Provider value={{ launch, cancel: close }}>
     {children}
     {active ? <dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} className={styles.playbackDialog}>
-      <NoviPlayer {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} onClose={close} onPreparationState={preparationState} />
+      <NoviPlayer key={active.episodeRevision ?? 0} {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} onClose={close} onPreparationState={preparationState} onEpisodeAdvance={advanceEpisode} />
     </dialog> : null}
   </LauncherContext.Provider>;
 }

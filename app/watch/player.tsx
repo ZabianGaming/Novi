@@ -11,11 +11,13 @@ import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
 import { introSkipDecision, type IntroMarker } from "@/modules/playback/intro-markers";
+import { creditsPromptStart, type CreditsMarker } from "@/modules/playback/credits-markers";
 import { resolutionLabel } from "@/modules/library/quality";
 import { saveMyContentProgress } from "../my-content/progress-client";
-import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
+import { playbackHref as episodeWatchHref, playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
 import { measuredWebDeviceForPlayback } from "../client-device";
-import { prepareWatch } from "../acquisition-client";
+import { acquireWatch, contextFor, prepareWatch, type EpisodeActionTarget } from "../acquisition-client";
+import { NextEpisode } from "./next-episode";
 import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
 import { TvPlayerControls, type TvPlayerMenu } from "../tv/player-controls";
@@ -33,12 +35,12 @@ type PlaybackStream = { index:number; codec:string; language:string|null; title:
 type QualityChoice = "auto" | "original" | number;
 /** The file's own resolution as reported by the server (probe, provider metadata or name). */
 type SourceVideo = { label:string; width:number|null; height:number|null; basis:"probe"|"name" };
-type EpisodeMarkers = { intro?: IntroMarker };
+type EpisodeMarkers = { intro?: IntroMarker; credits?: CreditsMarker };
 type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; episodeMarkers?:EpisodeMarkers; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
-export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, manualPlayback = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, returnHref, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
+export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, manualPlayback = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, returnHref, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState, onEpisodeAdvance }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void; onEpisodeAdvance?: (href: string, props: WatchPlaybackProps) => void }) {
   const { noviDelivery } = useDeploymentCapabilities();
   if (!noviDelivery) torboxDirectStreamingEnabled = true;
   const player = useRef<HTMLElement>(null);
@@ -74,6 +76,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const stopTarget = useRef<string | null>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionRequest = useRef<AbortController | null>(null);
+  const nextRequest = useRef<AbortController | null>(null);
+  const episodeAdvanced = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const playbackPosition = useRef(0);
   const startupRecovery = useRef(new StartupRecovery());
@@ -453,21 +457,22 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     if (target) void fetch(target, { method: "DELETE", keepalive: true }).catch(() => undefined);
   }, []);
 
-  const persist = useCallback((ended = false) => {
+  const persist = useCallback((ended = false, advancedAtCredits = false) => {
     const media = video.current;
-    if (!media || (!context && !webId)) return;
+    if (!media || episodeAdvanced.current || (!context && !webId)) return;
     const sourceDuration = sessionDelivery?.durationSeconds;
     const hasSourceDuration = typeof sourceDuration === "number" && Number.isFinite(sourceDuration) && sourceDuration > 0;
     const progressDuration = hasSourceDuration ? sourceDuration : media.duration;
     const position = pendingSeek.current ?? (media.error ? playbackPosition.current : media.currentTime);
     // My Content videos keep their own progress, apart from catalog history and Continue watching.
     if (!context) { if (webId && fileId && media.readyState >= 1) saveMyContentProgress(`web:${webId}:${fileId}`, position, progressDuration, ended); return; }
-    if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, position, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
+    if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, position, progressDuration, ended, !compatibleDelivery || hasSourceDuration, advancedAtCredits);
   }, [compatibleDelivery, context, fileId, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href, webId]);
 
   const tryAnotherVersion = useCallback(() => {
     const current = sessionDeliveryRef.current;
     if (manualPlayback || versionSwitchPending.current || !context || !canonicalItemId || assetId || !current?.sourceId?.startsWith("source_torbox_")) return;
+    nextRequest.current?.abort();
     learnPlaybackProblem.current();
     pendingSeek.current = pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime ?? playbackPosition.current);
     persist();
@@ -491,6 +496,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   }, [context, manualPlayback, sessionDelivery?.id, sessionDelivery?.delivery]);
 
   const closePlayer = useCallback(() => {
+    nextRequest.current?.abort();
     persist();
     releasePlayback();
     if (onClose) onClose();
@@ -725,6 +731,57 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     seek(target);
   }}>Skip Intro</button> : null;
 
+  const [successor, setSuccessor] = useState<{ key: string; next: EpisodeActionTarget | null; autoplay: boolean } | null>(null);
+  const [nextBusy, setNextBusy] = useState(false);
+  const [nextError, setNextError] = useState<string | null>(null);
+  const episodeKey = context?.mediaType === "series" && context.seasonNumber != null && context.episodeNumber != null
+    ? `${context.tvdbId}:${context.seasonNumber}:${context.episodeNumber}` : null;
+  const credits = sessionDelivery?.episodeMarkers?.credits;
+  const creditsStart = creditsPromptStart(credits, sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : video.current?.duration ?? 0);
+  const inCredits = creditsStart !== null && currentTime >= creditsStart;
+  const playbackEnded = Boolean(video.current?.ended);
+  const shouldFindNext = !pending && Boolean(episodeKey) && (Boolean(credits) || playbackEnded);
+  useEffect(() => {
+    if (!shouldFindNext || !episodeKey) return;
+    const [series, season, episode] = episodeKey.split(":");
+    const controller = new AbortController();
+    const query = new URLSearchParams({ series, season, episode });
+    void fetch(`/api/v1/playback/next-episode?${query}`, { signal: controller.signal }).then(async response => {
+      if (!response.ok) return;
+      const result = await response.json() as { next: EpisodeActionTarget | null; autoplay: boolean };
+      if (!controller.signal.aborted) setSuccessor({ ...result, key: episodeKey });
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [episodeKey, shouldFindNext]);
+  useEffect(() => () => nextRequest.current?.abort(), [episodeKey, sessionDelivery?.id]);
+
+  async function advanceEpisode() {
+    if (!context || successor?.key !== episodeKey || !successor.next || nextRequest.current || pending) return;
+    const controller = new AbortController();
+    nextRequest.current = controller;
+    const nextContext = contextFor(context, successor.next);
+    setNextBusy(true);
+    setNextError(null);
+    try {
+      const href = episodeWatchHref(await acquireWatch(context, successor.next, () => undefined, controller.signal, { resume: true, directOnly: true }), nextContext, { resume: true });
+      const response = await fetch("/api/v1/playback/resolve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ href }), signal: controller.signal });
+      if (!response.ok) throw new Error("Next episode unavailable.");
+      const props = await response.json() as WatchPlaybackProps;
+      if (controller.signal.aborted) return;
+      persist(Boolean(video.current?.ended), inCredits && !video.current?.ended);
+      episodeAdvanced.current = true;
+      releasePlayback();
+      if (onEpisodeAdvance) onEpisodeAdvance(href, props);
+      else window.location.replace(href);
+    } catch {
+      if (!controller.signal.aborted) setNextError("Could not open the next episode. Try again.");
+    } finally {
+      if (nextRequest.current === controller) { nextRequest.current = null; setNextBusy(false); }
+    }
+  }
+  const nextVisible = Boolean(successor?.key === episodeKey && successor?.next && !pending && !switchingVersion && (inCredits || playbackEnded) && !nativeVideoFullscreen && !settingsOpen && !subtitlesOpen);
+  const nextEpisodeButton = <NextEpisode key={sessionDelivery?.id ?? episodeKey} visible={nextVisible} autoplay={Boolean(successor?.autoplay && inCredits)} video={video} advance={() => { void advanceEpisode(); }} busy={nextBusy} error={nextError} />;
+
   return <main className={styles.page}>
     <section ref={player} onFocusCapture={revealControls} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
@@ -737,9 +794,9 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
       {nativeControls && versionButton ? <div className={styles.mobileVersion}>{versionButton}</div> : null}
-      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} extra={<>{skipIntroButton}{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : null}
+      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} extra={<>{nextEpisodeButton}{nextVisible ? null : skipIntroButton}{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : null}
       {/* The browser action stays outside the auto-hiding transport controls. */}
-      {!tvControls && skipIntroButton ? <div className={styles.episodeAction}>{skipIntroButton}</div> : null}
+      {!tvControls ? <div className={styles.episodeAction}>{nextEpisodeButton}{nextVisible ? null : skipIntroButton}</div> : null}
       {!nativeControls && !tvControls ? <div className={`${styles.chrome} ${controlsVisible || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
         <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><div className={styles.topActions}>{versionButton}<button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button></div></div>
         <div className={styles.centerControl}><div className={styles.centerButtons}>

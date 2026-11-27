@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-26 - Offer Next Episode after final credits begin
+
+- Browser and standalone TV playback offer Next Episode five seconds into a
+  verified final-credits sequence, with a cancelable ten-second autoplay countdown.
+- Use reviewed markers for the selected file and delivery, or an explicit
+  terminal Final Credits chapter from an existing Novi probe. Preserve the
+  standalone TV end-of-playback fallback for unmarked episodes.
+
 ## 2026-11-26 - Raise and restyle Skip Intro
 
 - Keep the browser action outside the auto-hiding playback controls, raise it

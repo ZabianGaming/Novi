@@ -7,10 +7,8 @@ credits transition with known timestamps.
 
 ## Phase 1 — Skip Intro on web and TV, early Next Episode on TV
 
-The first implementation adds the optional intro marker and both Skip Intro
-controls. The final-credits marker and early Next Episode countdown are the
-remaining Phase 1 work. At present, chapter detection uses results from an
-existing Novi delivery probe, with a two-minute cap on labeled chapters to
+The pilot adds Skip Intro and a final-credits Next Episode prompt. Chapter
+detection uses results from an existing Novi delivery probe, with a two-minute cap on labeled chapters to
 avoid treating unusually broad chapters as intros. Direct TorBox playback can
 use a reviewed marker for the original file. TorBox-compatible conversions can
 use a separately reviewed marker measured on the converted timeline.
@@ -26,6 +24,21 @@ entries apply to the original timeline.
 Leave the variable unset outside a reviewed pilot. The player checks the
 runtime before offering the action, and each delivery response carries only
 the marker for its selected episode and source.
+
+The browser and standalone TV players show Next Episode five seconds after
+final credits begin. With autoplay enabled, they allow ten seconds to press
+another control or key before advancing. Pause and buffering hold the timer.
+Seeking or backgrounding cancels automatic advance once the prompt appears.
+The browser also offers a manual Next Episode at natural end when a released
+successor exists. Standalone TV retains its prior last-ten-seconds behavior for
+files without a validated marker.
+
+Set `NOVI_EPISODE_CREDITS` as a server-side JSON array of reviewed markers
+using `itemId`, `sourceId`, `startSeconds`, `durationSeconds`, and the same
+optional `timeline` as the intro pilot. Confirm that all remaining frames are
+credits or closing logos before adding a file. A Novi probe can also accept a
+chapter explicitly named `Final Credits` that runs to the end without any
+overlapping or later chapters. A generic `Credits` chapter needs review.
 
 1. **Deliver exact-file markers.** Add optional `episodeMarkers` to the
    [playback-info response](../../app/api/v1/items/%5BitemId%5D/playback-info/route.ts)
@@ -54,12 +67,12 @@ the marker for its selected episode and source.
 
 3. **Move the TV Next Episode prompt to verified final credits.** Use the
    released successor from the [TV handler](../../app/api/v1/tv/standalone/handler.ts).
-   At the marker, show **Next Episode** and **Keep watching**. With autoplay
+   Five seconds after the marker, show **Next Episode**. With autoplay
    enabled, count down over ten seconds of forward playback, matching the length
    of the current TV countdown. Pause during a pause or stall. Cancel if the
    viewer seeks out of credits, switches source, closes playback, or backgrounds
    the player. After backgrounding, require a manual advance. **Keep watching**
-   cancels automatic advance for that episode, including at natural end. With
+   cancels automatic advance in the browser, including at natural end. With
    autoplay off, the Next Episode action remains available on demand.
 
    Retain the current end-of-playback behavior when there is no verified marker
@@ -97,13 +110,13 @@ version tests. Add regressions for marker validation and countdown behavior.
 Verify browser interactions and standalone TV focus and autoplay with both
 verified markers and ordinary playback before expanding the pilot.
 
-## Phase 2 — Web Next Episode
+## Web Next Episode validation
 
-Resolve the successor for web playback and go through the existing
-[playback launcher](../../app/watch/playback-launcher.tsx). Reuse the TV rules
-for released episodes, season boundaries, verified final credits, and
-cancellation. Check both title-launched playback and direct watch links.
-Respect browser autoplay permissions and offer Play when a gesture is needed.
+Web playback reuses the TV successor rules for released episodes and season
+boundaries. Title-launched playback transitions inside the existing
+[playback launcher](../../app/watch/playback-launcher.tsx), and direct watch
+links replace the current watch page after acquisition. Check both paths on
+physical devices, including the Play action when autoplay needs a gesture.
 
 ## Phase 3 — Broader detection coverage
 

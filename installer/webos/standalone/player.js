@@ -228,14 +228,14 @@
       // Not tied to the playback request, so a save on exit still completes.
       call("custom-progress", { id: current.item.id, positionSeconds: position, durationSeconds: duration, ended: !!ended }, null).catch(function () {});
     }
-    function save(current, ended, exiting) {
+    function save(current, ended, exiting, advancedAtCredits) {
       if (current && current.custom) { saveCustom(current, ended, exiting); return; }
       if (!current || !current.href || !current.started || !current.owner || current.completed) return;
       if (current.completionPending) return;
       samplePosition(current);
       var duration = playbackDuration(current);
       var position = ended && duration > 0 ? duration : current.position || 0;
-      var completed = !!current.completionRecord || ended || duration > 0 && position / duration >= 0.9;
+      var completed = !!current.completionRecord || ended || advancedAtCredits || duration > 0 && position / duration >= 0.9;
       if (!completed && position <= 0) return;
       var key = progressKey(current.owner, current.key);
       var queued = pendingProgress[key];
@@ -474,6 +474,7 @@
       current.id = delivery.playSessionId;
       current.duration = delivery.durationSeconds;
       current.intro = delivery.episodeMarkers && delivery.episodeMarkers.intro;
+      current.credits = delivery.episodeMarkers && delivery.episodeMarkers.credits;
       setStream(current, delivery.streamUrl, position || 0, false);
       renew(current, delivery.refreshAfterSeconds);
       current.heartbeat = setInterval(function () {
@@ -615,7 +616,9 @@
       if (!current || next.hidden || current.advancing) return;
       cancelNextCountdown(current);
       current.advancing = true;
-      current.following(function () { return active(current); });
+      current.following(function () { return active(current); }, function () {
+        if (active(current) && creditsStart(current) !== null && video.currentTime >= creditsStart(current)) save(current, false, true, true);
+      });
     }
     function offerNext(current) {
       var episode = current.context.nextEpisode;
@@ -630,13 +633,21 @@
       if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
       current.nextOffered = true;
       current.nextCountdown = true;
+      current.nextCountdownStart = video.currentTime;
       next.classList.add("counting-down");
+    }
+    function creditsStart(current) {
+      var marker = current.credits, duration = video.duration;
+      if (!marker || !Number.isFinite(marker.startSeconds) || !Number.isFinite(marker.durationSeconds) || !Number.isFinite(duration) ||
+          Math.abs(duration - marker.durationSeconds) > 1 || marker.startSeconds <= marker.durationSeconds / 2 || marker.startSeconds + 5 >= marker.durationSeconds) return null;
+      return marker.startSeconds + 5;
     }
     function updateNextCountdown() {
       if (!state || !state.started || state.pendingPosition > 0 || video.seeking ||
           !Number.isFinite(video.duration) || video.duration <= 0) return;
       var remaining = video.duration - video.currentTime;
-      if (remaining > 10) {
+      var start = creditsStart(state);
+      if (start === null ? remaining > 10 : video.currentTime < start) {
         cancelNextCountdown(state);
         if (document.activeElement === next) toggle.focus();
         next.hidden = true;
@@ -644,9 +655,9 @@
       }
       if (!video.paused || video.ended) offerNext(state);
       if (!state.nextCountdown) return;
-      next.style.setProperty("--next-fill", Math.max(0, Math.min(100, (10 - remaining) * 10)) + "%");
-      if (video.ended && !document.hidden && !document.webkitHidden) {
-        state.nextCountdown = false;
+      var elapsed = start === null ? 10 - remaining : video.currentTime - state.nextCountdownStart;
+      next.style.setProperty("--next-fill", Math.max(0, Math.min(100, elapsed * 10)) + "%");
+      if ((video.ended || start !== null && elapsed >= 10 && !video.paused && !loadingShown()) && !document.hidden && !document.webkitHidden) {
         playNext(state);
       }
     }
@@ -790,6 +801,7 @@
       var duration = playbackDuration(state);
       if (state.completionRecord || duration > 0 && state.position / duration >= 0.9) save(state, false);
     };
+    video.onseeking = function () { cancelNextCountdown(state); };
     video.onseeked = function () {
       if (!state || video.seeking) return;
       if (state.pendingPosition > 0) { tryResume(state); return; }

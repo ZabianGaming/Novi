@@ -206,6 +206,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   const calls = [];
   const key = "series:7:s1:e2";
   let rejectCaptions = false, rejectCompletion = true, offline = false, legacyKeepalive = false;
+  let reviewedCredits = false;
   const api = async (op, body, _signal, _query, keepalive) => {
     calls.push({ op, body, keepalive });
     // Chromium before 81 (older webOS) refuses keepalive requests that need a CORS preflight.
@@ -226,7 +227,8 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (op === "acquire") return { streamHref: "/watch/33/44" };
     if (op === "resolve") return { sourceId: "source_torbox_11_22", canonicalItemId: "item_movie_tvdb_7" };
     if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test",
-      ...(calls.filter(call => call.op === "delivery").length === 1 ? { episodeMarkers: { intro: { startSeconds: 15, endSeconds: 35, durationSeconds: 1200 } } } : {}) };
+      ...(calls.filter(call => call.op === "delivery").length === 1 ? { episodeMarkers: { intro: { startSeconds: 15, endSeconds: 35, durationSeconds: 1200 } } } : {}),
+      ...(reviewedCredits ? { episodeMarkers: { credits: { startSeconds: 1000, durationSeconds: 1200 } } } : {}) };
     if (op === "captions") {
       if (rejectCaptions) throw new Error("No captions");
       return { vtt: "WEBVTT\n" };
@@ -429,15 +431,16 @@ test("packaged playback resumes, applies default captions, saves progress, and r
 
   let advanced = 0;
   const next = element("player-next");
-  const openEpisode = async episodeAutoplay => {
+  const openEpisode = async (episodeAutoplay, nearEnd = true) => {
     video.ended = false;
     video.currentTime = 0;
     relaunched.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2, startOver: true,
-      nextEpisode: { seasonNumber: 2, episodeNumber: 1 }, episodeAutoplay }, returnTo, () => { advanced++; });
+      nextEpisode: { seasonNumber: 2, episodeNumber: 1 }, episodeAutoplay }, returnTo, (isCurrent, commit) => { if (isCurrent()) { commit(); advanced++; } });
     await new Promise(resolve => setImmediate(resolve));
     video.onloadedmetadata();
     video.onplaying();
     video.paused = false;
+    if (!nearEnd) return;
     video.currentTime = 1189;
     video.ontimeupdate();
     assert.equal(next.hidden, true);
@@ -483,6 +486,26 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(advanced, 3);
   element("player-close").onclick();
   assert.equal(next.hidden, true);
+
+  reviewedCredits = true;
+  await openEpisode(true, false);
+  video.currentTime = 1004.9; video.ontimeupdate();
+  assert.equal(next.hidden, true);
+  video.currentTime = 1005; video.ontimeupdate();
+  assert.equal(next.hidden, false);
+  assert.equal(next.classList.contains("counting-down"), true);
+  video.currentTime = 1014.9; video.ontimeupdate();
+  assert.equal(advanced, 3);
+  video.currentTime = 1015; video.ontimeupdate(); video.ontimeupdate();
+  assert.equal(advanced, 4, "Advanced exactly once ten seconds after the credits prompt");
+  assert.ok(calls.some(call => call.op === "progress" && call.body?.positionSeconds === 1015 && call.body?.completed), "An early transition records completion below 90 percent");
+  await openEpisode(true, false);
+  video.currentTime = 1005; video.ontimeupdate();
+  relaunched.keydown({ keyCode: 65 });
+  video.currentTime = 1016; video.ontimeupdate();
+  assert.equal(advanced, 4, "A key press cancels the credits countdown");
+  assert.equal(next.hidden, false, "Manual Next Episode is still available");
+  element("player-close").onclick();
 });
 
 test("TV search Up from the top result row visits public playlists before Back", async () => {

@@ -14,6 +14,7 @@ import * as quality from "../modules/library/quality.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 import * as sourceKey from "../modules/torbox/source-key.ts";
 import * as introMarkers from "../modules/playback/intro-markers.ts";
+import * as creditsMarkers from "../modules/playback/credits-markers.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
@@ -194,6 +195,7 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: options.profile ?? { id: "profile_one" } }) },
     "@/modules/media-items/repository": { D1LibraryItemRepository: class { get() { return operation("item", { id: "item_one", kind: options.kind }); } } },
     "@/modules/playback/intro-markers": introMarkers,
+    "@/modules/playback/credits-markers": creditsMarkers,
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
     "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
@@ -217,7 +219,7 @@ function playbackInfoFixture(failAt, options = {}) {
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 10000000 }) },
   });
-  return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
+  return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
 }
 
 test("reviewed intro delivery identifies the exact episode file and timeline", async () => {
@@ -244,6 +246,19 @@ test("reviewed intro delivery identifies the exact episode file and timeline", a
   const reviewedConversion = await playbackInfoFixture(null, { ...options, fileName: "Episode.mkv", pro: true, reviewedIntros }).invoke();
   assert.equal(reviewedConversion.status, 201);
   assert.deepEqual((await reviewedConversion.json()).episodeMarkers, { intro: conversionMarker });
+});
+
+test("a reviewed final credits marker is returned only for its selected delivery", async () => {
+  const credits = { startSeconds: 1100, durationSeconds: 1200 };
+  const reviewedCredits = JSON.stringify([{ itemId: "item_one", sourceId: "source_one", timeline: "torbox-provider", ...credits }]);
+  const options = { deployment: "cloud", kind: "episode", noDatabase: true, reviewedCredits, pro: true,
+    profile: { id: "profile_one", directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } };
+  const converted = await playbackInfoFixture(null, { ...options, fileName: "Episode.mkv" }).invoke();
+  const original = await playbackInfoFixture(null, { ...options, fileName: "Episode.mp4" }).invoke();
+  assert.equal(converted.status, 201);
+  assert.equal(original.status, 201);
+  assert.deepEqual((await converted.json()).episodeMarkers, { credits });
+  assert.equal((await original.json()).episodeMarkers, undefined);
 });
 
 test("playback creation catches device and session outages, with no local identity writes in cloud mode", async () => {

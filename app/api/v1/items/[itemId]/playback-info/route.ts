@@ -33,6 +33,7 @@ import { problemFor, readJson } from "@/modules/http/problem";
 import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
 import { savedManualSourceAllowed } from "@/modules/playback/manual-source";
 import { introFromChapters, reviewedIntro } from "@/modules/playback/intro-markers";
+import { finalCreditsFromChapters, reviewedCredits } from "@/modules/playback/credits-markers";
 const routeProblem = problemFor("Playback error");
 const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => routeProblem(status, code, detail, { extra, headers: typeof extra.retryAfterSeconds === "number" ? { "retry-after": String(extra.retryAfterSeconds) } : {} });
 
@@ -71,7 +72,9 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let remoteInput: string | undefined;
   let planningSource = source;
   const introConfig = item.kind === "episode" ? process.env.NOVI_EPISODE_INTROS : undefined;
+  const creditsConfig = item.kind === "episode" ? process.env.NOVI_EPISODE_CREDITS : undefined;
   let intro = reviewedIntro(introConfig, canonicalId, source.id);
+  let credits = reviewedCredits(creditsConfig, canonicalId, source.id, "original");
   let sourceRange: DynamicRange = "unknown";
   let plan: Awaited<ReturnType<typeof planPlayback>> | null = null;
   let sessionCreated = false;
@@ -128,9 +131,10 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       sessionCreated = true;
       await sessions.transition(playSessionId, user.id, "ready");
       const deliveryIntro = providerStreaming ? reviewedIntro(introConfig, canonicalId, source.id, "torbox-provider") : intro;
+      const deliveryCredits = providerStreaming ? reviewedCredits(creditsConfig, canonicalId, source.id, "torbox-provider") : credits;
       return Response.json({
         durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
-        ...(deliveryIntro ? { episodeMarkers: { intro: deliveryIntro } } : {}),
+        ...(deliveryIntro || deliveryCredits ? { episodeMarkers: { intro: deliveryIntro, credits: deliveryCredits } } : {}),
         delivery: "torbox-direct", providerStreaming, refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
         selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
         audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
@@ -150,7 +154,10 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       try {
         const probe = await worker.probeSource(handle.handleId);
         planningSource = applyProbe(source, probe);
-        if (item.kind === "episode") intro ??= introFromChapters(probe);
+        if (item.kind === "episode") {
+          intro ??= introFromChapters(probe);
+          credits ??= finalCreditsFromChapters(probe);
+        }
         appleRemux = input.resumeSource === true && resumeNeedsAppleRemux(device.platform,probe.streams);
         sourceRange = dynamicRangeFromProbe(probe.streams);
         await saveProbe(database, planningSource, probe);
@@ -205,7 +212,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
       await worker.releaseSource(handle.handleId, playSessionId).catch(() => null); handle = null;
     }
     const tokenTtlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(playSessionId, user.id, tokenTtlSeconds, { deviceId: device.id, revision: session.tokenRevision }); const query = `?token=${encodeURIComponent(token)}`;
-    return Response.json({ delivery: "novi", durationSeconds: planningSource.durationSeconds, ...(intro ? { episodeMarkers: { intro } } : {}), playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480], sourceVideo: sourceResolution([planningSource.streams.find((stream) => stream.type === "video")], [source.displayName]) }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
+    return Response.json({ delivery: "novi", durationSeconds: planningSource.durationSeconds, ...(intro || credits ? { episodeMarkers: { intro, credits } } : {}), playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480], sourceVideo: sourceResolution([planningSource.streams.find((stream) => stream.type === "video")], [source.displayName]) }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
   } catch (error) {
     if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
     if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
