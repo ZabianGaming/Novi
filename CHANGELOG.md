@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 - Keep the signed-in account available for next-episode preparation
+
+- Background next-episode preparation reuses the authenticated playback request's
+  account client. Traces distinguish streaming profile failures from server
+  playback settings failures.
+
 ## 2026-11-28 - Prefer cached files the device can decode
 
 - When verified cached sources are available, Watch Now prefers direct delivery,

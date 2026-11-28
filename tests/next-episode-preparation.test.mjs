@@ -31,7 +31,6 @@ function fixture(title, claim = true, acquisitionError) {
     }) },
     "../devices/registration.ts": { getDevice: async () => ({ profile: { directPlayProfiles: [], maxStreamingBitRate: 100 }, platform: "test" }) },
     "../observability/request-lifetime.ts": { currentRequestLifetime: () => ({ waitUntil: promise => pending.push(promise) }) },
-    "../profiles/account-streaming-profile.ts": { readAccountStreamingProfile: async () => ({ preset: "balanced" }) },
     "../settings/cloud-policy-store.ts": { policyConnection: () => ({
       serverId: "home", client: { rpc: () => ({ abortSignal: async () => ({ data: claim }) }) },
     }) },
@@ -41,7 +40,9 @@ function fixture(title, claim = true, acquisitionError) {
   const source = readFileSync(new URL("../modules/playback/next-episode-preparation.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => dependencies[name], process: { env: { NOVI_POLICY_STORE: "supabase" } }, AbortSignal });
-  return { ...exports, pending, calls, traces };
+  const profile = async () => ({ preset: "balanced" });
+  return { pending, calls, traces, prepareAfterPlaybackStarts: (session, reader = profile) =>
+    exports.prepareAfterPlaybackStarts(session, undefined, reader) };
 }
 
 test("playback schedules only the immediate aired successor and coalesces repeated starts", async () => {
@@ -53,6 +54,7 @@ test("playback schedules only the immediate aired successor and coalesces repeat
   assert.equal(f.calls.length, 1);
   assert.equal(f.calls[0].input.query, "Example S02E01");
   assert.equal(f.calls[0].input.userId, "viewer");
+  assert.equal(f.calls[0].input.streamingProfile.preset, "balanced");
   assert.equal(f.calls[0].options.nextEpisode, true);
   assert.equal(f.calls[0].options.currentTorrentId, 9);
   assert.equal(f.traces.length, 1);
@@ -81,6 +83,11 @@ test("playback schedules only the immediate aired successor and coalesces repeat
   await Promise.all(noSource.pending);
   assert.equal(noSource.traces[0].reason, "no-playable-source");
   assert.equal(noSource.traces[0].input.season, 2);
+  const noProfile = fixture(show("2020-01-01"));
+  noProfile.prepareAfterPlaybackStarts(session, async () => { throw new Error("profile request failed"); });
+  await Promise.all(noProfile.pending);
+  assert.equal(noProfile.calls.length, 0);
+  assert.equal(noProfile.traces[0].reason, "profile-unavailable");
 });
 
 test("the hosted claim is bounded, server scoped and unavailable to normal accounts", async () => {

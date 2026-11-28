@@ -8,7 +8,7 @@ import { getRuntimeBindings } from "../runtime";
 export class StreamingProfileError extends Error {}
 export async function readAccountStreamingProfile(userId: string, suppliedClient?: SupabaseClient | null) {
   if (getSupabaseAuthConfiguration().testMode) return normalizeStreamingProfile(null);
-  const client = suppliedClient ?? await createSupabaseServerClient();
+  const client = suppliedClient === undefined ? await createSupabaseServerClient() : suppliedClient;
   // The TV entry point has already fetched this account for the request.
   const verified = verifiedAuthUser(client);
   const identity = verified ? { data: { user: verified }, error: null } : client && await client.auth.getUser();

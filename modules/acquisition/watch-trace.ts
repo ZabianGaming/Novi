@@ -5,7 +5,7 @@ import { WATCH_RETRY_REASONS, WATCH_STAGE_MESSAGES, type WatchStage } from "./wa
 
 type TraceInput = Pick<AcquisitionInput, "tvdbId" | "mediaType" | "season" | "episode" | "userId" | "deviceId">;
 export type NextEpisodeReason = "torbox-unconfigured" | "claim-denied" | "claim-unavailable" | "metadata-unavailable" | "no-aired-successor"
-  | "deadline" | "device-unavailable" | "settings-unavailable" | "acquisition-failed" | "no-playable-source" | "preparation-busy";
+  | "deadline" | "device-unavailable" | "settings-unavailable" | "profile-unavailable" | "acquisition-failed" | "no-playable-source" | "preparation-busy";
 type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number; retryReason?: unknown; previousJobId?: unknown; startedAt?: number; sessionId?: string; fromItemId?: string };
 
 /** One durable, allowlisted summary per selection; never store raw requests or provider responses. */

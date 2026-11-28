@@ -4,7 +4,7 @@ import { versionAccountScope } from "../acquisition/version-store.ts";
 import { createWatchTrace, type NextEpisodeReason } from "../acquisition/watch-trace.ts";
 import { getDevice } from "../devices/registration.ts";
 import { currentRequestLifetime } from "../observability/request-lifetime.ts";
-import { readAccountStreamingProfile } from "../profiles/account-streaming-profile.ts";
+import type { StreamingProfile } from "../profiles/streaming-profile.ts";
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { TvdbClient, type TitleDetail } from "../tvdb/client.ts";
 import { loadPlaybackSettings } from "./settings.ts";
@@ -26,7 +26,7 @@ export function nextAiredEpisode(title: TitleDetail, season: number, episode: nu
 
 /** Playback owns the authorization. This work uses the verified session identity
  * and server metadata, with no client-supplied episode, magnet or next title. */
-export function prepareAfterPlaybackStarts(session: PlaybackSession, database?: D1Database) {
+export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D1Database | undefined, readStreamingProfile: () => Promise<StreamingProfile>) {
   const target = seriesEpisode.exec(session.itemId);
   if (!target) return;
   const [, seriesId, season, episode] = target;
@@ -64,7 +64,9 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database?: 
         const device = await getDevice(database, session.userId, session.deviceId);
         if (!device) { await stop("device-unavailable"); return; }
         phase = "settings-unavailable";
-        const [settings, streamingProfile] = await Promise.all([loadPlaybackSettings(database), readAccountStreamingProfile(session.userId)]);
+        const settings = await loadPlaybackSettings(database);
+        phase = "profile-unavailable";
+        const streamingProfile = await readStreamingProfile();
         if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
         const query = `${title.name} S${String(next.seasonNumber).padStart(2, "0")}E${String(next.episodeNumber).padStart(2, "0")}`;
         const input: AcquisitionInput = {
