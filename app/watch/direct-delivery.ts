@@ -32,15 +32,18 @@ export function isDirectFormatError(code: number | undefined) { return code === 
 
 export class DirectCopyRecovery {
   private readonly failed = new Set<string>();
+  private lastSourceId?: string;
   reject(sourceId: string | null | undefined) {
     const match = /^source_torbox_(\d+)_(\d+)$/.exec(sourceId ?? "");
     if (!match) return false;
     const href = `/watch/${match[1]}/${match[2]}`;
     if (this.failed.size >= 3 || this.failed.has(href)) return false;
     this.failed.add(href);
+    this.lastSourceId = sourceId ?? undefined;
     return true;
   }
   exclusions() { return [...this.failed]; }
+  latestSourceId() { return this.lastSourceId; }
 }
 
 

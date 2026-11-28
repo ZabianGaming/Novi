@@ -182,7 +182,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
       elements.set(id, {
         hidden: false, paused: true, currentTime: 0, duration: 1200, readyState: 2, style: { setProperty() {} },
         classList: { add: name => classes.add(name), remove: name => classes.delete(name), toggle() {}, contains: name => classes.has(name) },
-        focus() { document.activeElement = this; }, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
+        focus() { document.activeElement = this; }, click() { this.onclick?.(); }, setAttribute() {}, addEventListener() {}, canPlayType: () => "probably",
         showModal() { this.open = true; }, close() { this.open = false; },
         load() {}, play() { this.paused = false; return Promise.resolve(); },
         pause() { this.paused = true; }, removeAttribute() { delete this.src; },
@@ -206,6 +206,8 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   const calls = [];
   const key = "series:7:s1:e2";
   let rejectCaptions = false, rejectCompletion = true, offline = false, legacyKeepalive = false;
+  let reviewedCredits = false;
+  let communityResult = {};
   const api = async (op, body, _signal, _query, keepalive) => {
     calls.push({ op, body, keepalive });
     // Chromium before 81 (older webOS) refuses keepalive requests that need a CORS preflight.
@@ -225,7 +227,10 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     if (op === "resume") return { streamHref: "/watch/11/22" };
     if (op === "acquire") return { streamHref: "/watch/33/44" };
     if (op === "resolve") return { sourceId: "source_torbox_11_22", canonicalItemId: "item_movie_tvdb_7" };
-    if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test" };
+    if (op === "delivery") return { streamUrl: "https://media.example/stream", playSessionId: "session_test",
+      ...(calls.filter(call => call.op === "delivery").length === 1 ? { episodeMarkers: { intro: { startSeconds: 15, endSeconds: 35, durationSeconds: 1200 } } } : {}),
+      ...(reviewedCredits ? { episodeMarkers: { credits: { startSeconds: 1000, durationSeconds: 1200 } } } : {}) };
+    if (op === "community-intro") return communityResult;
     if (op === "captions") {
       if (rejectCaptions) throw new Error("No captions");
       return { vtt: "WEBVTT\n" };
@@ -258,6 +263,22 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(video.paused, false);
   video.onplaying();
   assert.equal(element("player-spinner").hidden, true);
+  const skipIntro = element("player-skip-intro");
+  assert.equal(skipIntro.hidden, true, "The intro action is hidden after resume past the intro");
+  video.currentTime = 14;
+  video.ontimeupdate();
+  assert.equal(skipIntro.hidden, true, "The cold open plays before the action appears");
+  video.currentTime = 15;
+  video.ontimeupdate();
+  assert.equal(skipIntro.hidden, false);
+  skipIntro.focus();
+  player.keydown({ keyCode: 13, target: skipIntro, preventDefault() {} });
+  assert.equal(video.currentTime, 33);
+  assert.equal(video.paused, false);
+  assert.equal(skipIntro.hidden, true);
+  assert.equal(document.activeElement, element("player-toggle"));
+  video.currentTime = 240;
+  video.ontimeupdate();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(video.child.track.mode, "showing");
   element("player-captions").onclick();
@@ -286,6 +307,9 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.onseeked();
   video.onplaying();
   await new Promise(resolve => setImmediate(resolve));
+  video.currentTime = 15;
+  video.ontimeupdate();
+  assert.equal(skipIntro.hidden, true, "A replacement with no markers cannot use the previous file's intro");
   element("player-captions").onclick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(element("player-notice").textContent, "Captions unavailable.");
@@ -409,15 +433,16 @@ test("packaged playback resumes, applies default captions, saves progress, and r
 
   let advanced = 0;
   const next = element("player-next");
-  const openEpisode = async episodeAutoplay => {
+  const openEpisode = async (episodeAutoplay, nearEnd = true) => {
     video.ended = false;
     video.currentTime = 0;
     relaunched.open({ tvdbId: 7, mediaType: "series", name: "Example", season: 1, episode: 2, startOver: true,
-      nextEpisode: { seasonNumber: 2, episodeNumber: 1 }, episodeAutoplay }, returnTo, () => { advanced++; });
+      nextEpisode: { seasonNumber: 2, episodeNumber: 1 }, episodeAutoplay }, returnTo, (isCurrent, commit) => { if (isCurrent()) { commit(); advanced++; } });
     await new Promise(resolve => setImmediate(resolve));
     video.onloadedmetadata();
     video.onplaying();
     video.paused = false;
+    if (!nearEnd) return;
     video.currentTime = 1189;
     video.ontimeupdate();
     assert.equal(next.hidden, true);
@@ -463,6 +488,37 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal(advanced, 3);
   element("player-close").onclick();
   assert.equal(next.hidden, true);
+
+  reviewedCredits = true;
+  await openEpisode(true, false);
+  video.currentTime = 1004.9; video.ontimeupdate();
+  assert.equal(next.hidden, true);
+  video.currentTime = 1005; video.ontimeupdate();
+  assert.equal(next.hidden, false);
+  assert.equal(next.classList.contains("counting-down"), true);
+  video.currentTime = 1014.9; video.ontimeupdate();
+  assert.equal(advanced, 3);
+  video.currentTime = 1015; video.ontimeupdate(); video.ontimeupdate();
+  assert.equal(advanced, 4, "Advanced exactly once ten seconds after the credits prompt");
+  assert.ok(calls.some(call => call.op === "progress" && call.body?.positionSeconds === 1015 && call.body?.completed), "An early transition records completion below 90 percent");
+  await openEpisode(true, false);
+  video.currentTime = 1005; video.ontimeupdate();
+  relaunched.keydown({ keyCode: 65 });
+  video.currentTime = 1016; video.ontimeupdate();
+  assert.equal(advanced, 4, "A key press cancels the credits countdown");
+  assert.equal(next.hidden, false, "Manual Next Episode is still available");
+  element("player-close").onclick();
+
+  reviewedCredits = false;
+  communityResult = { status: "matched", intro: { startSeconds: 20, endSeconds: 40, durationSeconds: 1200 } };
+  await openEpisode(true, false);
+  video.currentTime = 25; video.ontimeupdate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(skipIntro.hidden, false, "A matched community intro powers the manual TV action");
+  skipIntro.onclick();
+  assert.equal(video.currentTime, 38);
+  assert.equal(next.hidden, true, "Community results leave the credits workflow alone");
+  element("player-close").onclick();
 });
 
 test("TV search Up from the top result row visits public playlists before Back", async () => {

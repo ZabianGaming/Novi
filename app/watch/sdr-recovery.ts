@@ -23,7 +23,12 @@ async function findReplacement(context: PlaybackContext, failedSource: string | 
   const remote = /^source_torbox_(\d+)_(\d+)$/.exec(failedSource ?? "");
   const currentExclusions = remote ? [`/watch/${remote[1]}/${remote[2]}`] : failedAssetId ? [`/watch/local/${failedAssetId}`] : [];
   const excludedSources = [...new Set([...previousExclusions, ...currentExclusions])].slice(0, 8);
-  const href = await acquireWatch({ ...context, runtimeMinutes: durationSeconds && durationSeconds > 0 ? durationSeconds / 60 : null }, target, update, signal, directOnly ? { resume:false, directOnly:true, preferCompatible:!rejectCurrent, ...(rejectCurrent ? { rejectSource: failedSource } : {}), excludedSources } : { preferSdr: true, preferCompatible: true, excludedSources });
+  const href = await acquireWatch({ ...context, runtimeMinutes: durationSeconds && durationSeconds > 0 ? durationSeconds / 60 : null }, target, update, signal, {
+    retryReason: directOnly ? rejectCurrent ? "version-switch" : "direct-recovery" : "hdr-recovery",
+    previousJobId: remote?.[1], excludedSources,
+    ...(directOnly ? { resume: false, directOnly: true, preferCompatible: !rejectCurrent, ...(rejectCurrent ? { rejectSource: failedSource } : {}) }
+      : { preferSdr: true, preferCompatible: true }),
+  });
   signal.throwIfAborted();
   const url = new URL(href, "https://novi.invalid");
   for (const [key, value] of playbackSearchParams(context, {})) url.searchParams.set(key, value);

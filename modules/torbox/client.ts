@@ -258,14 +258,15 @@ export class TorBoxClient {
     return new Set((await this.cachedFiles(hashes, false)).keys());
   }
 
-  async cachedFiles(hashes: string[], listFiles = true): Promise<Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>> {
+  async cachedFiles(hashes: string[], listFiles = true, timeoutMs?: number): Promise<Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>> {
     const unique = [...new Set(hashes.map((hash) => hash.toLowerCase()))].filter((hash) => /^[a-f0-9]{40}$/.test(hash));
     const cached = new Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>();
     const batchSize = listFiles ? 10 : 100;
     for (let offset = 0; offset < unique.length; offset += batchSize) {
       const batch = unique.slice(offset, offset + batchSize);
       const query = new URLSearchParams({ hash: batch.join(","), format: "object", list_files: String(listFiles) });
-      const payload = await this.call(`torrents/checkcached?${query}`, { method: "GET" }, listFiles ? MAX_TORRENT_METADATA_BYTES : MAX_JSON_BYTES);
+      const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+      const payload = await this.call(`torrents/checkcached?${query}`, { method: "GET", signal }, listFiles ? MAX_TORRENT_METADATA_BYTES : MAX_JSON_BYTES);
       if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) throw new TorBoxClientError("TorBox returned an invalid cache response.", 502, "torbox_invalid_cache_response");
       for (const [hash, entry] of Object.entries(payload.data)) {
         if (!entry || typeof entry !== "object" || !batch.includes(hash.toLowerCase())) continue;
@@ -281,10 +282,11 @@ export class TorBoxClient {
     return cached;
   }
 
-  async getDownload(torrentId: number): Promise<TorBoxDownload | null> {
+  async getDownload(torrentId: number, timeoutMs?: number): Promise<TorBoxDownload | null> {
     if (!Number.isSafeInteger(torrentId) || torrentId < 1) return null;
     try {
-      const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET" }, MAX_TORRENT_METADATA_BYTES);
+      const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+      const payload = await this.call(`torrents/mylist?id=${torrentId}&bypass_cache=true`, { method: "GET", signal }, MAX_TORRENT_METADATA_BYTES);
       const records = (Array.isArray(payload.data) ? payload.data : payload.data ? [payload.data] : []) as TorBoxTorrentRecord[];
       return records.flatMap(normalizeDownload).find((download) => download.id === torrentId) ?? null;
     }
@@ -375,10 +377,11 @@ export class TorBoxClient {
       response = await this.fetcher(`${TORBOX_API_ROOT}/${path}`, {
         ...init,
         redirect: "manual",
-        signal: AbortSignal.timeout(15_000),
+        signal: init.signal ?? AbortSignal.timeout(15_000),
         headers: { authorization: `Bearer ${apiKey}`, accept: "application/json", ...(init.headers ?? {}) },
       });
-    } catch {
+    } catch (error) {
+      if (init.signal?.aborted) throw error;
       await reportFailure({ code: "torbox.unreachable", category: "torbox", severity: "warning", message: "TorBox could not be reached.", subject: path.split("?")[0] });
       throw new TorBoxClientError("TorBox could not be reached.", 502, "torbox_unavailable");
     }

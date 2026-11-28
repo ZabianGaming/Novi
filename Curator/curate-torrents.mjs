@@ -1,0 +1,523 @@
+import { mkdir, readFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
+import { parseArgs } from "node:util";
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
+import { getIndexerConfigurations } from "../modules/indexers/config.ts";
+import { nativeIndexerDefaults } from "../modules/indexers/native.ts";
+import { searchConfiguredIndexers } from "../modules/indexers/search.ts";
+import { playbackQualityId } from "../modules/profiles/playback-quality.ts";
+import { TorBoxClient } from "../modules/torbox/client.ts";
+import { TvdbClient } from "../modules/tvdb/client.ts";
+import starters from "../modules/playlists/starter-collections.json" with { type: "json" };
+import { scanTitle, targetQueue } from "./torrent-curation-scan.mjs";
+import { publishRows, resolvePublishServer } from "./torrent-curation-publish.mjs";
+import { CACHE_HOURLY_LIMIT, cachePicks, openCacheBudget } from "./torrent-curation-cache.mjs";
+import { versionAccountScope } from "../modules/acquisition/version-store.ts";
+import { syncFileReferences } from "./torrent-curation-references.mjs";
+import { airedEpisodes, cachedCoverage, coverageKey, existingCoverage, fillGaps, matchingFiles, readCoverage, targetKey } from "./torrent-curation-coverage.mjs";
+
+const skipMessages = {
+  manual: "already covered by manually saved links",
+  cached: "already covered by saved picks still cached in TorBox",
+  mixed: "already covered by manual links and cached picks",
+  unreleased: "movie has not been released",
+  "no-aired-episodes": "no aired episodes listed",
+  "starter-not-aired": "S1E1 is not listed as aired",
+};
+
+try {
+  await main();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Curation failed.");
+  process.exitCode = 1;
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean" }, db: { type: "string", default: ".novi/torrent-curation.sqlite" },
+      preset: { type: "string" }, "per-type": { type: "string" }, "max-titles": { type: "string" },
+      "top-movies": { type: "string" },
+      movies: { type: "string" }, shows: { type: "string" }, "include-playlists": { type: "boolean" },
+      "skip-user-playlists": { type: "boolean" }, retry: { type: "boolean" },
+      upgrade: { type: "boolean" }, "replace-preset": { type: "boolean" }, "starter-only": { type: "boolean" },
+      submit: { type: "boolean" }, limit: { type: "string" },
+      target: { type: "string" },
+      promote: { type: "string" }, keep: { type: "string" },
+      "add-cached": { type: "boolean" }, "queue-uncached": { type: "boolean" },
+    },
+  });
+  const [command] = positionals;
+  if (values.help || !command) {
+    console.log("Usage: npm run curate:torrents -- <scan|report|publish|cache|review> [--db PATH]\n"
+      + "Scan options: --target dev|production --preset compact|standard|cinema --per-type 500 --top-movies N --movies N --shows N --starter-only --include-playlists --max-titles N --retry --upgrade --skip-user-playlists\n"
+      + "Publish options: --target dev|production (required), --replace-preset, --add-cached, --queue-uncached\n"
+      + "Cache options: --limit 5 --submit\nReview options: --target dev|production [--promote ID | --keep ID]");
+    return;
+  }
+  if (positionals.length !== 1 || !["scan", "report", "publish", "cache", "review"].includes(command)) throw new Error("Choose scan, report, publish, cache, or review.");
+  if ((values.target !== undefined && !["scan", "publish", "review"].includes(command)) || (command !== "publish" && (values["add-cached"] || values["queue-uncached"]))) {
+    throw new Error("--target applies to scan, publish and review. TorBox transfer options apply to publish.");
+  }
+  if (command === "review") return reviewPacks(values);
+  if (values.promote !== undefined || values.keep !== undefined) throw new Error("Pack decisions apply to review.");
+  if (command === "cache") {
+    const accountScope = await versionAccountScope();
+    if (!accountScope) throw new Error("Set TORBOX_API_KEY before checking the TorBox cache.");
+    const limit = integer(values.limit ?? "5", 1, 25);
+    const budget = values.submit ? await cacheBudget(accountScope) : null;
+    try { await cachePicks(values.db, new TorBoxClient(), { submit: values.submit, limit, budget }); }
+    finally { budget?.close(); }
+    return;
+  }
+  if (command === "publish") {
+    if (!["dev", "production"].includes(values.target)) throw new Error("Choose --target dev or --target production.");
+    await publish(values.db, values.target, {
+      replacePreset: Boolean(values["replace-preset"]), addCached: Boolean(values["add-cached"]), queueUncached: Boolean(values["queue-uncached"]),
+    });
+    return;
+  }
+  if (command === "report") {
+    const db = new DatabaseSync(values.db, { readOnly: true });
+    try {
+      const run = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='run'").get().value);
+      const targets = db.prepare("SELECT media_type AS mediaType, tvdb_id AS tvdbId, status, result FROM targets ORDER BY position").all()
+        .map(({ result, ...row }) => ({ ...row, result: result ? JSON.parse(result) : null }));
+      const summary = { ...run };
+      delete summary.account;
+      console.log(JSON.stringify({ ...summary, targets }, null, 2));
+    } finally { db.close(); }
+    return;
+  }
+
+  const preset = playbackQualityId(values.preset === "standard" ? "balanced" : values.preset ?? "balanced");
+  if (!preset) throw new Error("Choose compact, standard, or cinema.");
+  const perType = integer(values["per-type"] ?? "500", 0, 5000);
+  const topMovies = values["top-movies"] === undefined ? null : integer(values["top-movies"], 1, 5000);
+  const customCounts = values.movies !== undefined || values.shows !== undefined;
+  if (customCounts && (topMovies !== null || values["per-type"] !== undefined || values.upgrade)) throw new Error("Use --movies and --shows separately from other queue options.");
+  const counts = customCounts ? { movies: integer(values.movies ?? "0", 0, 5000), shows: integer(values.shows ?? "0", 0, 5000) } : null;
+  if (counts && !counts.movies && !counts.shows) throw new Error("Choose at least one movie or TV show.");
+  if (topMovies !== null && (values["per-type"] !== undefined || values.upgrade)) throw new Error("--top-movies cannot be combined with --per-type or --upgrade.");
+  const maxTitles = integer(values["max-titles"] ?? "1000000", 1, 1000000);
+  const tvdb = new TvdbClient();
+  const torbox = process.env.TORBOX_API_KEY?.trim() ? new TorBoxClient() : null;
+  const { url, secretKey } = getSupabaseAuthConfiguration();
+  const connection = values.target ? await coverageConnection(values.target) : null;
+  const configured = getIndexerConfigurations().filter(provider => provider.protocol === "torznab");
+  const native = nativeIndexerDefaults.filter(provider => provider.id !== "audiobookbay");
+  await mkdir(dirname(values.db), { recursive: true });
+  const db = new DatabaseSync(values.db);
+  try {
+    db.exec("PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+      + "CREATE TABLE IF NOT EXISTS targets (position INTEGER PRIMARY KEY, media_type TEXT NOT NULL, tvdb_id INTEGER NOT NULL,"
+      + " status TEXT NOT NULL DEFAULT 'pending', result TEXT, title_name TEXT);");
+    if (!db.prepare("PRAGMA table_info(targets)").all().some(column => column.name === "title_name")) {
+      db.exec("ALTER TABLE targets ADD COLUMN title_name TEXT");
+    }
+    const existing = db.prepare("SELECT value FROM settings WHERE key='run'").get();
+    if (existing && topMovies !== null && JSON.parse(existing.value).topMovies !== topMovies) {
+      throw new Error("Use a new database to start a different top-movies scan.");
+    }
+    if (existing && counts) {
+      const saved = JSON.parse(existing.value);
+      if (saved.counts?.movies !== counts.movies || saved.counts?.shows !== counts.shows
+        || Boolean(saved.includePlaylists) !== Boolean(values["include-playlists"])) throw new Error("Use a new database to change the scan queue.");
+    }
+    if (values.upgrade && !existing) throw new Error("Run an initial scan before upgrading.");
+    const run = existing ? JSON.parse(existing.value) : { preset, asOf: new Date().toISOString().slice(0, 10),
+      ...(connection ? { serverId: connection.serverId, account: connection.account, quotas: {
+        movie: topMovies ?? counts?.movies ?? perType, series: topMovies === null ? counts?.shows ?? perType : 0,
+      } } : {}), ...(values["starter-only"] ? { starterOnly: true } : {}),
+      ...(topMovies !== null ? { topMovies } : {}), ...(counts ? { counts, includePlaylists: Boolean(values["include-playlists"]) } : {}) };
+    if (existing && values.preset && preset !== run.preset) throw new Error("Use a new database to change the preset.");
+    if (run.serverId && (connection?.serverId !== run.serverId || connection.account !== run.account)) throw new Error("Resume using the original Novi target and TorBox account.");
+    if (existing && values["starter-only"] && !run.starterOnly) throw new Error("Use a new database for a starter-only scan.");
+    if (!existing) {
+      const includePlaylists = topMovies === null && (!counts || values["include-playlists"]);
+      const playlists = !includePlaylists || values["skip-user-playlists"] ? [] : await playlistTitles(url, secretKey);
+      const movieTitles = connection ? [] : await popular(tvdb, "movie", topMovies ?? counts?.movies ?? perType, run.asOf);
+      const seriesTitles = connection || topMovies !== null ? [] : await popular(tvdb, "series", counts?.shows ?? perType, run.asOf);
+      const starterTitles = includePlaylists ? starters.flatMap(playlist => playlist.items) : [];
+      const premieres = run.starterOnly && run.quotas?.series ? await tvdb.recentSeriesTitles(0, run.asOf.slice(0, 4)) : [];
+      const queue = targetQueue([...premieres.filter(title => !title.releaseDate || title.releaseDate <= run.asOf), ...playlists, ...starterTitles, ...movieTitles, ...seriesTitles])
+        .filter(target => !run.quotas || run.quotas[target.mediaType] > 0);
+      const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id, title_name) VALUES (?, ?, ?, ?)");
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("INSERT INTO settings VALUES ('run', ?)").run(JSON.stringify(run));
+        queue.forEach(({ mediaType, tvdbId, name }, index) => insert.run(index, mediaType, tvdbId, name ?? null));
+        db.exec("COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    }
+
+    if (values.upgrade) {
+      run.scanThrough = new Date().toISOString().slice(0, 10);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        db.prepare("UPDATE settings SET value=? WHERE key='run'").run(JSON.stringify(run));
+        db.exec("UPDATE targets SET status='pending' WHERE media_type='series'; COMMIT");
+      } catch (error) {
+        db.exec("ROLLBACK");
+        throw error;
+      }
+    }
+    const save = db.prepare("UPDATE targets SET status=?, result=? WHERE position=?");
+    const rememberName = db.prepare("UPDATE targets SET title_name=? WHERE position=?");
+    let lastSearch = 0;
+    const search = async (query, context) => {
+      await delay(Math.max(0, 1000 - (Date.now() - lastSearch)));
+      lastSearch = Date.now();
+      return searchConfiguredIndexers(query, context, [configured, native]);
+    };
+    const cachedFiles = async (hashes, files) => {
+      if (!torbox || !hashes.length) return new Map();
+      try { return await torbox.cachedFiles(hashes, files); }
+      catch (error) {
+        if (error.status !== 429) throw error;
+        await delay(60_000);
+        return torbox.cachedFiles(hashes, files);
+      }
+    };
+    const collections = new Map();
+    async function findCollections(title) {
+      const lists = (await tvdb.movieCollections(title.tvdbId)).filter(list => list.isOfficial);
+      const results = [];
+      for (const { id, name } of lists) {
+        if (!collections.has(id)) {
+          const members = [];
+          for (const memberId of await tvdb.movieCollectionIds(id)) members.push(await tvdb.getTitle("movie", memberId));
+          collections.set(id, { name, members });
+        }
+        results.push(collections.get(id));
+      }
+      return results;
+    }
+    const rows = db.prepare("SELECT * FROM targets WHERE status='pending' OR (? AND status IN ('partial','failed')) ORDER BY position").all(Number(Boolean(values.retry)));
+    const attempted = new Map(db.prepare("SELECT media_type, count(*) AS count FROM targets WHERE status IN ('done','partial','failed') GROUP BY media_type").all().map(row => [row.media_type, row.count]));
+    let processed = 0;
+    let skipped = 0;
+    let batch = [];
+    let saved = new Map();
+    let cached = new Map();
+    for await (const row of scanQueue(db, tvdb, run, rows, attempted)) {
+      if (processed >= maxTitles) break;
+      if (row.status === "pending" && run.quotas && (attempted.get(row.media_type) ?? 0) >= run.quotas[row.media_type]) continue;
+      const label = targetKey(row.media_type, row.tvdb_id);
+      let name = activityName(row.title_name) || label;
+      const started = performance.now();
+      showCurrent(`Checking ${name}`);
+      logActivity(`Started ${name}`);
+      if (connection && !batch.includes(row.position)) {
+        const targets = [row, ...db.prepare("SELECT * FROM targets WHERE position > ? AND status='pending' ORDER BY position LIMIT 24").all(row.position)];
+        saved = await readCoverage(connection.client, connection.serverId, connection.account, targets);
+        cached = await cachedCoverage(saved, run.preset, cachedFiles);
+        batch = targets.map(target => target.position);
+      }
+      try {
+        const existing = saved.get(label);
+        const title = row.media_type === "movie" && existing?.manual.length
+          ? { name, mediaType: "movie" } : await tvdb.getTitle(row.media_type, row.tvdb_id);
+        name = activityName(title.name) || name;
+        if (name !== label && name !== row.title_name) rememberName.run(name, row.position);
+        const asOf = run.scanThrough ?? run.asOf;
+        const coverage = existing && { ...existingCoverage(title, asOf, run.preset, existing, cached), saved: existing };
+        let searching = false;
+        const markSearch = () => {
+          if (searching) return;
+          searching = true;
+          showCurrent(`Searching ${name}`);
+          if (!row.title_name) logActivity(`Searching ${name}`);
+        };
+        const result = { ...await scanTitle(title, {
+          ...run, asOf, cachedFiles, savedCoverage: coverage,
+          search: (...args) => { markSearch(); return search(...args); },
+          findCollections: item => { markSearch(); return findCollections(item); },
+        }), asOf };
+        if (result.skipReason) {
+          const reviews = row.result ? JSON.parse(row.result).reviews : undefined;
+          save.run("covered", JSON.stringify({ ...result, reviews }), row.position);
+          logActivity(`${name} · Skipped (${skipMessages[result.skipReason]})`);
+          skipped++;
+          if (row.status !== "pending") attempted.set(row.media_type, attempted.get(row.media_type) - 1);
+          continue;
+        }
+        const status = result.missing || result.providerFailures ? "partial" : "done";
+        save.run(status, JSON.stringify(result), row.position);
+        const picks = result.selections.length;
+        const cachedPicks = result.selections.filter(pick => pick.cached).length;
+        const detail = [
+          picks && (cachedPicks === picks ? "cached in TorBox" : `${cachedPicks} cached in TorBox`),
+          row.media_type === "series" && result.missing && countLabel(result.missing, "episode", " missing"),
+          result.providerFailures && countLabel(result.providerFailures, "provider error"),
+        ].filter(Boolean);
+        const outcome = picks ? `Found ${countLabel(picks, "pick")}` : "No pick found";
+        logActivity(`${name} (${label}) · ${outcome} in ${elapsed(started)}${detail.length ? ` (${detail.join(", ")})` : ""}`);
+      } catch (error) {
+        save.run("failed", row.result, row.position);
+        logActivity(`${name} (${label}) · Failed after ${elapsed(started)} (${error.code || error.name || "error"})`);
+      }
+      processed++;
+      if (row.status === "pending") attempted.set(row.media_type, (attempted.get(row.media_type) ?? 0) + 1);
+    }
+    logActivity(`Searched or attempted ${countLabel(processed, "title")}. Skipped ${countLabel(skipped, "title")}.`);
+  } finally { showCurrent(null); db.close(); }
+}
+
+function activityName(name) {
+  return String(name ?? "").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, " ").trim();
+}
+
+function countLabel(count, noun, suffix = "") {
+  return `${count} ${noun}${count === 1 ? "" : "s"}${suffix}`;
+}
+
+function logActivity(message) {
+  const time = new Date().toLocaleTimeString("en-GB", { hour12: false });
+  console.log(`[${time}] ${message}`);
+}
+
+function showCurrent(message) {
+  if (process.env.NOVI_CURATION_DESKTOP === "1") console.log(`NOVI_SCAN ${JSON.stringify(message)}`);
+}
+
+function elapsed(started) {
+  const seconds = Math.round((performance.now() - started) / 1000);
+  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+}
+
+async function* scanQueue(db, tvdb, run, rows, attempted) {
+  yield* rows;
+  if (!run.quotas) return;
+  const existing = new Set(db.prepare("SELECT media_type,tvdb_id FROM targets").all().map(row => targetKey(row.media_type, row.tvdb_id)));
+  let position = db.prepare("SELECT coalesce(max(position), -1) + 1 AS next FROM targets").get().next;
+  const insert = db.prepare("INSERT INTO targets(position, media_type, tvdb_id, title_name) VALUES (?, ?, ?, ?)");
+  const save = db.prepare("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+  for (const media_type of ["movie", "series"]) {
+    const pageKey = `page:${media_type}`;
+    const first = Number(db.prepare("SELECT value FROM settings WHERE key=?").get(pageKey)?.value ?? 0);
+    for (let page = first; page < 100 && (attempted.get(media_type) ?? 0) < run.quotas[media_type]; page++) {
+      const catalog = await tvdb.popularTitles(media_type, page);
+      if (!catalog.length) { save.run(pageKey, "100"); break; }
+      const pending = [];
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        for (const title of catalog) {
+          const key = targetKey(media_type, title.tvdbId);
+          if (existing.has(key) || (title.releaseDate && title.releaseDate > run.asOf)) continue;
+          existing.add(key);
+          insert.run(position, media_type, title.tvdbId, title.name ?? null);
+          pending.push({ position: position++, media_type, tvdb_id: title.tvdbId, title_name: title.name, status: "pending" });
+        }
+        save.run(pageKey, String(page + 1));
+        db.exec("COMMIT");
+      } catch (error) { db.exec("ROLLBACK"); throw error; }
+      yield* pending;
+    }
+  }
+}
+
+async function cacheBudget(accountScope) {
+  const path = process.env.NOVI_CURATION_CACHE_BUDGET_PATH || fileURLToPath(new URL("../.novi/torbox-cache-budget.sqlite", import.meta.url));
+  await mkdir(dirname(path), { recursive: true });
+  return openCacheBudget(path, accountScope);
+}
+
+async function coverageConnection(target) {
+  const { url, secretKey } = getSupabaseAuthConfiguration();
+  if (!url || !secretKey) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY to check saved coverage.");
+  const account = await versionAccountScope();
+  if (!account) throw new Error("Set TORBOX_API_KEY to check saved coverage for the target account.");
+  let previewProfile;
+  const profilePath = process.env.NOVI_CURATION_PROFILE_PATH || new URL("../.novi/cloud-shared-preview-secrets.json", import.meta.url);
+  try { previewProfile = JSON.parse(await readFile(profilePath, "utf8")); }
+  catch (error) { if (error.code !== "ENOENT") throw new Error("The local preview profile could not be read."); }
+  const serverId = resolvePublishServer(target, url, process.env, previewProfile);
+  const client = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  return { client, serverId, account };
+}
+
+function assertRunTarget(run, { serverId, account }) {
+  if (run.serverId && (run.serverId !== serverId || run.account !== account)) throw new Error("Use the original Novi target and TorBox account for this scan.");
+}
+
+async function reviewPacks(values) {
+  if (values.promote !== undefined && values.keep !== undefined) throw new Error("Choose one pack decision.");
+  const { target } = values;
+  const connection = await coverageConnection(target);
+  const { client, serverId, account } = connection;
+  const db = new DatabaseSync(values.db);
+  try {
+    const run = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='run'").get().value);
+    assertRunTarget(run, connection);
+    const rows = db.prepare("SELECT tvdb_id, result FROM targets WHERE media_type='series' AND status IN ('done','partial','covered') AND result IS NOT NULL ORDER BY position").all();
+    const decisions = db.prepare("SELECT value FROM settings WHERE key=?");
+    const packs = rows.flatMap(row => (JSON.parse(row.result).reviews ?? []).map(pack => ({ ...pack, id: row.tvdb_id })))
+      .filter(pack => !decisions.get(`review:${target}:${pack.id}:${pack.hash}`));
+    if (values.promote !== undefined || values.keep !== undefined) {
+      const id = integer(values.promote ?? values.keep, 1, 2147483647);
+      const pack = packs.find(row => row.id === id);
+      if (!pack) throw new Error("That pack is no longer awaiting review.");
+      if (values.promote !== undefined) {
+        const saved = (await readCoverage(client, serverId, account, [{ media_type: "series", tvdb_id: id }])).get(targetKey("series", id));
+        if (saved.preference?.default_source_hash !== pack.defaultHash) throw new Error("The manual default changed. Run a fresh scan before promoting this pack.");
+        const torbox = new TorBoxClient();
+        const title = await new TvdbClient().getTitle("series", id);
+        const expected = new Map(pack.coverage.map(row => [coverageKey(row.season, row.episode), row]));
+        if (saved.manual.some(row => row.hash === pack.defaultHash && row.edition === saved.preference.edition
+          && !expected.has(coverageKey(row.season, row.episode)))) throw new Error("The manual coverage changed. Run a fresh scan before promoting this pack.");
+        const episodes = airedEpisodes(title, new Date().toISOString().slice(0, 10)).filter(episode => expected.has(coverageKey(episode.seasonNumber, episode.episodeNumber)));
+        const verify = files => episodes.length === expected.size && episodes.every(episode => {
+          const matches = matchingFiles(files, title, run.preset, episode, pack.pack);
+          const file = expected.get(coverageKey(episode.seasonNumber, episode.episodeNumber));
+          return matches.length === 1 && matches[0].name === file.file && matches[0].size === file.size;
+        });
+        let download = (await torbox.listDownloads()).find(row => row.hash === pack.hash && row.ready);
+        if (!download) {
+          if (!verify((await torbox.cachedFiles([pack.hash])).get(pack.hash) ?? [])) throw new Error("The reviewed files are no longer verifiably cached. Run a fresh scan.");
+          const job = await torbox.createTorrent(pack.magnet, true);
+          download = await torbox.getDownload(Number(job.jobId));
+        }
+        if (!download?.ready || download.hash !== pack.hash) throw new Error("TorBox is preparing the cached pack. Retry promotion when it is ready.");
+        const files = download.files.filter(file => file.streamable);
+        if (!verify(files)) throw new Error("The reviewed TorBox files changed. Run a fresh scan.");
+        const versions = episodes.map(episode => {
+          const [file] = matchingFiles(files, title, run.preset, episode, pack.pack);
+          return { media_type: "series", tvdb_id: id, season: episode.seasonNumber, episode: episode.episodeNumber,
+            edition: saved.preference.edition, label: `${episode.name || "Episode"}`.slice(0, 120), file_path: file.name,
+            file_size: file.size, torrent_id: download.id, file_id: file.id };
+        });
+        const { data, error } = await client.rpc("novi_promote_curation_pack", { p_server: serverId, p_account: account,
+          p_tvdb_id: id, p_previous: pack.defaultHash, p_source: { hash: pack.hash, magnet: pack.magnet, title: pack.pack.slice(0, 500),
+            size: Number.isSafeInteger(pack.size) && pack.size > 0 ? pack.size : null }, p_versions: versions });
+        if (error?.code === "40001") throw new Error("The manual coverage changed. Run a fresh scan before promoting this pack.");
+        if (error) throw new Error(`Could not promote this pack (${error.code ?? "unavailable"}).`);
+        console.log(`Promoted ${pack.title} with ${data} verified episodes. The previous pack is still saved.`);
+      } else console.log(`Kept the existing manual default for ${pack.title}.`);
+      db.prepare("INSERT INTO settings VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .run(`review:${target}:${id}:${pack.hash}`, values.promote !== undefined ? "promoted" : "kept");
+    }
+    const items = packs.filter(pack => !decisions.get(`review:${target}:${pack.id}:${pack.hash}`)).map(pack => ({ id: pack.id, title: pack.title,
+      pack: pack.pack, currentPack: pack.currentPack, current: pack.current, gaps: pack.gaps, total: pack.total, missing: pack.missing,
+      seasons: seasonCounts(pack.coverage), currentSeasons: pack.currentSeasons,
+      example: pack.coverage[0]?.file?.split(/[\\/]/).at(-1), currentExample: pack.currentExample }));
+    console.log(`NOVI_REVIEW ${JSON.stringify({ target, items })}`);
+  } finally { db.close(); }
+}
+
+function seasonCounts(episodes) {
+  const counts = Map.groupBy(episodes, episode => episode.season);
+  return [...counts].sort(([a], [b]) => a - b).map(([season, entries]) => `S${season} (${entries.length})`).join(", ");
+}
+
+async function publish(path, target, { replacePreset, addCached, queueUncached }) {
+  const connection = await coverageConnection(target);
+  const { client, serverId, account: accountScope } = connection;
+  console.log("Publishing to " + target + " (" + serverId + ").");
+  const db = new DatabaseSync(path, { readOnly: true });
+  let rows, skipped, starterOnly;
+  try {
+    db.exec("BEGIN");
+    const run = JSON.parse(db.prepare("SELECT value FROM settings WHERE key='run'").get().value);
+    assertRunTarget(run, connection);
+    const targets = db.prepare("SELECT * FROM targets WHERE status IN ('done','partial') AND result IS NOT NULL ORDER BY position").all();
+    starterOnly = run.starterOnly;
+    skipped = 0;
+    rows = targets.flatMap(target => {
+      const result = JSON.parse(target.result);
+      skipped += target.media_type === "series" ? result.selections.filter(pick => !pick.coverage?.length).length : 0;
+      return publishRows(target, result, run);
+    });
+  } finally { db.close(); }
+  const torbox = new TorBoxClient();
+  const tvdb = new TvdbClient();
+  let changed = 0;
+  const proposedHashes = new Set();
+  for (let offset = 0; offset < rows.length; offset += 50) {
+    const batch = rows.slice(offset, offset + 50);
+    const saved = await readCoverage(client, serverId, accountScope, batch);
+    const cached = await cachedCoverage(saved, batch[0].preset, (hashes, files) => torbox.cachedFiles(hashes, files));
+    const starterHashes = starterOnly ? batch.filter(row => row.media_type === "series").map(row => row.hash) : [];
+    const starterFiles = starterHashes.length ? await torbox.cachedFiles(starterHashes) : new Map();
+    const proposals = [];
+    for (const row of batch) {
+      const current = saved.get(targetKey(row.media_type, row.tvdb_id));
+      if (row.media_type === "movie" && current.manual.length) continue;
+      const verifyStarter = starterOnly && row.media_type === "series";
+      if (!verifyStarter && !current.automatic.length && !current.manual.length) { proposals.push(row); continue; }
+      const title = await tvdb.getTitle(row.media_type, row.tvdb_id);
+      const today = new Date().toISOString().slice(0, 10);
+      const coverage = verifyStarter ? airedEpisodes(title, today).filter(episode => row.coverage.includes(coverageKey(episode.seasonNumber, episode.episodeNumber))
+        && matchingFiles(starterFiles.get(row.hash) ?? [], title, row.preset, episode, row.title).length === 1)
+        .map(episode => coverageKey(episode.seasonNumber, episode.episodeNumber)) : row.coverage;
+      if (verifyStarter && !coverage.includes(10001)) continue;
+      proposals.push(...fillGaps({ ...row, coverage }, current, existingCoverage(title, today, row.preset, current, cached), replacePreset));
+    }
+    for (let start = 0; start < proposals.length; start += 20) {
+      const picks = proposals.slice(start, start + 20);
+      const { data, error } = await client.rpc("novi_publish_curation_gaps", {
+        p_server: serverId, p_account: accountScope, p_picks: picks, p_replace_preset: replacePreset,
+      });
+      if (error) throw new Error("Publish stopped after " + offset + " rows (" + error.code + "). Re-run to resume safely.");
+      changed += data;
+      for (const pick of picks) proposedHashes.add(pick.hash);
+    }
+  }
+  console.log("Server " + serverId + ": " + changed + " changes across " + rows.length + " proposed picks.");
+  if (skipped) console.log("Skipped " + skipped + " legacy TV picks. Run scan --upgrade to record their episode coverage.");
+  if (accountScope) {
+    const transfer = addCached || queueUncached ? async (activePicks, accountDownloads, onAccepted) => {
+      const allowedHashes = new Set(activePicks.map(row => row.hash).filter(hash => proposedHashes.has(hash)));
+      const budget = queueUncached ? await cacheBudget(accountScope) : null;
+      try {
+        await cachePicks(path, torbox, { submit: true, limit: CACHE_HOURLY_LIMIT, budget,
+          addCached, queueUncached, allowedHashes, accountDownloads, onAccepted });
+      } finally { budget?.close(); }
+    } : undefined;
+    const count = await syncFileReferences(client, serverId, torbox, tvdb, transfer);
+    console.log(count + " verified TorBox file references eligible for backfill.");
+  }
+}
+
+async function popular(tvdb, mediaType, count, asOf) {
+  const results = new Map();
+  for (let page = 0; page < 100 && results.size < count; page++) {
+    const titles = await tvdb.popularTitles(mediaType, page);
+    if (!titles.length) break;
+    for (const title of titles) {
+      if (!title.releaseDate || title.releaseDate <= asOf) results.set(title.tvdbId, title);
+    }
+  }
+  return [...results.values()].slice(0, count);
+}
+
+async function playlistTitles(url, secretKey) {
+  if (!url || !secretKey) throw new Error("Set SUPABASE_URL and SUPABASE_SECRET_KEY for user playlists, or pass --skip-user-playlists.");
+  const supabase = createClient(url, secretKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const items = [];
+  const pageSize = 250;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabase.from("novi_playlist_items").select("media_type,media_id")
+      .in("media_type", ["movie", "series"]).order("playlist_id").order("media_type").order("media_id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error("Could not read Supabase playlist titles (" + error.code + ").");
+    items.push(...data.map(({ media_type, media_id }) => ({ mediaType: media_type, mediaId: media_id })));
+    if (data.length < pageSize) return items;
+  }
+}
+
+function integer(value, min, max) {
+  const number = Number(value);
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(number) || number < min || number > max) {
+    throw new Error("Expected an integer between " + min + " and " + max + ".");
+  }
+  return number;
+}

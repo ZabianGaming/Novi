@@ -4,12 +4,13 @@ import test from "node:test";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
+import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
 import * as identity from "../modules/acquisition/release-identity.ts";
 import * as episodes from "../modules/acquisition/episode-scope.ts";
 import * as anime from "../modules/acquisition/anime.ts";
 import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
+import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { acceptsDynamicRange, dynamicRangeFileHint } from "../modules/profiles/dynamic-range.ts";
@@ -19,11 +20,12 @@ const hash = "a".repeat(40);
 const input = { title: "Example", year: "2020", tvdbId: 1, mediaType: "movie", query: "Example 2020", scope: "title", directOnly: true, streamingProfile: { preset: "balanced" }, deviceProfile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"] }] } };
 const ready = { id: 1, hash, name: "Example.2020.480p.x264", ready: true, cached: true, files: [{ id: 0, name: "Example.2020.480p.x264.mp4", size: 1e8, mediaType: "video/mp4", streamable: true }] };
 
-function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, reference, library) {
+function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, reference, library, discovery) {
   const counts = { account: 0, searches: 0, cache: 0, creates: 0, policy: 0 };
   const stages = [];
   const stored = [];
   const added = [];
+  const queries = [];
   const dependencies = {
     "./saved-media-types.ts": savedMediaTypes,
     "./saved-media-store.ts": { SavedMediaError, listSavedMedia: async (_target, id) => { if (library.error) throw library.error; return { ...library, versions: id ? library.versions.filter(version => version.id === id) : library.versions }; } },
@@ -40,33 +42,181 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ id: "balanced", quality: 70, efficientSize: 60 }) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => { counts.policy++; return { preferConservativeFormats: false }; } },
-    "./version-store": { versionItemKey: () => rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })) },
-    "./direct-format": { directFormatAllowed }, "./release-identity": identity,
+    "./version-store": { versionItemKey: () => rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })), saveVersions: async () => {} },
+    "./direct-format": { directFormatAllowed, videoCodecHint }, "./release-identity": identity,
     "./episode-scope.ts": episodes, "./anime.ts": anime,
     "./release-match": { hasPlausibleMediaIntent: () => true },
     "./release-language": { acceptsPlaybackLanguage: () => true },
     "./playback-profile": { isBrowserCompatibleName: () => true },
+    "./preparation-cache": { PreparationCache },
     "../downloads/compatibility.ts": { downloadCompatibilityHint },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
+    "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
     "./torrent-hash.ts": { magnetInfoHash }, "./cloud-queue.ts": { assertQueueLease: async () => {} },
-    "./prepared-search": { searchWatchReleases: async (_input, _query, _prepare, onSearch) => {
+    "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
       counts.searches++; onSearch?.();
+      queries.push([query, scope]);
+      if (discovery) {
+        if (!scope && discovery.publish) await discovery.publish(onResults);
+        return { results: discovery.results[scope ?? "exact"] ?? [] };
+      }
       return { results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] };
     } },
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
       async supportsWebStreaming() { return library?.providerStreaming ?? false; }
       async listDownloads() { counts.account++; return downloads; }
-      async getDownload(id) { if (library?.providerError) throw library.providerError; return downloads.find(download => download.id === id) ?? null; }
+      async getDownload(id, timeoutMs) {
+        if (library?.providerError) throw library.providerError;
+        if (discovery?.prepared?.id === id) { assert.equal(timeoutMs, 1000); return discovery.prepared; }
+        return downloads.find(download => download.id === id) ?? null;
+      }
       async cachedHashes(hashes) { counts.cache++; return new Set(cached ? hashes : []); }
-      async cachedFiles() { return new Map([[hash, curatedFiles]]); }
+      async cachedFiles(hashes, _list, timeoutMs) {
+        discovery?.fileChecks?.push({ hashes, timeoutMs });
+        if (typeof discovery?.files === "function") return discovery.files(hashes, timeoutMs);
+        return discovery?.files ?? new Map(cached ? hashes.map(value => [value, curatedFiles ?? ready.files]) : []);
+      }
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
   const context = { exports: {}, process: { env: { NOVI_POLICY_STORE: library ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, added, start: options => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage)), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, added, queries, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
+
+const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
+const magnet = (title, digit) => ({ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: digit,
+  title, size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${digit.repeat(40)}` });
+
+test("Watch Now starts one early cache lookup and reuses it after all providers finish", async () => {
+  const release = magnet("Example.2020.720p.x264", "a");
+  const fileChecks = [];
+  const f = fixture([], true, [], undefined, undefined, undefined, {
+    results: { exact: [release] }, fileChecks,
+    publish: async notify => {
+      notify([magnet("Wrong Movie.2020.720p.x264", "b")]);
+      assert.equal(fileChecks.length, 0);
+      notify([release]);
+      assert.equal(fileChecks.length, 1, "TorBox starts before discovery finishes");
+      notify([release]);
+    },
+  });
+  assert.equal((await f.start()).jobId, "99");
+  assert.deepEqual(fileChecks.map(check => [Array.from(check.hashes), check.timeoutMs]), [[[hash], 1500]]);
+  assert.equal(f.counts.cache, 0, "file metadata already confirms the hash is cached");
+  const recheck = [];
+  const changingCache = fixture([], true, [], undefined, undefined, undefined, {
+    results: { exact: [release] }, fileChecks: recheck,
+    publish: async notify => notify([release]),
+    files: (_hashes, timeoutMs) => timeoutMs ? new Map() : new Map([[hash, ready.files]]),
+  });
+  assert.equal((await changingCache.start()).jobId, "99");
+  assert.deepEqual(recheck.map(check => check.timeoutMs), [1500, undefined]);
+});
+
+test("an unavailable indexer source is tried once before Watch Now uses the next usable magnet", async () => {
+  const failed = { ...magnet("Example.2020.720p.x264", "b"), sourceUrl: "https://fixture.test/unavailable", seeders: 100 };
+  const fallback = magnet("Example.2020.720p.x264", "c");
+  const attempts = [];
+  const f = fixture([], false, [], undefined, undefined, undefined, {
+    results: { exact: [failed, fallback] },
+    resolveSource: async (_provider, sourceUrl) => { attempts.push(sourceUrl); throw new Error("Indexer unavailable"); },
+  });
+  assert.equal((await f.start()).jobId, "99");
+  assert.deepEqual(attempts, [failed.sourceUrl]);
+  assert.deepEqual(f.added.map(add => add.hash), ["c".repeat(40)]);
+});
+
+test("Watch Now skips an incompatible cached file and returns the ready replacement without polling", async () => {
+  const incompatible = magnet("Example.2020.720p.x264", "b");
+  const compatible = magnet("Example.2020.720p.x264", "c");
+  const prepared = { ...ready, id: 99, hash: "c".repeat(40) };
+  const discovery = {
+    results: { exact: [incompatible, compatible] },
+    files: new Map([["b".repeat(40), [{ ...ready.files[0], name: "Example.2020.720p.HEVC.mkv" }]], [prepared.hash, ready.files]]),
+    prepared,
+  };
+  const verified = fixture([], true, [], undefined, undefined, undefined, discovery);
+  assert.equal((await verified.start()).streamHref, "/watch/99/0");
+  assert.deepEqual(verified.added.map(add => add.hash), [prepared.hash]);
+  assert.equal(verified.stored[0].hash, prepared.hash);
+  const differentHash = fixture([], true, [], undefined, undefined, undefined, { ...discovery, prepared: { ...prepared, hash } });
+  assert.equal((await differentHash.start()).state, "preparing");
+  assert.equal(differentHash.stored.length, 0);
+});
+
+test("Watch Now prefers a cached file needing only a remux over one needing video conversion", async () => {
+  const transcode = magnet("Example.2020.720p.WEBRip", "b");
+  const remux = magnet("Example.2020.720p.WEBRip", "c");
+  const library = { versions: [], defaultEdition: null, providerStreaming: true };
+  const deviceProfile = { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] };
+  const files = new Map([
+    ["b".repeat(40), [{ ...ready.files[0], name: "Example.2020.720p.x265.mp4" }]],
+    ["c".repeat(40), [{ ...ready.files[0], name: "Example.2020.720p.x264.mkv" }]],
+  ]);
+  const both = fixture([], true, [], undefined, undefined, library, { results: { exact: [transcode, remux] }, files });
+  assert.equal((await both.start({ deviceProfile })).jobId, "99");
+  assert.deepEqual(both.added.map(row => row.hash), ["c".repeat(40)]);
+  const onlyTranscode = fixture([], true, [], undefined, undefined, library, { results: { exact: [transcode] }, files });
+  assert.equal((await onlyTranscode.start({ deviceProfile })).jobId, "99");
+  assert.deepEqual(onlyTranscode.added.map(row => row.hash), ["b".repeat(40)]);
+});
+
+test("Watch Now broadens a miss and only adds the cached pack containing the requested file", async t => {
+  const wrong = magnet("Greys.Anatomy.S01.1080p", "b");
+  for (const [title, filename] of [
+    ["Greys Anatomy S01-S18 1080p WEBRip", "Greys.Anatomy.S01E01.mp4"],
+    ["Greys_Anatomy_All_Seasons_1080p", "Grey.s.Anatomy.S01E01.mp4"],
+  ]) {
+    await t.test(title, async () => {
+      const f = fixture([], true, [], undefined, undefined, undefined, {
+        results: { season: [wrong], series: [magnet(title, "c")] },
+        files: new Map([["b".repeat(40), [{ ...ready.files[0], name: "Greys.Anatomy.The.B.Team.S01E01.mp4" }]],
+          ["c".repeat(40), [{ ...ready.files[0], name: filename }]]]),
+      });
+      const pilot = { ...nextEpisode, title: "Grey’s Anatomy", episode: 1, query: "Grey’s Anatomy S01E01" };
+      assert.equal((await f.start(pilot)).jobId, "99");
+      assert.deepEqual(f.queries, [["Grey’s Anatomy S01E01", undefined], ["Grey’s Anatomy S01", "season"], ["Grey’s Anatomy", "series"]]);
+      assert.equal(f.counts.creates, 1);
+      assert.equal(f.added[0].hash, "c".repeat(40));
+    });
+  }
+});
+
+test("next-episode preparation reuses the current pack and adds an exact uncached episode when needed", async () => {
+  const pack = { ...ready, name: "Example.Complete.Series.1080p", files: [{ ...ready.files[0], name: "S01E02.mp4" }] };
+  const reuse = fixture([pack]);
+  assert.equal((await reuse.start(nextEpisode, { nextEpisode: true, currentTorrentId: pack.id })).streamHref, "/watch/1/0");
+  assert.equal(reuse.counts.account, 0);
+  assert.equal(reuse.counts.creates, 0);
+  assert.equal(reuse.stored[0].file_id, 0);
+  const missing = fixture([], false, [], undefined, undefined, undefined, { results: { exact: [magnet("Example.S01E02.1080p", "a")] } });
+  assert.equal((await missing.start(nextEpisode, { nextEpisode: true })).state, "preparing");
+  assert.equal(missing.counts.creates, 1);
+});
+
+test("next-episode preparation skips a cached candidate that contains the wrong file", async () => {
+  const f = fixture([], true, [], undefined, undefined, undefined, {
+    results: { exact: [magnet("Example.S01E02.1080p", "a")] },
+    files: new Map([[hash, [{ ...ready.files[0], name: "Example.S01E03.mp4" }]]]),
+  });
+  await assert.rejects(f.start(nextEpisode, { nextEpisode: true }), error => error.code === "no_compatible_candidate");
+  assert.equal(f.counts.creates, 0);
+});
+
+test("next-episode preparation remembers a ready TorBox file only for the submitted hash", async () => {
+  const release = magnet("Example.S01E02.1080p", "a");
+  const files = [{ ...ready.files[0], name: "Example.S01E02.mp4" }];
+  const setup = { results: { exact: [release] }, files: new Map([[hash, files]]) };
+  const prepared = { ...ready, id: 99, name: release.title, files };
+  const match = fixture([], true, [], undefined, undefined, undefined, { ...setup, prepared });
+  assert.equal((await match.start(nextEpisode, { nextEpisode: true })).streamHref, "/watch/99/0");
+  assert.equal(match.stored[0].torrent_id, 99);
+  const mismatch = fixture([], true, [], undefined, undefined, undefined, { ...setup, prepared: { ...prepared, hash: "b".repeat(40) } });
+  assert.equal((await mismatch.start(nextEpisode, { nextEpisode: true })).state, "preparing");
+  assert.equal(mismatch.stored.length, 0);
+});
 
 test("named movie defaults beat other saved encodings and use the manual attempt path", async () => {
  const optional = { id: "optional", edition: "theatrical", hash, torrent_id: 1, file_path: ready.files[0].name, file_size: ready.files[0].size, label: "Optional copy" };
@@ -111,7 +261,11 @@ test("a verified curated file skips live search while a wrong file falls back", 
   const verified = fixture([], true, [], ready.files);
   assert.equal((await verified.start()).detail, "Preparing a saved TorBox release.");
   assert.equal(verified.counts.searches, 0);
-  const wrong = fixture([], true, [], [{ ...ready.files[0], name: "Different.Movie.2020.720p.x264.mp4" }]);
+  const wrongFile = { ...ready.files[0], name: "Different.Movie.2020.720p.x264.mp4" };
+  const alternative = magnet("Example.2020.720p.x264", "b");
+  const wrong = fixture([], true, [], [wrongFile], undefined, undefined, {
+    results: { exact: [alternative] }, files: new Map([[hash, [wrongFile]], ["b".repeat(40), ready.files]]),
+  });
   assert.equal((await wrong.start()).detail, "Using a cached TorBox release: Example.2020.720p.x264. Preparing playback…");
   assert.equal(wrong.counts.searches, 1);
 });
@@ -127,7 +281,7 @@ test("a playable account copy starts immediately even outside the soft size/qual
 test("an account miss reads metadata once, then reports actual search, cache check and preparation", async () => {
   const f = fixture([]);
   assert.equal((await f.start()).jobId, "99");
-  assert.deepEqual(f.stages, ["account", "releases", "indexers", "cache", "prepare"]);
+  assert.deepEqual(f.stages, ["account", "releases", "indexers", "cache", "cache", "prepare"]);
   assert.deepEqual(f.counts, { account: 1, searches: 1, cache: 1, creates: 1, policy: 1 });
 });
 
@@ -142,7 +296,7 @@ test("existing-copy priority retains title, container, codec, episode and exclus
     const f = fixture([download]);
     try { assert.notEqual((await f.start(options)).state, "ready"); } catch (error) { assert.equal(error.code, "no_acquisition_candidate"); }
     assert.equal(f.counts.account, 1);
-    assert.equal(f.counts.searches, 1);
+    assert.equal(f.counts.searches, options.mediaType === "series" ? 3 : 1);
   }
 });
 
@@ -190,15 +344,29 @@ test("an unavailable preferred extended cut cannot fall back to the theatrical r
   assert.equal(f.counts.searches, 1); assert.equal(f.counts.creates, 0);
 });
 
-test("a saved default suppresses speculative backup imports", async () => {
+test("a saved default suppresses speculative backup searches", async () => {
  const f = fixture([ready], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: "theatrical" });
  await f.prepare(); assert.equal(f.counts.account, 0); assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+});
+test("backup preparation skips indexers for a verified file reference or playable account copy", async () => {
+  const emptyLibrary = { versions: [], defaultEdition: null };
+  const saved = fixture([ready], true, [], undefined, { hash, torrent_id: ready.id, file_id: 0 }, emptyLibrary);
+  await saved.prepare();
+  assert.deepEqual(saved.counts, { account: 0, searches: 0, cache: 0, creates: 0, policy: 1 });
+  const stale = { hash, torrent_id: 9, file_id: 0 };
+  const account = fixture([ready], true, [], undefined, stale, emptyLibrary);
+  await account.prepare();
+  assert.deepEqual(account.counts, { account: 1, searches: 0, cache: 0, creates: 0, policy: 1 });
+  const missing = fixture([], true, [], undefined, stale, emptyLibrary, { results: {} });
+  await missing.prepare();
+  assert.equal(missing.counts.searches, 1);
+  assert.equal(missing.counts.creates, 0);
 });
 test("unmapped new episodes use discovery instead of inheriting another pack file", async () => {
  const pack = { ...ready, name: "Example.S01", files: [{ ...ready.files[0], name: "Example.S01E01.mp4" }] };
  const f = fixture([pack], true, [], undefined, undefined, { versions: [], defaultEdition: "unknown" });
  await assert.rejects(f.start({ mediaType: "series", season: 1, episode: 3, query: "Example S01E03" }), error => error.code === "no_acquisition_candidate");
- assert.equal(f.counts.searches, 1); assert.equal(f.counts.creates, 0);
+ assert.equal(f.counts.searches, 3); assert.equal(f.counts.creates, 0);
 });
 
 test("an unapplied additive migration preserves ordinary playback; a preference outage does not ignore defaults", async () => {

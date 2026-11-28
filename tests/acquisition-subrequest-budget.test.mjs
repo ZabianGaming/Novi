@@ -74,6 +74,51 @@ test("busy providers are re-claimed together, and a failed outcome write keeps f
  assert.equal(calls.claimMany, 2, "one retry round for all busy providers"); assert.equal(calls.claim, 0);
 });
 
+test("healthy providers load and finish while another provider is busy", { timeout: 2000 }, async () => {
+ const { calls, store } = batchStore();
+ const claimMany = store.claimMany, finishMany = store.finishMany;
+ let releaseBusy;
+ const healthyFinished = new Promise(resolve => { releaseBusy = resolve; });
+ store.claimMany = async requests => {
+  if (requests.length === 1) throw new Error("Busy provider claim could not be refreshed");
+  const claims = await claimMany(requests);
+  return [{ state: "busy", entry: null }, claims[1]];
+ };
+ store.finishMany = async requests => {
+  assert.deepEqual(requests.map(request => request.provider), ["healthy"]);
+  const result = await finishMany(requests);
+  releaseBusy();
+  return result;
+ };
+ const coordinator = createSearchCache(store, Date.now, () => healthyFinished);
+ const [busy, healthy] = await coordinator.many([
+  { provider: "busy", query: "q", load: async () => assert.fail("busy lease should be respected") },
+  { provider: "healthy", query: "q", load: async () => [{ title: "Example" }] },
+ ]);
+ assert.equal(busy.cache, "unavailable");
+ assert.equal(healthy.cache, "live");
+ assert.deepEqual(healthy.results, [{ title: "Example" }]);
+ assert.equal(calls.finishMany, 1);
+});
+
+test("provider results are published before a slower provider and still share one cache write", { timeout: 2000 }, async () => {
+ const { calls, store } = batchStore();
+ const coordinator = createSearchCache(store);
+ let markEarly, releaseSlow;
+ const early = new Promise(resolve => { markEarly = resolve; });
+ const slow = new Promise(resolve => { releaseSlow = resolve; });
+ const fastRows = [{ title: "Fast result" }];
+ const work = coordinator.many([
+  { provider: "fast", query: "q", load: async () => fastRows, onResults: markEarly },
+  { provider: "slow", query: "q", load: () => slow },
+ ]);
+ assert.deepEqual(await early, fastRows);
+ assert.equal(calls.finishMany, 0);
+ releaseSlow([]);
+ assert.deepEqual((await work).map(result => result.results), [fastRows, []]);
+ assert.equal(calls.finishMany, 1);
+});
+
 test("hosted playback lookups share one recent TorBox account listing; writes and verifications read fresh", async t => {
  const previousMode = process.env.NOVI_DEPLOYMENT_MODE;
  process.env.TORBOX_API_KEY = "budget-test-key"; process.env.NOVI_DEPLOYMENT_MODE = "cloud";
@@ -133,7 +178,7 @@ function service(downloads, rows = []) {
    listDownloads = count("listDownloads", async options => { assert.ok(options?.maxAgeMs > 0, "playback lookups may share a recent listing"); return downloads; });
    getDownload = count("getDownload", async id => downloads.find(download => download.id === id) ?? null);
    cachedHashes = count("cachedHashes", async hashes => new Set(hashes));
-   cachedFiles = count("cachedFiles", async () => new Map());
+   cachedFiles = count("cachedFiles", async hashes => new Map(hashes.map(hash => [hash, [{ name: "Example.2020.720p.x264.mp4", size: 1e9, mediaType: "video/mp4" }]])));
    createTorrent = count("createTorrent", async () => ({ jobId: "99", detail: "Prepared" }));
   } },
  };
@@ -150,10 +195,13 @@ test("a cold acquisition reads each setting once and lists the TorBox account on
  assert.equal(counts.playbackSettings ?? 0, 0, "the route's playback settings are reused");
  assert.equal(counts.listDownloads, 1);
  assert.equal(counts.search, 1);
+ assert.equal(counts.cachedFiles, 1, "cached candidates share a bounded file-metadata request");
+ assert.equal(counts.getDownload, 1, "the first readiness check uses only the submitted torrent ID");
  // Storage and provider calls the service makes directly. The federated search
- // adds two cache round trips plus one request per provider on top.
+ // adds two cache round trips plus one request per provider on top. The cached
+ // path gets one metadata batch and one short readiness request.
  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
- assert.ok(total <= 14, `cold acquisition made ${total} direct calls: ${JSON.stringify(counts)}`);
+ assert.ok(total <= 15, `cold acquisition made ${total} direct calls: ${JSON.stringify(counts)}`);
 });
 
 test("polling a job TorBox has not listed yet never downloads the whole account", async () => {

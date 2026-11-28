@@ -25,6 +25,18 @@ test("a cache miss does not add torrents and exposes the resolved fallback sourc
   assert.equal(result.selected, null); assert.equal(result.resolved.get(item), source);
 });
 
+test("cached verification checks only the top ten distinct releases and excludes failed checks from fallback", async () => {
+  const hashes = Array.from({ length: 12 }, (_, index) => index.toString(16).padStart(40, "0"));
+  const ranked = [candidate(hashes[0]), ...hashes.map(candidate)];
+  const result = await findCachedRelease(ranked, resolve, async () => new Set(hashes), new Set(), 3, async entries => {
+    assert.deepEqual(entries.map(entry => entry.hash), hashes.slice(0, 10));
+    return new Map([[hashes[2], 1]]);
+  });
+  assert.equal(result.selected.candidate, ranked[3]);
+  assert.ok(result.excluded.has(ranked[0]));
+  assert.ok(result.excluded.has(ranked.at(-1)));
+});
+
 test("a top-ranked cached magnet skips slower indexer source lookups", async () => {
   const first = candidate(a);
   const result = await findCachedRelease([first, { sourceUrl: "https://fixture.test/slow" }], async (item) => {
@@ -38,6 +50,8 @@ test("failed source resolution does not prevent checking other eligible releases
   const ranked = [broken, candidate(b)];
   const result = await findCachedRelease(ranked, async (item) => { if (item === broken) throw new Error("Indexer offline"); return resolve(item); }, async () => new Set([b]));
   assert.equal(result.selected.candidate, ranked[1]);
+  assert.ok(result.excluded.has(broken));
+  assert.ok(!result.resolved.has(broken));
 });
 
 test("source lookups are bounded and direct magnets remain checkable", async () => {

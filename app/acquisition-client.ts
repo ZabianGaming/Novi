@@ -2,7 +2,7 @@ import type { Edition } from "@/modules/acquisition/saved-media-types";
 import { previousPlaybackSource } from "./resume-source";
 import { fetchWithTorBoxRetry } from "./torbox-retry";
 import { abortableDelay } from "./browser-timers.ts";
-import { WATCH_PROGRESS_TYPE, readWatchProgress } from "../modules/acquisition/watch-progress.ts";
+import { WATCH_PROGRESS_TYPE, readWatchProgress, type WatchRetryReason } from "../modules/acquisition/watch-progress.ts";
 import { clientDeviceId, measuredWebDeviceForPlayback } from "./client-device";
 import type { PlaybackContext } from "./playback-history";
 import { getActiveAccount } from "@/modules/accounts/client";
@@ -10,6 +10,7 @@ import { getActiveAccount } from "@/modules/accounts/client";
 export interface ActionTitle { runtimeMinutes?: number | null; seasonEpisodeCounts?: Record<number, number>; tvdbId: number; mediaType: "series" | "movie"; name: string; year: string | null; releaseDate?: string | null; imdbId?: string | null; imageUrl?: string | null; overview?: string | null; isAnime?: boolean; }
 export interface RequestTarget { runtimeMinutes?: number | null; kind: "title" | "season" | "episode"; seasonNumber?: number; episodeNumber?: number; absoluteNumber?: number | null; episodeTvdbId?: number; episodeName?: string; }
 export interface EpisodeActionTarget extends RequestTarget { kind: "episode"; seasonNumber: number; episodeNumber: number; absoluteNumber?: number | null; episodeTvdbId: number; episodeName: string; releaseDate?: string | null; }
+type AcquisitionRetry = { retryReason?: WatchRetryReason; previousJobId?: string | null };
 
 /** Quiet, read-only discovery. Playback never depends on this request succeeding. */
 export async function prepareWatch(title: ActionTitle, target: RequestTarget, signal?: AbortSignal) {
@@ -23,11 +24,12 @@ export async function prepareWatch(title: ActionTitle, target: RequestTarget, si
   } catch { /* Speculative discovery must not surface playback errors. */ }
 }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: { edition?: Exclude<Edition, "unknown">; savedVersionId?: string; rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: AcquisitionRetry & { edition?: Exclude<Edition, "unknown">; savedVersionId?: string; rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[]; onDeviceRegistered?: (deviceId: string) => void } = {}) {
   const device = await measuredWebDeviceForPlayback();
   update("Checking playback capabilities...");
   const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
   if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");
+  options.onDeviceRegistered?.(device.id);
   const body = { ...acquisitionBody(title, target), edition: options.edition, ...(options.savedVersionId ? { savedVersionId: options.savedVersionId } : {}), download: options.download === true, directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
   if (options.rejectSource) {
     update("Removing this version from future selections…");
@@ -40,7 +42,7 @@ export async function acquireWatch(title: ActionTitle, target: RequestTarget, up
     if (previous) { update("Checking the saved file for this device…"); return previous; }
   }
   update("Finding a playable copy…");
-  const payload = await postWatch({ ...body, phase: "acquire" }, signal, update);
+  const payload = await postWatch({ ...body, phase: "acquire", retryReason: options.retryReason, previousJobId: options.previousJobId }, signal, update);
   if (payload.streamHref) return payload.streamHref;
   if (options.savedVersionId) throw new Error(payload.detail || "This version is not ready. Choose another version or use normal Watch.");
   update(payload.detail || "TorBox is preparing the selected release…");
@@ -65,7 +67,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
       rejectedReleases += 1;
       missingChecks = 0;
       update(`Searching for a compatible release (${rejectedReleases}/5)…`);
-      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal, update);
+      payload = await postWatch({ ...retryBody, phase: "acquire", retryReason: "incompatible-file", previousJobId: payload.jobId }, signal, update);
       continue;
     }
     // A new job can be absent from provider metadata briefly. Confirm absence
@@ -75,7 +77,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
       missingRetries += 1;
       missingChecks = 0;
       update("TorBox has not made this copy available. Searching for another cached release…");
-      payload = await postWatch({ ...retryBody, phase: "acquire" }, signal, update);
+      payload = await postWatch({ ...retryBody, phase: "acquire", retryReason: "missing-job", previousJobId: payload.jobId }, signal, update);
       continue;
     }
     await abortableDelay(3_000, signal);
@@ -108,9 +110,14 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
   throw new Error("TorBox is still preparing this title. Try again shortly.");
 }
 
-async function postWatch(body: ReturnType<typeof acquisitionBody> & { phase: "local" | "torbox" | "acquire" }, signal?: AbortSignal, update: (message: string) => void = () => undefined): Promise<WatchPayload> {
+async function postWatch(body: ReturnType<typeof acquisitionBody> & AcquisitionRetry & { phase: "local" | "torbox" | "acquire" }, signal?: AbortSignal, update: (message: string) => void = () => undefined): Promise<WatchPayload> {
+  let attempted = false;
   const response = await fetchWithTorBoxRetry("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json", accept: WATCH_PROGRESS_TYPE }, body: JSON.stringify(body), signal }, update,
-    { fetcher: async (input, init) => readWatchProgress(await fetch(input, init), update) });
+    { fetcher: async (input, init) => {
+      const request = attempted ? { ...init, body: JSON.stringify({ ...body, retryReason: "torbox-temporary" }) } : init;
+      attempted = true;
+      return readWatchProgress(await fetch(input, request), update);
+    } });
   const payload = await response.json() as WatchPayload;
   if (!response.ok) throw new Error(payload.detail || "Novi could not start Watch Now.");
   if (payload.rejectedSource && !body.excludedSources.includes(payload.rejectedSource)) body.excludedSources.push(payload.rejectedSource);

@@ -12,6 +12,7 @@ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config
 import { checked, PersonalDataError } from "@/modules/accounts/personal-data-cloud";
 import { normalizeContinueDismissals } from "@/modules/playback/continue-dismissals";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
+import { episodeSuccessor } from "@/modules/playback/episode-successor";
 import { TvdbClient } from "@/modules/tvdb/client";
 import { resolveContinueWatching } from "@/app/home-personal-rows";
 import { tvTitleHref } from "@/app/tv/interface-model";
@@ -220,13 +221,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const orderedSeasons = [...title.seasons].sort((a, b) => (a.seasonNumber || Infinity) - (b.seasonNumber || Infinity));
       const orderedEpisodes = orderedSeasons.flatMap(entry => [...entry.episodes].sort((a, b) => a.episodeNumber - b.episodeNumber));
       const playable = orderedEpisodes.filter(episode => !isUpcomingRelease({ releaseDate: episode.aired }));
-      const nextEpisode = new Map(orderedEpisodes.map((episode, index) => {
-        const next = orderedEpisodes[index + 1];
-        const follows = next && (next.seasonNumber === episode.seasonNumber ||
-          (next.seasonNumber === episode.seasonNumber + 1 && next.episodeNumber === 1));
-        return [episode.tvdbId, follows && next.aired && /^\d{4}-\d{2}-\d{2}$/.test(next.aired) &&
-          !isUpcomingRelease({ releaseDate: next.aired }) ? next : undefined] as const;
-      }));
+      const nextEpisode = new Map(orderedEpisodes.map((episode, index) => [episode.tvdbId, episodeSuccessor(orderedEpisodes, index)] as const));
       const describeEpisode = (episode: typeof playable[number] | undefined) => episode && ({
         tvdbId: episode.tvdbId, seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber,
         name: episode.name, absoluteNumber: episode.absoluteNumber, runtimeMinutes: episode.runtimeMinutes,

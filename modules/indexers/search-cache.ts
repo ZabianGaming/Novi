@@ -15,7 +15,7 @@ export interface SearchCacheStore {
   claimMany?(requests: SearchClaimRequest[]): Promise<SearchClaim[]>;
   finishMany?(requests: SearchFinishRequest[]): Promise<Array<number | undefined>>;
 }
-export interface SearchRequest { provider: string; query: string; load: () => Promise<NormalizedIndexerResult[]>; force?: boolean }
+export interface SearchRequest { provider: string; query: string; load: () => Promise<NormalizedIndexerResult[]>; force?: boolean; onResults?: (results: NormalizedIndexerResult[]) => void }
 export interface CachedSearch {
   results: NormalizedIndexerResult[]; cache: "live" | "cached" | "stale" | "unavailable";
   checkedAt?: number; retryAt?: number; error?: string; attempted?: boolean; mode: SearchCacheStore["mode"];
@@ -42,33 +42,53 @@ export function createSearchCache(store: SearchCacheStore, now = Date.now, pause
 
   async function run(requests: SearchRequest[]): Promise<CachedSearch[]> {
     const claims = await claimAll(requests.map(request => ({ provider: request.provider, query: request.query, force: Boolean(request.force) })));
+    claims.forEach((claim, index) => { if (claim.state === "hit") notify(index, claim.entry!.results); });
+    const batches = [loadClaimed(claims.flatMap((claim, index) => claim.state === "fetch" ? [index] : []))];
     // Another query can own a provider lease. Wait within the upstream deadline,
-    // then expose a short retry instead of launching a competing provider request.
+    // while requests with their own leases run and record outcomes independently.
     for (const delay of [1000, 2000, 3000, 2500]) {
       const busy = claims.flatMap((claim, index) => claim.state === "busy" ? [index] : []);
       if (!busy.length) break;
       await pause(delay);
-      const retried = await claimAll(busy.map(index => ({ provider: requests[index].provider, query: requests[index].query, force: false })));
-      busy.forEach((index, position) => { claims[index] = retried[position]; });
+      const retried = await claimAll(busy.map(index => ({ provider: requests[index].provider, query: requests[index].query, force: false }))).catch(() => null);
+      if (!retried) break;
+      busy.forEach((index, position) => {
+        const claim = claims[index] = retried[position];
+        if (claim.state === "hit") notify(index, claim.entry!.results);
+      });
+      batches.push(loadClaimed(busy.filter(index => claims[index].state === "fetch")));
     }
-    const loads = await Promise.all(requests.map(async (request, index) => {
-      if (claims[index].state !== "fetch") return null;
-      try { return { results: await request.load(), checkedAt: now(), failure: null }; }
-      catch (error) { return { results: null, checkedAt: now(), failure: searchFailure(error) }; }
-    }));
-    const finishing = loads.flatMap((load, index) => load ? [{ index, request: { provider: requests[index].provider, query: requests[index].query, token: claims[index].token!, results: load.results, failure: load.failure } }] : []);
-    // Recording an outcome must never discard results that were already fetched.
-    const retries = await finishAll(finishing.map(item => item.request)).catch(() => [] as Array<number | undefined>);
-    const retryAt = new Map(finishing.map((item, position) => [item.index, retries[position]]));
+    const loads = new Map((await Promise.all(batches)).flat());
     return requests.map((_request, index) => {
-      const claim = claims[index], load = loads[index];
+      const claim = claims[index], load = loads.get(index);
       const usable = claim.entry && now() - claim.entry.checkedAt >= 0 && now() - claim.entry.checkedAt < SEARCH_STALE_MS ? claim.entry : null;
       if (claim.state === "hit") return { results: claim.entry!.results, checkedAt: claim.entry!.checkedAt, cache: "cached", mode: store.mode };
       if (!load) return { results: usable?.results ?? [], checkedAt: usable?.checkedAt, retryAt: claim.retryAt,
         cache: usable ? "stale" : "unavailable", error: claim.state === "cooldown" ? "Provider is cooling down after a rate limit." : claim.state === "busy" ? "Another search is in progress. Try again shortly." : "Provider recently failed; retrying is temporarily paused.", mode: store.mode };
       if (load.results) return { results: load.results, checkedAt: load.checkedAt, cache: "live", mode: store.mode };
-      return { results: usable?.results ?? [], checkedAt: usable?.checkedAt, retryAt: retryAt.get(index), cache: usable ? "stale" : "unavailable", error: load.failure!.reason, attempted: true, mode: store.mode };
+      return { results: usable?.results ?? [], checkedAt: usable?.checkedAt, retryAt: load.retryAt, cache: usable ? "stale" : "unavailable", error: load.failure!.reason, attempted: true, mode: store.mode };
     });
+
+    async function loadClaimed(indices: number[]) {
+      const loads = await Promise.all(indices.map(async index => {
+        const { provider, query, load } = requests[index];
+        const token = claims[index].token!;
+        try {
+          const results = await load();
+          notify(index, results);
+          return { provider, query, token, results, failure: null, checkedAt: now() };
+        }
+        catch (error) { return { provider, query, token, results: null, failure: searchFailure(error), checkedAt: now() }; }
+      }));
+      // Finishing a batch on time protects its leases even while other providers are busy.
+      const retries = await finishAll(loads).catch(() => [] as Array<number | undefined>);
+      return loads.map((load, index) => [indices[index], { ...load, retryAt: retries[index] }] as const);
+    }
+
+    function notify(index: number, results: NormalizedIndexerResult[]) {
+      if (!results.length) return;
+      try { requests[index].onResults?.(results); } catch { /* Observing a result cannot fail the provider search. */ }
+    }
   }
 
   function many(requests: SearchRequest[]): Promise<CachedSearch[]> {

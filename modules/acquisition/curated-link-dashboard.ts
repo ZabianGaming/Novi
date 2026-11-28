@@ -4,7 +4,7 @@ import { magnetInfoHash } from "./torrent-hash.ts";
 import { evaluateReleaseIdentity, parseReleaseIdentity } from "./release-identity.ts";
 import { TorBoxClient } from "../torbox/client.ts";
 import { TvdbClient, type TitleDetail } from "../tvdb/client.ts";
-import { scanTitle } from "../../scripts/torrent-curation-scan.mjs";
+import { scanTitle } from "../../Curator/torrent-curation-scan.mjs";
 import type { PlaybackQualityId } from "../profiles/playback-quality.ts";
 
 interface SavedPick {

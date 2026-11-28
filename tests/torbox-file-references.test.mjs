@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
-import { collectFileReferences, syncFileReferences } from "../scripts/torrent-curation-references.mjs";
+import { collectFileReferences, syncFileReferences } from "../Curator/torrent-curation-references.mjs";
 
 test("backfill uses the real account IDs and maps each pack file to its own title", async () => {
   const movieHash = "a".repeat(40), seriesHash = "b".repeat(40);

@@ -6,6 +6,7 @@ import ts from "typescript";
 import { hostedTvDocument } from "../app/tv/hosted-document.ts";
 import * as genres from "../modules/tvdb/genres.ts";
 import * as release from "../modules/tvdb/release.ts";
+import { episodeSuccessor } from "../modules/playback/episode-successor.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
 test("hosted TV uses canonical packaged markup without exposing a session token", async () => {
@@ -89,6 +90,7 @@ async function handlerHarness(seasons = []) {
     },
     '@/modules/tvdb/client': { TvdbClient: class { async getTitle() { return { name: "Example", year: "2026", seasons }; } } },
     '@/modules/tvdb/release': release,
+    '@/modules/playback/episode-successor': { episodeSuccessor },
     '@/modules/my-content/library': { loadMyContent: async (admin) => ({ items: myContentItems(), collections: [], collectionsAvailable: true, admin }), loadMyContentProgress: async (userId) => ({ progress: { 'web:12:0': { positionSeconds: 60, durationSeconds: 600, completed: false, userId } }, progressAvailable: true }) },
     '@/modules/torbox/client': { TorBoxClientError },
   };

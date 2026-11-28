@@ -43,6 +43,15 @@ export class TvdbClient {
     return normalizeMany(records, mediaType);
   }
 
+  async recentSeriesTitles(page: number, year: string): Promise<CatalogItem[]> {
+    try {
+      return normalizeMany(await this.get<BaseRecord[]>(`series/filter?country=usa&lang=eng&sort=score&sortType=desc&page=${page}&year=${year}`), "series");
+    } catch (error) {
+      if (error instanceof TvdbError && error.status === 404) return [];
+      throw error;
+    }
+  }
+
   async browseTvDiscoveryPage(rail: "movies" | "shows" | "releases", page: number, start: number) {
     const year = new Date().getUTCFullYear();
     const types: CatalogItem["mediaType"][] = rail === "releases" ? ["movie", "series"] : [rail === "movies" ? "movie" : "series"];

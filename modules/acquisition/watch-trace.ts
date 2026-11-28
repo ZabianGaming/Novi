@@ -1,15 +1,18 @@
 import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import type { ActivityRecord } from "../observability/types.ts";
 import type { AcquisitionInput, WatchState } from "./service.ts";
-import { WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
+import { WATCH_RETRY_REASONS, WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
 
 type TraceInput = Pick<AcquisitionInput, "tvdbId" | "mediaType" | "season" | "episode" | "userId" | "deviceId">;
-type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number };
+export type NextEpisodeReason = "torbox-unconfigured" | "claim-denied" | "claim-unavailable" | "metadata-unavailable" | "no-aired-successor"
+  | "deadline" | "device-unavailable" | "settings-unavailable" | "profile-unavailable" | "acquisition-failed" | "no-playable-source" | "preparation-busy";
+type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number; retryReason?: unknown; previousJobId?: unknown; startedAt?: number; sessionId?: string; fromItemId?: string };
 
 /** One durable, allowlisted summary per selection; never store raw requests or provider responses. */
 export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) {
-  const id = crypto.randomUUID(), started = Date.now(), stages: Array<{ stage: WatchStage; elapsedMs: number }> = [];
+  const id = crypto.randomUUID(), started = options.startedAt ?? Date.now(), stages: Array<{ stage: WatchStage; elapsedMs: number }> = [];
   const mode = options.mode ?? "acquire";
+  const retryReason = WATCH_RETRY_REASONS.find(reason => reason === options.retryReason);
   let discoveryQueries = 0, cacheChecks = 0, preparingRelease = false, sawAccount = false, finished = false;
   const elapsed = () => Math.max(0, Date.now() - started);
   const report = (stage: WatchStage) => {
@@ -20,7 +23,7 @@ export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) 
     if (stage === "account") sawAccount = true;
     if (stages.at(-1)?.stage !== stage && stages.length < 32) stages.push({ stage, elapsedMs: elapsed() });
   };
-  const finish = async (result?: WatchState, outcome: "finished" | "failed" | "cancelled" = "finished") => {
+  const finish = async (result?: WatchState, outcome: "finished" | "failed" | "cancelled" | "skipped" = "finished", reason?: NextEpisodeReason) => {
     if (finished) return false;
     finished = true;
     const torbox = result?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
@@ -31,14 +34,16 @@ export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) 
       id, severity: outcome === "failed" ? "warning" : "info", category: "playback-acquisition", eventType: `playback.acquisition.${outcome}`,
       userId: input.userId ?? null, deviceId: input.deviceId ?? null,
       itemId: input.mediaType === "movie" ? `item_movie_tvdb_${input.tvdbId}` : input.season != null && input.episode != null ? `item_series_tvdb_${input.tvdbId}_s${input.season}_e${input.episode}` : null,
-      sessionId: null, taskRunId: null, createdAt: new Date(started).toISOString(),
-      message: outcome !== "finished" ? `Playback selection ${outcome}.` : mode === "resume" ? "Verified a source for saved-playback resume." : reusedAccountCopy ? "Reused a playable TorBox account copy." : discoveryQueries ? "Playback selection completed after indexer discovery." : "Playback selection completed without indexer discovery.",
+      sessionId: options.sessionId ?? null, taskRunId: null, createdAt: new Date(started).toISOString(),
+      message: mode === "next-episode" ? `Next-episode preparation ${outcome}.` : outcome !== "finished" ? `Playback selection ${outcome}.` : mode === "resume" ? "Verified a source for saved-playback resume." : reusedAccountCopy ? "Reused a playable TorBox account copy." : discoveryQueries ? "Playback selection completed after indexer discovery." : "Playback selection completed without indexer discovery.",
       detail: {
         attemptId: id, mode, elapsedMs: elapsed(), tvdbId: input.tvdbId, mediaType: input.mediaType, season: input.season ?? null, episode: input.episode ?? null,
         outcome, state: result?.state ?? null, indexersContacted: discoveryQueries > 0, discoveryQueries, cacheChecks, reusedAccountCopy, preparingRelease,
         selectedProvider: torbox ? "torbox" : local ? "local" : null,
         torrentId: numeric(torbox?.[1]), fileId: numeric(torbox?.[2]), assetId: local?.[1] ?? null,
         jobId: numeric(result?.jobId ?? undefined), stages,
+        ...(retryReason ? { retryReason, previousJobId: typeof options.previousJobId === "string" ? numeric(options.previousJobId) : null } : {}),
+        ...(mode === "next-episode" ? { fromItemId: options.fromItemId ?? null, reason: reason ?? null } : {}),
       },
     };
     // Diagnostic outages must not turn a playable result into a playback error.

@@ -10,7 +10,7 @@ export type TvPlayerOption = { menu?: string; id: string; label: string; selecte
 export type TvPlayerMenu = { id: string; label: string; description?: string; options: TvPlayerOption[] };
 type Props = {
   title: string; subtitle: string; playing: boolean; pending: boolean; waiting: boolean; ended: boolean; failed?: boolean;
-  position: number; duration: number; notice: string | null; menus: TvPlayerMenu[]; extra?: ReactNode;
+  position: number; duration: number; notice: string | null; menus: TvPlayerMenu[]; extra?: ReactNode; episodeAction?: ReactNode;
   toggle(): void; play(): void; pause(): void; seek(position: number): void; close(): void;
 };
 
@@ -102,7 +102,7 @@ export function TvPlayerControls(props: Props) {
         const siblings = items.filter(item => item.closest('[data-player-row]') === row);
         target = siblings[Math.max(0,Math.min(siblings.length - 1,siblings.indexOf(current) + (key === "ArrowLeft" ? -1 : 1)))];
       } else {
-        const rows = Array.from(host.querySelectorAll('[data-player-row]'));
+        const rows = Array.from(host.querySelectorAll('[data-player-row]:not([hidden])')).filter(row => row.querySelector('button:not(:disabled),input:not(:disabled)'));
         const index = rows.indexOf(current?.closest('[data-player-row]') as Element);
         const row = rows[index + (key === "ArrowUp" ? -1 : 1)];
         if(!row)return;
@@ -146,6 +146,7 @@ export function TvPlayerControls(props: Props) {
         </div>
       </div>
     </div> : null}
+    {props.episodeAction ? <div className={styles.episodeAction} data-player-row hidden={Boolean(menu)}>{props.episodeAction}</div> : null}
     {activeMenu ? <div className={styles.menuShade}><section className={styles.menu} data-player-menu role="dialog" aria-modal="true" aria-label={activeMenu.label}><h2>{activeMenu.label}</h2>{activeMenu.description ? <p>{activeMenu.description}</p> : null}{activeMenu.options.map(option => <TvButton key={option.id} data-player-option={option.id} icon={option.selected ? "check" : undefined} aria-pressed={option.menu?undefined:Boolean(option.selected)} aria-haspopup={option.menu?"dialog":undefined} disabled={option.disabled} onClick={() => { if(option.menu){settingsSelection.current=option.menu;setMenu(option.menu);}else{option.select();dismissMenu();} }}>{option.label}</TvButton>)}<TvButton icon="arrowLeft" onClick={backMenu}>{menu!=="settings"&&settingsMenus.some(item=>item.id===menu) ? "Back to settings" : "Done"}</TvButton></section></div> : null}
   </div>;
 }

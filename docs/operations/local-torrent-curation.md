@@ -2,15 +2,15 @@
 
 ## Windows app
 
-Open **Novi Curation.exe** from `outputs/curation-desktop`. It includes its
+Open **Novi Curation.exe** from the top-level `Curator` folder. It includes its
 scanner and Node runtime. The React interface uses the Microsoft Edge
 WebView2 Runtime and opens in dark mode by default. Use the theme button to
 switch themes. The app remembers your choice.
 
-Choose your Novi `.env.local` file if the app does
-not find it automatically. The file supplies TVDB and optional TorBox
-credentials, plus Supabase credentials for publishing. Publish targets use the
-existing preview deployment profile beside the configuration directory, or
+Choose your Novi `.env.local` file if the app does not find it automatically.
+The desktop app uses TVDB, TorBox and Supabase credentials to scan against saved
+coverage and publish results. Targets use the existing preview deployment profile
+beside the configuration directory, or
 `NOVI_CURATION_DEV_SERVER_ID` and `NOVI_PRODUCTION_SERVER_ID` in the environment file.
 
 Select **Dev / preview** or **Production**, set movie and TV show counts, and
@@ -20,6 +20,23 @@ is optional. You can also use **Publish last scan** after reviewing the run.
 Production publishing asks for confirmation. **Stop** retains completed work.
 **Resume / retry last** reopens the last scan for the selected environment and
 also retries failed or partial titles.
+The Activity header shows the title being checked or searched. The scan log
+records local timestamps and elapsed time for each search. It reports picks
+found separately from provider errors and states why each title was skipped.
+
+The selected environment and TorBox account determine which saved coverage the
+scanner checks. It skips compatible manual mappings and verifies cached automatic
+picks in batches. Movie and TV counts apply to titles that need a search. The
+scanner continues through the popularity list when it skips covered titles.
+**Prepare TV starters only (S1E1)** prioritizes current-year premieres and checks
+that the first aired episode is cached. A verified pack can also cover later episodes.
+
+**Review last scan** compares a verified multi-season pack with an overlapping
+manual default. Publishing applies the candidate only to uncovered episodes.
+Choose **Keep current default** to close the review and keep that split, or
+**Promote verified pack** to recheck its files and set it as the manual default.
+Promotion keeps the previous pack as a saved alternate and may add the cached pack
+to the TorBox account. Use Novi’s Saved versions to remove the previous version.
 
 **Add cached picks to TorBox** imports saved picks that TorBox already has
 cached. **Queue uncached picks (50/hour)** is a separate option. Both apply when
@@ -33,7 +50,8 @@ Scan databases and the selected configuration file path are kept in
 `%LOCALAPPDATA%\Novi Curation`. The executable contains no credentials. To
 rebuild it, use Windows x64 with Node 22 and Rust, install the npm dependencies
 and fetch the locked Cargo dependencies once, then run
-`npm run build:curation-desktop`.
+`npm run build:curation-desktop` from the repository root. The build places the
+executable in `Curator`, next to the scanner and desktop source.
 
 The scanner runs locally and records proposed picks. Use Node 22
 or newer and install Novi's dependencies. Set `TVDB_API_KEY` in the local
@@ -51,6 +69,8 @@ npm run curate:torrents -- scan --preset standard --max-titles 10
 npm run curate:torrents -- report
 npm run curate:torrents -- scan
 npm run curate:torrents -- scan --retry --max-titles 10
+npm run curate:torrents -- scan --target dev --movies 0 --shows 50 --starter-only --db .novi/curation-starters.sqlite
+npm run curate:torrents -- review --target dev --db .novi/curation-starters.sqlite
 ```
 
 The first scan snapshots the queue and cutoff date. The queue includes
@@ -80,6 +100,10 @@ database and JSON report as private because they contain magnets and playlist
 title IDs.
 
 ## Publish and upgrade
+
+Coverage-aware publication and pack promotion require migration
+`202611270001_coverage_aware_curation.sql`. Specify `--target` when scanning to
+check existing picks. A scan without a target uses the local queue only.
 
 Apply `supabase/migrations/202611070001_torrent_curation.sql` manually after
 review. Preview and production share a Supabase project. Publish with

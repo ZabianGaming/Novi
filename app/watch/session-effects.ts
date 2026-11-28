@@ -7,19 +7,26 @@ export type SubtitleState = { url: string | null; status: string; label: string 
 export type EnglishSubtitles = SubtitleState & { tryAnother: () => void; canTryAnother: boolean; trying: boolean };
 
 /** Report position and pause state for a server playback session, including on page exit. */
-export function useSessionHeartbeat(video: RefObject<HTMLVideoElement | null>, sessionId: string | null | undefined) {
+export function useSessionHeartbeat(video: RefObject<HTMLVideoElement | null>, sessionId: string | null | undefined, prepareNext = false) {
   useEffect(() => {
     if (!sessionId) return; let sequence = 0;
     const heartbeat = (event?: Event) => { const media = video.current; if (!media || media.readyState < 1 || media.error) return; sequence += 1; void fetch(`/api/v1/playback/sessions/${sessionId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ sequence, positionSeconds: media.currentTime || 0, paused: media.paused }), ...((event?.type === "pagehide" || event?.type === "visibilitychange") && typeof Request !== "undefined" && "keepalive" in Request.prototype ? { keepalive: true } : {}) }).catch(() => undefined); };
     const timer = setInterval(heartbeat, 10_000);
     const media = video.current;
+    let started = false;
+    const notifyStart = () => {
+      if (!prepareNext || started) return;
+      started = true;
+      void fetch(`/api/v1/playback/sessions/${encodeURIComponent(sessionId)}/start`, { method: "POST" }).catch(() => undefined);
+    };
+    media?.addEventListener("playing", notifyStart);
     const events = ["playing", "pause", "seeked", "ended"];
     for (const event of events) media?.addEventListener(event, heartbeat);
     window.addEventListener("pagehide", heartbeat);
     const hidden = (event: Event) => { if (document.visibilityState === "hidden") heartbeat(event); };
     document.addEventListener("visibilitychange", hidden);
-    return () => { clearInterval(timer); for (const event of events) media?.removeEventListener(event, heartbeat); window.removeEventListener("pagehide", heartbeat); document.removeEventListener("visibilitychange", hidden); };
-  }, [video, sessionId]);
+    return () => { clearInterval(timer); media?.removeEventListener("playing", notifyStart); for (const event of events) media?.removeEventListener(event, heartbeat); window.removeEventListener("pagehide", heartbeat); document.removeEventListener("visibilitychange", hidden); };
+  }, [video, sessionId, prepareNext]);
 }
 
 /** Refresh an expiring TorBox direct link, or renew the Novi session token before it lapses. */

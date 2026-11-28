@@ -5,7 +5,7 @@ import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/c
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { listPlaybackProgress } from "@/modules/playback/progress-store";
+import { readPlaybackProgress } from "@/modules/playback/progress-store";
 import { resumablePlayback } from "@/modules/playback/progress-policy";
 import { playbackSearchParams } from "@/modules/playback/href";
 import { parsePlaybackTarget } from "@/app/watch/playback-target";
@@ -30,6 +30,7 @@ const integer = (value: unknown, minimum: number): value is number => typeof val
 
 /** Resume only the authenticated viewer's saved source; never accept a caller-supplied media URL. */
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   const user = await getNoviUser();
   if (!user) return problem(401, "authentication_required", "Sign in to resume playback.");
   let input: Record<string, unknown>;
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     const device = await getDevice(database, user.id, input.deviceId);
     if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
     const key = input.mediaType === "series" ? `series:${input.tvdbId}:s${input.season}:e${input.episode}` : `movie:${input.tvdbId}`;
-    const saved = (await listPlaybackProgress(user.id)).find((item) => item.key === key);
+    const saved = await readPlaybackProgress(user.id, key);
     if (!saved || !resumablePlayback(saved) || saved.tvdbId !== input.tvdbId || saved.mediaType !== input.mediaType ||
         input.mediaType === "series" && (saved.seasonNumber !== input.season || saved.episodeNumber !== input.episode)) return missing();
     let target: ReturnType<typeof parsePlaybackTarget>;
@@ -75,12 +76,14 @@ export async function POST(request: Request) {
           && (saved.mediaType === "movie" ? manualVersion.id === library.defaultVersionId : manualVersion.hash === library.defaultSourceHash)));
       } catch (error) { if (!(error instanceof SavedMediaError && error.missingMigration)) return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
     }
+    let playbackSettings: ReturnType<typeof loadTorBoxPlaybackSettings> | undefined;
+    const directStreamingEnabled = async () => (await (playbackSettings ??= loadTorBoxPlaybackSettings(database))).directStreamingEnabled;
     const protectedCopy = !managedTitle ? await preferredAirlockWatch({
       tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
       season: saved.seasonNumber, episode: saved.episodeNumber,
       absoluteEpisode: context.absoluteEpisode, episodeName: context.episodeName, isAnime: context.isAnime,
       scope: "resume", query: saved.name, userId: user.id, deviceId: device.id, deviceProfile: device.profile,
-      directOnly: (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,
+      directOnly: await directStreamingEnabled(),
       streamingProfile,
       hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs) },
     }) : null;
@@ -91,7 +94,8 @@ export async function POST(request: Request) {
     if (target.torrentId && target.fileId) {
       const torrentId = Number(target.torrentId); const fileId = Number(target.fileId);
       if (!integer(torrentId, 1) || !integer(fileId, 0)) return missing();
-      const download = await new TorBoxClient().getDownload(torrentId);
+      const torbox = new TorBoxClient();
+      const download = await torbox.getDownload(torrentId);
       if (manualVersion && (!download?.ready || mappedFile(manualVersion, download)?.id !== fileId)) return problem(409, "saved_version_unavailable", "Your previously watched saved version is unavailable. Choose another version or Start over; Novi has kept your place.");
       if (!download) return missing();
       const acceptsLanguage = (name: string) => acceptsPlaybackLanguage(name, context.isAnime, streamingProfile.releaseLanguage, saved.name, context.episodeName);
@@ -102,7 +106,12 @@ export async function POST(request: Request) {
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return unavailable();
       const file = download.files.find(file => file.id === fileId)!;
       if (!acceptsLanguage(file.name)) return unavailable();
-      if (!manualAttempt && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return unavailable();
+      if (!manualAttempt && await directStreamingEnabled()) {
+        const format = { directOnly: true, deviceProfile: device.profile };
+        if (!directFormatAllowed(file.name, format, download.name)
+          && (!directFormatAllowed(file.name, { ...format, providerStreaming: true }, download.name)
+            || !await torbox.supportsWebStreaming())) return unavailable();
+      }
       if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
       }
@@ -123,7 +132,7 @@ export async function POST(request: Request) {
     if (manualAttempt) query.set("manual", "1");
     query.set("resumePosition", String(Math.max(0, Math.min(Number.isFinite(saved.positionSeconds) ? saved.positionSeconds : 0, saved.durationSeconds > 0 ? saved.durationSeconds : Number.MAX_SAFE_INTEGER))));
     const streamHref = `${pathname}?${query}`;
-    const trace = createWatchTrace({ tvdbId: saved.tvdbId, mediaType: saved.mediaType, season: saved.seasonNumber, episode: saved.episodeNumber, userId: user.id, deviceId: device.id }, { database, mode: "resume" });
+    const trace = createWatchTrace({ tvdbId: saved.tvdbId, mediaType: saved.mediaType, season: saved.seasonNumber, episode: saved.episodeNumber, userId: user.id, deviceId: device.id }, { database, mode: "resume", startedAt });
     await trace.finish({ state: "ready", streamHref, detail: "Previously watched source verified." });
     return Response.json({ state: "ready", streamHref, positionSeconds: saved.positionSeconds }, { headers: { ...headers, "x-novi-request-id": trace.id } });
   } catch (error) {

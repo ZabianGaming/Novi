@@ -87,14 +87,15 @@ test("HEVC audio conversion serves decodable fMP4 init and segments on the first
     assert.match(manifest, /#EXT-X-MAP:URI="init.mp4"/);
     assert.match(manifest, /#EXT-X-START:TIME-OFFSET=0,PRECISE=YES/);
     assert.doesNotMatch(manifest, /segment-\d+\.ts/);
-    const head = await call(`${path}index.m3u8`, { method: "HEAD" });
-    assert.equal(Number(head.headers.get("content-length")), Buffer.byteLength(await (await call(`${path}index.m3u8`)).text()));
     for (const [file, type] of [["init.mp4", "video/mp4"], ["segment-00000.m4s", "video/iso.segment"]]) {
       const response = await call(`${path}${file}`); assert.equal(response.status, 200);
       assert.equal(response.headers.get("content-type"), type);
       assert.ok((await response.arrayBuffer()).byteLength > 0);
     }
     await waitFor(async () => (await (await call(`/internal/v2/transcodes/${signature}`)).json()).state === "completed", 15_000);
+    // The first playlist can grow between requests while FFmpeg is encoding.
+    const head = await call(`${path}index.m3u8`, { method: "HEAD" });
+    assert.equal(Number(head.headers.get("content-length")), Buffer.byteLength(await (await call(`${path}index.m3u8`)).text()));
     const output = join(root, ".novi-playback", signature, "index.m3u8");
     const probe = JSON.parse(await run(process.env.NOVI_FFPROBE_PATH || "ffprobe", ["-v", "error", "-show_entries", "stream=codec_name,codec_tag_string,pix_fmt", "-of", "json", output]));
     assert.equal(probe.streams[0].codec_name, "hevc");

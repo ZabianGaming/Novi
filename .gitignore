@@ -43,6 +43,7 @@ yarn-error.log*
 /dist-tizen/
 /.wrangler/
 /outputs/
+/Curator/*.exe
 /work/
 /.novi/
 **/.dev.vars

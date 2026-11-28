@@ -1,5 +1,157 @@
 # Changelog
 
+## 2026-11-28 - Keep the signed-in account available for next-episode preparation
+
+- Background next-episode preparation reuses the authenticated playback request's
+  account client. Traces distinguish streaming profile failures from server
+  playback settings failures.
+
+## 2026-11-28 - Prefer cached files the device can decode
+
+- When verified cached sources are available, Watch Now prefers direct delivery,
+  then remuxing, before choosing a file that needs TorBox video conversion.
+
+## 2026-11-28 - Keep one replacement during playback startup
+
+- Coalesce repeated compatibility recovery signals and reuse the replacement
+  already found for the launch when delivery needs another attempt.
+- Keep startup tied to the selected file and exclude a replacement that is
+  confirmed incompatible before looking for another.
+
+## 2026-11-28 - Resume files that played through TorBox conversion
+
+- Resume accepts the same eligible TorBox remux or conversion path as a new
+  playback session, so a saved file can resume on a browser that needs it.
+
+## 2026-11-28 - Overlap playback discovery and cache verification
+
+- Watch Now starts a short TorBox file check when an indexer returns eligible
+  magnets and reuses that check when it ranks all results.
+- Next-episode traces record why preparation stopped, including metadata
+  failures, missing aired successors, and claim denials.
+
+## 2026-11-28 - Shorten saved playback startup
+
+- Look up just the requested resume record and reuse the TorBox playback setting
+  during file verification. Resume timing now includes verification.
+- Reuse the device registration from the same Watch Now launch when opening web
+  playback. If the device is no longer registered, retry registration once.
+
+## 2026-11-28 - Verify cached playback files before adding them
+
+- Watch Now checks the cached files of up to ten top-ranked releases before
+  choosing an exact match. It skips incompatible files and checks the next
+  candidate instead.
+- Check the submitted TorBox job immediately after a cached add. A ready file
+  with the expected hash can start playback before the first client poll.
+
+## 2026-11-28 - Keep playback discovery moving when an indexer stalls
+
+- Start and record searches for available providers while busy providers wait
+  for their existing leases. Uncontended searches still use batched storage.
+- Skip unavailable or invalid indexer sources when choosing a playback fallback.
+
+## 2026-11-28 - Avoid extra release searches on playback
+
+- Skip speculative backup discovery when Novi verifies a playable saved file
+  or finds a playable copy already in TorBox. The web player no longer searches
+  for backups after the session opens.
+- Record why playback requested another acquisition and the prior TorBox job ID
+  when available.
+
+## 2026-11-28 - Find cached episode packs for titles with apostrophes
+
+- Watch Now searches packs with the spelling indexers use and accepts release
+  titles that omit apostrophes. Hosted pack searches prioritize indexers that
+  return magnets directly, so Novi can verify the requested episode in TorBox.
+
+## 2026-11-27 - Find episode packs and prepare the next aired episode
+
+- Watch Now checks verified cached season and multi-season packs when a TV
+  episode has no immediately available exact match.
+- Web and TV playback starts prepare the immediate aired successor in the
+  background. Novi reuses an existing copy or adds one eligible release to
+  TorBox. Hosted preparation is deduplicated by the additive
+  `202611270002_next_episode_preparation.sql` migration.
+
+## 2026-11-27 - Clarify local curation scan results
+
+- Report picks found, missing episodes, and provider errors separately. Skipped
+  titles show whether they already have manual or cached coverage or have yet to air.
+
+## 2026-11-27 - Put local curation in the top-level Curator folder
+
+- Move the local scanner, Windows desktop source, and executable build output
+  into `Curator`. The npm command names and local scan data paths stay the same.
+
+## 2026-11-27 - Show local curation scan activity by title
+
+- The desktop Activity header shows the current movie or show. Scan log entries
+  include title names, local timestamps, and elapsed time for completed searches.
+
+## 2026-11-27 - Check saved coverage before local curation
+
+- Target-aware scans keep manual versions and verified cached picks, then search
+  for uncovered titles and episodes. Search quotas skip already-covered titles.
+- TV starter scans prioritize current-year premieres and look for a cached S1E1,
+  retaining verified additional coverage from season and multi-season packs.
+- The desktop app can review overlapping packs and explicitly promote a verified
+  pack to the manual default. Publishing rechecks coverage and protects manual
+  mappings through the additive `202611270001_coverage_aware_curation.sql` migration.
+## 2026-11-26 - Look up Skip Intro markers in TheIntroDB
+
+- Use anonymous TheIntroDB v4 reads as a fallback for manual Skip Intro on web
+  and standalone TV. Match a known runtime group and require corroboration.
+- Keep reviewed file markers first and log community lookup outcomes. Credits
+  autoplay continues to use verified final credits.
+
+## 2026-11-26 - Offer Next Episode after final credits begin
+
+- Browser and standalone TV playback offer Next Episode five seconds into a
+  verified final-credits sequence, with a cancelable ten-second autoplay countdown.
+  The hosted TV prompt stays available when transport controls auto-hide.
+- Use reviewed markers for the selected file and delivery, or an explicit
+  terminal Final Credits chapter from an existing Novi probe. Preserve the
+  standalone TV end-of-playback fallback for unmarked episodes.
+
+## 2026-11-26 - Raise and restyle Skip Intro
+
+- Keep the browser action outside the auto-hiding playback controls, raise it
+  above the desktop control bar, and use a white button across players.
+
+## 2026-11-26 - Accept separately reviewed TorBox conversion intro markers
+
+- Allow Skip Intro on a TorBox-compatible stream when its exact file and
+  converted timeline have a reviewed marker. Original-file markers stay scoped
+  to original-timeline deliveries.
+
+## 2026-11-26 - Log Skip Intro visibility in playback activity
+
+- Record whether the browser showed Skip Intro, lacked a marker, used TorBox
+  provider conversion, or suppressed the button on the current timeline.
+  Send each status at most once per episode playback session.
+
+## 2026-11-26 - Pilot Skip Intro for exact playback sources
+
+- Carry optional intro markers in playback delivery for episodes. The browser
+  and standalone TV players offer Skip Intro during the marked sequence and
+  seek to two seconds before its end.
+- Use explicitly named intro chapters when a Novi delivery probe is already
+  running, or optional reviewed markers for a specific episode and source.
+
+## 2026-11-26 - Diagnose two preview playback failures
+
+- The Grey’s Anatomy S1E1 search coincided with a Torrentio rate limit, and the
+  only cached search result was for a different series. A Knight of the Seven
+  Kingdoms S1E1 reached a ready TorBox copy, but TorBox returned HTTP 500 when
+  asked for its playback link. See the [incident review](docs/archive/playback-and-acquisition/preview-playback-2026-11-26.md).
+## 2026-11-26 - Research and plan Skip Intro and Next Episode markers
+
+- Document detection options and live provider comparisons for issue #30, with
+  a proposed exact-file marker pilot and safeguards for credits autoplay.
+- Define the playback contract, first player controls, and pilot acceptance
+  checks, with later phases for web Next Episode and broader detection.
+
 ## 2026-11-26 - Delete merged branches after each release
 
 - `AGENTS.md` now requires deleting a merged branch locally and on GitHub (and

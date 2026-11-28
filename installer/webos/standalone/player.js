@@ -9,6 +9,7 @@
     var panel = byId("player"), video = byId("player-video"), controls = byId("player-controls");
     var notice = byId("player-notice"), timeline = byId("player-timeline"), toggle = byId("player-toggle");
     var closeButton = byId("player-close"), replace = byId("player-replace"), next = byId("player-next");
+    var skipIntro = byId("player-skip-intro");
     var settings = byId("player-settings"), menu = byId("player-menu"), menuClose = byId("player-menu-close");
     var rewind = byId("player-rewind"), forward = byId("player-forward"), restart = byId("player-restart");
     var captions = byId("player-captions"), captionsNext = byId("player-captions-next"), audio = byId("player-audio"), state, hideTimer, device;
@@ -130,7 +131,7 @@
       // captions) so its text stays readable; it auto-hides once that clears.
       if (!video.paused && menu.hidden && !loadingShown()) {
         hideTimer = setTimeout(function () {
-          if (!video.paused && menu.hidden && !loadingShown()) controls.classList.add("controls-hidden");
+          if (!video.paused && menu.hidden && !loadingShown() && document.activeElement !== skipIntro) controls.classList.add("controls-hidden");
         }, 3500);
       }
     }
@@ -168,7 +169,38 @@
       timeline.value = duration ? Math.min(position, duration) : 0;
       timeline.style.setProperty("--seek-progress", (duration ? Math.min(100, position / duration * 100) : 0) + "%");
       byId("player-time").textContent = time(position) + " / " + time(duration);
+      updateIntro();
     }
+    function introTarget() {
+      var marker = state && state.intro, duration = video.duration, position = video.currentTime;
+      if (!marker || !state.streamReady || state.pendingPosition > 0 || !menu.hidden || loadingShown() || video.seeking || video.error || video.ended ||
+          !Number.isFinite(marker.startSeconds) || !Number.isFinite(marker.endSeconds) || !Number.isFinite(marker.durationSeconds) ||
+          !Number.isFinite(duration) || marker.startSeconds < 0 || Math.abs(duration - marker.durationSeconds) > 1 ||
+          marker.endSeconds > marker.durationSeconds || marker.endSeconds > duration) return null;
+      var target = marker.endSeconds - 2;
+      return position >= marker.startSeconds && position < target ? target : null;
+    }
+    function updateIntro() {
+      if (introTarget() !== null && next.hidden) { skipIntro.hidden = false; return; }
+      if (!skipIntro.hidden && document.activeElement === skipIntro) { reveal(); toggle.focus(); }
+      skipIntro.hidden = true;
+    }
+    function findCommunityIntro(current) {
+      if (!current.id || current.intro || current.introLookup || current.context.mediaType !== "series" || !current.streamReady ||
+          !Number.isFinite(video.duration) || video.duration < 10 || video.duration > 21600) return;
+      current.introLookup = true;
+      var durationMs = Math.round(video.duration * 10) * 100;
+      call("community-intro", null, current, { id: current.id, durationMs: durationMs }).then(function (result) {
+        if (active(current) && !current.intro && result.status === "matched" && result.intro) {
+          current.intro = result.intro;
+          updateIntro();
+        }
+      }).catch(function () {});
+    }
+    skipIntro.onclick = function () {
+      var target = introTarget();
+      if (target !== null) seek(target);
+    };
     function delay(current, ms) {
       return new Promise(function (resolve) { setTimeout(resolve, ms); }).then(function () {
         if (current.controller.signal.aborted) throw new Error("Playback closed");
@@ -208,14 +240,14 @@
       // Not tied to the playback request, so a save on exit still completes.
       call("custom-progress", { id: current.item.id, positionSeconds: position, durationSeconds: duration, ended: !!ended }, null).catch(function () {});
     }
-    function save(current, ended, exiting) {
+    function save(current, ended, exiting, advancedAtCredits) {
       if (current && current.custom) { saveCustom(current, ended, exiting); return; }
       if (!current || !current.href || !current.started || !current.owner || current.completed) return;
       if (current.completionPending) return;
       samplePosition(current);
       var duration = playbackDuration(current);
       var position = ended && duration > 0 ? duration : current.position || 0;
-      var completed = !!current.completionRecord || ended || duration > 0 && position / duration >= 0.9;
+      var completed = !!current.completionRecord || ended || advancedAtCredits || duration > 0 && position / duration >= 0.9;
       if (!completed && position <= 0) return;
       var key = progressKey(current.owner, current.key);
       var queued = pendingProgress[key];
@@ -275,6 +307,7 @@
     function resetMedia(current) {
       cancelNextCountdown(current);
       next.hidden = true;
+      skipIntro.hidden = true;
       clearTimeout(current.watchdog);
       clearTimeout(current.resumeTimer);
       clearTimeout(current.renewal);
@@ -319,6 +352,7 @@
     }
     function setStream(current, source, position, paused) {
       clearTimeout(current.resumeTimer);
+      skipIntro.hidden = true;
       current.pendingPosition = position;
       current.seekTarget = null;
       current.stayPaused = paused;
@@ -362,7 +396,8 @@
         if (data.state === "incompatible" && data.rejectedSource && input.excludedSources.length < 8 &&
             input.excludedSources.indexOf(data.rejectedSource) < 0) {
           input.excludedSources.push(data.rejectedSource);
-          return call("acquire", input, current).then(function (result) { return poll(result, count + 1); });
+          return call("acquire", Object.assign({}, input, { retryReason: "incompatible-file", previousJobId: data.jobId }), current)
+            .then(function (result) { return poll(result, count + 1); });
         }
         if (count >= 40 || !data.jobId) throw new Error(data.detail || "No compatible version is ready. Try again.");
         report(data.detail || "Preparing playback...", true);
@@ -426,9 +461,10 @@
             Number.isFinite(saved.positionSeconds) && saved.positionSeconds > 0) position = saved.positionSeconds;
         current.resume = { owner: current.owner, generation: current.generation, position: position };
         current.pendingPosition = position;
-        if (newVersion) return acquire(current, input, show);
+        if (newVersion) return acquire(current, Object.assign(input, { retryReason: "version-switch", previousJobId: current.torrentId }), show);
         return call("resume", { tvdbId: c.tvdbId, mediaType: c.mediaType, season: c.season, episode: c.episode, deviceId: profile.id }, current)
-          .then(function (data) { return data.streamHref || acquire(current, input, show); }, function () { return acquire(current, input, show); });
+          .then(function (data) { return data.streamHref || acquire(current, input, show); },
+            function () { return acquire(current, Object.assign(input, { retryReason: "resume-unavailable" }), show); });
       }).then(function (href) {
         if (!active(current)) return;
         var match = /^(\/watch\/(\d+)\/(\d+))(?:\?|$)/.exec(href);
@@ -451,6 +487,8 @@
       if (!active(current)) { stopSession(delivery.playSessionId); return; }
       current.id = delivery.playSessionId;
       current.duration = delivery.durationSeconds;
+      current.intro = delivery.episodeMarkers && delivery.episodeMarkers.intro;
+      current.credits = delivery.episodeMarkers && delivery.episodeMarkers.credits;
       setStream(current, delivery.streamUrl, position || 0, false);
       renew(current, delivery.refreshAfterSeconds);
       current.heartbeat = setInterval(function () {
@@ -592,7 +630,9 @@
       if (!current || next.hidden || current.advancing) return;
       cancelNextCountdown(current);
       current.advancing = true;
-      current.following(function () { return active(current); });
+      current.following(function () { return active(current); }, function () {
+        if (active(current) && creditsStart(current) !== null && video.currentTime >= creditsStart(current)) save(current, false, true, true);
+      });
     }
     function offerNext(current) {
       var episode = current.context.nextEpisode;
@@ -601,18 +641,27 @@
       next.textContent = "Next Episode: S" + episode.seasonNumber + " E" + episode.episodeNumber;
       next.classList.remove("counting-down");
       next.hidden = false;
+      updateIntro();
       setMenu(false);
       next.focus();
       if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
       current.nextOffered = true;
       current.nextCountdown = true;
+      current.nextCountdownStart = video.currentTime;
       next.classList.add("counting-down");
+    }
+    function creditsStart(current) {
+      var marker = current.credits, duration = video.duration;
+      if (!marker || !Number.isFinite(marker.startSeconds) || !Number.isFinite(marker.durationSeconds) || !Number.isFinite(duration) ||
+          Math.abs(duration - marker.durationSeconds) > 1 || marker.startSeconds <= marker.durationSeconds / 2 || marker.startSeconds + 5 >= marker.durationSeconds) return null;
+      return marker.startSeconds + 5;
     }
     function updateNextCountdown() {
       if (!state || !state.started || state.pendingPosition > 0 || video.seeking ||
           !Number.isFinite(video.duration) || video.duration <= 0) return;
       var remaining = video.duration - video.currentTime;
-      if (remaining > 10) {
+      var start = creditsStart(state);
+      if (start === null ? remaining > 10 : video.currentTime < start) {
         cancelNextCountdown(state);
         if (document.activeElement === next) toggle.focus();
         next.hidden = true;
@@ -620,9 +669,9 @@
       }
       if (!video.paused || video.ended) offerNext(state);
       if (!state.nextCountdown) return;
-      next.style.setProperty("--next-fill", Math.max(0, Math.min(100, (10 - remaining) * 10)) + "%");
-      if (video.ended && !document.hidden && !document.webkitHidden) {
-        state.nextCountdown = false;
+      var elapsed = start === null ? 10 - remaining : video.currentTime - state.nextCountdownStart;
+      next.style.setProperty("--next-fill", Math.max(0, Math.min(100, elapsed * 10)) + "%");
+      if ((video.ended || start !== null && elapsed >= 10 && !video.paused && !loadingShown()) && !document.hidden && !document.webkitHidden) {
         playNext(state);
       }
     }
@@ -700,6 +749,7 @@
     }
     function setMenu(open) {
       menu.hidden = !open;
+      updateIntro();
       settings.setAttribute("aria-expanded", String(open));
       if (open) {
         byId("player-info").textContent = video.videoWidth ? video.videoWidth + " \u00d7 " + video.videoHeight : "Waiting for video";
@@ -759,12 +809,14 @@
       // Some TV engines resume after a stall without firing "playing".
       if (state && notice.textContent === "Buffering..." && !video.paused && !video.seeking && video.readyState >= 3) show("");
       samplePosition(state);
+      if (state) findCommunityIntro(state);
       updateTimeline();
       updateNextCountdown();
       if (!state || state.completed || state.completionPending || Date.now() - (state.completionAttempt || 0) < 3000) return;
       var duration = playbackDuration(state);
       if (state.completionRecord || duration > 0 && state.position / duration >= 0.9) save(state, false);
     };
+    video.onseeking = function () { cancelNextCountdown(state); };
     video.onseeked = function () {
       if (!state || video.seeking) return;
       if (state.pendingPosition > 0) { tryResume(state); return; }
@@ -788,6 +840,7 @@
       updateNextCountdown();
       updateAudio();
       show("");
+      updateIntro();
     };
     video.onpause = function () {
       setPlaying(false);
@@ -796,9 +849,10 @@
       save(state, video.ended);
       reveal();
     };
-    video.onwaiting = function () { if (state && !video.paused && !video.error) show("Buffering...", true); };
+    video.onwaiting = function () { if (state && !video.paused && !video.error) { show("Buffering...", true); updateIntro(); } };
     video.onended = function () {
       if (!state) return;
+      updateIntro();
       save(state, true);
       show("Playback finished.");
       updateNextCountdown();
@@ -841,6 +895,7 @@
         event.preventDefault();
       } else if (isBack(code) || code === 413) { close(); event.preventDefault(); }
       else if (code === 13 && selected === next && !next.hidden) { playNext(state); event.preventDefault(); }
+      else if (code === 13 && selected === skipIntro && !skipIntro.hidden) { skipIntro.click(); event.preventDefault(); }
       else if (code === 415 || code === 19 || code === 179 || code === 10252 || (code === 13 && hidden)) {
         if (code === 415 && video.paused || code === 19 && !video.paused || code === 179 || code === 10252 || code === 13) toggle.click();
         event.preventDefault();
@@ -848,7 +903,7 @@
         seekBy(code === 412 || code === 37 ? -15 : 15);
         event.preventDefault();
       } else if (code >= 37 && code <= 40) {
-        var groups = [[replace, closeButton], [rewind, toggle, forward], [next], [timeline], [captions, settings]].map(function (group) {
+        var groups = [[replace, closeButton], [rewind, toggle, forward], [skipIntro, next], [timeline], [captions, settings]].map(function (group) {
           return group.filter(function (button) { return !button.hidden && !button.disabled; });
         }).filter(function (group) { return group.length; });
         var groupIndex = groups.findIndex(function (group) { return group.indexOf(selected) >= 0; });

@@ -25,6 +25,12 @@ export async function cloudListProgress(userId: string) {
   const rows = checked(await client.from("novi_playback_progress").select("record").eq("user_id", userId).order("watched_at", { ascending: false }).limit(500));
   return (rows || []).map((row) => ({ ...row.record, accountId: userId }));
 }
+
+export async function cloudReadProgress(userId: string, key: string) {
+  const client = await clientFor(userId);
+  const row = checked(await client.from("novi_playback_progress").select("record").eq("user_id", userId).eq("progress_key", key).maybeSingle());
+  return row ? { ...row.record, accountId: userId } : undefined;
+}
 export async function cloudSaveProgress(userId: string, items: ProgressRecord[], removedKeys: string[] = []) {
   const client = await clientFor(userId);
   checked(await client.rpc("novi_save_progress", { items, removed_keys: removedKeys }));

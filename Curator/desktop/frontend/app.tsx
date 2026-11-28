@@ -7,13 +7,30 @@ interface Snapshot {
     config: string | null;
     dark: boolean;
     status: string;
+    currentScan: string | null;
     busy: boolean;
     log: string[];
     devLast: boolean;
     productionLast: boolean;
+    reviews: { target: string; items: PackReview[] } | null;
 }
 
-const initial: Snapshot = { config: null, dark: true, status: "Ready", busy: false, log: [], devLast: false, productionLast: false };
+interface PackReview {
+    id: number;
+    title: string;
+    pack: string;
+    currentPack: string;
+    current: number;
+    gaps: number;
+    total: number;
+    missing: number;
+    seasons?: string;
+    currentSeasons?: string;
+    example?: string;
+    currentExample?: string;
+}
+
+const initial: Snapshot = { config: null, dark: true, status: "Ready", currentScan: null, busy: false, log: [], devLast: false, productionLast: false, reviews: null };
 
 function send(request: object) {
     (window as Window & { ipc?: { postMessage: (message: string) => void } }).ipc?.postMessage(JSON.stringify(request));
@@ -52,6 +69,7 @@ function App() {
     const [shows, setShows] = useState("0");
     const [preset, setPreset] = useState("standard");
     const [playlists, setPlaylists] = useState(false);
+    const [starterOnly, setStarterOnly] = useState(false);
     const [auto, setAuto] = useState(false);
     const [addCached, setAddCached] = useState(false);
     const [queueUncached, setQueueUncached] = useState(false);
@@ -69,10 +87,12 @@ function App() {
     const hasLast = production ? state.productionLast : state.devLast;
     const canRun = Boolean(state.config) && !state.busy;
     const run = (action: "start" | "resume" | "publish") => send({
-        type: "run", action, production, movies, shows, preset, playlists, auto,
+        type: "run", action, production, movies, shows, preset, playlists, auto, starter_only: starterOnly,
         add_cached: addCached, queue_uncached: queueUncached,
     });
     const themeLabel = state.dark ? "Switch to light mode" : "Switch to dark mode";
+    const review = (decision?: "keep" | "promote", id?: number) => send({ type: "review", production, decision, id });
+    const reviews = state.reviews?.target === (production ? "production" : "dev") ? state.reviews.items : null;
 
     return <main className="workspace">
         <header className="page-heading">
@@ -104,9 +124,10 @@ function App() {
                         <option value="standard">Standard</option><option value="compact">Compact</option><option value="cinema">Cinema</option>
                     </Select>
                 </div>
-                <p className="field-hint">Enter 0 to skip movies or TV shows.</p>
+                <p className="field-hint">Counts apply to titles that need a search. Enter 0 to skip either category.</p>
                 <div className="options">
                     <Checkbox isSelected={playlists} onChange={setPlaylists} isDisabled={state.busy}>Include playlist titles</Checkbox>
+                    <Checkbox isSelected={starterOnly} onChange={setStarterOnly} isDisabled={state.busy || Number(shows) === 0}>Prepare TV starters only (S1E1)</Checkbox>
                     <Checkbox isSelected={auto} onChange={setAuto} isDisabled={state.busy}>Publish automatically after scan</Checkbox>
                     <Checkbox isSelected={addCached} onChange={setAddCached} isDisabled={state.busy}>Add cached picks to TorBox</Checkbox>
                     <Checkbox isSelected={queueUncached} onChange={setQueueUncached} isDisabled={state.busy}>Queue uncached picks (50/hour)</Checkbox>
@@ -121,8 +142,31 @@ function App() {
             </div>
         </section>
 
+        <section className="panel pack-review" aria-labelledby="review-heading">
+            <div className="activity-heading"><h2 id="review-heading">Pack review</h2>
+                <Button isDisabled={!canRun || !hasLast} onPress={() => review()}>Review last scan</Button>
+            </div>
+            {reviews?.length === 0 && <p className="review-empty">No overlapping manual packs await review.</p>}
+            {reviews && reviews.length > 0 && <ul className="review-list">
+                {reviews.map(item => <li key={item.id}>
+                    <strong>{item.title}</strong>
+                    <dl>
+                        <div><dt>Current default · {item.current} mapped</dt><dd>{item.currentPack}{item.currentSeasons && <small>{item.currentSeasons}</small>}{item.currentExample && <small>{item.currentExample}</small>}</dd></div>
+                        <div><dt>Candidate · {item.total} verified cached · {item.gaps} new · {item.missing} missing</dt><dd>{item.pack}{item.seasons && <small>{item.seasons}</small>}{item.example && <small>{item.example}</small>}</dd></div>
+                    </dl>
+                    <div className="review-actions">
+                        <Button isDisabled={!canRun} onPress={() => review("keep", item.id)}>Keep current default</Button>
+                        <Button isDisabled={!canRun} onPress={() => review("promote", item.id)}>Promote verified pack</Button>
+                    </div>
+                </li>)}
+            </ul>}
+        </section>
+
         <section className="panel activity" aria-labelledby="activity-heading">
-            <div className="activity-heading"><h2 id="activity-heading">Activity</h2>
+            <div className="activity-heading">
+                <div className="activity-label"><h2 id="activity-heading">Activity</h2>
+                    <span className="activity-current" aria-live="polite" title={state.currentScan ?? undefined}>{state.currentScan}</span>
+                </div>
                 <span className="status" role="status">{state.busy && <span className="status-dot" aria-hidden="true" />}{state.status}</span>
             </div>
             <textarea ref={log} aria-label="Scan output" readOnly value={state.log.join("\n")} placeholder="Scan and publish progress will appear here." />

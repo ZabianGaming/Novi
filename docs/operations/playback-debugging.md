@@ -1,5 +1,30 @@
 # Playback debugging
 
+TV Watch Now starts with exact-episode discovery. If that yields no usable cached
+source, it can check season and series text queries. Broader results need a
+TorBox file list that contains a playable match for the exact episode. Hosted
+fallback caps each text round to two indexers to stay within the request budget.
+During exact discovery, the first eligible results can start one short TorBox
+file-metadata request for up to three hashes. The final ranking reuses that
+metadata and considers the complete search result.
+
+When a web or TV playback session starts, Novi validates the immediate successor
+against TVDB. An unknown or future air date stops preparation. It checks the
+current pack and other account copies before adding one release to TorBox.
+Cached packs need a verified file. An eligible exact-episode release can start
+downloading in the background when no verified cached pick is available.
+Activity traces identify this work with the `next-episode` mode. Hosted starts
+deduplicate per server and TorBox account for ten minutes.
+These traces include the initiating session, `fromItemId`, and a bounded
+`reason` for skipped or failed preparation. If the next episode was never
+resolved, the trace uses the current episode as its item.
+
+Replays verify an existing file before discovering releases. Speculative backup
+preparation also stops when the saved reference or an account copy is playable.
+In `playback-acquisition` activity, `retryReason` distinguishes acquisition
+retries from first selections. `previousJobId` links a retry to the prior TorBox
+job when the client has its ID. Neither field contains provider messages or URLs.
+
 ## Local diagnostics
 
 - The web terminal contains Vite, request, and build errors. Terminal output is
@@ -65,6 +90,22 @@ artifact responses. These record server response preparation, not proof that
 the phone received every byte. Native Safari does not expose all HLS requests to
 JavaScript; pair delivery records with the client's buffer and error snapshots.
 Session startup failures record the worker error code and status separately.
+
+The browser episode player reports `playback.client.intro-button` in the same
+activity log, once per status per session. `introStatus: shown` means Novi
+displayed Skip Intro. `no-marker` means the delivery supplied no intro marker,
+and `provider-conversion` identifies TorBox's alternate delivery path without a
+reviewed marker for its timeline. A received
+marker can also report `duration-mismatch`, `timeline-unavailable`, or why the
+button was suppressed at the current playhead. `after-intro` includes the final
+two-second lead-in, when a skip would seek backward. `hasIntroMarker` records
+whether the client received a marker. Use a fresh playback attempt on preview
+to capture these events.
+
+`playback.client.intro-provider` reports the optional TheIntroDB lookup
+outcome. `matched` is a candidate accepted for manual Skip Intro. `no-data`,
+`version-mismatch`, `ambiguous`, and `unavailable` explain why no community
+marker was applied. Use `intro-button` to see whether it actually appeared.
 
 Logs apply to new attempts after refreshing Novi; past Safari events cannot be
 reconstructed. Diagnostic failure does not interrupt video playback.

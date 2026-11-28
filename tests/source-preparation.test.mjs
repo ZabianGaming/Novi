@@ -7,6 +7,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import * as httpProblem from "../modules/http/problem.ts";
+import { omitReleaseTitleApostrophes } from "../modules/acquisition/release-identity.ts";
 
 test("Play joins preparation and later reuses its result until expiry", async () => {
   let now = 0, calls = 0, finish;
@@ -45,18 +46,37 @@ test("failed and incomplete preparation is retried; foreground results do not be
   assert.equal(await cache.run("a", async () => "newer"), "newer");
 });
 
-function preparedFixture() {
+function preparedFixture(options = {}) {
   let calls = 0, configuration = "first";
-  const exports = {};
+  const exports = {}, searches = [];
   const dependencies = {
     "./preparation-cache.ts": { PreparationCache },
-    "../indexers/store": { resolveIndexerConfigurations: async () => [{ id: configuration }], resolveNativeIndexers: async () => [] },
-    "../indexers/search": { searchConfiguredIndexers: async () => { calls++; return { results: [{ sourceUrl: "server-only-reference" }], providers: [{ status: "ok" }] }; } },
+    "./release-identity.ts": { omitReleaseTitleApostrophes },
+    "../indexers/store": { resolveIndexerConfigurations: async () => options.configured ?? [{ id: configuration }], resolveNativeIndexers: async () => options.native ?? [] },
+    "../indexers/search": { searchConfiguredIndexers: async (...args) => { calls++; searches.push(args); return { results: [{ sourceUrl: "server-only-reference" }], providers: [{ status: "ok" }] }; } },
   };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/prepared-search.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => { if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(dependencies[name], name); return dependencies[name]; }, process, crypto, TextEncoder, Uint8Array });
-  return { ...exports, calls: () => calls, change: () => { configuration = "second"; } };
+    { exports, require: name => { if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return options.mode ? { deploymentMode: () => options.mode } : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(dependencies[name], name); return dependencies[name]; }, process, crypto, TextEncoder, Uint8Array });
+  return { ...exports, searches, calls: () => calls, change: () => { configuration = "second"; } };
 }
+
+test("hosted pack rounds use at most two enabled text indexers and no IMDb lookup", async () => {
+  const fixture = preparedFixture({ mode: "cloud", configured: [],
+    native: ["torrentio", "audiobookbay", "1337x", "thepiratebay", "limetorrents"].map(id => ({ id, enabled: true })) });
+  const input = { userId: "viewer", tvdbId: 1, title: "Grey’s Anatomy", mediaType: "series", season: 1, episode: 1, imdbId: "tt0413573" };
+  await fixture.searchWatchReleases(input, "Grey’s Anatomy S01E01", false, undefined, undefined, true);
+  await fixture.searchWatchReleases(input, "Grey’s Anatomy S01", false, undefined, "season", true);
+  await fixture.searchWatchReleases(input, "Grey’s Anatomy", false, undefined, "series", true);
+  assert.deepEqual(fixture.searches.map(([query]) => query), ["Grey’s Anatomy S01E01", "Greys Anatomy S01", "Greys Anatomy"]);
+  assert.equal(fixture.searches[0][1].imdbId, input.imdbId);
+  for (const [, context, configuration] of fixture.searches.slice(1)) {
+    assert.equal(context.imdbId, null);
+    assert.equal(context.episode, null);
+    assert.equal(configuration[1].map(indexer => indexer.id).join(","), "thepiratebay,limetorrents");
+  }
+  assert.equal(fixture.searches[1][1].season, 1);
+  assert.equal(fixture.searches[2][1].season, null);
+});
 
 test("discovery is isolated by actor, title/episode and provider configuration", async () => {
   const fixture = preparedFixture();

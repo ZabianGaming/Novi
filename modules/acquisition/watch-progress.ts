@@ -12,6 +12,8 @@ export const WATCH_STAGE_MESSAGES = {
 export type WatchStage = keyof typeof WATCH_STAGE_MESSAGES;
 export type WatchProgress = (stage: WatchStage) => void;
 export const WATCH_PROGRESS_TYPE = "application/x-ndjson";
+export const WATCH_RETRY_REASONS = ["incompatible-file", "missing-job", "torbox-temporary", "direct-recovery", "hdr-recovery", "version-switch", "resume-unavailable"] as const;
+export type WatchRetryReason = typeof WATCH_RETRY_REASONS[number];
 
 /** A request-local progress stream; no media or provider credentials enter it. */
 export function watchProgressResponse(run: (report: WatchProgress) => Promise<WatchState>, failure: (error: unknown) => Response, trace: (stage: WatchStage | "finished" | "failed") => void = () => {}) {
