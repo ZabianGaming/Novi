@@ -98,6 +98,12 @@
 - The desktop app can review overlapping packs and explicitly promote a verified
   pack to the manual default. Publishing rechecks coverage and protects manual
   mappings through the additive `202611270001_coverage_aware_curation.sql` migration.
+## 2026-11-26 - Diagnose two preview playback failures
+
+- The Grey’s Anatomy S1E1 search coincided with a Torrentio rate limit, and the
+  only cached search result was for a different series. A Knight of the Seven
+  Kingdoms S1E1 reached a ready TorBox copy, but TorBox returned HTTP 500 when
+  asked for its playback link. See the [incident review](docs/archive/playback-and-acquisition/preview-playback-2026-11-26.md).
 
 ## 2026-11-26 - Delete merged branches after each release
 
