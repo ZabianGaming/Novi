@@ -47,6 +47,7 @@ Move a document to `archive/` once it only records history.
 - [Conservative format selection](playback/conservative-direct-playback.md) — browser-verified direct playback.
 - [Account streaming profiles](playback/streaming-profiles.md) — per-account quality and delivery preferences.
 - [Player controls and playlists](playback/player-and-playlists.md) — the web player and playlists.
+- [Skip Intro and Next Episode research](playback/episode-markers-research.md) — exact-file markers, community data, and credits detection for issue #30.
 - [Downloading videos to Files](playback/device-downloads.md) — prepared downloads for offline viewing.
 - [Offline Files player](playback/offline-player.md) — the offline player and its service worker.
 

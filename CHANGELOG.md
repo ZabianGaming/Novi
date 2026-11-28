@@ -104,6 +104,10 @@
   only cached search result was for a different series. A Knight of the Seven
   Kingdoms S1E1 reached a ready TorBox copy, but TorBox returned HTTP 500 when
   asked for its playback link. See the [incident review](docs/archive/playback-and-acquisition/preview-playback-2026-11-26.md).
+## 2026-11-26 - Research Skip Intro and Next Episode markers
+
+- Document detection options and live provider comparisons for issue #30, with
+  a proposed exact-file marker pilot and safeguards for credits autoplay.
 
 ## 2026-11-26 - Delete merged branches after each release
 
