@@ -58,7 +58,9 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
   const signal = AbortSignal.timeout(4_000);
   for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
     try {
-      const response = await send(url, { headers: { accept: "application/json" }, redirect: "error", signal });
+      // Workers reject "error" before sending the request. "manual" preserves
+      // the fixed provider destination and lets the status handling reject 3xx.
+      const response = await send(url, { headers: { accept: "application/json" }, redirect: "manual", signal });
       if (response.ok) {
         result = matchTheIntroDb(await response.json(), episode, durationMs);
         break;

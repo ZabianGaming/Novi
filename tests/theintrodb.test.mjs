@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
+import { Miniflare } from "miniflare";
 import { introSkipDecision } from "../modules/playback/intro-markers.ts";
 import { lookupTheIntroDb, matchTheIntroDb, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 
@@ -55,6 +58,42 @@ test("retries a transient provider failure once and treats a missing episode as 
   const absent = async () => { attempts++; return new Response(null, { status: 404 }); };
   assert.equal((await lookupTheIntroDb({ ...episode, episode: 7 }, 3414900, absent)).status, "no-data");
   assert.equal(attempts, 3);
+});
+
+test("the Workers runtime reaches the provider and handles redirects without following them", async () => {
+  const { outputFiles } = await build({
+    stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
+      import { lookupTheIntroDb } from "./modules/playback/theintrodb.ts";
+      export default { async fetch(request) {
+        const episode = Number(new URL(request.url).pathname.slice(1));
+        return Response.json(await lookupTheIntroDb({ series: 364412, season: 1, episode }, 3415000));
+      } };
+    ` },
+    bundle: true,
+    format: "esm",
+    write: false,
+  });
+  const requests = [];
+  const worker = new Miniflare({
+    modules: true,
+    script: outputFiles[0].text,
+    outboundService: request => {
+      const url = new URL(request.url);
+      requests.push(url.origin + url.pathname);
+      return url.searchParams.get("episode") === "4"
+        ? Response.json(payload)
+        : Response.redirect("https://different-provider.example/intro");
+    },
+  });
+  try {
+    const matched = await worker.dispatchFetch("https://novi.test/4");
+    assert.equal((await matched.json()).status, "matched");
+    const redirected = await worker.dispatchFetch("https://novi.test/6");
+    assert.equal((await redirected.json()).status, "unavailable");
+    assert.deepEqual(requests, ["https://api.theintrodb.org/v4/media", "https://api.theintrodb.org/v4/media"]);
+  } finally {
+    await worker.dispose();
+  }
 });
 
 test("public lookup sends only episode coordinates and runtime, caches and pauses after rate limits", async () => {

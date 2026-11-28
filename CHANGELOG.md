@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 - Reach TheIntroDB from hosted playback
+
+- Use the Cloudflare Workers redirect mode that returns redirects without
+  following them. Community intro lookups now reach TheIntroDB on hosted Novi.
+
 ## 2026-11-28 - Offer an earlier Skip Intro for close runtime matches
 
 - Community markers with strong agreement can supply Skip Intro for runtimes
