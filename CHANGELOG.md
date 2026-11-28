@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-28 - Make Skip Intro lookups follow the playback timeline
+
+- Start the optional intro lookup from media metadata on web and standalone TV.
+  Recheck when the runtime changes and ignore markers from the previous timeline.
+- Fall back to a matching community marker when a reviewed marker's runtime
+  differs from playback. Retry one transient provider failure.
+
 ## 2026-11-28 - Keep the signed-in account available for next-episode preparation
 
 - Background next-episode preparation reuses the authenticated playback request's

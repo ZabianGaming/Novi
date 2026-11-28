@@ -41,19 +41,25 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
   const url = new URL("https://api.theintrodb.org/v4/media");
   url.search = new URLSearchParams({ tvdb_id: String(episode.series), season: String(episode.season), episode: String(episode.episode),
     duration_ms: String(durationMs), details: "true", merge_unknown: "false" }).toString();
-  let result: Lookup;
-  try {
-    const response = await send(url, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(2_500) });
-    if (response.status === 429) {
+  let result: Lookup = { status: "unavailable" };
+  const signal = AbortSignal.timeout(4_000);
+  for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
+    try {
+      const response = await send(url, { headers: { accept: "application/json" }, redirect: "error", signal });
+      if (response.ok) {
+        result = matchTheIntroDb(await response.json(), episode, durationMs);
+        break;
+      }
       const retry = response.headers.get("retry-after");
-      const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? (Date.parse(retry) - Date.now()) / 1000 : NaN;
-      backoffUntil = Date.now() + (Number.isFinite(seconds) ? Math.min(86_400, Math.max(1, seconds)) : 60) * 1000;
-    }
-    if (!response.ok) {
+      if (response.status === 429) {
+        const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? (Date.parse(retry) - Date.now()) / 1000 : NaN;
+        backoffUntil = Date.now() + (Number.isFinite(seconds) ? Math.min(86_400, Math.max(1, seconds)) : 60) * 1000;
+      }
       await response.body?.cancel();
-      result = response.status === 404 ? { status: "no-data" } : { status: "unavailable" };
-    } else result = matchTheIntroDb(await response.json(), episode, durationMs);
-  } catch { result = { status: "unavailable" }; }
+      if (response.status === 404) result = { status: "no-data" };
+      if (response.status < 500 || retry) break;
+    } catch { /* A transient fetch or response error gets one retry within the same deadline. */ }
+  }
   const ttl = result.status === "matched" ? 3_600_000 : result.status === "unavailable" ? 30_000 : 600_000;
   cache.delete(key);
   if (cache.size >= 256) cache.delete(cache.keys().next().value!);

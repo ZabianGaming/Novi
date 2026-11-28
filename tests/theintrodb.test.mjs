@@ -26,6 +26,16 @@ test("refuses unknown groups, different episodes, unsupported ranges and conflic
   assert.equal(matchTheIntroDb({ ...payload, recap: [{ start_ms: 0, end_ms: 8000 }] }, episode, 3415000).status, "ambiguous");
 });
 
+test("retries a transient provider failure once and treats a missing episode as final", async () => {
+  let attempts = 0;
+  const send = async () => ++attempts === 1 ? new Response(null, { status: 503 }) : Response.json(payload);
+  assert.equal((await lookupTheIntroDb(episode, 3414900, send)).status, "matched");
+  assert.equal(attempts, 2);
+  const absent = async () => { attempts++; return new Response(null, { status: 404 }); };
+  assert.equal((await lookupTheIntroDb({ ...episode, episode: 7 }, 3414900, absent)).status, "no-data");
+  assert.equal(attempts, 3);
+});
+
 test("public lookup sends only episode coordinates and runtime, caches and pauses after rate limits", async () => {
   let calls = 0;
   const send = async (request, init) => {

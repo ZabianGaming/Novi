@@ -169,14 +169,20 @@
       timeline.value = duration ? Math.min(position, duration) : 0;
       timeline.style.setProperty("--seek-progress", (duration ? Math.min(100, position / duration * 100) : 0) + "%");
       byId("player-time").textContent = time(position) + " / " + time(duration);
+      if (state) findCommunityIntro(state);
       updateIntro();
     }
+    function introMatchesDuration(marker, duration) {
+      return marker && Number.isFinite(marker.startSeconds) && Number.isFinite(marker.endSeconds) && Number.isFinite(marker.durationSeconds) &&
+        Number.isFinite(duration) && marker.startSeconds >= 0 && marker.endSeconds - marker.startSeconds > 2 &&
+        Math.abs(duration - marker.durationSeconds) <= 1 && marker.endSeconds <= marker.durationSeconds && marker.endSeconds <= duration;
+    }
     function introTarget() {
-      var marker = state && state.intro, duration = video.duration, position = video.currentTime;
-      if (!marker || !state.streamReady || state.pendingPosition > 0 || !menu.hidden || loadingShown() || video.seeking || video.error || video.ended ||
-          !Number.isFinite(marker.startSeconds) || !Number.isFinite(marker.endSeconds) || !Number.isFinite(marker.durationSeconds) ||
-          !Number.isFinite(duration) || marker.startSeconds < 0 || Math.abs(duration - marker.durationSeconds) > 1 ||
-          marker.endSeconds > marker.durationSeconds || marker.endSeconds > duration) return null;
+      if (!state || !state.streamReady || state.pendingPosition > 0 || !menu.hidden || loadingShown() || video.seeking || video.error || video.ended) return null;
+      var duration = video.duration, position = video.currentTime, lookup = state.introLookup;
+      var community = lookup && lookup.durationMs === Math.round(duration * 10) * 100 ? lookup.marker : null;
+      var marker = introMatchesDuration(state.intro, duration) ? state.intro : community;
+      if (!introMatchesDuration(marker, duration)) return null;
       var target = marker.endSeconds - 2;
       return position >= marker.startSeconds && position < target ? target : null;
     }
@@ -186,13 +192,16 @@
       skipIntro.hidden = true;
     }
     function findCommunityIntro(current) {
-      if (!current.id || current.intro || current.introLookup || current.context.mediaType !== "series" || !current.streamReady ||
-          !Number.isFinite(video.duration) || video.duration < 10 || video.duration > 21600) return;
-      current.introLookup = true;
-      var durationMs = Math.round(video.duration * 10) * 100;
+      var duration = video.duration;
+      if (!current.id || current.context.mediaType !== "series" || video.readyState < 1 || introMatchesDuration(current.intro, duration) ||
+          !Number.isFinite(duration) || duration < 10 || duration > 21600) return;
+      var durationMs = Math.round(duration * 10) * 100;
+      if (current.introLookup && current.introLookup.durationMs === durationMs) return;
+      var lookup = { durationMs: durationMs, marker: null };
+      current.introLookup = lookup;
       call("community-intro", null, current, { id: current.id, durationMs: durationMs }).then(function (result) {
-        if (active(current) && !current.intro && result.status === "matched" && result.intro) {
-          current.intro = result.intro;
+        if (active(current) && current.introLookup === lookup && result.status === "matched" && result.intro) {
+          lookup.marker = result.intro;
           updateIntro();
         }
       }).catch(function () {});
@@ -488,6 +497,7 @@
       current.id = delivery.playSessionId;
       current.duration = delivery.durationSeconds;
       current.intro = delivery.episodeMarkers && delivery.episodeMarkers.intro;
+      current.introLookup = null;
       current.credits = delivery.episodeMarkers && delivery.episodeMarkers.credits;
       setStream(current, delivery.streamUrl, position || 0, false);
       renew(current, delivery.refreshAfterSeconds);
@@ -809,7 +819,6 @@
       // Some TV engines resume after a stall without firing "playing".
       if (state && notice.textContent === "Buffering..." && !video.paused && !video.seeking && video.readyState >= 3) show("");
       samplePosition(state);
-      if (state) findCommunityIntro(state);
       updateTimeline();
       updateNextCountdown();
       if (!state || state.completed || state.completionPending || Date.now() - (state.completionAttempt || 0) < 3000) return;

@@ -208,8 +208,8 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   let rejectCaptions = false, rejectCompletion = true, offline = false, legacyKeepalive = false;
   let reviewedCredits = false;
   let communityResult = {};
-  const api = async (op, body, _signal, _query, keepalive) => {
-    calls.push({ op, body, keepalive });
+  const api = async (op, body, _signal, query, keepalive) => {
+    calls.push({ op, body, query, keepalive });
     // Chromium before 81 (older webOS) refuses keepalive requests that need a CORS preflight.
     if (op === "progress" && body && keepalive && legacyKeepalive) throw new TypeError("Preflight request for request with keepalive specified is currently not supported");
     if (op === "progress" && !body) return {
@@ -510,14 +510,26 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   element("player-close").onclick();
 
   reviewedCredits = false;
-  communityResult = { status: "matched", intro: { startSeconds: 20, endSeconds: 40, durationSeconds: 1200 } };
+  communityResult = { status: "version-mismatch" };
+  video.duration = 1150;
   await openEpisode(true, false);
-  video.currentTime = 25; video.ontimeupdate();
+  assert.equal(calls.filter(call => call.op === "community-intro").at(-1).query.durationMs, 1150000, "Lookup starts from metadata before time updates");
+  video.currentTime = 25;
+  assert.equal(skipIntro.hidden, true);
+  video.duration = 1200;
+  communityResult = { status: "matched", intro: { startSeconds: 20, endSeconds: 40, durationSeconds: 1200 } };
+  video.ondurationchange();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(call => call.op === "community-intro").at(-1).query.durationMs, 1200000);
   assert.equal(skipIntro.hidden, false, "A matched community intro powers the manual TV action");
   skipIntro.onclick();
   assert.equal(video.currentTime, 38);
   assert.equal(next.hidden, true, "Community results leave the credits workflow alone");
+  communityResult = { status: "no-data" };
+  video.currentTime = 25;
+  video.duration = 1200.4;
+  video.ondurationchange();
+  assert.equal(skipIntro.hidden, true, "A runtime correction immediately invalidates the previous response");
   element("player-close").onclick();
 });
 

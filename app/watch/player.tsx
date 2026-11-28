@@ -10,7 +10,7 @@ import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
-import { introSkipDecision, type IntroMarker } from "@/modules/playback/intro-markers";
+import { introMatchesTimeline, introSkipDecision, type IntroMarker } from "@/modules/playback/intro-markers";
 import { creditsPromptStart, type CreditsMarker } from "@/modules/playback/credits-markers";
 import { resolutionLabel } from "@/modules/library/quality";
 import { saveMyContentProgress } from "../my-content/progress-client";
@@ -107,6 +107,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -679,6 +680,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       startupRecovery.current.observe(timeline.position, !media.paused && media.readyState >= 2, media.seeking);
       setCurrentTime(timeline.position);
       setDuration(timeline.duration);
+      setMediaDuration(media.readyState >= 1 && Number.isFinite(media.duration) ? media.duration : 0);
       updateMediaSessionPosition(timeline.position, timeline.duration, media.playbackRate);
       if ((context || webId) && !media.paused && !media.seeking && media.readyState >= 1 && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); persist(); }
     });
@@ -731,11 +733,12 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   const introSession = sessionDelivery?.id;
   const deliveredIntro = sessionDelivery?.episodeMarkers?.intro;
-  const introTimelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : video.current?.duration ?? 0;
-  const lookupRuntime = Number.isFinite(introTimelineDuration) && (video.current?.readyState ?? 0) >= 1 && pendingSeek.current === null
+  const introTimelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : mediaDuration;
+  const lookupRuntime = Number.isFinite(introTimelineDuration) && (video.current?.readyState ?? 0) >= 1
     ? Math.round(introTimelineDuration * 10) * 100 : 0;
-  const [communityIntro, setCommunityIntro] = useState<{ sessionId: string; marker: IntroMarker } | null>(null);
-  const lookupIntro = !deliveredIntro && !pending && !switchingVersion && (context?.mediaType === "series" || /^item_series_tvdb_\d+_s\d+_e\d+$/.test(canonicalItemId ?? ""));
+  const [communityIntro, setCommunityIntro] = useState<{ sessionId: string; runtime: number; marker: IntroMarker } | null>(null);
+  const usableDeliveredIntro = introMatchesTimeline(deliveredIntro, introTimelineDuration);
+  const lookupIntro = !usableDeliveredIntro && !pending && !switchingVersion && (context?.mediaType === "series" || /^item_series_tvdb_\d+_s\d+_e\d+$/.test(canonicalItemId ?? ""));
   useEffect(() => {
     if (!lookupIntro || !introSession || lookupRuntime < 10_000 || lookupRuntime > 21_600_000) return;
     const controller = new AbortController();
@@ -744,19 +747,20 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       const result = await response.json() as { status: string; intro?: IntroMarker };
       if (controller.signal.aborted) return;
       reportDiagnostic.current("intro-provider", { markerLookup: result.status });
-      if (result.status === "matched" && result.intro) setCommunityIntro({ sessionId: introSession, marker: result.intro });
+      if (result.status === "matched" && result.intro) setCommunityIntro({ sessionId: introSession, runtime: lookupRuntime, marker: result.intro });
     }).catch(() => {
       if (!controller.signal.aborted) reportDiagnostic.current("intro-provider", { markerLookup: "unavailable" });
     });
     return () => controller.abort();
   }, [introSession, lookupIntro, lookupRuntime]);
-  const introMarker = deliveredIntro ?? (communityIntro?.sessionId === introSession ? communityIntro?.marker : undefined);
+  const matchingCommunity = communityIntro?.sessionId === introSession && communityIntro?.runtime === lookupRuntime ? communityIntro.marker : undefined;
+  const introMarker = usableDeliveredIntro ? deliveredIntro : matchingCommunity ?? deliveredIntro;
 
   function introAction(position: number) {
     const media = video.current;
     if (!introMarker) return sessionDelivery?.providerStreaming ? "provider-conversion" : "no-marker";
     if (!media || media.readyState < 1 || media.error || media.ended || media.seeking || pendingSeek.current !== null || pending || waiting || switchingVersion) return "player-not-ready";
-    const decision = introSkipDecision(introMarker, position, introTimelineDuration);
+    const decision = introSkipDecision(introMarker, position, sessionDelivery?.compatible ? introTimelineDuration : media.duration);
     if (typeof decision !== "number" || tvControls) return decision;
     if (nativeVideoFullscreen) return "native-fullscreen";
     if (settingsOpen || subtitlesOpen) return "menu-open";
