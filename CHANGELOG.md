@@ -108,6 +108,12 @@
 
 - Document detection options and live provider comparisons for issue #30, with
   a proposed exact-file marker pilot and safeguards for credits autoplay.
+## 2026-11-26 - Research and plan Skip Intro and Next Episode markers
+
+- Document detection options and live provider comparisons for issue #30, with
+  a proposed exact-file marker pilot and safeguards for credits autoplay.
+- Define the playback contract, first player controls, and pilot acceptance
+  checks, with later phases for web Next Episode and broader detection.
 
 ## 2026-11-26 - Delete merged branches after each release
 
