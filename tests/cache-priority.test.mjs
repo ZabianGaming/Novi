@@ -30,7 +30,7 @@ test("cached verification checks only the top ten distinct releases and excludes
   const ranked = [candidate(hashes[0]), ...hashes.map(candidate)];
   const result = await findCachedRelease(ranked, resolve, async () => new Set(hashes), new Set(), 3, async entries => {
     assert.deepEqual(entries.map(entry => entry.hash), hashes.slice(0, 10));
-    return new Set([hashes[2]]);
+    return new Map([[hashes[2], 1]]);
   });
   assert.equal(result.selected.candidate, ranked[3]);
   assert.ok(result.excluded.has(ranked[0]));

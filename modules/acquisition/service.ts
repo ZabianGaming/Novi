@@ -1,6 +1,6 @@
 import { deploymentMode } from "../deployment/profile.ts";
 import { requireLocalCapability } from "../deployment/capabilities.ts";
-import { directFormatAllowed } from "./direct-format";
+import { directFormatAllowed, videoCodecHint } from "./direct-format";
 import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
 import { queueInsert, queueUpdate, queueRecords, withQueueLease, assertQueueLease, QueueLeaseError } from "./cloud-queue.ts";
 import type { DeviceProfile } from "../devices/types";
@@ -752,16 +752,18 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     async function verifyCachedFiles(candidates: { hash: string; candidate: NormalizedIndexerResult }[], pack = false) {
       const unknown = candidates.map(({ hash }) => hash).filter(hash => !checkedFileHashes.has(hash));
       await readCachedFiles(unknown);
-      return new Set(candidates.flatMap(({ hash, candidate }) => {
+      return new Map(candidates.flatMap(({ hash, candidate }): Array<[string, number]> => {
         const files = checkedFiles.get(hash);
         const preview = files && cachedDownload(hash, candidate.title, candidate.size ?? null, files);
         const file = preview && selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
         if (!file) return [];
-        const filename = movieBasename(file.name);
-        if (input.mediaType === "movie") return [hash];
-        if (pack && !matchesEpisodeFile(file.name, input.season!, input.episode!, input.absoluteEpisode, input.episodeName)) return [];
-        const identity = parseReleaseIdentity(filename);
-        return identity.mediaType !== "series" || !identity.normalizedTitle || evaluateReleaseIdentity(filename, { ...input, year: null }).accepted ? [hash] : [];
+        if (input.mediaType === "series") {
+          if (pack && !matchesEpisodeFile(file.name, input.season!, input.episode!, input.absoluteEpisode, input.episodeName)) return [];
+          const filename = movieBasename(file.name);
+          const identity = parseReleaseIdentity(filename);
+          if (identity.mediaType === "series" && identity.normalizedTitle && !evaluateReleaseIdentity(filename, { ...input, year: null }).accepted) return [];
+        }
+        return [[hash, cachedDeliveryPriority(file.name, candidate.title, input)]];
       }));
     }
     async function verifiedCached(candidates: NormalizedIndexerResult[], pack = false) {
@@ -773,7 +775,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
       }
       const verified = await verifyCachedFiles([...byHash].map(([hash, candidate]) => ({ hash, candidate })), pack);
       const usable = [...byHash].flatMap(([hash, candidate]) => verified.has(hash) ? [candidate] : []);
-      return findCachedRelease(usable, resolve, async hashes => new Set(hashes), rejectedHashes, 1);
+      return findCachedRelease(usable, resolve, async hashes => new Set(hashes), rejectedHashes, 1, async () => verified);
     }
     let availability = attempt.nextEpisode ? await verifiedCached(ranked) : await findCachedRelease(ranked, resolve, checkCached, rejectedHashes, item ? 3 : 1,
       attempt.verifyFiles ? verifyCachedFiles : undefined);
@@ -1002,4 +1004,13 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = 
 /** Rank conservative format hints without promising actual codec compatibility. */
 function directCandidateHint(name: string) {
   return downloadCompatibilityHint(name) * 10 + (/\baac\b/i.test(name) ? 2 : 0) + (/\bmp4\b/i.test(name) ? 1 : 0);
+}
+
+/** Prefer original delivery, then remuxing, before asking TorBox to convert video. */
+function cachedDeliveryPriority(fileName: string, releaseName: string, input: AcquisitionInput) {
+  if (!input.directOnly || !input.deviceProfile || input.download) return 0;
+  if (directFormatAllowed(fileName, { ...input, providerStreaming: false }, releaseName)) return 3;
+  const codec = videoCodecHint(fileName) ?? videoCodecHint(releaseName);
+  if (!codec) return 1;
+  return input.deviceProfile.directPlayProfiles.some(profile => profile.videoCodecs.includes(codec)) ? 2 : 0;
 }

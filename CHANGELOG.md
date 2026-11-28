@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 - Prefer cached files the device can decode
+
+- When verified cached sources are available, Watch Now prefers direct delivery,
+  then remuxing, before choosing a file that needs TorBox video conversion.
+
 ## 2026-11-28 - Keep one replacement during playback startup
 
 - Coalesce repeated compatibility recovery signals and reuse the replacement

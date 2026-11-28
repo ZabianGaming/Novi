@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
 import ts from "typescript";
-import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
+import { directFormatAllowed, videoCodecHint } from "../modules/acquisition/direct-format.ts";
 import * as identity from "../modules/acquisition/release-identity.ts";
 import * as episodes from "../modules/acquisition/episode-scope.ts";
 import * as anime from "../modules/acquisition/anime.ts";
@@ -42,8 +42,8 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ id: "balanced", quality: 70, efficientSize: 60 }) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => { counts.policy++; return { preferConservativeFormats: false }; } },
-    "./version-store": { versionItemKey: () => rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })) },
-    "./direct-format": { directFormatAllowed }, "./release-identity": identity,
+    "./version-store": { versionItemKey: () => rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })), saveVersions: async () => {} },
+    "./direct-format": { directFormatAllowed, videoCodecHint }, "./release-identity": identity,
     "./episode-scope.ts": episodes, "./anime.ts": anime,
     "./release-match": { hasPlausibleMediaIntent: () => true },
     "./release-language": { acceptsPlaybackLanguage: () => true },
@@ -144,6 +144,23 @@ test("Watch Now skips an incompatible cached file and returns the ready replacem
   const differentHash = fixture([], true, [], undefined, undefined, undefined, { ...discovery, prepared: { ...prepared, hash } });
   assert.equal((await differentHash.start()).state, "preparing");
   assert.equal(differentHash.stored.length, 0);
+});
+
+test("Watch Now prefers a cached file needing only a remux over one needing video conversion", async () => {
+  const transcode = magnet("Example.2020.720p.WEBRip", "b");
+  const remux = magnet("Example.2020.720p.WEBRip", "c");
+  const library = { versions: [], defaultEdition: null, providerStreaming: true };
+  const deviceProfile = { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] };
+  const files = new Map([
+    ["b".repeat(40), [{ ...ready.files[0], name: "Example.2020.720p.x265.mp4" }]],
+    ["c".repeat(40), [{ ...ready.files[0], name: "Example.2020.720p.x264.mkv" }]],
+  ]);
+  const both = fixture([], true, [], undefined, undefined, library, { results: { exact: [transcode, remux] }, files });
+  assert.equal((await both.start({ deviceProfile })).jobId, "99");
+  assert.deepEqual(both.added.map(row => row.hash), ["c".repeat(40)]);
+  const onlyTranscode = fixture([], true, [], undefined, undefined, library, { results: { exact: [transcode] }, files });
+  assert.equal((await onlyTranscode.start({ deviceProfile })).jobId, "99");
+  assert.deepEqual(onlyTranscode.added.map(row => row.hash), ["b".repeat(40)]);
 });
 
 test("Watch Now broadens a miss and only adds the cached pack containing the requested file", async t => {
