@@ -30,12 +30,18 @@ const sessionPath = "../app/api/v1/playback/sessions/[id]/";
 test("community intro reads are owned-session scoped and validate duration before calling the provider", async () => {
   const id = "session_" + "a".repeat(32);
   let user = null, session = null;
+  let fallback;
   const calls = [];
   const route = compile(sessionPath + "community-intro/route.ts", {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
     "@/modules/playback/theintrodb": { theIntroDbEpisode, lookupTheIntroDb: async (episode, duration) => { calls.push([episode, duration]); return { status: "no-data" }; } },
+    "@/modules/playback/fingerprinted-intro": { fingerprintedIntro: async (ownedSession, duration) => {
+      assert.equal(ownedSession, session);
+      assert.equal(duration, 3415000);
+      return fallback;
+    } },
   });
   const invoke = (duration = "3415000", key = id) => route.GET(new Request(`https://novi.test/marker?durationMs=${duration}`), { params: Promise.resolve({ id: key }) });
   assert.equal((await invoke()).status, 401);
@@ -49,6 +55,8 @@ test("community intro reads are owned-session scoped and validate duration befor
   assert.deepEqual(await result.json(), { status: "no-data" });
   assert.equal(result.headers.get("cache-control"), "private, no-store");
   assert.deepEqual(calls.at(-1), [{ series: 364412, season: 1, episode: 4 }, 3415000]);
+  fallback = { startSeconds: 5, endSeconds: 95, durationSeconds: 3415 };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
   session = { itemId: "item_movie_tvdb_364412", state: "playing" };
   assert.deepEqual(await (await invoke()).json(), { status: "no-data" });
   assert.deepEqual(calls.at(-1), [id, "viewer"]);

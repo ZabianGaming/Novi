@@ -1,6 +1,7 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { json, problemFor } from "@/modules/http/problem";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
+import { fingerprintedIntro } from "@/modules/playback/fingerprinted-intro";
 import { lookupTheIntroDb, theIntroDbEpisode } from "@/modules/playback/theintrodb";
 import { getRuntimeBindings } from "@/modules/runtime";
 
@@ -17,6 +18,10 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const session = await new D1PlaybackSessionRepository(getRuntimeBindings().DB).get(id, user.id);
     if (!session || !["opening", "ready", "playing", "paused"].includes(session.state)) return problem(404, "session_not_found", "That playback session is unavailable.");
     const episode = theIntroDbEpisode(session.itemId);
-    return json(episode ? await lookupTheIntroDb(episode, durationMs) : { status: "no-data" });
+    if (!episode) return json({ status: "no-data" });
+    const community = await lookupTheIntroDb(episode, durationMs);
+    if (community.status === "matched") return json(community);
+    const intro = await fingerprintedIntro(session, durationMs);
+    return json(intro ? { status: "matched", intro } : community);
   } catch { return json({ status: "unavailable" }); }
 }

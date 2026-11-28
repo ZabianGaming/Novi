@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-28 - Confirm intro timing from nearby episode audio
+
+- The local Curator can compare a verified reference intro against a different
+  TorBox playback timeline. It publishes only unique audio matches.
+- Hosted playback can use the saved marker when community lookup has no match.
+  Markers are scoped to the server, TorBox account, episode, file and delivery.
+
 ## 2026-11-28 - Make Skip Intro lookups follow the playback timeline
 
 - Start the optional intro lookup from media metadata on web and standalone TV.
