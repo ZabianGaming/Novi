@@ -15,7 +15,7 @@ export interface SearchCacheStore {
   claimMany?(requests: SearchClaimRequest[]): Promise<SearchClaim[]>;
   finishMany?(requests: SearchFinishRequest[]): Promise<Array<number | undefined>>;
 }
-export interface SearchRequest { provider: string; query: string; load: () => Promise<NormalizedIndexerResult[]>; force?: boolean }
+export interface SearchRequest { provider: string; query: string; load: () => Promise<NormalizedIndexerResult[]>; force?: boolean; onResults?: (results: NormalizedIndexerResult[]) => void }
 export interface CachedSearch {
   results: NormalizedIndexerResult[]; cache: "live" | "cached" | "stale" | "unavailable";
   checkedAt?: number; retryAt?: number; error?: string; attempted?: boolean; mode: SearchCacheStore["mode"];
@@ -42,6 +42,7 @@ export function createSearchCache(store: SearchCacheStore, now = Date.now, pause
 
   async function run(requests: SearchRequest[]): Promise<CachedSearch[]> {
     const claims = await claimAll(requests.map(request => ({ provider: request.provider, query: request.query, force: Boolean(request.force) })));
+    claims.forEach((claim, index) => { if (claim.state === "hit") notify(index, claim.entry!.results); });
     const batches = [loadClaimed(claims.flatMap((claim, index) => claim.state === "fetch" ? [index] : []))];
     // Another query can own a provider lease. Wait within the upstream deadline,
     // while requests with their own leases run and record outcomes independently.
@@ -51,7 +52,10 @@ export function createSearchCache(store: SearchCacheStore, now = Date.now, pause
       await pause(delay);
       const retried = await claimAll(busy.map(index => ({ provider: requests[index].provider, query: requests[index].query, force: false }))).catch(() => null);
       if (!retried) break;
-      busy.forEach((index, position) => { claims[index] = retried[position]; });
+      busy.forEach((index, position) => {
+        const claim = claims[index] = retried[position];
+        if (claim.state === "hit") notify(index, claim.entry!.results);
+      });
       batches.push(loadClaimed(busy.filter(index => claims[index].state === "fetch")));
     }
     const loads = new Map((await Promise.all(batches)).flat());
@@ -69,12 +73,21 @@ export function createSearchCache(store: SearchCacheStore, now = Date.now, pause
       const loads = await Promise.all(indices.map(async index => {
         const { provider, query, load } = requests[index];
         const token = claims[index].token!;
-        try { return { provider, query, token, results: await load(), failure: null, checkedAt: now() }; }
+        try {
+          const results = await load();
+          notify(index, results);
+          return { provider, query, token, results, failure: null, checkedAt: now() };
+        }
         catch (error) { return { provider, query, token, results: null, failure: searchFailure(error), checkedAt: now() }; }
       }));
       // Finishing a batch on time protects its leases even while other providers are busy.
       const retries = await finishAll(loads).catch(() => [] as Array<number | undefined>);
       return loads.map((load, index) => [indices[index], { ...load, retryAt: retries[index] }] as const);
+    }
+
+    function notify(index: number, results: NormalizedIndexerResult[]) {
+      if (!results.length) return;
+      try { requests[index].onResults?.(results); } catch { /* Observing a result cannot fail the provider search. */ }
     }
   }
 

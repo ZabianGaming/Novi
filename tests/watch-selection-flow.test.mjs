@@ -54,10 +54,13 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
     "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
     "./torrent-hash.ts": { magnetInfoHash }, "./cloud-queue.ts": { assertQueueLease: async () => {} },
-    "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope) => {
+    "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
       counts.searches++; onSearch?.();
       queries.push([query, scope]);
-      if (discovery) return { results: discovery.results[scope ?? "exact"] ?? [] };
+      if (discovery) {
+        if (!scope && discovery.publish) await discovery.publish(onResults);
+        return { results: discovery.results[scope ?? "exact"] ?? [] };
+      }
       return { results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] };
     } },
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
@@ -69,7 +72,11 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
         return downloads.find(download => download.id === id) ?? null;
       }
       async cachedHashes(hashes) { counts.cache++; return new Set(cached ? hashes : []); }
-      async cachedFiles(hashes) { return discovery?.files ?? new Map(cached ? hashes.map(value => [value, curatedFiles ?? ready.files]) : []); }
+      async cachedFiles(hashes, _list, timeoutMs) {
+        discovery?.fileChecks?.push({ hashes, timeoutMs });
+        if (typeof discovery?.files === "function") return discovery.files(hashes, timeoutMs);
+        return discovery?.files ?? new Map(cached ? hashes.map(value => [value, curatedFiles ?? ready.files]) : []);
+      }
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
@@ -81,6 +88,32 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
 const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
 const magnet = (title, digit) => ({ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: digit,
   title, size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${digit.repeat(40)}` });
+
+test("Watch Now starts one early cache lookup and reuses it after all providers finish", async () => {
+  const release = magnet("Example.2020.720p.x264", "a");
+  const fileChecks = [];
+  const f = fixture([], true, [], undefined, undefined, undefined, {
+    results: { exact: [release] }, fileChecks,
+    publish: async notify => {
+      notify([magnet("Wrong Movie.2020.720p.x264", "b")]);
+      assert.equal(fileChecks.length, 0);
+      notify([release]);
+      assert.equal(fileChecks.length, 1, "TorBox starts before discovery finishes");
+      notify([release]);
+    },
+  });
+  assert.equal((await f.start()).jobId, "99");
+  assert.deepEqual(fileChecks.map(check => [Array.from(check.hashes), check.timeoutMs]), [[[hash], 1500]]);
+  assert.equal(f.counts.cache, 0, "file metadata already confirms the hash is cached");
+  const recheck = [];
+  const changingCache = fixture([], true, [], undefined, undefined, undefined, {
+    results: { exact: [release] }, fileChecks: recheck,
+    publish: async notify => notify([release]),
+    files: (_hashes, timeoutMs) => timeoutMs ? new Map() : new Map([[hash, ready.files]]),
+  });
+  assert.equal((await changingCache.start()).jobId, "99");
+  assert.deepEqual(recheck.map(check => check.timeoutMs), [1500, undefined]);
+});
 
 test("an unavailable indexer source is tried once before Watch Now uses the next usable magnet", async () => {
   const failed = { ...magnet("Example.2020.720p.x264", "b"), sourceUrl: "https://fixture.test/unavailable", seeders: 100 };

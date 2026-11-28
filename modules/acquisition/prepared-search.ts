@@ -4,6 +4,7 @@ import { resolveIndexerConfigurations, resolveNativeIndexers } from "../indexers
 import type { AcquisitionInput } from "./service";
 import { deploymentMode } from "../deployment/profile.ts";
 import { omitReleaseTitleApostrophes } from "./release-identity.ts";
+import type { SearchRequest } from "../indexers/search-cache.ts";
 
 const prepared = new PreparationCache<FederatedSearchResponse>();
 const configurations = new WeakMap<AcquisitionInput, ReturnType<typeof loadIndexers>>();
@@ -14,7 +15,7 @@ const loadIndexers = () => Promise.all([resolveIndexerConfigurations(), resolveN
 
 /** Cache raw discovery only; playback always reranks and checks TorBox/device state. */
 export async function searchWatchReleases(input: AcquisitionInput, query: string, prepare = false, onSearch?: () => void,
-  pack?: "season" | "series", reuseConfiguration = false) {
+  pack?: "season" | "series", reuseConfiguration = false, onResults?: SearchRequest["onResults"]) {
   const context = { imdbId: pack ? null : input.imdbId, mediaType: input.mediaType,
     season: pack === "series" ? null : input.season, episode: pack ? null : input.episode };
   let loaded = reuseConfiguration ? configurations.get(input) : undefined;
@@ -34,7 +35,7 @@ export async function searchWatchReleases(input: AcquisitionInput, query: string
   const scope = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
   const providerQuery = pack ? omitReleaseTitleApostrophes(query) : query;
   const key = JSON.stringify([scope, input.userId, input.tvdbId, providerQuery, context]);
-  const result = await prepared.run(key, () => { onSearch?.(); return searchConfiguredIndexers(providerQuery, context, configuration); }, prepare,
+  const result = await prepared.run(key, () => { onSearch?.(); return searchConfiguredIndexers(providerQuery, context, configuration, { onResults }); }, prepare,
     value => value.results.length > 0 && value.providers.every(provider => provider.status === "ok"));
   return result ?? { results: [], providers: [] };
 }

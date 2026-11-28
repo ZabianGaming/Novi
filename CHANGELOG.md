@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-28 - Overlap playback discovery and cache verification
+
+- Watch Now starts a short TorBox file check when an indexer returns eligible
+  magnets and reuses that check when it ranks all results.
+- Next-episode traces record why preparation stopped, including metadata
+  failures, missing aired successors, and claim denials.
+
 ## 2026-11-28 - Shorten saved playback startup
 
 - Look up just the requested resume record and reuse the TorBox playback setting

@@ -15,7 +15,7 @@ export interface SearchProviderStatus {
 }
 export interface FederatedSearchResponse { results: NormalizedIndexerResult[]; providers: SearchProviderStatus[] }
 
-export async function searchConfiguredIndexers(query: string, context: Omit<NativeSearchInput, "query"> = {}, configuration?: [IndexerConfiguration[], NativeIndexer[]], options: { force?: boolean } = {}): Promise<FederatedSearchResponse> {
+export async function searchConfiguredIndexers(query: string, context: Omit<NativeSearchInput, "query"> = {}, configuration?: [IndexerConfiguration[], NativeIndexer[]], options: { force?: boolean; onResults?: SearchRequest["onResults"] } = {}): Promise<FederatedSearchResponse> {
   const [configured, native] = configuration ?? await Promise.all([resolveIndexerConfigurations(), resolveNativeIndexers()]);
   const indexers = configured.filter(indexer => indexer.enabled).sort((a,b) => a.priority-b.priority);
   const nativeIndexers = native.filter(indexer => indexer.enabled).sort((a,b) => a.priority-b.priority);
@@ -49,7 +49,7 @@ export async function searchConfiguredIndexers(query: string, context: Omit<Nati
     }),
   ];
   // One claim and one finish round trip for every provider (Workers Free allows 50 subrequests).
-  const requests = planned.flatMap(item => item.request ? [item.request] : []);
+  const requests = planned.flatMap(item => item.request ? [{ ...item.request, onResults: options.onResults }] : []);
   const outcomes = cache.many ? await cache.many(requests) : await Promise.all(requests.map(request => cache(request.provider, request.query, request.load, request.force)));
   let next = 0;
   const searches = planned.map(({ indexer, included, request }) => ({ indexer, included,

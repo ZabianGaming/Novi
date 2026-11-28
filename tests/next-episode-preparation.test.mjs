@@ -16,30 +16,36 @@ const show = (firstOfSeasonTwo) => ({
   ],
 });
 
-function fixture(title, claim = true) {
-  const exports = {}, pending = [], calls = [];
+function fixture(title, claim = true, acquisitionError) {
+  const exports = {}, pending = [], calls = [], traces = [];
   const dependencies = {
     "../acquisition/preparation-cache.ts": { PreparationCache },
-    "../acquisition/service.ts": { startWatch: async (input, _report, options) => { calls.push({ input, options }); return { state: "preparing" }; } },
+    "../acquisition/service.ts": { startWatch: async (input, _report, options) => {
+      calls.push({ input, options });
+      if (acquisitionError) throw acquisitionError;
+      return { state: "preparing" };
+    } },
     "../acquisition/version-store.ts": { versionAccountScope: () => account },
-    "../acquisition/watch-trace.ts": { createWatchTrace: () => ({ finish: async () => {}, report() {} }) },
+    "../acquisition/watch-trace.ts": { createWatchTrace: (input, options) => ({
+      finish: async (result, outcome = "finished", reason) => traces.push({ input, options, result, outcome, reason }), report() {},
+    }) },
     "../devices/registration.ts": { getDevice: async () => ({ profile: { directPlayProfiles: [], maxStreamingBitRate: 100 }, platform: "test" }) },
     "../observability/request-lifetime.ts": { currentRequestLifetime: () => ({ waitUntil: promise => pending.push(promise) }) },
     "../profiles/account-streaming-profile.ts": { readAccountStreamingProfile: async () => ({ preset: "balanced" }) },
     "../settings/cloud-policy-store.ts": { policyConnection: () => ({
       serverId: "home", client: { rpc: () => ({ abortSignal: async () => ({ data: claim }) }) },
     }) },
-    "../tvdb/client.ts": { TvdbClient: class { async getTitle() { return title; } } },
+    "../tvdb/client.ts": { TvdbClient: class { async getTitle() { if (title instanceof Error) throw title; return title; } } },
     "./settings.ts": { loadPlaybackSettings: async () => ({ maximumBitRate: 100 }) },
   };
   const source = readFileSync(new URL("../modules/playback/next-episode-preparation.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => dependencies[name], process: { env: { NOVI_POLICY_STORE: "supabase" } }, AbortSignal });
-  return { ...exports, pending, calls };
+  return { ...exports, pending, calls, traces };
 }
 
 test("playback schedules only the immediate aired successor and coalesces repeated starts", async () => {
-  const session = { itemId: first, sourceId: "source_torbox_9_0", userId: "viewer", deviceId: "device", plan: { method: "direct-play" } };
+  const session = { id: "session_test", itemId: first, sourceId: "source_torbox_9_0", userId: "viewer", deviceId: "device", plan: { method: "direct-play" } };
   const f = fixture(show("2020-02-01"));
   f.prepareAfterPlaybackStarts(session);
   f.prepareAfterPlaybackStarts(session);
@@ -49,11 +55,32 @@ test("playback schedules only the immediate aired successor and coalesces repeat
   assert.equal(f.calls[0].input.userId, "viewer");
   assert.equal(f.calls[0].options.nextEpisode, true);
   assert.equal(f.calls[0].options.currentTorrentId, 9);
+  assert.equal(f.traces.length, 1);
+  assert.equal(f.traces[0].input.season, 2);
+  assert.equal(f.traces[0].options.fromItemId, first);
+  assert.equal(f.traces[0].options.sessionId, session.id);
   for (const unavailable of [fixture(show("2099-01-01")), fixture(show(null)), fixture(show("2020-01-01"), false)]) {
     unavailable.prepareAfterPlaybackStarts(session);
     await Promise.all(unavailable.pending);
     assert.equal(unavailable.calls.length, 0, "an unaired or already claimed episode must not launch acquisition");
   }
+  for (const [fixtureResult, reason, outcome] of [
+    [fixture(show(null)), "no-aired-successor", "skipped"],
+    [fixture(show("2020-01-01"), false), "claim-denied", "skipped"],
+    [fixture(new Error("Secret provider payload")), "metadata-unavailable", "failed"],
+  ]) {
+    fixtureResult.prepareAfterPlaybackStarts(session);
+    await Promise.all(fixtureResult.pending);
+    assert.equal(fixtureResult.traces[0].reason, reason);
+    assert.equal(fixtureResult.traces[0].outcome, outcome);
+    assert.equal(fixtureResult.traces[0].input.episode, 1);
+    assert.doesNotMatch(JSON.stringify(fixtureResult.traces), /Secret provider payload/);
+  }
+  const noSource = fixture(show("2020-01-01"), true, { code: "no_acquisition_candidate" });
+  noSource.prepareAfterPlaybackStarts(session);
+  await Promise.all(noSource.pending);
+  assert.equal(noSource.traces[0].reason, "no-playable-source");
+  assert.equal(noSource.traces[0].input.season, 2);
 });
 
 test("the hosted claim is bounded, server scoped and unavailable to normal accounts", async () => {

@@ -258,14 +258,15 @@ export class TorBoxClient {
     return new Set((await this.cachedFiles(hashes, false)).keys());
   }
 
-  async cachedFiles(hashes: string[], listFiles = true): Promise<Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>> {
+  async cachedFiles(hashes: string[], listFiles = true, timeoutMs?: number): Promise<Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>> {
     const unique = [...new Set(hashes.map((hash) => hash.toLowerCase()))].filter((hash) => /^[a-f0-9]{40}$/.test(hash));
     const cached = new Map<string, Array<Pick<TorBoxFile, "name" | "size" | "mediaType">>>();
     const batchSize = listFiles ? 10 : 100;
     for (let offset = 0; offset < unique.length; offset += batchSize) {
       const batch = unique.slice(offset, offset + batchSize);
       const query = new URLSearchParams({ hash: batch.join(","), format: "object", list_files: String(listFiles) });
-      const payload = await this.call(`torrents/checkcached?${query}`, { method: "GET" }, listFiles ? MAX_TORRENT_METADATA_BYTES : MAX_JSON_BYTES);
+      const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+      const payload = await this.call(`torrents/checkcached?${query}`, { method: "GET", signal }, listFiles ? MAX_TORRENT_METADATA_BYTES : MAX_JSON_BYTES);
       if (!payload.data || typeof payload.data !== "object" || Array.isArray(payload.data)) throw new TorBoxClientError("TorBox returned an invalid cache response.", 502, "torbox_invalid_cache_response");
       for (const [hash, entry] of Object.entries(payload.data)) {
         if (!entry || typeof entry !== "object" || !batch.includes(hash.toLowerCase())) continue;

@@ -101,6 +101,24 @@ test("healthy providers load and finish while another provider is busy", { timeo
  assert.equal(calls.finishMany, 1);
 });
 
+test("provider results are published before a slower provider and still share one cache write", { timeout: 2000 }, async () => {
+ const { calls, store } = batchStore();
+ const coordinator = createSearchCache(store);
+ let markEarly, releaseSlow;
+ const early = new Promise(resolve => { markEarly = resolve; });
+ const slow = new Promise(resolve => { releaseSlow = resolve; });
+ const fastRows = [{ title: "Fast result" }];
+ const work = coordinator.many([
+  { provider: "fast", query: "q", load: async () => fastRows, onResults: markEarly },
+  { provider: "slow", query: "q", load: () => slow },
+ ]);
+ assert.deepEqual(await early, fastRows);
+ assert.equal(calls.finishMany, 0);
+ releaseSlow([]);
+ assert.deepEqual((await work).map(result => result.results), [fastRows, []]);
+ assert.equal(calls.finishMany, 1);
+});
+
 test("hosted playback lookups share one recent TorBox account listing; writes and verifications read fresh", async t => {
  const previousMode = process.env.NOVI_DEPLOYMENT_MODE;
  process.env.TORBOX_API_KEY = "budget-test-key"; process.env.NOVI_DEPLOYMENT_MODE = "cloud";

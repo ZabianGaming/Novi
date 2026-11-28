@@ -1,7 +1,7 @@
 import { startWatch, type AcquisitionInput } from "../acquisition/service.ts";
 import { PreparationCache } from "../acquisition/preparation-cache.ts";
 import { versionAccountScope } from "../acquisition/version-store.ts";
-import { createWatchTrace } from "../acquisition/watch-trace.ts";
+import { createWatchTrace, type NextEpisodeReason } from "../acquisition/watch-trace.ts";
 import { getDevice } from "../devices/registration.ts";
 import { currentRequestLifetime } from "../observability/request-lifetime.ts";
 import { readAccountStreamingProfile } from "../profiles/account-streaming-profile.ts";
@@ -29,47 +29,72 @@ export function nextAiredEpisode(title: TitleDetail, season: number, episode: nu
 export function prepareAfterPlaybackStarts(session: PlaybackSession, database?: D1Database) {
   const target = seriesEpisode.exec(session.itemId);
   if (!target) return;
-  const deadline = Date.now() + 26_000;
+  const [, seriesId, season, episode] = target;
+  const startedAt = Date.now();
+  const deadline = startedAt + 26_000;
+  const identity = { mediaType: "series" as const, tvdbId: Number(seriesId), season: Number(season), episode: Number(episode),
+    userId: session.userId, deviceId: session.deviceId };
+  const traceOptions = { database, mode: "next-episode" as const, startedAt, sessionId: session.id, fromItemId: session.itemId };
+  const stop = (reason: NextEpisodeReason, failed = false) =>
+    createWatchTrace(identity, traceOptions).finish(undefined, failed ? "failed" : "skipped", reason);
   const run = prepare().catch(() => undefined);
   try { currentRequestLifetime()?.waitUntil(run); } catch { /* Playback can start if this request is closing. */ }
 
   async function prepare() {
     const account = await versionAccountScope();
-    if (!account) return;
+    if (!account) return stop("torbox-unconfigured");
     const server = process.env.NOVI_SERVER_ID ?? "local";
-    await preparations.run(`${server}:${account}:${session.itemId}`, async () => {
-      if (process.env.NOVI_POLICY_STORE === "supabase") {
-        const { client, serverId } = policyConnection();
-        const { data, error } = await client.rpc("novi_claim_next_episode_preparation", {
-          p_server: serverId, p_account: account, p_item: session.itemId,
-        }).abortSignal(AbortSignal.timeout(1500));
-        if (error || data !== true) return;
-      }
-      const [, seriesId, season, episode] = target!;
-      const title = await new TvdbClient().getTitle("series", Number(seriesId));
-      const next = nextAiredEpisode(title, Number(season), Number(episode));
-      if (!next || Date.now() + 3000 >= deadline) return;
-      const device = await getDevice(database, session.userId, session.deviceId);
-      if (!device) return;
-      const [settings, streamingProfile] = await Promise.all([loadPlaybackSettings(database), readAccountStreamingProfile(session.userId)]);
-      if (Date.now() + 3000 >= deadline) return;
-      const query = `${title.name} S${String(next.seasonNumber).padStart(2, "0")}E${String(next.episodeNumber).padStart(2, "0")}`;
-      const input: AcquisitionInput = {
-        mediaType: "series", tvdbId: title.tvdbId, title: title.name, year: title.year, imdbId: title.imdbId,
-        isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
-        season: next.seasonNumber, episode: next.episodeNumber, absoluteEpisode: next.absoluteNumber, episodeName: next.name,
-        runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: title.seasons.find(entry => entry.seasonNumber === next.seasonNumber)?.episodes.length,
-        scope: "next episode", query, userId: session.userId, deviceId: session.deviceId, deviceProfile: device.profile, devicePlatform: device.platform,
-        serverPlaybackSettings: settings, streamingProfile, directOnly: session.plan.method === "direct-play",
-        hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs),
-          maxBitRate: Math.min(settings.maximumBitRate, device.profile.maxStreamingBitRate) },
-      };
-      const trace = createWatchTrace(input, { database, mode: "next-episode" });
-      const currentTorrentId = Number(/^source_torbox_(\d+)_\d+$/.exec(session.sourceId)?.[1]);
-      try { await trace.finish(await startWatch(input, trace.report, {
-        nextEpisode: true, deadline, currentTorrentId: Number.isSafeInteger(currentTorrentId) ? currentTorrentId : undefined,
-      })); }
-      catch { await trace.finish(undefined, "failed"); }
+    const scheduled = await preparations.run(`${server}:${account}:${session.itemId}`, async () => {
+      let phase: NextEpisodeReason = "claim-unavailable";
+      try {
+        if (process.env.NOVI_POLICY_STORE === "supabase") {
+          const { client, serverId } = policyConnection();
+          const { data, error } = await client.rpc("novi_claim_next_episode_preparation", {
+            p_server: serverId, p_account: account, p_item: session.itemId,
+          }).abortSignal(AbortSignal.timeout(1500));
+          if (error) { await stop("claim-unavailable", true); return; }
+          if (data !== true) { await stop("claim-denied"); return; }
+        }
+        phase = "metadata-unavailable";
+        const title = await new TvdbClient().getTitle("series", identity.tvdbId);
+        const next = nextAiredEpisode(title, identity.season, identity.episode);
+        if (!next) { await stop("no-aired-successor"); return; }
+        if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
+        phase = "device-unavailable";
+        const device = await getDevice(database, session.userId, session.deviceId);
+        if (!device) { await stop("device-unavailable"); return; }
+        phase = "settings-unavailable";
+        const [settings, streamingProfile] = await Promise.all([loadPlaybackSettings(database), readAccountStreamingProfile(session.userId)]);
+        if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
+        const query = `${title.name} S${String(next.seasonNumber).padStart(2, "0")}E${String(next.episodeNumber).padStart(2, "0")}`;
+        const input: AcquisitionInput = {
+          mediaType: "series", tvdbId: title.tvdbId, title: title.name, year: title.year, imdbId: title.imdbId,
+          isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
+          season: next.seasonNumber, episode: next.episodeNumber, absoluteEpisode: next.absoluteNumber, episodeName: next.name,
+          runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: title.seasons.find(entry => entry.seasonNumber === next.seasonNumber)?.episodes.length,
+          scope: "next episode", query, userId: session.userId, deviceId: session.deviceId, deviceProfile: device.profile, devicePlatform: device.platform,
+          serverPlaybackSettings: settings, streamingProfile, directOnly: session.plan.method === "direct-play",
+          hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs),
+            maxBitRate: Math.min(settings.maximumBitRate, device.profile.maxStreamingBitRate) },
+        };
+        phase = "acquisition-failed";
+        const trace = createWatchTrace(input, traceOptions);
+        const currentTorrentId = Number(/^source_torbox_(\d+)_\d+$/.exec(session.sourceId)?.[1]);
+        try {
+          const result = await startWatch(input, trace.report, {
+            nextEpisode: true, deadline, currentTorrentId: Number.isSafeInteger(currentTorrentId) ? currentTorrentId : undefined,
+          });
+          if (result.state === "ready" || result.state === "preparing") await trace.finish(result);
+          else await trace.finish(result, "skipped", Date.now() + 3000 >= deadline ? "deadline" : "no-playable-source");
+        } catch (error) {
+          const code = error && typeof error === "object" && "code" in error ? error.code : null;
+          if (Date.now() >= deadline || code === "preparation_deadline") await trace.finish(undefined, "skipped", "deadline");
+          else if (["no_acquisition_candidate", "no_compatible_candidate", "no_cached_candidate"].includes(String(code))) {
+            await trace.finish(undefined, "skipped", "no-playable-source");
+          } else await trace.finish(undefined, "failed", "acquisition-failed");
+        }
+      } catch { await stop(phase, true); }
     }, true);
+    if (scheduled === null) await stop("preparation-busy");
   }
 }
