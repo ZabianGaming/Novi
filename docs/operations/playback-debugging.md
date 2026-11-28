@@ -117,6 +117,15 @@ Playback checks saved markers first and retains successful community lookups
 for the selected file. A later play can reuse a validated marker during a
 provider cooldown.
 
+If HTTP 429 responses recur on first plays, capture TheIntroDB's quota and
+reset headers to distinguish short bursts, daily usage, and per-episode
+limits. If throttling continues after marker reuse, consider a dedicated
+TheIntroDB account for Novi. Its API key would be stored as a Worker secret,
+with caching and provider cooldowns still in use. The published v4
+`/media` budgets are 5,000 anonymous requests per IP per day and 100,000
+authenticated requests per day.
+[TheIntroDB v4 limits](https://mailing.theintrodb.org/archive/v4-announcement)
+
 Logs apply to new attempts after refreshing Novi; past Safari events cannot be
 reconstructed. Diagnostic failure does not interrupt video playback.
 

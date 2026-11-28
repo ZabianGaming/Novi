@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 - Document options for recurring TheIntroDB rate limits
+
+- Record which quota headers to check and when to consider an authenticated
+  TheIntroDB client for Novi.
+
 ## 2026-11-28 - Reuse intro markers before contacting TheIntroDB
 
 - Check verified and prepared markers before making another provider request.
