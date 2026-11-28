@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 - Reuse intro markers before contacting TheIntroDB
+
+- Check verified and prepared markers before making another provider request.
+  Save successful playback lookups so replays can use them during rate limits.
+
 ## 2026-11-28 - Prepare verified season packs and intro markers ahead of playback
 
 - Background next-episode preparation checks for a cached, compatible season

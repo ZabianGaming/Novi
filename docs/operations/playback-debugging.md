@@ -113,6 +113,9 @@ The web and TV players look up a community marker as soon as the playback
 timeline is available and check again if its reported runtime changes.
 Reviewed markers get priority when their runtime matches. The provider lookup
 retries one transient failure and honors provider rate limits.
+Playback checks saved markers first and retains successful community lookups
+for the selected file. A later play can reuse a validated marker during a
+provider cooldown.
 
 Logs apply to new attempts after refreshing Novi; past Safari events cannot be
 reconstructed. Diagnostic failure does not interrupt video playback.

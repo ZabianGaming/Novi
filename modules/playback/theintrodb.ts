@@ -1,7 +1,7 @@
 import { introMatchesTimeline, type IntroMarker } from "./intro-markers.ts";
 
 type Episode = { series: number; season: number; episode: number };
-interface CommunityIntroReference extends IntroMarker { allowApproximation: boolean }
+export interface CommunityIntroReference extends IntroMarker { allowApproximation: boolean }
 type Lookup = { status: "matched"; intro: IntroMarker; reference: CommunityIntroReference }
   | { status: "version-mismatch"; intro?: never; approximateIntro?: IntroMarker; reference?: CommunityIntroReference }
   | { status: "no-data" | "ambiguous"; intro?: never }

@@ -1,11 +1,12 @@
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { TorBoxClient } from "../torbox/client.ts";
-import { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode } from "./theintrodb.ts";
+import { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode, type CommunityIntroReference } from "./theintrodb.ts";
 
 const recentCutoff = () => new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
+const torboxSource = /^source_torbox_\d+_\d+$/;
 
 export async function readPreparedEpisodeIntro(itemId: string, sourceId: string, account: string | undefined, durationMs?: number) {
-  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account) return;
+  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !torboxSource.test(sourceId)) return;
   try {
     const { client, serverId } = catalogConnection();
     const { data, error } = await client.from("novi_prepared_episode_intros")
@@ -16,6 +17,18 @@ export async function readPreparedEpisodeIntro(itemId: string, sourceId: string,
     return communityIntroForRuntime({ startSeconds: data.start_seconds, endSeconds: data.end_seconds, durationSeconds: data.duration_seconds,
       allowApproximation: data.allow_approximation === true }, durationMs ?? Math.round(data.duration_seconds * 1000));
   } catch { /* The ordinary marker lookup remains available. */ }
+}
+
+export async function savePreparedEpisodeIntro(itemId: string, sourceId: string, account: string | undefined, reference: CommunityIntroReference) {
+  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !torboxSource.test(sourceId)) return;
+  try {
+    const { client, serverId } = catalogConnection();
+    await client.from("novi_prepared_episode_intros").upsert({
+      server_id: serverId, account_scope: account, item_id: itemId, source_id: sourceId,
+      start_seconds: reference.startSeconds, end_seconds: reference.endSeconds, duration_seconds: reference.durationSeconds,
+      allow_approximation: reference.allowApproximation, checked_at: new Date().toISOString(),
+    }).abortSignal(AbortSignal.timeout(750));
+  } catch { /* Marker persistence is optional. */ }
 }
 
 export async function prepareEpisodeIntro(itemId: string, account: string, streamHref: string | undefined, deadline: number) {
@@ -31,11 +44,6 @@ export async function prepareEpisodeIntro(itemId: string, account: string, strea
     const result = await lookupTheIntroDb(episode, Math.round(duration * 1000));
     const reference = result.status === "matched" || result.status === "version-mismatch" ? result.reference : undefined;
     if (!reference) return;
-    const { client, serverId } = catalogConnection();
-    await client.from("novi_prepared_episode_intros").upsert({
-      server_id: serverId, account_scope: account, item_id: itemId, source_id: sourceId,
-      start_seconds: reference.startSeconds, end_seconds: reference.endSeconds, duration_seconds: reference.durationSeconds,
-      allow_approximation: reference.allowApproximation, checked_at: new Date().toISOString(),
-    }).abortSignal(AbortSignal.timeout(750));
+    await savePreparedEpisodeIntro(itemId, sourceId, account, reference);
   } catch { /* Marker preparation is optional and can't fail the episode. */ }
 }

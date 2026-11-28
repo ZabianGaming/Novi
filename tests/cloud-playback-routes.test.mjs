@@ -33,6 +33,7 @@ test("community intro reads are owned-session scoped and validate duration befor
   let fallback;
   let prepared;
   const failures = [];
+  const saved = [], background = [];
   let community = { status: "no-data" };
   const calls = [];
   const route = compile(sessionPath + "community-intro/route.ts", {
@@ -45,13 +46,17 @@ test("community intro reads are owned-session scoped and validate duration befor
       assert.equal(duration, 3415000);
       return fallback;
     } },
-    "@/modules/playback/prepared-episode-intro": { readPreparedEpisodeIntro: async (itemId, sourceId, accountScope, duration) => {
-      assert.equal(itemId, session.itemId);
-      assert.equal(sourceId, session.sourceId);
-      assert.equal(accountScope, session.plan.sourcePreparation.accountScope);
-      assert.equal(duration, 3415000);
-      return prepared;
-    } },
+    "@/modules/playback/prepared-episode-intro": {
+      readPreparedEpisodeIntro: async (itemId, sourceId, accountScope, duration) => {
+        assert.equal(itemId, session.itemId);
+        assert.equal(sourceId, session.sourceId);
+        assert.equal(accountScope, session.plan.sourcePreparation.accountScope);
+        assert.equal(duration, 3415000);
+        return prepared;
+      },
+      savePreparedEpisodeIntro: async (...args) => saved.push(args),
+    },
+    "@/modules/observability/request-lifetime": { currentRequestLifetime: () => ({ waitUntil: promise => background.push(promise) }) },
     "@/modules/observability/report-failure": { reportFailure: async report => failures.push(report) },
   });
   const invoke = (duration = "3415000", key = id) => route.GET(new Request(`https://novi.test/marker?durationMs=${duration}`), { params: Promise.resolve({ id: key }) });
@@ -84,6 +89,17 @@ test("community intro reads are owned-session scoped and validate duration befor
   community = { status: "unavailable", reason: "http", httpStatus: 403 };
   assert.deepEqual(await (await invoke()).json(), { status: "unavailable" });
   assert.equal(failures[0].detail.httpStatus, 403);
+  fallback = { startSeconds: 5, endSeconds: 95, durationSeconds: 3415 };
+  const beforeVerified = calls.length;
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
+  assert.equal(calls.length, beforeVerified + 1, "audio-verified markers also avoid another provider request");
+  fallback = undefined;
+  const reference = { ...approximateIntro, allowApproximation: true };
+  community = { status: "version-mismatch", approximateIntro, reference };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: approximateIntro });
+  assert.equal(background.length, 1);
+  await Promise.all(background);
+  assert.deepEqual(saved, [[session.itemId, session.sourceId, session.plan.sourcePreparation.accountScope, reference]]);
   session = { itemId: "item_movie_tvdb_364412", state: "playing" };
   assert.deepEqual(await (await invoke()).json(), { status: "no-data" });
   assert.deepEqual(calls.at(-1), [id, "viewer"]);
