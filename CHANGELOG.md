@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-28 - Keep one replacement during playback startup
+
+- Coalesce repeated compatibility recovery signals and reuse the replacement
+  already found for the launch when delivery needs another attempt.
+- Keep startup tied to the selected file and exclude a replacement that is
+  confirmed incompatible before looking for another.
+
 ## 2026-11-28 - Resume files that played through TorBox conversion
 
 - Resume accepts the same eligible TorBox remux or conversion path as a new

@@ -68,9 +68,11 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const providerConversionTried = useRef(new Set<string>());
   const providerConversionPending = useRef(false);
   const directCopyRecovery = useRef(new DirectCopyRecovery());
+  const directReplacementRequest = useRef<AbortController | null>(null);
+  const selectedDirectReplacement = useRef<SdrPlayback | undefined>(undefined);
   const versionSwitchPending = useRef(false);
   const [switchingVersion, setSwitchingVersion] = useState(false);
-  const recoverDirectCopy = useRef<() => boolean>(() => false);
+  const recoverDirectCopy = useRef<(failedSourceId?: string | null) => boolean>(() => false);
   const directRecovery = useRef(new DirectDeliveryRecovery());
   const directRefreshRequest = useRef<AbortController | null>(null);
   const directRefreshRequired = useRef(false);
@@ -155,6 +157,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   const openSession = useCallback(async (quality:QualityChoice="auto", audioStreamIndex:number|null=null, initial=false, forceVideo=false, preservePaused=true, chooseDirectCopy=false, rejectCurrent=false, forceProviderStreaming=false) => {
     if (!canonicalItemId) return;
+    if (directReplacementRequest.current && !directReplacementRequest.current.signal.aborted) return;
     forceProviderStreaming ||= !initial && !chooseDirectCopy && Boolean(sessionDeliveryRef.current?.providerStreaming || providerConversionTried.current.has(sessionDeliveryRef.current?.sourceId ?? ""));
     providerConversionPending.current = forceProviderStreaming;
     if (!chooseDirectCopy && versionSwitchPending.current) { versionSwitchPending.current = false; setSwitchingVersion(false); }
@@ -162,6 +165,10 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     preparedDirectLink.current.clear(); nextDirectRefresh.current = null;
     forceVideo ||= !initial && sessionDeliveryRef.current?.requiresVideoTranscode === true;
     sessionRequest.current?.abort(); const controller = new AbortController(); sessionRequest.current = controller;
+    if (chooseDirectCopy) directReplacementRequest.current = controller;
+    const active = sessionDeliveryRef.current;
+    let replacement = initial ? undefined : selectedDirectReplacement.current ?? active?.replacement;
+    let sourceId = initial ? initialSourceId : replacement?.sourceId ?? active?.sourceId ?? initialSourceId;
     try {
       const registerPlaybackDevice = async () => {
         const device = await measuredWebDeviceForPlayback();
@@ -191,14 +198,14 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       };
       if (forceVideo) await stopCurrent();
       type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
-      let replacement = current?.replacement;
-      let sourceId = initial ? initialSourceId : current?.sourceId ?? initialSourceId;
       if (chooseDirectCopy && manualPlayback) throw new Error("This is an exact saved-file selection. Close the player and select another version to change files.");
       if (chooseDirectCopy && context) {
         routeThroughNovi.current = false;
         await stopCurrent();
         setWaiting(true); setPlaybackNotice("Finding a compatible copy to stream directly from TorBox…");
-        replacement = await findCompatibleDirectPlayback(context, sourceId ?? undefined, current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, startPositionSeconds, directCopyRecovery.current.exclusions(), rejectCurrent);
+        replacement = await findCompatibleDirectPlayback(context, directCopyRecovery.current.latestSourceId(), current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, startPositionSeconds, directCopyRecovery.current.exclusions(), rejectCurrent);
+        if (controller.signal.aborted) return;
+        selectedDirectReplacement.current = replacement;
         sourceId = replacement.sourceId;
         forceVideo = false;
       }
@@ -223,6 +230,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
         setWaiting(true); setPlaybackNotice("This HDR copy cannot play here. Finding an SDR copy…");
         await stopCurrent();
         replacement = await findSdrPlayback(context, sourceId ?? undefined, current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, current?.replacement?.assetId ?? assetId);
+        selectedDirectReplacement.current = undefined;
         // Audio stream numbers belong to a file, so use the new copy's default.
         forceVideo = true;
         value = await requestDelivery(replacement.sourceId, null, true);
@@ -238,7 +246,10 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     } catch (error) {
       if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false;
       if (controller.signal.aborted) return;
-      if (!chooseDirectCopy && error instanceof PlaybackSessionRequestError && error.needsDirectReplacement && recoverDirectCopy.current()) return;
+      if (error instanceof PlaybackSessionRequestError && error.needsDirectReplacement) {
+        if (directReplacementRequest.current === controller) directReplacementRequest.current = null;
+        if (recoverDirectCopy.current(sourceId)) return;
+      }
       if (forceVideo || sdrFallbackAttempted.current || startupRecovery.current.terminal || error instanceof PlaybackSessionRequestError && !error.canUseCompatibilityFallback) {
         startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
         if (!assetId && !routeThroughNovi.current && (!(error instanceof PlaybackSessionRequestError) || error.status !== 401 && error.status !== 403)) setOfferNoviFallback(true);
@@ -246,19 +257,26 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       }
       if (!assetId && !routeThroughNovi.current) { startupRecovery.current.fail(); setOfferNoviFallback(true); setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Direct playback is unavailable."); return; }
       if(initial && noviDelivery)setSessionDelivery({id:null,url:preferCompatibleDelivery&&fallbackHlsHref?fallbackHlsHref:source,compatible:preferCompatibleDelivery,method:"compatibility",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"],quality:"auto"});
-    } finally { if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false; if (chooseDirectCopy && sessionRequest.current === controller) { versionSwitchPending.current = false; setSwitchingVersion(false); } }
+    } finally {
+      if (directReplacementRequest.current === controller) directReplacementRequest.current = null;
+      if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false;
+      if (chooseDirectCopy && sessionRequest.current === controller) { versionSwitchPending.current = false; setSwitchingVersion(false); }
+    }
   },[noviDelivery,assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,manualPlayback,resumeFromStart,resumeSource,resumePositionSeconds,torboxDirectStreamingEnabled,source,registeredDeviceId]);
 
-  retrySession.current = () => { directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
+  retrySession.current = () => { if (!selectedDirectReplacement.current) directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
 
+  const openInitialSession = useRef(openSession);
+  openInitialSession.current = openSession;
   useEffect(() => {
     if (pending || !canonicalItemId) return;
     let cancelled = false;
     routeThroughNovi.current = !torboxDirectStreamingEnabled;
+    selectedDirectReplacement.current = undefined;
     startupRecovery.current = new StartupRecovery(); compatibilityAttempted.current = false; sdrFallbackAttempted.current = false; directCopyRecovery.current = new DirectCopyRecovery();
-    queueMicrotask(() => { if (!cancelled) void openSession("auto", null, true); });
+    queueMicrotask(() => { if (!cancelled) void openInitialSession.current("auto", null, true); });
     return () => { cancelled = true; sessionRequest.current?.abort(); };
-  }, [canonicalItemId, openSession, pending, torboxDirectStreamingEnabled]);
+  }, [canonicalItemId, initialSourceId, source, pending, torboxDirectStreamingEnabled, manualPlayback, resumeFromStart, resumeSource, resumePositionSeconds]);
 
   useEffect(() => {
     if (pending) return;
@@ -312,13 +330,16 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     finally { if (directRefreshRequest.current === controller) directRefreshRequest.current = null; }
   }, [offerFallback]);
 
-  recoverDirectCopy.current = () => {
+  recoverDirectCopy.current = (failedSourceId) => {
     if (routeThroughNovi.current || !torboxDirectStreamingEnabled || assetId || !canonicalItemId) return false;
     const current = sessionDeliveryRef.current;
     const sameSource = current?.sourceId;
-    if (providerConversionPending.current) return true;
+    if (providerConversionPending.current || directReplacementRequest.current && !directReplacementRequest.current.signal.aborted) return true;
+    const failed = failedSourceId ?? sameSource ?? initialSourceId;
+    const selected = selectedDirectReplacement.current;
+    if (selected && selected.sourceId !== failed && failed === directCopyRecovery.current.latestSourceId()) return true;
     // TorBox conversion works for any TorBox file, including My Content videos (no catalog title).
-    if (sameSource && current?.method === "direct-play" && !current.providerStreaming && !providerConversionTried.current.has(sameSource)) {
+    if (!failedSourceId && sameSource && current?.method === "direct-play" && !current.providerStreaming && !providerConversionTried.current.has(sameSource)) {
       providerConversionTried.current.add(sameSource);
       providerConversionPending.current = true;
       directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
@@ -330,7 +351,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     // Finding a different copy needs a catalog title to search for.
     if (manualPlayback) return false;
     if (!context) return false;
-    if (!directCopyRecovery.current.reject(current?.sourceId ?? initialSourceId)) return false;
+    if (!directCopyRecovery.current.reject(failed)) return false;
+    if (selectedDirectReplacement.current?.sourceId === failed) selectedDirectReplacement.current = undefined;
     directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
     directRecovery.current = new DirectDeliveryRecovery();
     startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
@@ -466,7 +488,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   const tryAnotherVersion = useCallback(() => {
     const current = sessionDeliveryRef.current;
-    if (manualPlayback || versionSwitchPending.current || !context || !canonicalItemId || assetId || !current?.sourceId?.startsWith("source_torbox_")) return;
+    if (manualPlayback || versionSwitchPending.current || directReplacementRequest.current || !context || !canonicalItemId || assetId || !current?.sourceId?.startsWith("source_torbox_")) return;
     learnPlaybackProblem.current();
     pendingSeek.current = pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime ?? playbackPosition.current);
     persist();

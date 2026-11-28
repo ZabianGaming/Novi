@@ -32,7 +32,7 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     "../playback-history":{syncPlaybackHistory:async()=>{},currentResumeGeneration:()=>0,playbackKey:()=>"movie:1",readPlaybackHistory:()=>[],savePlaybackProgress:()=>requests.push({kind:"progress"})},
     "../client-device":{measuredWebDeviceForPlayback:()=>({id:"device"})},
     "./click-actions":{createPlayerClickActions:()=>({cancel(){}})},
-    "./sdr-recovery":{findCompatibleDirectPlayback:async(...args)=>{replacements.push(args);if(failReplacement)throw new Error("No replacement currently available");return {sourceId:"source_torbox_2_0",canonicalItemId:"item_movie_tvdb_1",href:"/watch/2/0?resumePosition=567.25"};}},
+    "./sdr-recovery":{findCompatibleDirectPlayback:async(...args)=>{replacements.push(args);if(failReplacement)throw new Error("No replacement currently available");if(launch.findReplacement)return launch.findReplacement(...args);return {sourceId:"source_torbox_2_0",canonicalItemId:"item_movie_tvdb_1",href:"/watch/2/0?resumePosition=567.25"};}},
     "../torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,...init}); const override = launch.delivery?.(JSON.parse(init.body)); if (override) return override; if (JSON.parse(init.body).providerStreaming) return conversionStatus === 201 ? Response.json({delivery:"torbox-direct",providerStreaming:true,selectedSourceId:"source_torbox_1_0",playSessionId:"converted-session",streamUrl:"https://media.fixture/converted.m3u8",method:"video-transcode",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]}) : Response.json({type:conversionStatus === 409 ? "https://novi.local/problems/torbox_output_unsupported" : "https://novi.local/problems/torbox_output_unavailable",detail:"Conversion unavailable"}, {status:conversionStatus});return Response.json({delivery:"torbox-direct",selectedSourceId:"source_torbox_2_0",playSessionId:"new-session",streamUrl:"https://media.fixture/two",method:"direct-play",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]});}},
   };
   const environment={exports:{},initialFixtureSession,AbortController,URL,URLSearchParams,setTimeout,clearTimeout,queueMicrotask,requestAnimationFrame:fn=>{fn();return 1;},cancelAnimationFrame(){},Request:class LegacyRequest{},
@@ -41,7 +41,7 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     require:name=>deps[name]??{},
     fetch:async(url,init)=>{requests.push({url,...init});return new Response(null,{status:204});},
   };
-  const source=readFileSync(new URL("../app/watch/player.tsx",import.meta.url),"utf8").replace("retrySession.current = () => {", "globalThis.fixtureOpenSession = openSession; retrySession.current = () => {").replace("useState<SessionDelivery | null>(null)","useState<SessionDelivery | null>(initialFixtureSession)").replace("sessionDeliveryRef.current = sessionDelivery;", "sessionDeliveryRef.current = sessionDelivery; globalThis.fixtureDelivery = sessionDelivery;").replace("recoverDirectCopy.current = () => {", "globalThis.fixtureRefresh = refreshDirect; globalThis.fixtureRecover = recoverDirectCopy.current = () => {");
+  const source=readFileSync(new URL("../app/watch/player.tsx",import.meta.url),"utf8").replace("retrySession.current = () => {", "globalThis.fixtureOpenSession = openSession; retrySession.current = () => {").replace("useState<SessionDelivery | null>(null)","useState<SessionDelivery | null>(initialFixtureSession)").replace("sessionDeliveryRef.current = sessionDelivery;", "sessionDeliveryRef.current = sessionDelivery; globalThis.fixtureDelivery = sessionDelivery;").replace("recoverDirectCopy.current = (failedSourceId) => {", "globalThis.fixtureRefresh = refreshDirect; globalThis.fixtureRecover = recoverDirectCopy.current = (failedSourceId) => {");
   const sessionEffects={...environment,exports:{}};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/watch/session-effects.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,sessionEffects);
   deps["./session-effects"]=sessionEffects.exports;
@@ -54,7 +54,7 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   video.props.ref.current={currentTime:567.25,duration:3600,paused:false,readyState:4,error:null,addEventListener(){},removeEventListener(){},pause(){this.paused=true;},removeAttribute(){},load(){this.currentTime=0;this.readyState=0;}};
   effects.find(fn=>String(fn).includes("stopTarget.current = sessionDelivery"))();
   effects.find(fn=>String(fn).includes("installPlaybackDiagnostics"))();
-  return {openInitial:()=>environment.fixtureOpenSession("auto",null,true),setTvMode:value=>{tv=value;},startProgressWatch:()=>effects.find(fn=>String(fn).includes("const save ="))(),startHeartbeat:()=>effects.find(fn=>String(fn).includes("const heartbeat ="))(),tickHeartbeat:()=>intervals.at(-1)(),pagehide:()=>lifecycle.get("pagehide")?.(new Event("pagehide")),refresh:required=>environment.fixtureRefresh(required),delivery:()=>{render();return environment.fixtureDelivery;},renew:fn=>{renew=fn;},recover:()=>environment.fixtureRecover(),render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
+  return {openInitial:()=>environment.fixtureOpenSession("auto",null,true), retry:()=>environment.fixtureOpenSession("auto",null,false),setTvMode:value=>{tv=value;},startProgressWatch:()=>effects.find(fn=>String(fn).includes("const save ="))(),startHeartbeat:()=>effects.find(fn=>String(fn).includes("const heartbeat ="))(),tickHeartbeat:()=>intervals.at(-1)(),pagehide:()=>lifecycle.get("pagehide")?.(new Event("pagehide")),refresh:required=>environment.fixtureRefresh(required),delivery:()=>{render();return environment.fixtureDelivery;},renew:fn=>{renew=fn;},recover:()=>environment.fixtureRecover(),render,find,requests,replacements,media:video.props.ref.current,reportFrameDrops:()=>reportFrameDrops(),setSession:changes=>Object.assign(initialFixtureSession,changes),failReplacement:value=>{failReplacement=value;}};
 }
 
 test("opening playback reuses launch registration and repairs a missing registration once", async () => {
@@ -176,6 +176,46 @@ test("decode recovery tries the same file through TorBox once before searching a
   assert.equal(body.providerStreaming, true); assert.equal(body.sourceId, "source_torbox_1_0");
   assert.equal(body.startPositionSeconds, 567.25); assert.equal(body.delivery, "torbox-direct");
   assert.equal(f.replacements.length, 0);
+});
+
+test("overlapping recovery signals and delivery retries reuse the same acquired replacement", async () => {
+  let resolveReplacement;
+  const pending = new Promise(resolve => { resolveReplacement = resolve; });
+  let opens = 0;
+  const f = versionPlayerFixture("Recovery", false, true, 201, false, false, {
+    findReplacement: () => pending,
+    delivery: () => ++opens === 1 ? Response.json({ detail: "Temporary delivery failure" }, { status: 502 }) : undefined,
+  });
+  f.setSession({ method: "remux" });
+  assert.equal(f.recover(), true);
+  assert.equal(f.recover(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.replacements.length, 1);
+  resolveReplacement({ sourceId: "source_torbox_2_0", canonicalItemId: "item_movie_tvdb_1", href: "/watch/2/0" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.recover(), true, "late signals from the original file are already handled");
+  await f.retry();
+  assert.equal(f.replacements.length, 1);
+  assert.deepEqual(f.requests.filter(request => request.url?.includes("playback-info")).map(request => JSON.parse(request.body).sourceId),
+    ["source_torbox_2_0", "source_torbox_2_0"]);
+});
+
+test("a confirmed incompatible replacement can be replaced with another verified file", async () => {
+  const f = versionPlayerFixture("Recovery", false, true, 201, false, false, {
+    findReplacement: (_context, failedSource) => ({
+      sourceId: failedSource === "source_torbox_1_0" ? "source_torbox_2_0" : "source_torbox_3_0",
+      canonicalItemId: "item_movie_tvdb_1", href: "/watch/2/0",
+    }),
+    delivery: body => body.sourceId === "source_torbox_2_0"
+      ? Response.json({ type: "https://novi.local/problems/direct_source_incompatible" }, { status: 409 })
+      : undefined,
+  });
+  f.setSession({ method: "remux" });
+  assert.equal(f.recover(), true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(f.replacements.map(args => args[1]), ["source_torbox_1_0", "source_torbox_2_0"]);
+  assert.deepEqual(Array.from(f.replacements[1][6]), ["/watch/1/0", "/watch/2/0"]);
+  assert.equal(JSON.parse(f.requests.filter(request => request.url?.includes("playback-info")).at(-1).body).sourceId, "source_torbox_3_0");
 });
 
 test("manual playback retries only the selected file and never searches for a replacement", async () => {
