@@ -50,9 +50,14 @@ export function evaluateReleaseIdentity(value: string, request: ReleaseMatchRequ
   if (request.mediaType === "movie" && identity.mediaType === "series") return { accepted: false, reason: "wrong_media_type", identity };
   if (request.mediaType === "series" && (request.season !== null && request.season !== undefined) && identity.mediaType !== "series" && !(request.isAnime && Number.isInteger(request.absoluteEpisode))) return { accepted: false, reason: "wrong_media_type", identity };
   if (!correlated) {
-    let parsedTitle = identity.normalizedTitle;
-    if (request.isAnime && Number.isInteger(request.absoluteEpisode)) parsedTitle = parsedTitle.replace(new RegExp(`(?:^| )0*${request.absoluteEpisode}$`), "").trim();
-    if (!parsedTitle || parsedTitle !== normalizeReleaseTitle(request.title)) return { accepted: false, reason: "wrong_title", identity };
+    const absoluteSuffix = request.isAnime && Number.isInteger(request.absoluteEpisode) ? new RegExp(`(?:^| )0*${request.absoluteEpisode}$`) : null;
+    const requestedTitles = [normalizeReleaseTitle(request.title), normalizeReleaseTitle(omitReleaseTitleApostrophes(request.title))];
+    const releaseTitles = [identity.normalizedTitle, normalizeReleaseTitle(omitReleaseTitleApostrophes(identity.title))];
+    const matched = releaseTitles.some(title => {
+      const parsed = absoluteSuffix ? title.replace(absoluteSuffix, "").trim() : title;
+      return parsed && requestedTitles.includes(parsed);
+    });
+    if (!matched) return { accepted: false, reason: "wrong_title", identity };
   }
   if (request.year && identity.year && request.year !== identity.year) return { accepted: false, reason: "wrong_year", identity };
   return { accepted: true, reason: "matched", identity };
@@ -69,6 +74,11 @@ export function evaluateIndexerRelease(value: string, request: ReleaseMatchReque
 
 export function normalizeReleaseTitle(value: string) {
   return decodeEntities(value).normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim().replace(/^(?:a|an|the) /, "").replace(/\s+/g, " ");
+}
+
+/** Indexers commonly omit apostrophes inside words in release names. */
+export function omitReleaseTitleApostrophes(value: string) {
+  return decodeEntities(value).replace(/(?<=[\p{L}\p{N}])['’‘ʼ](?=[\p{L}\p{N}])/gu, "");
 }
 
 function categoryMatches(categories: number[], mediaType: "movie" | "series", isAnime: boolean) {

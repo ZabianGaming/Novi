@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 - Find cached episode packs for titles with apostrophes
+
+- Watch Now searches packs with the spelling indexers use and accepts release
+  titles that omit apostrophes. Hosted pack searches prioritize indexers that
+  return magnets directly, so Novi can verify the requested episode in TorBox.
+
 ## 2026-11-27 - Find episode packs and prepare the next aired episode
 
 - Watch Now checks verified cached season and multi-season packs when a TV

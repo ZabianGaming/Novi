@@ -3,10 +3,13 @@ import { searchConfiguredIndexers, type FederatedSearchResponse } from "../index
 import { resolveIndexerConfigurations, resolveNativeIndexers } from "../indexers/store";
 import type { AcquisitionInput } from "./service";
 import { deploymentMode } from "../deployment/profile.ts";
+import { omitReleaseTitleApostrophes } from "./release-identity.ts";
 
 const prepared = new PreparationCache<FederatedSearchResponse>();
 const configurations = new WeakMap<AcquisitionInput, ReturnType<typeof loadIndexers>>();
-const packIndexers = ["1337x", "thepiratebay", "limetorrents", "torrentdownloads", "isohunt2", "animetosho"];
+// Pack verification starts with info hashes. Prefer text adapters that return
+// magnets directly over those that require a separate details-page request.
+const packIndexers = ["thepiratebay", "limetorrents", "isohunt2", "animetosho", "1337x", "torrentdownloads"];
 const loadIndexers = () => Promise.all([resolveIndexerConfigurations(), resolveNativeIndexers()]);
 
 /** Cache raw discovery only; playback always reranks and checks TorBox/device state. */
@@ -29,8 +32,9 @@ export async function searchWatchReleases(input: AcquisitionInput, query: string
   // Fingerprint changes invalidate cached server-only acquisition references.
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([process.env.SUPABASE_URL, process.env.NOVI_SERVER_ID, configuration])));
   const scope = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-  const key = JSON.stringify([scope, input.userId, input.tvdbId, query, context]);
-  const result = await prepared.run(key, () => { onSearch?.(); return searchConfiguredIndexers(query, context, configuration); }, prepare,
+  const providerQuery = pack ? omitReleaseTitleApostrophes(query) : query;
+  const key = JSON.stringify([scope, input.userId, input.tvdbId, providerQuery, context]);
+  const result = await prepared.run(key, () => { onSearch?.(); return searchConfiguredIndexers(providerQuery, context, configuration); }, prepare,
     value => value.results.length > 0 && value.providers.every(provider => provider.status === "ok"));
   return result ?? { results: [], providers: [] };
 }

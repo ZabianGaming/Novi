@@ -79,18 +79,25 @@ const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, quer
 const magnet = (title, digit) => ({ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: digit,
   title, size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${digit.repeat(40)}` });
 
-test("Watch Now broadens a miss and only adds the cached pack containing the requested file", async () => {
-  const wrong = magnet("Example.S01.1080p", "b");
-  const complete = magnet("Example_All_Seasons_1080p", "c");
-  const f = fixture([], true, [], undefined, undefined, undefined, {
-    results: { season: [wrong], series: [complete] },
-    files: new Map([["b".repeat(40), [{ ...ready.files[0], name: "Example.Spinoff.S01E02.mp4" }]],
-      ["c".repeat(40), [{ ...ready.files[0], name: "Example.S01E02.mp4" }]]]),
-  });
-  assert.equal((await f.start(nextEpisode)).jobId, "99");
-  assert.deepEqual(f.queries, [["Example S01E02", undefined], ["Example S01", "season"], ["Example", "series"]]);
-  assert.equal(f.counts.creates, 1);
-  assert.equal(f.added[0].hash, "c".repeat(40));
+test("Watch Now broadens a miss and only adds the cached pack containing the requested file", async t => {
+  const wrong = magnet("Greys.Anatomy.S01.1080p", "b");
+  for (const [title, filename] of [
+    ["Greys Anatomy S01-S18 1080p WEBRip", "Greys.Anatomy.S01E01.mp4"],
+    ["Greys_Anatomy_All_Seasons_1080p", "Grey.s.Anatomy.S01E01.mp4"],
+  ]) {
+    await t.test(title, async () => {
+      const f = fixture([], true, [], undefined, undefined, undefined, {
+        results: { season: [wrong], series: [magnet(title, "c")] },
+        files: new Map([["b".repeat(40), [{ ...ready.files[0], name: "Greys.Anatomy.The.B.Team.S01E01.mp4" }]],
+          ["c".repeat(40), [{ ...ready.files[0], name: filename }]]]),
+      });
+      const pilot = { ...nextEpisode, title: "Grey’s Anatomy", episode: 1, query: "Grey’s Anatomy S01E01" };
+      assert.equal((await f.start(pilot)).jobId, "99");
+      assert.deepEqual(f.queries, [["Grey’s Anatomy S01E01", undefined], ["Grey’s Anatomy S01", "season"], ["Grey’s Anatomy", "series"]]);
+      assert.equal(f.counts.creates, 1);
+      assert.equal(f.added[0].hash, "c".repeat(40));
+    });
+  }
 });
 
 test("next-episode preparation reuses the current pack and adds an exact uncached episode when needed", async () => {

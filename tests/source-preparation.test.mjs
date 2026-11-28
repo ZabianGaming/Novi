@@ -7,6 +7,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import * as httpProblem from "../modules/http/problem.ts";
+import { omitReleaseTitleApostrophes } from "../modules/acquisition/release-identity.ts";
 
 test("Play joins preparation and later reuses its result until expiry", async () => {
   let now = 0, calls = 0, finish;
@@ -50,6 +51,7 @@ function preparedFixture(options = {}) {
   const exports = {}, searches = [];
   const dependencies = {
     "./preparation-cache.ts": { PreparationCache },
+    "./release-identity.ts": { omitReleaseTitleApostrophes },
     "../indexers/store": { resolveIndexerConfigurations: async () => options.configured ?? [{ id: configuration }], resolveNativeIndexers: async () => options.native ?? [] },
     "../indexers/search": { searchConfiguredIndexers: async (...args) => { calls++; searches.push(args); return { results: [{ sourceUrl: "server-only-reference" }], providers: [{ status: "ok" }] }; } },
   };
@@ -61,15 +63,16 @@ function preparedFixture(options = {}) {
 test("hosted pack rounds use at most two enabled text indexers and no IMDb lookup", async () => {
   const fixture = preparedFixture({ mode: "cloud", configured: [],
     native: ["torrentio", "audiobookbay", "1337x", "thepiratebay", "limetorrents"].map(id => ({ id, enabled: true })) });
-  const input = { userId: "viewer", tvdbId: 1, title: "Example", mediaType: "series", season: 1, episode: 2, imdbId: "tt1234567" };
-  await fixture.searchWatchReleases(input, "Example S01E02", false, undefined, undefined, true);
-  await fixture.searchWatchReleases(input, "Example S01", false, undefined, "season", true);
-  await fixture.searchWatchReleases(input, "Example", false, undefined, "series", true);
-  assert.equal(fixture.searches[0][1].imdbId, "tt1234567");
+  const input = { userId: "viewer", tvdbId: 1, title: "Grey’s Anatomy", mediaType: "series", season: 1, episode: 1, imdbId: "tt0413573" };
+  await fixture.searchWatchReleases(input, "Grey’s Anatomy S01E01", false, undefined, undefined, true);
+  await fixture.searchWatchReleases(input, "Grey’s Anatomy S01", false, undefined, "season", true);
+  await fixture.searchWatchReleases(input, "Grey’s Anatomy", false, undefined, "series", true);
+  assert.deepEqual(fixture.searches.map(([query]) => query), ["Grey’s Anatomy S01E01", "Greys Anatomy S01", "Greys Anatomy"]);
+  assert.equal(fixture.searches[0][1].imdbId, input.imdbId);
   for (const [, context, configuration] of fixture.searches.slice(1)) {
     assert.equal(context.imdbId, null);
     assert.equal(context.episode, null);
-    assert.equal(configuration[1].map(indexer => indexer.id).join(","), "1337x,thepiratebay");
+    assert.equal(configuration[1].map(indexer => indexer.id).join(","), "thepiratebay,limetorrents");
   }
   assert.equal(fixture.searches[1][1].season, 1);
   assert.equal(fixture.searches[2][1].season, null);
