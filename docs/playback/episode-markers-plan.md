@@ -124,10 +124,14 @@ The community integration uses [TheIntroDB v4](https://theintrodb.github.io/thei
 for manual Skip Intro. Browser and standalone TV request it after the playback
 timeline is available when delivery lacks an exact-file intro marker. Novi
 looks up the episode ID and measured runtime, and uses one corroborated intro
-from a runtime group within two seconds. It rejects ambiguous markers and recap
-overlap. Public reads require no API key. This integration does not feed the
-credits countdown. It sends only the public series ID, season, episode and
-runtime to TheIntroDB and keeps a short in-memory cache.
+from a runtime group within two seconds. For differences over two seconds and
+up to five seconds, it requires at least three submissions and 95% confidence.
+The amount beyond two seconds is added to the normal lead-in so playback
+resumes earlier. An audio-verified marker takes priority over this fallback.
+Novi rejects ambiguous markers and recap overlap. Public reads require no API
+key. This integration does not feed the credits countdown. It sends only the
+public series ID, season, episode and runtime to TheIntroDB and keeps a short
+in-memory cache.
 
 The local Curator can prepare a fallback for a TorBox file that has already
 been selected for playback. Run `npm run curate:intro -- --target dev --series
@@ -142,7 +146,8 @@ Hosted playback reads a stored match when the community lookup finds no
 usable marker. The TorBox account, episode, source, delivery timeline and
 runtime must agree. A new source can be analyzed after Novi has selected it,
 and the existing marker remains tied to the previous source. Analysis runs
-in the Curator with the TorBox and Supabase credentials for the target.
+in the Curator with the TorBox and Supabase credentials for the target. The
+Curator only uses close runtime matches as audio analysis references.
 
 Evaluate community matches against hand-labeled files in the background.
 Record coverage and boundary errors per provider, including cuts with similar

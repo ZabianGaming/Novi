@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 - Offer an earlier Skip Intro for close runtime matches
+
+- Community markers with strong agreement can supply Skip Intro for runtimes
+  up to five seconds apart. Every second beyond the usual two-second tolerance
+  adds a second to the lead-in. Audio-verified markers take priority.
+
 ## 2026-11-28 - Confirm intro timing from nearby episode audio
 
 - The local Curator can compare a verified reference intro against a different

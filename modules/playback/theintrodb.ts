@@ -1,7 +1,11 @@
-import type { IntroMarker } from "./intro-markers.ts";
+import { introMatchesTimeline, type IntroMarker } from "./intro-markers.ts";
 
 type Episode = { series: number; season: number; episode: number };
-type Lookup = { status: "matched"; intro: IntroMarker } | { status: "no-data" | "version-mismatch" | "ambiguous" | "unavailable"; intro?: never };
+type Lookup = { status: "matched"; intro: IntroMarker }
+  | { status: "version-mismatch"; intro?: never; approximateIntro?: IntroMarker }
+  | { status: "no-data" | "ambiguous" | "unavailable"; intro?: never };
+const closeRuntimeMs = 2_000;
+const approximateRuntimeMs = 5_000;
 const cache = new Map<string, { result: Lookup; expiresAt: number }>();
 let backoffUntil = 0;
 
@@ -18,7 +22,9 @@ export function matchTheIntroDb(payload: unknown, episode: Episode, durationMs: 
   if (!isRecord(payload) || payload.type !== "tv" || payload.tvdb_id !== episode.series || payload.season !== episode.season || payload.episode !== episode.episode) return { status: "ambiguous" };
   if (payload.intro == null || Array.isArray(payload.intro) && !payload.intro.length) return { status: "no-data" };
   const groupDuration = payload.group_duration_ms;
-  if (typeof groupDuration !== "number" || !Number.isFinite(groupDuration) || Math.abs(groupDuration - durationMs) > 2_000) return { status: "version-mismatch" };
+  if (typeof groupDuration !== "number" || !Number.isFinite(groupDuration) || groupDuration <= 0) return { status: "version-mismatch" };
+  const difference = Math.abs(groupDuration - durationMs);
+  if (difference > approximateRuntimeMs) return { status: "version-mismatch" };
   if (!Array.isArray(payload.intro) || payload.intro.length !== 1 || !isRecord(payload.intro[0])) return { status: "ambiguous" };
   const { start_ms, end_ms, confidence, submission_count } = payload.intro[0];
   const start = start_ms === null ? 0 : start_ms;
@@ -28,7 +34,14 @@ export function matchTheIntroDb(payload: unknown, episode: Episode, durationMs: 
       typeof submission_count !== "number" || !Number.isInteger(submission_count) || submission_count < 2) return { status: "ambiguous" };
   const conflictsWithRecap = Array.isArray(payload.recap) && payload.recap.some(recap => isRecord(recap) &&
     (recap.start_ms === null || typeof recap.start_ms === "number" && recap.start_ms < end_ms) && typeof recap.end_ms === "number" && recap.end_ms > start);
-  return conflictsWithRecap ? { status: "ambiguous" } : { status: "matched", intro: { startSeconds: start / 1000, endSeconds: end_ms / 1000, durationSeconds: durationMs / 1000 } };
+  if (conflictsWithRecap) return { status: "ambiguous" };
+  const intro = { startSeconds: start / 1000, endSeconds: end_ms / 1000, durationSeconds: durationMs / 1000 };
+  if (difference <= closeRuntimeMs) return { status: "matched", intro };
+  if (confidence < 0.95 || submission_count < 3) return { status: "version-mismatch" };
+  // Shorten the range so every client applies its usual two-second lead-in
+  // on top of the extra margin, including already installed TV clients.
+  const approximateIntro = { ...intro, endSeconds: intro.endSeconds - (difference - closeRuntimeMs) / 1000 };
+  return introMatchesTimeline(approximateIntro, intro.durationSeconds) ? { status: "version-mismatch", approximateIntro } : { status: "version-mismatch" };
 }
 
 /** Public, read-only episode lookup. Cache by public identity and full duration rather than a provider URL. */

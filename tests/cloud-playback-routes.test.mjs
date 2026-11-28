@@ -31,12 +31,13 @@ test("community intro reads are owned-session scoped and validate duration befor
   const id = "session_" + "a".repeat(32);
   let user = null, session = null;
   let fallback;
+  let community = { status: "no-data" };
   const calls = [];
   const route = compile(sessionPath + "community-intro/route.ts", {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
-    "@/modules/playback/theintrodb": { theIntroDbEpisode, lookupTheIntroDb: async (episode, duration) => { calls.push([episode, duration]); return { status: "no-data" }; } },
+    "@/modules/playback/theintrodb": { theIntroDbEpisode, lookupTheIntroDb: async (episode, duration) => { calls.push([episode, duration]); return community; } },
     "@/modules/playback/fingerprinted-intro": { fingerprintedIntro: async (ownedSession, duration) => {
       assert.equal(ownedSession, session);
       assert.equal(duration, 3415000);
@@ -57,6 +58,11 @@ test("community intro reads are owned-session scoped and validate duration befor
   assert.deepEqual(calls.at(-1), [{ series: 364412, season: 1, episode: 4 }, 3415000]);
   fallback = { startSeconds: 5, endSeconds: 95, durationSeconds: 3415 };
   assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
+  const approximateIntro = { ...fallback, endSeconds: 93 };
+  community = { status: "version-mismatch", approximateIntro };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
+  fallback = undefined;
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: approximateIntro });
   session = { itemId: "item_movie_tvdb_364412", state: "playing" };
   assert.deepEqual(await (await invoke()).json(), { status: "no-data" });
   assert.deepEqual(calls.at(-1), [id, "viewer"]);

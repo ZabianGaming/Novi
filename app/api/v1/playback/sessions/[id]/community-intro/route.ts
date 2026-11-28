@@ -21,7 +21,8 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     if (!episode) return json({ status: "no-data" });
     const community = await lookupTheIntroDb(episode, durationMs);
     if (community.status === "matched") return json(community);
-    const intro = await fingerprintedIntro(session, durationMs);
-    return json(intro ? { status: "matched", intro } : community);
+    const intro = await fingerprintedIntro(session, durationMs) ??
+      (community.status === "version-mismatch" ? community.approximateIntro : undefined);
+    return json(intro ? { status: "matched", intro } : { status: community.status });
   } catch { return json({ status: "unavailable" }); }
 }

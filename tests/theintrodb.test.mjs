@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { introSkipDecision } from "../modules/playback/intro-markers.ts";
 import { lookupTheIntroDb, matchTheIntroDb, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 
 const episode = { series: 364412, season: 1, episode: 4 };
@@ -24,6 +25,26 @@ test("refuses unknown groups, different episodes, unsupported ranges and conflic
     assert.equal(matchTheIntroDb({ ...payload, intro: [{ ...intro, ...modified }] }, episode, 3415000).status, "ambiguous");
   }
   assert.equal(matchTheIntroDb({ ...payload, recap: [{ start_ms: 0, end_ms: 8000 }] }, episode, 3415000).status, "ambiguous");
+});
+
+test("a small runtime mismatch keeps the intro start and adds only the excess to the lead-in", () => {
+  const marker = { ...intro, end_ms: 99433 };
+  const cut = { ...payload, group_duration_ms: 3376000, intro: [marker] };
+  for (const durationMs of [3380000, 3372000]) {
+    const result = matchTheIntroDb(cut, episode, durationMs);
+    assert.equal(result.status, "version-mismatch", "Curator cannot use the fallback as a verified reference");
+    assert.equal(result.intro, undefined);
+    assert.deepEqual(result.approximateIntro, { startSeconds: 5.004, endSeconds: 97.433, durationSeconds: durationMs / 1000 });
+    assert.equal(introSkipDecision(result.approximateIntro, 5, durationMs / 1000), "before-intro");
+    assert.equal(introSkipDecision(result.approximateIntro, 6, durationMs / 1000), 95.433);
+    assert.equal(introSkipDecision(result.approximateIntro, 96, durationMs / 1000), "after-intro");
+  }
+  assert.ok(matchTheIntroDb(cut, episode, 3381000).approximateIntro);
+  assert.equal(matchTheIntroDb(cut, episode, 3381001).approximateIntro, undefined);
+  for (const weak of [{ confidence: 0.94 }, { submission_count: 2 }, { end_ms: 10004 }]) {
+    assert.equal(matchTheIntroDb({ ...cut, intro: [{ ...marker, ...weak }] }, episode, 3381000).approximateIntro, undefined);
+  }
+  assert.equal(matchTheIntroDb({ ...cut, recap: [{ start_ms: 0, end_ms: 8000 }] }, episode, 3380000).approximateIntro, undefined);
 });
 
 test("retries a transient provider failure once and treats a missing episode as final", async () => {
