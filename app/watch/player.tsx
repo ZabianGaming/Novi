@@ -14,7 +14,6 @@ import { resolutionLabel } from "@/modules/library/quality";
 import { saveMyContentProgress } from "../my-content/progress-client";
 import { playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
 import { measuredWebDeviceForPlayback } from "../client-device";
-import { prepareWatch } from "../acquisition-client";
 import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
 import { TvPlayerControls, type TvPlayerMenu } from "../tv/player-controls";
@@ -467,15 +466,6 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     setPlaybackNotice("Trying another version from your saved candidates…");
     void openSession("auto", null, false, false, false, true, true);
   }, [assetId, canonicalItemId, context, manualPlayback, openSession, persist]);
-
-  useEffect(() => {
-    if (manualPlayback || !context || !sessionDelivery?.id || sessionDelivery.delivery !== "torbox-direct") return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => void prepareWatch(context, context.mediaType === "series" && context.seasonNumber != null && context.episodeNumber != null
-      ? { kind: "episode", seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, absoluteNumber: context.absoluteEpisode, episodeName: context.episodeName ?? undefined }
-      : { kind: "title" }, controller.signal), 3_000);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [context, manualPlayback, sessionDelivery?.id, sessionDelivery?.delivery]);
 
   const closePlayer = useCallback(() => {
     persist();

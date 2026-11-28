@@ -1,15 +1,16 @@
 import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import type { ActivityRecord } from "../observability/types.ts";
 import type { AcquisitionInput, WatchState } from "./service.ts";
-import { WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
+import { WATCH_RETRY_REASONS, WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
 
 type TraceInput = Pick<AcquisitionInput, "tvdbId" | "mediaType" | "season" | "episode" | "userId" | "deviceId">;
-type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number };
+type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number; retryReason?: unknown; previousJobId?: unknown };
 
 /** One durable, allowlisted summary per selection; never store raw requests or provider responses. */
 export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) {
   const id = crypto.randomUUID(), started = Date.now(), stages: Array<{ stage: WatchStage; elapsedMs: number }> = [];
   const mode = options.mode ?? "acquire";
+  const retryReason = WATCH_RETRY_REASONS.find(reason => reason === options.retryReason);
   let discoveryQueries = 0, cacheChecks = 0, preparingRelease = false, sawAccount = false, finished = false;
   const elapsed = () => Math.max(0, Date.now() - started);
   const report = (stage: WatchStage) => {
@@ -39,6 +40,7 @@ export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) 
         selectedProvider: torbox ? "torbox" : local ? "local" : null,
         torrentId: numeric(torbox?.[1]), fileId: numeric(torbox?.[2]), assetId: local?.[1] ?? null,
         jobId: numeric(result?.jobId ?? undefined), stages,
+        ...(retryReason ? { retryReason, previousJobId: typeof options.previousJobId === "string" ? numeric(options.previousJobId) : null } : {}),
       },
     };
     // Diagnostic outages must not turn a playable result into a playback error.

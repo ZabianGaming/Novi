@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-28 - Avoid extra release searches on playback
+
+- Skip speculative backup discovery when Novi verifies a playable saved file
+  or finds a playable copy already in TorBox. The web player no longer searches
+  for backups after the session opens.
+- Record why playback requested another acquisition and the prior TorBox job ID
+  when available.
+
 ## 2026-11-28 - Find cached episode packs for titles with apostrophes
 
 - Watch Now searches packs with the spelling indexers use and accepts release

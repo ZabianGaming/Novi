@@ -10,6 +10,7 @@ import * as episodes from "../modules/acquisition/episode-scope.ts";
 import * as anime from "../modules/acquisition/anime.ts";
 import { rankEligibleReleases } from "../modules/acquisition/release-selection.ts";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
+import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { acceptsDynamicRange, dynamicRangeFileHint } from "../modules/profiles/dynamic-range.ts";
@@ -47,6 +48,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "./release-match": { hasPlausibleMediaIntent: () => true },
     "./release-language": { acceptsPlaybackLanguage: () => true },
     "./playback-profile": { isBrowserCompatibleName: () => true },
+    "./preparation-cache": { PreparationCache },
     "../downloads/compatibility.ts": { downloadCompatibilityHint },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
@@ -256,9 +258,23 @@ test("an unavailable preferred extended cut cannot fall back to the theatrical r
   assert.equal(f.counts.searches, 1); assert.equal(f.counts.creates, 0);
 });
 
-test("a saved default suppresses speculative backup imports", async () => {
+test("a saved default suppresses speculative backup searches", async () => {
  const f = fixture([ready], true, [], undefined, undefined, { versions: [manualVersion], defaultEdition: "theatrical" });
  await f.prepare(); assert.equal(f.counts.account, 0); assert.equal(f.counts.searches, 0); assert.equal(f.counts.creates, 0);
+});
+test("backup preparation skips indexers for a verified file reference or playable account copy", async () => {
+  const emptyLibrary = { versions: [], defaultEdition: null };
+  const saved = fixture([ready], true, [], undefined, { hash, torrent_id: ready.id, file_id: 0 }, emptyLibrary);
+  await saved.prepare();
+  assert.deepEqual(saved.counts, { account: 0, searches: 0, cache: 0, creates: 0, policy: 1 });
+  const stale = { hash, torrent_id: 9, file_id: 0 };
+  const account = fixture([ready], true, [], undefined, stale, emptyLibrary);
+  await account.prepare();
+  assert.deepEqual(account.counts, { account: 1, searches: 0, cache: 0, creates: 0, policy: 1 });
+  const missing = fixture([], true, [], undefined, stale, emptyLibrary, { results: {} });
+  await missing.prepare();
+  assert.equal(missing.counts.searches, 1);
+  assert.equal(missing.counts.creates, 0);
 });
 test("unmapped new episodes use discovery instead of inheriting another pack file", async () => {
  const pack = { ...ready, name: "Example.S01", files: [{ ...ready.files[0], name: "Example.S01E01.mp4" }] };

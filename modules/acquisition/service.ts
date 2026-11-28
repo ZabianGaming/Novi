@@ -640,7 +640,9 @@ export async function prepareWatchBackups(input: AcquisitionInput) {
   if (!item || !scope || !input.directOnly) return;
   backupPreparation ??= new PreparationCache<boolean>(30_000, 40, 2);
   await backupPreparation.run(JSON.stringify([scope, item, selectionIdentity(input)]), async () => {
-    const downloads = await client.listDownloads({ maxAgeMs: ACCOUNT_LISTING_REUSE_MS });
+    if (await inspectSavedTorBoxFile(input, client)) return true;
+    const { downloads, current } = await inspectAccountDownloads(client, input);
+    if (current.state === "ready") return true;
     const verified = new Map<string, { hash: string; candidate: VersionCandidate }>();
     for (let round = 0; round < 2 && verified.size < 3; round++) {
       let plan: Awaited<ReturnType<typeof submitBestTorrent>>;

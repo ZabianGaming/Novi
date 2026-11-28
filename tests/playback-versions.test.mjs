@@ -122,7 +122,10 @@ test("acquisition saves three, verifies cached backups without adding them and s
     const first = await exports.submitBestTorrent(torbox, input, false);
     assert.equal(first.jobId, "1"); assert.equal(searches, 1);
     assert.equal((await readVersions(db, scope, item)).filter(row => !row.rejected).length, 3);
+    const firstDownload = downloads.get(1);
+    downloads.set(1, { ...firstDownload, ready: false });
     await exports.prepareWatchBackups(input);
+    downloads.set(1, firstDownload);
     assert.deepEqual([...downloads.keys()], [1], "backups are verified from TorBox's cache, never added to the account");
     assert.ok((await readVersions(db, scope, item)).every(row => row.candidate.fileName?.endsWith(".mp4")));
     const deviceInput={...input,deviceId:"device-one"};

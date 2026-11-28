@@ -42,7 +42,7 @@ function fixture() {
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/acquisition/watch/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, {
     exports, Response, crypto, Date, console: { info: message => traces.push(JSON.parse(message)) }, require: name => { if (name === "@/modules/http/problem") return httpProblem; assert.ok(dependencies[name], name); return dependencies[name]; },
   });
-  return { calls, traces, deny() { denied = true; }, signedOut() { actor = null; }, request: (accept = progress.WATCH_PROGRESS_TYPE) => exports.POST(new Request("https://novi.test/api/v1/acquisition/watch", { method: "POST", headers: { accept }, body: JSON.stringify({ tvdbId: 1, title: "Example", mediaType: "movie", phase: "acquire", directOnly: true, deviceId: `device_${"a".repeat(32)}`, userId: "forged" }) })) };
+  return { calls, traces, deny() { denied = true; }, signedOut() { actor = null; }, request: (accept = progress.WATCH_PROGRESS_TYPE, detail = {}) => exports.POST(new Request("https://novi.test/api/v1/acquisition/watch", { method: "POST", headers: { accept }, body: JSON.stringify({ tvdbId: 1, title: "Example", mediaType: "movie", phase: "acquire", directOnly: true, deviceId: `device_${"a".repeat(32)}`, userId: "forged", ...detail }) })) };
 }
 
 test("streamed acquisition preserves device/account checks, verifies the result and traces safe correlated stages", async () => {
@@ -72,4 +72,15 @@ test("clients requesting JSON retain the original response contract", async () =
   assert.deepEqual(f.calls, ["acquire", "verify"]);
   assert.equal(f.traces.length, 1);
   assert.equal(f.traces[0].detail.indexersContacted, false);
+});
+
+test("acquisition trace records only recognized retry reasons and numeric job IDs", async () => {
+  const f = fixture();
+  await f.request("application/json", { retryReason: "missing-job", previousJobId: "25" });
+  await f.request("application/json", { retryReason: "direct-recovery", previousJobId: "private-provider-value" });
+  await f.request("application/json", { retryReason: "private-provider-message", previousJobId: "25" });
+  assert.deepEqual(f.traces.map(row => [row.detail.retryReason, row.detail.previousJobId]), [
+    ["missing-job", 25], ["direct-recovery", null], [undefined, undefined],
+  ]);
+  assert.doesNotMatch(JSON.stringify(f.traces), /private-provider/);
 });

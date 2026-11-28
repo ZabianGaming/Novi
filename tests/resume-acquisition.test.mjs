@@ -6,13 +6,13 @@ import ts from "typescript";
 import * as browserTimers from "../app/browser-timers.ts";
 import * as progress from "../modules/acquisition/watch-progress.ts";
 
-function fixture(saved = "/watch/25/2?resumeSource=1", prepare = false) {
+function fixture(saved = "/watch/25/2?resumeSource=1", prepare = false, responses = []) {
   const calls=[], requests=[];
   const dependencies={
     "../modules/acquisition/watch-progress.ts":progress,
     "./resume-source":{previousPlaybackSource:async()=>{calls.push("saved");if(saved instanceof Error)throw saved;return saved;}},
-    "./torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,init});calls.push(init.body ? JSON.parse(init.body).phase : "poll");return Response.json(prepare && init.body ? {state:"preparing",jobId:"99"} : {state:"ready",streamHref:"/watch/99/0"});}},
-    "./browser-timers.ts":browserTimers,
+    "./torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,init});calls.push(init.body ? JSON.parse(init.body).phase : "poll");return Response.json(responses.shift() ?? (prepare && init.body ? {state:"preparing",jobId:"99"} : {state:"ready",streamHref:"/watch/99/0"}));}},
+    "./browser-timers.ts":{...browserTimers,abortableDelay:async (_ms,signal)=>signal?.throwIfAborted()},
     "./client-device":{clientDeviceId:()=>"phone",measuredWebDeviceForPlayback:()=>({id:"phone"})},
     "@/modules/accounts/client":{getActiveAccount:()=>({id:"viewer"})},
   };
@@ -47,4 +47,16 @@ test("preparing direct selections retain delivery policy and exclusions while po
   const body=JSON.parse(f.requests[0].init.body);assert.equal(body.directOnly,true);assert.equal(body.preferCompatible,true);
   const query=new URL(f.requests[1].url,"https://novi.test").searchParams;
   assert.equal(query.get("directOnly"),"1");assert.equal(query.get("preferCompatible"),"1");assert.deepEqual(JSON.parse(query.get("excludedSources")),["/watch/25/2"]);
+});
+
+test("reacquisition reports whether the prior file was incompatible or its job went missing", async () => {
+  const rejected = fixture(null, false, [{ state: "incompatible", jobId: "25", rejectedSource: "/watch/25/2" }]);
+  const missing = fixture(null, false, [{ state: "preparing", jobId: "25" }, ...Array.from({ length: 3 }, () => ({ state: "missing" }))]);
+  for (const [f, reason] of [[rejected, "incompatible-file"], [missing, "missing-job"]]) {
+    assert.equal(await f.play({ directOnly: true }), "/watch/99/0");
+    const [initial, retry] = f.requests.filter(request => request.init.body).map(request => JSON.parse(request.init.body));
+    assert.equal(initial.retryReason, undefined);
+    assert.equal(retry.retryReason, reason);
+    assert.equal(retry.previousJobId, "25");
+  }
 });

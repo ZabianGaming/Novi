@@ -13,6 +13,12 @@ downloading in the background when no verified cached pick is available.
 Activity traces identify this work with the `next-episode` mode. Hosted starts
 deduplicate per server and TorBox account for ten minutes.
 
+Replays verify an existing file before discovering releases. Speculative backup
+preparation also stops when the saved reference or an account copy is playable.
+In `playback-acquisition` activity, `retryReason` distinguishes acquisition
+retries from first selections. `previousJobId` links a retry to the prior TorBox
+job when the client has its ID. Neither field contains provider messages or URLs.
+
 ## Local diagnostics
 
 - The web terminal contains Vite, request, and build errors. Terminal output is

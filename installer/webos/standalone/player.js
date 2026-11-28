@@ -362,7 +362,8 @@
         if (data.state === "incompatible" && data.rejectedSource && input.excludedSources.length < 8 &&
             input.excludedSources.indexOf(data.rejectedSource) < 0) {
           input.excludedSources.push(data.rejectedSource);
-          return call("acquire", input, current).then(function (result) { return poll(result, count + 1); });
+          return call("acquire", Object.assign({}, input, { retryReason: "incompatible-file", previousJobId: data.jobId }), current)
+            .then(function (result) { return poll(result, count + 1); });
         }
         if (count >= 40 || !data.jobId) throw new Error(data.detail || "No compatible version is ready. Try again.");
         report(data.detail || "Preparing playback...", true);
@@ -426,9 +427,10 @@
             Number.isFinite(saved.positionSeconds) && saved.positionSeconds > 0) position = saved.positionSeconds;
         current.resume = { owner: current.owner, generation: current.generation, position: position };
         current.pendingPosition = position;
-        if (newVersion) return acquire(current, input, show);
+        if (newVersion) return acquire(current, Object.assign(input, { retryReason: "version-switch", previousJobId: current.torrentId }), show);
         return call("resume", { tvdbId: c.tvdbId, mediaType: c.mediaType, season: c.season, episode: c.episode, deviceId: profile.id }, current)
-          .then(function (data) { return data.streamHref || acquire(current, input, show); }, function () { return acquire(current, input, show); });
+          .then(function (data) { return data.streamHref || acquire(current, input, show); },
+            function () { return acquire(current, Object.assign(input, { retryReason: "resume-unavailable" }), show); });
       }).then(function (href) {
         if (!active(current)) return;
         var match = /^(\/watch\/(\d+)\/(\d+))(?:\?|$)/.exec(href);

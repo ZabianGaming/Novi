@@ -26,7 +26,7 @@ test("SDR recovery keeps episode identity, excludes the failed HDR file and reso
     const result = await findSdrPlayback(context, "source_torbox_44_1", 3600, () => {}, new AbortController().signal);
     assert.equal(acquisition[0].runtimeMinutes, 60); assert.equal(acquisition[0].imdbId, context.imdbId); assert.equal(acquisition[0].isAnime, true);
     assert.deepEqual(acquisition[1], { kind: "episode", seasonNumber: 2, episodeNumber: 3, episodeTvdbId: 123, episodeName: "Third", absoluteNumber: 27 });
-    assert.deepEqual(acquisition[4], { preferSdr: true, preferCompatible: true, excludedSources: ["/watch/44/1"] });
+    assert.deepEqual(acquisition[4], { retryReason: "hdr-recovery", previousJobId: "44", preferSdr: true, preferCompatible: true, excludedSources: ["/watch/44/1"] });
     const url = new URL(resolvedHref, "https://novi.test");
     assert.equal(url.searchParams.get("episode"), "3"); assert.equal(url.searchParams.get("tvdbId"), "91"); assert.equal(url.searchParams.get("absoluteEpisode"), "27"); assert.equal(url.searchParams.get("isAnime"), "1");
     assert.equal(result.sourceId, "source_torbox_55_2"); assert.equal(result.href, resolvedHref);
@@ -83,7 +83,7 @@ test("direct replacement excludes the failed copy, keeps episode and timestamp, 
       return Response.json({ sourceId:"source_torbox_55_2", canonicalItemId:"item_series_tvdb_91_s2_e3", torrentId:"55", fileId:"2", preferCompatibleDelivery:true });
     };
     const result = await findCompatibleDirectPlayback(context,"source_torbox_44_1",3600,()=>{},new AbortController().signal,125.5);
-    assert.deepEqual(options,{resume:false,directOnly:true,preferCompatible:true,excludedSources:["/watch/44/1"]});
+    assert.deepEqual(options,{retryReason:"direct-recovery",previousJobId:"44",resume:false,directOnly:true,preferCompatible:true,excludedSources:["/watch/44/1"]});
     assert.equal(new URL(resolvedHref,"https://novi.test").searchParams.has("delivery"),false);
     const url=new URL(result.href,"https://novi.test");
     assert.equal(url.searchParams.get("resumePosition"),"125.5"); assert.equal(url.searchParams.get("resumeSource"),"1");
@@ -111,6 +111,7 @@ test("manual version replacement records rejection, respects format opt-out and 
     globalThis.fetch = async () => Response.json({ sourceId:"source_torbox_66_1", canonicalItemId:"item_series_tvdb_91_s2_e3" });
     const result = await findCompatibleDirectPlayback(context,"source_torbox_44_1",3600,()=>{},new AbortController().signal,567.25,[],true);
     assert.equal(options.rejectSource,"source_torbox_44_1");
+    assert.equal(options.retryReason,"version-switch");
     assert.equal(options.preferCompatible,false);
     assert.equal(options.resume,false);
     assert.equal(result.resumePositionSeconds,567.25);
