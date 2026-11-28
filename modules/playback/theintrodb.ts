@@ -1,9 +1,11 @@
 import { introMatchesTimeline, type IntroMarker } from "./intro-markers.ts";
 
 type Episode = { series: number; season: number; episode: number };
-type Lookup = { status: "matched"; intro: IntroMarker }
-  | { status: "version-mismatch"; intro?: never; approximateIntro?: IntroMarker }
-  | { status: "no-data" | "ambiguous" | "unavailable"; intro?: never };
+interface CommunityIntroReference extends IntroMarker { allowApproximation: boolean }
+type Lookup = { status: "matched"; intro: IntroMarker; reference: CommunityIntroReference }
+  | { status: "version-mismatch"; intro?: never; approximateIntro?: IntroMarker; reference?: CommunityIntroReference }
+  | { status: "no-data" | "ambiguous"; intro?: never }
+  | { status: "unavailable"; intro?: never; reason: "cooldown" | "timeout" | "transport" | "invalid-response" | "http"; httpStatus?: number };
 const closeRuntimeMs = 2_000;
 const approximateRuntimeMs = 5_000;
 const cache = new Map<string, { result: Lookup; expiresAt: number }>();
@@ -18,6 +20,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 
+/** Reapply the same policy when the playback timeline differs from the TorBox
+ * metadata used to prepare the reference. */
+export function communityIntroForRuntime(reference: CommunityIntroReference, durationMs: number) {
+  const difference = Math.abs(Math.round(reference.durationSeconds * 1000) - durationMs);
+  if (difference > approximateRuntimeMs || reference.endSeconds > durationMs / 2000) return;
+  const approximate = difference > closeRuntimeMs;
+  if (approximate && !reference.allowApproximation) return;
+  const { startSeconds, endSeconds } = reference;
+  // Shorten the range so all clients add the same normal two-second lead-in.
+  const intro = { startSeconds, endSeconds: endSeconds - Math.max(0, difference - closeRuntimeMs) / 1000, durationSeconds: durationMs / 1000 };
+  if (introMatchesTimeline(intro, intro.durationSeconds)) return { intro, approximate };
+}
+
 export function matchTheIntroDb(payload: unknown, episode: Episode, durationMs: number): Lookup {
   if (!isRecord(payload) || payload.type !== "tv" || payload.tvdb_id !== episode.series || payload.season !== episode.season || payload.episode !== episode.episode) return { status: "ambiguous" };
   if (payload.intro == null || Array.isArray(payload.intro) && !payload.intro.length) return { status: "no-data" };
@@ -29,19 +44,18 @@ export function matchTheIntroDb(payload: unknown, episode: Episode, durationMs: 
   const { start_ms, end_ms, confidence, submission_count } = payload.intro[0];
   const start = start_ms === null ? 0 : start_ms;
   if (typeof start !== "number" || typeof end_ms !== "number" || !Number.isFinite(start) || !Number.isFinite(end_ms) || start < 0 ||
-      end_ms > durationMs / 2 || end_ms - start < 5_000 || end_ms - start > 120_000 ||
+      end_ms > Math.min(durationMs, groupDuration) / 2 || end_ms - start < 5_000 || end_ms - start > 120_000 ||
       typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0.9 || confidence > 1 ||
       typeof submission_count !== "number" || !Number.isInteger(submission_count) || submission_count < 2) return { status: "ambiguous" };
   const conflictsWithRecap = Array.isArray(payload.recap) && payload.recap.some(recap => isRecord(recap) &&
     (recap.start_ms === null || typeof recap.start_ms === "number" && recap.start_ms < end_ms) && typeof recap.end_ms === "number" && recap.end_ms > start);
   if (conflictsWithRecap) return { status: "ambiguous" };
-  const intro = { startSeconds: start / 1000, endSeconds: end_ms / 1000, durationSeconds: durationMs / 1000 };
-  if (difference <= closeRuntimeMs) return { status: "matched", intro };
-  if (confidence < 0.95 || submission_count < 3) return { status: "version-mismatch" };
-  // Shorten the range so every client applies its usual two-second lead-in
-  // on top of the extra margin, including already installed TV clients.
-  const approximateIntro = { ...intro, endSeconds: intro.endSeconds - (difference - closeRuntimeMs) / 1000 };
-  return introMatchesTimeline(approximateIntro, intro.durationSeconds) ? { status: "version-mismatch", approximateIntro } : { status: "version-mismatch" };
+  const reference = { startSeconds: start / 1000, endSeconds: end_ms / 1000, durationSeconds: groupDuration / 1000,
+    allowApproximation: confidence >= 0.95 && submission_count >= 3 };
+  const match = communityIntroForRuntime(reference, durationMs);
+  if (!match) return { status: "version-mismatch" };
+  return match.approximate ? { status: "version-mismatch", approximateIntro: match.intro, reference }
+    : { status: "matched", intro: match.intro, reference };
 }
 
 /** Public, read-only episode lookup. Cache by public identity and full duration rather than a provider URL. */
@@ -50,11 +64,11 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
   const now = Date.now();
   const cached = cache.get(key);
   if (cached && cached.expiresAt > now) return cached.result;
-  if (now < backoffUntil) return { status: "unavailable" };
+  if (now < backoffUntil) return { status: "unavailable", reason: "cooldown" };
   const url = new URL("https://api.theintrodb.org/v4/media");
   url.search = new URLSearchParams({ tvdb_id: String(episode.series), season: String(episode.season), episode: String(episode.episode),
     duration_ms: String(durationMs), details: "true", merge_unknown: "false" }).toString();
-  let result: Lookup = { status: "unavailable" };
+  let result: Lookup = { status: "unavailable", reason: "transport" };
   const signal = AbortSignal.timeout(4_000);
   for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
     try {
@@ -62,8 +76,13 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
       // the fixed provider destination and lets the status handling reject 3xx.
       const response = await send(url, { headers: { accept: "application/json" }, redirect: "manual", signal });
       if (response.ok) {
-        result = matchTheIntroDb(await response.json(), episode, durationMs);
-        break;
+        try {
+          result = matchTheIntroDb(await response.json(), episode, durationMs);
+          break;
+        } catch {
+          result = { status: "unavailable", reason: signal.aborted ? "timeout" : "invalid-response", httpStatus: response.status };
+          continue;
+        }
       }
       const retry = response.headers.get("retry-after");
       if (response.status === 429) {
@@ -72,8 +91,9 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
       }
       await response.body?.cancel();
       if (response.status === 404) result = { status: "no-data" };
+      else result = { status: "unavailable", reason: "http", httpStatus: response.status };
       if (response.status < 500 || retry) break;
-    } catch { /* A transient fetch or response error gets one retry within the same deadline. */ }
+    } catch { result = { status: "unavailable", reason: signal.aborted ? "timeout" : "transport" }; }
   }
   const ttl = result.status === "matched" ? 3_600_000 : result.status === "unavailable" ? 30_000 : 600_000;
   cache.delete(key);

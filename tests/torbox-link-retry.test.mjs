@@ -42,6 +42,20 @@ test("retries stop after two attempts and never apply to unrelated errors or lon
   }
 });
 
+test("only playback delivery opts into a single retry for a TorBox transport failure", async () => {
+  const unavailable = () => Response.json({ type: "https://novi.local/problems/torbox_unavailable" }, { status: 502 });
+  for (const retryTransport of [false, true]) {
+    let calls = 0;
+    const waits = [];
+    const response = await fetchWithTorBoxRetry("/playback-info", {}, () => {}, {
+      retryTransport, fetcher: async () => { calls++; return unavailable(); }, wait: async ms => { waits.push(ms); },
+    });
+    assert.equal(response.status, 502);
+    assert.equal(calls, retryTransport ? 2 : 1);
+    assert.deepEqual(waits, retryTransport ? [500] : []);
+  }
+});
+
 test("closing playback aborts the retry wait without another provider request", async () => {
   const controller = new AbortController(); let calls=0;
   await assert.rejects(fetchWithTorBoxRetry("/watch", { signal:controller.signal }, () => controller.abort(), {

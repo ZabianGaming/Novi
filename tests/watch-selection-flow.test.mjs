@@ -26,28 +26,34 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   const stored = [];
   const added = [];
   const queries = [];
+  const packs = [];
   const dependencies = {
     "./saved-media-types.ts": savedMediaTypes,
-    "./saved-media-store.ts": { SavedMediaError, listSavedMedia: async (_target, id) => { if (library.error) throw library.error; return { ...library, versions: id ? library.versions.filter(version => version.id === id) : library.versions }; } },
+    "./saved-media-store.ts": { SavedMediaError, listSavedMedia: async (_target, id) => {
+      if (library?.error) throw library.error;
+      const versions = library?.versions ?? [];
+      return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
+    } },
     "../deployment/profile.ts": { deploymentMode: () => "cloud" },
     "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles) },
+    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack) },
     "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
-    } : null },
+    } : null, publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
     "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }) },
     "./torbox-file-references.ts": {
       readTorBoxFileReference: async () => reference,
       rememberTorBoxFile: async (_input, value) => stored.push(value),
+      writeTorBoxFileReferences: async rows => stored.push(...rows),
     },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({ id: "balanced", quality: 70, efficientSize: 60 }) },
     "../playback/settings.ts": { loadPlaybackSettings: async () => { counts.policy++; return { preferConservativeFormats: false }; } },
-    "./version-store": { versionItemKey: () => rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })), saveVersions: async () => {} },
+    "./version-store": { versionItemKey: ({ episode }) => discovery?.seasonPack ? `episode-${episode}` : rejectedHashes.length || library ? "item" : null, versionAccountScope: async () => "scope", readVersions: async () => rejectedHashes.map(hash => ({ hash, rejected: true })), saveVersions: async () => {} },
     "./direct-format": { directFormatAllowed, videoCodecHint }, "./release-identity": identity,
     "./episode-scope.ts": episodes, "./anime.ts": anime,
     "./release-match": { hasPlausibleMediaIntent: () => true },
     "./release-language": { acceptsPlaybackLanguage: () => true },
-    "./playback-profile": { isBrowserCompatibleName: () => true },
+    "./playback-profile": { isBrowserCompatibleName: () => true, candidateScore: () => 50 },
     "./preparation-cache": { PreparationCache },
     "../downloads/compatibility.ts": { downloadCompatibilityHint },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
@@ -80,9 +86,9 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
-  const context = { exports: {}, process: { env: { NOVI_POLICY_STORE: library ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
+  const context = { exports: {}, AbortSignal, process: { env: { NOVI_POLICY_STORE: library || discovery?.seasonPack ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, added, queries, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, added, queries, packs, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
 const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
@@ -203,6 +209,30 @@ test("next-episode preparation skips a cached candidate that contains the wrong 
   });
   await assert.rejects(f.start(nextEpisode, { nextEpisode: true }), error => error.code === "no_compatible_candidate");
   assert.equal(f.counts.creates, 0);
+});
+
+test("background preparation prefers and consolidates a full cached season while Watch Now keeps the ready single", async () => {
+  const packHash = "b".repeat(40);
+  const release = magnet("Example.S01.COMPLETE.1080p.x264", "b");
+  const files = [1, 2, 3].map(id => ({ ...ready.files[0], id, name: `Example.S01E0${id}.1080p.x264.mp4` }));
+  const single = { ...ready, name: "Example.S01E02.1080p.x264", files: [files[1]] };
+  const prepared = { ...ready, id: 99, name: release.title, hash: packHash, files };
+  const discovery = { seasonPack: true, results: { season: [release] }, files: new Map([[packHash, files]]), prepared };
+  const options = { nextEpisode: true, seasonEpisodes: [1, 2, 3] };
+  const background = fixture([single], true, [], undefined, undefined, undefined, discovery);
+  assert.equal((await background.start(nextEpisode, options)).streamHref, "/watch/99/2");
+  assert.deepEqual(background.queries, [["Example S01", "season"]]);
+  assert.equal(background.counts.creates, 1);
+  assert.deepEqual(background.packs[0].coverage, [10001, 10002, 10003]);
+  assert.deepEqual(background.stored.map(row => [row.item_key, row.torrent_id, row.file_id]), [["episode-1", 99, 1], ["episode-2", 99, 2], ["episode-3", 99, 3]]);
+  const foreground = fixture([single], true, [], undefined, undefined, undefined, discovery);
+  assert.equal((await foreground.start(nextEpisode)).streamHref, "/watch/1/2");
+  assert.equal(foreground.counts.searches, 0);
+  const incomplete = fixture([single], true, [], undefined, undefined, undefined,
+    { ...discovery, files: new Map([[packHash, files.slice(0, 2)]]) });
+  assert.equal((await incomplete.start(nextEpisode, options)).streamHref, "/watch/1/2");
+  assert.equal(incomplete.counts.creates, 0);
+  assert.equal(incomplete.packs.length, 0);
 });
 
 test("next-episode preparation remembers a ready TorBox file only for the submitted hash", async () => {

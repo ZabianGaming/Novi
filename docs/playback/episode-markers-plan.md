@@ -149,6 +149,13 @@ and the existing marker remains tied to the previous source. Analysis runs
 in the Curator with the TorBox and Supabase credentials for the target. The
 Curator only uses close runtime matches as audio analysis references.
 
+When the next episode is ready during background preparation, Novi can get its
+runtime from TorBox and save a community marker for that exact file ahead of
+playback. The playback request verifies the measured runtime before reusing
+the marker. An audio-verified marker still takes priority over a conservative
+community fallback. Files still being downloaded use the normal lookup on
+playback if preparation could not read a runtime.
+
 Evaluate community matches against hand-labeled files in the background.
 Record coverage and boundary errors per provider, including cuts with similar
 runtimes. Evaluate visual and audio evidence near the end for credits.

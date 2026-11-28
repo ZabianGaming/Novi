@@ -106,6 +106,9 @@ to capture these events.
 outcome. `matched` is a candidate accepted for manual Skip Intro. `no-data`,
 `version-mismatch`, `ambiguous`, and `unavailable` explain why no community
 marker was applied. Use `intro-button` to see whether it actually appeared.
+The server's `introdb.lookup_unavailable` report distinguishes provider HTTP
+status, cooldown, transport, timeout, and invalid responses. A separate
+`introdb.session_lookup_failed` report identifies session-path failures.
 The web and TV players look up a community marker as soon as the playback
 timeline is available and check again if its reported runtime changes.
 Reviewed markers get priority when their runtime matches. The provider lookup

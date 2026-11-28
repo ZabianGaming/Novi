@@ -42,8 +42,8 @@ import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 import { discoverLocalAssets } from "../library/discovery";
 import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 import { listKeptRetentionPolicies, type RetentionTarget } from "../library/retention.ts";
-import { lookupCuratedTorrent, promoteCuratedTorrent, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
-import { readTorBoxFileReference, rememberTorBoxFile } from "./torbox-file-references.ts";
+import { lookupCuratedTorrent, promoteCuratedTorrent, publishPreparedSeasonPack, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
+import { readTorBoxFileReference, rememberTorBoxFile, writeTorBoxFileReferences } from "./torbox-file-references.ts";
 import { recordAddedTorrent } from "./added-torrents.ts";
 import { listSavedMedia, SavedMediaError } from "./saved-media-store.ts";
 import { editionMatches, fileEditionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
@@ -68,7 +68,7 @@ export async function rejectWatchVersion(input: AcquisitionInput, id: string) {
 }
 
 export async function startWatch(input: AcquisitionInput, report: WatchProgress = () => {}, options: {
-  nextEpisode?: boolean; currentTorrentId?: number; deadline?: number;
+  nextEpisode?: boolean; currentTorrentId?: number; deadline?: number; seasonEpisodes?: readonly number[];
 } = {}): Promise<WatchState> {
   const client = new TorBoxClient();
   input=await playbackSelection(input, client);
@@ -80,15 +80,31 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
   const localFallback = input.preferCompatible ? await inspectLocalWatch({ ...input, preferCompatible: false }) : null;
   report("account");
   const saved = await inspectSavedTorBoxFile(input, client);
-  if (saved) return saved;
+  const seasonEpisodes = options.nextEpisode && input.season && options.seasonEpisodes &&
+    options.seasonEpisodes.length >= 2 && options.seasonEpisodes.length <= 40 ? options.seasonEpisodes : null;
+  if (saved && !seasonEpisodes) return saved;
+  let currentPackCopy: WatchState | null = null;
   if (options.currentTorrentId) {
     const currentTorrent = await client.getDownload(options.currentTorrentId).catch(() => null);
     if (currentTorrent?.ready) {
       const next = inspectDownloads([currentTorrent], input, String(currentTorrent.id));
-      if (next.state === "ready") return rememberReadyTorBoxFile(input, next, [currentTorrent]);
+      if (next.state === "ready") {
+        if (!seasonEpisodes) return rememberReadyTorBoxFile(input, next, [currentTorrent]);
+        if (verifiedSeasonFiles(currentTorrent, input, seasonEpisodes)) {
+          const pack = await prepareSeasonPack(client, input, [currentTorrent], seasonEpisodes, report, options.deadline).catch(() => null);
+          if (pack) return pack;
+        }
+        currentPackCopy = next;
+      }
     }
   }
   const { downloads, current } = await inspectAccountDownloads(client, input);
+  if (seasonEpisodes && !input.savedVersionId && !input.download) {
+    const pack = await prepareSeasonPack(client, input, downloads, seasonEpisodes, report, options.deadline).catch(() => null);
+    if (pack) return pack;
+  }
+  if (saved) return saved;
+  if (currentPackCopy) return currentPackCopy;
   // Size/quality targets rank existing copies; they must not hide a playable
   // file and trigger a second discovery pass before playback can start.
   if (current.state === "ready") return rememberReadyTorBoxFile(input, current, downloads);
@@ -106,7 +122,8 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
   }
   try {
     const submitted = await submitBestTorrent(client, input, false, downloads, {
-      selected: true, report, curated: pick ?? undefined, broaden: !input.download, verifyFiles: !input.download, ...options,
+      selected: true, report, curated: pick ?? undefined, broaden: !input.download, verifyFiles: !input.download,
+      seasonPackChecked: Boolean(seasonEpisodes), ...options,
     });
     const state: WatchState = { state: "preparing", detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
     return options.nextEpisode || submitted.useCache ? checkSubmittedFile(client, input, state, submitted.sourceHash, options.deadline) : state;
@@ -119,6 +136,96 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
     }
     throw error;
   }
+}
+
+/** Check coverage by distinct, explicitly numbered files under the normal
+ * playback policy. A season label or a file count alone proves nothing. */
+function verifiedSeasonFiles(download: TorBoxDownload, input: AcquisitionInput, episodes: readonly number[]) {
+  if (!input.season || !download.ready || !download.hash || input.rejectedVersionHashes?.includes(download.hash)) return null;
+  const profile = normalizeStreamingProfile(input.streamingProfile);
+  const ids = new Set<number>();
+  const files: Array<{ episode: number; file: TorBoxFile }> = [];
+  for (const episode of episodes) {
+    const selection = { ...input, episode, episodeName: null, absoluteEpisode: null };
+    const file = selectMediaFile(download, input.season, episode, null, selection);
+    if (!file || ids.has(file.id) || !matchesEpisodeFile(file.name, input.season, episode) ||
+      !nearStreamingTarget(`${download.name} ${file.name}`, file.size, profile, {
+        ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, file.name),
+      })) return null;
+    const name = movieBasename(file.name);
+    const identity = parseReleaseIdentity(name);
+    if (identity.mediaType === "series" && identity.normalizedTitle && !evaluateReleaseIdentity(name, { ...selection, year: null }).accepted) return null;
+    ids.add(file.id);
+    files.push({ episode, file });
+  }
+  return files.some(entry => entry.episode === input.episode) ? files : null;
+}
+
+async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, downloads: TorBoxDownload[],
+  episodes: readonly number[], report: WatchProgress, deadline?: number): Promise<WatchState | null> {
+  if (deadline && deadline - Date.now() < 4500) return null;
+  const season = input.season!;
+  const preset = normalizeStreamingProfile(input.streamingProfile).preset;
+  async function finalizePack(download: TorBoxDownload, magnet: string, score: number) {
+    const files = verifiedSeasonFiles(download, input, episodes);
+    const wanted = files?.find(entry => entry.episode === input.episode);
+    if (!files || !wanted || !download.hash) return null;
+    const hash = download.hash;
+    if (process.env.NOVI_POLICY_STORE === "supabase") {
+      const references = files.flatMap(({ episode, file }) => {
+        const item_key = versionItemKey({ ...input, episode });
+        return item_key ? [{ item_key, hash, torrent_id: download.id, file_id: file.id }] : [];
+      });
+      await Promise.all([
+        writeTorBoxFileReferences(references).catch(() => undefined),
+        publishPreparedSeasonPack(input, preset, files.map(entry => season * 10000 + entry.episode),
+          { hash, magnet, title: download.name, size: download.size }, score),
+      ]);
+    }
+    return { state: "ready", streamHref: `/watch/${download.id}/${wanted.file.id}`, jobId: String(download.id), providerName: "TorBox",
+      releaseTitle: download.name, progress: 1, detail: "Using a verified TorBox season pack." } satisfies WatchState;
+  }
+  for (const download of downloads) {
+    if (!download.ready || !download.hash || download.files.length < episodes.length ||
+      !evaluateReleaseIdentity(completeSeriesTitle(download.name) ?? download.name, { ...input, season: null }).accepted) continue;
+    const result = await finalizePack(download, `magnet:?xt=urn:btih:${download.hash}`, 0);
+    if (result) return result;
+  }
+  const profile = { ...(input.qualityProfile ?? await getPlaybackQuality(databaseBinding(), preset)), streaming: normalizeStreamingProfile(input.streamingProfile) };
+  const query = `${input.title} S${String(season).padStart(2, "0")}`;
+  const { results } = await searchWatchReleases(input, query, false, () => report("indexers"), "season", true);
+  if (deadline && deadline - Date.now() < 3000) return null;
+  const candidates = new Map<string, NormalizedIndexerResult>();
+  for (const candidate of rankEligibleReleases(results, { ...input, cachedPackSearch: true }, profile, [])) {
+    const hash = magnetInfoHash(candidate.sourceUrl ?? "");
+    if (hash && !candidates.has(hash) && !input.rejectedVersionHashes?.includes(hash) && !downloads.some(entry => entry.hash === hash)) candidates.set(hash, candidate);
+    if (candidates.size >= 6) break;
+  }
+  if (!candidates.size) return null;
+  report("cache");
+  const cached = await client.cachedFiles([...candidates.keys()], true, 2000);
+  for (const [hash, candidate] of candidates) {
+    const files = cached.get(hash);
+    if (!files || !verifiedSeasonFiles(cachedDownload(hash, candidate.title, candidate.size ?? null, files), input, episodes)) continue;
+    if (deadline && deadline - Date.now() < 2500) return null;
+    const signal = AbortSignal.timeout(Math.min(4000, Math.max(1, (deadline ?? Date.now() + 4000) - Date.now() - 1200)));
+    await assertQueueLease(false);
+    report("prepare");
+    const job = await client.createTorrent(candidate.sourceUrl!, true, signal);
+    await recordAddedTorrent(job, { hash }, "curated");
+    const pending = { state: "preparing", jobId: job.jobId, providerName: candidate.providerName, releaseTitle: candidate.title,
+      detail: "Preparing a verified TorBox season pack." } satisfies WatchState;
+    if (!job.jobId) return pending;
+    const check = () => client.getDownload(Number(job.jobId), 1000).catch(() => null);
+    let ready = await check();
+    if (!ready?.ready && deadline && deadline - Date.now() >= 4000) {
+      await new Promise(resolve => setTimeout(resolve, 750));
+      ready = await check();
+    }
+    if (!ready?.ready || ready.hash !== hash) return pending;
+    return await finalizePack(ready, candidate.sourceUrl!, candidateScore(candidate, profile, null, input)) ?? pending;
+  }
+  return null;
 }
 
 async function checkSubmittedFile(client: TorBoxClient, input: AcquisitionInput, state: WatchState, hash: string | null | undefined, deadline?: number) {
@@ -678,7 +785,7 @@ function selectionIdentity(input: AcquisitionInput) {
 }
 
 async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], attempt: {
-  selected?: boolean; saveOnly?: boolean; report?: WatchProgress; curated?: CuratedTorrent; broaden?: boolean; verifyFiles?: boolean; nextEpisode?: boolean; deadline?: number;
+  selected?: boolean; saveOnly?: boolean; report?: WatchProgress; curated?: CuratedTorrent; broaden?: boolean; verifyFiles?: boolean; nextEpisode?: boolean; deadline?: number; seasonPackChecked?: boolean;
 } = {}) {
   const releaseLanguage = input.streamingProfile?.releaseLanguage;
   if (!attempt.selected) input=await playbackSelection(input, torbox);
@@ -788,6 +895,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
       && (attempt.nextEpisode || deploymentMode() !== "cloud" || ranked.slice(0, 100).filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? "")).length <= 1)) {
       const queries = [[`${input.title} S${String(input.season).padStart(2, "0")}`, "season"], [input.title, "series"]] as const;
       for (const [query, pack] of queries) {
+        if (pack === "season" && attempt.seasonPackChecked) continue;
         if (attempt.deadline && Date.now() + 3000 >= attempt.deadline) break;
         try {
           const broader = rank((await search(query, pack)).results, true);

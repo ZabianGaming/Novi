@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-28 - Prepare verified season packs and intro markers ahead of playback
+
+- Background next-episode preparation checks for a cached, compatible season
+  pack before adding a single episode. A ready pack replaces automatic season
+  file references and same-preset episode picks. Scheduled TorBox cleanup
+  protects curated packs while retaining saved-file and viewing safeguards.
+- Prepare a marker from the next episode's TorBox runtime when available.
+  Playback checks the source and measured runtime before using it.
+- Retry a transient TorBox connection failure once during playback delivery.
+  Intro lookup diagnostics distinguish HTTP, transport and response failures.
+
 ## 2026-11-28 - Reach TheIntroDB from hosted playback
 
 - Use the Cloudflare Workers redirect mode that returns redirects without

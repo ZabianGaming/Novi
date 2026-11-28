@@ -16,14 +16,14 @@ const show = (firstOfSeasonTwo) => ({
   ],
 });
 
-function fixture(title, claim = true, acquisitionError) {
-  const exports = {}, pending = [], calls = [], traces = [];
+function fixture(title, claim = true, acquisitionError, result = { state: "preparing" }) {
+  const exports = {}, pending = [], calls = [], traces = [], intros = [];
   const dependencies = {
     "../acquisition/preparation-cache.ts": { PreparationCache },
     "../acquisition/service.ts": { startWatch: async (input, _report, options) => {
       calls.push({ input, options });
       if (acquisitionError) throw acquisitionError;
-      return { state: "preparing" };
+      return result;
     } },
     "../acquisition/version-store.ts": { versionAccountScope: () => account },
     "../acquisition/watch-trace.ts": { createWatchTrace: (input, options) => ({
@@ -36,12 +36,13 @@ function fixture(title, claim = true, acquisitionError) {
     }) },
     "../tvdb/client.ts": { TvdbClient: class { async getTitle() { if (title instanceof Error) throw title; return title; } } },
     "./settings.ts": { loadPlaybackSettings: async () => ({ maximumBitRate: 100 }) },
+    "./prepared-episode-intro.ts": { prepareEpisodeIntro: async (...args) => intros.push(args) },
   };
   const source = readFileSync(new URL("../modules/playback/next-episode-preparation.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => dependencies[name], process: { env: { NOVI_POLICY_STORE: "supabase" } }, AbortSignal });
   const profile = async () => ({ preset: "balanced" });
-  return { pending, calls, traces, prepareAfterPlaybackStarts: (session, reader = profile) =>
+  return { pending, calls, traces, intros, prepareAfterPlaybackStarts: (session, reader = profile) =>
     exports.prepareAfterPlaybackStarts(session, undefined, reader) };
 }
 
@@ -56,6 +57,7 @@ test("playback schedules only the immediate aired successor and coalesces repeat
   assert.equal(f.calls[0].input.userId, "viewer");
   assert.equal(f.calls[0].input.streamingProfile.preset, "balanced");
   assert.equal(f.calls[0].options.nextEpisode, true);
+  assert.deepEqual([...f.calls[0].options.seasonEpisodes], [1, 2]);
   assert.equal(f.calls[0].options.currentTorrentId, 9);
   assert.equal(f.traces.length, 1);
   assert.equal(f.traces[0].input.season, 2);
@@ -88,6 +90,14 @@ test("playback schedules only the immediate aired successor and coalesces repeat
   await Promise.all(noProfile.pending);
   assert.equal(noProfile.calls.length, 0);
   assert.equal(noProfile.traces[0].reason, "profile-unavailable");
+});
+
+test("background marker lookup uses the ready successor's exact TorBox file", async () => {
+  const session = { id: "session_test", itemId: first, sourceId: "source_torbox_9_0", userId: "viewer", deviceId: "device", plan: { method: "direct-play" } };
+  const f = fixture(show("2020-01-01"), true, undefined, { state: "ready", streamHref: "/watch/99/2" });
+  f.prepareAfterPlaybackStarts(session);
+  await Promise.all(f.pending);
+  assert.deepEqual(f.intros[0].slice(0, 3), ["item_series_tvdb_42_s2_e1", account, "/watch/99/2"]);
 });
 
 test("the hosted claim is bounded, server scoped and unavailable to normal accounts", async () => {

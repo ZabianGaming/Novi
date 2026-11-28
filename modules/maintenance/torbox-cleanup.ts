@@ -16,8 +16,9 @@ import type { TorBoxDownload } from "../torbox/client.ts";
  * - TorBox still lists it with the same hash, and TorBox's creation time shows
  *   Novi created it (a torrent already in the account when Novi re-added it
  *   predates the record; its record is dropped and the torrent is kept);
- * - it is finished, not AirLocked, not a saved version or default source, and
- *   no account is part-way through it or watched it in the last 30 days.
+ * - it is finished, not AirLocked, not a saved version, default source or
+ *   referenced season pack, and no account is part-way through it or watched
+ *   it in the last 30 days.
  * Each batch re-lists TorBox and re-reads the protections before removing.
  */
 export const TORBOX_CLEANUP_MIN_AGE_DAYS = 14;
@@ -95,7 +96,7 @@ export function createTorBoxCleanupTask(sources: TorBoxCleanupSources = defaultT
     key: "torbox.remove-unused",
     name: "Remove unused TorBox downloads",
     description: "Removes torrents Novi added to TorBox for playback once nothing uses them. Torrents added outside Novi are never touched.",
-    conditions: `Only torrents Novi recorded adding at least ${TORBOX_CLEANUP_MIN_AGE_DAYS} days ago, that TorBox shows Novi created, and that are finished. Keeps AirLocked torrents, saved versions and default sources, and anything part-way watched or watched in the last ${TORBOX_CLEANUP_RECENT_WATCH_DAYS} days. Needs a complete TorBox listing; never runs on an empty one.`,
+    conditions: `Only torrents Novi recorded adding at least ${TORBOX_CLEANUP_MIN_AGE_DAYS} days ago, that TorBox shows Novi created, and that are finished. Keeps AirLocked torrents, saved versions, default sources, referenced season packs, and anything part-way watched or watched in the last ${TORBOX_CLEANUP_RECENT_WATCH_DAYS} days. Needs a complete TorBox listing; never runs on an empty one.`,
     intervalDays: 7,
     // Each removal is one TorBox request; Workers Free allows 50 per invocation.
     batchLimit: 25,

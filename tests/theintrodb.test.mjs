@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { Miniflare } from "miniflare";
 import { introSkipDecision } from "../modules/playback/intro-markers.ts";
-import { lookupTheIntroDb, matchTheIntroDb, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
+import { communityIntroForRuntime, lookupTheIntroDb, matchTheIntroDb, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 
 const episode = { series: 364412, season: 1, episode: 4 };
 const intro = { start_ms: 5004, end_ms: 94053, confidence: 0.99, submission_count: 8 };
@@ -14,7 +14,9 @@ const payload = { tvdb_id: episode.series, type: "tv", season: episode.season, e
 test("matches one corroborated intro to a close, known release group and ignores credits", () => {
   assert.deepEqual(theIntroDbEpisode("item_series_tvdb_364412_s1_e4"), episode);
   assert.equal(theIntroDbEpisode("item_movie_tvdb_364412"), null);
-  assert.deepEqual(matchTheIntroDb(payload, episode, 3415000), { status: "matched", intro: { startSeconds: 5.004, endSeconds: 94.053, durationSeconds: 3415 } });
+  const matched = matchTheIntroDb(payload, episode, 3415000);
+  assert.equal(matched.status, "matched");
+  assert.deepEqual(matched.intro, { startSeconds: 5.004, endSeconds: 94.053, durationSeconds: 3415 });
   assert.equal(matchTheIntroDb({ ...payload, intro: [{ ...intro, start_ms: null }] }, episode, 3415000).intro.startSeconds, 0);
 });
 
@@ -48,6 +50,13 @@ test("a small runtime mismatch keeps the intro start and adds only the excess to
     assert.equal(matchTheIntroDb({ ...cut, intro: [{ ...marker, ...weak }] }, episode, 3381000).approximateIntro, undefined);
   }
   assert.equal(matchTheIntroDb({ ...cut, recap: [{ start_ms: 0, end_ms: 8000 }] }, episode, 3380000).approximateIntro, undefined);
+});
+
+test("a prepared reference is revalidated against the browser runtime", () => {
+  const reference = { startSeconds: 5.004, endSeconds: 99.155, durationSeconds: 3563, allowApproximation: true };
+  assert.deepEqual(communityIntroForRuntime(reference, 3565000), { approximate: false, intro: { startSeconds: 5.004, endSeconds: 99.155, durationSeconds: 3565 } });
+  assert.equal(communityIntroForRuntime(reference, 3567000).intro.endSeconds, 97.155);
+  assert.equal(communityIntroForRuntime(reference, 3568100), undefined);
 });
 
 test("retries a transient provider failure once and treats a missing episode as final", async () => {

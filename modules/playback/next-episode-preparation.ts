@@ -8,6 +8,7 @@ import type { StreamingProfile } from "../profiles/streaming-profile.ts";
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { TvdbClient, type TitleDetail } from "../tvdb/client.ts";
 import { loadPlaybackSettings } from "./settings.ts";
+import { prepareEpisodeIntro } from "./prepared-episode-intro.ts";
 import type { PlaybackSession } from "./session-types.ts";
 
 const preparations = new PreparationCache<void>(10 * 60_000, 32, 2);
@@ -69,11 +70,13 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
         const streamingProfile = await readStreamingProfile();
         if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
         const query = `${title.name} S${String(next.seasonNumber).padStart(2, "0")}E${String(next.episodeNumber).padStart(2, "0")}`;
+        const seasonEpisodes = title.seasons.find(entry => entry.seasonNumber === next.seasonNumber)?.episodes ?? [];
+        const numberedEpisodes = [...new Set(seasonEpisodes.map(entry => entry.episodeNumber).filter(number => Number.isSafeInteger(number) && number > 0))];
         const input: AcquisitionInput = {
           mediaType: "series", tvdbId: title.tvdbId, title: title.name, year: title.year, imdbId: title.imdbId,
           isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
           season: next.seasonNumber, episode: next.episodeNumber, absoluteEpisode: next.absoluteNumber, episodeName: next.name,
-          runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: title.seasons.find(entry => entry.seasonNumber === next.seasonNumber)?.episodes.length,
+          runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: numberedEpisodes.length,
           scope: "next episode", query, userId: session.userId, deviceId: session.deviceId, deviceProfile: device.profile, devicePlatform: device.platform,
           serverPlaybackSettings: settings, streamingProfile, directOnly: session.plan.method === "direct-play",
           hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs),
@@ -84,10 +87,13 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
         const currentTorrentId = Number(/^source_torbox_(\d+)_\d+$/.exec(session.sourceId)?.[1]);
         try {
           const result = await startWatch(input, trace.report, {
-            nextEpisode: true, deadline, currentTorrentId: Number.isSafeInteger(currentTorrentId) ? currentTorrentId : undefined,
+            nextEpisode: true, deadline, seasonEpisodes: numberedEpisodes,
+            currentTorrentId: Number.isSafeInteger(currentTorrentId) ? currentTorrentId : undefined,
           });
           if (result.state === "ready" || result.state === "preparing") await trace.finish(result);
           else await trace.finish(result, "skipped", Date.now() + 3000 >= deadline ? "deadline" : "no-playable-source");
+          if (result.state === "ready") await prepareEpisodeIntro(
+            `item_series_tvdb_${title.tvdbId}_s${next.seasonNumber}_e${next.episodeNumber}`, account, result.streamHref, deadline);
         } catch (error) {
           const code = error && typeof error === "object" && "code" in error ? error.code : null;
           if (Date.now() >= deadline || code === "preparation_deadline") await trace.finish(undefined, "skipped", "deadline");

@@ -90,11 +90,11 @@ export class TorBoxClient {
     return { url, mediaType: "application/vnd.apple.mpegurl", size: null, releaseName: download.name, fileName: file.name, ...(providerOutput ? { providerOutput } : {}) };
   }
 
-  async createTorrent(magnet: string, cachedOnly: boolean): Promise<TorBoxJob> {
+  async createTorrent(magnet: string, cachedOnly: boolean, signal?: AbortSignal): Promise<TorBoxJob> {
     if (!isMagnet(magnet)) throw new TorBoxClientError("Enter a valid BitTorrent magnet URI.", 400, "invalid_magnet");
     const body = new FormData();
     body.set("magnet", magnet);
-    return this.submitTorrent(body, cachedOnly);
+    return this.submitTorrent(body, cachedOnly, signal);
   }
 
   async createTorrentFile(file: Uint8Array, filename: string, cachedOnly: boolean): Promise<TorBoxJob> {
@@ -105,12 +105,12 @@ export class TorBoxClient {
     return this.submitTorrent(body, cachedOnly);
   }
 
-  private async submitTorrent(body: FormData, cachedOnly: boolean): Promise<TorBoxJob> {
+  private async submitTorrent(body: FormData, cachedOnly: boolean, signal?: AbortSignal): Promise<TorBoxJob> {
     body.set("add_only_if_cached", String(cachedOnly));
     body.set("seed", "3");
     body.set("allow_zip", "false");
     this.forgetAccountListing();
-    const payload = await this.call("torrents/createtorrent", { method: "POST", body }).finally(() => this.forgetAccountListing());
+    const payload = await this.call("torrents/createtorrent", { method: "POST", body, signal }).finally(() => this.forgetAccountListing());
     const data = payload.data && typeof payload.data === "object" && !Array.isArray(payload.data) ? payload.data as Record<string, unknown> : {};
     const rawId = data.torrent_id ?? data.id;
     return {
@@ -163,10 +163,14 @@ export class TorBoxClient {
 
   /** Runtime in seconds; TorBox reports it only in stream metadata ("1:20:31.538503"). */
   async getWebVideoDuration(webId: number, fileId: number): Promise<number | null> {
-    const params = new URLSearchParams({ id: String(webId), file_id: String(fileId), type: "webdownload", scrobbling_enabled: "false" });
-    const payload = await this.call(`stream/createstream?${params}`, { method: "GET" });
+    return this.getVideoDuration(webId, fileId, "web");
+  }
+
+  async getVideoDuration(id: number, fileId: number, kind: TorBoxSourceKind = "torrent", signal?: AbortSignal): Promise<number | null> {
+    const params = new URLSearchParams({ id: String(id), file_id: String(fileId), type: kind === "web" ? "webdownload" : "torrent", scrobbling_enabled: "false" });
+    const payload = await this.call(`stream/createstream?${params}`, { method: "GET", signal });
     const data = payload.data as { id?: unknown; file_id?: unknown; metadata?: { video?: { duration?: unknown } } } | undefined;
-    if (data?.id !== webId || data.file_id !== fileId) return null;
+    if (data?.id !== id || data.file_id !== fileId) return null;
     return parseStreamDuration(data.metadata?.video?.duration);
   }
 
@@ -382,7 +386,9 @@ export class TorBoxClient {
       });
     } catch (error) {
       if (init.signal?.aborted) throw error;
-      await reportFailure({ code: "torbox.unreachable", category: "torbox", severity: "warning", message: "TorBox could not be reached.", subject: path.split("?")[0] });
+      await reportFailure({ code: "torbox.unreachable", category: "torbox", severity: "warning", message: "TorBox could not be reached.",
+        subject: path.split("?")[0], detail: { method: init.method ?? "GET",
+          reason: error instanceof Error && error.name === "TimeoutError" ? "timeout" : "transport" } });
       throw new TorBoxClientError("TorBox could not be reached.", 502, "torbox_unavailable");
     }
     if (response.status >= 300 && response.status < 400) throw new TorBoxClientError("TorBox returned an unexpected redirect.", 502, "torbox_redirect_blocked");
