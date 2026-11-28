@@ -64,14 +64,22 @@ function fixture(path, overrides = {}) {
     rotateToken() { return operation("rotate", state.session); }
   };
   const delivery = { session: state.session, payload: { userId: "viewer" }, source: state.source };
+  const authClient = {};
   const dependencies = {
     "@/modules/playback/direct-renewal": { claimDirectRenewal: () => operation("renewal", state.renewal ?? { state: "allowed", retryAfterSeconds: 0 }) },
     "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => state.cloud !== false },
     "@/modules/media-sources/cloud-store": { SourceStorageError, sourceRecord: () => operation("source", state.source) },
-    "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
+    "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user, createSupabaseServerClient: async () => authClient },
     "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: repository, InvalidSessionTransitionError: InvalidTransition },
-    "@/modules/playback/next-episode-preparation": { prepareAfterPlaybackStarts: () => { calls.push("prepare"); } },
+    "@/modules/playback/next-episode-preparation": { prepareAfterPlaybackStarts: (_session, _database, readProfile) => {
+      calls.push("prepare"); state.readProfile = readProfile;
+    } },
+    "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async (userId, client) => {
+      assert.equal(userId, state.user.id);
+      assert.equal(client, authClient);
+      return { preset: "balanced" };
+    } },
     "@/modules/playback/transcode-repository": { D1TranscodeRepository: class {} },
     "@/modules/library/quality": quality,
     "@/modules/library/client": { LocalLibraryClient: class {} },
@@ -95,6 +103,7 @@ test("the start route schedules preparation only after a successful owned playba
   const f = fixture("start/route.ts"); f.state.session.state = "playing";
   assert.equal((await invoke(f)).status, 200);
   assert.deepEqual(f.calls, ["transition", "prepare"]);
+  assert.deepEqual(await f.state.readProfile(), { preset: "balanced" });
   const missing = fixture("start/route.ts", { session: null });
   assert.equal((await invoke(missing)).status, 404);
   assert.deepEqual(missing.calls, ["transition"]);

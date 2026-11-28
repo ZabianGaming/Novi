@@ -1,46 +1,5 @@
 # Changelog
 
-## 2026-11-26 - Look up Skip Intro markers in TheIntroDB
-
-- Use anonymous TheIntroDB v4 reads as a fallback for manual Skip Intro on web
-  and standalone TV. Match a known runtime group and require corroboration.
-- Keep reviewed file markers first and log community lookup outcomes. Credits
-  autoplay continues to use verified final credits.
-
-## 2026-11-26 - Offer Next Episode after final credits begin
-
-- Browser and standalone TV playback offer Next Episode five seconds into a
-  verified final-credits sequence, with a cancelable ten-second autoplay countdown.
-  The hosted TV prompt stays available when transport controls auto-hide.
-- Use reviewed markers for the selected file and delivery, or an explicit
-  terminal Final Credits chapter from an existing Novi probe. Preserve the
-  standalone TV end-of-playback fallback for unmarked episodes.
-
-## 2026-11-26 - Raise and restyle Skip Intro
-
-- Keep the browser action outside the auto-hiding playback controls, raise it
-  above the desktop control bar, and use a white button across players.
-
-## 2026-11-26 - Accept separately reviewed TorBox conversion intro markers
-
-- Allow Skip Intro on a TorBox-compatible stream when its exact file and
-  converted timeline have a reviewed marker. Original-file markers stay scoped
-  to original-timeline deliveries.
-
-## 2026-11-26 - Log Skip Intro visibility in playback activity
-
-- Record whether the browser showed Skip Intro, lacked a marker, used TorBox
-  provider conversion, or suppressed the button on the current timeline.
-  Send each status at most once per episode playback session.
-
-## 2026-11-26 - Pilot Skip Intro for exact playback sources
-
-- Carry optional intro markers in playback delivery for episodes. The browser
-  and standalone TV players offer Skip Intro during the marked sequence and
-  seek to two seconds before its end.
-- Use explicitly named intro chapters when a Novi delivery probe is already
-  running, or optional reviewed markers for a specific episode and source.
-
 ## 2026-11-28 - Keep the signed-in account available for next-episode preparation
 
 - Background next-episode preparation reuses the authenticated playback request's
@@ -139,6 +98,47 @@
 - The desktop app can review overlapping packs and explicitly promote a verified
   pack to the manual default. Publishing rechecks coverage and protects manual
   mappings through the additive `202611270001_coverage_aware_curation.sql` migration.
+## 2026-11-26 - Look up Skip Intro markers in TheIntroDB
+
+- Use anonymous TheIntroDB v4 reads as a fallback for manual Skip Intro on web
+  and standalone TV. Match a known runtime group and require corroboration.
+- Keep reviewed file markers first and log community lookup outcomes. Credits
+  autoplay continues to use verified final credits.
+
+## 2026-11-26 - Offer Next Episode after final credits begin
+
+- Browser and standalone TV playback offer Next Episode five seconds into a
+  verified final-credits sequence, with a cancelable ten-second autoplay countdown.
+  The hosted TV prompt stays available when transport controls auto-hide.
+- Use reviewed markers for the selected file and delivery, or an explicit
+  terminal Final Credits chapter from an existing Novi probe. Preserve the
+  standalone TV end-of-playback fallback for unmarked episodes.
+
+## 2026-11-26 - Raise and restyle Skip Intro
+
+- Keep the browser action outside the auto-hiding playback controls, raise it
+  above the desktop control bar, and use a white button across players.
+
+## 2026-11-26 - Accept separately reviewed TorBox conversion intro markers
+
+- Allow Skip Intro on a TorBox-compatible stream when its exact file and
+  converted timeline have a reviewed marker. Original-file markers stay scoped
+  to original-timeline deliveries.
+
+## 2026-11-26 - Log Skip Intro visibility in playback activity
+
+- Record whether the browser showed Skip Intro, lacked a marker, used TorBox
+  provider conversion, or suppressed the button on the current timeline.
+  Send each status at most once per episode playback session.
+
+## 2026-11-26 - Pilot Skip Intro for exact playback sources
+
+- Carry optional intro markers in playback delivery for episodes. The browser
+  and standalone TV players offer Skip Intro during the marked sequence and
+  seek to two seconds before its end.
+- Use explicitly named intro chapters when a Novi delivery probe is already
+  running, or optional reviewed markers for a specific episode and source.
+
 ## 2026-11-26 - Diagnose two preview playback failures
 
 - The Grey’s Anatomy S1E1 search coincided with a Torrentio rate limit, and the
