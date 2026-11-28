@@ -425,10 +425,10 @@
     context.startOver = startOver === true;
     context.nextEpisode = nextEpisode;
     context.episodeAutoplay = titlePlayback && titlePlayback.episodeAutoplay !== false;
-    player.open(context, button, nextEpisode ? function (isCurrent) {
+    player.open(context, button, nextEpisode ? function (isCurrent, commit) {
       authorized("next-episode" + titleQuery(item) + "&episodeId=" + nextEpisode.tvdbId, requestController.signal)
         .catch(function () { return {}; }).then(function (data) {
-          if (isCurrent()) playTitle(item, nextEpisode, button, data.next);
+          if (isCurrent()) { commit(); playTitle(item, nextEpisode, button, data.next); }
         });
     } : null);
   }

@@ -1,0 +1,62 @@
+import type { IntroMarker } from "./intro-markers.ts";
+
+type Episode = { series: number; season: number; episode: number };
+type Lookup = { status: "matched"; intro: IntroMarker } | { status: "no-data" | "version-mismatch" | "ambiguous" | "unavailable"; intro?: never };
+const cache = new Map<string, { result: Lookup; expiresAt: number }>();
+let backoffUntil = 0;
+
+export function theIntroDbEpisode(itemId: string): Episode | null {
+  const match = /^item_series_tvdb_([1-9]\d{0,11})_s(\d{1,6})_e(\d{1,6})$/.exec(itemId);
+  return match ? { series: Number(match[1]), season: Number(match[2]), episode: Number(match[3]) } : null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+export function matchTheIntroDb(payload: unknown, episode: Episode, durationMs: number): Lookup {
+  if (!isRecord(payload) || payload.type !== "tv" || payload.tvdb_id !== episode.series || payload.season !== episode.season || payload.episode !== episode.episode) return { status: "ambiguous" };
+  if (payload.intro == null || Array.isArray(payload.intro) && !payload.intro.length) return { status: "no-data" };
+  const groupDuration = payload.group_duration_ms;
+  if (typeof groupDuration !== "number" || !Number.isFinite(groupDuration) || Math.abs(groupDuration - durationMs) > 2_000) return { status: "version-mismatch" };
+  if (!Array.isArray(payload.intro) || payload.intro.length !== 1 || !isRecord(payload.intro[0])) return { status: "ambiguous" };
+  const { start_ms, end_ms, confidence, submission_count } = payload.intro[0];
+  const start = start_ms === null ? 0 : start_ms;
+  if (typeof start !== "number" || typeof end_ms !== "number" || !Number.isFinite(start) || !Number.isFinite(end_ms) || start < 0 ||
+      end_ms > durationMs / 2 || end_ms - start < 5_000 || end_ms - start > 120_000 ||
+      typeof confidence !== "number" || !Number.isFinite(confidence) || confidence < 0.9 || confidence > 1 ||
+      typeof submission_count !== "number" || !Number.isInteger(submission_count) || submission_count < 2) return { status: "ambiguous" };
+  const conflictsWithRecap = Array.isArray(payload.recap) && payload.recap.some(recap => isRecord(recap) &&
+    (recap.start_ms === null || typeof recap.start_ms === "number" && recap.start_ms < end_ms) && typeof recap.end_ms === "number" && recap.end_ms > start);
+  return conflictsWithRecap ? { status: "ambiguous" } : { status: "matched", intro: { startSeconds: start / 1000, endSeconds: end_ms / 1000, durationSeconds: durationMs / 1000 } };
+}
+
+/** Public, read-only episode lookup. Cache by public identity and full duration rather than a provider URL. */
+export async function lookupTheIntroDb(episode: Episode, durationMs: number, send: typeof fetch = fetch): Promise<Lookup> {
+  const key = `${episode.series}:${episode.season}:${episode.episode}:${durationMs}`;
+  const now = Date.now();
+  const cached = cache.get(key);
+  if (cached && cached.expiresAt > now) return cached.result;
+  if (now < backoffUntil) return { status: "unavailable" };
+  const url = new URL("https://api.theintrodb.org/v4/media");
+  url.search = new URLSearchParams({ tvdb_id: String(episode.series), season: String(episode.season), episode: String(episode.episode),
+    duration_ms: String(durationMs), details: "true", merge_unknown: "false" }).toString();
+  let result: Lookup;
+  try {
+    const response = await send(url, { headers: { accept: "application/json" }, redirect: "error", signal: AbortSignal.timeout(2_500) });
+    if (response.status === 429) {
+      const retry = response.headers.get("retry-after");
+      const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? (Date.parse(retry) - Date.now()) / 1000 : NaN;
+      backoffUntil = Date.now() + (Number.isFinite(seconds) ? Math.min(86_400, Math.max(1, seconds)) : 60) * 1000;
+    }
+    if (!response.ok) {
+      await response.body?.cancel();
+      result = response.status === 404 ? { status: "no-data" } : { status: "unavailable" };
+    } else result = matchTheIntroDb(await response.json(), episode, durationMs);
+  } catch { result = { status: "unavailable" }; }
+  const ttl = result.status === "matched" ? 3_600_000 : result.status === "unavailable" ? 30_000 : 600_000;
+  cache.delete(key);
+  if (cache.size >= 256) cache.delete(cache.keys().next().value!);
+  cache.set(key, { result, expiresAt: Date.now() + ttl });
+  return result;
+}

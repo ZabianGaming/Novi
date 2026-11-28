@@ -91,6 +91,22 @@ the phone received every byte. Native Safari does not expose all HLS requests to
 JavaScript; pair delivery records with the client's buffer and error snapshots.
 Session startup failures record the worker error code and status separately.
 
+The browser episode player reports `playback.client.intro-button` in the same
+activity log, once per status per session. `introStatus: shown` means Novi
+displayed Skip Intro. `no-marker` means the delivery supplied no intro marker,
+and `provider-conversion` identifies TorBox's alternate delivery path without a
+reviewed marker for its timeline. A received
+marker can also report `duration-mismatch`, `timeline-unavailable`, or why the
+button was suppressed at the current playhead. `after-intro` includes the final
+two-second lead-in, when a skip would seek backward. `hasIntroMarker` records
+whether the client received a marker. Use a fresh playback attempt on preview
+to capture these events.
+
+`playback.client.intro-provider` reports the optional TheIntroDB lookup
+outcome. `matched` is a candidate accepted for manual Skip Intro. `no-data`,
+`version-mismatch`, `ambiguous`, and `unavailable` explain why no community
+marker was applied. Use `intro-button` to see whether it actually appeared.
+
 Logs apply to new attempts after refreshing Novi; past Safari events cannot be
 reconstructed. Diagnostic failure does not interrupt video playback.
 
