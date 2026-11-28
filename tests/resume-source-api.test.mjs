@@ -45,7 +45,10 @@ function fixture(overrides={}) {
     '@/modules/playback/progress-policy':policy,
     '@/modules/playback/href':href,
     '@/app/watch/playback-target':target,
-    '@/modules/torbox/client':{TorBoxClientError:ProviderError,TorBoxClient:class {async getDownload(id){calls.push(['download',id]);if(state.verificationDelay)await new Promise(resolve=>setTimeout(resolve,state.verificationDelay));if(state.error)throw state.error;return state.download;}}},
+    '@/modules/torbox/client':{TorBoxClientError:ProviderError,TorBoxClient:class {
+      async getDownload(id){calls.push(['download',id]);if(state.verificationDelay)await new Promise(resolve=>setTimeout(resolve,state.verificationDelay));if(state.error)throw state.error;return state.download;}
+      async supportsWebStreaming(){state.streamingChecks=(state.streamingChecks??0)+1;return Boolean(state.providerStreaming);}
+    }},
     '@/modules/library/client':{LocalLibraryError:ProviderError,LocalLibraryClient:class {async importStatus(){if(state.error)throw state.error;return state.asset;}async verifyAssets(ids){return {results:[{id:ids[0],exists:state.exists}]};}}},
   }, { NOVI_POLICY_STORE: state.manualLibrary ? "supabase" : undefined });
   return {state,calls,traces,request:async(input={})=>route.POST(new Request('https://novi.test/api/v1/playback/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tvdbId:10,mediaType:'movie',deviceId:'phone',...input})}))};
@@ -67,6 +70,30 @@ test('resume skips a known unsupported HEVC copy for direct playback without rej
  const values={device:{profile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}},download:{id:25,ready:true,name:"Example.HEVC",files:[{id:2,streamable:true,name:"Example.x265.mp4"}]}};
  assert.equal((await(await fixture(values).request()).json()).state,'missing');
  assert.equal((await(await fixture({...values,directStreaming:false}).request()).json()).state,'ready','Novi conversion remains eligible');
+});
+
+test('a mapped H.264 MKV resumes on an MP4-only browser when TorBox can deliver it', async () => {
+ const hash='a'.repeat(40), name='Example.S02E06.720p.WEBRip.x264.mkv';
+ const file={id:2,name,size:100,streamable:true};
+ const version={torrent_id:25,file_id:2,hash,file_path:name,file_size:100};
+ const f=fixture({
+   sourceItem:'item_series_tvdb_10_s2_e6',
+   device:{id:'phone',profile:{directPlayProfiles:[{container:['mp4'],videoCodecs:['h264'],audioCodecs:['aac']}]}},
+   manualLibrary:{versions:[version],defaultEdition:null}, providerStreaming:true,
+   download:{id:25,hash,ready:true,name:'Example.S02.720p.x264',files:[file]},
+ });
+ Object.assign(f.state.history[0], {key:'series:10:s2:e6',mediaType:'series',seasonNumber:2,episodeNumber:6,
+   playbackHref:'/watch/25/2?tvdbId=10&mediaType=series&name=Example&season=2&episode=6'});
+ const target={mediaType:'series',season:2,episode:6};
+ const response=await f.request(target);
+ assert.equal(response.status,200);
+ const url=new URL((await response.json()).streamHref,'https://novi.test');
+ assert.equal(url.pathname,'/watch/25/2');
+ assert.equal(url.searchParams.get('resumePosition'),'85');
+ assert.equal(url.searchParams.has('manual'),false);
+ assert.equal(f.state.streamingChecks,1);
+ f.state.providerStreaming=false;
+ assert.equal((await f.request(target)).status,409);
 });
 test('English-only resume skips a foreign-tagged saved file', async () => {
   const download = { id: 25, ready: true, name: "Example.1080p.WEB-DL", files: [

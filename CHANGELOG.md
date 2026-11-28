@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 - Resume files that played through TorBox conversion
+
+- Resume accepts the same eligible TorBox remux or conversion path as a new
+  playback session, so a saved file can resume on a browser that needs it.
+
 ## 2026-11-28 - Overlap playback discovery and cache verification
 
 - Watch Now starts a short TorBox file check when an indexer returns eligible

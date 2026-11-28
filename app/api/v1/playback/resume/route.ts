@@ -94,7 +94,8 @@ export async function POST(request: Request) {
     if (target.torrentId && target.fileId) {
       const torrentId = Number(target.torrentId); const fileId = Number(target.fileId);
       if (!integer(torrentId, 1) || !integer(fileId, 0)) return missing();
-      const download = await new TorBoxClient().getDownload(torrentId);
+      const torbox = new TorBoxClient();
+      const download = await torbox.getDownload(torrentId);
       if (manualVersion && (!download?.ready || mappedFile(manualVersion, download)?.id !== fileId)) return problem(409, "saved_version_unavailable", "Your previously watched saved version is unavailable. Choose another version or Start over; Novi has kept your place.");
       if (!download) return missing();
       const acceptsLanguage = (name: string) => acceptsPlaybackLanguage(name, context.isAnime, streamingProfile.releaseLanguage, saved.name, context.episodeName);
@@ -105,7 +106,12 @@ export async function POST(request: Request) {
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return unavailable();
       const file = download.files.find(file => file.id === fileId)!;
       if (!acceptsLanguage(file.name)) return unavailable();
-      if (!manualAttempt && await directStreamingEnabled() && !directFormatAllowed(file.name, { directOnly: true, deviceProfile: device.profile }, download.name)) return unavailable();
+      if (!manualAttempt && await directStreamingEnabled()) {
+        const format = { directOnly: true, deviceProfile: device.profile };
+        if (!directFormatAllowed(file.name, format, download.name)
+          && (!directFormatAllowed(file.name, { ...format, providerStreaming: true }, download.name)
+            || !await torbox.supportsWebStreaming())) return unavailable();
+      }
       if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
       }
