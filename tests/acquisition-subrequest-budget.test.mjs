@@ -160,7 +160,7 @@ function service(downloads, rows = []) {
    listDownloads = count("listDownloads", async options => { assert.ok(options?.maxAgeMs > 0, "playback lookups may share a recent listing"); return downloads; });
    getDownload = count("getDownload", async id => downloads.find(download => download.id === id) ?? null);
    cachedHashes = count("cachedHashes", async hashes => new Set(hashes));
-   cachedFiles = count("cachedFiles", async () => new Map());
+   cachedFiles = count("cachedFiles", async hashes => new Map(hashes.map(hash => [hash, [{ name: "Example.2020.720p.x264.mp4", size: 1e9, mediaType: "video/mp4" }]])));
    createTorrent = count("createTorrent", async () => ({ jobId: "99", detail: "Prepared" }));
   } },
  };
@@ -177,10 +177,13 @@ test("a cold acquisition reads each setting once and lists the TorBox account on
  assert.equal(counts.playbackSettings ?? 0, 0, "the route's playback settings are reused");
  assert.equal(counts.listDownloads, 1);
  assert.equal(counts.search, 1);
+ assert.equal(counts.cachedFiles, 1, "cached candidates share a bounded file-metadata request");
+ assert.equal(counts.getDownload, 1, "the first readiness check uses only the submitted torrent ID");
  // Storage and provider calls the service makes directly. The federated search
- // adds two cache round trips plus one request per provider on top.
+ // adds two cache round trips plus one request per provider on top. The cached
+ // path gets one metadata batch and one short readiness request.
  const total = Object.values(counts).reduce((sum, value) => sum + value, 0);
- assert.ok(total <= 14, `cold acquisition made ${total} direct calls: ${JSON.stringify(counts)}`);
+ assert.ok(total <= 15, `cold acquisition made ${total} direct calls: ${JSON.stringify(counts)}`);
 });
 
 test("polling a job TorBox has not listed yet never downloads the whole account", async () => {

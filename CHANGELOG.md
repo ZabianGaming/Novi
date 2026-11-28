@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-28 - Verify cached playback files before adding them
+
+- Watch Now checks the cached files of up to ten top-ranked releases before
+  choosing an exact match. It skips incompatible files and checks the next
+  candidate instead.
+- Check the submitted TorBox job immediately after a cached add. A ready file
+  with the expected hash can start playback before the first client poll.
+
 ## 2026-11-28 - Keep playback discovery moving when an indexer stalls
 
 - Start and record searches for available providers while busy providers wait

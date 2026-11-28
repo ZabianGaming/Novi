@@ -63,13 +63,13 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "../torbox/client": { TorBoxClientError: class extends Error {}, TorBoxClient: class {
       async supportsWebStreaming() { return library?.providerStreaming ?? false; }
       async listDownloads() { counts.account++; return downloads; }
-      async getDownload(id) {
+      async getDownload(id, timeoutMs) {
         if (library?.providerError) throw library.providerError;
-        if (discovery?.prepared?.id === id) return discovery.prepared;
+        if (discovery?.prepared?.id === id) { assert.equal(timeoutMs, 1000); return discovery.prepared; }
         return downloads.find(download => download.id === id) ?? null;
       }
       async cachedHashes(hashes) { counts.cache++; return new Set(cached ? hashes : []); }
-      async cachedFiles() { return discovery?.files ?? (curatedFiles ? new Map([[hash, curatedFiles]]) : new Map()); }
+      async cachedFiles(hashes) { return discovery?.files ?? new Map(cached ? hashes.map(value => [value, curatedFiles ?? ready.files]) : []); }
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
@@ -93,6 +93,24 @@ test("an unavailable indexer source is tried once before Watch Now uses the next
   assert.equal((await f.start()).jobId, "99");
   assert.deepEqual(attempts, [failed.sourceUrl]);
   assert.deepEqual(f.added.map(add => add.hash), ["c".repeat(40)]);
+});
+
+test("Watch Now skips an incompatible cached file and returns the ready replacement without polling", async () => {
+  const incompatible = magnet("Example.2020.720p.x264", "b");
+  const compatible = magnet("Example.2020.720p.x264", "c");
+  const prepared = { ...ready, id: 99, hash: "c".repeat(40) };
+  const discovery = {
+    results: { exact: [incompatible, compatible] },
+    files: new Map([["b".repeat(40), [{ ...ready.files[0], name: "Example.2020.720p.HEVC.mkv" }]], [prepared.hash, ready.files]]),
+    prepared,
+  };
+  const verified = fixture([], true, [], undefined, undefined, undefined, discovery);
+  assert.equal((await verified.start()).streamHref, "/watch/99/0");
+  assert.deepEqual(verified.added.map(add => add.hash), [prepared.hash]);
+  assert.equal(verified.stored[0].hash, prepared.hash);
+  const differentHash = fixture([], true, [], undefined, undefined, undefined, { ...discovery, prepared: { ...prepared, hash } });
+  assert.equal((await differentHash.start()).state, "preparing");
+  assert.equal(differentHash.stored.length, 0);
 });
 
 test("Watch Now broadens a miss and only adds the cached pack containing the requested file", async t => {
@@ -193,7 +211,11 @@ test("a verified curated file skips live search while a wrong file falls back", 
   const verified = fixture([], true, [], ready.files);
   assert.equal((await verified.start()).detail, "Preparing a saved TorBox release.");
   assert.equal(verified.counts.searches, 0);
-  const wrong = fixture([], true, [], [{ ...ready.files[0], name: "Different.Movie.2020.720p.x264.mp4" }]);
+  const wrongFile = { ...ready.files[0], name: "Different.Movie.2020.720p.x264.mp4" };
+  const alternative = magnet("Example.2020.720p.x264", "b");
+  const wrong = fixture([], true, [], [wrongFile], undefined, undefined, {
+    results: { exact: [alternative] }, files: new Map([[hash, [wrongFile]], ["b".repeat(40), ready.files]]),
+  });
   assert.equal((await wrong.start()).detail, "Using a cached TorBox release: Example.2020.720p.x264. Preparing playback…");
   assert.equal(wrong.counts.searches, 1);
 });
@@ -209,7 +231,7 @@ test("a playable account copy starts immediately even outside the soft size/qual
 test("an account miss reads metadata once, then reports actual search, cache check and preparation", async () => {
   const f = fixture([]);
   assert.equal((await f.start()).jobId, "99");
-  assert.deepEqual(f.stages, ["account", "releases", "indexers", "cache", "prepare"]);
+  assert.deepEqual(f.stages, ["account", "releases", "indexers", "cache", "cache", "prepare"]);
   assert.deepEqual(f.counts, { account: 1, searches: 1, cache: 1, creates: 1, policy: 1 });
 });
 

@@ -2,9 +2,10 @@ import type { NormalizedIndexerResult } from "../indexers/types.ts";
 import { magnetInfoHash, torrentInfoHash } from "./torrent-hash.ts";
 
 export type TorrentSource = { magnet?: string; file?: Uint8Array; filename?: string };
+type CachedCandidate = { hash: string; candidate: NormalizedIndexerResult };
 
 /** Bound source lookups; batch cache checks and retain the existing release rank. */
-export async function findCachedRelease(ranked: NormalizedIndexerResult[], resolve: (candidate: NormalizedIndexerResult) => Promise<TorrentSource>, check: (hashes: string[]) => Promise<Set<string>>, excludedHashes: ReadonlySet<string> = new Set(), limit = 1) {
+export async function findCachedRelease(ranked: NormalizedIndexerResult[], resolve: (candidate: NormalizedIndexerResult) => Promise<TorrentSource>, check: (hashes: string[]) => Promise<Set<string>>, excludedHashes: ReadonlySet<string> = new Set(), limit = 1, verify?: (candidates: CachedCandidate[]) => Promise<ReadonlySet<string>>) {
   const candidates = ranked.slice(0, 100);
   const entries = candidates.map((candidate) => ({ candidate, hash: magnetInfoHash(candidate.sourceUrl || ""), source: null as TorrentSource | null, failed: false }));
   const directHashes = entries.flatMap((entry) => entry.hash && !excludedHashes.has(entry.hash) ? [entry.hash] : []);
@@ -26,12 +27,15 @@ export async function findCachedRelease(ranked: NormalizedIndexerResult[], resol
   const hashes = unresolved.flatMap((entry) => entry.hash && !excludedHashes.has(entry.hash) ? [entry.hash] : []);
   if (hashes.length) for (const hash of await check(hashes)) cached.add(hash);
   const seen = new Set<string>();
-  const selections = entries.filter(entry => {
-    if (!entry.hash || excludedHashes.has(entry.hash) || !cached.has(entry.hash) || seen.has(entry.hash)) return false;
-    seen.add(entry.hash); return true;
-  }).slice(0, Math.max(1, Math.min(3, limit))).map(entry => ({ hash: entry.hash!, candidate: entry.candidate, source: entry.source }));
+  const cachedEntries = entries.flatMap(entry => {
+    if (!entry.hash || excludedHashes.has(entry.hash) || !cached.has(entry.hash) || seen.has(entry.hash)) return [];
+    seen.add(entry.hash);
+    return [{ hash: entry.hash, candidate: entry.candidate, source: entry.source }];
+  });
+  const verified = verify && cachedEntries.length ? await verify(cachedEntries.slice(0, 10)) : cached;
+  const selections = cachedEntries.filter(entry => verified.has(entry.hash)).slice(0, Math.max(1, Math.min(3, limit)));
   const selected = selections[0];
   return { selections, selected: selected ? { candidate: selected.candidate, source: selected.source ?? await resolve(selected.candidate) } : null,
-    excluded: new Set(entries.filter(entry => entry.failed || (entry.hash && excludedHashes.has(entry.hash))).map(entry => entry.candidate)),
+    excluded: new Set(entries.filter(entry => entry.failed || (entry.hash && (excludedHashes.has(entry.hash) || cached.has(entry.hash) && !verified.has(entry.hash)))).map(entry => entry.candidate)),
     resolved: new Map(entries.filter((entry) => entry.source).map((entry) => [entry.candidate, entry.source!])) };
 }

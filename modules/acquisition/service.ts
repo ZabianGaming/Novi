@@ -97,19 +97,19 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
   if (options.deadline && Date.now() >= options.deadline) return current;
   const pick = await lookupCuratedTorrent(input, normalizeStreamingProfile(input.streamingProfile).preset);
   const curated = pick && await startCuratedWatch(client, pick, input, downloads, report, options.deadline);
-  if (curated && pick) return options.nextEpisode ? preparedEpisodeState(client, input, curated, pick.hash, options.deadline) : curated;
+  if (curated && pick) return checkSubmittedFile(client, input, curated, pick.hash, options.deadline);
   if (current.state === "preparing") {
     try {
-      const cached = await submitBestTorrent(client, input, true, downloads, { selected: true, report });
-      return { state: "preparing", jobId: cached.jobId, detail: cached.detail };
+      const cached = await submitBestTorrent(client, input, true, downloads, { selected: true, report, verifyFiles: !input.download });
+      return checkSubmittedFile(client, input, { state: "preparing", jobId: cached.jobId, detail: cached.detail }, cached.sourceHash);
     } catch { return current; /* Keep existing work if cache/search is unavailable. */ }
   }
   try {
     const submitted = await submitBestTorrent(client, input, false, downloads, {
-      selected: true, report, curated: pick ?? undefined, broaden: !input.download, ...options,
+      selected: true, report, curated: pick ?? undefined, broaden: !input.download, verifyFiles: !input.download, ...options,
     });
     const state: WatchState = { state: "preparing", detail: submitted.detail, jobId: submitted.jobId, providerName: submitted.candidate.providerName, releaseTitle: submitted.candidate.title };
-    return options.nextEpisode ? preparedEpisodeState(client, input, state, submitted.sourceHash, options.deadline) : state;
+    return options.nextEpisode || submitted.useCache ? checkSubmittedFile(client, input, state, submitted.sourceHash, options.deadline) : state;
   } catch (error) {
     if (input.preferCompatible) {
       const existing = inspectDownloads(downloads, input);
@@ -121,9 +121,9 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
   }
 }
 
-async function preparedEpisodeState(client: TorBoxClient, input: AcquisitionInput, state: WatchState, hash: string | null | undefined, deadline?: number) {
+async function checkSubmittedFile(client: TorBoxClient, input: AcquisitionInput, state: WatchState, hash: string | null | undefined, deadline?: number) {
   if (!hash || !state.jobId || !/^\d+$/.test(state.jobId) || (deadline && Date.now() + 3000 >= deadline)) return state;
-  const download = await client.getDownload(Number(state.jobId)).catch(() => null);
+  const download = await client.getDownload(Number(state.jobId), 1000).catch(() => null);
   if (!download?.ready || download.hash !== hash) return state;
   const ready = inspectDownloads([download], input, state.jobId);
   return ready.state === "ready" ? rememberReadyTorBoxFile(input, ready, [download]) : state;
@@ -678,7 +678,7 @@ function selectionIdentity(input: AcquisitionInput) {
 }
 
 async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, cachedOnly: boolean, knownDownloads: TorBoxDownload[] = [], attempt: {
-  selected?: boolean; saveOnly?: boolean; report?: WatchProgress; curated?: CuratedTorrent; broaden?: boolean; nextEpisode?: boolean; deadline?: number;
+  selected?: boolean; saveOnly?: boolean; report?: WatchProgress; curated?: CuratedTorrent; broaden?: boolean; verifyFiles?: boolean; nextEpisode?: boolean; deadline?: number;
 } = {}) {
   const releaseLanguage = input.streamingProfile?.releaseLanguage;
   if (!attempt.selected) input=await playbackSelection(input, torbox);
@@ -723,7 +723,27 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     const rejectedHashes = new Set([...(input.rejectedVersionHashes ?? []), ...rejected.flatMap(download => download.hash ? [download.hash] : [])]);
     const accountHashes = new Set(knownDownloads.flatMap(download => download.hash ? [download.hash] : []));
     const checkedFiles = new Map<string, CachedVideoFiles>();
-    const checkedPackHashes = new Set<string>();
+    const checkedFileHashes = new Set<string>();
+    async function verifyCachedFiles(candidates: { hash: string; candidate: NormalizedIndexerResult }[], pack = false) {
+      const unknown = candidates.map(({ hash }) => hash).filter(hash => !checkedFileHashes.has(hash));
+      if (unknown.length) {
+        report("cache");
+        const files = await torbox.cachedFiles(unknown);
+        for (const hash of unknown) checkedFileHashes.add(hash);
+        for (const [hash, entries] of files) checkedFiles.set(hash, entries);
+      }
+      return new Set(candidates.flatMap(({ hash, candidate }) => {
+        const files = checkedFiles.get(hash);
+        const preview = files && cachedDownload(hash, candidate.title, candidate.size ?? null, files);
+        const file = preview && selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
+        if (!file) return [];
+        const filename = movieBasename(file.name);
+        if (input.mediaType === "movie") return [hash];
+        if (pack && !matchesEpisodeFile(file.name, input.season!, input.episode!, input.absoluteEpisode, input.episodeName)) return [];
+        const identity = parseReleaseIdentity(filename);
+        return identity.mediaType !== "series" || !identity.normalizedTitle || evaluateReleaseIdentity(filename, { ...input, year: null }).accepted ? [hash] : [];
+      }));
+    }
     async function verifiedCached(candidates: NormalizedIndexerResult[], pack = false) {
       const byHash = new Map<string, NormalizedIndexerResult>();
       for (const candidate of candidates) {
@@ -731,27 +751,15 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
         if (hash && !rejectedHashes.has(hash) && !accountHashes.has(hash) && !byHash.has(hash)) byHash.set(hash, candidate);
         if (byHash.size === 10) break;
       }
-      const unknown = [...byHash.keys()].filter(hash => !checkedPackHashes.has(hash));
-      if (unknown.length) {
-        report("cache");
-        const files = await torbox.cachedFiles(unknown);
-        for (const hash of unknown) checkedPackHashes.add(hash);
-        for (const [hash, entries] of files) checkedFiles.set(hash, entries);
-      }
-      const usable = [...byHash].flatMap(([hash, candidate]) => {
-        const files = checkedFiles.get(hash);
-        const preview = files && cachedDownload(hash, candidate.title, candidate.size ?? null, files);
-        const file = preview && selectMediaFile(preview, input.season, input.episode, input.absoluteEpisode, input);
-        if (!file) return [];
-        if (!pack) return [candidate];
-        if (!matchesEpisodeFile(file.name, input.season!, input.episode!, input.absoluteEpisode, input.episodeName)) return [];
-        const filename = movieBasename(file.name);
-        const identity = parseReleaseIdentity(filename);
-        return identity.mediaType !== "series" || !identity.normalizedTitle || evaluateReleaseIdentity(filename, { ...input, year: null }).accepted ? [candidate] : [];
-      });
+      const verified = await verifyCachedFiles([...byHash].map(([hash, candidate]) => ({ hash, candidate })), pack);
+      const usable = [...byHash].flatMap(([hash, candidate]) => verified.has(hash) ? [candidate] : []);
       return findCachedRelease(usable, resolve, async hashes => new Set(hashes), rejectedHashes, 1);
     }
-    let availability = attempt.nextEpisode ? await verifiedCached(ranked) : await findCachedRelease(ranked, resolve, checkCached, rejectedHashes, item ? 3 : 1);
+    let availability = attempt.nextEpisode ? await verifiedCached(ranked) : await findCachedRelease(ranked, resolve, checkCached, rejectedHashes, item ? 3 : 1,
+      attempt.verifyFiles ? verifyCachedFiles : undefined);
+    if (attempt.verifyFiles && reusable.length && !availability.selected) {
+      return submitBestTorrent(torbox, { ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
+    }
     // Text-only fallback is capped on Workers. A large exact URL resolution pass
     // already spent its budget; preserve the normal exact-source path in that case.
     if (!availability.selected && !saveOnly && attempt.broaden && input.mediaType === "series" && input.season != null && input.season > 0 && input.episode != null
@@ -777,7 +785,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
       const hash = magnetInfoHash(candidate.sourceUrl ?? "");
       return input.season != null && input.episode != null
         && matchesEpisodeFile(candidate.title, input.season, input.episode, input.isAnime ? input.absoluteEpisode : undefined)
-        && (!hash || checkedPackHashes.has(hash) && !accountHashes.has(hash) && !checkedFiles.has(hash));
+        && (!hash || checkedFileHashes.has(hash) && !accountHashes.has(hash) && !checkedFiles.has(hash));
     });
     const remaining = ranked.filter(item => !availability.excluded.has(item));
     const candidate = availability.selected?.candidate
@@ -786,7 +794,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     const source = availability.selected?.source ?? availability.resolved.get(candidate) ?? await resolve(candidate);
     const sourceHash = source.magnet ? magnetInfoHash(source.magnet) : source.file ? await torrentInfoHash(source.file) : null;
     if (sourceHash && rejectedHashes.has(sourceHash)) throw new AcquisitionError("This release resolves to a file already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");
-    if (attempt.nextEpisode && sourceHash && accountHashes.has(sourceHash)) return { jobId: String(knownDownloads.find(download => download.hash === sourceHash)!.id), detail: "Reusing a TorBox download.", candidate, profile, sourceHash };
+    if (attempt.nextEpisode && sourceHash && accountHashes.has(sourceHash)) return { jobId: String(knownDownloads.find(download => download.hash === sourceHash)!.id), detail: "Reusing a TorBox download.", candidate, profile, sourceHash, useCache: false };
     if (attempt.deadline && Date.now() >= attempt.deadline) throw new AcquisitionError("Next-episode preparation timed out.", 503, "preparation_deadline");
     // Guard against cache expiry between checking and adding. Never unexpectedly
     // download a release that was chosen specifically for instant availability.
@@ -799,7 +807,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
     if (attempt.curated && !reusable.length && availability.selected && sourceHash && source.magnet) {
       await promoteVerifiedLiveRelease(torbox, attempt.curated, input, candidate, sourceHash, source.magnet);
     }
-    return { ...job, detail: availability.selected ? `Using a cached TorBox release: ${candidate.title}. Preparing playback…` : job.detail, candidate, profile, sourceHash };
+    return { ...job, detail: availability.selected ? `Using a cached TorBox release: ${candidate.title}. Preparing playback…` : job.detail, candidate, profile, sourceHash, useCache };
   } catch (error) {
     if (error instanceof AcquisitionError) throw error;
     if (error instanceof IndexerClientError || error instanceof TorBoxClientError) throw new AcquisitionError(error.message, error.status, error.code);
