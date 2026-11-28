@@ -74,6 +74,33 @@ test("busy providers are re-claimed together, and a failed outcome write keeps f
  assert.equal(calls.claimMany, 2, "one retry round for all busy providers"); assert.equal(calls.claim, 0);
 });
 
+test("healthy providers load and finish while another provider is busy", { timeout: 2000 }, async () => {
+ const { calls, store } = batchStore();
+ const claimMany = store.claimMany, finishMany = store.finishMany;
+ let releaseBusy;
+ const healthyFinished = new Promise(resolve => { releaseBusy = resolve; });
+ store.claimMany = async requests => {
+  if (requests.length === 1) throw new Error("Busy provider claim could not be refreshed");
+  const claims = await claimMany(requests);
+  return [{ state: "busy", entry: null }, claims[1]];
+ };
+ store.finishMany = async requests => {
+  assert.deepEqual(requests.map(request => request.provider), ["healthy"]);
+  const result = await finishMany(requests);
+  releaseBusy();
+  return result;
+ };
+ const coordinator = createSearchCache(store, Date.now, () => healthyFinished);
+ const [busy, healthy] = await coordinator.many([
+  { provider: "busy", query: "q", load: async () => assert.fail("busy lease should be respected") },
+  { provider: "healthy", query: "q", load: async () => [{ title: "Example" }] },
+ ]);
+ assert.equal(busy.cache, "unavailable");
+ assert.equal(healthy.cache, "live");
+ assert.deepEqual(healthy.results, [{ title: "Example" }]);
+ assert.equal(calls.finishMany, 1);
+});
+
 test("hosted playback lookups share one recent TorBox account listing; writes and verifications read fresh", async t => {
  const previousMode = process.env.NOVI_DEPLOYMENT_MODE;
  process.env.TORBOX_API_KEY = "budget-test-key"; process.env.NOVI_DEPLOYMENT_MODE = "cloud";

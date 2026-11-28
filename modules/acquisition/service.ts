@@ -779,8 +779,10 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
         && matchesEpisodeFile(candidate.title, input.season, input.episode, input.isAnime ? input.absoluteEpisode : undefined)
         && (!hash || checkedPackHashes.has(hash) && !accountHashes.has(hash) && !checkedFiles.has(hash));
     });
-    const candidate = availability.selected?.candidate ?? ranked.find(item => !availability.excluded.has(item));
-    if (!candidate) throw new AcquisitionError("The available releases resolve to files already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");
+    const remaining = ranked.filter(item => !availability.excluded.has(item));
+    const candidate = availability.selected?.candidate
+      ?? remaining.find(item => availability.resolved.has(item) || magnetInfoHash(item.sourceUrl ?? "")) ?? remaining[0];
+    if (!candidate) throw new AcquisitionError("None of the available releases could be opened or used on this device. Try again later or choose another playback quality.", 404, "no_compatible_candidate");
     const source = availability.selected?.source ?? availability.resolved.get(candidate) ?? await resolve(candidate);
     const sourceHash = source.magnet ? magnetInfoHash(source.magnet) : source.file ? await torrentInfoHash(source.file) : null;
     if (sourceHash && rejectedHashes.has(sourceHash)) throw new AcquisitionError("This release resolves to a file already rejected for this device. Try a different playback quality or try again later.", 404, "no_compatible_candidate");

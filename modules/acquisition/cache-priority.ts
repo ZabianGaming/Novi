@@ -6,7 +6,7 @@ export type TorrentSource = { magnet?: string; file?: Uint8Array; filename?: str
 /** Bound source lookups; batch cache checks and retain the existing release rank. */
 export async function findCachedRelease(ranked: NormalizedIndexerResult[], resolve: (candidate: NormalizedIndexerResult) => Promise<TorrentSource>, check: (hashes: string[]) => Promise<Set<string>>, excludedHashes: ReadonlySet<string> = new Set(), limit = 1) {
   const candidates = ranked.slice(0, 100);
-  const entries = candidates.map((candidate) => ({ candidate, hash: magnetInfoHash(candidate.sourceUrl || ""), source: null as TorrentSource | null }));
+  const entries = candidates.map((candidate) => ({ candidate, hash: magnetInfoHash(candidate.sourceUrl || ""), source: null as TorrentSource | null, failed: false }));
   const directHashes = entries.flatMap((entry) => entry.hash && !excludedHashes.has(entry.hash) ? [entry.hash] : []);
   const cached = directHashes.length ? await check(directHashes) : new Set<string>();
   const knownCachedIndex = entries.findIndex((entry) => entry.hash && !excludedHashes.has(entry.hash) && cached.has(entry.hash));
@@ -16,9 +16,11 @@ export async function findCachedRelease(ranked: NormalizedIndexerResult[], resol
   for (let offset = 0; offset < unresolved.length; offset += 4) {
     await Promise.all(unresolved.slice(offset, offset + 4).map(async (entry) => {
       try {
-        entry.source = await resolve(entry.candidate);
-        entry.hash = entry.source.magnet ? magnetInfoHash(entry.source.magnet) : entry.source.file ? await torrentInfoHash(entry.source.file) : null;
-      } catch { /* A failed indexer source cannot be selected as cached. */ }
+        const source = await resolve(entry.candidate);
+        entry.hash = source.magnet ? magnetInfoHash(source.magnet) : source.file ? await torrentInfoHash(source.file) : null;
+        if (entry.hash) entry.source = source;
+      } catch { /* Keep evaluating the remaining releases. */ }
+      entry.failed = !entry.hash;
     }));
   }
   const hashes = unresolved.flatMap((entry) => entry.hash && !excludedHashes.has(entry.hash) ? [entry.hash] : []);
@@ -30,6 +32,6 @@ export async function findCachedRelease(ranked: NormalizedIndexerResult[], resol
   }).slice(0, Math.max(1, Math.min(3, limit))).map(entry => ({ hash: entry.hash!, candidate: entry.candidate, source: entry.source }));
   const selected = selections[0];
   return { selections, selected: selected ? { candidate: selected.candidate, source: selected.source ?? await resolve(selected.candidate) } : null,
-    excluded: new Set(entries.filter(entry => entry.hash && excludedHashes.has(entry.hash)).map(entry => entry.candidate)),
+    excluded: new Set(entries.filter(entry => entry.failed || (entry.hash && excludedHashes.has(entry.hash))).map(entry => entry.candidate)),
     resolved: new Map(entries.filter((entry) => entry.source).map((entry) => [entry.candidate, entry.source!])) };
 }

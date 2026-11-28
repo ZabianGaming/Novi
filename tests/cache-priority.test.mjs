@@ -38,6 +38,8 @@ test("failed source resolution does not prevent checking other eligible releases
   const ranked = [broken, candidate(b)];
   const result = await findCachedRelease(ranked, async (item) => { if (item === broken) throw new Error("Indexer offline"); return resolve(item); }, async () => new Set([b]));
   assert.equal(result.selected.candidate, ranked[1]);
+  assert.ok(result.excluded.has(broken));
+  assert.ok(!result.resolved.has(broken));
 });
 
 test("source lookups are bounded and direct magnets remain checkable", async () => {

@@ -52,6 +52,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "../downloads/compatibility.ts": { downloadCompatibilityHint },
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
+    "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
     "./torrent-hash.ts": { magnetInfoHash }, "./cloud-queue.ts": { assertQueueLease: async () => {} },
     "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope) => {
       counts.searches++; onSearch?.();
@@ -80,6 +81,19 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
 const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
 const magnet = (title, digit) => ({ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: digit,
   title, size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${digit.repeat(40)}` });
+
+test("an unavailable indexer source is tried once before Watch Now uses the next usable magnet", async () => {
+  const failed = { ...magnet("Example.2020.720p.x264", "b"), sourceUrl: "https://fixture.test/unavailable", seeders: 100 };
+  const fallback = magnet("Example.2020.720p.x264", "c");
+  const attempts = [];
+  const f = fixture([], false, [], undefined, undefined, undefined, {
+    results: { exact: [failed, fallback] },
+    resolveSource: async (_provider, sourceUrl) => { attempts.push(sourceUrl); throw new Error("Indexer unavailable"); },
+  });
+  assert.equal((await f.start()).jobId, "99");
+  assert.deepEqual(attempts, [failed.sourceUrl]);
+  assert.deepEqual(f.added.map(add => add.hash), ["c".repeat(40)]);
+});
 
 test("Watch Now broadens a miss and only adds the cached pack containing the requested file", async t => {
   const wrong = magnet("Greys.Anatomy.S01.1080p", "b");

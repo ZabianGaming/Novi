@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 - Keep playback discovery moving when an indexer stalls
+
+- Start and record searches for available providers while busy providers wait
+  for their existing leases. Uncontended searches still use batched storage.
+- Skip unavailable or invalid indexer sources when choosing a playback fallback.
+
 ## 2026-11-28 - Avoid extra release searches on playback
 
 - Skip speculative backup discovery when Novi verifies a playable saved file
