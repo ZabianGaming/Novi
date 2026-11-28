@@ -24,11 +24,12 @@ export async function prepareWatch(title: ActionTitle, target: RequestTarget, si
   } catch { /* Speculative discovery must not surface playback errors. */ }
 }
 
-export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: AcquisitionRetry & { edition?: Exclude<Edition, "unknown">; savedVersionId?: string; rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[] } = {}) {
+export async function acquireWatch(title: ActionTitle, target: RequestTarget, update: (message: string) => void, signal?: AbortSignal, options: AcquisitionRetry & { edition?: Exclude<Edition, "unknown">; savedVersionId?: string; rejectSource?: string; download?:boolean; resume?:boolean; directOnly?:boolean; preferCompatible?: boolean; preferSdr?: boolean; excludedSources?: string[]; onDeviceRegistered?: (deviceId: string) => void } = {}) {
   const device = await measuredWebDeviceForPlayback();
   update("Checking playback capabilities...");
   const registered = await fetch("/api/v1/devices/register", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(device), signal });
   if (!registered.ok) throw new Error("Novi could not register this playback device. Try again.");
+  options.onDeviceRegistered?.(device.id);
   const body = { ...acquisitionBody(title, target), edition: options.edition, ...(options.savedVersionId ? { savedVersionId: options.savedVersionId } : {}), download: options.download === true, directOnly:options.directOnly === true, preferCompatible: options.preferCompatible === true, preferSdr: options.preferSdr === true, excludedSources: [...(options.excludedSources ?? [])] };
   if (options.rejectSource) {
     update("Removing this version from future selections…");

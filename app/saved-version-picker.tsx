@@ -38,8 +38,8 @@ export function SavedVersionPicker({ title, target, className, disabled, onMessa
     if (!launcher) return;
     close();
     const context = contextFor(title, target);
-    try { await launcher.launch(context, async (update, signal) => playbackHref(await acquireWatch(title, target, update, signal,
-      { savedVersionId, resume: false, directOnly: true }), context, { resume: false }), onMessage); }
+    try { await launcher.launch(context, async (update, signal, onDeviceRegistered) => playbackHref(await acquireWatch(title, target, update, signal,
+      { savedVersionId, resume: false, directOnly: true, onDeviceRegistered }), context, { resume: false }), onMessage); }
     catch (error) { onMessage(error instanceof Error ? error.message : "This version could not play."); }
   }
   return <>

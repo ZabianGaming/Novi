@@ -9,9 +9,9 @@ import type { PlaybackContext } from "../playback-history";
 import { requestTvPlaybackFullscreen } from "./tv-fullscreen";
 import { createPlaybackPreparation, prepareLaunchedPlayback } from "./playback-start";
 
-type Launch = (context: PlaybackContext, acquire: (update: (message: string) => void, signal: AbortSignal) => Promise<string>, report: (message: string | null) => void) => Promise<void>;
+type Launch = (context: PlaybackContext, acquire: (update: (message: string) => void, signal: AbortSignal, onDeviceRegistered: (deviceId: string) => void) => Promise<string>, report: (message: string | null) => void) => Promise<void>;
 const LauncherContext = createContext<{ launch: Launch; cancel: () => void } | null>(null);
-type LaunchState = { context: PlaybackContext; message: string; props: WatchPlaybackProps | null; href?: string; opened?: boolean };
+type LaunchState = { context: PlaybackContext; message: string; props: WatchPlaybackProps | null; href?: string; opened?: boolean; registeredDeviceId?: string };
 
 export function PlaybackLauncherProvider({ children, onClosed }: { children: ReactNode; onClosed?: () => void }) {
   const [active, setActive] = useState<LaunchState | null>(null);
@@ -44,12 +44,13 @@ export function PlaybackLauncherProvider({ children, onClosed }: { children: Rea
     flushSync(() => setActive({ context, message: "Preparing the stream…", props: null }));
     report("Checking playback availability…");
     try {
+      let registeredDeviceId: string | undefined;
       const prepared = await prepareLaunchedPlayback(
         () => {
           player.current?.prime();
           releaseFullscreen.current = requestTvPlaybackFullscreen();
         },
-        () => acquire((message) => { if (!current.signal.aborted) report(message); }, current.signal),
+        () => acquire((message) => { if (!current.signal.aborted) report(message); }, current.signal, id => { registeredDeviceId = id; }),
         async (href) => {
           report("File ready. Preparing playback…");
           const response = await fetch("/api/v1/playback/resolve", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ href }), signal: current.signal });
@@ -63,7 +64,7 @@ export function PlaybackLauncherProvider({ children, onClosed }: { children: Rea
         const session = createPlaybackPreparation(current.signal);
         preparation.current = { finish: session.finish, report, signal: current.signal };
         report("Preparing playback for this device…");
-        flushSync(() => setActive((value) => value ? { ...value, href: prepared.href, props: prepared.delivery } : value));
+        flushSync(() => setActive((value) => value ? { ...value, href: prepared.href, props: prepared.delivery, registeredDeviceId } : value));
         if (!await session.ready || current.signal.aborted) return;
         preparation.current = null;
         setActive((value) => value ? { ...value, opened: true } : value);
@@ -89,7 +90,7 @@ export function PlaybackLauncherProvider({ children, onClosed }: { children: Rea
   return <LauncherContext.Provider value={{ launch, cancel: close }}>
     {children}
     {active ? <dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} className={styles.playbackDialog}>
-      <NoviPlayer {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} onClose={close} onPreparationState={preparationState} />
+      <NoviPlayer {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} registeredDeviceId={active.registeredDeviceId} onClose={close} onPreparationState={preparationState} />
     </dialog> : null}
   </LauncherContext.Provider>;
 }

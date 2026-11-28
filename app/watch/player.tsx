@@ -35,7 +35,7 @@ type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|nul
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
 export type NoviPlayerHandle = { prime(): void };
-export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, manualPlayback = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, returnHref, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, playerHandle, onPreparationState }: WatchPlaybackProps & { pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
+export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, manualPlayback = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, returnHref, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, registeredDeviceId, playerHandle, onPreparationState }: WatchPlaybackProps & { registeredDeviceId?: string; pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void }) {
   const { noviDelivery } = useDeploymentCapabilities();
   if (!noviDelivery) torboxDirectStreamingEnabled = true;
   const player = useRef<HTMLElement>(null);
@@ -163,9 +163,14 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     forceVideo ||= !initial && sessionDeliveryRef.current?.requiresVideoTranscode === true;
     sessionRequest.current?.abort(); const controller = new AbortController(); sessionRequest.current = controller;
     try {
-      const device = await measuredWebDeviceForPlayback();
-      const registration = await fetch("/api/v1/devices/register", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(device), signal:controller.signal });
-      if (!registration.ok) { const problem = await registration.json().catch(() => null) as { detail?: unknown } | null; throw new PlaybackSessionRequestError(registration.status, problem?.detail); }
+      const registerPlaybackDevice = async () => {
+        const device = await measuredWebDeviceForPlayback();
+        const registration = await fetch("/api/v1/devices/register", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify(device), signal:controller.signal });
+        if (!registration.ok) { const problem = await registration.json().catch(() => null) as { detail?: unknown } | null; throw new PlaybackSessionRequestError(registration.status, problem?.detail); }
+        return device.id;
+      };
+      let reusedRegistration = Boolean(initial && registeredDeviceId);
+      let deviceId = (initial && registeredDeviceId) || await registerPlaybackDevice();
       const current = sessionDeliveryRef.current;
       if(initial&&context){await syncPlaybackHistory();resumeEpoch.current=currentResumeGeneration(playbackKey(context));}
       const saved = context && !resumeFromStart ? readPlaybackHistory().find((item)=>item.key===playbackKey(context)) : null;
@@ -197,9 +202,17 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
         sourceId = replacement.sourceId;
         forceVideo = false;
       }
-      const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean) => {
-        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(device.id, startPositionSeconds, quality, audio), ...(manualPlayback ? { manualPlayback: true } : {}), ...(forceProviderStreaming ? { providerStreaming: true } : {}), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current || !torboxDirectStreamingEnabled ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
-        if (!response.ok) { const problem = await response.json().catch(() => null) as { type?: unknown; detail?: unknown; reasons?: unknown } | null; throw new PlaybackSessionRequestError(response.status, problem?.detail, problem?.reasons, problem?.type); }
+      const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean): Promise<SessionResponse> => {
+        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(deviceId, startPositionSeconds, quality, audio), ...(manualPlayback ? { manualPlayback: true } : {}), ...(forceProviderStreaming ? { providerStreaming: true } : {}), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current || !torboxDirectStreamingEnabled ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
+        if (!response.ok) {
+          const problem = await response.json().catch(() => null) as { type?: unknown; detail?: unknown; reasons?: unknown } | null;
+          if (reusedRegistration && response.status === 403 && problem?.type === "https://novi.local/problems/device_not_registered") {
+            reusedRegistration = false;
+            deviceId = await registerPlaybackDevice();
+            return requestDelivery(sourceId, audio, compatible);
+          }
+          throw new PlaybackSessionRequestError(response.status, problem?.detail, problem?.reasons, problem?.type);
+        }
         return response.json() as Promise<SessionResponse>;
       };
       let value: SessionResponse;
@@ -234,7 +247,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       if (!assetId && !routeThroughNovi.current) { startupRecovery.current.fail(); setOfferNoviFallback(true); setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Direct playback is unavailable."); return; }
       if(initial && noviDelivery)setSessionDelivery({id:null,url:preferCompatibleDelivery&&fallbackHlsHref?fallbackHlsHref:source,compatible:preferCompatibleDelivery,method:"compatibility",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"],quality:"auto"});
     } finally { if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false; if (chooseDirectCopy && sessionRequest.current === controller) { versionSwitchPending.current = false; setSwitchingVersion(false); } }
-  },[noviDelivery,assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,manualPlayback,resumeFromStart,resumeSource,resumePositionSeconds,torboxDirectStreamingEnabled,source]);
+  },[noviDelivery,assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,manualPlayback,resumeFromStart,resumeSource,resumePositionSeconds,torboxDirectStreamingEnabled,source,registeredDeviceId]);
 
   retrySession.current = () => { directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
 

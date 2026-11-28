@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-11-28 - Shorten saved playback startup
+
+- Look up just the requested resume record and reuse the TorBox playback setting
+  during file verification. Resume timing now includes verification.
+- Reuse the device registration from the same Watch Now launch when opening web
+  playback. If the device is no longer registered, retry registration once.
+
 ## 2026-11-28 - Verify cached playback files before adding them
 
 - Watch Now checks the cached files of up to ten top-ranked releases before

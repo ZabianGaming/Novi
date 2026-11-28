@@ -138,8 +138,8 @@ function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage }: { titl
     const context = contextFor(title, episode);
     setBusy(true); onMessage(null);
     try {
-      await launchPlayback.launch(context, async (update, signal) =>
-        playbackHref(await acquireWatch(title, episode, update, signal, { resume: true, directOnly: true }), context, { resume: true }), onMessage);
+      await launchPlayback.launch(context, async (update, signal, onDeviceRegistered) =>
+        playbackHref(await acquireWatch(title, episode, update, signal, { resume: true, directOnly: true, onDeviceRegistered }), context, { resume: true }), onMessage);
     } catch (error) { onMessage(error instanceof Error ? error.message : "Could not play an episode."); }
     finally { setBusy(false); }
   }
@@ -200,7 +200,7 @@ function useWatchAction({ title, target, context, variant, preparationId, setMes
     if (variant === 'tv') { setFailure(null); setMessage('Finding a playable source…'); }
     setWatching(true);
     try {
-      const acquire = async (update: (message: string) => void, signal?: AbortSignal) => playbackHref(await acquireWatch(title, target, update, signal, { resume, directOnly: true }), context, { resume });
+      const acquire = async (update: (message: string) => void, signal?: AbortSignal, onDeviceRegistered?: (deviceId: string) => void) => playbackHref(await acquireWatch(title, target, update, signal, { resume, directOnly: true, onDeviceRegistered }), context, { resume });
       if (launchPlayback) await launchPlayback.launch(context, acquire, setMessage);
       else window.location.assign(await acquire(setMessage));
     }

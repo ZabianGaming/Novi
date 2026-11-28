@@ -22,7 +22,10 @@ function fixture(saved = "/watch/25/2?resumeSource=1", prepare = false, response
 }
 
 test("Resume checks the saved file before any general acquisition",async()=>{
-  const f=fixture();assert.match(await f.play(),/^\/watch\/25\/2/);assert.deepEqual(f.calls,["register","saved"]);
+  const f=fixture(), registered=[];
+  assert.match(await f.play({onDeviceRegistered: id => registered.push(id)}),/^\/watch\/25\/2/);
+  assert.deepEqual(f.calls,["register","saved"]);
+  assert.deepEqual(registered,["phone"]);
 });
 test("only missing history/source permits normal selection; an outage does not",async()=>{
   const missing=fixture(null);assert.equal(await missing.play(),"/watch/99/0");assert.deepEqual(missing.calls,["register","saved","acquire"]);

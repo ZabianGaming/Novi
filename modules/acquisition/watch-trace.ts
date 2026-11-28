@@ -4,11 +4,11 @@ import type { AcquisitionInput, WatchState } from "./service.ts";
 import { WATCH_RETRY_REASONS, WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
 
 type TraceInput = Pick<AcquisitionInput, "tvdbId" | "mediaType" | "season" | "episode" | "userId" | "deviceId">;
-type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number; retryReason?: unknown; previousJobId?: unknown };
+type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number; retryReason?: unknown; previousJobId?: unknown; startedAt?: number };
 
 /** One durable, allowlisted summary per selection; never store raw requests or provider responses. */
 export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) {
-  const id = crypto.randomUUID(), started = Date.now(), stages: Array<{ stage: WatchStage; elapsedMs: number }> = [];
+  const id = crypto.randomUUID(), started = options.startedAt ?? Date.now(), stages: Array<{ stage: WatchStage; elapsedMs: number }> = [];
   const mode = options.mode ?? "acquire";
   const retryReason = WATCH_RETRY_REASONS.find(reason => reason === options.retryReason);
   let discoveryQueries = 0, cacheChecks = 0, preparingRelease = false, sawAccount = false, finished = false;
