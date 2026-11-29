@@ -8,7 +8,7 @@ import { assertLocalRelease } from "./deploy-cloud.mjs";
 import { parseWebosReleaseArgs, webosReleasePlan } from "./webos-release-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const repository = "drewkellar/Novi";
+const repository = "ZabianGaming/Novi";
 const api = `repos/${repository}`;
 
 function run(command, ...args) {

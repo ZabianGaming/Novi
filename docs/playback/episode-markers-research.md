@@ -1,6 +1,6 @@
 # Skip Intro and Next Episode research
 
-[Issue #30](https://github.com/drewkellar/Novi/issues/30) asks for a Skip Intro
+[Issue #30](https://github.com/ZabianGaming/Novi/issues/30) asks for a Skip Intro
 button that respects cold opens and differences between releases, and a Next
 Episode countdown that starts when the credits begin.
 

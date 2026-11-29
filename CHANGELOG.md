@@ -1,6 +1,11 @@
 # Changelog
 
-## 2026-11-28 - Move development to drewkellar/Novi
+## 2026-11-28 - Update Novi for the GitHub username change
+
+- Point standalone TV update checks, release publishing, and project links
+  directly to ZabianGaming/Novi.
+
+## 2026-11-28 - Move development to the public Novi repository
 
 - Update clone instructions, project links, and standalone TV release tooling
   to use the public Novi repository. TV release checks support the public feed

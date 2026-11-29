@@ -40,7 +40,7 @@ test('each Worker selects only its channel and matching IPK, production excludes
   for (const environment of ['preview', 'production']) {
     const scope = { exports: {}, process: { env: { NOVI_TV_RELEASES_TOKEN: 'fixture', NOVI_DEPLOYMENT_ENVIRONMENT: environment } }, AbortSignal,
       fetch: async (url, init) => {
-        assert.equal(new URL(url).pathname, '/repos/drewkellar/Novi/releases');
+        assert.equal(new URL(url).pathname, '/repos/ZabianGaming/Novi/releases');
         assert.equal(init.redirect, 'manual');
         return Response.json(feed);
       } };

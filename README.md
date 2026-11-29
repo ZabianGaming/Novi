@@ -77,7 +77,7 @@ ffprobe -version
 ### Install from source on macOS or Linux
 
 ```bash
-git clone https://github.com/drewkellar/Novi.git
+git clone https://github.com/ZabianGaming/Novi.git
 cd Novi
 cp .env.example .env.local
 npm ci
@@ -89,7 +89,7 @@ npm run dev
 Run these commands in PowerShell:
 
 ```powershell
-git clone https://github.com/drewkellar/Novi.git
+git clone https://github.com/ZabianGaming/Novi.git
 Set-Location Novi
 Copy-Item .env.example .env.local
 npm ci

@@ -43,7 +43,7 @@ async function start(overrides = {}) {
     outboundService: async request => {
       outbound++;
       const url = new URL(request.url);
-      if (url.origin === "https://api.github.com" && url.pathname === "/repos/drewkellar/Novi/releases") {
+      if (url.origin === "https://api.github.com" && url.pathname === "/repos/ZabianGaming/Novi/releases") {
         assert.equal(request.method, "GET");
         assert.equal(request.headers.has("authorization"), false, "public release reads don't require a GitHub token");
         return Response.json([{ tag_name: "webos-v0.1.2", draft: false, prerelease: true,

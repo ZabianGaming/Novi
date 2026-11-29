@@ -1,4 +1,4 @@
-const repository = "drewkellar/Novi";
+const repository = "ZabianGaming/Novi";
 
 type Release = { tag_name: string; draft: boolean; prerelease?: boolean; assets: { name: string; state: string }[] };
 
