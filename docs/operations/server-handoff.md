@@ -107,7 +107,7 @@ ffprobe -version
 Clone into a fresh destination directory:
 
 ```powershell
-git clone --branch codex/local-backend https://github.com/ManneredZebra/Novi.git C:\Tools\Novi
+git clone https://github.com/drewkellar/Novi.git C:\Tools\Novi
 Set-Location C:\Tools\Novi
 npm ci
 ```

@@ -1,6 +1,6 @@
 # Skip Intro and Next Episode implementation plan
 
-[Issue #30](https://github.com/ManneredZebra/Novi/issues/30) and the
+[Issue #30](https://github.com/drewkellar/Novi/issues/30) and the
 [research brief](episode-markers-research.md) describe the feature and sources
 of timing data. Start with a small exact-file pilot to validate seeking and the
 credits transition with known timestamps.

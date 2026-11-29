@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-28 - Move development to drewkellar/Novi
+
+- Update clone instructions, project links, and standalone TV release tooling
+  to use the public Novi repository. TV release checks support the public feed
+  and keep an optional GitHub read token for authenticated requests.
+
 ## 2026-11-28 - Capture TheIntroDB quota diagnostics
 
 - Record burst, daily and per-episode counters, reset times and recognized

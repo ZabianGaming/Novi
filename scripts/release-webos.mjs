@@ -8,7 +8,7 @@ import { assertLocalRelease } from "./deploy-cloud.mjs";
 import { parseWebosReleaseArgs, webosReleasePlan } from "./webos-release-plan.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const repository = "ManneredZebra/Novi";
+const repository = "drewkellar/Novi";
 const api = `repos/${repository}`;
 
 function run(command, ...args) {
@@ -101,8 +101,9 @@ async function main() {
   const { mode, target } = parseWebosReleaseArgs(process.argv.slice(2));
   assertLocalRelease(process.env);
   const remote = run("git", "remote", "get-url", "origin").replace(/\.git$/i, "").toLowerCase();
-  if (!["https://github.com/manneredzebra/novi", "git@github.com:manneredzebra/novi", "ssh://git@github.com/manneredzebra/novi"].includes(remote)) {
-    throw new Error("The origin remote must point to ManneredZebra/Novi.");
+  const slug = repository.toLowerCase();
+  if (![`https://github.com/${slug}`, `git@github.com:${slug}`, `ssh://git@github.com/${slug}`].includes(remote)) {
+    throw new Error(`The origin remote must point to ${repository}.`);
   }
   const branch = run("git", "symbolic-ref", "--short", "HEAD");
   webosReleasePlan({ target, mode, branch, version: "0.0.0" }); // Reject production publication from a feature branch before writes.
