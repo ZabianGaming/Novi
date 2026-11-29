@@ -443,15 +443,15 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     video.onplaying();
     video.paused = false;
     if (!nearEnd) return;
-    video.currentTime = 1189;
+    video.currentTime = 1139.9;
     video.ontimeupdate();
     assert.equal(next.hidden, true);
-    video.currentTime = 1190;
+    video.currentTime = 1140;
     video.ontimeupdate();
   };
   await openEpisode(true);
   assert.equal(next.textContent, "Next Episode: S2 E1");
-  assert.equal(document.activeElement, next);
+  assert.notEqual(document.activeElement, next, "The offer does not take focus during playback");
   assert.equal(next.classList.contains("counting-down"), true);
   relaunched.keydown({ keyCode: 65 });
   assert.equal(next.classList.contains("counting-down"), false);
@@ -460,7 +460,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.currentTime = 1200;
   video.ended = true;
   video.onended();
-  assert.equal(advanced, 0, "Cancelled countdown does not advance at the end");
+  assert.equal(advanced, 0, "Cancelled autoplay does not advance at the end");
   relaunched.keydown({ keyCode: 13, target: next, preventDefault() {} });
   next.onclick();
   assert.equal(advanced, 1);
@@ -491,22 +491,16 @@ test("packaged playback resumes, applies default captions, saves progress, and r
 
   reviewedCredits = true;
   await openEpisode(true, false);
-  video.currentTime = 1004.9; video.ontimeupdate();
-  assert.equal(next.hidden, true);
-  video.currentTime = 1005; video.ontimeupdate();
+  video.currentTime = 1015; video.ontimeupdate();
+  assert.equal(next.hidden, true, "A credits marker does not show the button early");
+  assert.equal(advanced, 3);
+  video.currentTime = 1140; video.ontimeupdate();
   assert.equal(next.hidden, false);
   assert.equal(next.classList.contains("counting-down"), true);
-  video.currentTime = 1014.9; video.ontimeupdate();
+  video.currentTime = 1199.9; video.ontimeupdate();
   assert.equal(advanced, 3);
-  video.currentTime = 1015; video.ontimeupdate(); video.ontimeupdate();
-  assert.equal(advanced, 4, "Advanced exactly once ten seconds after the credits prompt");
-  assert.ok(calls.some(call => call.op === "progress" && call.body?.positionSeconds === 1015 && call.body?.completed), "An early transition records completion below 90 percent");
-  await openEpisode(true, false);
-  video.currentTime = 1005; video.ontimeupdate();
-  relaunched.keydown({ keyCode: 65 });
-  video.currentTime = 1016; video.ontimeupdate();
-  assert.equal(advanced, 4, "A key press cancels the credits countdown");
-  assert.equal(next.hidden, false, "Manual Next Episode is still available");
+  video.currentTime = 1200; video.ended = true; video.onended(); video.onended();
+  assert.equal(advanced, 4, "Advanced exactly once at natural end");
   element("player-close").onclick();
 
   reviewedCredits = false;

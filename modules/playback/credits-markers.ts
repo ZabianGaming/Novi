@@ -3,12 +3,11 @@ export interface CreditsMarker {
   durationSeconds: number;
 }
 
-export const CREDITS_PROMPT_DELAY = 5;
-export const NEXT_EPISODE_COUNTDOWN = 10;
+const MIN_FINAL_CREDITS_SECONDS = 5;
 
 function validCredits(marker: CreditsMarker) {
   return Number.isFinite(marker.startSeconds) && Number.isFinite(marker.durationSeconds) &&
-    marker.startSeconds > marker.durationSeconds / 2 && marker.startSeconds + CREDITS_PROMPT_DELAY < marker.durationSeconds;
+    marker.startSeconds > marker.durationSeconds / 2 && marker.startSeconds + MIN_FINAL_CREDITS_SECONDS < marker.durationSeconds;
 }
 
 export function reviewedCredits(config: string | undefined, itemId: string, sourceId: string, timeline: "original" | "torbox-provider"): CreditsMarker | undefined {
@@ -22,11 +21,6 @@ export function reviewedCredits(config: string | undefined, itemId: string, sour
     const marker = { startSeconds, durationSeconds };
     return validCredits(marker) ? marker : undefined;
   } catch { /* Optional markers cannot prevent playback. */ }
-}
-
-export function creditsPromptStart(marker: CreditsMarker | undefined, duration: number): number | null {
-  return marker && validCredits(marker) && Number.isFinite(duration) && Math.abs(duration - marker.durationSeconds) <= 1
-    ? marker.startSeconds + CREDITS_PROMPT_DELAY : null;
 }
 
 /** A generic credits chapter may be followed by another scene. Require an explicit final label. */

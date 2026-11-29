@@ -25,20 +25,19 @@ Leave the variable unset outside a reviewed pilot. The player checks the
 runtime before offering the action, and each delivery response carries only
 the marker for its selected episode and source.
 
-The browser and standalone TV players show Next Episode five seconds after
-final credits begin. With autoplay enabled, they allow ten seconds to press
-another control or key before advancing. Pause and buffering hold the timer.
-Seeking or backgrounding cancels automatic advance once the prompt appears.
-The browser also offers a manual Next Episode at natural end when a released
-successor exists. Standalone TV retains its prior last-ten-seconds behavior for
-files without a validated marker.
+The browser and standalone TV players show Next Episode in the final minute
+when a released successor exists. With autoplay enabled, they advance when the
+media ends. Playback controls, seeking, or backgrounding can cancel the current
+autoplay offer. The browser also has a **Keep watching** action. A canceled offer
+still allows a manual advance.
 
 Set `NOVI_EPISODE_CREDITS` as a server-side JSON array of reviewed markers
 using `itemId`, `sourceId`, `startSeconds`, `durationSeconds`, and the same
 optional `timeline` as the intro pilot. Confirm that all remaining frames are
 credits or closing logos before adding a file. A Novi probe can also accept a
 chapter explicitly named `Final Credits` that runs to the end without any
-overlapping or later chapters. A generic `Credits` chapter needs review.
+overlapping or later chapters. A generic `Credits` chapter needs review. Credit
+markers remain available for future work on credits detection and skipping.
 
 1. **Deliver exact-file markers.** Add optional `episodeMarkers` to the
    [playback-info response](../../app/api/v1/items/%5BitemId%5D/playback-info/route.ts)
@@ -54,7 +53,7 @@ overlapping or later chapters. A generic `Credits` chapter needs review.
    Accept clearly labeled intro chapters with valid bounds. Treat a chapter
    labeled “Credits” as a candidate until review confirms that story, epilogues,
    and previews have ended on that file. Use generated media in automated tests
-   and inspect the actual pilot files before enabling their credits triggers.
+   and inspect the actual pilot files before relying on their credits markers.
 
 2. **Add Skip Intro to the browser and standalone TV players.** Reuse the
    [browser seek and timeline](../../app/watch/player.tsx) and the
@@ -65,25 +64,12 @@ overlapping or later chapters. A generic `Credits` chapter needs review.
    or source replacement. Keep keyboard and remote focus usable when the button
    disappears. Verify the shared standalone player on webOS and Tizen.
 
-3. **Move the TV Next Episode prompt to verified final credits.** Use the
-   released successor from the [TV handler](../../app/api/v1/tv/standalone/handler.ts).
-   Five seconds after the marker, show **Next Episode**. With autoplay
-   enabled, count down over ten seconds of forward playback, matching the length
-   of the current TV countdown. Pause during a pause or stall. Cancel if the
-   viewer seeks out of credits, switches source, closes playback, or backgrounds
-   the player. After backgrounding, require a manual advance. **Keep watching**
-   cancels automatic advance in the browser, including at natural end. With
-   autoplay off, the Next Episode action remains available on demand.
-
-   Retain the current end-of-playback behavior when there is no verified marker
-   or when short credits finish before the countdown and the viewer has not
-   canceled. With no eligible successor, finish the current episode. Use the
-   normal successor preparation path and allow only one transition at a time.
-   A failure should leave the current episode recoverable and offer a retry.
-   On a committed early transition, save completion with the actual playhead
-   even if it is below the existing 90% threshold. Keep that completion decision
-   tied to advancing at verified final credits, alongside the existing natural
-   completion rule.
+3. **Offer Next Episode in the final minute.** Use the released successor from
+   the [TV handler](../../app/api/v1/tv/standalone/handler.ts) or the web successor
+   route. Advance automatically at media end only when autoplay is enabled and
+   the current offer is still armed. Use normal playback progress rules and
+   successor preparation. Allow one transition at a time and keep manual retry
+   available after a preparation failure.
 
 ### Source and client compatibility
 
@@ -99,16 +85,15 @@ overlapping or later chapters. A generic `Credits` chapter needs review.
 | Scenario | Expected result |
 | --- | --- |
 | Cold open, intro at zero, resume inside intro, or seek past it | The button follows the playhead and never seeks backwards. |
-| Missing, malformed, or stale markers, or Try a New Version | Only markers for the active file can trigger either action. |
-| Verified credits with a released successor | The TV offers one advance. Autoplay preference, pause, buffering, focus, visibility, seeking, and Keep watching behave as described above. |
+| Missing, malformed, or stale markers, or Try a New Version | Skip Intro only uses markers for the active file. |
+| Released successor | Both players offer Next Episode in the final minute. Autoplay, when armed, advances once at natural end. |
 | Mid- or post-credits scene, unaired successor, or season finale | Story plays in full. Offer a released next-season opener when one exists. |
-| Credits before 90%, duplicate activation, or acquisition failure | Advancement saves completion once when committed. Failed preparation leaves the current episode recoverable. |
+| Duplicate activation or acquisition failure | Advancement commits at most once. Failed preparation leaves the current episode recoverable. |
 | Native browser controls and TV remote | Keyboard and remote can activate and dismiss actions. Focus returns to an available control when the action disappears. |
 
 Run the timeline, TV player, standalone app, progress policy, and playback
-version tests. Add regressions for marker validation and countdown behavior.
-Verify browser interactions and standalone TV focus and autoplay with both
-verified markers and ordinary playback before expanding the pilot.
+version tests. Verify browser interactions and standalone TV focus and autoplay
+with both verified markers and ordinary playback before expanding the pilot.
 
 ## Web Next Episode validation
 
@@ -126,8 +111,7 @@ marker. Novi requests the episode's range by series IMDb ID and checks the
 returned identity, range and recap overlap against the playback timeline.
 The service supplies episode timestamps without a cut or runtime. Novi
 rechecks the measured runtime before reusing a prepared marker and records
-the provider in Supabase. The provider response is cached by episode and
-does not feed the credits countdown.
+the provider in Supabase. The provider response is cached by episode.
 
 The local Curator can prepare a fallback for a TorBox file that has already
 been selected for playback. Run `npm run curate:intro -- --target dev --series

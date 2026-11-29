@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29 - Offer Next Episode in the final minute
+
+- Show Next Episode with one minute remaining on web and standalone TV. With
+  autoplay enabled, wait for playback to finish before advancing.
+
 ## 2026-11-29 - Support series-wide Skip Intro defaults
 
 - Allow a manually reviewed opening to cover existing and future episodes
