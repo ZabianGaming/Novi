@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 - Retry next-episode Skip Intro preparation once
+
+- Reuse saved file markers and record a deferred retry for transient provider
+  failures. A later playback heartbeat can claim it once and use the selected
+  file's known runtime without repeating acquisition.
+
 ## 2026-11-29 - Measure next-episode intro preparation on preview
 
 - Record intro preparation duration, provider outcomes and outbound attempts

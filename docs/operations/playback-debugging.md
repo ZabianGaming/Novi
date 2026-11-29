@@ -123,9 +123,10 @@ The `playback-acquisition` activity entry with mode `next-episode` joins the
 episode being watched (`fromItemId`, `sessionId`) to its successor (`itemId`).
 `sourceReadyMs` measures time from prep start to selection of a playable file.
 `introPreparation` records its own wall time, outcome, provider status, cache
-or cooldown, and actual fetch attempts for the marker read, TorBox runtime,
-provider and marker write. These counts exclude the rest of acquisition and
-diagnostic writes. A saved marker short-circuits the outbound provider call.
+or cooldown, and actual fetch attempts for marker reads, TorBox runtime,
+provider, marker write and retry scheduling. These counts exclude the rest of
+acquisition, retry claims and diagnostic writes. A saved prepared or
+audio-matched marker for the source short-circuits the outbound provider call.
 
 In Cloudflare preview Workers Logs, find `playback.next_episode_intro` and open
 its associated invocation to read CPU and wall time. Use an isolated watch
@@ -135,9 +136,15 @@ marker, a fresh lookup, and provider errors separately. Browser
 `playback.client.first-frame` measures from diagnostic attachment to the
 first presented frame, with `loadeddata` available as a startup proxy on older
 browsers. Compare the next episode's `intro-button` outcome to the previous
-episode's prep trace to see whether prep completed in time. The measurements
-observe the existing flow, including its immediate provider retry, and can
-serve as a baseline for a future deferred retry.
+episode's prep trace to see whether prep completed in time.
+
+On a transient provider failure, next-episode intro prep schedules one retry
+on the current playback session. The retry waits at least one minute for a
+fresh failure, honors a longer provider cooldown, and is claimed by an
+existing unpaused heartbeat. It checks the saved markers again and reuses
+the source and runtime from the first attempt. Preview logs the outcome as
+`playback.next_episode_intro_retry`. The original episode continues playing
+while the retry runs in the background.
 
 The `introdb.rate_limited` report is reserved for HTTP 429. It records available
 quota and reset headers, the response format, and a recognized provider error

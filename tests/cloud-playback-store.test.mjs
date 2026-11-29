@@ -14,7 +14,7 @@ test("cloud devices and playback enforce server/account scope, revocation and at
   const local = undefined; // Cloud devices and direct sessions must work with no SQLite binding.
   const repo = new D1PlaybackSessionRepository(local);
   const scalar = async (sql, args = []) => (await pg.query(sql, args)).rows[0]?.value;
-  const rpcNames = ["novi_register_device", "novi_revoke_device", "novi_create_playback_session", "novi_get_playback_session", "novi_mutate_playback_session", "novi_list_playback_sessions", "novi_expire_playback_sessions", "novi_active_playback_count", "novi_device_connection_counts"];
+  const rpcNames = ["novi_register_device", "novi_revoke_device", "novi_create_playback_session", "novi_get_playback_session", "novi_mutate_playback_session", "novi_list_playback_sessions", "novi_expire_playback_sessions", "novi_active_playback_count", "novi_device_connection_counts", "novi_claim_next_intro_retry"];
   const rpc = async (name, body) => {
     assert.ok(rpcNames.includes(name));
     const entries = Object.entries(body); const args = entries.map(([, value]) => value !== null && typeof value === "object" ? JSON.stringify(value) : value);
@@ -28,6 +28,9 @@ test("cloud devices and playback enforce server/account scope, revocation and at
     await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     for (const name of ["202610170002_catalog.sql", "202610170003_sources.sql", "202610170006_playback_sessions.sql"]) await pg.exec(await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8"));
     await pg.exec(await readFile(new URL("../supabase/migrations/202610170006_playback_sessions.sql", import.meta.url), "utf8"));
+    const retryMigration = await readFile(new URL("../supabase/migrations/202611290001_next_episode_intro_retry.sql", import.meta.url), "utf8");
+    await pg.exec(retryMigration);
+    await pg.exec(retryMigration);
     await pg.exec("set role service_role");
     for (const server of ["home", "away"]) {
       await pg.query("select novi_upsert_catalog($1,$2::jsonb,'[]'::jsonb)", [server, JSON.stringify(["item", "other"].map((id) => ({ id, kind: "movie", preferred_title: id, sort_title: id, state: "active" })))]);
@@ -101,6 +104,33 @@ test("cloud devices and playback enforce server/account scope, revocation and at
       assert.equal(await repo.rotateToken("one", "alice"), null);
       await assert.rejects(repo.transition("one", "alice", "ready"), InvalidSessionTransitionError);
     });
+    await t.test("heartbeats surface only a due owned retry and concurrent claims consume it once", async () => {
+      const id = "intro-retry";
+      await create(id);
+      await repo.transition(id, "alice", "ready");
+      const task = { itemId: "item_series_tvdb_42_s1_e2", sourceId: "source_torbox_1_2", account: "a".repeat(64), durationMs: 3_200_000 };
+      const setDue = (at) => pg.query("update novi_playback_sessions set next_intro_retry_at=$1, next_intro_retry=$2 where server_id='home' and id=$3",
+        [at, JSON.stringify(task), id]);
+      const claim = (server = "home", owner = "alice") => rpc("novi_claim_next_intro_retry", { p_server_id: server, p_id: id, p_user_id: owner });
+      const due = [];
+      const beat = (sequence, paused) => repo.heartbeat(id, "alice", { sequence, positionSeconds: 5, paused }, (...args) => due.push(args));
+      await setDue("2099-01-01");
+      await beat(1, false);
+      assert.equal(await claim(), null);
+      await setDue("2000-01-01");
+      await beat(2, true);
+      assert.equal(await claim(), null);
+      assert.deepEqual(due, []);
+      const session = await beat(3, false);
+      assert.deepEqual(due, [[id, "alice"]]);
+      assert.doesNotMatch(JSON.stringify(session), /next_intro_retry|source_torbox_1_2/);
+      assert.equal(await claim("away"), null);
+      assert.equal(await claim("home", "bob"), null);
+      assert.deepEqual(await Promise.all([claim(), claim()]), [task, null]);
+      await beat(4, false);
+      assert.equal(due.length, 1);
+      await pg.query("delete from novi_playback_sessions where id=$1", [id]);
+    });
     await t.test("expiry returns only actually expired sessions and renewed heartbeats survive the stale selection", async () => {
       await create("stale"); await create("renewed"); await repo.transition("renewed", "alice", "ready");
       await pg.exec("update novi_playback_sessions set last_heartbeat_at='2000-01-01' where server_id='home' and id in ('stale','renewed')");
@@ -159,6 +189,7 @@ test("cloud devices and playback enforce server/account scope, revocation and at
           ["novi_create_playback_session", { p_server_id: "home", p_session: {} }],
           ["novi_get_playback_session", { p_server_id: "home", p_id: "one", p_user_id: null }],
           ["novi_mutate_playback_session", { p_server_id: "home", p_id: "one", p_user_id: "alice", p_action: "rotate", p_input: {} }],
+          ["novi_claim_next_intro_retry", { p_server_id: "home", p_id: "one", p_user_id: "alice" }],
           ["novi_list_playback_sessions", { p_server_id: "home", p_stale_before: null, p_limit: 100 }],
           ["novi_expire_playback_sessions", { p_server_id: "home", p_stale_before: "2001-01-01" }],
           ["novi_active_playback_count", { p_server_id: "home" }],

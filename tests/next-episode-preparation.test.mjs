@@ -102,26 +102,35 @@ test("background marker lookup uses the ready successor's exact TorBox file", as
   f.prepareAfterPlaybackStarts(session);
   await Promise.all(f.pending);
   assert.deepEqual(f.intros[0].slice(0, 3), ["item_series_tvdb_42_s2_e1", account, "/watch/99/2"]);
+  assert.equal(f.intros[0][4].id, session.id);
   assert.equal(f.traces[0].preparation.intro.outcome, "saved-marker");
   assert.ok(f.traces[0].preparation.sourceReadyMs >= 0);
 });
 
-test("intro preparation counts saved, fresh and provider-failure requests", async () => {
-  const exports = {}, reports = [];
+test("intro prep measures one attempt and retries later with the same file and runtime", async t => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const exports = {}, reports = [], pending = [], logs = [], scheduled = [];
   const saved = { start_seconds: 5, end_seconds: 90, duration_seconds: 3345, allow_approximation: false };
-  let stored = saved, responseStatus = 200, episode = 70, failWrite = false;
+  const owner = { id: "session_test", userId: "viewer" };
+  let stored = saved, verified = false, responseStatus = 200, episode = 70, failWrite = false, task;
   const fetch = async () => {
     if (responseStatus !== 200) return Response.json({ code: "rate_limit_exceeded" }, {
-      status: responseStatus, headers: responseStatus === 429 ? { "retry-after": "10" } : {},
+      status: responseStatus, headers: responseStatus === 429 ? { "retry-after": "90" } : {},
     });
     return Response.json({ tvdb_id: 42, type: "tv", season: 1, episode, group_duration_ms: 3345000,
       intro: [{ start_ms: 5000, end_ms: 90000, confidence: 0.99, submission_count: 4 }] });
   };
   const dependencies = {
     "../media-items/cloud-catalog.ts": { catalogConnection: transport => ({ serverId: "preview", client: { from: () => {
+      let payload;
       const query = {
-        select: () => query, eq: () => query, gte: () => query, abortSignal: () => query,
-        async maybeSingle() { await transport("https://supabase.test"); return { data: stored }; },
+        select: () => query, eq: () => query, gte: () => query, in: () => query, is: () => query, abortSignal: () => query,
+        update(update) { payload = update; return query; },
+        async maybeSingle() {
+          await transport("https://supabase.test");
+          if (payload) { scheduled.push(payload); task = payload.next_intro_retry; return { data: { id: owner.id } }; }
+          return { data: stored };
+        },
         upsert: () => ({ abortSignal: async () => {
           await transport("https://supabase.test");
           return { error: failWrite ? { code: "fixture" } : null };
@@ -130,6 +139,18 @@ test("intro preparation counts saved, fresh and provider-failure requests", asyn
       return query;
     } } }) },
     "../observability/report-failure.ts": { reportFailure: async report => reports.push(report.code) },
+    "../observability/request-lifetime.ts": { currentRequestLifetime: () => ({ waitUntil: promise => pending.push(promise) }) },
+    "./cloud-session-store.ts": { playbackRpc: async (name, { p_id, p_user_id }) => {
+      assert.equal(name, "novi_claim_next_intro_retry");
+      assert.deepEqual([p_id, p_user_id], [owner.id, owner.userId]);
+      const claimed = task;
+      task = undefined;
+      return claimed;
+    } },
+    "./fingerprinted-intro.ts": { readFingerprintedIntro: async (_item, _source, _account, _duration, _timeline, transport) => {
+      await transport("https://supabase.test");
+      return verified;
+    } },
     "../torbox/client.ts": { TorBoxClient: class {
       constructor(transport) { this.transport = transport; }
       async getVideoDuration() { await this.transport("https://torbox.test"); return 3345; }
@@ -138,26 +159,45 @@ test("intro preparation counts saved, fresh and provider-failure requests", asyn
   };
   const source = readFileSync(new URL("../modules/playback/prepared-episode-intro.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name], process: { env: { NOVI_CATALOG_STORE: "supabase" } }, AbortSignal, performance, fetch });
-  const measure = () => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000);
+    { exports, require: name => dependencies[name], process: { env: { NOVI_CATALOG_STORE: "supabase" } }, AbortSignal, Date, performance, fetch,
+      console: { info: event => logs.push(event) } });
+  const measure = (session) => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000, session);
   const assertRequests = (measurement, expected) => assert.deepEqual(Object.values(measurement.requests), expected);
   const reused = await measure();
-  assert.equal(reused.outcome, "saved-marker"); assertRequests(reused, [1, 0, 0, 0]);
+  assert.equal(reused.outcome, "saved-marker"); assertRequests(reused, [1, 0, 0, 0, 0]);
   stored = null;
+  verified = true;
+  const fingerprint = await measure();
+  assert.equal(fingerprint.outcome, "saved-marker"); assertRequests(fingerprint, [2, 0, 0, 0, 0]);
+  verified = false;
   const fresh = await measure();
-  assert.equal(fresh.outcome, "saved"); assertRequests(fresh, [1, 1, 1, 1]);
+  assert.equal(fresh.outcome, "saved"); assertRequests(fresh, [2, 1, 1, 1, 0]);
   failWrite = true;
   const failedSave = await measure();
-  assert.equal(failedSave.outcome, "save-failed"); assert.equal(failedSave.providerCache, "hit"); assertRequests(failedSave, [1, 1, 0, 1]);
+  assert.equal(failedSave.outcome, "save-failed"); assert.equal(failedSave.providerCache, "hit"); assertRequests(failedSave, [2, 1, 0, 1, 0]);
+  failWrite = false;
   episode++; responseStatus = 500;
-  const unavailable = await measure();
-  assert.equal(unavailable.providerHttpStatus, 500); assertRequests(unavailable, [1, 1, 2, 0]);
+  const unavailable = await measure(owner);
+  assert.equal(unavailable.providerHttpStatus, 500); assert.equal(unavailable.retryScheduled, true);
+  assertRequests(unavailable, [2, 1, 1, 0, 1]);
+  assert.equal(task.sourceId, "source_torbox_99_2"); assert.equal(task.durationMs, 3345000);
+  assert.equal(Date.parse(scheduled[0].next_intro_retry_at) - Date.now(), 60_000);
+  t.mock.timers.tick(61_000);
+  responseStatus = 200;
+  exports.retryNextEpisodeIntroInBackground(owner.id, owner.userId);
+  exports.retryNextEpisodeIntroInBackground(owner.id, owner.userId);
+  await Promise.all(pending);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].outcome, "saved");
+  assertRequests(logs[0], [2, 0, 1, 1, 0]);
   episode++; responseStatus = 429;
-  const limited = await measure();
-  assert.equal(limited.providerHttpStatus, 429); assert.equal(limited.retryAfterSeconds, 10); assertRequests(limited, [1, 1, 1, 0]);
+  const limited = await measure(owner);
+  assert.equal(limited.providerHttpStatus, 429); assert.equal(limited.retryAfterSeconds, 90);
+  assertRequests(limited, [2, 1, 1, 0, 1]);
+  assert.equal(Date.parse(scheduled[1].next_intro_retry_at) - Date.now(), 90_000);
   episode++;
   const cooldown = await measure();
-  assert.equal(cooldown.providerCache, "cooldown"); assertRequests(cooldown, [1, 1, 0, 0]);
+  assert.equal(cooldown.providerCache, "cooldown"); assertRequests(cooldown, [2, 1, 0, 0, 0]);
   assert.deepEqual(reports, ["introdb.lookup_unavailable", "introdb.rate_limited"]);
 });
 

@@ -57,8 +57,12 @@ export class D1PlaybackSessionRepository {
     wakeBackgroundWork("tasks");
     return this.get(id, userId);
   }
-  async heartbeat(id: string, userId: string, input: { sequence: number; positionSeconds: number; paused: boolean }) {
-    if (cloudPlaybackEnabled()) return this.cloudMutate(id, userId, "heartbeat", { sequence: input.sequence, position_seconds: Math.max(0, input.positionSeconds), paused: input.paused });
+  async heartbeat(id: string, userId: string, input: { sequence: number; positionSeconds: number; paused: boolean }, onIntroRetryDue?: (id: string, userId: string) => void) {
+    if (cloudPlaybackEnabled()) return this.cloudMutate(id, userId, "heartbeat",
+      { sequence: input.sequence, position_seconds: Math.max(0, input.positionSeconds), paused: input.paused }, row => {
+        if (!input.paused && row.state === "playing" && Number(row.client_sequence) === input.sequence &&
+            row.next_intro_retry_at && Date.parse(row.next_intro_retry_at) <= Date.now()) onIntroRetryDue?.(row.id, row.user_id);
+      });
     const current = await this.get(id, userId); if (!current || TERMINAL.includes(current.state) || input.sequence <= current.clientSequence) return current;
     const next: PlaybackSessionState = input.paused ? "paused" : "playing";
     if (current.state !== next && !TRANSITIONS[current.state].includes(next)) throw new InvalidSessionTransitionError(current.state, next);
@@ -121,10 +125,11 @@ export class D1PlaybackSessionRepository {
     const rows = await playbackRpc<CloudSessionRow[]>("novi_list_playback_sessions", { p_stale_before: staleBefore, p_limit: Math.max(1, Math.min(10000, limit)) });
     return Promise.all(rows.map((row) => this.withResources(mapCloudSession(row))));
   }
-  private async cloudMutate(id: string, userId: string, action: string, input: Record<string, unknown> = {}): Promise<PlaybackSession | null> {
+  private async cloudMutate(id: string, userId: string, action: string, input: Record<string, unknown> = {}, onRow?: (row: CloudSessionRow) => void): Promise<PlaybackSession | null> {
     const row = await playbackRpc<CloudSessionRow | { invalid_transition: true; from: string; to: string } | null>("novi_mutate_playback_session", { p_id: sessionId(id), p_user_id: userId, p_action: action, p_input: input });
     if (!row) return null;
     if ("invalid_transition" in row) throw new InvalidSessionTransitionError(row.from, row.to);
+    onRow?.(row);
     wakeBackgroundWork("tasks");
     return this.withResources(mapCloudSession(row));
   }

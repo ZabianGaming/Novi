@@ -6,7 +6,7 @@ type Lookup = { status: "matched"; intro: IntroMarker; reference: CommunityIntro
   | { status: "version-mismatch"; intro?: never; approximateIntro?: IntroMarker; reference?: CommunityIntroReference }
   | { status: "no-data" | "ambiguous"; intro?: never }
   | { status: "unavailable"; intro?: never; reason: "cooldown" | "timeout" | "transport" | "invalid-response" | "http";
-      httpStatus?: number; providerDiagnostics?: Record<string, string | number | boolean>; fromCache?: true };
+      httpStatus?: number; providerDiagnostics?: Record<string, string | number | boolean>; fromCache?: true; retryAt?: number };
 const closeRuntimeMs = 2_000;
 const approximateRuntimeMs = 5_000;
 const cache = new Map<string, { result: Lookup; expiresAt: number }>();
@@ -104,12 +104,15 @@ export function matchTheIntroDb(payload: unknown, episode: Episode, durationMs: 
 }
 
 /** Public, read-only episode lookup. Cache by public identity and full duration rather than a provider URL. */
-export async function lookupTheIntroDb(episode: Episode, durationMs: number, send: typeof fetch = fetch): Promise<Lookup> {
+export async function lookupTheIntroDb(episode: Episode, durationMs: number, send: typeof fetch = fetch, attempts: 1 | 2 = 2): Promise<Lookup> {
   const key = `${episode.series}:${episode.season}:${episode.episode}:${durationMs}`;
   const now = Date.now();
   const cached = cache.get(key);
-  if (cached && cached.expiresAt > now) return cached.result.status === "unavailable" ? { ...cached.result, fromCache: true } : cached.result;
-  if (now < backoffUntil) return { status: "unavailable", reason: "cooldown" };
+  if (cached && cached.expiresAt > now) return cached.result.status === "unavailable" ? {
+    ...cached.result, fromCache: true,
+    retryAt: cached.result.retryAt === undefined ? undefined : Math.max(cached.result.retryAt, backoffUntil),
+  } : cached.result;
+  if (now < backoffUntil) return { status: "unavailable", reason: "cooldown", retryAt: backoffUntil };
   const url = new URL("https://api.theintrodb.org/v4/media");
   url.search = new URLSearchParams({ tvdb_id: String(episode.series), season: String(episode.season), episode: String(episode.episode),
     duration_ms: String(durationMs), details: "true", merge_unknown: "false" }).toString();
@@ -117,7 +120,7 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
   const headers = { accept: "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
   let result: Lookup = { status: "unavailable", reason: "transport" };
   const signal = AbortSignal.timeout(4_000);
-  for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
+  for (let attempt = 0; attempt < attempts && !signal.aborted; attempt++) {
     try {
       // Workers reject "error" before sending the request. "manual" preserves
       // the fixed provider destination and lets the status handling reject 3xx.
@@ -145,6 +148,12 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
     } catch {
       if (result.status !== "unavailable" || result.reason !== "http") result = { status: "unavailable", reason: signal.aborted ? "timeout" : "transport" };
     }
+  }
+  if (result.status === "unavailable" &&
+      (result.reason !== "http" || result.httpStatus === 429 || (result.httpStatus ?? 0) >= 500)) {
+    const requestedDelay = result.providerDiagnostics?.retryAfterSeconds;
+    const delayMs = typeof requestedDelay === "number" ? requestedDelay * 1000 : 0;
+    result.retryAt = Math.max(backoffUntil, Date.now() + Math.max(60_000, delayMs));
   }
   const ttl = result.status === "matched" ? 3_600_000 : result.status === "unavailable" ? 30_000 : 600_000;
   cache.delete(key);

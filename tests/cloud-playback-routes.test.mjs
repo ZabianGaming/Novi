@@ -128,6 +128,7 @@ function fixture(path, overrides = {}) {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user, createSupabaseServerClient: async () => authClient },
     "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: repository, InvalidSessionTransitionError: InvalidTransition },
+    "@/modules/playback/prepared-episode-intro": { retryNextEpisodeIntroInBackground() {} },
     "@/modules/playback/next-episode-preparation": { prepareAfterPlaybackStarts: (_session, _database, readProfile) => {
       calls.push("prepare"); state.readProfile = readProfile;
     } },

@@ -1,20 +1,28 @@
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { reportFailure } from "../observability/report-failure.ts";
+import { currentRequestLifetime } from "../observability/request-lifetime.ts";
 import { TorBoxClient } from "../torbox/client.ts";
+import { playbackRpc } from "./cloud-session-store.ts";
+import { readFingerprintedIntro } from "./fingerprinted-intro.ts";
 import { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode, type CommunityIntroReference } from "./theintrodb.ts";
 
 const recentCutoff = () => new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
-const torboxSource = /^source_torbox_\d+_\d+$/;
+const torboxSource = /^source_torbox_(\d+)_(\d+)$/;
+type IntroSource = { itemId: string; sourceId: string; account: string };
+type IntroRetry = IntroSource & { durationMs: number };
+type PlaybackOwner = { id: string; userId: string };
 
 type IntroPreparationOutcome = "unsupported" | "deadline" | "saved-marker" | "runtime-unavailable" | "no-marker" | "saved" | "save-failed" | "failed";
 export interface IntroPreparationMeasurement {
   outcome: IntroPreparationOutcome;
   elapsedMs: number;
-  requests: { markerRead: number; torbox: number; provider: number; markerWrite: number };
+  requests: { markerRead: number; torbox: number; provider: number; markerWrite: number; retryWrite: number };
   providerStatus: string | null;
+  providerReason: string | null;
   providerHttpStatus: number | null;
   providerCache: "hit" | "cooldown" | null;
   retryAfterSeconds: number | null;
+  retryScheduled: boolean;
 }
 
 export async function readPreparedEpisodeIntro(itemId: string, sourceId: string, account: string | undefined, durationMs?: number, fetcher?: typeof fetch) {
@@ -44,49 +52,91 @@ export async function savePreparedEpisodeIntro(itemId: string, sourceId: string,
   } catch { return false; }
 }
 
-export async function prepareEpisodeIntro(itemId: string, account: string, streamHref: string | undefined, deadline: number): Promise<IntroPreparationMeasurement> {
+export function prepareEpisodeIntro(itemId: string, account: string, streamHref: string | undefined, deadline: number, owner?: PlaybackOwner) {
+  const match = /^\/watch\/(\d+)\/(\d+)(?:\?|$)/.exec(streamHref ?? "");
+  return measureIntro({ itemId, account, sourceId: match ? `source_torbox_${match[1]}_${match[2]}` : "" }, deadline, { owner });
+}
+
+async function measureIntro({ itemId, account, sourceId }: IntroSource, deadline: number,
+    { owner, knownDurationMs }: { owner?: PlaybackOwner; knownDurationMs?: number }): Promise<IntroPreparationMeasurement> {
   const started = performance.now();
-  const requests = { markerRead: 0, torbox: 0, provider: 0, markerWrite: 0 };
+  const requests = { markerRead: 0, torbox: 0, provider: 0, markerWrite: 0, retryWrite: 0 };
   const countedFetch = (stage: keyof typeof requests): typeof fetch => (input, init) => {
     requests[stage]++;
     return fetch(input, init);
   };
   let providerStatus: string | null = null;
+  let providerReason: string | null = null;
   let providerHttpStatus: number | null = null;
   let providerCache: IntroPreparationMeasurement["providerCache"] = null;
   let retryAfterSeconds: number | null = null;
+  let retryScheduled = false;
   const finish = (outcome: IntroPreparationOutcome): IntroPreparationMeasurement => ({
-    outcome, elapsedMs: Math.round(performance.now() - started), requests, providerStatus, providerHttpStatus, providerCache, retryAfterSeconds,
+    outcome, elapsedMs: Math.round(performance.now() - started), requests, providerStatus, providerReason,
+    providerHttpStatus, providerCache, retryAfterSeconds, retryScheduled,
   });
-  const match = /^\/watch\/(\d+)\/(\d+)(?:\?|$)/.exec(streamHref ?? "");
+  const match = torboxSource.exec(sourceId);
   const episode = theIntroDbEpisode(itemId);
   if (!episode || !match || process.env.NOVI_CATALOG_STORE !== "supabase") return finish("unsupported");
   if (deadline - Date.now() < 6500) return finish("deadline");
   const [, torrent, file] = match;
-  const sourceId = `source_torbox_${torrent}_${file}`;
-  if (await readPreparedEpisodeIntro(itemId, sourceId, account, undefined, countedFetch("markerRead"))) return finish("saved-marker");
+  const read = countedFetch("markerRead");
+  if (await readPreparedEpisodeIntro(itemId, sourceId, account, knownDurationMs, read) ||
+      await readFingerprintedIntro(itemId, sourceId, account, knownDurationMs, undefined, read)) return finish("saved-marker");
   try {
-    const duration = await new TorBoxClient(countedFetch("torbox")).getVideoDuration(Number(torrent), Number(file), "torrent", AbortSignal.timeout(2000));
-    if (!duration || duration < 10 || duration > 21600) return finish("runtime-unavailable");
+    let durationMs = knownDurationMs;
+    if (durationMs === undefined) {
+      const duration = await new TorBoxClient(countedFetch("torbox")).getVideoDuration(Number(torrent), Number(file), "torrent", AbortSignal.timeout(2000));
+      if (!duration || duration < 10 || duration > 21600) return finish("runtime-unavailable");
+      durationMs = Math.round(duration * 1000);
+    }
     if (deadline - Date.now() < 4750) return finish("deadline");
-    const durationMs = Math.round(duration * 1000);
-    const result = await lookupTheIntroDb(episode, durationMs, countedFetch("provider"));
+    const result = await lookupTheIntroDb(episode, durationMs, countedFetch("provider"), 1);
     providerStatus = result.status;
     if (result.status === "unavailable") {
+      providerReason = result.reason;
       providerHttpStatus = result.httpStatus ?? null;
       providerCache = result.fromCache ? "hit" : result.reason === "cooldown" ? "cooldown" : null;
       const retry = result.providerDiagnostics?.retryAfterSeconds;
       if (typeof retry === "number") retryAfterSeconds = retry;
+      if (owner && result.retryAt !== undefined) retryScheduled = await scheduleIntroRetry(owner,
+        { itemId, sourceId, account, durationMs }, result.retryAt, countedFetch("retryWrite"));
     } else if (!requests.provider) providerCache = "hit";
     if (result.status === "unavailable" && result.providerDiagnostics && !result.fromCache) await reportFailure({
       code: result.httpStatus === 429 ? "introdb.rate_limited" : "introdb.lookup_unavailable",
       category: "playback", severity: "warning", subject: itemId,
       message: "TheIntroDB lookup was unavailable.",
-      detail: { reason: result.reason, httpStatus: result.httpStatus ?? null, durationMs, mode: "next-episode", ...result.providerDiagnostics },
+      detail: { reason: result.reason, httpStatus: result.httpStatus ?? null, durationMs,
+        mode: knownDurationMs === undefined ? "next-episode" : "next-episode-retry", ...result.providerDiagnostics },
     });
     const reference = result.status === "matched" || result.status === "version-mismatch" ? result.reference : undefined;
     if (!reference) return finish("no-marker");
     const saved = await savePreparedEpisodeIntro(itemId, sourceId, account, reference, countedFetch("markerWrite"));
     return finish(saved ? "saved" : "save-failed");
   } catch { return finish("failed"); }
+}
+
+async function scheduleIntroRetry(owner: PlaybackOwner, retry: IntroRetry, retryAt: number, fetcher: typeof fetch) {
+  try {
+    const { client, serverId } = catalogConnection(fetcher);
+    const { data, error } = await client.from("novi_playback_sessions")
+      .update({ next_intro_retry: retry, next_intro_retry_at: new Date(retryAt).toISOString() })
+      .eq("server_id", serverId).eq("id", owner.id).eq("user_id", owner.userId)
+      .in("state", ["playing", "paused"]).is("next_intro_retry", null)
+      .select("id").abortSignal(AbortSignal.timeout(750)).maybeSingle();
+    return !error && Boolean(data);
+  } catch { return false; }
+}
+
+/** A due heartbeat claims the retry once across Worker isolates. */
+export function retryNextEpisodeIntroInBackground(id: string, userId: string) {
+  const lifetime = currentRequestLifetime();
+  if (!lifetime) return;
+  const run = async () => {
+    const retry = await playbackRpc<IntroRetry | null>("novi_claim_next_intro_retry", { p_id: id, p_user_id: userId });
+    if (!retry || !Number.isSafeInteger(retry.durationMs) || retry.durationMs < 10_000 || retry.durationMs > 21_600_000) return;
+    const details = await measureIntro(retry, Date.now() + 10_000, { knownDurationMs: retry.durationMs });
+    console.info({ event: "playback.next_episode_intro_retry", sessionId: id, itemId: retry.itemId, ...details });
+  };
+  try { lifetime.waitUntil(run().catch(() => undefined)); } catch { /* Retry cannot interrupt a heartbeat. */ }
 }
