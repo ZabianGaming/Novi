@@ -317,6 +317,16 @@ export class TvdbClient {
     return (await this.searchCatalog(query, limit)).filter((item) => item.mediaType === "series").map((item) => ({ tvdbId: String(item.tvdbId), name: item.name, year: item.year, country: null, overview: item.overview, slug: item.slug }));
   }
 
+  async getSeriesImdbId(id: number): Promise<string | null> {
+    const record = await this.get<ExtendedRecord>(`series/${id}/extended?meta=episodes&short=true`);
+    return record.id === id ? this.imdbRemoteId(record) : null;
+  }
+
+  private imdbRemoteId(record: ExtendedRecord) {
+    const imdb = record.remoteIds?.find(remote => remote.sourceName?.toLowerCase().includes("imdb") || remote.type === 2)?.id;
+    return imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null;
+  }
+
   async getTitle(mediaType: "series" | "movie", id: number): Promise<TitleDetail> {
     const record = await this.get<ExtendedRecord>(`${mediaType === "series" ? "series" : "movies"}/${id}/extended${mediaType === "series" ? "?meta=episodes&short=true" : ""}`);
     if (!record.id || !record.name) throw new TvdbError("Title not found.", 404, "tvdb_title_not_found");
@@ -337,8 +347,7 @@ export class TvdbClient {
       return b - a;
     });
     const tmdb = record.remoteIds?.find((remote) => remote.sourceName === "TheMovieDB.com" || remote.type === 10)?.id;
-    const imdb = record.remoteIds?.find((remote) => remote.sourceName?.toLowerCase().includes("imdb") || remote.type === 2)?.id;
-    return { ...normalize(record, mediaType), releaseDate: recordDate(record, mediaType), name: englishTitle?.name || record.name, overview: englishTitle?.overview || (mediaType === "movie" && (!record.primary_language || record.primary_language === "eng") ? record.overview : null) || null, tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: imdb && /^tt\d{7,10}$/.test(imdb) ? imdb : null, runtime: positiveMinutes(record.runtime, record.averageRuntime), status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
+    return { ...normalize(record, mediaType), releaseDate: recordDate(record, mediaType), name: englishTitle?.name || record.name, overview: englishTitle?.overview || (mediaType === "movie" && (!record.primary_language || record.primary_language === "eng") ? record.overview : null) || null, tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: this.imdbRemoteId(record), runtime: positiveMinutes(record.runtime, record.averageRuntime), status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
   }
 
   private async movieReleaseDate(id: number) { const record = await this.optional<ExtendedRecord>(`movies/${id}/extended`); return record ? recordDate(record, "movie") : null; }

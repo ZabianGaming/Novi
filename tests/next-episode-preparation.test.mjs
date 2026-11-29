@@ -5,13 +5,14 @@ import vm from "node:vm";
 import { PGlite } from "@electric-sql/pglite";
 import ts from "typescript";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
-import { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
+import { communityIntroForRuntime, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
+import { INTRODB_APP_PROVIDER, lookupIntroDbApp } from "../modules/playback/introdb-app.ts";
 
 const account = "a".repeat(64);
 const first = "item_series_tvdb_42_s1_e1";
 const entry = (seasonNumber, episodeNumber, aired) => ({ seasonNumber, episodeNumber, aired, name: "Episode " + episodeNumber });
 const show = (firstOfSeasonTwo) => ({
-  tvdbId: 42, name: "Example", year: "2020", runtime: 30, genres: [], seasons: [
+  tvdbId: 42, imdbId: "tt1234567", name: "Example", year: "2020", runtime: 30, genres: [], seasons: [
     { seasonNumber: 2, episodes: [entry(2, 1, firstOfSeasonTwo), entry(2, 2, "2020-01-01")] },
     { seasonNumber: 1, episodes: [entry(1, 1, "2020-01-01")] },
   ],
@@ -103,6 +104,7 @@ test("background marker lookup uses the ready successor's exact TorBox file", as
   await Promise.all(f.pending);
   assert.deepEqual(f.intros[0].slice(0, 3), ["item_series_tvdb_42_s2_e1", account, "/watch/99/2"]);
   assert.equal(f.intros[0][4].id, session.id);
+  assert.equal(f.intros[0][5], "tt1234567");
   assert.equal(f.traces[0].preparation.intro.outcome, "saved-marker");
   assert.ok(f.traces[0].preparation.sourceReadyMs >= 0);
 });
@@ -112,13 +114,14 @@ test("intro prep measures one attempt and retries later with the same file and r
   const exports = {}, reports = [], pending = [], logs = [], scheduled = [];
   const saved = { start_seconds: 5, end_seconds: 90, duration_seconds: 3345, allow_approximation: false };
   const owner = { id: "session_test", userId: "viewer" };
+  const imdbId = "tt21064598";
   let stored = saved, verified = false, responseStatus = 200, episode = 70, failWrite = false, task;
   const fetch = async () => {
     if (responseStatus !== 200) return Response.json({ code: "rate_limit_exceeded" }, {
       status: responseStatus, headers: responseStatus === 429 ? { "retry-after": "90" } : {},
     });
-    return Response.json({ tvdb_id: 42, type: "tv", season: 1, episode, group_duration_ms: 3345000,
-      intro: [{ start_ms: 5000, end_ms: 90000, confidence: 0.99, submission_count: 4 }] });
+    return Response.json({ imdb_id: imdbId, media_type: "tv", season: 1, episode,
+      intro: { start_ms: 5000, end_ms: 90000, confidence: 1, submission_count: 1 } });
   };
   const dependencies = {
     "../media-items/cloud-catalog.ts": { catalogConnection: transport => ({ serverId: "preview", client: { from: () => {
@@ -131,7 +134,8 @@ test("intro prep measures one attempt and retries later with the same file and r
           if (payload) { scheduled.push(payload); task = payload.next_intro_retry; return { data: { id: owner.id } }; }
           return { data: stored };
         },
-        upsert: () => ({ abortSignal: async () => {
+        upsert: (row) => ({ abortSignal: async () => {
+          assert.equal(row.provider, "introdb-app");
           await transport("https://supabase.test");
           return { error: failWrite ? { code: "fixture" } : null };
         } }),
@@ -140,6 +144,7 @@ test("intro prep measures one attempt and retries later with the same file and r
     } } }) },
     "../observability/report-failure.ts": { reportFailure: async report => reports.push(report.code) },
     "../observability/request-lifetime.ts": { currentRequestLifetime: () => ({ waitUntil: promise => pending.push(promise) }) },
+    "../tvdb/client.ts": { TvdbClient: class { getSeriesImdbId() { assert.fail("Prep already has the series IMDb ID"); } } },
     "./cloud-session-store.ts": { playbackRpc: async (name, { p_id, p_user_id }) => {
       assert.equal(name, "novi_claim_next_intro_retry");
       assert.deepEqual([p_id, p_user_id], [owner.id, owner.userId]);
@@ -155,13 +160,14 @@ test("intro prep measures one attempt and retries later with the same file and r
       constructor(transport) { this.transport = transport; }
       async getVideoDuration() { await this.transport("https://torbox.test"); return 3345; }
     } },
-    "./theintrodb.ts": { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode },
+    "./theintrodb.ts": { communityIntroForRuntime, theIntroDbEpisode },
+    "./introdb-app.ts": { INTRODB_APP_PROVIDER, lookupIntroDbApp },
   };
   const source = readFileSync(new URL("../modules/playback/prepared-episode-intro.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
     { exports, require: name => dependencies[name], process: { env: { NOVI_CATALOG_STORE: "supabase" } }, AbortSignal, Date, performance, fetch,
       console: { info: event => logs.push(event) } });
-  const measure = (session) => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000, session);
+  const measure = (session) => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000, session, imdbId);
   const assertRequests = (measurement, expected) => assert.deepEqual(Object.values(measurement.requests), expected);
   const reused = await measure();
   assert.equal(reused.outcome, "saved-marker"); assertRequests(reused, [1, 0, 0, 0, 0]);
@@ -181,6 +187,7 @@ test("intro prep measures one attempt and retries later with the same file and r
   assert.equal(unavailable.providerHttpStatus, 500); assert.equal(unavailable.retryScheduled, true);
   assertRequests(unavailable, [2, 1, 1, 0, 1]);
   assert.equal(task.sourceId, "source_torbox_99_2"); assert.equal(task.durationMs, 3345000);
+  assert.equal(task.imdbId, imdbId);
   assert.equal(Date.parse(scheduled[0].next_intro_retry_at) - Date.now(), 60_000);
   t.mock.timers.tick(61_000);
   responseStatus = 200;

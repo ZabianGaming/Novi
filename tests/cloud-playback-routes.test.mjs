@@ -40,7 +40,9 @@ test("community intro reads are owned-session scoped and validate duration befor
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
-    "@/modules/playback/theintrodb": { theIntroDbEpisode, lookupTheIntroDb: async (episode, duration) => { calls.push([episode, duration]); return community; } },
+    "@/modules/playback/theintrodb": { theIntroDbEpisode },
+    "@/modules/playback/introdb-app": { INTRODB_APP_PROVIDER: "introdb-app", lookupIntroDbApp: async (episode, duration) => { calls.push([{ ...episode }, duration]); return community; } },
+    "@/modules/tvdb/client": { TvdbClient: class { async getSeriesImdbId(series) { assert.equal(series, 364412); return "tt4406178"; } } },
     "@/modules/playback/fingerprinted-intro": { fingerprintedIntro: async (ownedSession, duration) => {
       assert.equal(ownedSession, session);
       assert.equal(duration, 3415000);
@@ -71,14 +73,14 @@ test("community intro reads are owned-session scoped and validate duration befor
   const result = await invoke();
   assert.deepEqual(await result.json(), { status: "no-data" });
   assert.equal(result.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual(calls.at(-1), [{ series: 364412, season: 1, episode: 4 }, 3415000]);
+  assert.deepEqual(calls.at(-1), [{ series: 364412, imdbId: "tt4406178", season: 1, episode: 4 }, 3415000]);
   fallback = { startSeconds: 5, endSeconds: 95, durationSeconds: 3415 };
   assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
   const approximateIntro = { ...fallback, endSeconds: 93 };
-  community = { status: "version-mismatch", approximateIntro };
+  community = { status: "version-mismatch" };
   assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
   fallback = undefined;
-  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: approximateIntro });
+  assert.deepEqual(await (await invoke()).json(), { status: "version-mismatch" });
   prepared = { intro: approximateIntro, approximate: true };
   fallback = { ...approximateIntro, endSeconds: 95 };
   const priorCalls = calls.length;
@@ -86,11 +88,12 @@ test("community intro reads are owned-session scoped and validate duration befor
   assert.equal(calls.length, priorCalls + 1, "prepared lookup avoids provider egress");
   prepared = undefined;
   fallback = undefined;
-  community = { status: "unavailable", reason: "http", httpStatus: 429, providerDiagnostics: { mediaRemaining: 0, mediaResetSeconds: 123 } };
+  community = { status: "unavailable", reason: "http", httpStatus: 429, retryAfterSeconds: 60 };
   assert.deepEqual(await (await invoke()).json(), { status: "unavailable" });
   assert.equal(failures[0].code, "introdb.rate_limited");
   assert.equal(failures[0].detail.httpStatus, 429);
-  assert.equal(failures[0].detail.mediaRemaining, 0);
+  assert.equal(failures[0].detail.provider, "introdb-app");
+  assert.equal(failures[0].detail.retryAfterSeconds, 60);
   community = { ...community, fromCache: true };
   assert.deepEqual(await (await invoke()).json(), { status: "unavailable" });
   assert.equal(failures.length, 1);
@@ -99,8 +102,8 @@ test("community intro reads are owned-session scoped and validate duration befor
   assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
   assert.equal(calls.length, beforeVerified + 1, "audio-verified markers also avoid another provider request");
   fallback = undefined;
-  const reference = { ...approximateIntro, allowApproximation: true };
-  community = { status: "version-mismatch", approximateIntro, reference };
+  const reference = { ...approximateIntro, allowApproximation: false };
+  community = { status: "matched", intro: approximateIntro, reference };
   assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: approximateIntro });
   assert.equal(background.length, 1);
   await Promise.all(background);

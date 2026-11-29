@@ -102,17 +102,17 @@ two-second lead-in, when a skip would seek backward. `hasIntroMarker` records
 whether the client received a marker. Use a fresh playback attempt on preview
 to capture these events.
 
-`playback.client.intro-provider` reports the optional TheIntroDB lookup
+`playback.client.intro-provider` reports the optional IntroDB.app lookup
 outcome. `matched` is a candidate accepted for manual Skip Intro. `no-data`,
 `version-mismatch`, `ambiguous`, and `unavailable` explain why no community
 marker was applied. Use `intro-button` to see whether it actually appeared.
-The server's `introdb.lookup_unavailable` report distinguishes provider HTTP
-status, cooldown, transport, timeout, and invalid responses. A separate
+The server's `introdb.lookup_unavailable` report records the provider, HTTP
+status, transport failures and invalid responses. A separate
 `introdb.session_lookup_failed` report identifies session-path failures.
 The web and TV players look up a community marker as soon as the playback
 timeline is available and check again if its reported runtime changes.
 Reviewed markers get priority when their runtime matches. The provider lookup
-retries one transient failure and honors provider rate limits.
+honors provider rate limits.
 Playback checks saved markers first and retains successful community lookups
 for the selected file. A later play can reuse a validated marker during a
 provider cooldown.
@@ -146,7 +146,13 @@ the source and runtime from the first attempt. Preview logs the outcome as
 `playback.next_episode_intro_retry`. The original episode continues playing
 while the retry runs in the background.
 
-The `introdb.rate_limited` report is reserved for HTTP 429. It records available
+IntroDB.app receives a server-resolved series IMDb ID and episode numbers.
+The provider supplies timestamps per episode. Novi checks the returned episode
+and range before saving it for a selected file with its observed runtime.
+Supabase labels new community markers `introdb-app` and older markers
+`theintrodb`. Reviewed and audio-verified file markers take priority.
+
+For historical TheIntroDB reports, `introdb.rate_limited` is reserved for HTTP 429 and records available
 quota and reset headers, the response format, and a recognized provider error
 code. The `introdb.lookup_unavailable` report also records these details for
 provider server errors. A challenge flag identifies explicit Cloudflare challenges. Cached

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29 - Use IntroDB.app for community Skip Intro
+
+- Use IntroDB.app for missing markers in playback and next-episode prep.
+  Verified file markers take priority, and new cached markers record their provider.
+
 ## 2026-11-29 - Retry next-episode Skip Intro preparation once
 
 - Reuse saved file markers and record a deferred retry for transient provider

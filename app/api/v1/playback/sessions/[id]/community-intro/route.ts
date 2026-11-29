@@ -3,10 +3,12 @@ import { json, problemFor } from "@/modules/http/problem";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { fingerprintedIntro } from "@/modules/playback/fingerprinted-intro";
 import { readPreparedEpisodeIntro, savePreparedEpisodeIntro } from "@/modules/playback/prepared-episode-intro";
-import { lookupTheIntroDb, theIntroDbEpisode } from "@/modules/playback/theintrodb";
+import { theIntroDbEpisode } from "@/modules/playback/theintrodb";
+import { INTRODB_APP_PROVIDER, lookupIntroDbApp } from "@/modules/playback/introdb-app";
 import { reportFailure } from "@/modules/observability/report-failure";
 import { currentRequestLifetime } from "@/modules/observability/request-lifetime";
 import { getRuntimeBindings } from "@/modules/runtime";
+import { TvdbClient } from "@/modules/tvdb/client";
 
 const problem = problemFor("Community intro lookup");
 
@@ -29,19 +31,21 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     ]);
     const stored = verified ?? prepared?.intro;
     if (stored) return json({ status: "matched", intro: stored });
-    const community = await lookupTheIntroDb(episode, durationMs);
-    if ((community.status === "matched" || community.status === "version-mismatch") && community.reference) {
+    const imdbId = await new TvdbClient().getSeriesImdbId(episode.series);
+    if (!imdbId) return json({ status: "no-data" });
+    const community = await lookupIntroDbApp({ ...episode, imdbId }, durationMs);
+    if (community.status === "matched") {
       const saving = savePreparedEpisodeIntro(session.itemId, session.sourceId, account, community.reference);
       try { currentRequestLifetime()?.waitUntil(saving); } catch { /* The fresh marker can still be returned. */ }
     }
-    const intro = community.status === "matched" ? community.intro : community.status === "version-mismatch" ? community.approximateIntro : undefined;
     if (community.status === "unavailable" && !community.fromCache && community.reason !== "cooldown") await reportFailure({
       code: community.httpStatus === 429 ? "introdb.rate_limited" : "introdb.lookup_unavailable",
       category: "playback", severity: "warning", subject: session.itemId, userId: user.id,
-      message: "TheIntroDB lookup was unavailable.",
-      detail: { reason: community.reason, httpStatus: community.httpStatus ?? null, durationMs, ...community.providerDiagnostics },
+      message: "IntroDB.app lookup was unavailable.",
+      detail: { reason: community.reason, httpStatus: community.httpStatus ?? null, durationMs, provider: INTRODB_APP_PROVIDER,
+        retryAfterSeconds: community.retryAfterSeconds ?? null },
     });
-    return json(intro ? { status: "matched", intro } : { status: community.status });
+    return json(community.status === "matched" ? { status: "matched", intro: community.intro } : { status: community.status });
   } catch {
     await reportFailure({ code: "introdb.session_lookup_failed", category: "playback", severity: "warning",
       message: "Novi could not read the session for Skip Intro.", userId: user.id });
