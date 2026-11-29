@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-11-29 - Give Skip Intro room above the phone scrubber
+
+- Raise the Skip Intro button on portrait mobile playback to clear the seek control.
+
 ## 2026-11-29 - Use IntroDB.app for community Skip Intro
 
 - Use IntroDB.app for missing markers in playback and next-episode prep.
