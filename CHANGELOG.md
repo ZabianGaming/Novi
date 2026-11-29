@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 - Support authenticated TheIntroDB lookups
+
+- Configure a server-only TheIntroDB account key for playback and next-episode
+  prep. Provider failure reports identify authenticated and anonymous requests.
+
 ## 2026-11-28 - Update Novi for the GitHub username change
 
 - Point standalone TV update checks, release publishing, and project links

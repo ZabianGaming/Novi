@@ -69,7 +69,7 @@ test("retries a transient provider failure once and treats a missing episode as 
   assert.equal(attempts, 3);
 });
 
-test("the Workers runtime reaches the provider and handles redirects without following them", async () => {
+test("the Workers runtime authenticates to TheIntroDB and handles redirects without following them", async () => {
   const { outputFiles } = await build({
     stdin: { resolveDir: fileURLToPath(new URL("../", import.meta.url)), contents: `
       import { lookupTheIntroDb } from "./modules/playback/theintrodb.ts";
@@ -86,9 +86,12 @@ test("the Workers runtime reaches the provider and handles redirects without fol
   const worker = new Miniflare({
     modules: true,
     script: outputFiles[0].text,
+    compatibilityDate: "2026-01-01",
+    compatibilityFlags: ["nodejs_compat"],
+    bindings: { NOVI_THEINTRODB_API_KEY: " fixture-key " },
     outboundService: request => {
       const url = new URL(request.url);
-      requests.push(url.origin + url.pathname);
+      requests.push({ url: url.origin + url.pathname, authorization: request.headers.get("authorization") });
       return url.searchParams.get("episode") === "4"
         ? Response.json(payload)
         : Response.redirect("https://different-provider.example/intro");
@@ -99,7 +102,10 @@ test("the Workers runtime reaches the provider and handles redirects without fol
     assert.equal((await matched.json()).status, "matched");
     const redirected = await worker.dispatchFetch("https://novi.test/6");
     assert.equal((await redirected.json()).status, "unavailable");
-    assert.deepEqual(requests, ["https://api.theintrodb.org/v4/media", "https://api.theintrodb.org/v4/media"]);
+    assert.deepEqual(requests, [
+      { url: "https://api.theintrodb.org/v4/media", authorization: "Bearer fixture-key" },
+      { url: "https://api.theintrodb.org/v4/media", authorization: "Bearer fixture-key" },
+    ]);
   } finally {
     await worker.dispose();
   }
@@ -109,10 +115,10 @@ test("provider quota-service errors preserve HTTP status and record only known e
   const result = await lookupTheIntroDb({ ...episode, episode: 19 }, 3415000, async () =>
     Response.json({ error: "Failed to check usage limits. Please try again later.", details: "private response text" }, { status: 500 }));
   assert.equal(result.httpStatus, 500);
-  assert.deepEqual(result.providerDiagnostics, { responseFormat: "json", errorCode: "usage_limit_check_failed" });
+  assert.deepEqual(result.providerDiagnostics, { responseFormat: "json", authenticated: false, errorCode: "usage_limit_check_failed" });
   const challenged = await lookupTheIntroDb({ ...episode, episode: 20 }, 3415000, async () =>
     new Response("<html>private challenge text</html>", { status: 403, headers: { "content-type": "text/html", "cf-mitigated": "challenge" } }));
-  assert.deepEqual(challenged.providerDiagnostics, { responseFormat: "html", edgeChallenge: true });
+  assert.deepEqual(challenged.providerDiagnostics, { responseFormat: "html", authenticated: false, edgeChallenge: true });
 });
 
 test("public lookup sends only episode coordinates and runtime, caches and pauses after rate limits", async () => {
@@ -138,7 +144,7 @@ test("public lookup sends only episode coordinates and runtime, caches and pause
   assert.equal(limited.status, "unavailable");
   assert.equal(limited.httpStatus, 429);
   assert.deepEqual(limited.providerDiagnostics, {
-    responseFormat: "json", retryAfterSeconds: 10, burstLimit: 30, burstRemaining: 29, dailyRemaining: 4825,
+    responseFormat: "json", authenticated: false, retryAfterSeconds: 10, burstLimit: 30, burstRemaining: 29, dailyRemaining: 4825,
     mediaRemaining: 0, mediaResetSeconds: 123, errorCode: "specific_media_usage_limit_exceeded",
   });
   assert.equal((await lookupTheIntroDb({ ...episode, episode: 5 }, 3415000, send)).fromCache, true);

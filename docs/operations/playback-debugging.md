@@ -123,9 +123,12 @@ code. The `introdb.lookup_unavailable` report also records these details for
 provider server errors. A challenge flag identifies explicit Cloudflare challenges. Cached
 failures and cooldown skips leave the fresh response report intact. Check the
 remaining counters to distinguish short bursts, daily usage, and per-episode
-limits. If throttling continues after marker reuse, consider a dedicated
-TheIntroDB account for Novi. Its API key would be stored as a Worker secret,
-with caching and provider cooldowns still in use. The published v4
+limits. A quota-check HTTP 500 can also occur with burst capacity remaining,
+including on the provider's own sample request outside of Novi.
+Set `NOVI_THEINTRODB_API_KEY` as a Worker secret or local server environment
+variable to use a dedicated account. The `authenticated` field identifies
+which mode sent a failed request. Caching and provider cooldowns apply in
+either mode. The published v4
 `/media` budgets are 5,000 anonymous requests per IP per day and 100,000
 authenticated requests per day.
 [TheIntroDB v4 limits](https://mailing.theintrodb.org/archive/v4-announcement)

@@ -39,10 +39,10 @@ async function readProviderErrorCode(response: Response) {
   finally { reader.releaseLock(); }
 }
 
-async function providerFailureDiagnostics(response: Response, retrySeconds: number) {
+async function providerFailureDiagnostics(response: Response, retrySeconds: number, authenticated: boolean) {
   const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   const responseFormat = contentType === "application/json" || contentType?.endsWith("+json") ? "json" : contentType === "text/html" ? "html" : "other";
-  const detail: Record<string, string | number | boolean> = { responseFormat };
+  const detail: Record<string, string | number | boolean> = { responseFormat, authenticated };
   if (response.headers.get("cf-mitigated") === "challenge") detail.edgeChallenge = true;
   if (Number.isFinite(retrySeconds)) detail.retryAfterSeconds = Math.max(0, Math.ceil(retrySeconds));
   for (const [field, header] of Object.entries(quotaHeaders)) {
@@ -113,13 +113,15 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
   const url = new URL("https://api.theintrodb.org/v4/media");
   url.search = new URLSearchParams({ tvdb_id: String(episode.series), season: String(episode.season), episode: String(episode.episode),
     duration_ms: String(durationMs), details: "true", merge_unknown: "false" }).toString();
+  const apiKey = process.env.NOVI_THEINTRODB_API_KEY?.trim();
+  const headers = { accept: "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) };
   let result: Lookup = { status: "unavailable", reason: "transport" };
   const signal = AbortSignal.timeout(4_000);
   for (let attempt = 0; attempt < 2 && !signal.aborted; attempt++) {
     try {
       // Workers reject "error" before sending the request. "manual" preserves
       // the fixed provider destination and lets the status handling reject 3xx.
-      const response = await send(url, { headers: { accept: "application/json" }, redirect: "manual", signal });
+      const response = await send(url, { headers, redirect: "manual", signal });
       if (response.ok) {
         try {
           result = matchTheIntroDb(await response.json(), episode, durationMs);
@@ -135,7 +137,7 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
         backoffUntil = Date.now() + (Number.isFinite(seconds) ? Math.min(86_400, Math.max(1, seconds)) : 60) * 1000;
       }
       const providerDiagnostics = response.status === 429 || response.status >= 500 || response.headers.get("cf-mitigated") === "challenge"
-        ? await providerFailureDiagnostics(response, seconds) : undefined;
+        ? await providerFailureDiagnostics(response, seconds, Boolean(apiKey)) : undefined;
       if (!providerDiagnostics) await response.body?.cancel();
       if (response.status === 404) result = { status: "no-data" };
       else result = { status: "unavailable", reason: "http", httpStatus: response.status, providerDiagnostics };
