@@ -117,8 +117,12 @@ Playback checks saved markers first and retains successful community lookups
 for the selected file. A later play can reuse a validated marker during a
 provider cooldown.
 
-If HTTP 429 responses recur on first plays, capture TheIntroDB's quota and
-reset headers to distinguish short bursts, daily usage, and per-episode
+The `introdb.rate_limited` report is reserved for HTTP 429. It records available
+quota and reset headers, the response format, and a recognized provider error
+code. The `introdb.lookup_unavailable` report also records these details for
+provider server errors. A challenge flag identifies explicit Cloudflare challenges. Cached
+failures and cooldown skips leave the fresh response report intact. Check the
+remaining counters to distinguish short bursts, daily usage, and per-episode
 limits. If throttling continues after marker reuse, consider a dedicated
 TheIntroDB account for Novi. Its API key would be stored as a Worker secret,
 with caching and provider cooldowns still in use. The published v4

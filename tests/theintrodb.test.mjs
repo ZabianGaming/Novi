@@ -105,6 +105,16 @@ test("the Workers runtime reaches the provider and handles redirects without fol
   }
 });
 
+test("provider quota-service errors preserve HTTP status and record only known error codes", async () => {
+  const result = await lookupTheIntroDb({ ...episode, episode: 19 }, 3415000, async () =>
+    Response.json({ error: "Failed to check usage limits. Please try again later.", details: "private response text" }, { status: 500 }));
+  assert.equal(result.httpStatus, 500);
+  assert.deepEqual(result.providerDiagnostics, { responseFormat: "json", errorCode: "usage_limit_check_failed" });
+  const challenged = await lookupTheIntroDb({ ...episode, episode: 20 }, 3415000, async () =>
+    new Response("<html>private challenge text</html>", { status: 403, headers: { "content-type": "text/html", "cf-mitigated": "challenge" } }));
+  assert.deepEqual(challenged.providerDiagnostics, { responseFormat: "html", edgeChallenge: true });
+});
+
 test("public lookup sends only episode coordinates and runtime, caches and pauses after rate limits", async () => {
   let calls = 0;
   const send = async (request, init) => {
@@ -114,12 +124,24 @@ test("public lookup sends only episode coordinates and runtime, caches and pause
     assert.deepEqual([...request.searchParams.keys()].sort(), ["details", "duration_ms", "episode", "merge_unknown", "season", "tvdb_id"]);
     assert.equal(request.searchParams.get("merge_unknown"), "false");
     assert.equal(new Headers(init.headers).has("authorization"), false);
-    return calls === 1 ? Response.json(payload) : new Response(null, { status: 429, headers: { "retry-after": "10" } });
+    return calls === 1 ? Response.json(payload) : Response.json({ code: "specific_media_usage_limit_exceeded", details: "private response text" }, {
+      status: 429, headers: {
+        "retry-after": "10", "x-ratelimit-limit": "30", "x-ratelimit-remaining": "29", "x-usagelimit-remaining": "4825",
+        "x-usagelimit-specificmedia-remaining": "0", "x-usagelimit-specificmedia-reset": "123", "x-usagelimit-limit": "unparseable",
+      },
+    });
   };
   assert.equal((await lookupTheIntroDb(episode, 3415000, send)).status, "matched");
   assert.equal((await lookupTheIntroDb(episode, 3415000, send)).status, "matched");
   assert.equal(calls, 1);
-  assert.equal((await lookupTheIntroDb({ ...episode, episode: 5 }, 3415000, send)).status, "unavailable");
+  const limited = await lookupTheIntroDb({ ...episode, episode: 5 }, 3415000, send);
+  assert.equal(limited.status, "unavailable");
+  assert.equal(limited.httpStatus, 429);
+  assert.deepEqual(limited.providerDiagnostics, {
+    responseFormat: "json", retryAfterSeconds: 10, burstLimit: 30, burstRemaining: 29, dailyRemaining: 4825,
+    mediaRemaining: 0, mediaResetSeconds: 123, errorCode: "specific_media_usage_limit_exceeded",
+  });
+  assert.equal((await lookupTheIntroDb({ ...episode, episode: 5 }, 3415000, send)).fromCache, true);
   assert.equal((await lookupTheIntroDb({ ...episode, episode: 6 }, 3415000, send)).status, "unavailable");
   assert.equal(calls, 2);
 });

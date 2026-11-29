@@ -1,4 +1,5 @@
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
+import { reportFailure } from "../observability/report-failure.ts";
 import { TorBoxClient } from "../torbox/client.ts";
 import { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode, type CommunityIntroReference } from "./theintrodb.ts";
 
@@ -41,7 +42,14 @@ export async function prepareEpisodeIntro(itemId: string, account: string, strea
   try {
     const duration = await new TorBoxClient().getVideoDuration(Number(torrent), Number(file), "torrent", AbortSignal.timeout(2000));
     if (!duration || duration < 10 || duration > 21600 || deadline - Date.now() < 4750) return;
-    const result = await lookupTheIntroDb(episode, Math.round(duration * 1000));
+    const durationMs = Math.round(duration * 1000);
+    const result = await lookupTheIntroDb(episode, durationMs);
+    if (result.status === "unavailable" && result.providerDiagnostics && !result.fromCache) await reportFailure({
+      code: result.httpStatus === 429 ? "introdb.rate_limited" : "introdb.lookup_unavailable",
+      category: "playback", severity: "warning", subject: itemId,
+      message: "TheIntroDB lookup was unavailable.",
+      detail: { reason: result.reason, httpStatus: result.httpStatus ?? null, durationMs, mode: "next-episode", ...result.providerDiagnostics },
+    });
     const reference = result.status === "matched" || result.status === "version-mismatch" ? result.reference : undefined;
     if (!reference) return;
     await savePreparedEpisodeIntro(itemId, sourceId, account, reference);

@@ -35,9 +35,11 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
       try { currentRequestLifetime()?.waitUntil(saving); } catch { /* The fresh marker can still be returned. */ }
     }
     const intro = community.status === "matched" ? community.intro : community.status === "version-mismatch" ? community.approximateIntro : undefined;
-    if (community.status === "unavailable") await reportFailure({
-      code: "introdb.lookup_unavailable", category: "playback", severity: "warning", subject: session.itemId, userId: user.id,
-      message: "TheIntroDB lookup was unavailable.", detail: { reason: community.reason, httpStatus: community.httpStatus ?? null, durationMs },
+    if (community.status === "unavailable" && !community.fromCache && community.reason !== "cooldown") await reportFailure({
+      code: community.httpStatus === 429 ? "introdb.rate_limited" : "introdb.lookup_unavailable",
+      category: "playback", severity: "warning", subject: session.itemId, userId: user.id,
+      message: "TheIntroDB lookup was unavailable.",
+      detail: { reason: community.reason, httpStatus: community.httpStatus ?? null, durationMs, ...community.providerDiagnostics },
     });
     return json(intro ? { status: "matched", intro } : { status: community.status });
   } catch {

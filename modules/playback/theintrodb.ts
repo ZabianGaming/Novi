@@ -5,11 +5,56 @@ export interface CommunityIntroReference extends IntroMarker { allowApproximatio
 type Lookup = { status: "matched"; intro: IntroMarker; reference: CommunityIntroReference }
   | { status: "version-mismatch"; intro?: never; approximateIntro?: IntroMarker; reference?: CommunityIntroReference }
   | { status: "no-data" | "ambiguous"; intro?: never }
-  | { status: "unavailable"; intro?: never; reason: "cooldown" | "timeout" | "transport" | "invalid-response" | "http"; httpStatus?: number };
+  | { status: "unavailable"; intro?: never; reason: "cooldown" | "timeout" | "transport" | "invalid-response" | "http";
+      httpStatus?: number; providerDiagnostics?: Record<string, string | number | boolean>; fromCache?: true };
 const closeRuntimeMs = 2_000;
 const approximateRuntimeMs = 5_000;
 const cache = new Map<string, { result: Lookup; expiresAt: number }>();
 let backoffUntil = 0;
+const quotaHeaders = {
+  burstLimit: "x-ratelimit-limit", burstRemaining: "x-ratelimit-remaining", burstResetSeconds: "x-ratelimit-reset",
+  dailyLimit: "x-usagelimit-limit", dailyRemaining: "x-usagelimit-remaining", dailyResetSeconds: "x-usagelimit-reset",
+  mediaLimit: "x-usagelimit-specificmedia-limit", mediaRemaining: "x-usagelimit-specificmedia-remaining", mediaResetSeconds: "x-usagelimit-specificmedia-reset",
+};
+const providerErrorCodes = new Set(["rate_limit_exceeded", "usage_limit_exceeded", "daily_usage_limit_exceeded", "specific_media_usage_limit_exceeded"]);
+
+async function readProviderErrorCode(response: Response) {
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  const decoder = new TextDecoder();
+  let bytes = 0, text = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > 2048) { void reader.cancel().catch(() => undefined); return; }
+      text += decoder.decode(value, { stream: true });
+    }
+    const payload: unknown = JSON.parse(text + decoder.decode());
+    if (!isRecord(payload)) return;
+    if (typeof payload.code === "string" && providerErrorCodes.has(payload.code)) return payload.code;
+    if (payload.error === "Failed to check usage limits. Please try again later.") return "usage_limit_check_failed";
+  } catch { /* Never replace the upstream HTTP status with a diagnostics error. */ }
+  finally { reader.releaseLock(); }
+}
+
+async function providerFailureDiagnostics(response: Response, retrySeconds: number) {
+  const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  const responseFormat = contentType === "application/json" || contentType?.endsWith("+json") ? "json" : contentType === "text/html" ? "html" : "other";
+  const detail: Record<string, string | number | boolean> = { responseFormat };
+  if (response.headers.get("cf-mitigated") === "challenge") detail.edgeChallenge = true;
+  if (Number.isFinite(retrySeconds)) detail.retryAfterSeconds = Math.max(0, Math.ceil(retrySeconds));
+  for (const [field, header] of Object.entries(quotaHeaders)) {
+    const value = response.headers.get(header);
+    if (value && /^\d{1,10}$/.test(value)) detail[field] = Number(value);
+  }
+  if (responseFormat === "json") {
+    const code = await readProviderErrorCode(response);
+    if (code) detail.errorCode = code;
+  } else void response.body?.cancel().catch(() => undefined);
+  return detail;
+}
 
 export function theIntroDbEpisode(itemId: string): Episode | null {
   const match = /^item_series_tvdb_([1-9]\d{0,11})_s(\d{1,6})_e(\d{1,6})$/.exec(itemId);
@@ -63,7 +108,7 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
   const key = `${episode.series}:${episode.season}:${episode.episode}:${durationMs}`;
   const now = Date.now();
   const cached = cache.get(key);
-  if (cached && cached.expiresAt > now) return cached.result;
+  if (cached && cached.expiresAt > now) return cached.result.status === "unavailable" ? { ...cached.result, fromCache: true } : cached.result;
   if (now < backoffUntil) return { status: "unavailable", reason: "cooldown" };
   const url = new URL("https://api.theintrodb.org/v4/media");
   url.search = new URLSearchParams({ tvdb_id: String(episode.series), season: String(episode.season), episode: String(episode.episode),
@@ -85,15 +130,19 @@ export async function lookupTheIntroDb(episode: Episode, durationMs: number, sen
         }
       }
       const retry = response.headers.get("retry-after");
+      const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? (Date.parse(retry) - Date.now()) / 1000 : NaN;
       if (response.status === 429) {
-        const seconds = retry && /^\d+$/.test(retry) ? Number(retry) : retry ? (Date.parse(retry) - Date.now()) / 1000 : NaN;
         backoffUntil = Date.now() + (Number.isFinite(seconds) ? Math.min(86_400, Math.max(1, seconds)) : 60) * 1000;
       }
-      await response.body?.cancel();
+      const providerDiagnostics = response.status === 429 || response.status >= 500 || response.headers.get("cf-mitigated") === "challenge"
+        ? await providerFailureDiagnostics(response, seconds) : undefined;
+      if (!providerDiagnostics) await response.body?.cancel();
       if (response.status === 404) result = { status: "no-data" };
-      else result = { status: "unavailable", reason: "http", httpStatus: response.status };
+      else result = { status: "unavailable", reason: "http", httpStatus: response.status, providerDiagnostics };
       if (response.status < 500 || retry) break;
-    } catch { result = { status: "unavailable", reason: signal.aborted ? "timeout" : "transport" }; }
+    } catch {
+      if (result.status !== "unavailable" || result.reason !== "http") result = { status: "unavailable", reason: signal.aborted ? "timeout" : "transport" };
+    }
   }
   const ttl = result.status === "matched" ? 3_600_000 : result.status === "unavailable" ? 30_000 : 600_000;
   cache.delete(key);

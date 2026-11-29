@@ -86,9 +86,14 @@ test("community intro reads are owned-session scoped and validate duration befor
   assert.equal(calls.length, priorCalls + 1, "prepared lookup avoids provider egress");
   prepared = undefined;
   fallback = undefined;
-  community = { status: "unavailable", reason: "http", httpStatus: 403 };
+  community = { status: "unavailable", reason: "http", httpStatus: 429, providerDiagnostics: { mediaRemaining: 0, mediaResetSeconds: 123 } };
   assert.deepEqual(await (await invoke()).json(), { status: "unavailable" });
-  assert.equal(failures[0].detail.httpStatus, 403);
+  assert.equal(failures[0].code, "introdb.rate_limited");
+  assert.equal(failures[0].detail.httpStatus, 429);
+  assert.equal(failures[0].detail.mediaRemaining, 0);
+  community = { ...community, fromCache: true };
+  assert.deepEqual(await (await invoke()).json(), { status: "unavailable" });
+  assert.equal(failures.length, 1);
   fallback = { startSeconds: 5, endSeconds: 95, durationSeconds: 3415 };
   const beforeVerified = calls.length;
   assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });

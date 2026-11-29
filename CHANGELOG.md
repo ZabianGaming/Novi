@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-28 - Capture TheIntroDB quota diagnostics
+
+- Record burst, daily and per-episode counters, reset times and recognized
+  error codes on provider rate limits and server errors.
+
 ## 2026-11-28 - Document options for recurring TheIntroDB rate limits
 
 - Record which quota headers to check and when to consider an authenticated
