@@ -43,6 +43,12 @@ async function start(overrides = {}) {
     outboundService: async request => {
       outbound++;
       const url = new URL(request.url);
+      if (url.origin === "https://api.github.com" && url.pathname === "/repos/drewkellar/Novi/releases") {
+        assert.equal(request.method, "GET");
+        assert.equal(request.headers.has("authorization"), false, "public release reads don't require a GitHub token");
+        return Response.json([{ tag_name: "webos-v0.1.2", draft: false, prerelease: true,
+          assets: [{ name: "org.novi.tv.standalone_0.1.2_all.ipk", state: "uploaded" }] }]);
+      }
       assert.equal(url.origin, fixture.SUPABASE_URL, "Unexpected provider/local/media egress");
       if (outage) return new Response(null, { status: 503 });
       if (url.pathname === "/auth/v1/user") return Response.json(user);
@@ -135,9 +141,9 @@ for (const cold of [true, false]) {
     const updates = await dispatch(worker, standalone + "?section=updates", {
       headers: { authorization: `Bearer ${token}`, origin: "null" },
     });
-    assert.equal(updates.status, 503);
+    assert.equal(updates.status, 200);
     assert.equal(updates.headers.get("access-control-allow-origin"), "null");
-    assert.equal((await updates.json()).code, "release_access_missing");
+    assert.deepEqual(await updates.json(), { release: target === "preview" ? { version: "0.1.2", tag: "webos-v0.1.2" } : null });
     const standaloneDenied = await dispatch(worker, standalone + "?section=watchlist", { headers: { cookie, origin: "null" } });
     assert.equal(standaloneDenied.status, 401);
     assert.equal(standaloneDenied.headers.get("access-control-allow-origin"), "null");
