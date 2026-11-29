@@ -90,10 +90,13 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
             nextEpisode: true, deadline, seasonEpisodes: numberedEpisodes,
             currentTorrentId: Number.isSafeInteger(currentTorrentId) ? currentTorrentId : undefined,
           });
-          if (result.state === "ready" || result.state === "preparing") await trace.finish(result);
+          if (result.state === "ready") {
+            const sourceReadyMs = Date.now() - startedAt;
+            const intro = await prepareEpisodeIntro(
+              `item_series_tvdb_${title.tvdbId}_s${next.seasonNumber}_e${next.episodeNumber}`, account, result.streamHref, deadline);
+            await trace.finish(result, "finished", undefined, { sourceReadyMs, intro });
+          } else if (result.state === "preparing") await trace.finish(result);
           else await trace.finish(result, "skipped", Date.now() + 3000 >= deadline ? "deadline" : "no-playable-source");
-          if (result.state === "ready") await prepareEpisodeIntro(
-            `item_series_tvdb_${title.tvdbId}_s${next.seasonNumber}_e${next.episodeNumber}`, account, result.streamHref, deadline);
         } catch (error) {
           const code = error && typeof error === "object" && "code" in error ? error.code : null;
           if (Date.now() >= deadline || code === "preparation_deadline") await trace.finish(undefined, "skipped", "deadline");

@@ -1,5 +1,6 @@
 import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import type { ActivityRecord } from "../observability/types.ts";
+import type { IntroPreparationMeasurement } from "../playback/prepared-episode-intro.ts";
 import type { AcquisitionInput, WatchState } from "./service.ts";
 import { WATCH_RETRY_REASONS, WATCH_STAGE_MESSAGES, type WatchStage } from "./watch-progress.ts";
 
@@ -23,7 +24,8 @@ export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) 
     if (stage === "account") sawAccount = true;
     if (stages.at(-1)?.stage !== stage && stages.length < 32) stages.push({ stage, elapsedMs: elapsed() });
   };
-  const finish = async (result?: WatchState, outcome: "finished" | "failed" | "cancelled" | "skipped" = "finished", reason?: NextEpisodeReason) => {
+  const finish = async (result?: WatchState, outcome: "finished" | "failed" | "cancelled" | "skipped" = "finished", reason?: NextEpisodeReason,
+    preparation?: { sourceReadyMs: number; intro: IntroPreparationMeasurement }) => {
     if (finished) return false;
     finished = true;
     const torbox = result?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
@@ -43,9 +45,16 @@ export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) 
         torrentId: numeric(torbox?.[1]), fileId: numeric(torbox?.[2]), assetId: local?.[1] ?? null,
         jobId: numeric(result?.jobId ?? undefined), stages,
         ...(retryReason ? { retryReason, previousJobId: typeof options.previousJobId === "string" ? numeric(options.previousJobId) : null } : {}),
-        ...(mode === "next-episode" ? { fromItemId: options.fromItemId ?? null, reason: reason ?? null } : {}),
+        ...(mode === "next-episode" ? {
+          fromItemId: options.fromItemId ?? null, reason: reason ?? null,
+          ...(preparation ? { sourceReadyMs: preparation.sourceReadyMs, introPreparation: preparation.intro } : {}),
+        } : {}),
       },
     };
+    if (preparation && mode === "next-episode" && process.env.NOVI_DEPLOYMENT_ENVIRONMENT === "preview") {
+      console.info({ event: "playback.next_episode_intro", sessionId: record.sessionId, itemId: record.itemId,
+        sourceReadyMs: preparation.sourceReadyMs, ...preparation.intro });
+    }
     // Diagnostic outages must not turn a playable result into a playback error.
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {

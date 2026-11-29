@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-11-29 - Measure next-episode intro preparation on preview
+
+- Record intro preparation duration, provider outcomes and outbound attempts
+  in the existing next-episode trace. Enable preview invocation metrics and
+  report the first presented browser frame through playback diagnostics.
+
 ## 2026-11-28 - Support authenticated TheIntroDB lookups
 
 - Configure a server-only TheIntroDB account key for playback and next-episode

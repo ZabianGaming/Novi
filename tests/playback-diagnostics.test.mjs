@@ -41,6 +41,23 @@ test("client event budgets bound noisy error loops and keep batches small", (con
   assert.ok(sent.every((batch) => batch.events.length <= 8));
 });
 
+test("first presented frame is batched and pending callbacks are canceled on disposal", () => {
+  const media = new Media(), sent = [];
+  let present, canceled;
+  media.requestVideoFrameCallback = callback => { present = callback; return 7; };
+  media.cancelVideoFrameCallback = id => { canceled = id; };
+  const send = async (_url, init) => {
+    sent.push(...validatePlaybackDiagnostics(JSON.parse(init.body)));
+    return new Response();
+  };
+  const first = installPlaybackDiagnostics(media, "session_first", send);
+  present(); first.dispose();
+  assert.equal(sent.filter(entry => entry.event === "first-frame").length, 1);
+  assert.equal(canceled, undefined);
+  installPlaybackDiagnostics(media, "session_second", send).dispose();
+  assert.equal(canceled, 7);
+});
+
 test("intro diagnostics report each status once and allow only known status values", (context) => {
   context.mock.timers.enable({ apis: ["setInterval"] });
   const sent = [];

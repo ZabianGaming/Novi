@@ -21,9 +21,10 @@ export function cloudCatalogEnabled() {
   return mode === "supabase";
 }
 
-export function catalogConnection() {
+export function catalogConnection(fetcher?: typeof fetch) {
   const { url, secret, serverId } = cloudConfigurationConnection();
-  return { serverId, client: createClient(url, secret, { ...maintenanceFetchOptions(serverId), auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
+  const options = maintenanceFetchOptions(serverId, fetcher);
+  return { serverId, client: createClient(url, secret, { ...options, auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
 }
 
 export async function catalogResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {

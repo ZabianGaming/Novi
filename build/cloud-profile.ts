@@ -27,6 +27,7 @@ export function cloudWorkerConfig(target: "preview" | "production") {
   return {
     name: target === "production" ? "novi" : "novi-cloud-preview",
     workers_dev: true,
+    observability: { enabled: true, logs: { enabled: target === "preview", invocation_logs: target === "preview" } },
     // Only production runs scheduled maintenance; the preview shares its database.
     triggers: { crons: target === "production" ? [...PRODUCTION_MAINTENANCE_CRONS] : [] },
     vars: {

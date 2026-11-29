@@ -5,6 +5,7 @@ import vm from "node:vm";
 import { PGlite } from "@electric-sql/pglite";
 import ts from "typescript";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
+import { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 
 const account = "a".repeat(64);
 const first = "item_series_tvdb_42_s1_e1";
@@ -27,7 +28,7 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
     } },
     "../acquisition/version-store.ts": { versionAccountScope: () => account },
     "../acquisition/watch-trace.ts": { createWatchTrace: (input, options) => ({
-      finish: async (result, outcome = "finished", reason) => traces.push({ input, options, result, outcome, reason }), report() {},
+      finish: async (result, outcome = "finished", reason, preparation) => traces.push({ input, options, result, outcome, reason, preparation }), report() {},
     }) },
     "../devices/registration.ts": { getDevice: async () => ({ profile: { directPlayProfiles: [], maxStreamingBitRate: 100 }, platform: "test" }) },
     "../observability/request-lifetime.ts": { currentRequestLifetime: () => ({ waitUntil: promise => pending.push(promise) }) },
@@ -36,7 +37,10 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
     }) },
     "../tvdb/client.ts": { TvdbClient: class { async getTitle() { if (title instanceof Error) throw title; return title; } } },
     "./settings.ts": { loadPlaybackSettings: async () => ({ maximumBitRate: 100 }) },
-    "./prepared-episode-intro.ts": { prepareEpisodeIntro: async (...args) => intros.push(args) },
+    "./prepared-episode-intro.ts": { prepareEpisodeIntro: async (...args) => {
+      intros.push(args);
+      return { outcome: "saved-marker" };
+    } },
   };
   const source = readFileSync(new URL("../modules/playback/next-episode-preparation.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
@@ -98,6 +102,63 @@ test("background marker lookup uses the ready successor's exact TorBox file", as
   f.prepareAfterPlaybackStarts(session);
   await Promise.all(f.pending);
   assert.deepEqual(f.intros[0].slice(0, 3), ["item_series_tvdb_42_s2_e1", account, "/watch/99/2"]);
+  assert.equal(f.traces[0].preparation.intro.outcome, "saved-marker");
+  assert.ok(f.traces[0].preparation.sourceReadyMs >= 0);
+});
+
+test("intro preparation counts saved, fresh and provider-failure requests", async () => {
+  const exports = {}, reports = [];
+  const saved = { start_seconds: 5, end_seconds: 90, duration_seconds: 3345, allow_approximation: false };
+  let stored = saved, responseStatus = 200, episode = 70, failWrite = false;
+  const fetch = async () => {
+    if (responseStatus !== 200) return Response.json({ code: "rate_limit_exceeded" }, {
+      status: responseStatus, headers: responseStatus === 429 ? { "retry-after": "10" } : {},
+    });
+    return Response.json({ tvdb_id: 42, type: "tv", season: 1, episode, group_duration_ms: 3345000,
+      intro: [{ start_ms: 5000, end_ms: 90000, confidence: 0.99, submission_count: 4 }] });
+  };
+  const dependencies = {
+    "../media-items/cloud-catalog.ts": { catalogConnection: transport => ({ serverId: "preview", client: { from: () => {
+      const query = {
+        select: () => query, eq: () => query, gte: () => query, abortSignal: () => query,
+        async maybeSingle() { await transport("https://supabase.test"); return { data: stored }; },
+        upsert: () => ({ abortSignal: async () => {
+          await transport("https://supabase.test");
+          return { error: failWrite ? { code: "fixture" } : null };
+        } }),
+      };
+      return query;
+    } } }) },
+    "../observability/report-failure.ts": { reportFailure: async report => reports.push(report.code) },
+    "../torbox/client.ts": { TorBoxClient: class {
+      constructor(transport) { this.transport = transport; }
+      async getVideoDuration() { await this.transport("https://torbox.test"); return 3345; }
+    } },
+    "./theintrodb.ts": { communityIntroForRuntime, lookupTheIntroDb, theIntroDbEpisode },
+  };
+  const source = readFileSync(new URL("../modules/playback/prepared-episode-intro.ts", import.meta.url), "utf8");
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+    { exports, require: name => dependencies[name], process: { env: { NOVI_CATALOG_STORE: "supabase" } }, AbortSignal, performance, fetch });
+  const measure = () => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000);
+  const assertRequests = (measurement, expected) => assert.deepEqual(Object.values(measurement.requests), expected);
+  const reused = await measure();
+  assert.equal(reused.outcome, "saved-marker"); assertRequests(reused, [1, 0, 0, 0]);
+  stored = null;
+  const fresh = await measure();
+  assert.equal(fresh.outcome, "saved"); assertRequests(fresh, [1, 1, 1, 1]);
+  failWrite = true;
+  const failedSave = await measure();
+  assert.equal(failedSave.outcome, "save-failed"); assert.equal(failedSave.providerCache, "hit"); assertRequests(failedSave, [1, 1, 0, 1]);
+  episode++; responseStatus = 500;
+  const unavailable = await measure();
+  assert.equal(unavailable.providerHttpStatus, 500); assertRequests(unavailable, [1, 1, 2, 0]);
+  episode++; responseStatus = 429;
+  const limited = await measure();
+  assert.equal(limited.providerHttpStatus, 429); assert.equal(limited.retryAfterSeconds, 10); assertRequests(limited, [1, 1, 1, 0]);
+  episode++;
+  const cooldown = await measure();
+  assert.equal(cooldown.providerCache, "cooldown"); assertRequests(cooldown, [1, 1, 0, 0]);
+  assert.deepEqual(reports, ["introdb.lookup_unavailable", "introdb.rate_limited"]);
 });
 
 test("the hosted claim is bounded, server scoped and unavailable to normal accounts", async () => {

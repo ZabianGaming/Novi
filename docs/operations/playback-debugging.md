@@ -117,6 +117,28 @@ Playback checks saved markers first and retains successful community lookups
 for the selected file. A later play can reuse a validated marker during a
 provider cooldown.
 
+### Measuring next-episode intro preparation on preview
+
+The `playback-acquisition` activity entry with mode `next-episode` joins the
+episode being watched (`fromItemId`, `sessionId`) to its successor (`itemId`).
+`sourceReadyMs` measures time from prep start to selection of a playable file.
+`introPreparation` records its own wall time, outcome, provider status, cache
+or cooldown, and actual fetch attempts for the marker read, TorBox runtime,
+provider and marker write. These counts exclude the rest of acquisition and
+diagnostic writes. A saved marker short-circuits the outbound provider call.
+
+In Cloudflare preview Workers Logs, find `playback.next_episode_intro` and open
+its associated invocation to read CPU and wall time. Use an isolated watch
+window to count incoming requests in invocation logs. Keep browser platform
+and delivery method consistent and note the watch duration. Compare a saved
+marker, a fresh lookup, and provider errors separately. Browser
+`playback.client.first-frame` measures from diagnostic attachment to the
+first presented frame, with `loadeddata` available as a startup proxy on older
+browsers. Compare the next episode's `intro-button` outcome to the previous
+episode's prep trace to see whether prep completed in time. The measurements
+observe the existing flow, including its immediate provider retry, and can
+serve as a baseline for a future deferred retry.
+
 The `introdb.rate_limited` report is reserved for HTTP 429. It records available
 quota and reset headers, the response format, and a recognized provider error
 code. The `introdb.lookup_unavailable` report also records these details for
