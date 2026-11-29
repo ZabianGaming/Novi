@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-11-29 - Support series-wide Skip Intro defaults
+
+- Allow a manually reviewed opening to cover existing and future episodes
+  of the same series. Verified file markers take priority.
+
 ## 2026-11-29 - Give Skip Intro room above the phone scrubber
 
 - Raise the Skip Intro button on portrait mobile playback to clear the seek control.

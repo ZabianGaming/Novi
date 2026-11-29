@@ -152,6 +152,12 @@ and range before saving it for a selected file with its observed runtime.
 Supabase labels new community markers `introdb-app` and older markers
 `theintrodb`. Reviewed and audio-verified file markers take priority.
 
+For a manually checked recurring opening, a service-role entry in
+`novi_series_intro_defaults` applies by TVDB series ID to existing and future
+episodes in the project. File-verified ranges take priority. Playback checks
+the default against the measured runtime and uses it ahead of community
+markers. Next-episode prep can reuse the default without a provider lookup.
+
 For historical TheIntroDB reports, `introdb.rate_limited` is reserved for HTTP 429 and records available
 quota and reset headers, the response format, and a recognized provider error
 code. The `introdb.lookup_unavailable` report also records these details for

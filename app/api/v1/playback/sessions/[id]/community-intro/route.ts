@@ -3,6 +3,7 @@ import { json, problemFor } from "@/modules/http/problem";
 import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { fingerprintedIntro } from "@/modules/playback/fingerprinted-intro";
 import { readPreparedEpisodeIntro, savePreparedEpisodeIntro } from "@/modules/playback/prepared-episode-intro";
+import { readSeriesIntroDefault, seriesIntroForRuntime } from "@/modules/playback/series-intro-default";
 import { theIntroDbEpisode } from "@/modules/playback/theintrodb";
 import { INTRODB_APP_PROVIDER, lookupIntroDbApp } from "@/modules/playback/introdb-app";
 import { reportFailure } from "@/modules/observability/report-failure";
@@ -25,11 +26,12 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     const episode = theIntroDbEpisode(session.itemId);
     if (!episode) return json({ status: "no-data" });
     const account = session.plan?.sourcePreparation?.accountScope;
-    const [verified, prepared] = await Promise.all([
+    const [verified, seriesDefault, prepared] = await Promise.all([
       fingerprintedIntro(session, durationMs),
+      readSeriesIntroDefault(episode.series),
       readPreparedEpisodeIntro(session.itemId, session.sourceId, account, durationMs),
     ]);
-    const stored = verified ?? prepared?.intro;
+    const stored = verified ?? seriesIntroForRuntime(seriesDefault, durationMs) ?? prepared?.intro;
     if (stored) return json({ status: "matched", intro: stored });
     const imdbId = await new TvdbClient().getSeriesImdbId(episode.series);
     if (!imdbId) return json({ status: "no-data" });

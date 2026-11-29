@@ -7,6 +7,7 @@ import ts from "typescript";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { communityIntroForRuntime, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 import { INTRODB_APP_PROVIDER, lookupIntroDbApp } from "../modules/playback/introdb-app.ts";
+import { seriesIntroForRuntime } from "../modules/playback/series-intro-default.ts";
 
 const account = "a".repeat(64);
 const first = "item_series_tvdb_42_s1_e1";
@@ -116,6 +117,7 @@ test("intro prep measures one attempt and retries later with the same file and r
   const owner = { id: "session_test", userId: "viewer" };
   const imdbId = "tt21064598";
   let stored = saved, verified = false, responseStatus = 200, episode = 70, failWrite = false, task;
+  let seriesDefault;
   const fetch = async () => {
     if (responseStatus !== 200) return Response.json({ code: "rate_limit_exceeded" }, {
       status: responseStatus, headers: responseStatus === 429 ? { "retry-after": "90" } : {},
@@ -162,6 +164,7 @@ test("intro prep measures one attempt and retries later with the same file and r
     } },
     "./theintrodb.ts": { communityIntroForRuntime, theIntroDbEpisode },
     "./introdb-app.ts": { INTRODB_APP_PROVIDER, lookupIntroDbApp },
+    "./series-intro-default.ts": { seriesIntroForRuntime, readSeriesIntroDefault: async () => seriesDefault },
   };
   const source = readFileSync(new URL("../modules/playback/prepared-episode-intro.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
@@ -169,6 +172,10 @@ test("intro prep measures one attempt and retries later with the same file and r
       console: { info: event => logs.push(event) } });
   const measure = (session) => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000, session, imdbId);
   const assertRequests = (measurement, expected) => assert.deepEqual(Object.values(measurement.requests), expected);
+  seriesDefault = { startSeconds: 5.125, endSeconds: 99.304 };
+  const defaulted = await measure();
+  assert.equal(defaulted.outcome, "saved-marker"); assertRequests(defaulted, [0, 0, 0, 0, 0]);
+  seriesDefault = undefined;
   const reused = await measure();
   assert.equal(reused.outcome, "saved-marker"); assertRequests(reused, [1, 0, 0, 0, 0]);
   stored = null;

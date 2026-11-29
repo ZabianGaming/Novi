@@ -15,6 +15,7 @@ import * as httpProblem from "../modules/http/problem.ts";
 import * as sourceKey from "../modules/torbox/source-key.ts";
 import * as introMarkers from "../modules/playback/intro-markers.ts";
 import * as creditsMarkers from "../modules/playback/credits-markers.ts";
+import { seriesIntroForRuntime } from "../modules/playback/series-intro-default.ts";
 import { theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
@@ -32,6 +33,7 @@ test("community intro reads are owned-session scoped and validate duration befor
   let user = null, session = null;
   let fallback;
   let prepared;
+  let seriesDefault;
   const failures = [];
   const saved = [], background = [];
   let community = { status: "no-data" };
@@ -41,6 +43,7 @@ test("community intro reads are owned-session scoped and validate duration befor
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
     "@/modules/playback/theintrodb": { theIntroDbEpisode },
+    "@/modules/playback/series-intro-default": { readSeriesIntroDefault: async () => seriesDefault, seriesIntroForRuntime },
     "@/modules/playback/introdb-app": { INTRODB_APP_PROVIDER: "introdb-app", lookupIntroDbApp: async (episode, duration) => { calls.push([{ ...episode }, duration]); return community; } },
     "@/modules/tvdb/client": { TvdbClient: class { async getSeriesImdbId(series) { assert.equal(series, 364412); return "tt4406178"; } } },
     "@/modules/playback/fingerprinted-intro": { fingerprintedIntro: async (ownedSession, duration) => {
@@ -108,6 +111,14 @@ test("community intro reads are owned-session scoped and validate duration befor
   assert.equal(background.length, 1);
   await Promise.all(background);
   assert.deepEqual(saved, [[session.itemId, session.sourceId, session.plan.sourcePreparation.accountScope, reference]]);
+  seriesDefault = { startSeconds: 5.125, endSeconds: 99.304 };
+  session.itemId = "item_series_tvdb_364412_s20_e1";
+  prepared = { intro: approximateIntro };
+  const beforeSeries = calls.length;
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: { ...seriesDefault, durationSeconds: 3415 } });
+  assert.equal(calls.length, beforeSeries + 1, "future episodes with a series default avoid provider egress");
+  fallback = { startSeconds: 7, endSeconds: 96, durationSeconds: 3415 };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
   session = { itemId: "item_movie_tvdb_364412", state: "playing" };
   assert.deepEqual(await (await invoke()).json(), { status: "no-data" });
   assert.deepEqual(calls.at(-1), [id, "viewer"]);

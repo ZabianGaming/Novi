@@ -7,6 +7,7 @@ import { playbackRpc } from "./cloud-session-store.ts";
 import { readFingerprintedIntro } from "./fingerprinted-intro.ts";
 import { communityIntroForRuntime, theIntroDbEpisode, type CommunityIntroReference } from "./theintrodb.ts";
 import { INTRODB_APP_PROVIDER, lookupIntroDbApp } from "./introdb-app.ts";
+import { readSeriesIntroDefault, seriesIntroForRuntime } from "./series-intro-default.ts";
 
 const recentCutoff = () => new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
 const torboxSource = /^source_torbox_(\d+)_(\d+)$/;
@@ -84,7 +85,9 @@ async function measureIntro({ itemId, account, sourceId, imdbId }: IntroSource, 
   if (deadline - Date.now() < 6500) return finish("deadline");
   const [, torrent, file] = match;
   const read = countedFetch("markerRead");
-  if (await readPreparedEpisodeIntro(itemId, sourceId, account, knownDurationMs, read) ||
+  const seriesDefault = await readSeriesIntroDefault(episode.series, read);
+  if ((seriesDefault && (knownDurationMs === undefined || seriesIntroForRuntime(seriesDefault, knownDurationMs))) ||
+      await readPreparedEpisodeIntro(itemId, sourceId, account, knownDurationMs, read) ||
       await readFingerprintedIntro(itemId, sourceId, account, knownDurationMs, undefined, read)) return finish("saved-marker");
   try {
     const identity = imdbId === undefined ? await new TvdbClient().getSeriesImdbId(episode.series) : imdbId;
