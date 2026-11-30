@@ -53,7 +53,23 @@ pointer-events. TV (`TvPlayerControls`) and native-controls mode are unchanged.
 - Deliberately left out: the thumbnail scrub preview (owner deferred it), the
   top-right "more" menu (Settings covers it), and the centered "Novi" wordmark.
 
-## Next on this branch
+## TV player overlay
 
-- TV player overlay refresh, if wanted.
+The standalone TV client (`installer/webos/standalone/`: `index.html`, `player.js`,
+`launcher.css`) now follows the web design. It stays ES5 with Chromium 68–safe CSS
+(no flex `gap`, `inset` or `:has`).
+
+- Toolbar: Subtitles (opens Audio & Subtitles), Settings, Try New Version. The remote
+  moves Up/Down between the top bar, transport, Skip Intro/Next, timeline and toolbar.
+- Panels open on the right. Up/Down moves within a panel, Right opens a sub-page,
+  Back/Left returns to the main page, and Back on the main page closes it.
+- Added: Playback Speed (0.5×–2×) and Aspect Ratio (Original, Zoom, Stretch), kept
+  across version switches. Start from Beginning moved into Settings.
+- Not ported (touch-only or not applicable on TV): double-tap seeking, drag-to-close,
+  Lock Player, mute/volume (TV remote), AirPlay/cast. Video Quality is a follow-up.
+- Needs a hands-on pass on an LG TV (layout at 1080p, remote focus order, whether
+  `playbackRate` is honoured by the TV's media pipeline for HLS/converted streams).
+  Installed apps get this through a new IPK; the hosted `/tv` page gets it on deploy.
+
+## Next on this branch
 - Further cross-platform cleanup as issues are found.

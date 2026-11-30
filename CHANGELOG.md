@@ -38,6 +38,12 @@
 - Fix drag-to-close on iPhone: the drag now uses native touch handling that can
   stop the page from scrolling, and also works from anywhere in a sheet that is
   scrolled to the top.
+- Bring the new player design to the TV: back arrow and title, borderless
+  center controls with a gold focus ring, a gold progress bar with buffered
+  range and remaining time, and a labelled toolbar (Subtitles, Settings, Try New
+  Version). Settings and Audio & Subtitles open as right-side panels with
+  Playback Speed, Aspect Ratio, Start from Beginning and Playback Information;
+  the remote's Back key leaves a sub-page before closing the panel.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 

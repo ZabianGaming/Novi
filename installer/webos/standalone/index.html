@@ -96,11 +96,9 @@
   <video id="player-video" playsinline preload="metadata"></video>
   <section id="player-controls" aria-label="Playback controls">
     <div class="player-top">
+      <button id="player-close" aria-label="Close playback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg></button>
+      <span class="player-top-divider" aria-hidden="true"></span>
       <div class="player-heading"><h2 id="player-title"></h2><p id="player-episode" hidden></p></div>
-      <div class="player-actions">
-        <button id="player-replace">Try New Version</button>
-        <button id="player-close" aria-label="Close playback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button>
-      </div>
     </div>
     <div class="player-center">
       <button id="player-rewind" aria-label="Rewind 15 seconds"><svg viewBox="0 0 32 32" aria-hidden="true"><g><path d="M7 9a11.5 11.5 0 1 1-2 12M7 3v6h6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></g><text x="17" y="21" text-anchor="middle" font-size="11" font-weight="700" fill="currentColor">15</text></svg></button>
@@ -109,24 +107,57 @@
       <div class="player-feedback"><span id="player-spinner" class="loading-spinner" aria-hidden="true" hidden></span><p id="player-notice" role="status"></p></div>
     </div>
     <div class="player-bottom">
-      <section id="player-menu" aria-label="Playback settings" hidden>
-        <strong>Playback settings</strong>
-        <p id="player-info"></p>
-        <button id="player-audio" hidden>Audio</button>
-        <button id="player-captions-next" hidden>Try Another Subtitle</button>
-        <button id="player-restart">Start from beginning</button>
-        <button id="player-menu-close">Done</button>
-      </section>
-      <input id="player-timeline" type="range" aria-label="Playback position" min="0" max="1" step="1">
-      <div class="player-actions">
+      <div class="player-progress">
         <span id="player-time"></span>
-        <span class="player-spacer"></span>
-        <button id="player-captions" aria-label="English captions" aria-pressed="false">CC</button>
-        <button id="player-settings" aria-label="Playback settings" aria-expanded="false" aria-controls="player-menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
+        <div class="player-seek"><span id="player-buffered" aria-hidden="true"></span><input id="player-timeline" type="range" aria-label="Playback position" min="0" max="1" step="1"></div>
+        <span id="player-remaining"></span>
+      </div>
+      <div class="player-toolbar">
+        <button id="player-captions" class="player-tool" aria-label="Audio and subtitles" aria-pressed="false" aria-expanded="false" aria-controls="player-media"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg><span>Subtitles</span></button>
+        <span class="player-tool-divider" aria-hidden="true"></span>
+        <button id="player-settings" class="player-tool" aria-label="Playback settings" aria-expanded="false" aria-controls="player-menu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" aria-hidden="true">
     <path fill="currentColor" stroke="none" d="M13.5 1.5H10.5V2.5H13.5V1.5ZM14.2708 4.13552L13.9961 1.93798L13.0039 2.06202L13.2786 4.25955L14.2708 4.13552ZM16.5284 4.80547C15.7279 4.30059 14.8369 3.92545 13.8851 3.70989L13.6642 4.68519C14.503 4.87517 15.2886 5.20583 15.995 5.6513L16.5284 4.80547ZM16.5687 5.62306L18.3174 4.26294L17.7034 3.47359L15.9547 4.83371L16.5687 5.62306ZM17.6569 4.22182L19.7782 6.34314L20.4853 5.63603L18.364 3.51471L17.6569 4.22182ZM19.7371 5.68261L18.3769 7.43134L19.1663 8.04528L20.5264 6.29655L19.7371 5.68261ZM20.2901 10.1149C20.0746 9.16313 19.6994 8.27213 19.1945 7.47158L18.3487 8.00503C18.7942 8.71138 19.1248 9.49695 19.3148 10.3358L20.2901 10.1149ZM22.062 10.0039L19.8645 9.72917L19.7404 10.7214L21.938 10.9961L22.062 10.0039ZM22.5 13.5V10.5H21.5V13.5H22.5ZM19.8645 14.2708L22.062 13.9961L21.938 13.0039L19.7404 13.2786L19.8645 14.2708ZM19.1945 16.5284C19.6994 15.7279 20.0746 14.8369 20.2901 13.8851L19.3148 13.6642C19.1248 14.503 18.7942 15.2886 18.3487 15.995L19.1945 16.5284ZM20.5264 17.7034L19.1663 15.9547L18.3769 16.5687L19.7371 18.3174L20.5264 17.7034ZM18.364 20.4853L20.4853 18.364L19.7782 17.6569L17.6569 19.7782L18.364 20.4853ZM15.9547 19.1663L17.7034 20.5264L18.3174 19.7371L16.5687 18.3769L15.9547 19.1663ZM13.8851 20.2901C14.8369 20.0746 15.7279 19.6994 16.5284 19.1945L15.995 18.3487C15.2886 18.7942 14.503 19.1248 13.6642 19.3148L13.8851 20.2901ZM13.9961 22.062L14.2708 19.8645L13.2786 19.7404L13.0039 21.938L13.9961 22.062ZM10.5 22.5H13.5V21.5H10.5V22.5ZM9.72917 19.8645L10.0039 22.062L10.9961 21.938L10.7214 19.7404L9.72917 19.8645ZM7.4716 19.1945C8.27214 19.6994 9.16314 20.0746 10.1149 20.2901L10.3358 19.3148C9.49696 19.1248 8.71139 18.7942 8.00504 18.3487L7.4716 19.1945ZM6.29656 20.5264L8.04529 19.1663L7.43135 18.3769L5.68262 19.7371L6.29656 20.5264ZM3.51472 18.364L5.63604 20.4853L6.34315 19.7782L4.22183 17.6569L3.51472 18.364ZM4.83372 15.9547L3.4736 17.7034L4.26295 18.3174L5.62307 16.5687L4.83372 15.9547ZM3.70989 13.8851C3.92545 14.8369 4.30059 15.7279 4.80547 16.5284L5.65131 15.995C5.20584 15.2886 4.87517 14.503 4.68519 13.6642L3.70989 13.8851ZM1.93798 13.9961L4.13552 14.2708L4.25955 13.2786L2.06202 13.0039L1.93798 13.9961ZM1.5 10.5V13.5H2.5V10.5H1.5ZM4.13552 9.72917L1.93798 10.0039L2.06202 10.9961L4.25955 10.7214L4.13552 9.72917ZM4.80547 7.47159C4.30059 8.27213 3.92545 9.16313 3.70989 10.1149L4.68519 10.3358C4.87517 9.49696 5.20583 8.71138 5.65131 8.00503L4.80547 7.47159ZM3.47359 6.29656L4.83371 8.04528L5.62307 7.43134L4.26295 5.68262L3.47359 6.29656ZM5.63604 3.51471L3.51472 5.63603L4.22182 6.34314L6.34314 4.22182L5.63604 3.51471ZM8.04529 4.83371L6.29656 3.47359L5.68262 4.26294L7.43135 5.62306L8.04529 4.83371ZM10.1149 3.70989C9.16313 3.92545 8.27214 4.30059 7.4716 4.80547L8.00504 5.6513C8.71139 5.20583 9.49696 4.87517 10.3358 4.68519L10.1149 3.70989ZM10.0039 1.93798L9.72917 4.13552L10.7214 4.25955L10.9961 2.06202L10.0039 1.93798Z" />
     <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1" stroke-linejoin="round" />
-  </svg></button>
+  </svg><span>Settings</span></button>
+        <span class="player-tool-divider" aria-hidden="true"></span>
+        <button id="player-replace" class="player-tool" aria-label="Try New Version"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="18" cy="5.5" r="2.6" /><circle cx="6" cy="12" r="2.6" /><circle cx="18" cy="18.5" r="2.6" /><path d="m8.3 10.8 7.4-4.1M8.3 13.2l7.4 4.1" /></g></svg><span>Try New Version</span></button>
       </div>
+    </div>
+  </section>
+  <section id="player-menu" class="player-panel" aria-labelledby="player-menu-title" hidden>
+    <div class="player-panel-header"><h3 id="player-menu-title">Playback Settings</h3><button id="player-menu-close" class="player-panel-close" aria-label="Close playback settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button></div>
+    <div id="player-page-main" class="player-page">
+      <button id="player-speed-row" class="player-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 17.5A9 9 0 1 1 19.8 17.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><path d="m12 14 3.6-4.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /><circle cx="12" cy="14" r="1.6" /></svg><span>Playback Speed</span><em id="player-speed-value">1.0&times;</em><i class="player-chevron" aria-hidden="true"></i></button>
+      <button id="player-fit-row" class="player-row"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M16.5 14.5h1" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" /></svg><span>Aspect Ratio</span><em id="player-fit-value">Original</em><i class="player-chevron" aria-hidden="true"></i></button>
+      <button id="player-restart" class="player-row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg><span>Start from Beginning</span><em></em></button>
+      <span class="player-group-divider" aria-hidden="true"></span>
+      <button id="player-info-row" class="player-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><circle cx="12" cy="8" r="1.1" /></svg><span>Playback Information</span><em></em><i class="player-chevron" aria-hidden="true"></i></button>
+    </div>
+    <div id="player-page-speed" class="player-page" hidden>
+      <button class="player-choice" data-rate="0.5" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>0.5&times;</span></button>
+      <button class="player-choice" data-rate="0.75" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>0.75&times;</span></button>
+      <button class="player-choice" data-rate="1" role="menuitemradio" aria-checked="true"><i class="player-radio" aria-hidden="true"></i><span>1.0&times; <small>Normal</small></span></button>
+      <button class="player-choice" data-rate="1.25" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>1.25&times;</span></button>
+      <button class="player-choice" data-rate="1.5" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>1.5&times;</span></button>
+      <button class="player-choice" data-rate="2" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>2.0&times;</span></button>
+    </div>
+    <div id="player-page-fit" class="player-page" hidden>
+      <button class="player-choice" data-fit="contain" data-label="Original" role="menuitemradio" aria-checked="true"><i class="player-radio" aria-hidden="true"></i><span>Original <small>Show the whole picture</small></span></button>
+      <button class="player-choice" data-fit="cover" data-label="Zoom" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>Zoom <small>Fill the screen, cropping edges</small></span></button>
+      <button class="player-choice" data-fit="fill" data-label="Stretch" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>Stretch <small>Fill the screen, distorting shape</small></span></button>
+    </div>
+    <div id="player-page-info" class="player-page" hidden><p id="player-info"></p></div>
+  </section>
+  <section id="player-media" class="player-panel" aria-labelledby="player-media-title" hidden>
+    <div class="player-panel-header"><h3 id="player-media-title">Audio &amp; Subtitles</h3><button id="player-media-close" class="player-panel-close" aria-label="Close audio and subtitles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button></div>
+    <div class="player-page">
+      <h4>Subtitles</h4>
+      <button id="player-subs-off" class="player-choice" role="menuitemradio" aria-checked="true"><i class="player-radio" aria-hidden="true"></i><span>Off</span></button>
+      <button id="player-subs-on" class="player-choice" role="menuitemradio" aria-checked="false"><i class="player-radio" aria-hidden="true"></i><span>English</span></button>
+      <button id="player-captions-next" class="player-outline" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg><span>Try Another Subtitle</span></button>
+      <h4>Audio</h4>
+      <button id="player-audio" class="player-row" hidden>Audio</button>
+      <p id="player-audio-note" class="player-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8" /><path d="M12 11v5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /><circle cx="12" cy="8" r="1.1" /></svg><span>This stream plays its default audio track.</span></p>
     </div>
   </section>
   <button id="player-skip-intro" type="button" hidden>Skip Intro</button>
