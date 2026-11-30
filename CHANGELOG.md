@@ -29,6 +29,10 @@
   touch. TV playback is unchanged.
 - Fix unlocking the player's screen lock: tapping "Tap to unlock" removed the
   pill but never brought the controls back. The unlock pill also stays up longer.
+- Restyle the player's Playback Settings and Audio & Subtitles sheets to match
+  the new design: grab handle, larger rows with inset dividers, Playback Speed
+  (1.0×), Aspect Ratio, Video Quality and Lock Player ("Prevent accidental taps"),
+  gold-outlined selected choices and an outlined "Try another subtitle" action.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 

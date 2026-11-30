@@ -263,7 +263,7 @@ test("quality reopening retains the provider delivery route instead of retrying 
   f.setSession({providerStreaming:true,method:"video-transcode"});
   const settings=f.find(node=>node.type==="button"&&node.props?.['aria-label']==="Playback settings");
   settings.props.onClick();
-  f.find(node=>node.type==="button"&&Array.isArray(node.props?.children)&&node.props.children.some(child=>child?.props?.children==="Quality")).props.onClick();
+  f.find(node=>node.type==="button"&&Array.isArray(node.props?.children)&&node.props.children.some(child=>child?.props?.children==="Video Quality")).props.onClick();
   const original=f.find(node=>node.type==="button"&&Array.isArray(node.props?.children)&&node.props.children[0]==="Original quality");
   original.props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
