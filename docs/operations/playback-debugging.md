@@ -102,10 +102,77 @@ two-second lead-in, when a skip would seek backward. `hasIntroMarker` records
 whether the client received a marker. Use a fresh playback attempt on preview
 to capture these events.
 
-`playback.client.intro-provider` reports the optional TheIntroDB lookup
+`playback.client.intro-provider` reports the optional IntroDB.app lookup
 outcome. `matched` is a candidate accepted for manual Skip Intro. `no-data`,
 `version-mismatch`, `ambiguous`, and `unavailable` explain why no community
 marker was applied. Use `intro-button` to see whether it actually appeared.
+The server's `introdb.lookup_unavailable` report records the provider, HTTP
+status, transport failures and invalid responses. A separate
+`introdb.session_lookup_failed` report identifies session-path failures.
+The web and TV players look up a community marker as soon as the playback
+timeline is available and check again if its reported runtime changes.
+Reviewed markers get priority when their runtime matches. The provider lookup
+honors provider rate limits.
+Playback checks saved markers first and retains successful community lookups
+for the selected file. A later play can reuse a validated marker during a
+provider cooldown.
+
+### Measuring next-episode intro preparation on preview
+
+The `playback-acquisition` activity entry with mode `next-episode` joins the
+episode being watched (`fromItemId`, `sessionId`) to its successor (`itemId`).
+`sourceReadyMs` measures time from prep start to selection of a playable file.
+`introPreparation` records its own wall time, outcome, provider status, cache
+or cooldown, and actual fetch attempts for marker reads, TorBox runtime,
+provider, marker write and retry scheduling. These counts exclude the rest of
+acquisition, retry claims and diagnostic writes. A saved prepared or
+audio-matched marker for the source short-circuits the outbound provider call.
+
+In Cloudflare preview Workers Logs, find `playback.next_episode_intro` and open
+its associated invocation to read CPU and wall time. Use an isolated watch
+window to count incoming requests in invocation logs. Keep browser platform
+and delivery method consistent and note the watch duration. Compare a saved
+marker, a fresh lookup, and provider errors separately. Browser
+`playback.client.first-frame` measures from diagnostic attachment to the
+first presented frame, with `loadeddata` available as a startup proxy on older
+browsers. Compare the next episode's `intro-button` outcome to the previous
+episode's prep trace to see whether prep completed in time.
+
+On a transient provider failure, next-episode intro prep schedules one retry
+on the current playback session. The retry waits at least one minute for a
+fresh failure, honors a longer provider cooldown, and is claimed by an
+existing unpaused heartbeat. It checks the saved markers again and reuses
+the source and runtime from the first attempt. Preview logs the outcome as
+`playback.next_episode_intro_retry`. The original episode continues playing
+while the retry runs in the background.
+
+IntroDB.app receives a server-resolved series IMDb ID and episode numbers.
+The provider supplies timestamps per episode. Novi checks the returned episode
+and range before saving it for a selected file with its observed runtime.
+Supabase labels new community markers `introdb-app` and older markers
+`theintrodb`. Reviewed and audio-verified file markers take priority.
+
+For a manually checked recurring opening, a service-role entry in
+`novi_series_intro_defaults` applies by TVDB series ID to existing and future
+episodes in the project. File-verified ranges take priority. Playback checks
+the default against the measured runtime and uses it ahead of community
+markers. Next-episode prep can reuse the default without a provider lookup.
+
+For historical TheIntroDB reports, `introdb.rate_limited` is reserved for HTTP 429 and records available
+quota and reset headers, the response format, and a recognized provider error
+code. The `introdb.lookup_unavailable` report also records these details for
+provider server errors. A challenge flag identifies explicit Cloudflare challenges. Cached
+failures and cooldown skips leave the fresh response report intact. Check the
+remaining counters to distinguish short bursts, daily usage, and per-episode
+limits. A quota-check HTTP 500 can also occur with burst capacity remaining,
+including on the provider's own sample request outside of Novi.
+Set `NOVI_THEINTRODB_API_KEY` as a Worker secret or local server environment
+variable to use a dedicated account. The `authenticated` field identifies
+which mode sent a failed request. Caching and provider cooldowns apply in
+either mode. The published v4
+`/media` budgets are 5,000 anonymous requests per IP per day and 100,000
+authenticated requests per day.
+[TheIntroDB v4 limits](https://mailing.theintrodb.org/archive/v4-announcement)
 
 Logs apply to new attempts after refreshing Novi; past Safari events cannot be
 reconstructed. Diagnostic failure does not interrupt video playback.

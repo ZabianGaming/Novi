@@ -74,9 +74,13 @@ test("the cleanup migration records first adds, plans with protections and forge
    create table public.novi_saved_media_versions(server_id text, account_scope text, hash text, torrent_id bigint);
    create table public.novi_saved_media_preferences(server_id text, account_scope text, default_source_hash text);
    create table public.novi_playback_progress(user_id uuid, progress_key text, record jsonb, watched_at timestamptz);
+   create table public.novi_curated_torrent_picks(server_id text, media_type text, scope integer, coverage integer[], hash text);
+   create table public.novi_torbox_file_references(server_id text, account_scope text, item_key text, hash text);
    grant all on all tables in schema public to service_role;`);
   const sql = await file("202611250002_torbox_added_torrents.sql");
   await db.exec(sql); await db.exec(sql);
+  const prepared = await file("202611280002_prepared_episode_intros.sql");
+  await db.exec(prepared); await db.exec(prepared);
   await db.exec("set role service_role");
   const account = "a".repeat(64), other = "b".repeat(64);
   const record = (id, scope = account, purpose = "playback") => db.query("select novi_record_torbox_added_torrent('prod',$1,$2,$3,$4)", [scope, id, hash(id).toUpperCase(), purpose]);
@@ -87,6 +91,9 @@ test("the cleanup migration records first adds, plans with protections and forge
   await db.query("insert into novi_saved_media_torrents values('prod',$1,$2), ('prod',$3,$4)", [account, hash(2), other, hash(3)]);
   await db.query("insert into novi_saved_media_versions values('prod',$1,$2,4)", [account, hash(40)]);
   await db.query("insert into novi_saved_media_preferences values('prod',$1,$2)", [account, hash(41)]);
+  await db.query("insert into novi_curated_torrent_picks values('prod','series',20000,array[20001,20002],$1),('prod','series',20001,array[20001],$2),('preview','series',20000,array[20001,20002],$3)", [hash(42), hash(43), hash(44)]);
+  await db.query("insert into novi_torbox_file_references values('prod',$1,'item_series_tvdb_42_s1_e1',$2),('prod',$1,'item_series_tvdb_42_s1_e2',$2),('prod',$1,'item_series_tvdb_42_s1_e3',$3)", [account, hash(45), hash(46)]);
+  await db.query("insert into novi_prepared_episode_intros values('prod',$1,'item_series_tvdb_42_s2_e1','source_torbox_99_2',1200,5,90,false,now())", [account]);
   await db.query(`insert into novi_playback_progress values
    (gen_random_uuid(),'a',jsonb_build_object('playbackHref','/watch/3/0?x=1','completed',false), now() - interval '90 days'),
    (gen_random_uuid(),'b',jsonb_build_object('playbackHref','/watch/9/0','completed',true), now() - interval '2 days'),
@@ -95,11 +102,12 @@ test("the cleanup migration records first adds, plans with protections and forge
   const plan = (await db.query("select novi_torbox_cleanup_plan('prod',$1,now() - interval '14 days',now() - interval '30 days',100) p", [account])).rows[0].p;
   assert.deepEqual(plan.candidates.map(row => row.torrentId), [1, 2, 3, 4], "only this account's records older than the cutoff");
   assert.equal(plan.candidates[0].hash, hash(1), "hashes are stored in lower case");
-  assert.deepEqual([...plan.protectedHashes].sort(), [hash(2), hash(40), hash(41)].sort());
+  assert.deepEqual([...plan.protectedHashes].sort(), [hash(2), hash(40), hash(41), hash(42), hash(45)].sort());
   assert.deepEqual([...plan.protectedTorrentIds].sort((a, b) => a - b), [3, 4, 9], "unfinished, recent and saved files; not old finished ones");
   assert.equal((await db.query("select novi_forget_torbox_added_torrents('prod',$1,array[1,2,6]::bigint[]) n", [account])).rows[0].n, 2, "never another account's records");
   assert.equal((await db.query("select count(*)::int n from novi_torbox_added_torrents")).rows[0].n, 4);
   await db.exec("reset role; set role authenticated");
   await assert.rejects(record(7), /permission denied/);
+  await assert.rejects(db.query("select * from novi_prepared_episode_intros"), /permission denied/);
  } finally { await db.close(); }
 });

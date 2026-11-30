@@ -21,6 +21,8 @@ test("cloud profile is explicit and removes local application values before plug
   assert.equal(cloudWorkerConfig("preview").vars.NOVI_SCHEDULED_MAINTENANCE_ENABLED, "false");
   assert.deepEqual(cloudWorkerConfig("production").triggers.crons, ["*/15 7-10 * * *"]);
   assert.deepEqual(cloudWorkerConfig("preview").triggers.crons, []);
+  assert.equal(cloudWorkerConfig("preview").observability.logs.invocation_logs, true);
+  assert.equal(cloudWorkerConfig("production").observability.logs.invocation_logs, false);
 });
 
 test("cloud identity requires separate preview projects and namespaces and pins production", () => {

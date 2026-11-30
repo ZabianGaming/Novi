@@ -1,5 +1,103 @@
 # Changelog
 
+## 2026-11-29 - Offer Next Episode in the final minute
+
+- Show Next Episode with one minute remaining on web and standalone TV. With
+  autoplay enabled, wait for playback to finish before advancing.
+
+## 2026-11-29 - Support series-wide Skip Intro defaults
+
+- Allow a manually reviewed opening to cover existing and future episodes
+  of the same series. Verified file markers take priority.
+
+## 2026-11-29 - Give Skip Intro room above the phone scrubber
+
+- Raise the Skip Intro button on portrait mobile playback to clear the seek control.
+
+## 2026-11-29 - Use IntroDB.app for community Skip Intro
+
+- Use IntroDB.app for missing markers in playback and next-episode prep.
+  Verified file markers take priority, and new cached markers record their provider.
+
+## 2026-11-29 - Retry next-episode Skip Intro preparation once
+
+- Reuse saved file markers and record a deferred retry for transient provider
+  failures. A later playback heartbeat can claim it once and use the selected
+  file's known runtime without repeating acquisition.
+
+## 2026-11-29 - Measure next-episode intro preparation on preview
+
+- Record intro preparation duration, provider outcomes and outbound attempts
+  in the existing next-episode trace. Enable preview invocation metrics and
+  report the first presented browser frame through playback diagnostics.
+
+## 2026-11-28 - Support authenticated TheIntroDB lookups
+
+- Configure a server-only TheIntroDB account key for playback and next-episode
+  prep. Provider failure reports identify authenticated and anonymous requests.
+
+## 2026-11-28 - Update Novi for the GitHub username change
+
+- Point standalone TV update checks, release publishing, and project links
+  directly to ZabianGaming/Novi.
+
+## 2026-11-28 - Move development to the public Novi repository
+
+- Update clone instructions, project links, and standalone TV release tooling
+  to use the public Novi repository. TV release checks support the public feed
+  and keep an optional GitHub read token for authenticated requests.
+
+## 2026-11-28 - Capture TheIntroDB quota diagnostics
+
+- Record burst, daily and per-episode counters, reset times and recognized
+  error codes on provider rate limits and server errors.
+
+## 2026-11-28 - Document options for recurring TheIntroDB rate limits
+
+- Record which quota headers to check and when to consider an authenticated
+  TheIntroDB client for Novi.
+
+## 2026-11-28 - Reuse intro markers before contacting TheIntroDB
+
+- Check verified and prepared markers before making another provider request.
+  Save successful playback lookups so replays can use them during rate limits.
+
+## 2026-11-28 - Prepare verified season packs and intro markers ahead of playback
+
+- Background next-episode preparation checks for a cached, compatible season
+  pack before adding a single episode. A ready pack replaces automatic season
+  file references and same-preset episode picks. Scheduled TorBox cleanup
+  protects curated packs while retaining saved-file and viewing safeguards.
+- Prepare a marker from the next episode's TorBox runtime when available.
+  Playback checks the source and measured runtime before using it.
+- Retry a transient TorBox connection failure once during playback delivery.
+  Intro lookup diagnostics distinguish HTTP, transport and response failures.
+
+## 2026-11-28 - Reach TheIntroDB from hosted playback
+
+- Use the Cloudflare Workers redirect mode that returns redirects without
+  following them. Community intro lookups now reach TheIntroDB on hosted Novi.
+
+## 2026-11-28 - Offer an earlier Skip Intro for close runtime matches
+
+- Community markers with strong agreement can supply Skip Intro for runtimes
+  up to five seconds apart. Every second beyond the usual two-second tolerance
+  adds a second to the lead-in. Audio-verified markers take priority.
+
+## 2026-11-28 - Confirm intro timing from nearby episode audio
+
+- The local Curator can compare a verified reference intro against a different
+  TorBox playback timeline. It publishes only unique audio matches.
+- Hosted playback can use the saved marker when community lookup has no match.
+  Markers are scoped to the server, TorBox account, episode, file and delivery.
+
+## 2026-11-28 - Make Skip Intro lookups follow the playback timeline
+
+- Start the optional intro lookup from media metadata on web and standalone TV.
+  Recheck when the runtime changes and ignore markers from the previous timeline.
+- Fall back to a matching community marker when a reviewed marker's runtime
+  differs from playback. Retry one transient provider failure.
+
 ## 2026-11-28 - Keep the signed-in account available for next-episode preparation
 
 - Background next-episode preparation reuses the authenticated playback request's

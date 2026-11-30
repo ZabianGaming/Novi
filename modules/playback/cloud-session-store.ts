@@ -35,6 +35,7 @@ export interface CloudSessionRow {
   id: string; user_id: string; device_id: string; item_id: string; source_id: string; plan_json: PlaybackPlan;
   token_revision: number; state: PlaybackSessionState; position_seconds: number; client_sequence: number; failure_code: string | null;
   last_heartbeat_at: string; created_at: string; updated_at: string; ended_at: string | null;
+  next_intro_retry_at?: string | null;
 }
 export function mapCloudSession(row: CloudSessionRow): PlaybackSession {
   return { id: sessionId(row.id), userId: row.user_id, deviceId: deviceId(row.device_id), itemId: itemId(row.item_id), sourceId: sourceId(row.source_id),

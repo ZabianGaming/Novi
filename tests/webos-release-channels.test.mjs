@@ -39,9 +39,23 @@ test('each Worker selects only its channel and matching IPK, production excludes
   ];
   for (const environment of ['preview', 'production']) {
     const scope = { exports: {}, process: { env: { NOVI_TV_RELEASES_TOKEN: 'fixture', NOVI_DEPLOYMENT_ENVIRONMENT: environment } }, AbortSignal,
-      fetch: async () => Response.json(feed) };
+      fetch: async (url, init) => {
+        assert.equal(new URL(url).pathname, '/repos/ZabianGaming/Novi/releases');
+        assert.equal(init.redirect, 'manual');
+        return Response.json(feed);
+      } };
     vm.runInNewContext(source, scope);
     const chosen = await scope.exports.latestWebosRelease();
     assert.equal(chosen.tag, environment === 'production' ? 'webos-production-v0.6.22' : 'webos-v9.0.0');
   }
+  const attempts = [];
+  const moved = { exports: {}, process: { env: { NOVI_TV_RELEASES_TOKEN: 'legacy-scoped-token' } }, AbortSignal,
+    fetch: async (_url, init) => {
+      const auth = init.headers.Authorization;
+      attempts.push(auth);
+      return auth ? new Response(null, { status: 404 }) : Response.json(feed);
+    } };
+  vm.runInNewContext(source, moved);
+  assert.equal((await moved.exports.latestWebosRelease()).tag, 'webos-v9.0.0');
+  assert.deepEqual(attempts, ['Bearer legacy-scoped-token', undefined]);
 });

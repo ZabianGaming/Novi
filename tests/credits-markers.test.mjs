@@ -1,18 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { creditsPromptStart, finalCreditsFromChapters, reviewedCredits, NEXT_EPISODE_COUNTDOWN } from "../modules/playback/credits-markers.ts";
+import { finalCreditsFromChapters, reviewedCredits } from "../modules/playback/credits-markers.ts";
 import { episodeSuccessor } from "../modules/playback/episode-successor.ts";
-import { runEpisodeCountdown } from "../app/watch/episode-countdown.ts";
+import { armEpisodeEndAdvance, inNextEpisodeWindow } from "../app/watch/episode-end.ts";
 
 const credits = { startSeconds: 1040, durationSeconds: 1200 };
 const chapter = { title: "Final Credits", start: 1040, end: 1200 };
 
-test("the prompt starts five seconds after valid terminal credits on a matching timeline", () => {
+test("a probe can identify an explicitly labeled final credits chapter", () => {
   assert.deepEqual(finalCreditsFromChapters({ duration: 1200, chapters: [chapter] }), credits);
-  assert.equal(creditsPromptStart(credits, 1200), 1045);
-  assert.equal(creditsPromptStart(credits, 1202), null);
-  assert.equal(creditsPromptStart(credits, Infinity), null);
-  assert.equal(NEXT_EPISODE_COUNTDOWN, 10);
 });
 
 test("ambiguous credits and a later scene cannot trigger an early prompt", () => {
@@ -41,33 +37,51 @@ test("successor resolution respects released episode order and season boundaries
   assert.equal(episodeSuccessor([s1, s2], -1), undefined);
 });
 
-test("the browser counts ten seconds of playback and advances once", context => {
-  context.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+test("Next Episode is offered only in the final minute of a known timeline", () => {
+  assert.equal(inNextEpisodeWindow(1139.9, 1200), false);
+  assert.equal(inNextEpisodeWindow(1140, 1200), true);
+  assert.equal(inNextEpisodeWindow(0, 30), true);
+  assert.equal(inNextEpisodeWindow(0, 0), false);
+  assert.equal(inNextEpisodeWindow(1140, Infinity), false);
+  assert.equal(inNextEpisodeWindow(NaN, 1200), false);
+});
+
+test("the browser advances once after the media finishes", () => {
   const page = new EventTarget(); page.hidden = false;
-  const media = new EventTarget(); media.readyState = 4;
-  let remaining = 10000, advanced = 0;
-  const cleanup = runEpisodeCountdown(media, page, remaining, value => { remaining = value; }, () => {}, () => { advanced++; }, Date.now);
-  const tick = milliseconds => { for (let elapsed = 0; elapsed < milliseconds; elapsed += 100) context.mock.timers.tick(100); };
-  tick(3000);
-  media.paused = true; tick(2000); media.paused = false;
-  media.readyState = 2; tick(1000); media.readyState = 4;
-  assert.equal(remaining, 7000);
-  tick(6900); assert.equal(advanced, 0);
-  tick(100); assert.equal(advanced, 1);
-  tick(1000); assert.equal(advanced, 1);
+  const media = new EventTarget(); media.ended = false;
+  let advanced = 0;
+  const cleanup = armEpisodeEndAdvance(media, page, () => {}, () => { advanced++; });
+  for (const event of ["timeupdate", "pause", "waiting", "ended"]) media.dispatchEvent(new Event(event));
+  assert.equal(advanced, 0);
+  media.ended = true;
+  media.dispatchEvent(new Event("ended"));
+  media.dispatchEvent(new Event("ended"));
+  assert.equal(advanced, 1);
   cleanup();
 });
 
-test("a key, touch or seek during the browser countdown disarms autoplay", context => {
-  context.mock.timers.enable({ apis: ["setInterval", "Date"], now: 0 });
+test("a successor discovered at natural end can still advance", async () => {
+  const page = new EventTarget(); page.hidden = false;
+  const media = new EventTarget(); media.ended = true;
+  const dispose = armEpisodeEndAdvance(media, page, () => {}, () => assert.fail("disposed playback advanced"));
+  dispose();
+  let advanced = 0;
+  const cleanup = armEpisodeEndAdvance(media, page, () => {}, () => { advanced++; });
+  await Promise.resolve();
+  assert.equal(advanced, 1);
+  cleanup();
+});
+
+test("a key, touch, seek or backgrounding disarms the browser's current autoplay offer", () => {
   for (const input of ["pointerdown", "keydown", "seeking", "visibilitychange"]) {
     const page = new EventTarget(); page.hidden = false;
-    const media = new EventTarget(); media.readyState = 4;
+    const media = new EventTarget(); media.ended = false;
     let cancelled = 0;
-    const cleanup = runEpisodeCountdown(media, page, 10000, () => {}, () => { cancelled++; }, () => assert.fail("unexpected advance"), Date.now);
+    const cleanup = armEpisodeEndAdvance(media, page, () => { cancelled++; }, () => assert.fail("unexpected advance"));
     if (input === "visibilitychange") page.hidden = true;
     (input === "seeking" ? media : page).dispatchEvent(new Event(input));
-    for (let elapsed = 0; elapsed < 11000; elapsed += 100) context.mock.timers.tick(100);
+    media.ended = true;
+    media.dispatchEvent(new Event("ended"));
     assert.equal(cancelled, 1);
     cleanup();
   }

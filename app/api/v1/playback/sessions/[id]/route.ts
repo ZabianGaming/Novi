@@ -4,6 +4,7 @@ import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "@/mo
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryClient } from "@/modules/library/client";
 import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
+import { retryNextEpisodeIntroInBackground } from "@/modules/playback/prepared-episode-intro";
 import { problemFor, json, noContent } from "@/modules/http/problem";
 const problem = problemFor("Playback session error");
 
@@ -11,7 +12,11 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let input: { sequence?: number; positionSeconds?: number; paused?: boolean }; try { input = await request.json(); } catch { return problem(400, "invalid_heartbeat", "A JSON playback heartbeat is required."); }
   if (!input || !Number.isSafeInteger(input.sequence) || input.sequence! < 1 || typeof input.positionSeconds !== "number" || !Number.isFinite(input.positionSeconds) || input.positionSeconds < 0 || typeof input.paused !== "boolean") return problem(400, "invalid_heartbeat", "Sequence, position, and paused state are required.");
-  try { const session = await new D1PlaybackSessionRepository(database).heartbeat((await context.params).id, user.id, { sequence: input.sequence!, positionSeconds: input.positionSeconds, paused: input.paused }); return session ? json({ session }) : problem(404, "session_not_found", "That playback session was not found."); }
+  try {
+    const session = await new D1PlaybackSessionRepository(database).heartbeat((await context.params).id, user.id,
+      { sequence: input.sequence!, positionSeconds: input.positionSeconds, paused: input.paused }, retryNextEpisodeIntroInBackground);
+    return session ? json({ session }) : problem(404, "session_not_found", "That playback session was not found.");
+  }
   catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return error instanceof InvalidSessionTransitionError ? problem(409, "invalid_session_transition", error.message) : problem(400, "invalid_session", "The playback session is invalid."); }
 }
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {

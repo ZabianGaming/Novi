@@ -208,8 +208,8 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   let rejectCaptions = false, rejectCompletion = true, offline = false, legacyKeepalive = false;
   let reviewedCredits = false;
   let communityResult = {};
-  const api = async (op, body, _signal, _query, keepalive) => {
-    calls.push({ op, body, keepalive });
+  const api = async (op, body, _signal, query, keepalive) => {
+    calls.push({ op, body, query, keepalive });
     // Chromium before 81 (older webOS) refuses keepalive requests that need a CORS preflight.
     if (op === "progress" && body && keepalive && legacyKeepalive) throw new TypeError("Preflight request for request with keepalive specified is currently not supported");
     if (op === "progress" && !body) return {
@@ -443,15 +443,15 @@ test("packaged playback resumes, applies default captions, saves progress, and r
     video.onplaying();
     video.paused = false;
     if (!nearEnd) return;
-    video.currentTime = 1189;
+    video.currentTime = 1139.9;
     video.ontimeupdate();
     assert.equal(next.hidden, true);
-    video.currentTime = 1190;
+    video.currentTime = 1140;
     video.ontimeupdate();
   };
   await openEpisode(true);
   assert.equal(next.textContent, "Next Episode: S2 E1");
-  assert.equal(document.activeElement, next);
+  assert.notEqual(document.activeElement, next, "The offer does not take focus during playback");
   assert.equal(next.classList.contains("counting-down"), true);
   relaunched.keydown({ keyCode: 65 });
   assert.equal(next.classList.contains("counting-down"), false);
@@ -460,7 +460,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.currentTime = 1200;
   video.ended = true;
   video.onended();
-  assert.equal(advanced, 0, "Cancelled countdown does not advance at the end");
+  assert.equal(advanced, 0, "Cancelled autoplay does not advance at the end");
   relaunched.keydown({ keyCode: 13, target: next, preventDefault() {} });
   next.onclick();
   assert.equal(advanced, 1);
@@ -491,33 +491,39 @@ test("packaged playback resumes, applies default captions, saves progress, and r
 
   reviewedCredits = true;
   await openEpisode(true, false);
-  video.currentTime = 1004.9; video.ontimeupdate();
-  assert.equal(next.hidden, true);
-  video.currentTime = 1005; video.ontimeupdate();
+  video.currentTime = 1015; video.ontimeupdate();
+  assert.equal(next.hidden, true, "A credits marker does not show the button early");
+  assert.equal(advanced, 3);
+  video.currentTime = 1140; video.ontimeupdate();
   assert.equal(next.hidden, false);
   assert.equal(next.classList.contains("counting-down"), true);
-  video.currentTime = 1014.9; video.ontimeupdate();
+  video.currentTime = 1199.9; video.ontimeupdate();
   assert.equal(advanced, 3);
-  video.currentTime = 1015; video.ontimeupdate(); video.ontimeupdate();
-  assert.equal(advanced, 4, "Advanced exactly once ten seconds after the credits prompt");
-  assert.ok(calls.some(call => call.op === "progress" && call.body?.positionSeconds === 1015 && call.body?.completed), "An early transition records completion below 90 percent");
-  await openEpisode(true, false);
-  video.currentTime = 1005; video.ontimeupdate();
-  relaunched.keydown({ keyCode: 65 });
-  video.currentTime = 1016; video.ontimeupdate();
-  assert.equal(advanced, 4, "A key press cancels the credits countdown");
-  assert.equal(next.hidden, false, "Manual Next Episode is still available");
+  video.currentTime = 1200; video.ended = true; video.onended(); video.onended();
+  assert.equal(advanced, 4, "Advanced exactly once at natural end");
   element("player-close").onclick();
 
   reviewedCredits = false;
-  communityResult = { status: "matched", intro: { startSeconds: 20, endSeconds: 40, durationSeconds: 1200 } };
+  communityResult = { status: "version-mismatch" };
+  video.duration = 1150;
   await openEpisode(true, false);
-  video.currentTime = 25; video.ontimeupdate();
+  assert.equal(calls.filter(call => call.op === "community-intro").at(-1).query.durationMs, 1150000, "Lookup starts from metadata before time updates");
+  video.currentTime = 25;
+  assert.equal(skipIntro.hidden, true);
+  video.duration = 1200;
+  communityResult = { status: "matched", intro: { startSeconds: 20, endSeconds: 40, durationSeconds: 1200 } };
+  video.ondurationchange();
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.filter(call => call.op === "community-intro").at(-1).query.durationMs, 1200000);
   assert.equal(skipIntro.hidden, false, "A matched community intro powers the manual TV action");
   skipIntro.onclick();
   assert.equal(video.currentTime, 38);
   assert.equal(next.hidden, true, "Community results leave the credits workflow alone");
+  communityResult = { status: "no-data" };
+  video.currentTime = 25;
+  video.duration = 1200.4;
+  video.ondurationchange();
+  assert.equal(skipIntro.hidden, true, "A runtime correction immediately invalidates the previous response");
   element("player-close").onclick();
 });
 

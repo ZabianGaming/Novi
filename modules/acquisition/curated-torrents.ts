@@ -50,3 +50,15 @@ export async function promoteCuratedTorrent(input: CuratedTarget, scope: number,
     }).abortSignal(AbortSignal.timeout(1500));
   } catch { /* A successful playback submission takes precedence over curation. */ }
 }
+
+export async function publishPreparedSeasonPack(input: CuratedTarget, preset: string, coverage: number[], release: Omit<CuratedTorrent, "scope">, score: number) {
+  if (process.env.NOVI_POLICY_STORE !== "supabase" || input.mediaType !== "series" || !input.season || coverage.length < 2) return;
+  try {
+    const { client, serverId } = policyConnection();
+    await client.rpc("novi_publish_curated_torrents", {
+      p_server_id: serverId,
+      p_picks: [{ ...release, title: release.title.slice(0, 500), media_type: "series", tvdb_id: input.tvdbId,
+        scope: input.season * 10000, coverage, preset, score, observed_at: new Date().toISOString().slice(0, 10) }],
+    }).abortSignal(AbortSignal.timeout(1500));
+  } catch { /* The verified download remains available to playback. */ }
+}

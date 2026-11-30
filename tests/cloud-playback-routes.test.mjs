@@ -15,6 +15,7 @@ import * as httpProblem from "../modules/http/problem.ts";
 import * as sourceKey from "../modules/torbox/source-key.ts";
 import * as introMarkers from "../modules/playback/intro-markers.ts";
 import * as creditsMarkers from "../modules/playback/credits-markers.ts";
+import { seriesIntroForRuntime } from "../modules/playback/series-intro-default.ts";
 import { theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
 
 const secret = "SDK key=secret https://signed.example.test/file?token=secret";
@@ -30,12 +31,38 @@ const sessionPath = "../app/api/v1/playback/sessions/[id]/";
 test("community intro reads are owned-session scoped and validate duration before calling the provider", async () => {
   const id = "session_" + "a".repeat(32);
   let user = null, session = null;
+  let fallback;
+  let prepared;
+  let seriesDefault;
+  const failures = [];
+  const saved = [], background = [];
+  let community = { status: "no-data" };
   const calls = [];
   const route = compile(sessionPath + "community-intro/route.ts", {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
-    "@/modules/playback/theintrodb": { theIntroDbEpisode, lookupTheIntroDb: async (episode, duration) => { calls.push([episode, duration]); return { status: "no-data" }; } },
+    "@/modules/playback/theintrodb": { theIntroDbEpisode },
+    "@/modules/playback/series-intro-default": { readSeriesIntroDefault: async () => seriesDefault, seriesIntroForRuntime },
+    "@/modules/playback/introdb-app": { INTRODB_APP_PROVIDER: "introdb-app", lookupIntroDbApp: async (episode, duration) => { calls.push([{ ...episode }, duration]); return community; } },
+    "@/modules/tvdb/client": { TvdbClient: class { async getSeriesImdbId(series) { assert.equal(series, 364412); return "tt4406178"; } } },
+    "@/modules/playback/fingerprinted-intro": { fingerprintedIntro: async (ownedSession, duration) => {
+      assert.equal(ownedSession, session);
+      assert.equal(duration, 3415000);
+      return fallback;
+    } },
+    "@/modules/playback/prepared-episode-intro": {
+      readPreparedEpisodeIntro: async (itemId, sourceId, accountScope, duration) => {
+        assert.equal(itemId, session.itemId);
+        assert.equal(sourceId, session.sourceId);
+        assert.equal(accountScope, session.plan.sourcePreparation.accountScope);
+        assert.equal(duration, 3415000);
+        return prepared;
+      },
+      savePreparedEpisodeIntro: async (...args) => saved.push(args),
+    },
+    "@/modules/observability/request-lifetime": { currentRequestLifetime: () => ({ waitUntil: promise => background.push(promise) }) },
+    "@/modules/observability/report-failure": { reportFailure: async report => failures.push(report) },
   });
   const invoke = (duration = "3415000", key = id) => route.GET(new Request(`https://novi.test/marker?durationMs=${duration}`), { params: Promise.resolve({ id: key }) });
   assert.equal((await invoke()).status, 401);
@@ -44,11 +71,54 @@ test("community intro reads are owned-session scoped and validate duration befor
   assert.equal((await invoke("3415000", "bad")).status, 400);
   assert.equal((await invoke()).status, 404);
   assert.deepEqual(calls, [[id, "viewer"]]);
-  session = { itemId: "item_series_tvdb_364412_s1_e4", state: "playing" };
+  session = { itemId: "item_series_tvdb_364412_s1_e4", state: "playing",
+    sourceId: "source_torbox_99_2", plan: { sourcePreparation: { accountScope: "a".repeat(64) } } };
   const result = await invoke();
   assert.deepEqual(await result.json(), { status: "no-data" });
   assert.equal(result.headers.get("cache-control"), "private, no-store");
-  assert.deepEqual(calls.at(-1), [{ series: 364412, season: 1, episode: 4 }, 3415000]);
+  assert.deepEqual(calls.at(-1), [{ series: 364412, imdbId: "tt4406178", season: 1, episode: 4 }, 3415000]);
+  fallback = { startSeconds: 5, endSeconds: 95, durationSeconds: 3415 };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
+  const approximateIntro = { ...fallback, endSeconds: 93 };
+  community = { status: "version-mismatch" };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
+  fallback = undefined;
+  assert.deepEqual(await (await invoke()).json(), { status: "version-mismatch" });
+  prepared = { intro: approximateIntro, approximate: true };
+  fallback = { ...approximateIntro, endSeconds: 95 };
+  const priorCalls = calls.length;
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
+  assert.equal(calls.length, priorCalls + 1, "prepared lookup avoids provider egress");
+  prepared = undefined;
+  fallback = undefined;
+  community = { status: "unavailable", reason: "http", httpStatus: 429, retryAfterSeconds: 60 };
+  assert.deepEqual(await (await invoke()).json(), { status: "unavailable" });
+  assert.equal(failures[0].code, "introdb.rate_limited");
+  assert.equal(failures[0].detail.httpStatus, 429);
+  assert.equal(failures[0].detail.provider, "introdb-app");
+  assert.equal(failures[0].detail.retryAfterSeconds, 60);
+  community = { ...community, fromCache: true };
+  assert.deepEqual(await (await invoke()).json(), { status: "unavailable" });
+  assert.equal(failures.length, 1);
+  fallback = { startSeconds: 5, endSeconds: 95, durationSeconds: 3415 };
+  const beforeVerified = calls.length;
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
+  assert.equal(calls.length, beforeVerified + 1, "audio-verified markers also avoid another provider request");
+  fallback = undefined;
+  const reference = { ...approximateIntro, allowApproximation: false };
+  community = { status: "matched", intro: approximateIntro, reference };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: approximateIntro });
+  assert.equal(background.length, 1);
+  await Promise.all(background);
+  assert.deepEqual(saved, [[session.itemId, session.sourceId, session.plan.sourcePreparation.accountScope, reference]]);
+  seriesDefault = { startSeconds: 5.125, endSeconds: 99.304 };
+  session.itemId = "item_series_tvdb_364412_s20_e1";
+  prepared = { intro: approximateIntro };
+  const beforeSeries = calls.length;
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: { ...seriesDefault, durationSeconds: 3415 } });
+  assert.equal(calls.length, beforeSeries + 1, "future episodes with a series default avoid provider egress");
+  fallback = { startSeconds: 7, endSeconds: 96, durationSeconds: 3415 };
+  assert.deepEqual(await (await invoke()).json(), { status: "matched", intro: fallback });
   session = { itemId: "item_movie_tvdb_364412", state: "playing" };
   assert.deepEqual(await (await invoke()).json(), { status: "no-data" });
   assert.deepEqual(calls.at(-1), [id, "viewer"]);
@@ -72,6 +142,7 @@ function fixture(path, overrides = {}) {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user, createSupabaseServerClient: async () => authClient },
     "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: repository, InvalidSessionTransitionError: InvalidTransition },
+    "@/modules/playback/prepared-episode-intro": { retryNextEpisodeIntroInBackground() {} },
     "@/modules/playback/next-episode-preparation": { prepareAfterPlaybackStarts: (_session, _database, readProfile) => {
       calls.push("prepare"); state.readProfile = readProfile;
     } },

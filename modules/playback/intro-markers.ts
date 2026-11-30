@@ -13,11 +13,15 @@ function validIntro(marker: IntroMarker | undefined): marker is IntroMarker {
     marker.endSeconds - marker.startSeconds > INTRO_LEAD_IN && marker.endSeconds <= marker.durationSeconds);
 }
 
+export function introMatchesTimeline(marker: IntroMarker | undefined, duration: number): marker is IntroMarker {
+  return validIntro(marker) && Number.isFinite(duration) && Math.abs(duration - marker.durationSeconds) <= 1 && marker.endSeconds <= duration;
+}
+
 export function introSkipDecision(marker: IntroMarker | undefined, position: number, duration: number) {
   if (!marker) return "no-marker";
   if (!validIntro(marker)) return "invalid-marker";
   if (!Number.isFinite(position) || !Number.isFinite(duration) || duration <= 0) return "timeline-unavailable";
-  if (Math.abs(duration - marker.durationSeconds) > 1 || marker.endSeconds > duration) return "duration-mismatch";
+  if (!introMatchesTimeline(marker, duration)) return "duration-mismatch";
   const target = marker.endSeconds - INTRO_LEAD_IN;
   if (position < marker.startSeconds) return "before-intro";
   return position < target ? target : "after-intro";

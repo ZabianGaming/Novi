@@ -10,14 +10,14 @@ import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
 import { playbackStopHref } from "@/modules/playback/stop-href";
-import { introSkipDecision, type IntroMarker } from "@/modules/playback/intro-markers";
-import { creditsPromptStart, type CreditsMarker } from "@/modules/playback/credits-markers";
+import { introMatchesTimeline, introSkipDecision, type IntroMarker } from "@/modules/playback/intro-markers";
 import { resolutionLabel } from "@/modules/library/quality";
 import { saveMyContentProgress } from "../my-content/progress-client";
 import { playbackHref as episodeWatchHref, playbackKey, readPlaybackHistory, resumable, savePlaybackProgress, syncPlaybackHistory,currentResumeGeneration, type PlaybackContext } from "../playback-history";
 import { measuredWebDeviceForPlayback } from "../client-device";
 import { acquireWatch, contextFor, type EpisodeActionTarget } from "../acquisition-client";
 import { NextEpisode } from "./next-episode";
+import { inNextEpisodeWindow } from "./episode-end";
 import { attachViewingTracker, createViewingTracker } from "../viewing-history-client";
 import styles from "./watch.module.css";
 import { TvPlayerControls, type TvPlayerMenu } from "../tv/player-controls";
@@ -35,7 +35,7 @@ type PlaybackStream = { index:number; codec:string; language:string|null; title:
 type QualityChoice = "auto" | "original" | number;
 /** The file's own resolution as reported by the server (probe, provider metadata or name). */
 type SourceVideo = { label:string; width:number|null; height:number|null; basis:"probe"|"name" };
-type EpisodeMarkers = { intro?: IntroMarker; credits?: CreditsMarker };
+type EpisodeMarkers = { intro?: IntroMarker };
 type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; episodeMarkers?:EpisodeMarkers; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
 type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
 
@@ -107,6 +107,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const [playing, setPlaying] = useState(false);
   const [waiting, setWaiting] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -228,7 +229,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
         forceVideo = false;
       }
       const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean): Promise<SessionResponse> => {
-        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(deviceId, startPositionSeconds, quality, audio), ...(manualPlayback ? { manualPlayback: true } : {}), ...(forceProviderStreaming ? { providerStreaming: true } : {}), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current || !torboxDirectStreamingEnabled ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } });
+        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(deviceId, startPositionSeconds, quality, audio), ...(manualPlayback ? { manualPlayback: true } : {}), ...(forceProviderStreaming ? { providerStreaming: true } : {}), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current || !torboxDirectStreamingEnabled ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } }, { retryTransport: true });
         if (!response.ok) {
           const problem = await response.json().catch(() => null) as { type?: unknown; detail?: unknown; reasons?: unknown } | null;
           if (reusedRegistration && response.status === 403 && problem?.type === "https://novi.local/problems/device_not_registered") {
@@ -492,7 +493,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     if (target) void fetch(target, { method: "DELETE", keepalive: true }).catch(() => undefined);
   }, []);
 
-  const persist = useCallback((ended = false, advancedAtCredits = false) => {
+  const persist = useCallback((ended = false) => {
     const media = video.current;
     if (!media || episodeAdvanced.current || (!context && !webId)) return;
     const sourceDuration = sessionDelivery?.durationSeconds;
@@ -501,7 +502,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     const position = pendingSeek.current ?? (media.error ? playbackPosition.current : media.currentTime);
     // My Content videos keep their own progress, apart from catalog history and Continue watching.
     if (!context) { if (webId && fileId && media.readyState >= 1) saveMyContentProgress(`web:${webId}:${fileId}`, position, progressDuration, ended); return; }
-    if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, position, progressDuration, ended, !compatibleDelivery || hasSourceDuration, advancedAtCredits);
+    if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, position, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
   }, [compatibleDelivery, context, fileId, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href, webId]);
 
   const tryAnotherVersion = useCallback(() => {
@@ -679,6 +680,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       startupRecovery.current.observe(timeline.position, !media.paused && media.readyState >= 2, media.seeking);
       setCurrentTime(timeline.position);
       setDuration(timeline.duration);
+      setMediaDuration(media.readyState >= 1 && Number.isFinite(media.duration) ? media.duration : 0);
       updateMediaSessionPosition(timeline.position, timeline.duration, media.playbackRate);
       if ((context || webId) && !media.paused && !media.seeking && media.readyState >= 1 && Date.now() - lastSaved.current >= 10_000) { lastSaved.current = Date.now(); persist(); }
     });
@@ -731,11 +733,12 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   const introSession = sessionDelivery?.id;
   const deliveredIntro = sessionDelivery?.episodeMarkers?.intro;
-  const introTimelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : video.current?.duration ?? 0;
-  const lookupRuntime = Number.isFinite(introTimelineDuration) && (video.current?.readyState ?? 0) >= 1 && pendingSeek.current === null
+  const introTimelineDuration = sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : mediaDuration;
+  const lookupRuntime = Number.isFinite(introTimelineDuration) && (video.current?.readyState ?? 0) >= 1
     ? Math.round(introTimelineDuration * 10) * 100 : 0;
-  const [communityIntro, setCommunityIntro] = useState<{ sessionId: string; marker: IntroMarker } | null>(null);
-  const lookupIntro = !deliveredIntro && !pending && !switchingVersion && (context?.mediaType === "series" || /^item_series_tvdb_\d+_s\d+_e\d+$/.test(canonicalItemId ?? ""));
+  const [communityIntro, setCommunityIntro] = useState<{ sessionId: string; runtime: number; marker: IntroMarker } | null>(null);
+  const usableDeliveredIntro = introMatchesTimeline(deliveredIntro, introTimelineDuration);
+  const lookupIntro = !usableDeliveredIntro && !pending && !switchingVersion && (context?.mediaType === "series" || /^item_series_tvdb_\d+_s\d+_e\d+$/.test(canonicalItemId ?? ""));
   useEffect(() => {
     if (!lookupIntro || !introSession || lookupRuntime < 10_000 || lookupRuntime > 21_600_000) return;
     const controller = new AbortController();
@@ -744,19 +747,20 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       const result = await response.json() as { status: string; intro?: IntroMarker };
       if (controller.signal.aborted) return;
       reportDiagnostic.current("intro-provider", { markerLookup: result.status });
-      if (result.status === "matched" && result.intro) setCommunityIntro({ sessionId: introSession, marker: result.intro });
+      if (result.status === "matched" && result.intro) setCommunityIntro({ sessionId: introSession, runtime: lookupRuntime, marker: result.intro });
     }).catch(() => {
       if (!controller.signal.aborted) reportDiagnostic.current("intro-provider", { markerLookup: "unavailable" });
     });
     return () => controller.abort();
   }, [introSession, lookupIntro, lookupRuntime]);
-  const introMarker = deliveredIntro ?? (communityIntro?.sessionId === introSession ? communityIntro?.marker : undefined);
+  const matchingCommunity = communityIntro?.sessionId === introSession && communityIntro?.runtime === lookupRuntime ? communityIntro.marker : undefined;
+  const introMarker = usableDeliveredIntro ? deliveredIntro : matchingCommunity ?? deliveredIntro;
 
   function introAction(position: number) {
     const media = video.current;
     if (!introMarker) return sessionDelivery?.providerStreaming ? "provider-conversion" : "no-marker";
     if (!media || media.readyState < 1 || media.error || media.ended || media.seeking || pendingSeek.current !== null || pending || waiting || switchingVersion) return "player-not-ready";
-    const decision = introSkipDecision(introMarker, position, introTimelineDuration);
+    const decision = introSkipDecision(introMarker, position, sessionDelivery?.compatible ? introTimelineDuration : media.duration);
     if (typeof decision !== "number" || tvControls) return decision;
     if (nativeVideoFullscreen) return "native-fullscreen";
     if (settingsOpen || subtitlesOpen) return "menu-open";
@@ -783,13 +787,12 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const [nextError, setNextError] = useState<string | null>(null);
   const episodeKey = context?.mediaType === "series" && context.seasonNumber != null && context.episodeNumber != null
     ? `${context.tvdbId}:${context.seasonNumber}:${context.episodeNumber}` : null;
-  const credits = sessionDelivery?.episodeMarkers?.credits;
-  const creditsStart = creditsPromptStart(credits, sessionDelivery?.compatible ? sessionDelivery.durationSeconds ?? 0 : video.current?.duration ?? 0);
-  const inCredits = creditsStart !== null && currentTime >= creditsStart;
   const playbackEnded = Boolean(video.current?.ended);
-  const shouldFindNext = !pending && Boolean(episodeKey) && (Boolean(credits) || playbackEnded);
+  const nextWindow = playbackEnded || inNextEpisodeWindow(currentTime, duration);
+  const shouldFindNext = !pending && Boolean(episodeKey) && nextWindow;
+  const successorKey = successor?.key;
   useEffect(() => {
-    if (!shouldFindNext || !episodeKey) return;
+    if (!shouldFindNext || !episodeKey || successorKey === episodeKey) return;
     const [series, season, episode] = episodeKey.split(":");
     const controller = new AbortController();
     const query = new URLSearchParams({ series, season, episode });
@@ -799,7 +802,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       if (!controller.signal.aborted) setSuccessor({ ...result, key: episodeKey });
     }).catch(() => undefined);
     return () => controller.abort();
-  }, [episodeKey, shouldFindNext]);
+  }, [episodeKey, shouldFindNext, successorKey]);
   useEffect(() => () => nextRequest.current?.abort(), [episodeKey, sessionDelivery?.id]);
 
   async function advanceEpisode() {
@@ -815,7 +818,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       if (!response.ok) throw new Error("Next episode unavailable.");
       const props = await response.json() as WatchPlaybackProps;
       if (controller.signal.aborted) return;
-      persist(Boolean(video.current?.ended), inCredits && !video.current?.ended);
+      persist(Boolean(video.current?.ended));
       episodeAdvanced.current = true;
       releasePlayback();
       if (onEpisodeAdvance) onEpisodeAdvance(href, props);
@@ -826,8 +829,9 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       if (nextRequest.current === controller) { nextRequest.current = null; setNextBusy(false); }
     }
   }
-  const nextVisible = Boolean(successor?.key === episodeKey && successor?.next && !pending && !switchingVersion && (inCredits || playbackEnded) && !nativeVideoFullscreen && !settingsOpen && !subtitlesOpen);
-  const nextEpisodeButton = <NextEpisode key={sessionDelivery?.id ?? episodeKey} visible={nextVisible} autoplay={Boolean(successor?.autoplay && inCredits)} video={video} advance={() => { void advanceEpisode(); }} busy={nextBusy} error={nextError} />;
+  const nextAvailable = Boolean(successor?.key === episodeKey && successor?.next && !pending && !switchingVersion && nextWindow);
+  const nextVisible = nextAvailable && !nativeVideoFullscreen && !settingsOpen && !subtitlesOpen;
+  const nextEpisodeButton = <NextEpisode key={sessionDelivery?.id ?? episodeKey} visible={nextVisible} autoplay={nextAvailable && Boolean(successor?.autoplay)} video={video} advance={() => { void advanceEpisode(); }} busy={nextBusy} error={nextError} />;
 
   return <main className={styles.page}>
     <section ref={player} onFocusCapture={revealControls} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>

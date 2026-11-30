@@ -7,7 +7,8 @@ import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink } from "
 import { playbackTimeline, seekPlayback } from "../app/watch/timeline.ts";
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import * as captions from "../app/watch/captions.ts";
-import { creditsPromptStart } from "../modules/playback/credits-markers.ts";
+import { inNextEpisodeWindow } from "../app/watch/episode-end.ts";
+import { introMatchesTimeline, introSkipDecision } from "../modules/playback/intro-markers.ts";
 import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
 
 export function versionPlayerFixture(title = "Example", jitter = false, cloud = false, conversionStatus = 201, tv = false, manualPlayback = false, launch = {}) {
@@ -18,7 +19,8 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
   const initialFixtureSession={videoCodecHint:"hevc",id:"old-session",sourceId:"source_torbox_1_0",delivery:"torbox-direct",url:"https://media.fixture/one",durationSeconds:3600,quality:"auto",qualityOptions:["auto","original"],audioStreams:[],selectedAudioStreamIndex:null,method:"direct-play"};
   const state=initial=>{const index=cursor++;if(!(index in slots))slots[index]=typeof initial==="function"?initial():initial;return [slots[index],value=>{slots[index]=typeof value==="function"?value(slots[index]):value;}];};
   const deps={
-    "@/modules/playback/credits-markers":{creditsPromptStart},
+    "./episode-end":{inNextEpisodeWindow},
+    "@/modules/playback/intro-markers":{introMatchesTimeline,introSkipDecision},
     "./next-episode":{NextEpisode:"next-episode"},
     "../tv/player-controls":{TvPlayerControls:"tv-player-controls"},
     "../tv/mode":{readTvMode:()=>tv,subscribeTvMode(){}},

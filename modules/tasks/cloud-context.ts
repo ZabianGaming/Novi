@@ -23,14 +23,14 @@ export function withCloudTaskSignal<T>(signal: AbortSignal, operation: () => T) 
 }
 
 /** Covers all operational Supabase transports, including nested event consumers. */
-export function maintenanceFetchOptions(serverId: string) {
+export function maintenanceFetchOptions(serverId: string, fetcher?: typeof fetch) {
   const current = scope.getStore();
-  if (!current) return {};
+  if (!current) return fetcher ? { global: { fetch: fetcher } } : {};
   if (current.serverId !== serverId) throw new Error("Cloud maintenance target changed.");
   return { global: { fetch: (input: RequestInfo | URL, init?: RequestInit) => {
     current.signal.throwIfAborted();
     if (--current.budget.remaining < 0) throw new Error("Cloud maintenance request budget exhausted.");
     const signal = AbortSignal.any([current.signal, AbortSignal.timeout(10_000), ...(init?.signal ? [init.signal] : [])]);
-    return fetch(input, { ...init, signal });
+    return (fetcher ?? fetch)(input, { ...init, signal });
   } } };
 }

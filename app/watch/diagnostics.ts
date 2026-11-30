@@ -61,6 +61,10 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
   };
   const events = ["loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough", "playing", "waiting", "stalled", "suspend", "seeking", "seeked", "pause", "error", "ended", "abort", "emptied"];
   const listeners = events.map((event) => { const listener = () => record(event); media.addEventListener(event, listener); return { event, listener }; });
+  let firstFrame: number | undefined = media.requestVideoFrameCallback?.(() => {
+    firstFrame = undefined;
+    record("first-frame");
+  });
   const timer = setInterval(flush, 5_000);
   const stalled = setInterval(() => {
     if (!reportedFrameDrops && hasHeavyFrameDrops()) {
@@ -75,5 +79,19 @@ export function installPlaybackDiagnostics(media: HTMLVideoElement, sessionId: s
     previousPosition = media.currentTime;
   }, 10_000);
   record("attached");
-  return { record, hasHeavyFrameDrops, dispose() { if (disposed) return; flush(true); disposed = true; clearInterval(timer); clearInterval(stalled); for (const { event, listener } of listeners) media.removeEventListener(event, listener); for (const event of frameResetEvents) media.removeEventListener(event, resetFrames); media.removeEventListener("timeupdate", sampleFrames); if (typeof document !== "undefined") document.removeEventListener("visibilitychange", resetFrames); } };
+  return {
+    record, hasHeavyFrameDrops,
+    dispose() {
+      if (disposed) return;
+      flush(true);
+      disposed = true;
+      if (firstFrame !== undefined) media.cancelVideoFrameCallback?.(firstFrame);
+      clearInterval(timer);
+      clearInterval(stalled);
+      for (const { event, listener } of listeners) media.removeEventListener(event, listener);
+      for (const event of frameResetEvents) media.removeEventListener(event, resetFrames);
+      media.removeEventListener("timeupdate", sampleFrames);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", resetFrames);
+    },
+  };
 }
