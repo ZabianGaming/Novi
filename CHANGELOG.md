@@ -15,6 +15,9 @@
   On desktop and mobile it is now a full-size outlined button with a restart icon.
 - Use the square Novi mark as the Home Screen icon on iPhone and Android instead
   of a generic letter tile. Saved shortcuts update once removed and re-added.
+- Fix rotating a phone to landscape during playback started from the mobile
+  home carousel: the player vanished, audio kept playing and the page could not
+  be tapped. The player now renders outside the page layout.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 
