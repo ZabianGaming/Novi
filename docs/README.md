@@ -77,6 +77,7 @@ describe each delivered part.
 
 - [Saved media versions](planning/saved-media-versions.md) — issue #27 design, initial manual manager, migration and remaining phases.
 - [Movie edition discovery](planning/movie-edition-discovery.md) — manual edition/source precedence and deferred metadata-provider research.
+- [UI cleanup branch](planning/ui-cleanup.md) — the cross-platform UI overhaul: issues #29, #35, #36 and the video overlay refresh.
 - [Future improvements](planning/future-improvements.md) — deferred work and known issues to revisit.
 - [My Content design](planning/my-content-design.md) — AirLock personal videos and collections (issue #22).
 - [My Content phase 1 plan](planning/my-content-phase-1-plan.md) — task-by-task implementation plan for the My Content tab.

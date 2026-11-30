@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-11-30 - UI cleanup: playback times, TV buttons, Continue Watching
+
+- Show long playback times as H:MM:SS on the standalone TV player and offline
+  Files player, so a 3-hour movie reads 3:00:00 instead of 180:00 (#35).
+- Style the TV Play/Resume button like the other title actions until it has
+  focus, so it no longer looks selected all the time (#29).
+- Moving the LG Magic Remote or a mouse pointer over a TV control now focuses
+  it, matching remote highlights; arrow keys continue from the hovered item (#29).
+- Add Remove from Continue Watching to title pages: in the More options menu
+  on desktop and mobile web, and as a title action on TV. Watching the title
+  again returns it to the row (#36).
+
 ## 2026-11-29 - Offer Next Episode in the final minute
 
 - Show Next Episode with one minute remaining on web and standalone TV. With
