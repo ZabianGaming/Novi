@@ -158,8 +158,9 @@
       reveal();
     }
     function time(seconds) {
-      var total = Math.max(0, Math.floor(seconds || 0)), minutes = Math.floor(total / 60);
-      return minutes + ":" + ("0" + total % 60).slice(-2);
+      var total = Math.max(0, Math.floor(seconds || 0)), hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60);
+      var rest = ("0" + total % 60).slice(-2);
+      return hours ? hours + ":" + ("0" + minutes).slice(-2) + ":" + rest : minutes + ":" + rest;
     }
     function updateTimeline() {
       var duration = Number.isFinite(video.duration) ? video.duration : 0;

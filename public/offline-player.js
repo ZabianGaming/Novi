@@ -74,9 +74,13 @@ function save() {
       const known = load(owner, "known-progress"); known[record.key] = record; store(owner, "known-progress", known);
     }
     dirty = false; lastSave = Date.now();
-    element("progress").textContent = `Saved at ${Math.floor(video.currentTime / 60)}:${String(Math.floor(video.currentTime % 60)).padStart(2, "0")}${context ? ` · ${label(context)}` : " · local resume only"}.`;
+    element("progress").textContent = `Saved at ${clock(video.currentTime)}${context ? ` · ${label(context)}` : " · local resume only"}.`;
     updateStatus();
   } catch { notice("Device storage is unavailable or full. Playback works, but progress could not be saved."); }
+}
+function clock(seconds) {
+  const total = Math.max(0, Math.floor(seconds || 0)), hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60), rest = String(total % 60).padStart(2, "0");
+  return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
 }
 function closeVideo() {
   detachHistory?.(); detachHistory = null;
