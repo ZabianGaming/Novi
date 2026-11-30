@@ -67,7 +67,7 @@
 .grabber{display:none;width:44px;height:5px;margin:4px auto 2px;border-radius:999px;background:rgba(255,255,255,.32)}
 .sheet{transition:transform .2s ease}
 /* Handle and header are the drag area for closing the sheet; buttons inside still tap. */
-.dragZone{touch-action:none;user-select:none;-webkit-user-select:none}
+.dragZone{user-select:none;-webkit-user-select:none}
 .dragZone:has(.grabber){cursor:grab}
 .sheetHeader{display:flex;align-items:center;gap:6px;padding:12px 14px 8px 24px}
 .sheetHeader strong{flex:1;font-size:1.3rem;font-weight:700;letter-spacing:-.01em}

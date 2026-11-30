@@ -35,6 +35,9 @@
   gold-outlined selected choices and an outlined "Try another subtitle" action.
 - Drag the player's settings and subtitle sheets down by the handle or header
   to close them. Remove "Try streaming through Novi" from Playback Information.
+- Fix drag-to-close on iPhone: the drag now uses native touch handling that can
+  stop the page from scrolling, and also works from anywhere in a sheet that is
+  scrolled to the top.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 
