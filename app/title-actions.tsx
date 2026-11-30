@@ -18,6 +18,7 @@ import { PlaylistButton } from "./playlists/playlist-button";
 import { PlaybackLauncherProvider, usePlaybackLauncher } from "./watch/playback-launcher";
 import { TvTitleActionBar, TvEpisodeActionBar, type TvActionFailure } from "./tv/title-controls";
 import { TvTitlePreparation, useTvTitlePreparation } from "./tv/title-preparation";
+import { useContinueRemoval } from "./title/continue-removal";
 
 function WatchIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8z" fill="currentColor" /></svg>; }
 
@@ -40,6 +41,7 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
   const watchedEpisodes = title.mediaType === "series" ? episodes.filter((episode) => history.find((item) => item.key === playbackKey(contextFor(title, episode)))?.completed).length : 0;
   const unreleasedMovie = title.mediaType === "movie" && isUpcomingRelease(title) && entryFor(libraryEntries, null, null)?.state !== "stored";
   const allEpisodesWatched = title.mediaType === "series" && episodes.length > 0 && watchedEpisodes === episodes.length;
+  const continueRemoval = useContinueRemoval(title, history, historyLoaded && variant !== "tv");
 
   const preparationKey = JSON.stringify({ title, target: watchTarget });
   const canPrepare = historyLoaded && !unreleasedMovie && (title.mediaType === "movie" || Boolean(seriesAction));
@@ -80,7 +82,7 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
       {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <DownloadButton iconOnly className={actionStyles.iconButton} title={title} target={watchTarget} /> : null}
       <PlaylistButton iconOnly className={actionStyles.iconButton} item={{ mediaType: title.mediaType, mediaId: String(title.tvdbId), title: title.name, imageUrl: title.imageUrl ?? null, year: title.year, overview: title.overview ?? null }} />
       {canManageRetention && !unreleasedMovie ? <AirlockControls compact title={title} target={watchTarget} episodes={episodes} /> : null}
-      {title.mediaType === "series" && episodes.length > 0 ? <TitleMoreOptions title={title} episodes={episodes} fallbackSeason={watchTarget.kind === "episode" ? watchTarget.seasonNumber : null} onMessage={setMessage} /> : null}
+      {(title.mediaType === "series" && episodes.length > 0) || continueRemoval.listed ? <TitleMoreOptions title={title} episodes={episodes} fallbackSeason={watchTarget.kind === "episode" ? watchTarget.seasonNumber : null} onMessage={setMessage} continueRemoval={continueRemoval} /> : null}
       </div>
     </div>
     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
@@ -96,8 +98,10 @@ export function EpisodeActions({ title, target, variant = "standard" }: { title:
 
 function ShuffleIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h3c5 0 7 12 12 12h3m-4-4 4 4-4 4M3 18h3c1.3 0 2.4-.8 3.4-2m5.2-8c1-1.2 2.1-2 3.4-2h3m-4-4 4 4-4 4" /></svg>; }
 
-/** Series-only overflow menu beside the title icons; a home for less frequent actions. */
-function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage }: { title: ActionTitle; episodes: EpisodeActionTarget[]; fallbackSeason: number | null; onMessage: (message: string | null) => void }) {
+function RemoveIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M8 12h8" /></svg>; }
+
+/** Overflow menu beside the title icons; a home for less frequent actions. */
+function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage, continueRemoval }: { title: ActionTitle; episodes: EpisodeActionTarget[]; fallbackSeason: number | null; onMessage: (message: string | null) => void; continueRemoval: ReturnType<typeof useContinueRemoval> }) {
   const launchPlayback = usePlaybackLauncher();
   const entries = useLibraryEntries();
   const selected = useSeasonSelection()?.seasonNumber ?? null;
@@ -153,6 +157,7 @@ function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage }: { titl
       onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node) && !trigger.current?.contains(event.relatedTarget as Node)) close(); }}>
       {season !== null ? <button role="menuitem" type="button" className={actionStyles.moreItem} data-title-menu="shuffle-season" disabled={busy || !seasonEpisodes.length} onClick={() => void shuffle(seasonEpisodes)}><ShuffleIcon /><span>Shuffle {seasonLabel}</span></button> : null}
       {seasons.filter(number => number > 0).length > 1 ? <button role="menuitem" type="button" className={actionStyles.moreItem} data-title-menu="shuffle-series" disabled={busy || !seriesEpisodes.length} onClick={() => void shuffle(seriesEpisodes)}><ShuffleIcon /><span>Shuffle all seasons</span></button> : null}
+      {continueRemoval.listed ? <button role="menuitem" type="button" className={actionStyles.moreItem} data-title-menu="remove-continue" disabled={continueRemoval.removing} onClick={() => { close(true); onMessage(null); void continueRemoval.remove().then(onMessage); }}><RemoveIcon /><span>Remove from Continue Watching</span></button> : null}
     </div> : null}
   </div>;
 }

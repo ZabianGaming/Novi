@@ -421,6 +421,7 @@
   }
   function playTitle(item, episode, button, nextEpisode, startOver) {
     if (!player) return;
+    continueRemoved = null;
     var context = playbackContext(item, episode);
     context.startOver = startOver === true;
     context.nextEpisode = nextEpisode;
@@ -718,7 +719,8 @@
   var episodeList = byId("episode-list");
 
   var saveTitle = byId("save-title"), markTitle = byId("mark-title"), playlistTitle = byId("playlist-title");
-  var restartTitle = byId("restart-title"), cloudTitle = byId("cloud-title");
+  var restartTitle = byId("restart-title"), cloudTitle = byId("cloud-title"), continueTitle = byId("continue-title");
+  var continueRemoved = null, continueRequest = false;
   var picker = byId("playlist-picker"), playlistChoices = byId("playlist-choices"), playlistCancel = byId("playlist-cancel");
   var playlistStatus = byId("playlist-picker-status"), pickerRequest, cloudRequest;
   var actionStatus = byId("action-status"), saved = false, watched = false, writing = false;
@@ -791,7 +793,7 @@
   };
 
   function rebuildDetailRows() {
-    detailRows = [[back], [watch, restartTitle, markTitle, saveTitle, playlistTitle, cloudTitle].filter(function (button) { return !button.disabled && !button.hidden; })];
+    detailRows = [[back], [watch, restartTitle, continueTitle, markTitle, saveTitle, playlistTitle, cloudTitle].filter(function (button) { return !button.disabled && !button.hidden; })];
     if (!retryTitle.hidden) detailRows.push([retryTitle]);
     if (!episodes.hidden) {
       detailRows.push([season, shuffleSeason, seasonMark].filter(function (button) { return !button.disabled; }));
@@ -963,6 +965,31 @@
     };
     restartTitle.hidden = !playable || !canStartOver;
     restartTitle.onclick = function () { playTitle(item, episode, restartTitle, nextEpisode, true); };
+    continueTitle.hidden = !continuing || continueRemoved === item.mediaType + ":" + item.tvdbId;
+    continueTitle.onclick = function () { removeFromContinue(item); };
+  }
+
+  /** Remove from Continue Watching (issue #36): an account dismissal that a new playback undoes. */
+  function removeFromContinue(item) {
+    if (continueRequest || continueTitle.hidden) return;
+    continueRequest = true;
+    actionStatus.textContent = "Saving...";
+    authorized("continue-dismiss", null, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mediaType: item.mediaType, tvdbId: item.tvdbId }),
+    }).then(function () {
+      continueStale = true;
+      continueRemoved = item.mediaType + ":" + item.tvdbId;
+      if (!detail.open || currentTitle !== item) return;
+      var hadFocus = document.activeElement === continueTitle;
+      continueTitle.hidden = true;
+      rebuildDetailRows();
+      if (hadFocus) focus(watch);
+      actionStatus.textContent = "Removed from Continue Watching.";
+    }).catch(function (error) {
+      if (error.status === 401 || error.status === 403) showLogin("Sign in again to update your library.");
+      else if (detail.open && currentTitle === item) actionStatus.textContent = "Could not update Continue Watching. Try again.";
+    }).then(function () { continueRequest = false; });
   }
 
   function reloadSelectedSeason() {
@@ -1049,7 +1076,8 @@
         card.appendChild(badge);
         card.onfocus = function () {
           selectEpisode(episode, card);
-          alignEpisode(tile, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+          // Keep a hovered episode under the pointer; remote arrows still align the rail.
+          if (!pointerFocusing) alignEpisode(tile, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
         };
         card.onclick = function () {
           selectEpisode(episode, card);
@@ -1243,7 +1271,7 @@
       event.preventDefault();
       if (item.mediaType === "movie") playTitle(item, null, watch);
     };
-    restartTitle.hidden = cloudTitle.hidden = true;
+    restartTitle.hidden = cloudTitle.hidden = continueTitle.hidden = true;
     saveTitle.disabled = markTitle.disabled = true;
     actionStatus.textContent = "Loading title details...";
     rebuildDetailRows();
@@ -2228,6 +2256,24 @@
       showLogin(error.status === 400 || error.status === 401 ? "Sign-in failed. Check your email and password." : "Sign-in unavailable. Try again.");
     });
   };
+  // Magic Remote and mouse pointers: moving over a control focuses it, so hover
+  // highlights match remote focus and arrow keys continue from the hovered item.
+  // Only real pointer movement counts; content scrolling under a still pointer
+  // must not move focus, and focus never scrolls the page here.
+  var pointerFocusing = false, pointerX = -1, pointerY = -1;
+  var hoverFocusable = "button, a[href], select, input, [tabindex]:not([tabindex='-1'])";
+  document.addEventListener("mousemove", function (event) {
+    if (event.clientX === pointerX && event.clientY === pointerY) return;
+    pointerX = event.clientX; pointerY = event.clientY;
+    var target = event.target && event.target.closest ? event.target.closest(hoverFocusable) : null;
+    var active = document.activeElement;
+    if (!target || target === active || target.disabled || target.hidden) return;
+    if (active && (active.tagName === "INPUT" && active.type !== "range" || active.tagName === "TEXTAREA")) return;
+    var dialog = target.closest("dialog");
+    if (document.querySelector("dialog[open]") && !(dialog && dialog.open)) return;
+    pointerFocusing = true;
+    try { target.focus({ preventScroll: true }); } finally { pointerFocusing = false; }
+  }, true);
   window.addEventListener("keydown", function (event) {
     if (player && player.keydown(event)) return;
     var code = event.keyCode || event.which;

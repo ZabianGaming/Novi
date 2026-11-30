@@ -8,6 +8,7 @@ import * as genres from "../modules/tvdb/genres.ts";
 import * as release from "../modules/tvdb/release.ts";
 import { episodeSuccessor } from "../modules/playback/episode-successor.ts";
 import * as httpProblem from "../modules/http/problem.ts";
+import * as continueDismissals from "../modules/playback/continue-dismissals.ts";
 
 test("hosted TV uses canonical packaged markup without exposing a session token", async () => {
   const template = await readFile(new URL("../installer/webos/standalone/index.html", import.meta.url), "utf8");
@@ -17,7 +18,7 @@ test("hosted TV uses canonical packaged markup without exposing a session token"
   assert.match(html, /href="\/tv\/assets\/launcher.css"/);
   assert.match(html, /hosted:true/);
   assert.doesNotMatch(html, /viewer<\/script>|src="config.js"|access_token/);
-  for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'recent-searches', 'season-mark', 'playlist-page-back', 'playlist-new-form']) {
+  for (const id of ['sidebar', 'episode-list', 'player-video', 'search', 'recent-searches', 'season-mark', 'playlist-page-back', 'playlist-new-form', 'continue-title']) {
     assert.ok(html.includes(`id="${id}"`));
   }
 });
@@ -93,6 +94,7 @@ async function handlerHarness(seasons = []) {
     '@/modules/playback/episode-successor': { episodeSuccessor },
     '@/modules/my-content/library': { loadMyContent: async (admin) => ({ items: myContentItems(), collections: [], collectionsAvailable: true, admin }), loadMyContentProgress: async (userId) => ({ progress: { 'web:12:0': { positionSeconds: 60, durationSeconds: 600, completed: false, userId } }, progressAvailable: true }) },
     '@/modules/torbox/client': { TorBoxClientError },
+    '@/modules/playback/continue-dismissals': continueDismissals,
   };
   const code = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/handler.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -131,6 +133,25 @@ test("TV episode autoplay defaults on and saves to the verified account", async 
   assert.equal((await (await setting()).json()).enabled, false);
   harness.setUser({ id: "viewer-B", email: "owner@example.test", app_metadata: {} });
   assert.equal((await (await setting()).json()).enabled, true);
+});
+
+test("TV Remove from Continue Watching dismisses the title on the verified account (issue #36)", async () => {
+  const harness = await handlerHarness();
+  let user = { id: "viewer-A", email: "owner@example.test", app_metadata: {}, user_metadata: { novi_continue_dismissals: { "movie:7": "2026-01-01T00:00:00.000Z" } } };
+  harness.setUser(user);
+  const dismiss = (body, browser = false) => harness.handle(new Request("https://novi.test/api?section=continue-dismiss", {
+    method: "POST",
+    headers: browser ? { "X-Novi-TV-Account": "viewer-A", origin: "https://novi.test" } : { authorization: "Bearer preview" },
+    body: JSON.stringify(body),
+  }), true, browser);
+  assert.equal((await dismiss({ mediaType: "episode", tvdbId: 42 })).status, 400);
+  assert.equal((await dismiss({ mediaType: "series", tvdbId: 42, extra: true })).status, 400);
+  assert.deepEqual(await (await dismiss({ mediaType: "series", tvdbId: 42 })).json(), { dismissed: true });
+  const saved = user.user_metadata.novi_continue_dismissals;
+  assert.equal(saved["movie:7"], "2026-01-01T00:00:00.000Z");
+  assert.ok(Number.isFinite(Date.parse(saved["series:42"])));
+  assert.equal((await dismiss({ mediaType: "movie", tvdbId: 9 }, true)).status, 200);
+  assert.ok(user.user_metadata.novi_continue_dismissals["movie:9"]);
 });
 
 test("TV history reads and writes the verified account's recent searches", async () => {
