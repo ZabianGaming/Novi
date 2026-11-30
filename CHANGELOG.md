@@ -18,6 +18,9 @@
 - Fix rotating a phone to landscape during playback started from the mobile
   home carousel: the player vanished, audio kept playing and the page could not
   be tapped. The player now renders outside the page layout.
+- Scrub the web player live: dragging the seek bar pauses and follows the drag
+  with quick keyframe seeks, shows the time bubble on touch, then lands exactly
+  and resumes on release.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 

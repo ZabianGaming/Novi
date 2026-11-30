@@ -29,6 +29,7 @@ import { StartupRecovery } from "./startup-recovery";
 import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
 import { useDeliveryRenewal, useEnglishSubtitles, useSessionHeartbeat } from "./session-effects";
 import { captionTrackMode, cueTextAt } from "./captions";
+import { createScrubber } from "./scrub";
 import { reportClientError } from "../client-errors";
 
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
@@ -121,6 +122,10 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsPanel, setSettingsPanel] = useState<"quality" | "audio" | "subtitles" | "information">("quality");
   const [preview, setPreview] = useState<{ time: number; left: number } | null>(null);
+  // Live scrubbing: the drag position while the seek bar is held (see ./scrub).
+  const [scrubTime, setScrubTime] = useState<number | null>(null);
+  const seekRef = useRef<(value: number) => boolean>(() => false);
+  const [scrubber] = useState(() => createScrubber({ commit: value => seekRef.current(value) }));
   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
   const [compatibleOverride, setCompatibleDelivery] = useState<boolean | null>(null);
   const compatibleDelivery = compatibleOverride ?? preferCompatibleDelivery;
@@ -535,15 +540,15 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     if(tvControls)return;
     setControlsVisible(true);
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
-    if (playing && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
-  }, [playing, settingsOpen, subtitlesOpen,tvControls]);
+    if (playing && scrubTime === null && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
+  }, [playing, scrubTime, settingsOpen, subtitlesOpen,tvControls]);
 
   useEffect(() => {
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
     if(tvControls)return;
-    if (playing && controlsVisible && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
+    if (playing && controlsVisible && scrubTime === null && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
     return () => { if (controlsTimer.current) clearTimeout(controlsTimer.current); };
-  }, [controlsVisible, playing, settingsOpen, subtitlesOpen,tvControls]);
+  }, [controlsVisible, playing, scrubTime, settingsOpen, subtitlesOpen,tvControls]);
 
   useEffect(() => {
     if (pending || tvControls) return;
@@ -573,12 +578,29 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   const seek = useCallback((value: number) => {
     const media = video.current;
-    if (!media) return;
+    if (!media) return false;
     const accepted = seekPlayback(media, value, sessionDelivery?.durationSeconds);
     reportDiagnostic.current(accepted ? "seek-requested" : "seek-rejected", { requestedPosition: value });
     if (accepted) setCurrentTime(playbackTimeline(media, sessionDelivery?.durationSeconds).position);
     else { setControlsVisible(true); setPlaybackNotice("This stream cannot seek yet. Try again once more of it is prepared."); }
+    return accepted;
   }, [sessionDelivery?.durationSeconds]);
+  useEffect(() => { seekRef.current = seek; }, [seek]);
+
+  const endScrub = useCallback(() => {
+    if (!scrubber.active) return;
+    scrubber.end();
+    setScrubTime(null);
+    setPreview(null);
+  }, [scrubber]);
+  // A drag can finish outside the slider; listen on the window while it lasts.
+  const scrubbing = scrubTime !== null;
+  useEffect(() => {
+    if (!scrubbing) return;
+    window.addEventListener("pointerup", endScrub); window.addEventListener("pointercancel", endScrub); window.addEventListener("blur", endScrub);
+    return () => { window.removeEventListener("pointerup", endScrub); window.removeEventListener("pointercancel", endScrub); window.removeEventListener("blur", endScrub); };
+  }, [scrubbing, endScrub]);
+  useEffect(() => () => { scrubber.end(); }, [scrubber]);
 
   useEffect(() => {
     if (!context || !("mediaSession" in navigator)) return;
@@ -693,6 +715,16 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     revealControls();
   }
 
+  const shownTime = scrubTime ?? currentTime;
+  // Touch drags have no hover, so the time bubble follows the scrub position.
+  const seekBubble = scrubTime !== null && duration > 0 ? { time: scrubTime, left: Math.min(100, scrubTime / duration * 100) } : preview;
+  function beginScrub(event: React.PointerEvent<HTMLInputElement>) {
+    const media = video.current;
+    if (!media || duration <= 0 || media.readyState < 1 || (event.pointerType === "mouse" && event.button !== 0)) return;
+    scrubber.begin(media, currentTime);
+    setScrubTime(currentTime);
+    revealControls();
+  }
   function previewSeek(event: React.PointerEvent<HTMLInputElement>) { const bounds = event.currentTarget.getBoundingClientRect(); const fraction = Math.max(0, Math.min(1, (event.clientX - bounds.left) / bounds.width)); setPreview({ time: duration * fraction, left: fraction * 100 }); }
   function changeVolume(value: number) { if (video.current) { video.current.volume = value; video.current.muted = value === 0; setVolume(value); setMuted(value === 0); } }
   function toggleMute() { if (video.current) { video.current.muted = !video.current.muted; setMuted(video.current.muted); } }
@@ -837,7 +869,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     <section ref={player} onFocusCapture={revealControls} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => persist()} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
+      <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => { if (!scrubber.active) persist(); }} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { if (scrubber.active) return; setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
       {captionText ? <div className={`${styles.captions} ${controlsVisible || subtitlesOpen || settingsOpen || tvControls ? styles.captionsRaised : ""}`} aria-hidden="true"><span>{captionText}</span></div> : null}
@@ -856,14 +888,14 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
           <button className={styles.skipButton} type="button" onClick={() => skip(15)} aria-label="Forward 15 seconds" title="Forward 15 seconds"><PlayerIcon name="forward" /></button>
         </div></div>
         <div className={styles.bottomBar}>
-          <div className={styles.seekShell}>{preview ? <output className={styles.seekPreview} style={{ left: `${preview.left}%` }}>{formatTime(preview.time)}</output> : null}<input className={styles.seek} type="range" min="0" max={duration || 1} disabled={duration <= 0} step="0.1" value={Math.min(currentTime, duration)} onChange={(event) => seek(Number(event.target.value))} onPointerMove={previewSeek} onPointerLeave={() => setPreview(null)} aria-label="Playback position" style={{ "--progress": `${duration ? Math.min(currentTime / duration * 100, 100) : 0}%` } as React.CSSProperties} /></div>
+          <div className={styles.seekShell}>{seekBubble ? <output className={styles.seekPreview} style={{ left: `${seekBubble.left}%` }}>{formatTime(seekBubble.time)}</output> : null}<input className={styles.seek} type="range" min="0" max={duration || 1} disabled={duration <= 0} step="0.1" value={Math.min(shownTime, duration)} onPointerDown={beginScrub} onChange={(event) => { const value = Number(event.target.value); if (scrubber.active) { scrubber.move(value); setScrubTime(value); revealControls(); } else seek(value); }} onPointerMove={previewSeek} onPointerLeave={() => setPreview(null)} aria-label="Playback position" style={{ "--progress": `${duration ? Math.min(shownTime / duration * 100, 100) : 0}%` } as React.CSSProperties} /></div>
           <div className={styles.controlRow}>
             <button className={styles.skipButton} type="button" onClick={() => skip(-15)} aria-label="Rewind 15 seconds" title="Rewind 15 seconds"><PlayerIcon name="rewind" /></button>
             <button className={styles.playButton} type="button" onClick={togglePlayback} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button>
             <button className={styles.skipButton} type="button" onClick={() => skip(15)} aria-label="Forward 15 seconds" title="Forward 15 seconds"><PlayerIcon name="forward" /></button>
             <button type="button" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}><PlayerIcon name={muted || volume === 0 ? "muted" : "volume"} /></button>
             <input className={styles.volume} type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={(event) => changeVolume(Number(event.target.value))} aria-label="Volume" style={{ "--progress": `${(muted ? 0 : volume) * 100}%` } as React.CSSProperties} />
-            <span className={styles.time}>{formatTime(currentTime)} / {formatTime(duration)}</span><div className={styles.controlSpacer} />
+            <span className={styles.time}>{formatTime(shownTime)} / {formatTime(duration)}</span><div className={styles.controlSpacer} />
             <div className={styles.subtitleControl}>
               {subtitlesOpen ? <div className={styles.subtitleMenu} role="menu" aria-label="Subtitles"><strong>Subtitles</strong><button type="button" role="menuitemradio" aria-checked={subtitleChoice === "off"} onClick={() => chooseSubtitles("off")}><span>Off</span>{subtitleChoice === "off" ? <b>✓</b> : null}</button><button type="button" role="menuitemradio" aria-checked={subtitleChoice === "english"} disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}><span>{subtitle.label}</span>{subtitleChoice === "english" && subtitle.url ? <b>✓</b> : null}</button>{subtitle.canTryAnother ? <button type="button" role="menuitem" disabled={subtitle.trying} onClick={() => { setSubtitleChoice("english"); subtitle.tryAnother(); }} title="Use a different English subtitle if these are out of sync">{subtitle.trying ? "Finding another subtitle…" : "Try another subtitle"}</button> : null}<small>{subtitle.status}</small></div> : null}
               <button className={subtitleChoice === "english" && subtitle.url ? styles.activeControl : ""} type="button" onClick={() => { setSubtitlesOpen((open) => !open); revealControls(); }} aria-label="Choose subtitles" aria-haspopup="menu" aria-expanded={subtitlesOpen}>CC</button>

@@ -7,6 +7,7 @@ import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink } from "
 import { playbackTimeline, seekPlayback } from "../app/watch/timeline.ts";
 import { StartupRecovery } from "../app/watch/startup-recovery.ts";
 import * as captions from "../app/watch/captions.ts";
+import { createScrubber } from "../app/watch/scrub.ts";
 import { inNextEpisodeWindow } from "../app/watch/episode-end.ts";
 import { introMatchesTimeline, introSkipDecision } from "../modules/playback/intro-markers.ts";
 import { webPlaybackRequest, PlaybackSessionRequestError } from "../app/watch/session-request.ts";
@@ -33,7 +34,7 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     "./direct-delivery":{DirectCopyRecovery,DirectDeliveryRecovery,PreparedDirectLink,refreshDirectDelivery:(id,signal)=>{requests.push({kind:"renewal",id});return renew(id,signal);}},"./startup-recovery":{StartupRecovery},
     "./session-request":{webPlaybackRequest,PlaybackSessionRequestError},
     "./timeline":{playbackTimeline,seekPlayback},
-    "./captions":captions,
+    "./captions":captions,"./scrub":{createScrubber},
     "../playback-history":{syncPlaybackHistory:async()=>{},currentResumeGeneration:()=>0,playbackKey:()=>"movie:1",readPlaybackHistory:()=>[],savePlaybackProgress:()=>requests.push({kind:"progress"})},
     "../client-device":{measuredWebDeviceForPlayback:()=>({id:"device"})},
     "./click-actions":{createPlayerClickActions:()=>({cancel(){}})},
