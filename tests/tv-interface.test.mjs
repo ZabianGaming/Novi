@@ -57,6 +57,7 @@ test("TV playback controls share one launcher and omit desktop maintenance/downl
     "./watch/playback-launcher": { PlaybackLauncherProvider: ({ children }) => jsx.jsx("div", { "data-test-launcher": "", children }), usePlaybackLauncher: () => null },
     './tv/title-controls':tvControls,'./tv/title-preparation':tvPreparation,
     './title/season-selection':{useSeasonSelection:()=>null},
+    './title/continue-removal':{useContinueRemoval:()=>({listed:false,removing:false,remove:async()=>""})},
   });
   const title = { tvdbId: 42, mediaType: "movie", name: "Fixture", year: "2026" };
   const tree = jsx.jsx(playbackUi.TitlePlaybackProvider, { children: [jsx.jsx(playbackUi.TitleActions, { title, variant: "tv" }, "title"), jsx.jsx(playbackUi.EpisodeActions, { title, target: { kind: "episode", seasonNumber: 1, episodeNumber: 1 }, variant: "tv" }, "episode")] });

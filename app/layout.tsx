@@ -27,6 +27,10 @@ export const metadata: Metadata = {
   title: "Novi — Your media, beautifully unified",
   description:
     "A private, modular media platform for browsing, requesting, and playing the stories you own.",
+  // iOS ignores SVG icons; Home Screen uses the opaque PNG from scripts/generate-app-icons.mjs.
+  icons: { apple: "/apple-touch-icon.png" },
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { title: "Novi" },
   openGraph: {
     title: "Novi — Your media, beautifully unified",
     description: "A private, modular home for every story you own.",

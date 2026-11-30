@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import styles from "./watch.module.css";
 import { NoviPlayer, type NoviPlayerHandle } from "./player";
 import type { WatchPlaybackProps } from "./playback-target";
@@ -92,9 +92,13 @@ export function PlaybackLauncherProvider({ children, onClosed }: { children: Rea
 
   return <LauncherContext.Provider value={{ launch, cancel: close }}>
     {children}
-    {active ? <dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} className={styles.playbackDialog}>
+    {/* Portal to <body>: launch buttons live inside responsive layouts (such as the
+        phone-only home carousel) that hide at other widths. A modal dialog inside a
+        display:none ancestor stops rendering but keeps the page inert, so rotating a
+        phone to landscape left audio playing behind an unusable page. */}
+    {active ? createPortal(<dialog ref={dialog} aria-label={`${active.context.name} playback`} onCancel={(event) => { event.preventDefault(); close(); }} className={styles.playbackDialog}>
       <NoviPlayer key={active.episodeRevision ?? 0} {...active.props || { context: active.context }} playerHandle={player} pending={!active.props} pendingMessage={active.message} playbackHref={active.href} registeredDeviceId={active.registeredDeviceId} onClose={close} onPreparationState={preparationState} onEpisodeAdvance={advanceEpisode} />
-    </dialog> : null}
+    </dialog>, document.body) : null}
   </LauncherContext.Provider>;
 }
 

@@ -281,7 +281,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.ontimeupdate();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(video.child.track.mode, "showing");
-  element("player-captions").onclick();
+  element("player-subs-off").onclick();
   video.onplaying();
   assert.equal(video.child.track.mode, "disabled");
   assert.equal(calls.filter(call => call.op === "captions").length, 1);
@@ -292,7 +292,8 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   timeline.oninput();
   video.ontimeupdate();
   assert.equal(timeline.value, 330);
-  assert.equal(element("player-time").textContent, "5:30 / 20:00");
+  assert.equal(element("player-time").textContent, "5:30");
+  assert.equal(element("player-remaining").textContent, "−14:30");
   mediaTime = 330;
   Object.defineProperty(video, "currentTime", { configurable: true, writable: true, value: mediaTime });
   video.onseeked();
@@ -310,7 +311,7 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   video.currentTime = 15;
   video.ontimeupdate();
   assert.equal(skipIntro.hidden, true, "A replacement with no markers cannot use the previous file's intro");
-  element("player-captions").onclick();
+  element("player-subs-on").onclick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(element("player-notice").textContent, "Captions unavailable.");
   [...timers.values()].find(timer => timer.ms === 3500).fn();
@@ -334,7 +335,8 @@ test("packaged playback resumes, applies default captions, saves progress, and r
   assert.equal([...timers.values()].some(timer => timer.ms === 3500), false);
   element("player-restart").onclick();
   assert.equal(video.currentTime, 0);
-  assert.equal(element("player-time").textContent, "0:00 / 20:00");
+  assert.equal(element("player-time").textContent, "0:00");
+  assert.equal(element("player-remaining").textContent, "−20:00");
   video.currentTime = 1079;
   video.ontimeupdate();
   assert.equal(calls.some(call => call.op === "progress" && call.body?.completed), false);
@@ -607,4 +609,22 @@ test("closing a title reloads Continue Watching after its progress saves land (i
   assert.deepEqual(order, ["saving", "outbox", "continue&view=home&layout=sidebar&genre=&offset=0&q=", "render"]);
   assert.equal(context.focused, context.rows[2][1], "focus stays on the same title after it moves");
   assert.equal(rail.textContent, "");
+});
+
+test("TV player overlay matches the web design: toolbar, panels, speed and aspect ratio", async () => {
+  const dir = new URL("../installer/webos/standalone/", import.meta.url);
+  const html = await readFile(new URL("index.html", dir), "utf8");
+  const player = await readFile(new URL("player.js", dir), "utf8");
+  const css = await readFile(new URL("launcher.css", dir), "utf8");
+  const toolbar = html.slice(html.indexOf('class="player-toolbar"'), html.indexOf('id="player-menu"'));
+  for (const label of ["Subtitles", "Settings", "Try New Version"]) assert.ok(toolbar.includes(`<span>${label}</span>`), label);
+  for (const id of ["player-remaining", "player-buffered", "player-media", "player-subs-off", "player-subs-on", "player-speed-row", "player-fit-row", "player-info-row", "player-page-speed", "player-page-fit"]) assert.ok(html.includes(`id="${id}"`), id);
+  assert.equal((html.match(/data-rate="/g) || []).length, 6);
+  assert.equal((html.match(/data-fit="/g) || []).length, 3);
+  assert.match(player, /video\.playbackRate = playbackRate/);
+  assert.match(player, /video\.style\.objectFit = fit/);
+  assert.match(player, /menuPage !== "main"\) showPage\("main"\);\s*else if \(isBack\(code\)\) setPanel\(null\);/, "Back leaves a sub-page before closing the panel");
+  // Chromium 68 (webOS 5): no flex gap, inset or :has in the player rules.
+  const block = css.slice(css.indexOf("/* Player overlay (2026-11-30)"), css.indexOf("#player-info {"));
+  assert.doesNotMatch(block, /(^|[;{\s])gap:|[;{\s]inset:|:has\(/);
 });

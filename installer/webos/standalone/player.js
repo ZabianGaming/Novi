@@ -13,6 +13,14 @@
     var settings = byId("player-settings"), menu = byId("player-menu"), menuClose = byId("player-menu-close");
     var rewind = byId("player-rewind"), forward = byId("player-forward"), restart = byId("player-restart");
     var captions = byId("player-captions"), captionsNext = byId("player-captions-next"), audio = byId("player-audio"), state, hideTimer, device;
+    // Redesigned overlay (matches web): Audio & Subtitles panel, settings pages, speed and fit.
+    var mediaPanel = byId("player-media"), mediaClose = byId("player-media-close");
+    var subsOff = byId("player-subs-off"), subsOn = byId("player-subs-on"), audioNote = byId("player-audio-note");
+    var menuTitle = byId("player-menu-title"), remaining = byId("player-remaining"), buffered = byId("player-buffered");
+    var pages = { main: byId("player-page-main"), speed: byId("player-page-speed"), fit: byId("player-page-fit"), info: byId("player-page-info") };
+    var pageTitles = { main: "Playback Settings", speed: "Playback Speed", fit: "Aspect Ratio", info: "Playback Information" };
+    var menuPage = "main", playbackRate = 1, fit = "contain";
+    function panelOpen() { return !menu.hidden || !mediaPanel.hidden; }
     var queueStorage = "novi.tv.progress-outbox.v1";
     var pendingProgress = Object.create(null), sendingProgress = Object.create(null);
     try {
@@ -129,9 +137,9 @@
       controls.classList.remove("controls-hidden");
       // Keep the overlay up while the spinner shows (buffering, starting, loading
       // captions) so its text stays readable; it auto-hides once that clears.
-      if (!video.paused && menu.hidden && !loadingShown()) {
+      if (!video.paused && !panelOpen() && !loadingShown()) {
         hideTimer = setTimeout(function () {
-          if (!video.paused && menu.hidden && !loadingShown() && document.activeElement !== skipIntro) controls.classList.add("controls-hidden");
+          if (!video.paused && !panelOpen() && !loadingShown() && document.activeElement !== skipIntro) controls.classList.add("controls-hidden");
         }, 3500);
       }
     }
@@ -158,8 +166,9 @@
       reveal();
     }
     function time(seconds) {
-      var total = Math.max(0, Math.floor(seconds || 0)), minutes = Math.floor(total / 60);
-      return minutes + ":" + ("0" + total % 60).slice(-2);
+      var total = Math.max(0, Math.floor(seconds || 0)), hours = Math.floor(total / 3600), minutes = Math.floor(total % 3600 / 60);
+      var rest = ("0" + total % 60).slice(-2);
+      return hours ? hours + ":" + ("0" + minutes).slice(-2) + ":" + rest : minutes + ":" + rest;
     }
     function updateTimeline() {
       var duration = Number.isFinite(video.duration) ? video.duration : 0;
@@ -168,9 +177,20 @@
       var position = state ? playbackPosition(state) : 0;
       timeline.value = duration ? Math.min(position, duration) : 0;
       timeline.style.setProperty("--seek-progress", (duration ? Math.min(100, position / duration * 100) : 0) + "%");
-      byId("player-time").textContent = time(position) + " / " + time(duration);
+      byId("player-time").textContent = time(position);
+      remaining.textContent = duration ? "−" + time(Math.max(0, duration - position)) : "";
+      buffered.style.width = (duration ? Math.min(100, Math.max(position, bufferedEnd(position)) / duration * 100) : 0) + "%";
       if (state) findCommunityIntro(state);
       updateIntro();
+    }
+    /** End of the buffered range holding the playhead, on the displayed timeline. */
+    function bufferedEnd(position) {
+      try {
+        for (var index = 0; index < video.buffered.length; index++) {
+          if (video.buffered.start(index) <= video.currentTime + 0.5 && video.buffered.end(index) >= video.currentTime) return position + Math.max(0, video.buffered.end(index) - video.currentTime);
+        }
+      } catch { /* Buffer ranges are a visual hint only. */ }
+      return position;
     }
     function introMatchesDuration(marker, duration) {
       return marker && Number.isFinite(marker.startSeconds) && Number.isFinite(marker.endSeconds) && Number.isFinite(marker.durationSeconds) &&
@@ -178,7 +198,7 @@
         Math.abs(duration - marker.durationSeconds) <= 1 && marker.endSeconds <= marker.durationSeconds && marker.endSeconds <= duration;
     }
     function introTarget() {
-      if (!state || !state.streamReady || state.pendingPosition > 0 || !menu.hidden || loadingShown() || video.seeking || video.error || video.ended) return null;
+      if (!state || !state.streamReady || state.pendingPosition > 0 || panelOpen() || loadingShown() || video.seeking || video.error || video.ended) return null;
       var duration = video.duration, position = video.currentTime, lookup = state.introLookup;
       var community = lookup && lookup.durationMs === Math.round(duration * 10) * 100 ? lookup.marker : null;
       var marker = introMatchesDuration(state.intro, duration) ? state.intro : community;
@@ -330,12 +350,12 @@
         current.track.remove();
         URL.revokeObjectURL(current.trackUrl);
       }
-      captions.textContent = "CC";
       captions.setAttribute("aria-pressed", "false");
       captionsNext.hidden = true;
       audio.hidden = true;
-      menu.hidden = true;
-      settings.setAttribute("aria-expanded", "false");
+      updateSubtitleChoices(false);
+      updateAudio();
+      hidePanels();
     }
     function close() {
       if (!state) return;
@@ -576,7 +596,7 @@
       };
       setHeading(item.title, "");
       next.hidden = true;
-      menu.hidden = true;
+      hidePanels();
       replace.hidden = true;
       captions.hidden = true;
       if (!panel.open) panel.showModal();
@@ -596,7 +616,7 @@
       replace.hidden = false;
       captions.hidden = false;
       next.hidden = true;
-      menu.hidden = true;
+      hidePanels();
       if (!panel.open) panel.showModal();
       updateTimeline();
       toggle.focus();
@@ -651,7 +671,7 @@
       next.classList.remove("counting-down");
       next.hidden = false;
       updateIntro();
-      if (video.ended && menu.hidden) next.focus();
+      if (video.ended && !panelOpen()) next.focus();
       if (current.context.episodeAutoplay === false || current.nextOffered || document.hidden || document.webkitHidden) return;
       current.nextOffered = true;
       current.nextCountdown = true;
@@ -698,7 +718,7 @@
       track.track.mode = "showing";
       current.subtitleTried = current.subtitleTried || [];
       if (result.id && current.subtitleTried.indexOf(result.id) < 0) current.subtitleTried.push(result.id);
-      captions.setAttribute("aria-pressed", "true");
+      updateSubtitleChoices(true);
       captionsNext.hidden = false;
     }
     function enableCaptions(current, manual) {
@@ -728,37 +748,96 @@
         if (active(current)) show(error && error.status === 404 ? "No other subtitles found." : "Another subtitle could not be loaded.");
       }).then(function () { current.loadingCaptions = false; });
     };
-    captions.onclick = function () {
+    function subtitlesShowing() { return Boolean(state && state.track && state.track.track.mode === "showing"); }
+    function updateSubtitleChoices(showing) {
+      subsOff.setAttribute("aria-checked", String(!showing));
+      subsOn.setAttribute("aria-checked", String(showing));
+      captions.setAttribute("aria-pressed", String(showing));
+      captions.classList.toggle("active", showing);
+    }
+    function setSubtitles(enabled) {
       var current = state;
       if (!current || !current.id || current.loadingCaptions) return;
       if (current.track) {
-        var enabled = current.track.track.mode !== "showing";
         current.track.track.mode = enabled ? "showing" : "disabled";
-        captions.setAttribute("aria-pressed", String(enabled));
-      } else enableCaptions(current, true);
-    };
+        updateSubtitleChoices(enabled);
+      } else if (enabled) enableCaptions(current, true);
+      else updateSubtitleChoices(false);
+    }
+    subsOff.onclick = function () { setSubtitles(false); };
+    subsOn.onclick = function () { setSubtitles(true); };
     function updateAudio() {
       var tracks = video.audioTracks;
       audio.hidden = !tracks || tracks.length < 2;
+      audioNote.hidden = !audio.hidden;
       audio.textContent = "Audio";
       if (!audio.hidden) {
         for (var index = 0; index < tracks.length; index++) {
-          if (tracks[index].enabled) audio.textContent = "Audio: " + (tracks[index].label || tracks[index].language || index + 1);
+          if (tracks[index].enabled) audio.textContent = "Audio track: " + (tracks[index].label || tracks[index].language || index + 1);
         }
       }
     }
-    function setMenu(open) {
-      menu.hidden = !open;
+    /** Visible, enabled buttons of an open panel, in remote (top-to-bottom) order. */
+    function panelButtons(target) {
+      var page = target === menu ? pages[menuPage] : target.querySelector(".player-page");
+      var buttons = choices(page).filter(function (button) { return !button.hidden && !button.disabled; });
+      return buttons.concat(target.querySelector(".player-panel-close"));
+    }
+    function showPage(name) {
+      menuPage = name;
+      Object.keys(pages).forEach(function (key) { pages[key].hidden = key !== name; });
+      menuTitle.textContent = pageTitles[name];
+      if (name === "info") byId("player-info").textContent = video.videoWidth ? "Resolution " + video.videoWidth + " × " + video.videoHeight : "Waiting for video";
+      var checked = name === "main" ? null : pages[name].querySelector('[aria-checked="true"]');
+      (checked || panelButtons(menu)[0]).focus();
+    }
+    function hidePanels() {
+      menu.hidden = true;
+      mediaPanel.hidden = true;
+      settings.setAttribute("aria-expanded", "false");
+      captions.setAttribute("aria-expanded", "false");
+    }
+    /** Opens one panel (or none) and returns focus to the button that opened it. */
+    function setPanel(target) {
+      var wasOpen = !menu.hidden ? settings : !mediaPanel.hidden ? captions : null;
+      hidePanels();
+      if (target) {
+        target.hidden = false;
+        (target === menu ? settings : captions).setAttribute("aria-expanded", "true");
+        if (target === menu) showPage("main");
+        else { updateSubtitleChoices(subtitlesShowing()); updateAudio(); panelButtons(mediaPanel)[0].focus(); }
+      } else if (wasOpen) wasOpen.focus();
       updateIntro();
-      settings.setAttribute("aria-expanded", String(open));
-      if (open) {
-        byId("player-info").textContent = video.videoWidth ? video.videoWidth + " \u00d7 " + video.videoHeight : "Waiting for video";
-        (audio.hidden ? menuClose : audio).focus();
-      } else settings.focus();
       reveal();
     }
-    settings.onclick = function () { setMenu(menu.hidden); };
-    menuClose.onclick = function () { setMenu(false); };
+    function setMenu(open) { setPanel(open ? menu : null); }
+    captions.onclick = function () { setPanel(mediaPanel.hidden ? mediaPanel : null); };
+    settings.onclick = function () { setPanel(menu.hidden ? menu : null); };
+    menuClose.onclick = function () { setPanel(null); };
+    mediaClose.onclick = function () { setPanel(null); };
+    byId("player-speed-row").onclick = function () { showPage("speed"); };
+    byId("player-fit-row").onclick = function () { showPage("fit"); };
+    byId("player-info-row").onclick = function () { showPage("info"); };
+    function choices(page) { return page && page.querySelectorAll ? Array.prototype.slice.call(page.querySelectorAll("button")) : []; }
+    function rateLabel(rate) { return (rate % 1 ? String(rate) : rate.toFixed(1)) + "×"; }
+    choices(pages.speed).forEach(function (button) {
+      button.onclick = function () {
+        playbackRate = Number(button.getAttribute("data-rate")) || 1;
+        try { video.playbackRate = playbackRate; } catch { /* Some streams ignore rate changes. */ }
+        choices(pages.speed).forEach(function (choice) { choice.setAttribute("aria-checked", String(choice === button)); });
+        byId("player-speed-value").textContent = rateLabel(playbackRate);
+        showPage("main");
+      };
+    });
+    choices(pages.fit).forEach(function (button) {
+      button.onclick = function () {
+        fit = button.getAttribute("data-fit") || "contain";
+        video.style.objectFit = fit;
+        choices(pages.fit).forEach(function (choice) { choice.setAttribute("aria-checked", String(choice === button)); });
+        byId("player-fit-value").textContent = button.getAttribute("data-label");
+        showPage("main");
+      };
+    });
     restart.onclick = function () {
       if (state && state.pendingPosition > 0) {
         state.stayPaused = false;
@@ -782,6 +861,7 @@
       clearTimeout(current.watchdog);
       clearTimeout(current.resumeTimer);
       samplePosition(current);
+      try { video.playbackRate = playbackRate; } catch { /* Some streams ignore rate changes. */ }
       updateTimeline();
       updateAudio();
       if (current.stayPaused || document.hidden || document.webkitHidden) show("");
@@ -884,13 +964,16 @@
       var code = event.keyCode || event.which, selected = document.activeElement;
       var hidden = controls.classList.contains("controls-hidden");
       reveal();
-      if (!menu.hidden && (isBack(code) || code >= 37 && code <= 40)) {
-        if (isBack(code)) setMenu(false);
-        else {
-          var menuButtons = audio.hidden ? [restart, menuClose] : [audio, restart, menuClose];
-          var menuIndex = menuButtons.indexOf(selected) + (code === 37 || code === 38 ? -1 : 1);
+      if (panelOpen() && (isBack(code) || code >= 37 && code <= 40)) {
+        var openPanel = !menu.hidden ? menu : mediaPanel;
+        // Back (or Left) leaves a settings sub-page first, then closes the panel.
+        if ((isBack(code) || code === 37) && openPanel === menu && menuPage !== "main") showPage("main");
+        else if (isBack(code)) setPanel(null);
+        else if (code === 38 || code === 40) {
+          var menuButtons = panelButtons(openPanel);
+          var menuIndex = menuButtons.indexOf(selected) + (code === 38 ? -1 : 1);
           menuButtons[Math.max(0, Math.min(menuButtons.length - 1, menuIndex))].focus();
-        }
+        } else if (code === 39 && openPanel === menu && menuPage === "main" && selected && selected.querySelector && selected.querySelector(".player-chevron")) selected.click();
         event.preventDefault();
       } else if (isBack(code) || code === 413) { close(); event.preventDefault(); }
       else if (code === 13 && selected === next && !next.hidden) { playNext(state); event.preventDefault(); }
@@ -902,7 +985,7 @@
         seekBy(code === 412 || code === 37 ? -15 : 15);
         event.preventDefault();
       } else if (code >= 37 && code <= 40) {
-        var groups = [[replace, closeButton], [rewind, toggle, forward], [skipIntro, next], [timeline], [captions, settings]].map(function (group) {
+        var groups = [[closeButton], [rewind, toggle, forward], [skipIntro, next], [timeline], [captions, settings, replace]].map(function (group) {
           return group.filter(function (button) { return !button.hidden && !button.disabled; });
         }).filter(function (group) { return group.length; });
         var groupIndex = groups.findIndex(function (group) { return group.indexOf(selected) >= 0; });

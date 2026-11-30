@@ -1,5 +1,50 @@
 # Changelog
 
+## 2026-11-30 - UI cleanup: playback times, TV buttons, Continue Watching
+
+- Show long playback times as H:MM:SS on the standalone TV player and offline
+  Files player, so a 3-hour movie reads 3:00:00 instead of 180:00 (#35).
+- Style the TV Play/Resume button like the other title actions until it has
+  focus, so it no longer looks selected all the time (#29).
+- Moving the LG Magic Remote or a mouse pointer over a TV control now focuses
+  it, matching remote highlights; arrow keys continue from the hovered item (#29).
+- Add Remove from Continue Watching to title pages: in the More options menu
+  on desktop and mobile web, and as a title action on TV. Watching the title
+  again returns it to the row (#36).
+- Show Start over beside Resume on mobile title pages, which had hidden it.
+  On desktop and mobile it is now a full-size outlined button with a restart icon.
+- Use the square Novi mark as the Home Screen icon on iPhone and Android instead
+  of a generic letter tile. Saved shortcuts update once removed and re-added.
+- Fix rotating a phone to landscape during playback started from the mobile
+  home carousel: the player vanished, audio kept playing and the page could not
+  be tapped. The player now renders outside the page layout.
+- Scrub the web player live: dragging the seek bar pauses and follows the drag
+  with quick keyframe seeks, shows the time bubble on touch, then lands exactly
+  and resumes on release.
+- Redesign the web playback overlay: back arrow and title with AirPlay/cast in the top right, borderless center controls, a gold progress bar with buffered range and
+  remaining time, and a labelled toolbar (Audio, Subtitles, Settings, Try New
+  Version, Fullscreen). New bottom
+  sheets for Audio & Subtitles and Playback settings add speed, fit (Original,
+  Zoom, Stretch) and screen lock. Double-tap either side to skip 15 seconds on
+  touch. TV playback is unchanged.
+- Fix unlocking the player's screen lock: tapping "Tap to unlock" removed the
+  pill but never brought the controls back. The unlock pill also stays up longer.
+- Restyle the player's Playback Settings and Audio & Subtitles sheets to match
+  the new design: grab handle, larger rows with inset dividers, Playback Speed
+  (1.0×), Aspect Ratio, Video Quality and Lock Player ("Prevent accidental taps"),
+  gold-outlined selected choices and an outlined "Try another subtitle" action.
+- Drag the player's settings and subtitle sheets down by the handle or header
+  to close them. Remove "Try streaming through Novi" from Playback Information.
+- Fix drag-to-close on iPhone: the drag now uses native touch handling that can
+  stop the page from scrolling, and also works from anywhere in a sheet that is
+  scrolled to the top.
+- Bring the new player design to the TV: back arrow and title, borderless
+  center controls with a gold focus ring, a gold progress bar with buffered
+  range and remaining time, and a labelled toolbar (Subtitles, Settings, Try New
+  Version). Settings and Audio & Subtitles open as right-side panels with
+  Playback Speed, Aspect Ratio, Start from Beginning and Playback Information;
+  the remote's Back key leaves a sub-page before closing the panel.
+
 ## 2026-11-29 - Offer Next Episode in the final minute
 
 - Show Next Episode with one minute remaining on web and standalone TV. With

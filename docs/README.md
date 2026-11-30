@@ -98,6 +98,10 @@ describe each delivered part.
 - [TV QR sign-in implementation](archive/tv/tv-qr-login-plan.md)
 - [Progressive TV startup](archive/tv/tv-progressive-startup.md) — retired React TV loading; the standalone client replaced it.
 
+### UI
+
+- [UI cleanup (2026-11-30)](archive/ui/ui-cleanup-2026-11-30.md) — issues #29, #35, #36, the web and TV player redesign, and Home Screen icons.
+
 ### Retention rollout
 
 Records of the R22-R24 release, rollout and verification, with the SQL that ran.

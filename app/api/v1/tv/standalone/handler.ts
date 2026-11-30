@@ -10,7 +10,7 @@ import { cloudPublicPlaylist, cloudPublicPlaylists } from "@/modules/playlists/p
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { checked, PersonalDataError } from "@/modules/accounts/personal-data-cloud";
-import { normalizeContinueDismissals } from "@/modules/playback/continue-dismissals";
+import { continueTitleKey, normalizeContinueDismissals, validContinueTarget } from "@/modules/playback/continue-dismissals";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
 import { episodeSuccessor } from "@/modules/playback/episode-successor";
 import { TvdbClient } from "@/modules/tvdb/client";
@@ -106,6 +106,16 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       if (typeof input?.enabled !== "boolean") return reply({ detail: "Choose whether to autoplay episodes." }, 400);
       const { error: saveError } = await client.auth.updateUser({ data: { novi_episode_autoplay: input.enabled } });
       return saveError ? reply({ detail: "Could not save autoplay. Try again." }, 503) : reply({ enabled: input.enabled });
+    }
+    if (section === "continue-dismiss" && write) {
+      // Remove from Continue Watching on the TV title page (issue #36); the same
+      // account dismissal the web card menu and title page write.
+      const input = await request.json().catch(() => null) as unknown;
+      const target = { ...(input && typeof input === "object" ? input : {}), expectedUserId: user.id };
+      if (!validContinueTarget(target)) return reply({ detail: "A valid movie or series is required." }, 400);
+      const dismissals = normalizeContinueDismissals({ ...normalizeContinueDismissals(user.user_metadata?.novi_continue_dismissals), [continueTitleKey(target)]: new Date().toISOString() });
+      const { error: saveError } = await client.auth.updateUser({ data: { novi_continue_dismissals: dismissals } });
+      return saveError ? reply({ detail: "Could not update Continue Watching. Try again." }, 503) : reply({ dismissed: true });
     }
     if (section === "player" || section === "search-history") {
       const email = user.email?.toLowerCase() || "";
