@@ -324,3 +324,16 @@ test("TV progress heartbeats do not depend on keepalive during playback or on un
   assert.equal(heartbeats.length,2);assert.ok(heartbeats.every(row=>!("keepalive" in row)));
   assert.equal(JSON.parse(heartbeats[0].body).positionSeconds,567.25);
 });
+
+test("screen lock hides the overlay and Unlock screen brings the controls straight back", () => {
+  const f = versionPlayerFixture();
+  const chromeVisible = () => /chromeVisible/.test(f.find(node => node.type === "div" && typeof node.props?.className === "string" && node.props.className.startsWith("chrome chrome"))?.props.className || "");
+  f.find(node => node.type === "button" && node.props?.["aria-label"] === "Playback settings").props.onClick();
+  f.find(node => node.type === "button" && node.props?.role === "switch").props.onClick();
+  assert.equal(chromeVisible(), false);
+  const unlock = f.find(node => node.type === "button" && node.props?.["aria-label"] === "Unlock screen");
+  assert.ok(unlock, "the unlock pill renders while locked");
+  unlock.props.onClick();
+  assert.equal(f.find(node => node.type === "button" && node.props?.["aria-label"] === "Unlock screen"), undefined);
+  assert.equal(chromeVisible(), true, "controls return in the same tap");
+});

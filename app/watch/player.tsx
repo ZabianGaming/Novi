@@ -762,7 +762,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const showLockHint = useCallback(() => {
     setLockHint(true);
     if (lockHintTimer.current) clearTimeout(lockHintTimer.current);
-    lockHintTimer.current = setTimeout(() => setLockHint(false), 2_500);
+    // Long enough to read the pill and reach it.
+    lockHintTimer.current = setTimeout(() => setLockHint(false), 4_000);
   }, []);
   const tapToggleRef = useRef<() => void>(() => {});
   useEffect(() => { tapToggleRef.current = () => { if (lockedRef.current) showLockHint(); else toggleControls(); }; }, [showLockHint, toggleControls]);
@@ -814,9 +815,19 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     else void media.remote?.prompt?.().catch(() => undefined);
   }
   function lockScreen() {
+    lockedRef.current = true;
+    if (controlsTimer.current) clearTimeout(controlsTimer.current);
     setSettingsOpen(false); setSubtitlesOpen(false); setControlsVisible(false); setLocked(true); showLockHint();
   }
-  function unlockScreen() { setLocked(false); setLockHint(false); revealControls(); }
+  // The ref must change before revealControls: it reads lockedRef, which the
+  // state effect would only update after the next render (so unlocking used to
+  // hide the pill but never bring the controls back).
+  function unlockScreen() {
+    lockedRef.current = false;
+    if (lockHintTimer.current) clearTimeout(lockHintTimer.current);
+    setLocked(false); setLockHint(false);
+    revealControls();
+  }
   function openSheet(sheet: "settings" | "audio" | "subtitles") {
     if (sheet === "settings") { setSettingsOpen(open => !open); setSettingsPanel("main"); setSubtitlesOpen(false); }
     else { const toggleOff = subtitlesOpen && mediaTab === sheet; setMediaTab(sheet); setSubtitlesOpen(!toggleOff); setSettingsOpen(false); }

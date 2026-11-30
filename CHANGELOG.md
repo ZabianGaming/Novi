@@ -27,6 +27,8 @@
   sheets for Audio & Subtitles and Playback settings add speed, fit (Original,
   Zoom, Stretch) and screen lock. Double-tap either side to skip 15 seconds on
   touch. TV playback is unchanged.
+- Fix unlocking the player's screen lock: tapping "Tap to unlock" removed the
+  pill but never brought the controls back. The unlock pill also stays up longer.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 
