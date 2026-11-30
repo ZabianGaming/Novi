@@ -33,6 +33,8 @@
   the new design: grab handle, larger rows with inset dividers, Playback Speed
   (1.0×), Aspect Ratio, Video Quality and Lock Player ("Prevent accidental taps"),
   gold-outlined selected choices and an outlined "Try another subtitle" action.
+- Drag the player's settings and subtitle sheets down by the handle or header
+  to close them. Remove "Try streaming through Novi" from Playback Information.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 

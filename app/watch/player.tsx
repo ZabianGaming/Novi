@@ -31,6 +31,7 @@ import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timel
 import { useDeliveryRenewal, useEnglishSubtitles, useSessionHeartbeat } from "./session-effects";
 import { captionTrackMode, cueTextAt } from "./captions";
 import { createScrubber } from "./scrub";
+import { sheetDragDismisses, sheetDragOffset } from "./sheet-drag";
 import { reportClientError } from "../client-errors";
 
 type PlaybackStream = { index:number; codec:string; language:string|null; title:string|null; channels:number|null; isDefault:boolean };
@@ -814,6 +815,43 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     if (media.webkitShowPlaybackTargetPicker) media.webkitShowPlaybackTargetPicker();
     else void media.remote?.prompt?.().catch(() => undefined);
   }
+  // Drag a sheet down by its handle or header to close it (phones; works with a mouse too).
+  const sheetDrag = useRef<{ id: number; startY: number; lastY: number; lastTime: number; velocity: number; sheet: HTMLElement } | null>(null);
+  function sheetDragHandlers(close: () => void) {
+    return {
+      onPointerDown(event: React.PointerEvent<HTMLDivElement>) {
+        if ((event.pointerType === "mouse" && event.button !== 0) || (event.target as HTMLElement).closest("button")) return;
+        const sheet = event.currentTarget.parentElement;
+        if (!sheet) return;
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Capture is an enhancement. */ }
+        sheetDrag.current = { id: event.pointerId, startY: event.clientY, lastY: event.clientY, lastTime: event.timeStamp, velocity: 0, sheet };
+        sheet.style.transition = "none";
+      },
+      onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
+        const drag = sheetDrag.current;
+        if (!drag || drag.id !== event.pointerId) return;
+        const elapsed = Math.max(1, event.timeStamp - drag.lastTime);
+        drag.velocity = (event.clientY - drag.lastY) / elapsed;
+        drag.lastY = event.clientY; drag.lastTime = event.timeStamp;
+        drag.sheet.style.transform = `translateY(${sheetDragOffset(event.clientY - drag.startY)}px)`;
+      },
+      onPointerUp(event: React.PointerEvent<HTMLDivElement>) {
+        const drag = sheetDrag.current;
+        if (!drag || drag.id !== event.pointerId) return;
+        sheetDrag.current = null;
+        drag.sheet.style.transition = "";
+        if (sheetDragDismisses(event.clientY - drag.startY, drag.velocity, drag.sheet.offsetHeight)) {
+          drag.sheet.style.transform = "translateY(100%)";
+          setTimeout(close, 160);
+        } else drag.sheet.style.transform = "";
+      },
+      onPointerCancel() {
+        const drag = sheetDrag.current;
+        sheetDrag.current = null;
+        if (drag) { drag.sheet.style.transition = ""; drag.sheet.style.transform = ""; }
+      },
+    };
+  }
   function lockScreen() {
     lockedRef.current = true;
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
@@ -1008,8 +1046,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
           </div>
         </div>
         {subtitlesOpen ? <div className={overlay.sheet} role="dialog" aria-label="Audio and subtitles">
-          <span className={overlay.grabber} aria-hidden="true" />
-          <div className={overlay.tabs} role="tablist">{(["audio", "subtitles"] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={mediaTab === tab} onClick={() => setMediaTab(tab)}>{tab === "audio" ? "Audio" : "Subtitles"}</button>)}<button type="button" className={overlay.sheetClose} onClick={() => setSubtitlesOpen(false)} aria-label="Close audio and subtitles"><PlayerIcon name="close" /></button></div>
+          <div className={overlay.dragZone} {...sheetDragHandlers(() => setSubtitlesOpen(false))}><span className={overlay.grabber} aria-hidden="true" />
+          <div className={overlay.tabs} role="tablist">{(["audio", "subtitles"] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={mediaTab === tab} onClick={() => setMediaTab(tab)}>{tab === "audio" ? "Audio" : "Subtitles"}</button>)}<button type="button" className={overlay.sheetClose} onClick={() => setSubtitlesOpen(false)} aria-label="Close audio and subtitles"><PlayerIcon name="close" /></button></div></div>
           {mediaTab === "audio" ? sessionDelivery?.delivery !== "torbox-direct" && sessionDelivery?.audioStreams.length ? <div className={overlay.options}>{sessionDelivery.audioStreams.map((stream) => <button key={stream.index} type="button" role="menuitemradio" aria-checked={sessionDelivery.selectedAudioStreamIndex === stream.index} onClick={() => void openSession(sessionDelivery.quality, stream.index)}><span className={overlay.radio} aria-hidden="true" /><span>{stream.title || stream.language || `Track ${stream.index}`}<small>{stream.codec}{stream.channels ? ` · ${stream.channels}ch` : ""}</small></span></button>)}</div>
             : <div className={overlay.notice}><PlayerIcon name="info" /><p>This stream plays its default audio track. Choosing a track is available when Novi relays or converts the file.</p></div>
             : <div className={overlay.options}>
@@ -1020,8 +1058,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
             </div>}
         </div> : null}
         {settingsOpen ? <div className={overlay.sheet} role="dialog" aria-label="Playback settings">
-          <span className={overlay.grabber} aria-hidden="true" />
-          <div className={overlay.sheetHeader}>{settingsPanel !== "main" ? <button type="button" className={overlay.sheetBack} onClick={() => setSettingsPanel("main")} aria-label="Back to playback settings"><PlayerIcon name="back" /></button> : null}<strong>{settingsPanel === "speed" ? "Playback Speed" : settingsPanel === "fit" ? "Aspect Ratio" : settingsPanel === "quality" ? "Video Quality" : settingsPanel === "information" ? "Playback Information" : "Playback Settings"}</strong><button type="button" className={overlay.sheetClose} onClick={() => setSettingsOpen(false)} aria-label="Close playback settings"><PlayerIcon name="close" /></button></div>
+          <div className={overlay.dragZone} {...sheetDragHandlers(() => setSettingsOpen(false))}><span className={overlay.grabber} aria-hidden="true" />
+          <div className={overlay.sheetHeader}>{settingsPanel !== "main" ? <button type="button" className={overlay.sheetBack} onClick={() => setSettingsPanel("main")} aria-label="Back to playback settings"><PlayerIcon name="back" /></button> : null}<strong>{settingsPanel === "speed" ? "Playback Speed" : settingsPanel === "fit" ? "Aspect Ratio" : settingsPanel === "quality" ? "Video Quality" : settingsPanel === "information" ? "Playback Information" : "Playback Settings"}</strong><button type="button" className={overlay.sheetClose} onClick={() => setSettingsOpen(false)} aria-label="Close playback settings"><PlayerIcon name="close" /></button></div></div>
           {settingsPanel === "main" ? <div className={overlay.rows}>
             <button type="button" onClick={() => setSettingsPanel("speed")}><PlayerIcon name="speed" /><span>Playback Speed</span><em>{rateLabel(playbackRate)}</em><PlayerIcon name="chevron" /></button>
             <button type="button" onClick={() => setSettingsPanel("fit")}><PlayerIcon name="fit" /><span>Aspect Ratio</span><em>{FITS.find(option => option.id === fit)?.label}</em><PlayerIcon name="chevron" /></button>
@@ -1032,7 +1070,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
           </div> : settingsPanel === "speed" ? <div className={overlay.options}>{SPEEDS.map(rate => <button key={rate} type="button" role="menuitemradio" aria-checked={playbackRate === rate} onClick={() => { setPlaybackRate(rate); setSettingsPanel("main"); }}><span className={overlay.radio} aria-hidden="true" /><span>{rateLabel(rate)}{rate === 1 ? <small>Normal</small> : null}</span></button>)}</div>
           : settingsPanel === "fit" ? <div className={overlay.options}>{FITS.map(option => <button key={option.id} type="button" role="menuitemradio" aria-checked={fit === option.id} onClick={() => { setFit(option.id); setSettingsPanel("main"); }}><span className={overlay.radio} aria-hidden="true" /><span>{option.label}<small>{option.detail}</small></span></button>)}</div>
           : settingsPanel === "quality" ? <div className={overlay.options}>{(sessionDelivery?.qualityOptions??["auto","original"]).map((quality)=><button key={quality} type="button" aria-pressed={sessionDelivery?.quality===quality} onClick={()=>void openSession(quality,sessionDelivery?.selectedAudioStreamIndex??null)}>{qualityLabel(quality, sessionDelivery?.delivery === "torbox-direct")} {sessionDelivery?.quality===quality?<b>✓</b>:null}</button>)}</div>
-          : <div className={overlay.info}><dl><div><dt>Delivery</dt><dd>{sessionDelivery?.delivery === "torbox-direct" ? "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"}</dd></div><div><dt>Source</dt><dd>{activeAssetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl>{sessionDelivery?.delivery === "torbox-direct" ? <button type="button" className={overlay.outlineAction} onClick={useNoviDelivery}><span>Try streaming through Novi</span></button> : null}</div>}
+          : <div className={overlay.info}><dl><div><dt>Delivery</dt><dd>{sessionDelivery?.delivery === "torbox-direct" ? "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"}</dd></div><div><dt>Source</dt><dd>{activeAssetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl></div>}
         </div> : null}
       </div> : null}
     </section>

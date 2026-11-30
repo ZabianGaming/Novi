@@ -65,6 +65,10 @@
 /* Sheets (mockups 2026-11-30): popovers on desktop, bottom sheets on phones. */
 .sheet{position:absolute;z-index:4;right:clamp(18px,3.5vw,48px);bottom:clamp(118px,14vh,150px);width:400px;max-width:calc(100% - 32px);max-height:min(66vh,560px);overflow-y:auto;overscroll-behavior:contain;padding:6px 0 14px;border:1px solid rgba(255,255,255,.1);border-radius:20px;background:rgba(19,20,27,.98);box-shadow:0 24px 70px rgba(0,0,0,.6);pointer-events:auto;color:#fff}
 .grabber{display:none;width:44px;height:5px;margin:4px auto 2px;border-radius:999px;background:rgba(255,255,255,.32)}
+.sheet{transition:transform .2s ease}
+/* Handle and header are the drag area for closing the sheet; buttons inside still tap. */
+.dragZone{touch-action:none;user-select:none;-webkit-user-select:none}
+.dragZone:has(.grabber){cursor:grab}
 .sheetHeader{display:flex;align-items:center;gap:6px;padding:12px 14px 8px 24px}
 .sheetHeader strong{flex:1;font-size:1.3rem;font-weight:700;letter-spacing:-.01em}
 .sheetHeader:has(.sheetBack){padding-left:10px}
@@ -137,7 +141,7 @@
 /* Phones: bottom sheets; portrait adds labels under the toolbar icons. */
 @media (hover:none) and (pointer:coarse),(max-width:820px){
   .sheet{position:fixed;left:0;right:0;bottom:0;width:auto;max-width:600px;margin:0 auto;max-height:min(72vh,620px);max-height:min(72dvh,620px);border-radius:24px 24px 0 0;border-bottom:0;padding-bottom:max(16px,env(safe-area-inset-bottom))}
-  .grabber{display:block}
+  .grabber{display:block;margin:0 auto;padding:0;box-sizing:content-box;border-top:10px solid transparent;border-bottom:8px solid transparent;background-clip:padding-box}
   .chrome .centerSkip{width:60px;height:60px}
   .chrome .centerSkip svg{width:40px;height:40px}
   .chrome .centerPlay{width:80px;height:80px}
