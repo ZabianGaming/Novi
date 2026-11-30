@@ -254,13 +254,14 @@ body.signing-in .status-line { justify-content: center; }
 #recent-searches { margin: 24px 0; }
 #recent-searches h2 { margin-bottom: 10px; }
 
-/* Title details: the same controls as desktop and iOS. Play is the light
-   primary button with a label; other actions are rounded-square icon buttons;
-   episode and season actions are flat brand-tinted buttons. Static styles only
-   (no animation) apart from the existing focus scale. */
-#detail #watch.title-icon-action { width: auto; min-width: 210px; height: 58px; padding: 0 30px; border: 1px solid rgba(255,255,255,.65); border-radius: 6px; background: #f3f0ed; background: linear-gradient(180deg, #fffdfb, #eeeae7); color: #171719; box-shadow: inset 0 1px 0 #fff, 0 3px 12px rgba(0,0,0,.18); font-size: 19px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
+/* Title details: Play is the wide labelled button; other actions are
+   rounded-square icon buttons; episode and season actions are flat
+   brand-tinted buttons. Play matches the other actions until it has focus, so
+   it never looks selected while another control is (issue #29); focused, it
+   takes the light fill. Static styles only apart from the focus scale. */
+#detail #watch.title-icon-action { width: auto; min-width: 210px; height: 58px; padding: 0 30px; border: 1px solid rgba(255,255,255,.14); border-radius: 8px; background: rgba(7,10,20,.45); color: #f5f5f7; font-size: 19px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
 #detail #watch.title-icon-action svg { width: 22px; height: 22px; margin-right: 12px; }
-#detail #watch.title-icon-action:focus { background: #fff; border-color: #fff; box-shadow: 0 0 0 3px #a9c6ff, 0 6px 22px rgba(0,0,0,.35); }
+#detail #watch.title-icon-action:focus { background: #fff; background: linear-gradient(180deg, #fffdfb, #eeeae7); border-color: #fff; color: #171719; box-shadow: 0 0 0 3px #a9c6ff, 0 6px 22px rgba(0,0,0,.35); }
 #detail #watch[aria-disabled="true"] { opacity: .55; }
 #detail .title-icon-action:not(#watch) { border-radius: 8px; border-color: rgba(255,255,255,.14); background: rgba(7,10,20,.45); color: #f5f5f7; }
 #detail .title-icon-action:not(#watch):focus { border-color: rgba(255,255,255,.7); background: rgba(255,255,255,.16); }
