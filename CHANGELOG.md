@@ -21,12 +21,12 @@
 - Scrub the web player live: dragging the seek bar pauses and follows the drag
   with quick keyframe seeks, shows the time bubble on touch, then lands exactly
   and resumes on release.
-- Redesign the web playback overlay: back arrow and title, version and cast
-  icons, borderless center controls, a gold progress bar with buffered range and
-  remaining time, and a toolbar (labelled on phones in portrait). New bottom
+- Redesign the web playback overlay: back arrow and title with AirPlay/cast in the top right, borderless center controls, a gold progress bar with buffered range and
+  remaining time, and a labelled toolbar (Audio, Subtitles, Settings, Try New
+  Version, Fullscreen). New bottom
   sheets for Audio & Subtitles and Playback settings add speed, fit (Original,
   Zoom, Stretch) and screen lock. Double-tap either side to skip 15 seconds on
-  touch, and use picture in picture where supported. TV playback is unchanged.
+  touch. TV playback is unchanged.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 

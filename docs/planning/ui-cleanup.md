@@ -46,8 +46,9 @@ Built from the owner's mockups (2026-11-30). Markup lives in `app/watch/player.t
 pointer-events. TV (`TvPlayerControls`) and native-controls mode are unchanged.
 
 - Cast appears only when the browser reports a device (Remote Playback API or
-  AirPlay); MSE/HLS.js streams usually cannot cast. PiP appears only where supported.
-- The version icon keeps today's behavior (reject this copy, resume another).
+  AirPlay, preferred on Safari); MSE/HLS.js streams usually cannot cast. Picture in
+  picture was removed at the owner's request.
+- Try New Version sits in the toolbar and keeps today's behavior (reject this copy, resume another).
   A list of saved versions inside the player, as in the mockup, is a follow-up.
 - Deliberately left out: the thumbnail scrub preview (owner deferred it), the
   top-right "more" menu (Settings covers it), and the centered "Novi" wordmark.

@@ -133,8 +133,6 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const seekIndicatorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [bufferedEnd, setBufferedEnd] = useState(0);
   const [castAvailable, setCastAvailable] = useState(false);
-  const [pipSupported, setPipSupported] = useState(false);
-  const [pipActive, setPipActive] = useState(false);
   const lockedRef = useRef(false);
   useEffect(() => { lockedRef.current = locked; }, [locked]);
   const [preview, setPreview] = useState<{ time: number; left: number } | null>(null);
@@ -793,41 +791,27 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
 
   // Speed and fit apply to the one mounted video, including after source switches.
   useEffect(() => { if (video.current) video.current.playbackRate = playbackRate; }, [playbackRate, sessionDelivery?.id]);
-  // Cast (AirPlay or Remote Playback) and picture-in-picture appear only where supported.
+  // Cast appears only when a device is reported. WebKit's AirPlay events come first:
   useEffect(() => {
-    const media = video.current as (HTMLVideoElement & { remote?: RemotePlaybackLike; webkitShowPlaybackTargetPicker?: () => void; webkitSupportsPresentationMode?: (mode: string) => boolean }) | null;
+    const media = video.current as (HTMLVideoElement & { remote?: RemotePlaybackLike; webkitShowPlaybackTargetPicker?: () => void }) | null;
     if (!media || tvControls) return;
-    setPipSupported(Boolean((document.pictureInPictureEnabled && !media.disablePictureInPicture) || media.webkitSupportsPresentationMode?.("picture-in-picture")));
-    const enter = () => setPipActive(true), leave = () => setPipActive(false);
-    media.addEventListener("enterpictureinpicture", enter); media.addEventListener("leavepictureinpicture", leave);
-    const presentation = () => setPipActive((media as HTMLVideoElement & { webkitPresentationMode?: string }).webkitPresentationMode === "picture-in-picture");
-    media.addEventListener("webkitpresentationmodechanged", presentation);
     let watchId: number | null = null, cancelled = false;
     const airplay = (event: Event) => setCastAvailable((event as Event & { availability?: string }).availability === "available");
-    if (media.remote?.watchAvailability) {
+    if (media.webkitShowPlaybackTargetPicker) media.addEventListener("webkitplaybacktargetavailabilitychanged", airplay);
+    else if (media.remote?.watchAvailability) {
       media.remote.watchAvailability(available => { if (!cancelled) setCastAvailable(available); }).then(id => { watchId = id; if (cancelled) media.remote?.cancelWatchAvailability?.(id).catch(() => undefined); }).catch(() => { if (!cancelled) setCastAvailable(false); });
-    } else if (media.webkitShowPlaybackTargetPicker) media.addEventListener("webkitplaybacktargetavailabilitychanged", airplay);
+    }
     return () => {
       cancelled = true;
-      media.removeEventListener("enterpictureinpicture", enter); media.removeEventListener("leavepictureinpicture", leave);
-      media.removeEventListener("webkitpresentationmodechanged", presentation); media.removeEventListener("webkitplaybacktargetavailabilitychanged", airplay);
+      media.removeEventListener("webkitplaybacktargetavailabilitychanged", airplay);
       if (watchId !== null) media.remote?.cancelWatchAvailability?.(watchId).catch(() => undefined);
     };
   }, [sessionDelivery?.id, tvControls]);
   function castPlayback() {
     const media = video.current as (HTMLVideoElement & { remote?: RemotePlaybackLike; webkitShowPlaybackTargetPicker?: () => void }) | null;
     if (!media) return;
-    if (media.remote?.prompt) void media.remote.prompt().catch(() => undefined);
-    else media.webkitShowPlaybackTargetPicker?.();
-  }
-  async function togglePictureInPicture() {
-    const media = video.current as (HTMLVideoElement & { webkitSetPresentationMode?: (mode: string) => void; webkitPresentationMode?: string }) | null;
-    if (!media) return;
-    try {
-      if (document.pictureInPictureElement) await document.exitPictureInPicture();
-      else if (typeof media.requestPictureInPicture === "function" && document.pictureInPictureEnabled) await media.requestPictureInPicture();
-      else media.webkitSetPresentationMode?.(media.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture");
-    } catch { setPlaybackNotice("Picture in picture is unavailable for this stream."); }
+    if (media.webkitShowPlaybackTargetPicker) media.webkitShowPlaybackTargetPicker();
+    else void media.remote?.prompt?.().catch(() => undefined);
   }
   function lockScreen() {
     setSettingsOpen(false); setSubtitlesOpen(false); setControlsVisible(false); setLocked(true); showLockHint();
@@ -979,7 +963,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
           <span className={overlay.topDivider} aria-hidden="true" />
           <div className={overlay.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div>
           <div className={overlay.topActions}>
-            {versionButton ? <button className={overlay.iconButton} type="button" disabled={switchingVersion} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} aria-label={switchingVersion ? "Switching version" : "Try another version"} title="Try another version: reject this copy and resume another at your current position"><PlayerIcon name="versions" /></button> : null}
+
             {castAvailable ? <button className={overlay.iconButton} type="button" onClick={castPlayback} aria-label="Cast to a device" title="Cast"><PlayerIcon name="cast" /></button> : null}
           </div>
         </div>
@@ -1000,14 +984,14 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
           </div>
           <div className={overlay.toolbar}>
             <div className={overlay.volumeGroup}>
-              <button type="button" className={overlay.toolButton} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"}><PlayerIcon name={muted || volume === 0 ? "muted" : "volume"} /><span className={overlay.toolLabel}>{muted || volume === 0 ? "Unmute" : "Mute"}</span></button>
+              <button type="button" className={overlay.toolButton} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"}><PlayerIcon name={muted || volume === 0 ? "muted" : "volume"} /><span className={overlay.toolLabel}>Audio</span></button>
               <input className={overlay.volume} type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={(event) => changeVolume(Number(event.target.value))} aria-label="Volume" style={{ "--progress": `${(muted ? 0 : volume) * 100}%` } as React.CSSProperties} />
             </div>
             <span className={overlay.toolDivider} aria-hidden="true" />
             <button className={`${overlay.toolButton} ${subtitleChoice === "english" && subtitle.url ? overlay.toolActive : ""}`} type="button" onClick={() => openSheet("subtitles")} aria-label="Choose subtitles" aria-haspopup="dialog" aria-expanded={subtitlesOpen} title="Audio and subtitles"><PlayerIcon name="captions" /><span className={overlay.toolLabel}>Subtitles</span></button>
             <span className={overlay.toolDivider} aria-hidden="true" />
             <button className={overlay.toolButton} type="button" onClick={() => openSheet("settings")} aria-label="Playback settings" aria-haspopup="dialog" aria-expanded={settingsOpen} title="Playback settings"><PlayerIcon name="settings" /><span className={overlay.toolLabel}>Settings</span></button>
-            {pipSupported ? <><span className={overlay.toolDivider} aria-hidden="true" /><button className={`${overlay.toolButton} ${pipActive ? overlay.toolActive : ""}`} type="button" onClick={() => void togglePictureInPicture()} aria-label={pipActive ? "Exit picture in picture" : "Picture in picture"} title="Picture in picture"><PlayerIcon name="pip" /><span className={overlay.toolLabel}>PiP</span></button></> : null}
+            {versionButton ? <><span className={overlay.toolDivider} aria-hidden="true" /><button className={overlay.toolButton} type="button" disabled={switchingVersion} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} aria-label={switchingVersion ? "Switching version" : "Try another version"} title="Reject this copy and resume another at your current position"><PlayerIcon name="versions" /><span className={overlay.toolLabel}>{switchingVersion ? "Switching…" : "Try New Version"}</span></button></> : null}
             <span className={overlay.toolDivider} aria-hidden="true" />
             <button className={overlay.toolButton} type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit full screen" : "Enter full screen"} title={fullscreen ? "Exit full screen" : "Full screen"}><PlayerIcon name={fullscreen ? "collapse" : "expand"} /><span className={overlay.toolLabel}>Fullscreen</span></button>
           </div>
@@ -1071,15 +1055,14 @@ function deliveryInformation(sessionDelivery: SessionDelivery | null, compatible
 }
 function qualityLabel(value:QualityChoice,direct=false){return value==="auto"?(direct?"Auto · original file":"Auto · match connection"):value==="original"?"Original quality":`${value}p`}
 type PlayerIconName = "play" | "pause" | "volume" | "muted" | "expand" | "collapse" | "close" | "rewind" | "forward" | "settings"
-  | "back" | "versions" | "cast" | "captions" | "pip" | "lock" | "speed" | "fit" | "quality" | "info" | "chevron" | "fastRewind" | "fastForward";
+  | "back" | "versions" | "cast" | "captions" | "lock" | "speed" | "fit" | "quality" | "info" | "chevron" | "fastRewind" | "fastForward";
 const OUTLINE = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
 function PlayerIcon({ name }: { name: PlayerIconName }) {
   if (name === "back") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" {...OUTLINE} strokeWidth={2.2} /></svg>;
   if (name === "chevron") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" {...OUTLINE} /></svg>;
-  if (name === "versions") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="14" height="10" rx="2" {...OUTLINE} /><rect x="7" y="9" width="14" height="10" rx="2" {...OUTLINE} /></svg>;
+  if (name === "versions") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.6" {...OUTLINE} /><circle cx="6" cy="12" r="2.6" {...OUTLINE} /><circle cx="18" cy="18.5" r="2.6" {...OUTLINE} /><path d="m8.3 10.8 7.4-4.1M8.3 13.2l7.4 4.1" {...OUTLINE} /></svg>;
   if (name === "cast") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5M3 13a6 6 0 0 1 6 6M3 16.5A2.5 2.5 0 0 1 5.5 19" {...OUTLINE} /><circle cx="3.5" cy="19" r="1" fill="currentColor" /></svg>;
   if (name === "captions") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" {...OUTLINE} /><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6" {...OUTLINE} /></svg>;
-  if (name === "pip") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5" {...OUTLINE} /><rect x="13" y="13" width="8" height="6" rx="1.5" fill="currentColor" /></svg>;
   if (name === "lock") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" {...OUTLINE} /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" {...OUTLINE} /><circle cx="12" cy="15.5" r="1.3" fill="currentColor" /></svg>;
   if (name === "speed") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18a8 8 0 1 1 14 0" {...OUTLINE} /><path d="m12 13 4-4" {...OUTLINE} /><circle cx="12" cy="13" r="1.4" fill="currentColor" /></svg>;
   if (name === "fit") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4" {...OUTLINE} /></svg>;

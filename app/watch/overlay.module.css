@@ -50,11 +50,11 @@
 
 .toolbar{display:flex;align-items:center;justify-content:center;gap:clamp(10px,2.4vw,36px);margin-top:6px}
 .toolDivider{width:1px;height:26px;background:rgba(255,255,255,.18);flex:none}
-.volumeGroup{display:flex;align-items:center;gap:4px}
-.chrome .toolButton{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-width:48px;height:48px;padding:0 6px}
+.volumeGroup{display:flex;align-items:center;gap:4px}.volumeGroup .volume{margin-bottom:18px}
+.chrome .toolButton{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:56px;min-height:56px;padding:4px 8px;border-radius:10px}
 .chrome .toolButton svg{width:27px;height:27px}
 .toolActive{color:var(--accent)!important}
-.toolLabel{display:none;font-size:.68rem;font-weight:500;line-height:1;color:rgba(255,255,255,.88)}
+.toolLabel{display:block;font-size:clamp(.76rem,1.1vw,.9rem);font-weight:500;line-height:1.15;color:rgba(255,255,255,.9);white-space:nowrap}
 .volume{width:96px;height:20px;margin:0;appearance:none;-webkit-appearance:none;background:transparent;cursor:pointer}
 .volume::-webkit-slider-runnable-track{height:4px;border-radius:999px;background:linear-gradient(to right,#fff 0 var(--progress,0%),rgba(255,255,255,.28) var(--progress,0%) 100%)}
 .volume::-moz-range-track{height:4px;border-radius:999px;background:rgba(255,255,255,.28)}
@@ -132,8 +132,8 @@
   .topDivider{display:none}
   .toolbar{justify-content:space-between;gap:0;margin-top:10px}
   .toolDivider{display:none}
-  .toolLabel{display:block}
-  .chrome .toolButton{height:56px;min-width:56px}
+  .toolLabel{font-size:.68rem;white-space:normal;text-align:center;max-width:72px}
+  .chrome .toolButton{min-height:58px;min-width:0;flex:1 1 0;padding:4px 2px}
   .chrome .toolButton svg{width:25px;height:25px}
   .time{font-size:.8rem;min-width:0}
   .progressRow{grid-template-columns:1fr 1fr;grid-template-areas:"track track" "elapsed remaining";row-gap:2px}
