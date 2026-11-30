@@ -11,6 +11,8 @@
 - Add Remove from Continue Watching to title pages: in the More options menu
   on desktop and mobile web, and as a title action on TV. Watching the title
   again returns it to the row (#36).
+- Show Start over beside Resume on mobile title pages, which had hidden it.
+  On desktop and mobile it is now a full-size outlined button with a restart icon.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 

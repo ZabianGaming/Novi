@@ -107,3 +107,4 @@
 :global(html[data-novi-tv="true"]) .actions>*{min-height:52px;font-size:19px;margin:0 12px 12px 0}
 
 .seasonSummary .episodeMessage{flex-basis:100%;margin:0;text-align:right}
+.titleStartOver{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:46px;padding:12px 21px;border-radius:5px;font-size:.76rem;font-weight:650;letter-spacing:.12em;text-transform:uppercase}.titleStartOver svg{flex:none}

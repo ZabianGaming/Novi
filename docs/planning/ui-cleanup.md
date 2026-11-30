@@ -12,6 +12,7 @@ layouts. Started 2026-11-30 from `main` at `41980d5`. Move this to
 | #29 | Play/Resume matches the other title actions until focused, then takes the light fill. | `installer/webos/standalone/launcher.css` |
 | #29 | Pointer hover focuses TV controls (see notes below). | `installer/webos/standalone/launcher.js` |
 | #36 | Remove from Continue Watching on title pages: More options menu on web (desktop and mobile share it), an icon action on TV. | `app/title-actions.tsx`, `app/title/continue-removal.ts`, `section=continue-dismiss` in the TV handler |
+| — | Start over beside Resume on mobile title pages (mobile CSS had hidden it); full-size outlined button with icon on web. Desktop and TV already offered it. | `app/title/mobile-details.module.css`, `app/title-actions.tsx` |
 
 ## Issue #29 research notes
 

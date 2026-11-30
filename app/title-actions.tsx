@@ -20,6 +20,7 @@ import { TvTitleActionBar, TvEpisodeActionBar, type TvActionFailure } from "./tv
 import { TvTitlePreparation, useTvTitlePreparation } from "./tv/title-preparation";
 import { useContinueRemoval } from "./title/continue-removal";
 
+function RestartIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 11a8 8 0 1 1 2 7M4 4v7h7" /></svg>; }
 function WatchIcon() { return <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 13 8-13 8z" fill="currentColor" /></svg>; }
 
 export function TitleActions({ title, episodes = [], canManageRetention = false, variant = "standard" }: { title: ActionTitle; episodes?: EpisodeActionTarget[]; canManageRetention?: boolean; variant?: "standard" | "tv" }) {
@@ -72,7 +73,7 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
     <div className={actionStyles.toolbar} data-novi-title-toolbar="" data-novi-media-actions="">
       <div className={actionStyles.primary}>
       {!unreleasedMovie && (title.mediaType !== "series" || seriesAction) ? <button data-novi-action="play" data-tv-primary-ready={canPrepare} className={styles.watchButton} type="button" onClick={() => void watch(true)} disabled={watching} aria-busy={watching}><WatchIcon /><span className={styles.watchButtonText}><span aria-hidden={watching}>{watchLabel}</span>{watching ? <span>Preparing…</span> : null}</span></button> : null}
-      {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button data-novi-action="auxiliary" data-restart className={styles.startOver} type="button" onClick={() => void watch(false)} disabled={watching}>Start over</button> : null}
+      {!unreleasedMovie && watchLabel.startsWith("Resume") ? <button data-novi-action="auxiliary" data-restart className={`${styles.startOver} ${styles.titleStartOver}`} type="button" onClick={() => void watch(false)} disabled={watching}><RestartIcon />Start over</button> : null}
       {watching && launchPlayback ? <button data-novi-action="auxiliary" data-episode-cancel className={styles.startOver} type="button" onClick={cancel}>Cancel</button> : null}
       </div>
       <div className={actionStyles.icons}>
