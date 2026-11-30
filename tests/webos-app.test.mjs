@@ -134,19 +134,24 @@ test("IPK QR login verifies both account identities before persisting its own re
     const byId = id => {
       if (!elements.has(id)) elements.set(id, { querySelectorAll: () => [], querySelector: () => ({}),
         setAttribute() {}, addEventListener() {}, focus() {}, scrollTo() {}, contains: () => false, closest: () => null,
-        getBoundingClientRect: () => ({ top: 100, bottom: 150 }), classList: { add() {}, remove() {}, toggle() {} } });
+        getBoundingClientRect: () => ({ top: 100, bottom: 150 }), classList: { add() {}, remove() {}, toggle() {} },
+        showModal() { this.open = true; }, close() { this.open = false; } });
       return elements.get(id);
     };
-    let pairingOptions, updateTag = 'webos-v9.0.0';
+    let pairingOptions, updateTag = 'webos-v9.0.0', updateRelease = {}, bridgeCallback;
+    const lunaCalls = [];
     const window = { NOVI_TV_CONFIG: { origin: 'https://preview.example', version: '0.6.22', releaseChannel: 'production' },
       createNoviTvPairing: (_root, options) => { pairingOptions = options; return { show() {}, hide() {}, buttons: () => [], cancelForPassword: () => true }; },
       localStorage: { getItem: () => null, setItem: (...args) => writes.push(args) },
-      addEventListener() {}, innerHeight: 1080, scrollY: 0 };
+      addEventListener() {}, innerHeight: 1080, scrollY: 0, location: { reload() {} } };
     const fetch = async (url, options) => {
       calls.push({ url, options });
+      if (updateRelease.ipkUrl) window.PalmServiceBridge = function () {
+        this.call = (uri, params) => { lunaCalls.push([uri, JSON.parse(params)]); bridgeCallback = raw => this.onservicecallback(raw); };
+      };
       const body = url.includes('section=config') ? { url: 'https://auth.example', publishableKey: 'public' } :
         url.endsWith('/verify') ? { user: { id: outcome === 'wrong-auth-user' ? 'other-user' : 'approved-user' }, access_token: 'tv-access', refresh_token: 'tv-refresh' } :
-          url.includes('section=updates') ? { release: { version: '9.0.0', tag: updateTag } } : { userId: outcome === 'wrong-novi-user' ? 'other-user' : 'approved-user' };
+          url.includes('section=updates') ? { release: { version: '9.0.0', tag: updateTag, ...updateRelease } } : { userId: outcome === 'wrong-novi-user' ? 'other-user' : 'approved-user' };
       return { ok: true, json: async () => body };
     };
     vm.runInNewContext(source, { window, document: { getElementById: byId, body: byId('body'), addEventListener() {} }, fetch, URL, AbortController, setTimeout, clearTimeout });
@@ -167,6 +172,23 @@ test("IPK QR login verifies both account identities before persisting its own re
       updateTag = 'webos-production-v9.0.0';
       byId('check-for-updates').onclick(); await new Promise(resolve => setImmediate(resolve));
       assert.match(byId('update-availability').textContent, /9\.0\.0 is available/);
+      assert.notEqual(byId('update-prompt').open, true, 'stock webOS without Homebrew keeps the manual notice');
+
+      updateRelease = { ipkUrl: 'https://github.com/ZabianGaming/Novi/releases/download/webos-production-v9.0.0/org.novi.tv_9.0.0_all.ipk', sha256: 'cd'.repeat(32) };
+      byId('check-for-updates').onclick({}); await new Promise(resolve => setImmediate(resolve));
+      assert.equal(byId('update-prompt').open, true);
+      assert.equal(byId('update-prompt-message').textContent, 'A new update is found. Would you like to update now?');
+      byId('update-no').onclick();
+      assert.equal(byId('update-prompt').open, false, 'No closes the prompt without installing');
+      assert.equal(lunaCalls.length, 0);
+
+      byId('check-for-updates').onclick({}); await new Promise(resolve => setImmediate(resolve));
+      byId('update-yes').onclick();
+      assert.deepEqual(lunaCalls, [['luna://org.webosbrew.hbchannel.service/install', { ipkUrl: updateRelease.ipkUrl, ipkHash: updateRelease.sha256, subscribe: true }]]);
+      bridgeCallback(JSON.stringify({ statusText: 'Downloading', progress: 42 }));
+      assert.equal(byId('update-prompt-message').textContent, 'Downloading 42%');
+      bridgeCallback(JSON.stringify({ finished: true }));
+      assert.match(byId('update-prompt-message').textContent, /9\.0\.0 is installed/);
     } else { await assert.rejects(result, /Sign-in changed/); assert.equal(writes.length, 0); }
   }
 });

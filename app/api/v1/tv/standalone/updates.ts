@@ -1,6 +1,8 @@
 const repository = "ZabianGaming/Novi";
 
-type Release = { tag_name: string; draft: boolean; prerelease?: boolean; assets: { name: string; state: string }[] };
+type Asset = { name: string; state: string; browser_download_url?: string; digest?: string | null };
+type Release = { tag_name: string; draft: boolean; prerelease?: boolean; assets: Asset[] };
+export type WebosRelease = { version: string; tag: string; ipkUrl?: string; sha256?: string };
 
 export class ReleaseAccessError extends Error {
   constructor(readonly code: "release_access_rejected") {
@@ -33,16 +35,24 @@ export async function latestWebosRelease() {
   if (accessRejected(response)) throw new ReleaseAccessError("release_access_rejected");
   if (!response.ok) throw new Error("Release feed unavailable");
   const releases: Release[] = await response.json();
-  let latest: { version: string; tag: string } | null = null;
+  let latest: WebosRelease | null = null;
   for (const release of releases) {
     const version = tagPattern.exec(release.tag_name)?.[1];
-    if (!version || release.draft || (production && release.prerelease) || !release.assets.some(asset =>
-      asset.state === "uploaded" && asset.name === `${appId}_${version}_all.ipk`)) continue;
+    const asset = version && release.assets.find(entry => entry.state === "uploaded" && entry.name === `${appId}_${version}_all.ipk`);
+    if (!version || !asset || release.draft || (production && release.prerelease)) continue;
     if (!latest || versionNumber(version) > versionNumber(latest.version)) {
-      latest = { version, tag: release.tag_name };
+      latest = { version, tag: release.tag_name, ...installableAsset(release.tag_name, asset) };
     }
   }
   return latest;
+}
+
+// Rooted TVs install through Homebrew Channel, which needs the exact GitHub
+// download URL and the SHA-256 digest GitHub computed for the uploaded asset.
+function installableAsset(tag: string, asset: Asset) {
+  const ipkUrl = `https://github.com/${repository}/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(asset.name)}`;
+  const sha256 = /^sha256:([0-9a-f]{64})$/.exec(asset.digest ?? "")?.[1];
+  return asset.browser_download_url === ipkUrl && sha256 ? { ipkUrl, sha256 } : {};
 }
 
 function versionNumber(version: string) {

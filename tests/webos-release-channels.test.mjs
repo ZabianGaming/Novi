@@ -59,3 +59,26 @@ test('each Worker selects only its channel and matching IPK, production excludes
   assert.equal((await moved.exports.latestWebosRelease()).tag, 'webos-v9.0.0');
   assert.deepEqual(attempts, ['Bearer legacy-scoped-token', undefined]);
 });
+
+test('the Worker returns the GitHub download URL and digest Homebrew Channel needs, only when both verify', async () => {
+  const source = ts.transpileModule(await readFile(new URL('../app/api/v1/tv/standalone/updates.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const hash = 'ab'.repeat(32);
+  const asset = (version, extra = {}) => ({ name: `org.novi.tv.standalone_${version}_all.ipk`, state: 'uploaded',
+    browser_download_url: `https://github.com/ZabianGaming/Novi/releases/download/webos-v${version}/org.novi.tv.standalone_${version}_all.ipk`, digest: `sha256:${hash}`, ...extra });
+  const run = async (assetFields) => {
+    const scope = { exports: {}, process: { env: {} }, AbortSignal,
+      fetch: async () => Response.json([{ tag_name: 'webos-v1.2.3', draft: false, prerelease: true, assets: [asset('1.2.3', assetFields)] }]) };
+    vm.runInNewContext(source, scope);
+    return scope.exports.latestWebosRelease();
+  };
+  assert.deepEqual({ ...(await run({})) }, { version: '1.2.3', tag: 'webos-v1.2.3',
+    ipkUrl: 'https://github.com/ZabianGaming/Novi/releases/download/webos-v1.2.3/org.novi.tv.standalone_1.2.3_all.ipk', sha256: hash });
+  for (const fields of [{ digest: null }, { digest: 'sha1:abc' }, { browser_download_url: 'https://evil.example/novi.ipk' }]) {
+    const release = await run(fields);
+    assert.equal(release.version, '1.2.3');
+    assert.equal(release.ipkUrl, undefined);
+    assert.equal(release.sha256, undefined);
+  }
+});

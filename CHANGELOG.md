@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-11-30 - TV updates through Homebrew Channel
+
+- On rooted LG TVs with Homebrew Channel, Settings → Check for Updates now asks
+  "A new update is found. Would you like to update now?" when a newer GitHub
+  release exists. Yes downloads the IPK, checks its SHA-256 and installs it in
+  place through Homebrew Channel, then restarts Novi. TVs without Homebrew keep
+  the manual install message.
+- The TV update endpoint now returns the release's GitHub download URL and the
+  SHA-256 digest GitHub computed for the IPK.
+- Standalone TV version 0.6.44.
+
 ## 2026-11-30 - UI cleanup: playback times, TV buttons, Continue Watching
 
 - Show long playback times as H:MM:SS on the standalone TV player and offline

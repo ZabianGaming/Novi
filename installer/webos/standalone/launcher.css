@@ -43,7 +43,7 @@ p, small { color: #bac4d8; line-height: 1.45; }
 button, a, select { display: inline-block; font: inherit; font-weight: 650; color: inherit; background: #171a2c; border: 1px solid rgba(154,165,240,.28); border-radius: 8px; padding: 12px 20px; text-decoration: none; cursor: pointer; }
 .pill { margin-right: 10px; }
 button:focus, a:focus, select:focus, input:focus { outline: 0; box-shadow: 0 0 0 2px rgba(255,255,255,.88), 0 0 10px rgba(255,255,255,.16); }
-main button:focus, main a:focus, #detail button:focus, #playlist-page button:focus, #playlist-picker button:focus, #player-menu button:focus { border-color: #9aa5f0; background-color: #20243a; }
+main button:focus, main a:focus, #detail button:focus, #playlist-page button:focus, #playlist-picker button:focus, #update-prompt button:focus, #player-menu button:focus { border-color: #9aa5f0; background-color: #20243a; }
 #rows section { margin-bottom: 34px; }
 .rail { display: flex; padding: 26px 24px; margin: -18px -16px; overflow-x: auto; scrollbar-width: none; }
 .rail::-webkit-scrollbar { display: none; }
@@ -101,6 +101,12 @@ dialog #back { margin-bottom: 24px; }
 #playlist-picker { top: 0; right: 0; bottom: 0; left: 0; margin: auto; width: 85vw; max-width: 560px; height: fit-content; max-height: 75vh; padding: 28px; border: 1px solid #414d65; border-radius: 18px; background: #141d2b; }
 #playlist-picker::backdrop { background: rgba(0,0,0,.65); }
 #playlist-picker::after { display: none; }
+#update-prompt { top: 0; right: 0; bottom: 0; left: 0; margin: auto; width: 85vw; max-width: 620px; height: fit-content; padding: 32px; border: 1px solid #414d65; border-radius: 18px; background: #141d2b; overflow: hidden; }
+#update-prompt::backdrop { background: rgba(0,0,0,.65); }
+#update-prompt::after { display: none; }
+#update-prompt p { margin: 0 0 24px; font-size: 1.35em; line-height: 1.4; }
+.update-prompt-actions { display: flex; gap: 16px; }
+.update-prompt-actions button { min-width: 140px; }
 #playlist-choices { display: grid; gap: 10px; margin-bottom: 16px; }
 #playlist-choices button { text-align: left; overflow-wrap: anywhere; }
 #playlist-list button { margin: 0 12px 12px 0; }

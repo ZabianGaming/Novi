@@ -201,9 +201,85 @@
     });
   }
 
-  function checkForUpdates() {
+  // Rooted TVs with Homebrew Channel can download and install a newer IPK in
+  // place. Anything else (stock webOS, browsers, tests) keeps the manual notice.
+  var updatePrompt = byId("update-prompt"), updatePromptMessage = byId("update-prompt-message");
+  var updateYes = byId("update-yes"), updateNo = byId("update-no");
+  var pendingUpdate = null, updateInstalling = false, updateBridge = null;
+  var manualUpdateText = " Install the IPK from GitHub Releases using webOS Dev Manager.";
+  function homebrewAvailable() { return typeof window.PalmServiceBridge === "function"; }
+  function installable(release) {
+    return Boolean(release && homebrewAvailable() && /^https:\/\/github\.com\//.test(release.ipkUrl || "") && /^[0-9a-f]{64}$/.test(release.sha256 || ""));
+  }
+  function lunaCall(uri, params, onMessage) {
+    var bridge = new window.PalmServiceBridge();
+    bridge.onservicecallback = function (raw) {
+      var message;
+      try { message = JSON.parse(raw); } catch { message = { returnValue: false, errorText: "Unreadable installer response" }; }
+      onMessage(message);
+    };
+    bridge.call(uri, JSON.stringify(params));
+    return bridge;
+  }
+  function showUpdatePrompt(release) {
+    pendingUpdate = release;
+    updatePromptMessage.textContent = "A new update is found. Would you like to update now?";
+    updateYes.hidden = updateNo.hidden = false;
+    updateNo.textContent = "No";
+    if (!updatePrompt.open) updatePrompt.showModal();
+    updateYes.focus();
+  }
+  function closeUpdatePrompt() {
+    if (updateInstalling) return;
+    pendingUpdate = null;
+    if (updatePrompt.open) updatePrompt.close();
+    if (view === "settings") updateButton.focus();
+  }
+  // Holding the bridge keeps the subscription alive until the install ends.
+  function releaseUpdateBridge() {
+    var bridge = updateBridge;
+    updateBridge = null;
+    if (bridge && typeof bridge.cancel === "function") try { bridge.cancel(); } catch { /* Already closed. */ }
+  }
+  function updateFailed(text) {
+    updateInstalling = false;
+    releaseUpdateBridge();
+    updatePromptMessage.textContent = "The update could not be installed" + (text ? ": " + text : ".") + manualUpdateText;
+    updateYes.hidden = true;
+    updateNo.hidden = false;
+    updateNo.textContent = "Close";
+    updateNo.focus();
+    reportTvError("update_install_failed", "tv", "warning", "The TV could not install an app update through Homebrew Channel.", null, { errorText: text ? String(text).slice(0, 200) : null });
+  }
+  function installUpdate() {
+    var release = pendingUpdate;
+    if (!release || updateInstalling) return;
+    updateInstalling = true;
+    updateYes.hidden = updateNo.hidden = true;
+    updatePromptMessage.textContent = "Downloading Novi " + release.version + "...";
+    try {
+      updateBridge = lunaCall("luna://org.webosbrew.hbchannel.service/install", { ipkUrl: release.ipkUrl, ipkHash: release.sha256, subscribe: true }, function (message) {
+        if (!updateInstalling) return;
+        if (message.returnValue === false || message.errorText) { updateFailed(message.errorText || message.statusText); return; }
+        if (message.finished) {
+          updateInstalling = false;
+          releaseUpdateBridge();
+          updatePromptMessage.textContent = "Novi " + release.version + " is installed. Restarting...";
+          setTimeout(function () { window.location.reload(); }, 1500);
+          return;
+        }
+        var progress = typeof message.progress === "number" && message.progress >= 0 ? " " + Math.min(100, Math.round(message.progress)) + "%" : "";
+        updatePromptMessage.textContent = (message.statusText || "Installing Novi " + release.version) + progress;
+      });
+    } catch (error) { updateFailed(error && error.message); }
+  }
+  updateYes.onclick = installUpdate;
+  updateNo.onclick = closeUpdatePrompt;
+  updatePrompt.addEventListener("cancel", function (event) { event.preventDefault(); closeUpdatePrompt(); });
+
+  function checkForUpdates(event) {
     if (!session || !installedVersion || updateRequest || tizen) return;
-    var revision = authRevision;
+    var revision = authRevision, manual = Boolean(event);
     updateButton.setAttribute("aria-disabled", "true");
     updateStatus.textContent = "Checking for updates...";
     function versionNumber(version) {
@@ -215,9 +291,11 @@
       var releasePattern = window.NOVI_TV_CONFIG.releaseChannel === "production" ? /^webos-production-v/ : /^webos-v/;
       if (release && !releasePattern.test(release.tag || "")) release = null;
       if (release && versionNumber(release.version) > versionNumber(installedVersion)) {
-        updateNotice.textContent = "Novi " + release.version + " is available. Install the IPK from GitHub Releases using webOS Dev Manager.";
+        var canInstall = installable(release);
+        updateNotice.textContent = "Novi " + release.version + " is available." + (canInstall ? " Open Settings and choose Check for Updates to install it." : manualUpdateText);
         updateNotice.hidden = view === "settings";
-        updateStatus.textContent = updateNotice.textContent;
+        updateStatus.textContent = "Novi " + release.version + " is available." + (canInstall ? "" : manualUpdateText);
+        if (manual && canInstall) showUpdatePrompt(release);
       } else {
         updateNotice.textContent = "";
         updateNotice.hidden = true;
@@ -2277,6 +2355,17 @@
   window.addEventListener("keydown", function (event) {
     if (player && player.keydown(event)) return;
     var code = event.keyCode || event.which;
+    if (updatePrompt.open) {
+      event.preventDefault();
+      if (isBack(code)) closeUpdatePrompt();
+      else if (code >= 37 && code <= 40) {
+        var updateChoices = [updateYes, updateNo].filter(function (button) { return !button.hidden; });
+        var updateIndex = updateChoices.indexOf(document.activeElement);
+        var nextChoice = updateChoices[Math.max(0, Math.min(updateChoices.length - 1, updateIndex + (code === 37 || code === 38 ? -1 : 1)))];
+        if (nextChoice) nextChoice.focus();
+      } else if (code === 13 && !updateInstalling && document.activeElement && document.activeElement.click) document.activeElement.click();
+      return;
+    }
     if (picker.open) {
       if (isBack(code)) {
         event.preventDefault();

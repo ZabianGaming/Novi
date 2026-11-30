@@ -91,6 +91,13 @@
   </form>
   <button id="playlist-cancel" type="button">Close</button>
 </dialog>
+<dialog id="update-prompt" aria-labelledby="update-prompt-message">
+  <p id="update-prompt-message" role="status">A new update is found. Would you like to update now?</p>
+  <div class="update-prompt-actions">
+    <button id="update-yes" type="button">Yes</button>
+    <button id="update-no" type="button">No</button>
+  </div>
+</dialog>
 <script src="config.js"></script>
 <dialog id="player" aria-labelledby="player-title">
   <video id="player-video" playsinline preload="metadata"></video>
