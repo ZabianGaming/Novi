@@ -1,8 +1,8 @@
 # UI cleanup branch (`ui-cleanup`)
 
 A UI overhaul across desktop, mobile and TV: fixing odd behavior and tidying
-layouts. Started 2026-11-30 from `main` at `41980d5`. Move this to
-`docs/archive/` once the branch merges.
+layouts. Started 2026-11-30 from `main` at `41980d5`. Merged into `main` and released to production on
+2026-11-30; kept for history.
 
 ## Delivered
 
@@ -71,5 +71,3 @@ The standalone TV client (`installer/webos/standalone/`: `index.html`, `player.j
   `playbackRate` is honoured by the TV's media pipeline for HLS/converted streams).
   Installed apps get this through a new IPK; the hosted `/tv` page gets it on deploy.
 
-## Next on this branch
-- Further cross-platform cleanup as issues are found.
