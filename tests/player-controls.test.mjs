@@ -39,3 +39,27 @@ test("repeated touch background taps hide/show controls without pausing or enter
   actions.click(1); actions.click(1, "touch"); context.mock.timers.tick(1000);
   assert.equal(playbackChanges, 0, "touch interaction cancels a pending mouse playback toggle");
 });
+
+test("touch taps: single tap toggles after a wait, double tap skips by side, and bursts accumulate", async () => {
+  const { createTouchTapSeek } = await import("../app/watch/click-actions.ts");
+  let clock = 0; const timers = []; const log = [];
+  const taps = createTouchTapSeek({
+    toggle: () => log.push("toggle"), skip: seconds => log.push(`skip:${seconds}`), indicate: (side, seconds) => log.push(`show:${side}:${seconds}`),
+    now: () => clock, schedule: (callback, delay) => { const timer = { callback, at: clock + delay }; timers.push(timer); return timer; },
+    cancel: timer => { const index = timers.indexOf(timer); if (index >= 0) timers.splice(index, 1); },
+  });
+  const advance = ms => { clock += ms; for (const timer of timers.splice(0)) if (timer.at <= clock) timer.callback(); else timers.push(timer); };
+  taps.tap(1); advance(300);
+  assert.deepEqual(log, ["toggle"]);
+  log.length = 0;
+  taps.tap(1); advance(150); taps.tap(1);
+  assert.deepEqual(log, ["skip:15", "show:1:15"]);
+  advance(200); taps.tap(1);
+  assert.deepEqual(log.slice(2), ["skip:15", "show:1:30"]);
+  advance(800); log.length = 0;
+  taps.tap(-1); advance(100); taps.tap(-1); advance(400);
+  assert.deepEqual(log, ["skip:-15", "show:-1:15"]);
+  advance(800); log.length = 0;
+  taps.tap(-1); advance(100); taps.tap(1); advance(400); // different sides never seek
+  assert.deepEqual(log, ["toggle"]);
+});

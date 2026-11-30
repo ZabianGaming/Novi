@@ -5,7 +5,8 @@ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState,
 import { standaloneCloseAction, type WatchPlaybackProps } from "./playback-target";
 import { fetchWithTorBoxRetry } from "../torbox-retry";
 import { PlaybackSessionRequestError, webPlaybackRequest } from "./session-request";
-import { createPlayerClickActions } from "./click-actions";
+import { createPlayerClickActions, createTouchTapSeek } from "./click-actions";
+import overlay from "./overlay.module.css";
 import { attemptPlayback } from "./playback-start";
 import { installPlaybackDiagnostics } from "./diagnostics";
 import { avoidJitteryCodec } from "./codec-experience";
@@ -120,7 +121,22 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   const [controlsVisible, setControlsVisible] = useState(true);
   const [subtitlesOpen, setSubtitlesOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [settingsPanel, setSettingsPanel] = useState<"quality" | "audio" | "subtitles" | "information">("quality");
+  const [settingsPanel, setSettingsPanel] = useState<"main" | "speed" | "fit" | "quality" | "information">("main");
+  // Overlay redesign: Audio & Subtitles sheet tab, speed, fit, screen lock, double-tap feedback.
+  const [mediaTab, setMediaTab] = useState<"audio" | "subtitles">("subtitles");
+  const [playbackRate, setPlaybackRate] = useState(1);
+  const [fit, setFit] = useState<"contain" | "cover" | "fill">("contain");
+  const [locked, setLocked] = useState(false);
+  const [lockHint, setLockHint] = useState(false);
+  const lockHintTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [seekIndicator, setSeekIndicator] = useState<{ side: -1 | 1; seconds: number; key: number } | null>(null);
+  const seekIndicatorTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [bufferedEnd, setBufferedEnd] = useState(0);
+  const [castAvailable, setCastAvailable] = useState(false);
+  const [pipSupported, setPipSupported] = useState(false);
+  const [pipActive, setPipActive] = useState(false);
+  const lockedRef = useRef(false);
+  useEffect(() => { lockedRef.current = locked; }, [locked]);
   const [preview, setPreview] = useState<{ time: number; left: number } | null>(null);
   // Live scrubbing: the drag position while the seek bar is held (see ./scrub).
   const [scrubTime, setScrubTime] = useState<number | null>(null);
@@ -537,7 +553,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   }, [backHref, persist, releasePlayback, onClose]);
 
   const revealControls = useCallback(() => {
-    if(tvControls)return;
+    if(tvControls||lockedRef.current)return;
     setControlsVisible(true);
     if (controlsTimer.current) clearTimeout(controlsTimer.current);
     if (playing && scrubTime === null && !subtitlesOpen && !settingsOpen) controlsTimer.current = setTimeout(() => { if (document.documentElement.dataset.noviTv !== "true" || !player.current?.querySelector("[data-tv-focused]")) setControlsVisible(false); }, 2_800);
@@ -557,7 +573,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       if (dialog && !dialog.open) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        if (document.documentElement.dataset.noviTv === "true" && (settingsOpen || subtitlesOpen)) {
+        if (settingsOpen || subtitlesOpen) {
           const label = settingsOpen ? "Playback settings" : "Choose subtitles";
           setSettingsOpen(false); setSubtitlesOpen(false);
           player.current?.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.focus();
@@ -698,6 +714,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     return observePlaybackTimeline(media, () => {
       const timeline = playbackTimeline(media, sessionDelivery?.durationSeconds);
       if (media.readyState >= 1 && !media.error && pendingSeek.current === null) playbackPosition.current = timeline.position;
+      setBufferedEnd(bufferedAhead(media, timeline.position));
       directRecovery.current.observe(timeline.position, !media.paused && !media.error && media.readyState >= 3 && pendingSeek.current === null, media.seeking);
       startupRecovery.current.observe(timeline.position, !media.paused && media.readyState >= 2, media.seeking);
       setCurrentTime(timeline.position);
@@ -743,10 +760,84 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
   }, []);
   const surfaceClicks = useMemo(() => createPlayerClickActions(togglePlayback, () => { void toggleFullscreen(); }, 300, toggleControls), [toggleFullscreen, togglePlayback, toggleControls]);
   useEffect(() => () => surfaceClicks.cancel(), [surfaceClicks]);
+  const skipRef = useRef<(seconds: number) => void>(() => {});
+  const showLockHint = useCallback(() => {
+    setLockHint(true);
+    if (lockHintTimer.current) clearTimeout(lockHintTimer.current);
+    lockHintTimer.current = setTimeout(() => setLockHint(false), 2_500);
+  }, []);
+  const tapToggleRef = useRef<() => void>(() => {});
+  useEffect(() => { tapToggleRef.current = () => { if (lockedRef.current) showLockHint(); else toggleControls(); }; }, [showLockHint, toggleControls]);
+  const [touchTaps] = useState(() => createTouchTapSeek({
+    toggle: () => tapToggleRef.current(),
+    skip: seconds => { if (!lockedRef.current) skipRef.current(seconds); },
+    indicate: (side, seconds) => {
+      if (lockedRef.current) return;
+      setSeekIndicator(current => ({ side, seconds, key: (current?.key ?? 0) + 1 }));
+      if (seekIndicatorTimer.current) clearTimeout(seekIndicatorTimer.current);
+      seekIndicatorTimer.current = setTimeout(() => setSeekIndicator(null), 700);
+    },
+  }));
+  useEffect(() => () => { touchTaps.cancel(); if (seekIndicatorTimer.current) clearTimeout(seekIndicatorTimer.current); if (lockHintTimer.current) clearTimeout(lockHintTimer.current); }, [touchTaps]);
   function surfaceClick(event: React.MouseEvent<HTMLElement>) {
+    if (surfacePointerType.current !== "mouse" && surfacePointerType.current !== "") {
+      const bounds = event.currentTarget.getBoundingClientRect();
+      touchTaps.tap(event.clientX - bounds.left < bounds.width / 2 ? -1 : 1);
+      return;
+    }
+    if (locked) { showLockHint(); return; }
     surfaceClicks.click(event.detail, surfacePointerType.current);
   }
   function skip(seconds: number) { const media = video.current; if (media) { seek(media.currentTime + seconds); revealControls(); } }
+  useEffect(() => { skipRef.current = (seconds: number) => { const media = video.current; if (media) seek(media.currentTime + seconds); }; }, [seek]);
+
+  // Speed and fit apply to the one mounted video, including after source switches.
+  useEffect(() => { if (video.current) video.current.playbackRate = playbackRate; }, [playbackRate, sessionDelivery?.id]);
+  // Cast (AirPlay or Remote Playback) and picture-in-picture appear only where supported.
+  useEffect(() => {
+    const media = video.current as (HTMLVideoElement & { remote?: RemotePlaybackLike; webkitShowPlaybackTargetPicker?: () => void; webkitSupportsPresentationMode?: (mode: string) => boolean }) | null;
+    if (!media || tvControls) return;
+    setPipSupported(Boolean((document.pictureInPictureEnabled && !media.disablePictureInPicture) || media.webkitSupportsPresentationMode?.("picture-in-picture")));
+    const enter = () => setPipActive(true), leave = () => setPipActive(false);
+    media.addEventListener("enterpictureinpicture", enter); media.addEventListener("leavepictureinpicture", leave);
+    const presentation = () => setPipActive((media as HTMLVideoElement & { webkitPresentationMode?: string }).webkitPresentationMode === "picture-in-picture");
+    media.addEventListener("webkitpresentationmodechanged", presentation);
+    let watchId: number | null = null, cancelled = false;
+    const airplay = (event: Event) => setCastAvailable((event as Event & { availability?: string }).availability === "available");
+    if (media.remote?.watchAvailability) {
+      media.remote.watchAvailability(available => { if (!cancelled) setCastAvailable(available); }).then(id => { watchId = id; if (cancelled) media.remote?.cancelWatchAvailability?.(id).catch(() => undefined); }).catch(() => { if (!cancelled) setCastAvailable(false); });
+    } else if (media.webkitShowPlaybackTargetPicker) media.addEventListener("webkitplaybacktargetavailabilitychanged", airplay);
+    return () => {
+      cancelled = true;
+      media.removeEventListener("enterpictureinpicture", enter); media.removeEventListener("leavepictureinpicture", leave);
+      media.removeEventListener("webkitpresentationmodechanged", presentation); media.removeEventListener("webkitplaybacktargetavailabilitychanged", airplay);
+      if (watchId !== null) media.remote?.cancelWatchAvailability?.(watchId).catch(() => undefined);
+    };
+  }, [sessionDelivery?.id, tvControls]);
+  function castPlayback() {
+    const media = video.current as (HTMLVideoElement & { remote?: RemotePlaybackLike; webkitShowPlaybackTargetPicker?: () => void }) | null;
+    if (!media) return;
+    if (media.remote?.prompt) void media.remote.prompt().catch(() => undefined);
+    else media.webkitShowPlaybackTargetPicker?.();
+  }
+  async function togglePictureInPicture() {
+    const media = video.current as (HTMLVideoElement & { webkitSetPresentationMode?: (mode: string) => void; webkitPresentationMode?: string }) | null;
+    if (!media) return;
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else if (typeof media.requestPictureInPicture === "function" && document.pictureInPictureEnabled) await media.requestPictureInPicture();
+      else media.webkitSetPresentationMode?.(media.webkitPresentationMode === "picture-in-picture" ? "inline" : "picture-in-picture");
+    } catch { setPlaybackNotice("Picture in picture is unavailable for this stream."); }
+  }
+  function lockScreen() {
+    setSettingsOpen(false); setSubtitlesOpen(false); setControlsVisible(false); setLocked(true); showLockHint();
+  }
+  function unlockScreen() { setLocked(false); setLockHint(false); revealControls(); }
+  function openSheet(sheet: "settings" | "audio" | "subtitles") {
+    if (sheet === "settings") { setSettingsOpen(open => !open); setSettingsPanel("main"); setSubtitlesOpen(false); }
+    else { const toggleOff = subtitlesOpen && mediaTab === sheet; setMediaTab(sheet); setSubtitlesOpen(!toggleOff); setSettingsOpen(false); }
+    revealControls();
+  }
 
   const tvMenus: TvPlayerMenu[] = [
     { id: "audio", label: "Audio", description: sessionDelivery?.delivery !== "torbox-direct" && sessionDelivery?.audioStreams.length ? "Choose an available audio track." : "This stream uses its default audio. Track selection is unavailable for this delivery method.", options: sessionDelivery?.delivery !== "torbox-direct" ? (sessionDelivery?.audioStreams || []).map(stream => ({ id: String(stream.index), label: `${stream.title || stream.language || `Track ${stream.index}`} · ${stream.codec}${stream.channels ? ` · ${stream.channels}ch` : ""}`, selected: sessionDelivery?.selectedAudioStreamIndex === stream.index, select: () => { void openSession(sessionDelivery!.quality,stream.index); } })) : [] },
@@ -869,7 +960,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
     <section ref={player} onFocusCapture={revealControls} className={styles.player} onPointerMove={(event) => { if (event.pointerType === "mouse") revealControls(); }} onPointerDown={(event) => { surfacePointerType.current = event.pointerType; }} onMouseLeave={() => surfacePointerType.current === "mouse" && playing && !subtitlesOpen && setControlsVisible(false)}>
       {/* Subtitle availability is dynamic; the track is mounted and explicitly activated when discovery completes. */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-      <video ref={video} playsInline controls={nativeControls} preload="metadata" onSeeked={() => { if (!scrubber.active) persist(); }} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { if (scrubber.active) return; setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
+      <video ref={video} playsInline controls={nativeControls} preload="metadata" style={fit === "contain" ? undefined : { objectFit: fit }} onSeeked={() => { if (!scrubber.active) persist(); }} data-mobile-native-controls="enabled" onLoadedMetadata={loaded} onPlay={() => { if (pending || startupRecovery.current.terminal) return; needsPlayGesture.current = false; setPlaying(true); setControlsVisible(true); const buffering = (video.current?.readyState ?? 0) < 3; setWaiting(buffering); setPlaybackNotice(buffering ? "Buffering…" : null); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing"; }} onPause={() => { if (scrubber.active) return; setPlaying(false); persist(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "paused"; }} onVolumeChange={() => { if (video.current) { setVolume(video.current.volume); setMuted(video.current.muted); } }} onWaiting={() => { if (!pending && !startupRecovery.current.terminal && !needsPlayGesture.current && !pendingPaused.current && !video.current?.paused) { setWaiting(true); setPlaybackNotice("Buffering…"); } }} onPlaying={() => { if (startupRecovery.current.terminal) return; setWaiting(false); setPlaybackNotice(null); }} onEnded={() => { setPlaying(false); persist(true); revealControls(); if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "none"; }}>
         {subtitle.url ? <track key={subtitle.url} ref={externalTrack} kind="subtitles" src={subtitle.url} srcLang="en" label="Novi English" default={subtitleChoice === "english"} /> : null}
       </video>
       {captionText ? <div className={`${styles.captions} ${controlsVisible || subtitlesOpen || settingsOpen || tvControls ? styles.captionsRaised : ""}`} aria-hidden="true"><span>{captionText}</span></div> : null}
@@ -880,38 +971,89 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
       {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} episodeAction={nextEpisodeButton} extra={<>{nextVisible ? null : skipIntroButton}{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : null}
       {/* The browser action stays outside the auto-hiding transport controls. */}
       {!tvControls ? <div className={styles.episodeAction}>{nextEpisodeButton}{nextVisible ? null : skipIntroButton}</div> : null}
-      {!nativeControls && !tvControls ? <div className={`${styles.chrome} ${controlsVisible || subtitlesOpen || settingsOpen ? styles.chromeVisible : ""}`}>
-        <div className={styles.topBar}><div className={styles.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div><div className={styles.topActions}>{versionButton}<button className={styles.closeButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button></div></div>
-        <div className={styles.centerControl}><div className={styles.centerButtons}>
-          <button className={styles.skipButton} type="button" onClick={() => skip(-15)} aria-label="Rewind 15 seconds" title="Rewind 15 seconds"><PlayerIcon name="rewind" /></button>
-          <button className={styles.playButton} type="button" onClick={togglePlayback} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button>
-          <button className={styles.skipButton} type="button" onClick={() => skip(15)} aria-label="Forward 15 seconds" title="Forward 15 seconds"><PlayerIcon name="forward" /></button>
-        </div></div>
-        <div className={styles.bottomBar}>
-          <div className={styles.seekShell}>{seekBubble ? <output className={styles.seekPreview} style={{ left: `${seekBubble.left}%` }}>{formatTime(seekBubble.time)}</output> : null}<input className={styles.seek} type="range" min="0" max={duration || 1} disabled={duration <= 0} step="0.1" value={Math.min(shownTime, duration)} onPointerDown={beginScrub} onChange={(event) => { const value = Number(event.target.value); if (scrubber.active) { scrubber.move(value); setScrubTime(value); revealControls(); } else seek(value); }} onPointerMove={previewSeek} onPointerLeave={() => setPreview(null)} aria-label="Playback position" style={{ "--progress": `${duration ? Math.min(shownTime / duration * 100, 100) : 0}%` } as React.CSSProperties} /></div>
-          <div className={styles.controlRow}>
-            <button className={styles.skipButton} type="button" onClick={() => skip(-15)} aria-label="Rewind 15 seconds" title="Rewind 15 seconds"><PlayerIcon name="rewind" /></button>
-            <button className={styles.playButton} type="button" onClick={togglePlayback} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button>
-            <button className={styles.skipButton} type="button" onClick={() => skip(15)} aria-label="Forward 15 seconds" title="Forward 15 seconds"><PlayerIcon name="forward" /></button>
-            <button type="button" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}><PlayerIcon name={muted || volume === 0 ? "muted" : "volume"} /></button>
-            <input className={styles.volume} type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={(event) => changeVolume(Number(event.target.value))} aria-label="Volume" style={{ "--progress": `${(muted ? 0 : volume) * 100}%` } as React.CSSProperties} />
-            <span className={styles.time}>{formatTime(shownTime)} / {formatTime(duration)}</span><div className={styles.controlSpacer} />
-            <div className={styles.subtitleControl}>
-              {subtitlesOpen ? <div className={styles.subtitleMenu} role="menu" aria-label="Subtitles"><strong>Subtitles</strong><button type="button" role="menuitemradio" aria-checked={subtitleChoice === "off"} onClick={() => chooseSubtitles("off")}><span>Off</span>{subtitleChoice === "off" ? <b>✓</b> : null}</button><button type="button" role="menuitemradio" aria-checked={subtitleChoice === "english"} disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}><span>{subtitle.label}</span>{subtitleChoice === "english" && subtitle.url ? <b>✓</b> : null}</button>{subtitle.canTryAnother ? <button type="button" role="menuitem" disabled={subtitle.trying} onClick={() => { setSubtitleChoice("english"); subtitle.tryAnother(); }} title="Use a different English subtitle if these are out of sync">{subtitle.trying ? "Finding another subtitle…" : "Try another subtitle"}</button> : null}<small>{subtitle.status}</small></div> : null}
-              <button className={subtitleChoice === "english" && subtitle.url ? styles.activeControl : ""} type="button" onClick={() => { setSubtitlesOpen((open) => !open); revealControls(); }} aria-label="Choose subtitles" aria-haspopup="menu" aria-expanded={subtitlesOpen}>CC</button>
-            </div>
-            <div className={styles.subtitleControl}>
-              {settingsOpen ? <div className={styles.playbackMenu} role="dialog" aria-label="Playback settings"><nav aria-label="Playback settings sections">{(["quality","audio","subtitles","information"] as const).map((panel) => <button key={panel} type="button" aria-pressed={settingsPanel === panel} onClick={() => setSettingsPanel(panel)}>{panel === "information" ? "Info" : panel[0].toUpperCase() + panel.slice(1)}</button>)}</nav>{settingsPanel === "quality" ? <div><strong>Quality</strong>{(sessionDelivery?.qualityOptions??["auto","original"]).map((quality)=><button key={quality} type="button" aria-pressed={sessionDelivery?.quality===quality} onClick={()=>void openSession(quality,sessionDelivery?.selectedAudioStreamIndex??null)}>{qualityLabel(quality, sessionDelivery?.delivery === "torbox-direct")} {sessionDelivery?.quality===quality?<b>✓</b>:null}</button>)}</div> : settingsPanel === "audio" ? <div><strong>Audio</strong>{sessionDelivery?.delivery !== "torbox-direct" && sessionDelivery?.audioStreams.length?sessionDelivery.audioStreams.map((stream)=><button key={stream.index} type="button" aria-pressed={sessionDelivery.selectedAudioStreamIndex===stream.index} onClick={()=>void openSession(sessionDelivery.quality,stream.index)}>{stream.title||stream.language||`Track ${stream.index}`} · {stream.codec}{stream.channels?` · ${stream.channels}ch`:""} {sessionDelivery.selectedAudioStreamIndex===stream.index?<b>✓</b>:null}</button>):<small>Audio selection is available when supported by the delivery method.</small>}</div> : settingsPanel === "subtitles" ? <div><strong>Subtitles</strong><button type="button" onClick={() => chooseSubtitles("off")}>Off {subtitleChoice === "off" ? <b>✓</b> : null}</button><button type="button" disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}>{subtitle.label} {subtitleChoice === "english" && subtitle.url ? <b>✓</b> : null}</button>{subtitle.canTryAnother ? <button type="button" disabled={subtitle.trying} onClick={() => { setSubtitleChoice("english"); subtitle.tryAnother(); }} title="Use a different English subtitle if these are out of sync">{subtitle.trying ? "Finding another subtitle…" : "Try another subtitle"}</button> : null}<small>{subtitle.status}</small></div> : <div><strong>Playback information</strong><dl><div><dt>Delivery</dt><dd>{sessionDelivery?.delivery === "torbox-direct" ? "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"}</dd></div><div><dt>Source</dt><dd>{activeAssetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl>{sessionDelivery?.delivery === "torbox-direct" ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</div>}</div> : null}
-              <button type="button" onClick={() => { setSettingsOpen((open) => !open); setSubtitlesOpen(false); revealControls(); }} aria-label="Playback settings" aria-haspopup="dialog" aria-expanded={settingsOpen}><PlayerIcon name="settings" /></button>
-            </div>
-            <button type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit full screen" : "Enter full screen"}><PlayerIcon name={fullscreen ? "collapse" : "expand"} /></button>
+      {!nativeControls && !tvControls && seekIndicator ? <div key={seekIndicator.key} className={`${overlay.seekRipple} ${seekIndicator.side < 0 ? overlay.seekRippleBack : overlay.seekRippleForward}`} aria-hidden="true"><PlayerIcon name={seekIndicator.side < 0 ? "fastRewind" : "fastForward"} /><span>{seekIndicator.side < 0 ? "−" : "+"}{seekIndicator.seconds}s</span></div> : null}
+      {!nativeControls && !tvControls && locked ? <div className={`${overlay.lockLayer} ${lockHint ? overlay.lockLayerVisible : ""}`}><button type="button" className={overlay.unlockButton} onClick={unlockScreen} aria-label="Unlock screen"><PlayerIcon name="lock" /><span>Screen locked · Tap to unlock</span></button></div> : null}
+      {!nativeControls && !tvControls ? <div className={`${styles.chrome} ${overlay.chrome} ${!locked && (controlsVisible || subtitlesOpen || settingsOpen) ? styles.chromeVisible : ""}`}>
+        <div className={overlay.topBar}>
+          <button className={overlay.backButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details" title="Back to details"><PlayerIcon name="back" /></button>
+          <span className={overlay.topDivider} aria-hidden="true" />
+          <div className={overlay.titleBlock}><strong>{primaryTitle}</strong><span>{secondaryTitle}</span></div>
+          <div className={overlay.topActions}>
+            {versionButton ? <button className={overlay.iconButton} type="button" disabled={switchingVersion} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} aria-label={switchingVersion ? "Switching version" : "Try another version"} title="Try another version: reject this copy and resume another at your current position"><PlayerIcon name="versions" /></button> : null}
+            {castAvailable ? <button className={overlay.iconButton} type="button" onClick={castPlayback} aria-label="Cast to a device" title="Cast"><PlayerIcon name="cast" /></button> : null}
           </div>
         </div>
+        <div className={overlay.center}>
+          <button className={overlay.centerSkip} type="button" onClick={() => skip(-15)} aria-label="Rewind 15 seconds" title="Rewind 15 seconds"><PlayerIcon name="rewind" /></button>
+          <button className={overlay.centerPlay} type="button" onClick={togglePlayback} aria-label={playing ? "Pause" : "Play"}><PlayerIcon name={playing ? "pause" : "play"} /></button>
+          <button className={overlay.centerSkip} type="button" onClick={() => skip(15)} aria-label="Forward 15 seconds" title="Forward 15 seconds"><PlayerIcon name="forward" /></button>
+        </div>
+        <div className={overlay.bottomBar}>
+          <div className={overlay.progressRow}>
+            <span className={overlay.time}>{formatTime(shownTime)}</span>
+            <div className={overlay.seekShell}>
+              {seekBubble ? <output className={overlay.seekBubble} style={{ left: `${seekBubble.left}%` }}>{formatTime(seekBubble.time)}</output> : null}
+              <span className={overlay.buffered} aria-hidden="true" style={{ width: `${duration ? Math.min(100, Math.max(bufferedEnd, shownTime) / duration * 100) : 0}%` }} />
+              <input className={overlay.seek} type="range" min="0" max={duration || 1} disabled={duration <= 0} step="0.1" value={Math.min(shownTime, duration)} onPointerDown={beginScrub} onChange={(event) => { const value = Number(event.target.value); if (scrubber.active) { scrubber.move(value); setScrubTime(value); revealControls(); } else seek(value); }} onPointerMove={previewSeek} onPointerLeave={() => setPreview(null)} aria-label="Playback position" aria-valuetext={`${formatTime(shownTime)} of ${formatTime(duration)}`} style={{ "--progress": `${duration ? Math.min(shownTime / duration * 100, 100) : 0}%` } as React.CSSProperties} />
+            </div>
+            <span className={overlay.time}>{duration > 0 ? `−${formatTime(Math.max(0, duration - shownTime))}` : "0:00"}</span>
+          </div>
+          <div className={overlay.toolbar}>
+            <div className={overlay.volumeGroup}>
+              <button type="button" className={overlay.toolButton} onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} title={muted ? "Unmute" : "Mute"}><PlayerIcon name={muted || volume === 0 ? "muted" : "volume"} /><span className={overlay.toolLabel}>{muted || volume === 0 ? "Unmute" : "Mute"}</span></button>
+              <input className={overlay.volume} type="range" min="0" max="1" step="0.05" value={muted ? 0 : volume} onChange={(event) => changeVolume(Number(event.target.value))} aria-label="Volume" style={{ "--progress": `${(muted ? 0 : volume) * 100}%` } as React.CSSProperties} />
+            </div>
+            <span className={overlay.toolDivider} aria-hidden="true" />
+            <button className={`${overlay.toolButton} ${subtitleChoice === "english" && subtitle.url ? overlay.toolActive : ""}`} type="button" onClick={() => openSheet("subtitles")} aria-label="Choose subtitles" aria-haspopup="dialog" aria-expanded={subtitlesOpen} title="Audio and subtitles"><PlayerIcon name="captions" /><span className={overlay.toolLabel}>Subtitles</span></button>
+            <span className={overlay.toolDivider} aria-hidden="true" />
+            <button className={overlay.toolButton} type="button" onClick={() => openSheet("settings")} aria-label="Playback settings" aria-haspopup="dialog" aria-expanded={settingsOpen} title="Playback settings"><PlayerIcon name="settings" /><span className={overlay.toolLabel}>Settings</span></button>
+            {pipSupported ? <><span className={overlay.toolDivider} aria-hidden="true" /><button className={`${overlay.toolButton} ${pipActive ? overlay.toolActive : ""}`} type="button" onClick={() => void togglePictureInPicture()} aria-label={pipActive ? "Exit picture in picture" : "Picture in picture"} title="Picture in picture"><PlayerIcon name="pip" /><span className={overlay.toolLabel}>PiP</span></button></> : null}
+            <span className={overlay.toolDivider} aria-hidden="true" />
+            <button className={overlay.toolButton} type="button" onClick={() => void toggleFullscreen()} aria-label={fullscreen ? "Exit full screen" : "Enter full screen"} title={fullscreen ? "Exit full screen" : "Full screen"}><PlayerIcon name={fullscreen ? "collapse" : "expand"} /><span className={overlay.toolLabel}>Fullscreen</span></button>
+          </div>
+        </div>
+        {subtitlesOpen ? <div className={overlay.sheet} role="dialog" aria-label="Audio and subtitles">
+          <div className={overlay.tabs} role="tablist">{(["audio", "subtitles"] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={mediaTab === tab} onClick={() => setMediaTab(tab)}>{tab === "audio" ? "Audio" : "Subtitles"}</button>)}<button type="button" className={overlay.sheetClose} onClick={() => setSubtitlesOpen(false)} aria-label="Close audio and subtitles"><PlayerIcon name="close" /></button></div>
+          {mediaTab === "audio" ? <div className={overlay.options}>{sessionDelivery?.delivery !== "torbox-direct" && sessionDelivery?.audioStreams.length ? sessionDelivery.audioStreams.map((stream) => <button key={stream.index} type="button" role="menuitemradio" aria-checked={sessionDelivery.selectedAudioStreamIndex === stream.index} onClick={() => void openSession(sessionDelivery.quality, stream.index)}><span className={overlay.radio} aria-hidden="true" /><span>{stream.title || stream.language || `Track ${stream.index}`}<small>{stream.codec}{stream.channels ? ` · ${stream.channels}ch` : ""}</small></span></button>) : <p className={overlay.sheetNote}>This stream plays its default audio track. Choosing a track is available when Novi relays or converts the file.</p>}</div>
+            : <div className={overlay.options}>
+              <button type="button" role="menuitemradio" aria-checked={subtitleChoice === "off"} onClick={() => chooseSubtitles("off")}><span className={overlay.radio} aria-hidden="true" /><span>Off</span></button>
+              <button type="button" role="menuitemradio" aria-checked={subtitleChoice === "english" && Boolean(subtitle.url)} disabled={!subtitle.url} onClick={() => chooseSubtitles("english")}><span className={overlay.radio} aria-hidden="true" /><span>{subtitle.label}</span></button>
+              {subtitle.canTryAnother ? <button type="button" className={overlay.textAction} disabled={subtitle.trying} onClick={() => { setSubtitleChoice("english"); subtitle.tryAnother(); }} title="Use a different English subtitle if these are out of sync">{subtitle.trying ? "Finding another subtitle…" : "Try another subtitle"}</button> : null}
+              <p className={overlay.sheetNote}>{subtitle.status}</p>
+            </div>}
+        </div> : null}
+        {settingsOpen ? <div className={overlay.sheet} role="dialog" aria-label="Playback settings">
+          <div className={overlay.sheetHeader}>{settingsPanel !== "main" ? <button type="button" className={overlay.sheetBack} onClick={() => setSettingsPanel("main")} aria-label="Back to playback settings"><PlayerIcon name="back" /></button> : null}<strong>{settingsPanel === "speed" ? "Playback speed" : settingsPanel === "fit" ? "Fit" : settingsPanel === "quality" ? "Quality" : settingsPanel === "information" ? "Playback information" : "Playback settings"}</strong><button type="button" className={overlay.sheetClose} onClick={() => setSettingsOpen(false)} aria-label="Close playback settings"><PlayerIcon name="close" /></button></div>
+          {settingsPanel === "main" ? <div className={overlay.rows}>
+            <button type="button" onClick={() => setSettingsPanel("speed")}><PlayerIcon name="speed" /><span>Playback speed</span><em>{speedLabel(playbackRate)}</em><PlayerIcon name="chevron" /></button>
+            <button type="button" onClick={() => setSettingsPanel("fit")}><PlayerIcon name="fit" /><span>Fit</span><em>{FITS.find(option => option.id === fit)?.label}</em><PlayerIcon name="chevron" /></button>
+            <button type="button" onClick={() => setSettingsPanel("quality")}><PlayerIcon name="quality" /><span>Quality</span><em>{sessionDelivery ? qualityLabel(sessionDelivery.quality, sessionDelivery.delivery === "torbox-direct") : "Auto"}</em><PlayerIcon name="chevron" /></button>
+            <button type="button" role="switch" aria-checked={locked} onClick={lockScreen}><PlayerIcon name="lock" /><span>Screen lock</span><i className={overlay.switch} aria-hidden="true" /></button>
+            <button type="button" onClick={() => setSettingsPanel("information")}><PlayerIcon name="info" /><span>Playback information</span><em /><PlayerIcon name="chevron" /></button>
+          </div> : settingsPanel === "speed" ? <div className={overlay.options}>{SPEEDS.map(rate => <button key={rate} type="button" role="menuitemradio" aria-checked={playbackRate === rate} onClick={() => { setPlaybackRate(rate); setSettingsPanel("main"); }}><span className={overlay.radio} aria-hidden="true" /><span>{speedLabel(rate)}</span></button>)}</div>
+          : settingsPanel === "fit" ? <div className={overlay.options}>{FITS.map(option => <button key={option.id} type="button" role="menuitemradio" aria-checked={fit === option.id} onClick={() => { setFit(option.id); setSettingsPanel("main"); }}><span className={overlay.radio} aria-hidden="true" /><span>{option.label}<small>{option.detail}</small></span></button>)}</div>
+          : settingsPanel === "quality" ? <div className={overlay.options}>{(sessionDelivery?.qualityOptions??["auto","original"]).map((quality)=><button key={quality} type="button" aria-pressed={sessionDelivery?.quality===quality} onClick={()=>void openSession(quality,sessionDelivery?.selectedAudioStreamIndex??null)}>{qualityLabel(quality, sessionDelivery?.delivery === "torbox-direct")} {sessionDelivery?.quality===quality?<b>✓</b>:null}</button>)}</div>
+          : <div className={overlay.info}><dl><div><dt>Delivery</dt><dd>{sessionDelivery?.delivery === "torbox-direct" ? "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"}</dd></div><div><dt>Source</dt><dd>{activeAssetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl>{sessionDelivery?.delivery === "torbox-direct" ? <button type="button" className={overlay.textAction} onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</div>}
+        </div> : null}
       </div> : null}
     </section>
   </main>;
 }
 
+type RemotePlaybackLike = { prompt?: () => Promise<void>; watchAvailability?: (callback: (available: boolean) => void) => Promise<number>; cancelWatchAvailability?: (id?: number) => Promise<void> };
+/** End of the buffered range that contains the playhead, on the displayed timeline. */
+function bufferedAhead(media: HTMLMediaElement, position: number) {
+  try {
+    const ranges = media.buffered;
+    for (let index = 0; index < ranges.length; index++) {
+      if (ranges.start(index) <= media.currentTime + 0.5 && ranges.end(index) >= media.currentTime) return position + Math.max(0, ranges.end(index) - media.currentTime);
+    }
+  } catch { /* Buffer ranges are a visual hint only. */ }
+  return position;
+}
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+const FITS = [{ id: "contain", label: "Original", detail: "Show the whole picture" }, { id: "cover", label: "Zoom", detail: "Fill the screen, cropping edges" }, { id: "fill", label: "Stretch", detail: "Fill the screen, distorting shape" }] as const;
+function speedLabel(rate: number) { return rate === 1 ? "Normal" : `${rate}×`; }
 function updateMediaSessionPosition(position: number, duration: number, playbackRate: number) {
   if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function" || !Number.isFinite(duration) || duration <= 0) return;
   try { navigator.mediaSession.setPositionState({ duration, playbackRate, position: Math.min(Math.max(position, 0), duration) }); } catch { /* Position state is an enhancement, not a playback requirement. */ }
@@ -928,7 +1070,22 @@ function deliveryInformation(sessionDelivery: SessionDelivery | null, compatible
   return `${route} · ${origin}${file}${playing}`;
 }
 function qualityLabel(value:QualityChoice,direct=false){return value==="auto"?(direct?"Auto · original file":"Auto · match connection"):value==="original"?"Original quality":`${value}p`}
-function PlayerIcon({ name }: { name: "play" | "pause" | "volume" | "muted" | "expand" | "collapse" | "close" | "rewind" | "forward" | "settings" }) {
+type PlayerIconName = "play" | "pause" | "volume" | "muted" | "expand" | "collapse" | "close" | "rewind" | "forward" | "settings"
+  | "back" | "versions" | "cast" | "captions" | "pip" | "lock" | "speed" | "fit" | "quality" | "info" | "chevron" | "fastRewind" | "fastForward";
+const OUTLINE = { fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" } as const;
+function PlayerIcon({ name }: { name: PlayerIconName }) {
+  if (name === "back") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" {...OUTLINE} strokeWidth={2.2} /></svg>;
+  if (name === "chevron") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6" {...OUTLINE} /></svg>;
+  if (name === "versions") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="14" height="10" rx="2" {...OUTLINE} /><rect x="7" y="9" width="14" height="10" rx="2" {...OUTLINE} /></svg>;
+  if (name === "cast") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5M3 13a6 6 0 0 1 6 6M3 16.5A2.5 2.5 0 0 1 5.5 19" {...OUTLINE} /><circle cx="3.5" cy="19" r="1" fill="currentColor" /></svg>;
+  if (name === "captions") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" {...OUTLINE} /><path d="M10.5 10.2a2.3 2.3 0 1 0 0 3.6M17 10.2a2.3 2.3 0 1 0 0 3.6" {...OUTLINE} /></svg>;
+  if (name === "pip") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5" {...OUTLINE} /><rect x="13" y="13" width="8" height="6" rx="1.5" fill="currentColor" /></svg>;
+  if (name === "lock") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2" {...OUTLINE} /><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" {...OUTLINE} /><circle cx="12" cy="15.5" r="1.3" fill="currentColor" /></svg>;
+  if (name === "speed") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18a8 8 0 1 1 14 0" {...OUTLINE} /><path d="m12 13 4-4" {...OUTLINE} /><circle cx="12" cy="13" r="1.4" fill="currentColor" /></svg>;
+  if (name === "fit") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4H4v4M16 4h4v4M8 20H4v-4M16 20h4v-4" {...OUTLINE} /></svg>;
+  if (name === "quality") return <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" {...OUTLINE} /><path d="M7.5 9.5v5M10.5 9.5v5M7.5 12h3M14 9.5h1.7a2.5 2.5 0 0 1 0 5H14z" {...OUTLINE} /></svg>;
+  if (name === "info") return <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" {...OUTLINE} /><path d="M12 11v5" {...OUTLINE} /><circle cx="12" cy="8" r="1.1" fill="currentColor" /></svg>;
+  if (name === "fastRewind" || name === "fastForward") return <svg viewBox="0 0 24 24" aria-hidden="true"><g transform={name === "fastForward" ? "translate(24 0) scale(-1 1)" : undefined}><path d="M11 6v12L3 12zM21 6v12l-8-6z" fill="currentColor" /></g></svg>;
   if (name === "close") return <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>;
   if (name === "rewind" || name === "forward") return <svg viewBox="0 0 32 32" aria-hidden="true"><g transform={name === "forward" ? "translate(32 0) scale(-1 1)" : undefined}><path d="M7 9a11.5 11.5 0 1 1-2 12M7 3v6h6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></g><text x="17" y="21" textAnchor="middle" fontSize="11" fontWeight="700" fill="currentColor">15</text></svg>;
   if (name === "play") return <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m10 6 16 10-16 10z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" /></svg>;

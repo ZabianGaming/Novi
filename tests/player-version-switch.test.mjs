@@ -30,14 +30,14 @@ export function versionPlayerFixture(title = "Example", jitter = false, cloud = 
     "./codec-experience":{avoidJitteryCodec:codec=>requests.push({kind:"learn-codec",codec})},
     react:{useSyncExternalStore:(_subscribe,snapshot)=>snapshot(),useState:state,useRef:initial=>state(()=>({current:initial}))[0],useEffect:fn=>{if(!initialized)effects.push(fn);},useMemo:fn=>fn(),useCallback:fn=>fn,useImperativeHandle:()=>{}},
     "react/jsx-runtime":{jsx,jsxs:jsx,Fragment:Symbol.for("react.fragment")},
-    "./watch.module.css":{default:new Proxy({},{get:(_target,name)=>name})},
+    "./watch.module.css":{default:new Proxy({},{get:(_target,name)=>name})},"./overlay.module.css":{default:new Proxy({},{get:(_target,name)=>name})},
     "./direct-delivery":{DirectCopyRecovery,DirectDeliveryRecovery,PreparedDirectLink,refreshDirectDelivery:(id,signal)=>{requests.push({kind:"renewal",id});return renew(id,signal);}},"./startup-recovery":{StartupRecovery},
     "./session-request":{webPlaybackRequest,PlaybackSessionRequestError},
     "./timeline":{playbackTimeline,seekPlayback},
     "./captions":captions,"./scrub":{createScrubber},
     "../playback-history":{syncPlaybackHistory:async()=>{},currentResumeGeneration:()=>0,playbackKey:()=>"movie:1",readPlaybackHistory:()=>[],savePlaybackProgress:()=>requests.push({kind:"progress"})},
     "../client-device":{measuredWebDeviceForPlayback:()=>({id:"device"})},
-    "./click-actions":{createPlayerClickActions:()=>({cancel(){}})},
+    "./click-actions":{createPlayerClickActions:()=>({cancel(){}}),createTouchTapSeek:()=>({tap(){},cancel(){}})},
     "./sdr-recovery":{findCompatibleDirectPlayback:async(...args)=>{replacements.push(args);if(failReplacement)throw new Error("No replacement currently available");if(launch.findReplacement)return launch.findReplacement(...args);return {sourceId:"source_torbox_2_0",canonicalItemId:"item_movie_tvdb_1",href:"/watch/2/0?resumePosition=567.25"};}},
     "../torbox-retry":{fetchWithTorBoxRetry:async(url,init)=>{requests.push({url,...init}); const override = launch.delivery?.(JSON.parse(init.body)); if (override) return override; if (JSON.parse(init.body).providerStreaming) return conversionStatus === 201 ? Response.json({delivery:"torbox-direct",providerStreaming:true,selectedSourceId:"source_torbox_1_0",playSessionId:"converted-session",streamUrl:"https://media.fixture/converted.m3u8",method:"video-transcode",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]}) : Response.json({type:conversionStatus === 409 ? "https://novi.local/problems/torbox_output_unsupported" : "https://novi.local/problems/torbox_output_unavailable",detail:"Conversion unavailable"}, {status:conversionStatus});return Response.json({delivery:"torbox-direct",selectedSourceId:"source_torbox_2_0",playSessionId:"new-session",streamUrl:"https://media.fixture/two",method:"direct-play",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"]});}},
   };
@@ -121,20 +121,20 @@ test("TV presentation uses the same video, seek path and final progress flush", 
 
 test("manual replacement learns a struggling codec before requesting the next version", async()=>{
   const fixture=versionPlayerFixture("Example",true);
-  fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  fixture.find(node=>node.type==="button"&&node.props?.["aria-label"]==="Try another version").props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(fixture.requests[0].kind,"learn-codec");
   assert.equal(fixture.requests[0].codec,"hevc");
   assert.equal(fixture.replacements.length,1);
   const smooth=versionPlayerFixture();
-  smooth.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  smooth.find(node=>node.type==="button"&&node.props?.["aria-label"]==="Try another version").props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(smooth.requests.some(row=>row.kind==="learn-codec"),false);
 });
 
 test("player switch saves the offset before detaching, stops old delivery, rejects it and prevents double clicks",async()=>{
   const fixture=versionPlayerFixture();
-  const button=fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version");
+  const button=fixture.find(node=>node.type==="button"&&node.props?.["aria-label"]==="Try another version");
   button.props.onClick();button.props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(fixture.replacements.length,1);
@@ -150,10 +150,10 @@ test("player switch saves the offset before detaching, stops old delivery, rejec
 
 test("retrying a failed version switch retains the captured position after the old media clock resets",async()=>{
   const fixture=versionPlayerFixture();fixture.failReplacement(true);
-  fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  fixture.find(node=>node.type==="button"&&node.props?.["aria-label"]==="Try another version").props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
   fixture.failReplacement(false);
-  const retry=fixture.find(node=>node.type==="button"&&node.props?.children==="Try another version");
+  const retry=fixture.find(node=>node.type==="button"&&node.props?.["aria-label"]==="Try another version");
   assert.equal(retry.props.disabled,false);retry.props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(fixture.replacements.length,2);assert.equal(fixture.replacements[1][5],567.25);
@@ -163,7 +163,7 @@ test("retrying a failed version switch retains the captured position after the o
 test("cloud version replacement preserves offset and opens only direct delivery", async () => {
   const f = versionPlayerFixture("Cloud example", false, true);
   assert.equal(f.find(node => node.type === "button" && node.props?.children === "Try streaming through Novi"), undefined);
-  f.find(node => node.type === "button" && node.props?.children === "Try another version").props.onClick();
+  f.find(node => node.type === "button" && node.props?.["aria-label"]==="Try another version").props.onClick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(f.replacements[0][5], 567.25);
   const opened = f.requests.filter(row => row.url?.includes("playback-info"));
@@ -263,6 +263,7 @@ test("quality reopening retains the provider delivery route instead of retrying 
   f.setSession({providerStreaming:true,method:"video-transcode"});
   const settings=f.find(node=>node.type==="button"&&node.props?.['aria-label']==="Playback settings");
   settings.props.onClick();
+  f.find(node=>node.type==="button"&&Array.isArray(node.props?.children)&&node.props.children.some(child=>child?.props?.children==="Quality")).props.onClick();
   const original=f.find(node=>node.type==="button"&&Array.isArray(node.props?.children)&&node.props.children[0]==="Original quality");
   original.props.onClick();
   await new Promise(resolve=>setImmediate(resolve));
@@ -309,7 +310,7 @@ test("late renewal responses cannot replace a manually selected version",async()
   const f=versionPlayerFixture();let finish;
   f.renew(()=>new Promise(resolve=>{finish=resolve;}));
   const background=f.refresh(false);
-  f.find(node=>node.type==="button"&&node.props?.children==="Try another version").props.onClick();
+  f.find(node=>node.type==="button"&&node.props?.["aria-label"]==="Try another version").props.onClick();
   await new Promise(resolve=>setImmediate(resolve));f.render();
   finish({url:"https://media.fixture/stale",refreshAfterSeconds:600});await background;
   assert.equal(f.delivery().id,"new-session");assert.notEqual(f.delivery().url,"https://media.fixture/stale");

@@ -38,7 +38,21 @@ Removal writes the existing account dismissal (`novi_continue_dismissals`), as
 the card menu does. Progress, completion and history are kept; Resume still
 resumes on the title page, and any newer playback returns the title to the row.
 
+## Web playback overlay redesign
+
+Built from the owner's mockups (2026-11-30). Markup lives in `app/watch/player.tsx`
+(kept inline so the player fixture tests can walk it); styles are in
+`app/watch/overlay.module.css` with `watch.module.css` still owning fade and
+pointer-events. TV (`TvPlayerControls`) and native-controls mode are unchanged.
+
+- Cast appears only when the browser reports a device (Remote Playback API or
+  AirPlay); MSE/HLS.js streams usually cannot cast. PiP appears only where supported.
+- The version icon keeps today's behavior (reject this copy, resume another).
+  A list of saved versions inside the player, as in the mockup, is a follow-up.
+- Deliberately left out: the thumbnail scrub preview (owner deferred it), the
+  top-right "more" menu (Settings covers it), and the centered "Novi" wordmark.
+
 ## Next on this branch
 
-- Video overlay UI refresh (web and TV players).
+- TV player overlay refresh, if wanted.
 - Further cross-platform cleanup as issues are found.
