@@ -13,6 +13,8 @@
   again returns it to the row (#36).
 - Show Start over beside Resume on mobile title pages, which had hidden it.
   On desktop and mobile it is now a full-size outlined button with a restart icon.
+- Use the square Novi mark as the Home Screen icon on iPhone and Android instead
+  of a generic letter tile. Saved shortcuts update once removed and re-added.
 
 ## 2026-11-29 - Offer Next Episode in the final minute
 

@@ -62,4 +62,4 @@ function secure<T extends Response>(response:T,request:NextRequest){if(!sharedTv
 
 // Brand assets must stay reachable signed-out: the login page itself renders
 // them, and a redirected favicon simply shows no icon.
-export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|og.png|novi-logo.png).*)"] };
+export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|apple-touch-icon.png|icon-192.png|icon-512.png|manifest.webmanifest|og.png|novi-logo.png).*)"] };
