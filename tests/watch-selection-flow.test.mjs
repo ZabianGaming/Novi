@@ -14,6 +14,7 @@ import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { acceptsDynamicRange, dynamicRangeFileHint } from "../modules/profiles/dynamic-range.ts";
+import * as titleAliases from "../modules/acquisition/title-aliases.ts";
 
 class SavedMediaError extends Error { constructor(missingMigration) { super("Storage unavailable"); this.missingMigration = missingMigration; } }
 const hash = "a".repeat(40);
@@ -60,7 +61,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
     "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
     "./torrent-hash.ts": { magnetInfoHash }, "./cloud-queue.ts": { assertQueueLease: async () => {} },
-    "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
+    "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
       counts.searches++; onSearch?.();
       queries.push([query, scope]);
       if (discovery) {

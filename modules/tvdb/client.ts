@@ -20,7 +20,7 @@ interface ApiResponse<T> { status?: string; data?: T; }
 export interface MovieCollectionReference { id: number; name: string; isOfficial: boolean; }
 interface BaseRecord { id?: number; tvdb_id?: string; name?: string; name_translated?: string; slug?: string; image?: string; image_url?: string; thumbnail?: string; primary_image?: string; year?: string; firstAired?: string; first_air_time?: string; first_release?: string; firstRelease?: string; lastAired?: string; overview?: string; overview_translated?: string[]; score?: number; type?: string; country?: string; primary_language?: string; translations?: Record<string, string>; lists?: MovieCollectionReference[]; }
 interface ExtendedRecord extends BaseRecord { runtime?: number; averageRuntime?: number; status?: { name?: string }; genres?: Array<{ name?: string }>; releases?: Array<{ date?: string; country?: string }>; remoteIds?: Array<{ id?: string; sourceName?: string; type?: number }>; episodes?: Array<{ id?: number; name?: string; overview?: string; number?: number; absoluteNumber?: number | null; seasonNumber?: number; image?: string; aired?: string; runtime?: number }>; }
-interface TranslationRecord { name?: string; overview?: string; language?: string; }
+interface TranslationRecord { name?: string; overview?: string; language?: string; aliases?: string[]; }
 interface EpisodePage { episodes?: ExtendedRecord["episodes"]; }
 
 export interface CatalogItem { tvdbId: number; mediaType: "series" | "movie"; name: string; slug: string | null; imageUrl: string | null; thumbnailUrl?: string | null; year: string | null; releaseDate: string | null; overview: string | null; score: number; searchSignals?: { status?: string | null; officialCollection?: boolean }; }
@@ -348,6 +348,12 @@ export class TvdbClient {
     });
     const tmdb = record.remoteIds?.find((remote) => remote.sourceName === "TheMovieDB.com" || remote.type === 10)?.id;
     return { ...normalize(record, mediaType), releaseDate: recordDate(record, mediaType), name: englishTitle?.name || record.name, overview: englishTitle?.overview || (mediaType === "movie" && (!record.primary_language || record.primary_language === "eng") ? record.overview : null) || null, tmdbId: tmdb && Number.isSafeInteger(Number(tmdb)) ? Number(tmdb) : null, imdbId: this.imdbRemoteId(record), runtime: positiveMinutes(record.runtime, record.averageRuntime), status: record.status?.name || null, genres: (record.genres ?? []).flatMap((genre) => genre.name ? [genre.name] : []), seasons: seasonNumbers.map((seasonNumber) => ({ seasonNumber, episodes: episodes.filter((episode) => episode.seasonNumber === seasonNumber) })) };
+  }
+
+  /** The English translation (name and aliases); shares getTitle's cached request. */
+  async englishTranslation(mediaType: "series" | "movie", id: number): Promise<{ name?: string; aliases?: string[] } | null> {
+    const record = await this.optional<TranslationRecord>(`${mediaType === "series" ? "series" : "movies"}/${id}/translations/eng`);
+    return record ? { name: record.name, aliases: Array.isArray(record.aliases) ? record.aliases.filter((alias): alias is string => typeof alias === "string") : [] } : null;
   }
 
   private async movieReleaseDate(id: number) { const record = await this.optional<ExtendedRecord>(`movies/${id}/extended`); return record ? recordDate(record, "movie") : null; }

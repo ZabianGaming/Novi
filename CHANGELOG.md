@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-01 - Match releases by TheTVDB title aliases
+
+- Automatic playback search now accepts releases named after any English
+  TheTVDB alias, not only the primary title. "Lioness" now finds the
+  "Special Ops Lioness" episodes and cached season packs it used to discard
+  as the wrong show, matching what manual search in Settings showed.
+- When an alias shares no search words with the primary title, Novi also
+  searches by the alias. Hosted Novi does this only after the primary search
+  returns nothing, to stay within Workers Free request limits.
+- Aliases come from the cached English translation the title page already
+  loads; if TheTVDB is slow or unavailable, playback matches on the primary
+  title as before.
+
 ## 2026-11-30 - UI cleanup: playback times, TV buttons, Continue Watching
 
 - Show long playback times as H:MM:SS on the standalone TV player and offline

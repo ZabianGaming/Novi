@@ -12,6 +12,7 @@ import { magnetInfoHash } from "./torrent-hash.ts";
 
 interface ReleaseSelectionInput extends HdrContext {
   title: string;
+  titleAliases?: readonly string[];
   year: string | null;
   imdbId?: string | null;
   mediaType: "series" | "movie";
@@ -48,7 +49,7 @@ export function rankEligibleReleases(candidates: NormalizedIndexerResult[], inpu
 export function isRelevantRelease(candidate: NormalizedIndexerResult, input: ReleaseSelectionInput, language?: NonNullable<SearchProfile["streaming"]>["releaseLanguage"]) {
   if (!acceptsPlaybackLanguage(candidate.title, input.isAnime, language, input.title, input.episodeName)) return false;
   if (language === "english" && candidate.languageTags?.some(tag => !acceptsPlaybackLanguage(`[${tag}]`, false, language))) return false;
-  if (!hasPlausibleMediaIntent(candidate.title, input.title, input.mediaType, input.year, candidate.providerId)) return false;
+  if (![input.title, ...(input.titleAliases ?? [])].some(title => hasPlausibleMediaIntent(candidate.title, title, input.mediaType, input.year, candidate.providerId))) return false;
   const complete = input.cachedPackSearch ? completeSeriesTitle(candidate.title) : null;
   const identity = evaluateIndexerRelease(complete ?? candidate.title, complete ? { ...input, season: null } : input, candidate.categories, candidate.providerId);
   if (!identity.accepted) return false;
