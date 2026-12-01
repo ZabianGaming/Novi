@@ -14,6 +14,12 @@
   4 local) to magnets, so those releases are cache-checked too.
 - Packs for a season that is still airing are no longer rejected for missing
   episodes that have not aired yet.
+- When background preparation moves a season onto a pack, it marks the
+  single-episode torrents Novi added for those episodes as superseded. The
+  weekly "Remove unused TorBox downloads" run removes them without the usual
+  14-day wait, unless someone watched through them in the last day. Saved
+  versions, default sources, AirLock and torrents added outside Novi stay
+  protected. Needs migration 202612010001.
 
 - Automatic playback search now accepts releases named after any English
   TheTVDB alias, not only the primary title. "Lioness" now finds the

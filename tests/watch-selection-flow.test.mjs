@@ -26,6 +26,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   const stages = [];
   const stored = [];
   const added = [];
+  const superseded = [];
   const queries = [];
   const packs = [];
   const dependencies = {
@@ -41,7 +42,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null, publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
-    "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }) },
+    "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }), markSupersededTorrents: async ids => superseded.push(...ids) },
     "./torbox-file-references.ts": {
       readTorBoxFileReference: async () => reference,
       rememberTorBoxFile: async (_input, value) => stored.push(value),
@@ -89,7 +90,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   };
   const context = { exports: {}, AbortSignal, process: { env: { NOVI_POLICY_STORE: library || discovery?.seasonPack ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, added, queries, packs, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, added, superseded, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
 const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
@@ -226,6 +227,7 @@ test("background preparation prefers and consolidates a full cached season while
   assert.equal(background.counts.creates, 1);
   assert.deepEqual(background.packs[0].coverage, [10001, 10002, 10003]);
   assert.deepEqual(background.stored.map(row => [row.item_key, row.torrent_id, row.file_id]), [["episode-1", 99, 1], ["episode-2", 99, 2], ["episode-3", 99, 3]]);
+  assert.deepEqual(background.superseded, [1], "the single the pack replaces is marked for cleanup");
   const foreground = fixture([single], true, [], undefined, undefined, undefined, discovery);
   assert.equal((await foreground.start(nextEpisode)).streamHref, "/watch/1/2");
   assert.equal(foreground.counts.searches, 0);
@@ -234,6 +236,7 @@ test("background preparation prefers and consolidates a full cached season while
   assert.equal((await incomplete.start(nextEpisode, options)).streamHref, "/watch/1/2");
   assert.equal(incomplete.counts.creates, 0);
   assert.equal(incomplete.packs.length, 0);
+  assert.deepEqual(incomplete.superseded, []);
 });
 
 test("next-episode preparation remembers a ready TorBox file only for the submitted hash", async () => {
@@ -500,4 +503,23 @@ test("Watch records only torrents it adds itself, for the weekly TorBox cleanup"
  const existing = fixture([preparing]);
  await existing.start();
  assert.deepEqual(existing.added, [], "a release already in the account is never recorded as Novi's");
+});
+
+test("only single-episode copies of the covered episodes count as superseded by a pack", () => {
+  const { supersededSingles } = fixture([]).exports;
+  const file = (id, name) => ({ ...ready.files[0], id, name });
+  const pack = { ...ready, id: 99, hash: "b".repeat(40), name: "Example.S01.1080p", files: [1, 2, 3].map(id => file(id, `Example.S01E0${id}.1080p.mp4`)) };
+  const single = (id, name, extra = {}) => ({ ...ready, id, hash: String(id).repeat(40).slice(0, 40), name, files: [file(0, `${name}.mp4`)], ...extra });
+  const downloads = [pack,
+    single(2, "Example.S01E02.1080p.x264"),
+    single(3, "Example.S01E03.720p"),
+    single(4, "Example.S01E04.1080p"),
+    single(5, "Example.S02E01.1080p"),
+    single(6, "Other.Show.S01E02.1080p"),
+    { ...single(7, "Example.S01E01-E02.1080p"), files: [file(0, "Example.S01E01.mp4"), file(1, "Example.S01E02.mp4")] },
+    single(8, "Example.S01E01.1080p", { hash: pack.hash })];
+  const input = { title: "Example", year: "2020", mediaType: "series", season: 1, episode: 2, tvdbId: 1, query: "Example S01E02", scope: "next episode" };
+  assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], input)], [2, 3],
+    "not uncovered episodes, other seasons, other shows, multi-episode torrents or the pack itself");
+  assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], { ...input, season: null })], []);
 });

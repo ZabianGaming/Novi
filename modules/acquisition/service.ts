@@ -46,7 +46,7 @@ import { setAssetSourcesAvailability } from "../media-sources/cloud-store.ts";
 import { listKeptRetentionPolicies, type RetentionTarget } from "../library/retention.ts";
 import { lookupCuratedTorrent, promoteCuratedTorrent, publishPreparedSeasonPack, replacedCuratedHashes, type CuratedTorrent } from "./curated-torrents.ts";
 import { readTorBoxFileReference, rememberTorBoxFile, writeTorBoxFileReferences } from "./torbox-file-references.ts";
-import { recordAddedTorrent } from "./added-torrents.ts";
+import { markSupersededTorrents, recordAddedTorrent } from "./added-torrents.ts";
 import { listSavedMedia, SavedMediaError } from "./saved-media-store.ts";
 import { editionMatches, fileEditionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
 
@@ -182,6 +182,7 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
         writeTorBoxFileReferences(references).catch(() => undefined),
         publishPreparedSeasonPack(input, preset, files.map(entry => season * 10000 + entry.episode),
           { hash, magnet, title: download.name, size: download.size }, score),
+        markSupersededTorrents(supersededSingles(downloads, download, files.map(entry => entry.episode), input)),
       ]);
     }
     return { state: "ready", streamHref: `/watch/${download.id}/${wanted.file.id}`, jobId: String(download.id), providerName: "TorBox",
@@ -248,6 +249,23 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
   }
   if (!ready?.ready || ready.hash !== hash) return pending;
   return await finalizePack(ready, candidate.sourceUrl!, candidateScore(candidate, profile, null, input)) ?? pending;
+}
+
+/** Single-episode torrents in the account for episodes the adopted pack now
+ * covers. Only torrents Novi recorded adding can be marked, so anything added
+ * in TorBox itself is unaffected. */
+export function supersededSingles(downloads: TorBoxDownload[], pack: TorBoxDownload, covered: readonly number[], input: AcquisitionInput) {
+  if (!input.season) return [];
+  return downloads.flatMap(download => {
+    if (download.id === pack.id || !download.hash || download.hash === pack.hash || mainVideoFiles(download).length !== 1) return [];
+    const episode = covered.find(number => {
+      const selection = { ...input, episode: number, episodeName: null, absoluteEpisode: null };
+      const file = selectMediaFile(download, input.season, number, null, selection);
+      return file && matchesEpisodeFile(file.name, input.season!, number)
+        && [download.name, movieBasename(file.name)].some(name => evaluateReleaseIdentity(name, { ...selection, year: null }).accepted);
+    });
+    return episode === undefined ? [] : [download.id];
+  });
 }
 
 async function checkSubmittedFile(client: TorBoxClient, input: AcquisitionInput, state: WatchState, hash: string | null | undefined, deadline?: number) {
