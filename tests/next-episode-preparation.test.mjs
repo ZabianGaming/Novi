@@ -242,9 +242,11 @@ test("season pack coverage leaves out episodes that have not aired yet", async (
   const session = { id: "session_airing", itemId: first, sourceId: "source_torbox_9_0", userId: "viewer", deviceId: "device", plan: { method: "direct-play" } };
   const airing = show("2020-02-01");
   airing.seasons[0].episodes.push(entry(2, 3, "2099-01-01"), entry(2, 4, null));
+  airing.seasons[0].episodes[1].runtimeMinutes = 70;
   const f = fixture(airing);
   f.prepareAfterPlaybackStarts(session);
   await Promise.all(f.pending);
   assert.deepEqual([...f.calls[0].options.seasonEpisodes], [1, 2]);
   assert.equal(f.calls[0].input.seasonEpisodeCount, 2);
+  assert.deepEqual({ ...f.calls[0].input.episodeRuntimes }, { 2: 70 }, "each episode keeps its own runtime for pack sizing");
 });

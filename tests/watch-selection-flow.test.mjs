@@ -38,7 +38,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     } },
     "../deployment/profile.ts": { deploymentMode: () => "cloud" },
     "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: () => Boolean(discovery?.seasonPack) },
+    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
     "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null, publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
@@ -237,6 +237,24 @@ test("background preparation prefers and consolidates a full cached season while
   assert.equal(incomplete.counts.creates, 0);
   assert.equal(incomplete.packs.length, 0);
   assert.deepEqual(incomplete.superseded, []);
+});
+
+test("a season pack sizes each episode against its own runtime, so a long finale is not rejected", async () => {
+  const packHash = "b".repeat(40);
+  const release = magnet("Example.S01.COMPLETE.1080p.x264", "b");
+  const files = [1, 2, 3].map(id => ({ ...ready.files[0], id, name: `Example.S01E0${id}.1080p.x264.mp4`, size: id === 3 ? 2e9 : 1e9 }));
+  const prepared = { ...ready, id: 99, name: release.title, hash: packHash, files };
+  // Accept a file at most 1.5 GB per 45 minutes of that episode's runtime.
+  const acceptPackFile = (_title, size, context) => size <= 1.5e9 * (context.runtimeMinutes ?? 45) / 45;
+  const discovery = { seasonPack: true, acceptPackFile, results: { season: [release] }, files: new Map([[packHash, files]]), prepared };
+  const options = { nextEpisode: true, seasonEpisodes: [1, 2, 3] };
+  const episodeInput = { ...nextEpisode, runtimeMinutes: 45 };
+  const judgedByNext = fixture([], true, [], undefined, undefined, undefined, discovery);
+  await judgedByNext.start(episodeInput, options).catch(() => null);
+  assert.equal(judgedByNext.packs.length, 0, "without per-episode runtimes the 90-minute finale is judged as 45 minutes");
+  const perEpisode = fixture([], true, [], undefined, undefined, undefined, discovery);
+  assert.equal((await perEpisode.start({ ...episodeInput, episodeRuntimes: { 1: 45, 2: 45, 3: 90 } }, options)).streamHref, "/watch/99/2");
+  assert.deepEqual(perEpisode.packs[0].coverage, [10001, 10002, 10003]);
 });
 
 test("next-episode preparation remembers a ready TorBox file only for the submitted hash", async () => {

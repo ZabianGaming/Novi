@@ -8,6 +8,10 @@
   cached Lioness S02 packs were rejected) and every episode was added on its
   own. Each pack file now only needs to be between half and twice the size
   target, not SD (1080p or better on Cinema), and match the HDR preference.
+- Each pack file is now sized against its own episode's runtime. Every file
+  was judged by the next episode's runtime, so a long finale looked oversized:
+  the only Lioness S03 pack playable in Chrome on Balanced was rejected for
+  its 70-minute episode 8.
 - Among qualifying packs, Novi picks the one that plays most directly on the
   device and fits the size target best, rather than the first search result.
 - Pack and next-episode searches resolve a few link-only results (2 hosted,

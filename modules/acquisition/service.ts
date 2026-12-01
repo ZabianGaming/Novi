@@ -51,7 +51,7 @@ import { listSavedMedia, SavedMediaError } from "./saved-media-store.ts";
 import { editionMatches, fileEditionMatches, mappedFile, type Edition, type SavedMediaVersion } from "./saved-media-types.ts";
 
 /** `serverPlaybackSettings` (set by the route, never from a request body), `qualityProfile` and `versionRows` are read once by playbackSelection and reused for the rest of the request. */
-export interface AcquisitionInput extends HdrContext { serverPlaybackSettings?: { preferConservativeFormats: boolean }; qualityProfile?: SearchProfile; versionRows?: Awaited<ReturnType<typeof readVersions>>; savedVersionId?: string; preferredVersionId?: string; preferredSourceHash?: string; edition?: Edition; requestedEdition?: Edition | null; manualVersions?: SavedMediaVersion[]; manualLibraryVersions?: SavedMediaVersion[]; successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; titleAliases?: string[]; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
+export interface AcquisitionInput extends HdrContext { serverPlaybackSettings?: { preferConservativeFormats: boolean }; qualityProfile?: SearchProfile; versionRows?: Awaited<ReturnType<typeof readVersions>>; savedVersionId?: string; preferredVersionId?: string; preferredSourceHash?: string; edition?: Edition; requestedEdition?: Edition | null; manualVersions?: SavedMediaVersion[]; manualLibraryVersions?: SavedMediaVersion[]; successfulVersionHashes?: string[]; rejectedVersionHashes?: string[]; skipSavedVersions?: boolean; providerStreaming?: boolean; episodeName?: string | null; preferConservativeFormats?: boolean; download?: boolean; directOnly?: boolean; deviceProfile?: DeviceProfile; devicePlatform?: string | null; qualityWeights?: StreamingContext["qualityWeights"]; preferSdr?: boolean; deviceId?: string; excludedSources?: string[]; runtimeMinutes?: number | null; episodeRuntimes?: Readonly<Record<number, number>>; seasonEpisodeCount?: number | null; streamingProfile?: StreamingProfile; tvdbId: number; mediaType: "series" | "movie"; title: string; titleAliases?: string[]; year: string | null; imdbId?: string | null; season?: number | null; episode?: number | null; absoluteEpisode?: number | null; isAnime?: boolean; minimumAudioTier?: number; preferCompatible?: boolean; scope: string; query: string; userId?: string | null; }
 export interface WatchState { providerName?: string; releaseTitle?: string; rejectedSource?: string; state: "ready" | "preparing" | "missing" | "incompatible"; streamHref?: string; jobId?: string | null; progress?: number; detail: string; }
 interface AcquisitionRow { id: string; tvdb_id: number; media_type: string; title: string; scope: string; query: string; mode: string; state: string; provider_id: string | null; release_title: string | null; torbox_job_id: string | null; torrent_id: number | null; file_id: number | null; storage_key: string | null; detail: string | null; is_anime: number; episode_map: string; minimum_audio_tier: number; created_at: string; updated_at: string; }
 
@@ -148,7 +148,7 @@ function verifiedSeasonFiles(download: TorBoxDownload, input: AcquisitionInput, 
   const ids = new Set<number>();
   const files: Array<{ episode: number; file: TorBoxFile }> = [];
   for (const episode of episodes) {
-    const selection = { ...input, episode, episodeName: null, absoluteEpisode: null };
+    const selection = packEpisodeInput(input, episode);
     const file = selectMediaFile(download, input.season, episode, null, selection);
     if (!file || ids.has(file.id) || !matchesEpisodeFile(file.name, input.season, episode) ||
       !acceptableSeasonPackFile(`${download.name} ${file.name}`, file.size, profile, {
@@ -161,6 +161,12 @@ function verifiedSeasonFiles(download: TorBoxDownload, input: AcquisitionInput, 
     files.push({ episode, file });
   }
   return files.some(entry => entry.episode === input.episode) ? files : null;
+}
+
+/** One episode of a season pack, sized against that episode's own runtime: a
+ * long finale must not be judged by the next episode's length. */
+function packEpisodeInput(input: AcquisitionInput, episode: number): AcquisitionInput {
+  return { ...input, episode, episodeName: null, absoluteEpisode: null, runtimeMinutes: input.episodeRuntimes?.[episode] ?? input.runtimeMinutes };
 }
 
 async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, downloads: TorBoxDownload[],
@@ -226,7 +232,7 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
     const wanted = covered?.find(entry => entry.episode === input.episode);
     if (!covered || !wanted) return [];
     const fit = covered.reduce((total, { episode, file }) => total + streamingFit(`${candidate.title} ${file.name}`, file.size, profile.streaming,
-      { ...input, episode, individualFile: true, hdrCapabilities: undefined }), 0) / covered.length;
+      { ...packEpisodeInput(input, episode), individualFile: true, hdrCapabilities: undefined }), 0) / covered.length;
     return [{ hash, candidate, index, fit, delivery: cachedDeliveryPriority(wanted.file.name, candidate.title, input) }];
   }).sort((a, b) => b.delivery - a.delivery || b.fit - a.fit || a.index - b.index);
   const best = verified[0];

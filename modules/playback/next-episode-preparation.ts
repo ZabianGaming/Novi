@@ -81,6 +81,7 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
           isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
           season: next.seasonNumber, episode: next.episodeNumber, absoluteEpisode: next.absoluteNumber, episodeName: next.name,
           runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: numberedEpisodes.length,
+          episodeRuntimes: Object.fromEntries(seasonEpisodes.flatMap(entry => entry.runtimeMinutes && entry.runtimeMinutes > 0 ? [[entry.episodeNumber, entry.runtimeMinutes]] : [])),
           scope: "next episode", query, userId: session.userId, deviceId: session.deviceId, deviceProfile: device.profile, devicePlatform: device.platform,
           serverPlaybackSettings: settings, streamingProfile, directOnly: session.plan.method === "direct-play",
           hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs),
