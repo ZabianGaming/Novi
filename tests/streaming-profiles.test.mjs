@@ -74,3 +74,23 @@ test("system weights change real release ranking for a user's selected profile",
   const context={runtimeMinutes:180,individualFile:true};
   assert.ok(streamingFit(uhd.title,uhd.size,DEFAULT_STREAMING_PROFILE,{...context,qualityWeights:selected})>streamingFit(hd.title,hd.size,DEFAULT_STREAMING_PROFILE,{...context,qualityWeights:selected}));
 });
+
+test("season pack files need a sensible size and resolution, not the ideal single-file target", async () => {
+  const { acceptableSeasonPackFile, nearStreamingTarget } = await import("../modules/profiles/streaming-profile.ts");
+  const balanced = { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" };
+  const episode = { mediaType: "series", runtimeMinutes: 46, individualFile: true };
+  const file = (name, gb) => [name, gb * 1e9, balanced, episode];
+  // Real Lioness S02 pack files: rejected by the near-ideal check, acceptable as a pack.
+  assert.equal(nearStreamingTarget(...file("Lioness.2023.S02E02.1080p.AMZN.mp4", 0.69)), false);
+  assert.equal(acceptableSeasonPackFile(...file("Lioness.2023.S02E02.1080p.AMZN.mp4", 0.69)), true);
+  assert.equal(acceptableSeasonPackFile(...file("Special.Ops.Lioness.S02E02.1080p.WEBRip.x265-KONTRAST.mp4", 0.95)), true);
+  assert.equal(acceptableSeasonPackFile(...file("Lioness.2023.S02E02.720p.x265-TiPEX.mkv", 0.45)), true);
+  // Far outside the size target, or SD.
+  assert.equal(acceptableSeasonPackFile(...file("Lioness.S02E02.2160p.HEVC-Vyndros.mkv", 2.76)), false);
+  assert.equal(acceptableSeasonPackFile(...file("Lioness.S02E02.1080p.x264.mkv", 0.3)), false);
+  assert.equal(acceptableSeasonPackFile(...file("Lioness.2023.S02E02.480p.x264-RUBiK.mkv", 0.39)), false);
+  // Cinema requires 1080p or better; an SDR-only preference rejects HDR files.
+  assert.equal(acceptableSeasonPackFile("Lioness.S02E02.720p.mkv", 3e9, { ...balanced, preset: "cinema", gbPerHour: 4 }, episode), false);
+  assert.equal(acceptableSeasonPackFile("Lioness.S02E02.2160p.HDR10.mkv", 3e9, { ...balanced, preset: "cinema", gbPerHour: 4, hdrPreference: "sdr" },
+    { ...episode, hdrCapabilities: { supportsHdr10: true } }), false);
+});

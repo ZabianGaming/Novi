@@ -1,6 +1,19 @@
 # Changelog
 
-## 2026-12-01 - Match releases by TheTVDB title aliases
+## 2026-12-01 - Match releases by TheTVDB title aliases; prefer season packs
+
+- Background next-episode preparation now switches to a cached season pack
+  when one fits your playback profile. The pack check demanded files within
+  a few percent of the ideal size, so real packs never qualified (all nine
+  cached Lioness S02 packs were rejected) and every episode was added on its
+  own. Each pack file now only needs to be between half and twice the size
+  target, not SD (1080p or better on Cinema), and match the HDR preference.
+- Among qualifying packs, Novi picks the one that plays most directly on the
+  device and fits the size target best, rather than the first search result.
+- Pack and next-episode searches resolve a few link-only results (2 hosted,
+  4 local) to magnets, so those releases are cache-checked too.
+- Packs for a season that is still airing are no longer rejected for missing
+  episodes that have not aired yet.
 
 - Automatic playback search now accepts releases named after any English
   TheTVDB alias, not only the primary title. "Lioness" now finds the

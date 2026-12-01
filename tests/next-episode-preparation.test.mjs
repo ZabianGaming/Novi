@@ -37,6 +37,7 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
     "../settings/cloud-policy-store.ts": { policyConnection: () => ({
       serverId: "home", client: { rpc: () => ({ abortSignal: async () => ({ data: claim }) }) },
     }) },
+    "../tvdb/release.ts": { isUpcomingRelease: ({ releaseDate }) => releaseDate > new Date().toISOString().slice(0, 10) },
     "../tvdb/client.ts": { TvdbClient: class { async getTitle() { if (title instanceof Error) throw title; return title; } } },
     "./settings.ts": { loadPlaybackSettings: async () => ({ maximumBitRate: 100 }) },
     "./prepared-episode-intro.ts": { prepareEpisodeIntro: async (...args) => {
@@ -235,4 +236,15 @@ test("the hosted claim is bounded, server scoped and unavailable to normal accou
     await db.exec("reset role; set role authenticated");
     await assert.rejects(claim(first), /permission denied/);
   } finally { await db.close(); }
+});
+
+test("season pack coverage leaves out episodes that have not aired yet", async () => {
+  const session = { id: "session_airing", itemId: first, sourceId: "source_torbox_9_0", userId: "viewer", deviceId: "device", plan: { method: "direct-play" } };
+  const airing = show("2020-02-01");
+  airing.seasons[0].episodes.push(entry(2, 3, "2099-01-01"), entry(2, 4, null));
+  const f = fixture(airing);
+  f.prepareAfterPlaybackStarts(session);
+  await Promise.all(f.pending);
+  assert.deepEqual([...f.calls[0].options.seasonEpisodes], [1, 2]);
+  assert.equal(f.calls[0].input.seasonEpisodeCount, 2);
 });

@@ -40,4 +40,19 @@ export function nearStreamingTarget(title: string, size: number | null, profile:
   const wantsHdr = context.hdrCapabilities && profile.hdrPreference !== "sdr" && Object.values(context.hdrCapabilities).some(value => value === true);
   return Boolean((!wantsHdr || hdrFit >= 3000) && hdrFit >= 0 && (weights.efficientSize===0 || size && size >= target * 0.75 && size <= target * 1.25) && fit >= (weights.quality+weights.efficientSize)*10*0.85);
 }
+/** Whether one episode file of a season pack is acceptable for the profile.
+ * nearStreamingTarget means "practically the ideal file" (a 1080p Balanced file
+ * must land within ~3% of the target size), which no real pack satisfies on
+ * every episode. A pack only needs each file to be in a sensible range: no
+ * conflict with the HDR preference, not SD (at least 1080p for Cinema), and
+ * between half and twice the size target. Packs are then ranked by fit. */
+export function acceptableSeasonPackFile(title: string, size: number | null, profile: StreamingProfile, context: StreamingContext = {}) {
+  const weights = context.qualityWeights ?? STREAMING_PRESETS.find(preset => preset.id === playbackQualityId(profile.preset)) ?? STREAMING_PRESETS[1];
+  if (context.hdrCapabilities && dynamicRangeFit(title, profile.hdrPreference, context.hdrCapabilities, context.dynamicRange) < 0) return false;
+  // Unlabelled resolution (0.4) passes outside Cinema; known SD never does.
+  if (playbackResolutionUtility(title) < (playbackQualityId(profile.preset) === "cinema" ? 0.76 : 0.4)) return false;
+  if (weights.efficientSize === 0) return true;
+  const target = streamingTargetBytes(profile, context);
+  return Boolean(size && size >= target * 0.5 && size <= target * 2);
+}
 export function playbackResolutionUtility(title:string) {if (/\b(?:2160p|4k)\b/i.test(title)) return 1;if (/\b1080p\b/i.test(title)) return .76;if (/\b720p\b/i.test(title)) return .48;if (/\b(?:480|540|576)p\b|\bsd\b/i.test(title)) return .22;return .4;}

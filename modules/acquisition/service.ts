@@ -14,7 +14,7 @@ import { upsertCanonicalAsset } from "../media-items/backfill";
 import { resolveNativeSource } from "../indexers/native";
 import { candidateScore, isBrowserCompatibleName } from "./playback-profile";
 import type { NormalizedIndexerResult } from "../indexers/types";
-import { normalizeStreamingProfile, nearStreamingTarget, streamingFit, STREAMING_PRESETS, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile";
+import { acceptableSeasonPackFile, normalizeStreamingProfile, nearStreamingTarget, streamingFit, STREAMING_PRESETS, type StreamingContext, type StreamingProfile } from "../profiles/streaming-profile";
 import { downloadCompatibilityHint } from "../downloads/compatibility.ts";
 import { selectSeasonFiles } from "./season-files";
 import { rollUpChildren } from "./children";
@@ -140,8 +140,8 @@ export async function startWatch(input: AcquisitionInput, report: WatchProgress 
   }
 }
 
-/** Check coverage by distinct, explicitly numbered files under the normal
- * playback policy. A season label or a file count alone proves nothing. */
+/** Check coverage by distinct, explicitly numbered files, each acceptable for the
+ * profile. A season label or a file count alone proves nothing. */
 function verifiedSeasonFiles(download: TorBoxDownload, input: AcquisitionInput, episodes: readonly number[]) {
   if (!input.season || !download.ready || !download.hash || input.rejectedVersionHashes?.includes(download.hash)) return null;
   const profile = normalizeStreamingProfile(input.streamingProfile);
@@ -151,7 +151,7 @@ function verifiedSeasonFiles(download: TorBoxDownload, input: AcquisitionInput, 
     const selection = { ...input, episode, episodeName: null, absoluteEpisode: null };
     const file = selectMediaFile(download, input.season, episode, null, selection);
     if (!file || ids.has(file.id) || !matchesEpisodeFile(file.name, input.season, episode) ||
-      !nearStreamingTarget(`${download.name} ${file.name}`, file.size, profile, {
+      !acceptableSeasonPackFile(`${download.name} ${file.name}`, file.size, profile, {
         ...selection, individualFile: true, dynamicRange: dynamicRangeFileHint(download.name, file.name),
       })) return null;
     const name = movieBasename(file.name);
@@ -197,37 +197,57 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
   const query = `${input.title} S${String(season).padStart(2, "0")}`;
   const { results } = await searchWatchReleases(input, query, false, () => report("indexers"), "season", true);
   if (deadline && deadline - Date.now() < 3000) return null;
+  const ranked = rankEligibleReleases(results, { ...input, cachedPackSearch: true }, profile, []);
+  const usable = (hash: string | null): hash is string => Boolean(hash && !input.rejectedVersionHashes?.includes(hash) && !downloads.some(entry => entry.hash === hash));
   const candidates = new Map<string, NormalizedIndexerResult>();
-  for (const candidate of rankEligibleReleases(results, { ...input, cachedPackSearch: true }, profile, [])) {
+  for (const candidate of ranked) {
     const hash = magnetInfoHash(candidate.sourceUrl ?? "");
-    if (hash && !candidates.has(hash) && !input.rejectedVersionHashes?.includes(hash) && !downloads.some(entry => entry.hash === hash)) candidates.set(hash, candidate);
+    if (usable(hash) && !candidates.has(hash)) candidates.set(hash, candidate);
     if (candidates.size >= 6) break;
+  }
+  // Some indexers return a details link instead of a magnet; resolve a few of
+  // the best so their packs are cache-checked too.
+  if (candidates.size < 6 && !(deadline && deadline - Date.now() < 6000)) {
+    const unresolved = ranked.filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? ""));
+    for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(6 - candidates.size, packResolveLimit()))) {
+      const hash = magnetInfoHash(candidate.sourceUrl!);
+      if (usable(hash) && !candidates.has(hash)) candidates.set(hash, candidate);
+    }
   }
   if (!candidates.size) return null;
   report("cache");
   const cached = await client.cachedFiles([...candidates.keys()], true, 2000);
-  for (const [hash, candidate] of candidates) {
+  // Choose the best verified pack, not the first: direct delivery on this
+  // device first, then how closely its files fit the profile.
+  const verified = [...candidates].flatMap(([hash, candidate], index) => {
     const files = cached.get(hash);
-    if (!files || !verifiedSeasonFiles(cachedDownload(hash, candidate.title, candidate.size ?? null, files), input, episodes)) continue;
-    if (deadline && deadline - Date.now() < 2500) return null;
-    const signal = AbortSignal.timeout(Math.min(4000, Math.max(1, (deadline ?? Date.now() + 4000) - Date.now() - 1200)));
-    await assertQueueLease(false);
-    report("prepare");
-    const job = await client.createTorrent(candidate.sourceUrl!, true, signal);
-    await recordAddedTorrent(job, { hash }, "curated");
-    const pending = { state: "preparing", jobId: job.jobId, providerName: candidate.providerName, releaseTitle: candidate.title,
-      detail: "Preparing a verified TorBox season pack." } satisfies WatchState;
-    if (!job.jobId) return pending;
-    const check = () => client.getDownload(Number(job.jobId), 1000).catch(() => null);
-    let ready = await check();
-    if (!ready?.ready && deadline && deadline - Date.now() >= 4000) {
-      await new Promise(resolve => setTimeout(resolve, 750));
-      ready = await check();
-    }
-    if (!ready?.ready || ready.hash !== hash) return pending;
-    return await finalizePack(ready, candidate.sourceUrl!, candidateScore(candidate, profile, null, input)) ?? pending;
+    const covered = files && verifiedSeasonFiles(cachedDownload(hash, candidate.title, candidate.size ?? null, files), input, episodes);
+    const wanted = covered?.find(entry => entry.episode === input.episode);
+    if (!covered || !wanted) return [];
+    const fit = covered.reduce((total, { episode, file }) => total + streamingFit(`${candidate.title} ${file.name}`, file.size, profile.streaming,
+      { ...input, episode, individualFile: true, hdrCapabilities: undefined }), 0) / covered.length;
+    return [{ hash, candidate, index, fit, delivery: cachedDeliveryPriority(wanted.file.name, candidate.title, input) }];
+  }).sort((a, b) => b.delivery - a.delivery || b.fit - a.fit || a.index - b.index);
+  const best = verified[0];
+  if (!best) return null;
+  const { hash, candidate } = best;
+  if (deadline && deadline - Date.now() < 2500) return null;
+  const signal = AbortSignal.timeout(Math.min(4000, Math.max(1, (deadline ?? Date.now() + 4000) - Date.now() - 1200)));
+  await assertQueueLease(false);
+  report("prepare");
+  const job = await client.createTorrent(candidate.sourceUrl!, true, signal);
+  await recordAddedTorrent(job, { hash }, "curated");
+  const pending = { state: "preparing", jobId: job.jobId, providerName: candidate.providerName, releaseTitle: candidate.title,
+    detail: "Preparing a verified TorBox season pack." } satisfies WatchState;
+  if (!job.jobId) return pending;
+  const check = () => client.getDownload(Number(job.jobId), 1000).catch(() => null);
+  let ready = await check();
+  if (!ready?.ready && deadline && deadline - Date.now() >= 4000) {
+    await new Promise(resolve => setTimeout(resolve, 750));
+    ready = await check();
   }
-  return null;
+  if (!ready?.ready || ready.hash !== hash) return pending;
+  return await finalizePack(ready, candidate.sourceUrl!, candidateScore(candidate, profile, null, input)) ?? pending;
 }
 
 async function checkSubmittedFile(client: TorBoxClient, input: AcquisitionInput, state: WatchState, hash: string | null | undefined, deadline?: number) {
@@ -335,6 +355,25 @@ function cachedDownload(hash: string, name: string, size: number | null, files: 
     id: -1, name, hash, state: "cached", progress: 1, size, ready: true, cached: true,
     files: files.map((file, id) => ({ ...file, id, streamable: true })),
   };
+}
+
+function resolveCandidateSource(candidate: NormalizedIndexerResult): Promise<TorrentSource> {
+  if (magnetInfoHash(candidate.sourceUrl ?? "")) return Promise.resolve({ magnet: candidate.sourceUrl! });
+  return candidate.protocol === "native" ? resolveNativeSource(candidate.providerId, candidate.sourceUrl!) : resolveConfiguredSource(candidate.providerId, candidate.sourceUrl!);
+}
+
+/** Each resolution is an indexer request; Workers Free allows 50 per request. */
+const packResolveLimit = () => deploymentMode() === "cloud" ? 2 : 4;
+
+/** Resolve up to `limit` link-only results, keeping those that yield a magnet. */
+async function resolveMagnetCandidates(candidates: NormalizedIndexerResult[], limit: number): Promise<NormalizedIndexerResult[]> {
+  const resolved = await Promise.all(candidates.filter(candidate => candidate.sourceUrl).slice(0, Math.max(0, limit)).map(async (candidate): Promise<NormalizedIndexerResult | null> => {
+    try {
+      const source = await resolveCandidateSource(candidate);
+      return source.magnet && magnetInfoHash(source.magnet) ? { ...candidate, sourceUrl: source.magnet } : null;
+    } catch { return null; }
+  }));
+  return resolved.filter((candidate): candidate is NormalizedIndexerResult => candidate !== null);
 }
 
 async function promoteVerifiedLiveRelease(client: TorBoxClient, pick: CuratedTorrent, input: AcquisitionInput, candidate: NormalizedIndexerResult, hash: string, magnet: string) {
@@ -862,9 +901,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
   }
   if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent(torbox, { ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
   try {
-    const resolve = (candidate: typeof ranked[number]): Promise<TorrentSource> => magnetInfoHash(candidate.sourceUrl ?? "") ? Promise.resolve({ magnet: candidate.sourceUrl! }) : candidate.protocol === "native"
-      ? resolveNativeSource(candidate.providerId, candidate.sourceUrl!)
-      : resolveConfiguredSource(candidate.providerId, candidate.sourceUrl!);
+    const resolve = resolveCandidateSource;
     async function verifyCachedFiles(candidates: { hash: string; candidate: NormalizedIndexerResult }[], pack = false) {
       const unknown = candidates.map(({ hash }) => hash).filter(hash => !checkedFileHashes.has(hash));
       await readCachedFiles(unknown);
@@ -888,6 +925,13 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput, 
         const hash = magnetInfoHash(candidate.sourceUrl ?? "");
         if (hash && !rejectedHashes.has(hash) && !accountHashes.has(hash) && !byHash.has(hash)) byHash.set(hash, candidate);
         if (byHash.size === 10) break;
+      }
+      if (byHash.size < 10) {
+        const unresolved = candidates.filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? ""));
+        for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(10 - byHash.size, packResolveLimit()))) {
+          const hash = magnetInfoHash(candidate.sourceUrl!)!;
+          if (!rejectedHashes.has(hash) && !accountHashes.has(hash) && !byHash.has(hash)) byHash.set(hash, candidate);
+        }
       }
       const verified = await verifyCachedFiles([...byHash].map(([hash, candidate]) => ({ hash, candidate })), pack);
       const usable = [...byHash].flatMap(([hash, candidate]) => verified.has(hash) ? [candidate] : []);
