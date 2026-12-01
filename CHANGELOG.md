@@ -1,5 +1,41 @@
 # Changelog
 
+## 2026-12-01 - Match releases by TheTVDB title aliases; prefer season packs
+
+- Background next-episode preparation now switches to a cached season pack
+  when one fits your playback profile. The pack check demanded files within
+  a few percent of the ideal size, so real packs never qualified (all nine
+  cached Lioness S02 packs were rejected) and every episode was added on its
+  own. Each pack file now only needs to be between half and twice the size
+  target, not SD (1080p or better on Cinema), and match the HDR preference.
+- Each pack file is now sized against its own episode's runtime. Every file
+  was judged by the next episode's runtime, so a long finale looked oversized:
+  the only Lioness S03 pack playable in Chrome on Balanced was rejected for
+  its 70-minute episode 8.
+- Among qualifying packs, Novi picks the one that plays most directly on the
+  device and fits the size target best, rather than the first search result.
+- Pack and next-episode searches resolve a few link-only results (2 hosted,
+  4 local) to magnets, so those releases are cache-checked too.
+- Packs for a season that is still airing are no longer rejected for missing
+  episodes that have not aired yet.
+- When background preparation moves a season onto a pack, it marks the
+  single-episode torrents Novi added for those episodes as superseded. The
+  weekly "Remove unused TorBox downloads" run removes them without the usual
+  14-day wait, unless someone watched through them in the last day. Saved
+  versions, default sources, AirLock and torrents added outside Novi stay
+  protected. Needs migration 202612010001.
+
+- Automatic playback search now accepts releases named after any English
+  TheTVDB alias, not only the primary title. "Lioness" now finds the
+  "Special Ops Lioness" episodes and cached season packs it used to discard
+  as the wrong show, matching what manual search in Settings showed.
+- When an alias shares no search words with the primary title, Novi also
+  searches by the alias. Hosted Novi does this only after the primary search
+  returns nothing, to stay within Workers Free request limits.
+- Aliases come from the cached English translation the title page already
+  loads; if TheTVDB is slow or unavailable, playback matches on the primary
+  title as before.
+
 ## 2026-11-30 - UI cleanup: playback times, TV buttons, Continue Watching
 
 - Show long playback times as H:MM:SS on the standalone TV player and offline

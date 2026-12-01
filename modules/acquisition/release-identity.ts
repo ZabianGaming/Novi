@@ -7,6 +7,8 @@ export interface ReleaseIdentity {
 
 export interface ReleaseMatchRequest {
   title: string;
+  /** Other English names for the title (TheTVDB aliases); a release may use any of them. */
+  titleAliases?: readonly string[];
   year?: string | null;
   mediaType: "movie" | "series";
   season?: number | null;
@@ -51,7 +53,8 @@ export function evaluateReleaseIdentity(value: string, request: ReleaseMatchRequ
   if (request.mediaType === "series" && (request.season !== null && request.season !== undefined) && identity.mediaType !== "series" && !(request.isAnime && Number.isInteger(request.absoluteEpisode))) return { accepted: false, reason: "wrong_media_type", identity };
   if (!correlated) {
     const absoluteSuffix = request.isAnime && Number.isInteger(request.absoluteEpisode) ? new RegExp(`(?:^| )0*${request.absoluteEpisode}$`) : null;
-    const requestedTitles = [normalizeReleaseTitle(request.title), normalizeReleaseTitle(omitReleaseTitleApostrophes(request.title))];
+    const requestedTitles = [request.title, ...(request.titleAliases ?? [])]
+      .flatMap(title => [normalizeReleaseTitle(title), normalizeReleaseTitle(omitReleaseTitleApostrophes(title))]);
     const releaseTitles = [identity.normalizedTitle, normalizeReleaseTitle(omitReleaseTitleApostrophes(identity.title))];
     const matched = releaseTitles.some(title => {
       const parsed = absoluteSuffix ? title.replace(absoluteSuffix, "").trim() : title;

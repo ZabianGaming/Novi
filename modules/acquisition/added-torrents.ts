@@ -24,3 +24,20 @@ export async function recordAddedTorrent(job: { jobId: string | null }, source: 
       p_hash: hash && /^[0-9a-f]{40}$/.test(hash) ? hash : null, p_purpose: purpose }).abortSignal(AbortSignal.timeout(1500));
   } catch { /* A missing record only means the torrent is never cleaned up automatically. */ }
 }
+
+/**
+ * Marks single-episode torrents a verified season pack now covers, so the weekly
+ * cleanup removes them without waiting out the usual age. Only torrents Novi
+ * recorded adding can be marked. Best effort, like recording the add.
+ */
+export async function markSupersededTorrents(torrentIds: number[]) {
+  if (process.env.NOVI_POLICY_STORE !== "supabase") return;
+  const ids = [...new Set(torrentIds.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 100);
+  if (!ids.length) return;
+  try {
+    const account = await versionAccountScope();
+    if (!account) return;
+    const { client, serverId } = policyConnection();
+    await client.rpc("novi_mark_torbox_torrents_superseded", { p_server: serverId, p_account: account, p_torrent_ids: ids }).abortSignal(AbortSignal.timeout(1500));
+  } catch { /* Unmarked singles are still removed after the normal age and watch limits. */ }
+}

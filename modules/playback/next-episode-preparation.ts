@@ -7,6 +7,7 @@ import { currentRequestLifetime } from "../observability/request-lifetime.ts";
 import type { StreamingProfile } from "../profiles/streaming-profile.ts";
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { TvdbClient, type TitleDetail } from "../tvdb/client.ts";
+import { isUpcomingRelease } from "../tvdb/release.ts";
 import { loadPlaybackSettings } from "./settings.ts";
 import { prepareEpisodeIntro } from "./prepared-episode-intro.ts";
 import type { PlaybackSession } from "./session-types.ts";
@@ -71,12 +72,16 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
         if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
         const query = `${title.name} S${String(next.seasonNumber).padStart(2, "0")}E${String(next.episodeNumber).padStart(2, "0")}`;
         const seasonEpisodes = title.seasons.find(entry => entry.seasonNumber === next.seasonNumber)?.episodes ?? [];
-        const numberedEpisodes = [...new Set(seasonEpisodes.map(entry => entry.episodeNumber).filter(number => Number.isSafeInteger(number) && number > 0))];
+        // A pack cannot contain episodes that have not aired; requiring them would
+        // reject every pack for a season that is still airing.
+        const numberedEpisodes = [...new Set(seasonEpisodes.filter(entry => entry.episodeNumber === next.episodeNumber || entry.aired && !isUpcomingRelease({ releaseDate: entry.aired }))
+          .map(entry => entry.episodeNumber).filter(number => Number.isSafeInteger(number) && number > 0))];
         const input: AcquisitionInput = {
           mediaType: "series", tvdbId: title.tvdbId, title: title.name, year: title.year, imdbId: title.imdbId,
           isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
           season: next.seasonNumber, episode: next.episodeNumber, absoluteEpisode: next.absoluteNumber, episodeName: next.name,
           runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: numberedEpisodes.length,
+          episodeRuntimes: Object.fromEntries(seasonEpisodes.flatMap(entry => entry.runtimeMinutes && entry.runtimeMinutes > 0 ? [[entry.episodeNumber, entry.runtimeMinutes]] : [])),
           scope: "next episode", query, userId: session.userId, deviceId: session.deviceId, deviceProfile: device.profile, devicePlatform: device.platform,
           serverPlaybackSettings: settings, streamingProfile, directOnly: session.plan.method === "direct-play",
           hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs),

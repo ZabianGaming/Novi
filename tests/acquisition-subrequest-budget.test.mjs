@@ -15,6 +15,7 @@ import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { acceptsDynamicRange, dynamicRangeFileHint } from "../modules/profiles/dynamic-range.ts";
+import * as titleAliases from "../modules/acquisition/title-aliases.ts";
 
 // Hosted Novi runs on Workers Free: 50 outgoing subrequests per request. On
 // 2026-11-23 a cold TV acquisition used all 50 and failed. These tests pin the
@@ -172,7 +173,7 @@ function service(downloads, rows = []) {
   "../downloads/compatibility.ts": { downloadCompatibilityHint }, "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
   "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease }, "./torrent-hash.ts": { magnetInfoHash },
   "./cloud-queue.ts": { assertQueueLease: async () => {} },
-  "./prepared-search": { searchWatchReleases: count("search", async () => ({ results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] })) },
+  "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: count("search", async () => ({ results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] })) },
   "../torbox/client": { ACCOUNT_LISTING_REUSE_MS: 20_000, TorBoxClientError: class extends Error {}, TorBoxClient: class {
    supportsWebStreaming = count("torboxAccount", async () => false);
    listDownloads = count("listDownloads", async options => { assert.ok(options?.maxAgeMs > 0, "playback lookups may share a recent listing"); return downloads; });

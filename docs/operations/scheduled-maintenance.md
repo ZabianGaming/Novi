@@ -170,6 +170,13 @@ the owner on 2026-11-25:
   it isn't Novi's. That record is dropped and the torrent is kept for good.
 - **Removed:** a recorded torrent added at least 14 days ago that is finished and
   unused.
+- **Superseded singles (2026-12-01):** first play adds a single episode for speed;
+  background next-episode preparation then moves the season onto a verified
+  season pack and marks the single-episode torrents Novi added for the covered
+  episodes as superseded (`novi_mark_torbox_torrents_superseded`, migration
+  202612010001). The next run removes those without the 14-day wait, and
+  progress keeps them only if someone watched through them in the last day.
+  Every other protection below still applies.
 - **Kept:** AirLocked torrents, saved versions and default sources, torrents
   still downloading, anything any account is part-way through (any age) or
   finished watching in the last 30 days, and torrents without a TorBox creation

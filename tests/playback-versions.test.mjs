@@ -16,6 +16,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { directFormatAllowed } from "../modules/acquisition/direct-format.ts";
 import { playbackDeviceKey, saveVersionSuccess, successfulVersions } from "../modules/acquisition/version-success.ts";
+import * as titleAliases from "../modules/acquisition/title-aliases.ts";
 
 const scope = "a".repeat(64), item = "item_movie_tvdb_1";
 const hash = index => index.toString(16).padStart(40, "0");
@@ -85,7 +86,7 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "./added-torrents.ts": { recordAddedTorrent: async () => {} },
     "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
-    "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
+    "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
     "../runtime": { getRuntimeBindings: () => ({ DB: db }), databaseBinding: () => db, mediaBinding: () => null },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget },
     "../profiles/search-profiles": { getPlaybackQuality: async () => ({}) },
