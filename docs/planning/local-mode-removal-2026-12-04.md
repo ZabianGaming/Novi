@@ -109,6 +109,26 @@ project, so a dev server in cloud mode would write to the live data. Today the
 routine already tests on preview, so this is acceptable. A future offline dev
 setup would need a separate Supabase project or a local Supabase.
 
+## Archive instead of delete
+
+The owner decided (2026-12-04) that removed local-mode code moves to a
+top-level `archive/local-mode/` folder rather than relying on Git history
+alone. The folder can later be zipped and set aside.
+
+- Keep the original paths inside it (`archive/local-mode/services/…`,
+  `archive/local-mode/app/api/v1/library/…`, `archive/local-mode/tests/…`).
+- Whole files (Tier 1) move there unchanged.
+- Shared files (Tier 2): before stripping a local branch, copy the file as it
+  was to the same path under `archive/local-mode/`, so the old dual-mode
+  version can still be read in one place.
+- `archive/local-mode/README.md` records the source commit, what each part
+  did, what it depended on (Supabase tables, the local SQLite schema) and why
+  it does not run as-is.
+- Archive only code from the original local Novi. Dead code from hosted-era
+  features is deleted as usual.
+- Exclude `archive/` from `tsc`, ESLint, the test glob and the builds, so the
+  archived code costs nothing in CI.
+
 ## Suggested order
 
 1. **Move tests to the production path.** For each `testMode` and
