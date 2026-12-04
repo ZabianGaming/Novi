@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-03 - Test suite triage
+
+- Added a triage of the test suite (290 files, 1,795 tests) with measured
+  per-file timings and a ranked plan to shorten the merge checks. Running test
+  files in parallel and avoiding real Supabase retry delays in outage tests
+  would cut about 3 minutes. No app behaviour changed.
+
 ## 2026-12-01 - Match releases by TheTVDB title aliases; prefer season packs
 
 - Background next-episode preparation now switches to a cached season pack
