@@ -22,7 +22,7 @@ test("format preference API is admin-only, validates partial writes and preserve
   let stored = { ...DEFAULT_PLAYBACK_SETTINGS, maximumBitRate: 12345678, maximumTranscodes: 7 };
   class Failure extends Error { status = 503; code = "settings_storage_unavailable"; }
   const route = compile("../app/api/v1/admin/playback/settings/route.ts", {
-    "@/modules/settings/server-configuration": { configurationStoreConfigured: () => cloud, ConfigurationStorageError: Failure, writeServerConfiguration: async (_db, values) => { writes++; stored = JSON.parse(Object.values(values)[0]); } },
+    "@/modules/settings/server-configuration": { serverStoreConfigured: () => cloud, ConfigurationStorageError: Failure, writeServerConfiguration: async (_db, values) => { writes++; stored = JSON.parse(Object.values(values)[0]); } },
     "@/modules/accounts/roles": { isAdmin: value => value.admin },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
     "@/modules/playback/settings": { normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY: "playback.architecture.settings", loadPlaybackSettings: async () => { if (unavailable) throw new Failure("Storage unavailable"); return stored; } },

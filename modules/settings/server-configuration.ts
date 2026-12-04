@@ -1,5 +1,7 @@
 import { maintenanceFetchOptions } from "../tasks/cloud-context.ts";
 import { createClient } from "@supabase/supabase-js";
+import { serverStoreConfigured } from "../deployment/server-store.ts";
+export { serverStoreConfigured };
 
 interface ConfigurationRecord { key: string; value: string; updated_at: string }
 export const BOOTSTRAP_SETTINGS = new Set(["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_OWNER_EMAIL"]);
@@ -10,13 +12,7 @@ export class ConfigurationStorageError extends Error {
   readonly code = "settings_storage_unavailable";
 }
 
-/**
- * Settings live in Supabase. A process without a Supabase connection (only tests;
- * a hosted deployment refuses to start without one) simply has no saved settings.
- */
-export function configurationStoreConfigured() {
-  return Boolean(process.env.SUPABASE_URL?.trim() && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)?.trim() && process.env.NOVI_SERVER_ID?.trim());
-}
+
 
 export function migratableConfigurationKey(key: string) {
   return preferenceKeys.has(key) || (/^runtime\.[A-Z_]+$/.test(key) && !BOOTSTRAP_SETTINGS.has(key.slice(8)));
@@ -42,7 +38,7 @@ function cloud() {
 
 /** Outages throw rather than fall back: there is no second copy that could diverge. */
 export async function readServerConfiguration(_database?: D1Database | null, keys?: readonly string[]): Promise<ConfigurationRecord[]> {
-  if (!configurationStoreConfigured()) return [];
+  if (!serverStoreConfigured()) return [];
   const { client, serverId } = cloud();
   try {
     let query = client.from("novi_server_configuration").select("key,value,updated_at").eq("server_id", serverId);

@@ -1,4 +1,4 @@
-import { configurationStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+import { serverStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { loadPlaybackSettings, normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
@@ -41,6 +41,6 @@ async function admin() {
   if (!user) return problem(401, "authentication_required", "Sign in to manage playback settings.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage playback settings.");
   const database = getRuntimeBindings().DB;
-  if (!configurationStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
+  if (!serverStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
   return { database };
 }

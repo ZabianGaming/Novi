@@ -34,7 +34,7 @@ function fixture(overrides = {}) {
     '@/modules/torbox/playback-settings': settings,
     '@/modules/settings/server-configuration': { writeServerConfiguration: async (db, values) => {
       for (const [key, value] of Object.entries(values)) await db.prepare('').bind(key, value).run();
-    }, configurationStoreConfigured: () => !state.unavailable, ConfigurationStorageError: class extends Error {} },
+    }, serverStoreConfigured: () => !state.unavailable, ConfigurationStorageError: class extends Error {} },
   });
   return { state, route, put: value => route.PUT(new Request('https://novi.test/api/v1/admin/torbox/settings', { method: 'PUT', body: JSON.stringify(value) })) };
 }

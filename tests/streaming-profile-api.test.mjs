@@ -22,7 +22,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   let workerCalls = 0, linkCalls = 0, credentialLinks = false, linkFailure = false, resumeProbeMode = null;
   delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
-  const savedSettings = new Map();
+  const savedSettings = new Map(); const activity = [];
   globalThis.fetch = async (input, options = {}) => {
     // Server settings: a tiny in-memory stand-in for the configuration table and its write RPC.
     const settingsUrl = String(input?.url ?? input);
@@ -30,6 +30,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
       const wanted = new URL(settingsUrl).searchParams.get("key")?.match(/^in\.\((.*)\)$/)?.[1].split(",").map(key => key.replace(/^"|"$/g, ""));
       return Response.json([...savedSettings].filter(([key]) => !wanted || wanted.includes(key)).map(([key, value]) => ({ key, value, updated_at: "2026-12-04T00:00:00Z" })));
     }
+    if (settingsUrl === "https://fixture.supabase.co/rest/v1/rpc/novi_append_activity") { activity.push(JSON.parse(options.body ?? await input.text()).p_record); return Response.json(null); }
     if (settingsUrl === "https://fixture.supabase.co/rest/v1/rpc/novi_write_server_configuration") {
       const body = JSON.parse(options.body ?? await input.text());
       for (const [key, value] of Object.entries(body.p_values)) savedSettings.set(key, value);
@@ -360,9 +361,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     releases = [release(22, 1e9), release(21, 1e9)];
     const mislabelled = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice });
     const rejection = await mislabelled.json(); assert.equal(rejection.state, "incompatible"); assert.equal(rejection.rejectedSource, "/watch/22/1");
-    const diagnostic = await database.prepare("SELECT detail_json FROM activity_log WHERE event_type = 'playback.source.incompatible' AND device_id = ? ORDER BY created_at DESC LIMIT 1").bind(sdrDevice).first();
-    assert.equal(JSON.parse(diagnostic.detail_json).format, "hdr10");
-    assert.equal(JSON.parse(diagnostic.detail_json).video.width, 1920);
+    const diagnostic = activity.filter(record => record.eventType === "playback.source.incompatible" && record.deviceId === sdrDevice).at(-1);
+    assert.equal(diagnostic.detail.format, "hdr10");
+    assert.equal(diagnostic.detail.video.width, 1920);
     const retry = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice, excludedSources: [rejection.rejectedSource] });
     assert.match((await retry.json()).streamHref, /\/watch\/21\/1/);
 

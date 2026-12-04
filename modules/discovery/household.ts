@@ -1,6 +1,6 @@
 import type { PlayCounts } from "./trending.ts";
 import { createClient } from "@supabase/supabase-js";
-import { cloudConfigurationConnection, configurationStoreConfigured } from "../settings/server-configuration.ts";
+import { cloudConfigurationConnection, serverStoreConfigured } from "../settings/server-configuration.ts";
 
 const DAY_MS = 86400000;
 const FORTNIGHT_DAYS = 14;
@@ -32,7 +32,7 @@ export function tallyPlays(rows: PlayRow[], now: Date): HouseholdPlays {
 /** Optional household signal: an outage or missing store means no signal, never an error. */
 export async function householdPlays(_database: D1Database | null | undefined, now = new Date()): Promise<HouseholdPlays> {
   try {
-    if (!configurationStoreConfigured()) return { current: {}, previous: {} };
+    if (!serverStoreConfigured()) return { current: {}, previous: {} };
     const { url, secret, serverId } = cloudConfigurationConnection();
     const client = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
     const { data, error } = await client.rpc("novi_household_plays", { p_server_id: serverId, p_owner_email: process.env.NOVI_OWNER_EMAIL?.trim().toLowerCase() || null, p_now: now.toISOString() });

@@ -1,4 +1,4 @@
-import { BOOTSTRAP_SETTINGS, configurationStoreConfigured, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
+import { BOOTSTRAP_SETTINGS, serverStoreConfigured, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
 
 type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
 
@@ -64,7 +64,7 @@ export class RuntimeConfigurationError extends Error {
  * request cancels the reload, which must not fail other requests.
  */
 export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfigurationLifetime) {
-  if (!configurationStoreConfigured()) return;
+  if (!serverStoreConfigured()) return;
   const secret = encryptionSecret();
   if (!secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
   const cached = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
@@ -133,7 +133,7 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
 
 export async function saveRuntimeConfiguration(input: unknown) {
   const secret = encryptionSecret();
-  if (!configurationStoreConfigured()) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+  if (!serverStoreConfigured()) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
   if (!secret) throw new RuntimeConfigurationError("Set NOVI_CONFIG_ENCRYPTION_KEY once at the machine level before saving credentials.", 503, "settings_encryption_unavailable");
   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const values = body.values && typeof body.values === "object" ? body.values as Record<string, unknown> : {};

@@ -36,6 +36,10 @@ const eslintConfig = defineConfig([
   // vinext serves images and same-origin pages directly, without Next image or link handling.
   { rules: { "@next/next/no-img-element": "off", "@next/next/no-html-link-for-pages": "off" } },
   {
+    // A leading underscore marks a parameter kept only for existing callers.
+    rules: { "@typescript-eslint/no-unused-vars": ["error", { args: "after-used", argsIgnorePattern: "^_" }] },
+  },
+  {
     languageOptions: {
       globals: {
         ...globals.browser,

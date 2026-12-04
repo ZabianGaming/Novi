@@ -25,6 +25,7 @@
   gone. Tests run these features against the real Supabase migrations through a
   new PGlite-backed Supabase test fixture, so they check the code production
   runs, including row-level security.
+- Activity, playback diagnostics and error reports are stored only in Supabase.
 - Server settings (provider credentials and preferences) are stored only in
   Supabase; the local SQLite copy and the one-off settings import script are
   gone. Hosted behaviour is unchanged.

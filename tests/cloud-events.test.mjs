@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { freshPGlite } from './fixtures/pglite.mjs';
 import { cloudEventsEnabled, claimCloudEvent, mutateCloudEvent, EventStorageError } from '../modules/events/cloud-store.ts';
@@ -9,8 +7,6 @@ import { D1OutboxRepository, commitWithEvent } from '../modules/events/outbox-re
 import { bridgeCatalogEvents } from '../modules/media-items/cloud-catalog.ts';
 import { dispatchOutbox } from '../modules/events/outbox.ts';
 import { EventRegistry } from '../modules/events/registry.ts';
-import { createDefaultEventRegistry } from '../modules/events/default-registry.ts';
-import { createLocalD1 } from '../services/local-d1.mjs';
 
 const event = (id, extra = {}) => ({ id, type: 'library-item-updated.v1', occurredAt: new Date().toISOString(), aggregateType: 'library-item', aggregateId: 'item', actorUserId: null, correlationId: 'test', payload: {}, ...extra });
 
@@ -144,15 +140,6 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       assert.equal(await scalar("select count(*)::integer as value from pg_class where relname in ('novi_event_outbox','novi_event_consumers') and relrowsecurity"), 2);
     });
 
-    await t.test('replaying the activity consumer after an acknowledgement gap creates one record', async () => {
-      const root = await mkdtemp(join(tmpdir(), 'novi-event-activity-'));
-      const db = createLocalD1(join(root, 'local.sqlite3'));
-      try {
-        const handler = createDefaultEventRegistry(db).consumers('library-item-updated.v1')[0][1];
-        await handler(event('activity')); await handler(event('activity'));
-        assert.equal((await db.prepare("select count(*) as n from activity_log where id='event:activity'").first()).n, 1);
-      } finally { db.close(); await rm(root, { recursive: true, force: true }); }
-    });
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) { if (before[key] === undefined) delete process.env[key]; else process.env[key] = before[key]; }

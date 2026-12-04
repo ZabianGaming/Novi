@@ -1,7 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { cloudConfigurationConnection } from "../settings/server-configuration.ts";
-import { D1ActivityRepository } from "./activity-repository.ts";
-import { cloudActivityEnabled } from "./cloud-store.ts";
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { getRuntimeBindings } from "../runtime.ts";
 import { sanitizeActivityDetail } from "./types.ts";
 
@@ -121,40 +120,6 @@ export function supabaseErrorReports(options: { client?: Client; serverId?: stri
   };
 }
 
-/**
- * Local server store: errors become activity-log records (no grouping), so the
- * existing activity panel shows them. Summaries are built from recent records.
- */
-export function activityErrorReports(database: D1Database | undefined): ErrorReportStore {
-  const activity = new D1ActivityRepository(database);
-  const list = async (filters: ErrorReportFilters = {}): Promise<StoredErrorReport[]> => {
-    const severities: ErrorSeverity[] = filters.severity ? [filters.severity] : ["error", "warning"];
-    const records = (await Promise.all(severities.map(severity => activity.list({ severity, ...(filters.category ? { category: filters.category } : {}), limit: 200 })))).flat();
-    return records.filter(record => record.detail?.errorReport === true && (!filters.code || record.eventType === filters.code) && (!filters.source || record.detail?.source === filters.source))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, filters.limit ?? 100)
-      .map(record => ({
-        id: record.id, severity: record.severity as ErrorSeverity, source: (record.detail?.source as ErrorSource) || "server", category: record.category,
-        code: record.eventType, message: record.message, subject: typeof record.detail?.subject === "string" ? record.detail.subject : null,
-        userId: record.userId, deviceId: record.deviceId, requestId: typeof record.detail?.requestId === "string" ? record.detail.requestId : null,
-        detail: record.detail, occurrences: 1, firstSeenAt: record.createdAt, lastSeenAt: record.createdAt,
-      }));
-  };
-  return {
-    async report(record) {
-      const clean = normalizeErrorReport(record);
-      if (!clean) throw new TypeError("Invalid error report.");
-      await activity.append({
-        id: crypto.randomUUID(), severity: clean.severity, category: clean.category, eventType: clean.code, userId: clean.userId, deviceId: clean.deviceId,
-        itemId: null, sessionId: null, taskRunId: null, message: clean.message, createdAt: new Date().toISOString(),
-        detail: { ...(clean.detail ?? {}), errorReport: true, source: clean.source, subject: clean.subject, requestId: clean.requestId },
-      });
-      return "stored";
-    },
-    list,
-    async summary(days = 14) { return summarizeErrorReports(await list({ limit: 200 }), days); },
-  };
-}
-
 /** Groups reports by code: totals and a count per day. */
 export function summarizeErrorReports(reports: StoredErrorReport[], days = 14, now = Date.now()): ErrorSummary[] {
   const since = now - days * 86_400_000, groups = new Map<string, ErrorSummary & { subjectSet: Set<string>; reporterSet: Set<string> }>();
@@ -179,9 +144,8 @@ export function summarizeErrorReports(reports: StoredErrorReport[], days = 14, n
 }
 
 /** The store for this deployment, or null when none is configured. */
-export function errorReportStore(database?: D1Database): ErrorReportStore | null {
-  try { if (cloudActivityEnabled()) return supabaseErrorReports(); } catch { return null; }
-  return database ? activityErrorReports(database) : null;
+export function errorReportStore(_database?: D1Database): ErrorReportStore | null {
+  return serverStoreConfigured() ? supabaseErrorReports() : null;
 }
 
 /** The same failure from this isolate is written at most every 10 seconds (the stored count is then approximate). */

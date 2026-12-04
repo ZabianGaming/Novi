@@ -1,15 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFile,mkdtemp,rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { freshPGlite } from './fixtures/pglite.mjs';
 import { D1ActivityRepository } from '../modules/observability/activity-repository.ts';
-import { ActivityStorageError,cloudActivityEnabled } from '../modules/observability/cloud-store.ts';
+import { ActivityStorageError } from '../modules/observability/cloud-store.ts';
 import { sanitizeActivityDetail } from '../modules/observability/types.ts';
 import { recordArtifactDiagnostic } from '../modules/playback/artifact-diagnostics.ts';
 import { createDefaultEventRegistry } from '../modules/events/default-registry.ts';
-import { createLocalD1 } from '../services/local-d1.mjs';
 import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
 
 const record = (id, extra={}) => ({id,severity:'info',category:'test',eventType:'test.event',userId:null,deviceId:null,itemId:null,sessionId:null,taskRunId:null,message:'Activity',detail:null,createdAt:new Date().toISOString(),...extra});
@@ -134,10 +131,10 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
    assert.equal(await repo.prune('2020-01-01T00:00:00.000Z'),0,'Repeated cleanup cannot remove protected records');
    for(const cutoff of [null,'infinity','2999-01-01T00:00:00.000Z'])await assert.rejects(repo.prune(cutoff),ActivityStorageError);
   });
-  await t.test('outages fail closed and invalid storage modes do not use local authority',async()=>{
+  await t.test('outages fail closed and never fall back to another store',async()=>{
    unavailable=true;
    for(const operation of [()=>repo.list(),()=>repo.append(record('outage')),()=>repo.appendDiagnostics([diagnostic('outage')]),()=>repo.prune(new Date().toISOString())])await assert.rejects(operation,e=>e instanceof ActivityStorageError&&!e.message.includes('private'));
-   unavailable=false;process.env.NOVI_ACTIVITY_STORE='typo';assert.throws(cloudActivityEnabled,ActivityStorageError);process.env.NOVI_ACTIVITY_STORE='supabase';process.env.NOVI_PLAYBACK_STORE='local';assert.throws(cloudActivityEnabled,ActivityStorageError);process.env.NOVI_PLAYBACK_STORE='supabase';
+   unavailable=false;
   });
   await t.test('browser roles cannot read activity or invoke any activity functions',async()=>{
    for(const role of ['anon','authenticated']){
@@ -150,39 +147,4 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
  }finally{globalThis.fetch=originalFetch;for(const key of keys){if(original[key]===undefined)delete process.env[key];else process.env[key]=original[key];}await pg.close();}
 });
 
-test('local-mode diagnostic budgets and artifact deduplication still work',async()=>{
- const original=process.env.NOVI_ACTIVITY_STORE;process.env.NOVI_ACTIVITY_STORE='local';
- const root=await mkdtemp(join(tmpdir(),'novi-local-activity-'));const db=createLocalD1(join(root,'local.sqlite3'));
- try{
-  const repo=new D1ActivityRepository(db);
-  assert.equal(await repo.appendDiagnostics([diagnostic('local-one'),diagnostic('local-two')]),2);
-  assert.equal(await repo.appendDiagnostics([diagnostic('local-one')]),0);
-  const session={id:'session-alice',userId:'alice',deviceId:'device',itemId:'item'};
-  await recordArtifactDiagnostic(db,session,'init.mp4',200,5);await recordArtifactDiagnostic(db,session,'init.mp4',200,5);
-  assert.equal((await repo.list({category:'playback-delivery'})).length,1);
-  assert.equal((await repo.list({userId:'bob'})).length,0);
-  assert.equal(await repo.prune('2000-01-01T00:00:00.000Z'),0);
- }finally{db.close();await rm(root,{recursive:true,force:true});if(original===undefined)delete process.env.NOVI_ACTIVITY_STORE;else process.env.NOVI_ACTIVITY_STORE=original;}
-});
 
-test('local activity cleanup enforces the same playback hold and preserves ordinary cutoffs',async()=>{
- const original=process.env.NOVI_ACTIVITY_STORE;process.env.NOVI_ACTIVITY_STORE='local';
- const root=await mkdtemp(join(tmpdir(),'novi-local-hold-'));const db=createLocalD1(join(root,'local.sqlite3'));
- try{
-  const repo=new D1ActivityRepository(db);
-  // append also initializes the local schema before creating task associations.
-  await repo.append(record('ordinary-old',{createdAt:'2000-01-01T00:00:00.000Z'}));
-  for(const [id,key] of [['hold-playback-task','playback.expire-sessions'],['hold-transcode-task','transcode.reconcile'],['hold-ordinary-task','metadata.refresh-stale']]){
-   await db.prepare("insert into job_runs(id,task_key,idempotency_key,state,available_at,created_at,updated_at) values(?,?,?,'completed',?,?,?)").bind(id,key,id,'2000-01-01','2000-01-01','2000-01-01').run();
-  }
-  for(const [id,extra] of holdCases)await repo.append(record(`hold-${id}`,{createdAt:'2000-01-01T00:00:00.000Z',...extra}));
-  await repo.append(record('ordinary-task',{taskRunId:'hold-ordinary-task',createdAt:'2000-01-01T00:00:00.000Z'}));
-  await repo.append(record('boundary',{createdAt:'2020-01-01T00:00:00.000Z'}));
-  await repo.append(record('recent',{createdAt:'2021-01-01T00:00:00.000Z'}));
-  assert.equal(await repo.prune('2020-01-01T00:00:00.000Z'),2);
-  const ids=new Set((await repo.list({limit:200})).map(r=>r.id));
-  for(const [id] of holdCases)assert.ok(ids.has(`hold-${id}`),id);
-  assert.ok(ids.has('boundary'));assert.ok(ids.has('recent'));
-  assert.equal(await repo.prune('2020-01-01T00:00:00.000Z'),0);
- }finally{db.close();await rm(root,{recursive:true,force:true});if(original===undefined)delete process.env.NOVI_ACTIVITY_STORE;else process.env.NOVI_ACTIVITY_STORE=original;}
-});

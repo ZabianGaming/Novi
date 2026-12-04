@@ -167,6 +167,11 @@ alone. The folder can later be zipped and set aside.
   settings report no LAN addresses or discovery; household plays read only the
   Supabase RPC. Archived `scripts/migrate-server-configuration.mjs`, the one-off
   SQLite-to-Supabase settings import. 1,641 tests pass.
+- Part 3d: activity and diagnostics are Supabase-only (`NOVI_ACTIVITY_STORE`
+  removed); error reports use Supabase or nothing. Added
+  `modules/deployment/server-store.ts` (`serverStoreConfigured`) as the one
+  "is Supabase connected" check, and the ESLint `^_` convention for parameters
+  kept only for existing callers until the final sweep. 1,637 tests pass.
 - Deferred to later steps: `modules/library/client`, `config`, `retention`
   (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the
