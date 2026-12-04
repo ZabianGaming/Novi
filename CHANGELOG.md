@@ -16,6 +16,8 @@
   any more.
 - Added a test suite triage (`docs/planning/test-suite-triage-2026-12-03.md`)
   with timings, the FFmpeg review and remaining follow-ups.
+- Added an inventory for removing local (self-hosted) mode
+  (`docs/planning/local-mode-removal-2026-12-04.md`). Nothing removed yet.
 
 ## 2026-12-01 - Match releases by TheTVDB title aliases; prefer season packs
 
