@@ -4,7 +4,7 @@ import { readFile as readAsync } from "node:fs/promises";
 import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import * as httpProblem from "../modules/http/problem.ts";
 
 const alice = "11111111-1111-4111-8111-111111111111", bob = "22222222-2222-4222-8222-222222222222";
@@ -12,7 +12,7 @@ const stamp = "2026-10-17T12:00:00.123456Z";
 const item = (extra = {}) => ({ viewingId: crypto.randomUUID(), mediaKey: "movie:123", mediaType: "movie", mediaId: "123", metadata: { name: "Example" }, origin: "playback", firstObservedAt: stamp, lastObservedAt: stamp, completed: false, ...extra });
 
 test("R11-R13 history schema, account isolation, independent preservation and keyset pagination", async t => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const user = async id => { await db.exec("reset role"); await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id || ""]); await db.exec(`set role ${id ? "authenticated" : "anon"}`); };
   const save = rows => db.query("select novi_record_viewings($1::jsonb)", [JSON.stringify(rows)]);
   const page = async (at = null, id = null, key = null, limit = 100) => (await db.query("select novi_viewing_history_page($1,$2,$3,$4) as rows", [limit,at,id,key])).rows[0].rows;

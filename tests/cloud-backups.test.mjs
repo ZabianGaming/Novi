@@ -3,7 +3,7 @@ import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {test} from 'node:test';
-import {PGlite} from '@electric-sql/pglite';
+import { freshPGlite } from './fixtures/pglite.mjs';
 import {createLocalD1} from '../services/local-d1.mjs';
 import {BackupService} from '../modules/backups/service.ts';
 import {BackupStorageError,cloudBackupsEnabled} from '../modules/backups/cloud-store.ts';
@@ -12,7 +12,7 @@ import {ensureNoviSchema} from '../modules/persistence.ts';
 test('cloud backup metadata stays authoritative while contents remain worker-local',async t=>{
  const keys=['NOVI_BACKUP_STORE','SUPABASE_URL','SUPABASE_SECRET_KEY','NOVI_SERVER_ID'];const original=Object.fromEntries(keys.map(k=>[k,process.env[k]]));const originalFetch=globalThis.fetch;
  Object.assign(process.env,{NOVI_BACKUP_STORE:'supabase',SUPABASE_URL:'https://backups.example.test',SUPABASE_SECRET_KEY:'test-service',NOVI_SERVER_ID:'home'});
- const root=await mkdtemp(join(tmpdir(),'novi-cloud-backups-'));const a=createLocalD1(join(root,'a.sqlite3'));const b=createLocalD1(join(root,'b.sqlite3'));const pg=new PGlite();
+ const root=await mkdtemp(join(tmpdir(),'novi-cloud-backups-'));const a=createLocalD1(join(root,'a.sqlite3'));const b=createLocalD1(join(root,'b.sqlite3'));const pg=freshPGlite();
  let unavailable=false;let loseRegistrationResponse=false;
  const scalar=async(sql,args=[]) => (await pg.query(sql,args)).rows[0]?.value;
  const service=new BackupService(a);const other=new BackupService(b);const noLocal=new BackupService({prepare(){throw Error('Unexpected local backup metadata read');}});

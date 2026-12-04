@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { fingerprintAudio, matchIntroAudio } from "../Curator/intro-fingerprint.mjs";
 
 function audio(seconds, seed, level = 1) {
@@ -34,7 +34,7 @@ test("finds a shifted theme at different volume and rejects silence, another tra
 });
 
 test("audio-verified intro storage distinguishes server, account and timeline and rejects unbounded markers", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
     const migration = readFileSync(new URL("../supabase/migrations/202611280001_fingerprinted_intro_markers.sql", import.meta.url), "utf8");

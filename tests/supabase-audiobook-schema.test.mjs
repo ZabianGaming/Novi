@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 const alice = "11111111-1111-4111-8111-111111111111";
 const bob = "22222222-2222-4222-8222-222222222222";
@@ -9,7 +9,7 @@ const record = { bookId: "OL123W", title: "Example", author: "Writer", coverUrl:
 const tables = ["novi_audiobook_progress", "novi_audiobook_follows", "novi_audiobook_bookmarks"];
 
 test("audiobook cloud schema validates records and isolates accounts", async (t) => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const migration = await readFile(new URL("../supabase/migrations/202610130002_audiobook_personal_data.sql", import.meta.url), "utf8");
   const asUser = async (id) => {
     await db.exec("reset role");

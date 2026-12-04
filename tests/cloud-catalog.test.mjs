@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { ensureNoviSchema } from "../modules/persistence.ts";
 import { D1LibraryItemRepository } from "../modules/media-items/repository.ts";
@@ -20,7 +20,7 @@ test("cloud catalog owns records while source storage stays local", async (t) =>
   Object.assign(process.env, { NOVI_CATALOG_STORE: "supabase", SUPABASE_URL: "https://catalog.example.test", SUPABASE_SECRET_KEY: "catalog-server-test-key", NOVI_SERVER_ID: "catalog-family" });
   const root = await mkdtemp(join(tmpdir(), "novi-cloud-catalog-"));
   const local = createLocalD1(join(root, "local.sqlite3"));
-  const pg = new PGlite();
+  const pg = freshPGlite();
   await ensureNoviSchema(local);
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await pg.exec(await readFile(new URL("../supabase/migrations/202610170002_catalog.sql", import.meta.url), "utf8"));

@@ -3,7 +3,7 @@ import test from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { SourceSuccessTracker } from "../app/watch/source-success.ts";
 import { playbackDeviceKey, saveVersionSuccess, successfulVersions } from "../modules/acquisition/version-success.ts";
@@ -92,7 +92,7 @@ test("local evidence is bounded, isolated, expires, and cannot restore a rejecte
 });
 
 test("Supabase success evidence is service-only, repeatable, bounded and honors rejection",async()=>{
- const pg=new PGlite();
+ const pg=freshPGlite();
  try {
   await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;");
   await pg.exec(await readFile(new URL("../supabase/migrations/202610190026_playback_versions.sql",import.meta.url),"utf8"));

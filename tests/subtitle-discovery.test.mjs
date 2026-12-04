@@ -171,8 +171,8 @@ test("Supabase subtitle cache saves, touches and prunes only when allowed", asyn
 });
 
 test("subtitle cache migration is additive, enforces its shape and prunes stale rows", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   const sql = await readFile(new URL("../supabase/migrations/202611150003_subtitle_cache.sql", import.meta.url), "utf8");
   assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table (?!public\.novi_subtitle_cache)|drop |create or replace function (?!public\.novi_prune_subtitle_cache))/i, "touches nothing else");
@@ -266,8 +266,8 @@ test("Supabase subtitle cache keeps working before the choices migration runs", 
 });
 
 test("subtitle choices migration adds the columns and validates them", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await pg.exec(await readFile(new URL("../supabase/migrations/202611150003_subtitle_cache.sql", import.meta.url), "utf8"));
   await pg.query("insert into public.novi_subtitle_cache (cache_key, vtt, source) values ($1, $2, 'subdl')", [KEY, VTT]);

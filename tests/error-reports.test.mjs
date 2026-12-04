@@ -3,7 +3,7 @@ import test from "node:test";
 import vm from "node:vm";
 import { readFile } from "node:fs/promises";
 import ts from "typescript";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import {
   normalizeErrorReport, reportError, setErrorReportStoreForTests, summarizeErrorReports, supabaseErrorReports,
 } from "../modules/observability/error-reports.ts";
@@ -17,7 +17,7 @@ import * as httpProblem from "../modules/http/problem.ts";
 const migration = name => readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");
 
 async function database() {
-  const pg = new PGlite();
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   // novi_sanitize_activity comes from the activity migration.
   await pg.exec(await migration("202610170010_activity_diagnostics.sql"));

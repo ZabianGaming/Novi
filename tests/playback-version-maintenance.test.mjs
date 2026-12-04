@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import vm from "node:vm";
 import ts from "typescript";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { readVersions, readRejectedVersions, parseVersionItemKey, saveVersions, restoreVersions, versionItemKey, VersionStorageError } from "../modules/acquisition/version-store.ts";
 import { saveVersionSuccess, successfulVersions } from "../modules/acquisition/version-success.ts";
@@ -36,7 +36,7 @@ test("SQLite restore/reset affect only rejected copies in the requested scope an
 });
 
 test("Supabase restore RPC is service-only, repeatable and isolated; active shortlist rows survive",async()=>{
- const pg=new PGlite();
+ const pg=freshPGlite();
  try{
   await pg.exec("create role anon;create role authenticated;create role service_role bypassrls;");
   for(const file of ["202610190026_playback_versions.sql","202610200027_playback_version_success.sql","202610200028_restore_playback_versions.sql","202610200028_restore_playback_versions.sql"]) await pg.exec(await readFile(new URL(`../supabase/migrations/${file}`,import.meta.url),"utf8"));

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { collectFileReferences, syncFileReferences } from "../Curator/torrent-curation-references.mjs";
 
 test("backfill uses the real account IDs and maps each pack file to its own title", async () => {
@@ -58,7 +58,7 @@ test("publish backfill verifies newly returned account IDs before updating the s
 });
 
 test("reference migration separates server and account and protects browser roles", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     const migration = await readFile(new URL("../supabase/migrations/202611070002_torbox_file_references.sql", import.meta.url), "utf8");

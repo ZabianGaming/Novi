@@ -19,8 +19,8 @@ test("the orphaned saved source task skips without a TorBox account and accumula
 });
 
 test("only saved sources with no mapping and no default reference are removed", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   for (const name of ["202611160002_saved_media_versions", "202611160003_saved_media_default_sources"]) await pg.exec(await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8"));
   const sql = await readFile(new URL("../supabase/migrations/202611180002_prune_orphaned_saved_sources.sql", import.meta.url), "utf8");

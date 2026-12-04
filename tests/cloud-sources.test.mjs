@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { ensureNoviSchema } from "../modules/persistence.ts";
 import { D1MediaSourceRepository } from "../modules/media-sources/repository.ts";
@@ -16,7 +16,7 @@ test("cloud source records and probe facts remain authoritative and server-only"
   const keys = ["NOVI_SOURCE_STORE", "NOVI_CATALOG_STORE", "NOVI_QUEUE_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const original = Object.fromEntries(keys.map((key) => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   Object.assign(process.env, { NOVI_SOURCE_STORE: "supabase", NOVI_CATALOG_STORE: "supabase", NOVI_QUEUE_STORE: "local", SUPABASE_URL: "https://sources.example.test", SUPABASE_SECRET_KEY: "server-source-key", NOVI_SERVER_ID: "home" });
-  const root = await mkdtemp(join(tmpdir(), "novi-cloud-sources-")); const local = createLocalD1(join(root, "local.sqlite3")); const pg = new PGlite();
+  const root = await mkdtemp(join(tmpdir(), "novi-cloud-sources-")); const local = createLocalD1(join(root, "local.sqlite3")); const pg = freshPGlite();
   let failCloud = false;
   await ensureNoviSchema(local);
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");

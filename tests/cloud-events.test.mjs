@@ -3,7 +3,7 @@ import { readFile, mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from './fixtures/pglite.mjs';
 import { cloudEventsEnabled, claimCloudEvent, mutateCloudEvent, EventStorageError } from '../modules/events/cloud-store.ts';
 import { D1OutboxRepository, commitWithEvent } from '../modules/events/outbox-repository.ts';
 import { bridgeCatalogEvents } from '../modules/media-items/cloud-catalog.ts';
@@ -20,7 +20,7 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
   const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   const originalFetch = globalThis.fetch;
   Object.assign(process.env, { NOVI_EVENT_STORE: 'supabase', NOVI_CATALOG_STORE: 'supabase', SUPABASE_URL: 'https://events.example.test', SUPABASE_SECRET_KEY: 'test-key', NOVI_SERVER_ID: 'home' });
-  const pg = new PGlite(); let unavailable = false;
+  const pg = freshPGlite(); let unavailable = false;
   const local = { prepare() { throw Error('Unexpected SQLite access'); }, batch() { throw Error('Unexpected SQLite write'); } };
   const repo = new D1OutboxRepository(local);
   const scalar = async (sql, values = []) => (await pg.query(sql, values)).rows[0]?.value;

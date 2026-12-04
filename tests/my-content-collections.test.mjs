@@ -120,9 +120,9 @@ test("storage failures do not leak upstream detail and say whether the migration
 });
 
 test("the migration is additive and enforces the collection limits", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
   const { readFile } = await import("node:fs/promises");
-  const pg = new PGlite();
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   const sql = await readFile(new URL("../supabase/migrations/202611140001_custom_collections.sql", import.meta.url), "utf8");
   assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table (?!public\.novi_custom_collections)|drop |create or replace function (?!public\.novi_move_custom_collection))/i, "touches nothing else");
@@ -141,9 +141,9 @@ test("the migration is additive and enforces the collection limits", async () =>
 });
 
 test("the move function renumbers every row so gaps left by deletes cannot misorder", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
   const { readFile } = await import("node:fs/promises");
-  const pg = new PGlite();
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await pg.exec(await readFile(new URL("../supabase/migrations/202611140001_custom_collections.sql", import.meta.url), "utf8"));
   const insert = (name, position, server = "family-preview") => pg.query("insert into public.novi_custom_collections (server_id, name, position) values ($1, $2, $3) returning id", [server, name, position]).then((result) => result.rows[0].id);

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 test("server configuration migration isolates settings and restricts cloud access", async (t) => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const migration = await readFile(new URL("../supabase/migrations/202610170001_server_configuration.sql", import.meta.url), "utf8");
   const role = async (name) => { await db.exec("reset role"); await db.exec(`set role ${name}`); };
   const write = (server, values, removed = []) => db.query("select public.novi_write_server_configuration($1,$2::jsonb,$3::text[])", [server, JSON.stringify(values), removed]);

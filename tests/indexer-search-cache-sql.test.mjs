@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 test("shared search cache atomically claims, fences, retains stale results, scopes cooldowns and bounds production expiry", async () => {
- const db = new PGlite(), p = "a".repeat(64), q = "b".repeat(64), other = "c".repeat(64), rows = [{ title: "Known release" }];
+ const db = freshPGlite(), p = "a".repeat(64), q = "b".repeat(64), other = "c".repeat(64), rows = [{ title: "Known release" }];
  try {
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
   const sql = await readFile(new URL("../supabase/migrations/202611170001_indexer_search_cache.sql", import.meta.url), "utf8");

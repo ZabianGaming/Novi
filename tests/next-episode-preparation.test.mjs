@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import ts from "typescript";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { communityIntroForRuntime, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
@@ -217,7 +217,7 @@ test("intro prep measures one attempt and retries later with the same file and r
 });
 
 test("the hosted claim is bounded, server scoped and unavailable to normal accounts", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     const sql = readFileSync(new URL("../supabase/migrations/202611270002_next_episode_preparation.sql", import.meta.url), "utf8");

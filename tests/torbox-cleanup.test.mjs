@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createTorBoxCleanupTask, torboxCleanupDecisions, TORBOX_CLEANUP_MIN_AGE_DAYS } from "../modules/maintenance/torbox-cleanup.ts";
 
 const DAY = 24 * 60 * 60_000, now = Date.parse("2026-12-01T08:00:00Z");
@@ -66,7 +66,7 @@ test("the task changes nothing without TorBox or on an empty listing, and keeps 
 });
 
 test("the cleanup migration records first adds, plans with protections and forgets by account", async () => {
- const db = new PGlite();
+ const db = freshPGlite();
  const file = name => readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");
  try {
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
@@ -113,7 +113,7 @@ test("the cleanup migration records first adds, plans with protections and forge
 });
 
 test("singles superseded by a season pack skip the age wait and keep only a one-day watch protection", async () => {
- const db = new PGlite();
+ const db = freshPGlite();
  const file = name => readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");
  try {
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls");

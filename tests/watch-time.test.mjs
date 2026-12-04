@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 const alice="11111111-1111-4111-8111-111111111111", bob="22222222-2222-4222-8222-222222222222";
 const contribution=(start,end,extra={})=>({streamId:crypto.randomUUID(),sequence:1,startedAt:start,endedAt:end,viewing:{viewingId:crypto.randomUUID(),mediaKey:"movie:123",mediaType:"movie",mediaId:"123",metadata:{name:"Example"},origin:"playback",firstObservedAt:start,lastObservedAt:end,completed:false},...extra});
 test("R14-R17 authoritative coverage, union totals, dated metrics and account permissions",async t=>{
- const db=new PGlite();
+ const db=freshPGlite();
  const user=async id=>{await db.exec("reset role");await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id||""]);await db.exec(`set role ${id?"authenticated":"anon"}`)};
  const save=items=>db.query("select novi_record_watch_time($1::jsonb)",[JSON.stringify(items)]);
  const totals=async(from="2026-10-17",to=from,key=null,view=null)=>(await db.query("select novi_watch_time_totals($1,$2,$3,$4) as result",[from,to,key,view])).rows[0].result;

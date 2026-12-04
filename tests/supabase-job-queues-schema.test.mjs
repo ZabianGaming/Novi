@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 test("Supabase job queue atomically enqueues, excludes groups, and fences every lease mutation", async (t) => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const sql = await readFile(new URL("../supabase/migrations/202610170004_job_queues.sql", import.meta.url), "utf8");
   const scalar = async (query, params = []) => (await db.query(query, params)).rows[0].value;
   const enqueue = (id, extra = {}, server = "home") => scalar("select public.novi_enqueue_job($1,$2::jsonb) as value", [server, JSON.stringify({ id, task_key: "probe", idempotency_key: id, max_runtime_ms: 10000, max_attempts: 2, concurrency_group: "media", ...extra })]);

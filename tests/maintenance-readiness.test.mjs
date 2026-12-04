@@ -3,14 +3,14 @@ import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { ensureNoviSchema } from "../modules/persistence.ts";
 import { maintenanceReadiness, acquisitionTickReadiness, markAcquisitionReconciled } from "../modules/tasks/readiness.ts";
 import { requestAcquisitionReconciliation } from "../modules/tasks/wake.ts";
 
 test("cloud readiness is server scoped, read only, respects leases/backoff and denies browsers", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
       create table novi_event_outbox(server_id text,published_at timestamptz,dead_lettered_at timestamptz,next_attempt_at timestamptz,lease_until timestamptz);

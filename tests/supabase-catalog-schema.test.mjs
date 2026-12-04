@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 const stamp = "2026-10-01T00:00:00.000Z";
 const item = (id, extra = {}) => ({ id, kind: "movie", preferred_title: id, sort_title: id, state: "active", created_at: stamp, updated_at: stamp, ...extra });
@@ -10,7 +10,7 @@ const metadata = (provider, extra = {}) => ({ field: "title", language: "en", va
 const event = (id, itemId = "movie") => ({ id, type: "library-item-updated.v1", occurredAt: "2026-10-17T00:00:00.000Z", aggregateType: "library-item", aggregateId: itemId, actorUserId: null, correlationId: "correlation", payload: { itemId, fields: ["title:en"] } });
 
 test("Supabase catalog enforces authoritative atomic records and durable metadata events", async (t) => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const migration = await readFile(new URL("../supabase/migrations/202610170002_catalog.sql", import.meta.url), "utf8");
   const role = async (name) => { await db.exec("reset role"); await db.exec(`set role ${name}`); };
   const upsert = (items, ids = [], server = "home") => db.query("select public.novi_upsert_catalog($1,$2::jsonb,$3::jsonb)", [server, JSON.stringify(items), JSON.stringify(ids)]);

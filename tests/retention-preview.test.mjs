@@ -4,7 +4,7 @@ import { readFile as readAsync } from "node:fs/promises";
 import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { RETENTION_CATEGORIES, RetentionPreviewError, buildRetentionPreview, buildEligibilityPreview, previewRetention } from "../modules/retention/preview.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
@@ -68,7 +68,7 @@ test("malformed, truncated or ambiguous inventory fails closed instead of report
 });
 
 test("hosted inventory SQL runs in read-only transactions, isolates servers and denies browser roles", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     for (const migration of ["202610170002_catalog.sql", "202610170003_sources.sql", "202610170004_job_queues.sql", "202610170005_acquisition_queues.sql", "202610170006_playback_sessions.sql", "202610170009_event_outbox.sql", "202610170010_activity_diagnostics.sql", "202610180017_retention_inventory.sql", "202610180017_retention_inventory.sql"]) {

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { ensureNoviSchema } from "../modules/persistence.ts";
 import { acquisitionRecord, assertQueueLease, cloudQueueEnabled, parkAcquisition, queueInsert, queueRecords, queueUpdate, QueueLeaseError, withQueueLease } from "../modules/acquisition/cloud-queue.ts";
@@ -14,7 +14,7 @@ test("server-owned acquisition queues, fenced leases and local inventory boundar
   Object.assign(process.env, { NOVI_JOB_STORE: "supabase", SUPABASE_URL: "https://queue.example.test", SUPABASE_SECRET_KEY: "queue-test-secret", NOVI_SERVER_ID: "queue-server" });
   const root = await mkdtemp(join(tmpdir(), "novi-queue-")); const local = createLocalD1(join(root, "local.sqlite3"));
   await ensureNoviSchema(local);
-  const pg = new PGlite();
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await pg.exec(await readFile(new URL("../supabase/migrations/202610170005_acquisition_queues.sql", import.meta.url), "utf8"));
   await pg.exec(await readFile(new URL("../supabase/migrations/202610170005_acquisition_queues.sql", import.meta.url), "utf8"));

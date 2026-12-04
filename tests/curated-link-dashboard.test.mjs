@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 const hash = digit => digit.repeat(40);
 const pick = (id, digit, extra = {}) => ({
@@ -11,7 +11,7 @@ const pick = (id, digit, extra = {}) => ({
 });
 
 test("saved links group by hash and replace a movie pack atomically with separate links", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     for (const name of ["202611070001_torrent_curation", "202611070003_curated_link_dashboard", "202611070003_curated_link_dashboard"]) {
@@ -44,7 +44,7 @@ test("saved links group by hash and replace a movie pack atomically with separat
 });
 
 test("deleting a saved magnet removes its group only after the expected coverage matches", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     for (const name of ["202611070001_torrent_curation", "202611070004_delete_curated_link", "202611070004_delete_curated_link"]) {

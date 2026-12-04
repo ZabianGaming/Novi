@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { registerDevice, getDevice, listDevices, revokeDevice, deviceConnectionCounts, DeviceRevokedError } from "../modules/devices/registration.ts";
 import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "../modules/playback/session-repository.ts";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
@@ -10,7 +10,7 @@ test("cloud devices and playback enforce server/account scope, revocation and at
   const keys = ["NOVI_PLAYBACK_STORE", "NOVI_SOURCE_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const originals = Object.fromEntries(keys.map((key) => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   Object.assign(process.env, { NOVI_PLAYBACK_STORE: "supabase", NOVI_SOURCE_STORE: "supabase", NOVI_CATALOG_STORE: "supabase", SUPABASE_URL: "https://playback.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
-  const pg = new PGlite(); let failCloud = false;
+  const pg = freshPGlite(); let failCloud = false;
   const local = undefined; // Cloud devices and direct sessions must work with no SQLite binding.
   const repo = new D1PlaybackSessionRepository(local);
   const scalar = async (sql, args = []) => (await pg.query(sql, args)).rows[0]?.value;
