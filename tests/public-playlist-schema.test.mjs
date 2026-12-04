@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import test from 'node:test';
-import {PGlite} from '@electric-sql/pglite';
+import { freshPGlite } from './fixtures/pglite.mjs';
 const alice='11111111-1111-4111-8111-111111111111',bob='22222222-2222-4222-8222-222222222222';
 const source='playlist_33333333-3333-4333-8333-333333333333';
 const item={mediaType:'movie',mediaId:'123',title:'Example',imageUrl:null,year:'2026',overview:null};
 test('public playlists preserve RLS, expose only opted-in titles and import atomic independent copies',async t=>{
- const db=new PGlite();
+ const db=freshPGlite();
  const as=async id=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id||'']);await db.exec(`set role ${id?'authenticated':'anon'}`);};
  const browse=async (id=null)=>(await db.query('select public.novi_public_playlists($1) as result',[id])).rows[0].result;
  const transfer=async(items,target=null,name='Copy')=>(await db.query('select public.novi_import_playlist($1::jsonb,$2,$3) as result',[JSON.stringify(items),target,name])).rows[0].result;

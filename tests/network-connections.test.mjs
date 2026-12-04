@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createLocalD1 } from "../services/local-d1.mjs";
-import { createClientNetworkContext } from "../modules/network/client-context.ts";
 import { currentOriginKind, loadConnectionSettings, normalizeConnectionSettings, saveConnectionSettings } from "../modules/network/connections.ts";
 
 function settings(overrides = {}) { return normalizeConnectionSettings({ serverId: "server_test", serverName: "Novi Test", publicUrl: "https://novi.example", lanUrls: ["https://novi.home.arpa"], trustedProxyCidrs: ["127.0.0.1/32"], lanNetworks: ["192.168.0.0/16"], discoveryEnabled: true, requireHttps: true, revision: 1, ...overrides }); }
@@ -16,14 +15,6 @@ test("connection origins are normalized and classified", () => {
   assert.equal(currentOriginKind("https://novi.example/title", value), "public");
   assert.throws(() => settings({ lanUrls: ["http://192.168.1.2:3000"] }), /HTTPS is required/);
   assert.throws(() => settings({ publicUrl: "https://user:secret@novi.example" }), /without credentials or paths/);
-});
-
-test("forwarded client addresses are ignored unless the peer is trusted", () => {
-  const request = new Request("https://novi.example", { headers: { "x-forwarded-for": "192.168.1.42" } });
-  const untrusted = createClientNetworkContext(request, settings(), "203.0.113.9");
-  assert.equal(untrusted.clientAddress, "203.0.113.9"); assert.equal(untrusted.isConfiguredLan, false);
-  const trusted = createClientNetworkContext(request, settings(), "127.0.0.1");
-  assert.equal(trusted.clientAddress, "192.168.1.42"); assert.equal(trusted.isConfiguredLan, true);
 });
 
 test("connection settings persist with stable server identity and revisions", async () => {

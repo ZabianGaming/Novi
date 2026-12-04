@@ -83,6 +83,8 @@ describe each delivered part.
 - [My Content phase 2 plan](planning/my-content-phase-2-plan.md) — collections: migration, admin routes, desktop editor and TV rows.
 - [My Content artwork design](planning/my-content-artwork-design.md) — video thumbnails, collection pages, posters and wallpapers.
 - [My Content artwork plan](planning/my-content-artwork-plan.md) — task-by-task plan for thumbnails, artwork uploads and collection pages.
+- [Test suite triage](planning/test-suite-triage-2026-12-03.md) — where CI test time goes and which tests to speed up, merge or retire.
+- [Local mode removal](planning/local-mode-removal-2026-12-04.md) — inventory of local-only code, the tests that run it, and a safe removal order.
 
 ## Archive
 

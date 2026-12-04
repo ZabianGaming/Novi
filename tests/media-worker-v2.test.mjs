@@ -3,13 +3,10 @@ import { test } from "node:test";
 import { EventEmitter } from "node:events";
 import { join, resolve } from "node:path";
 import { createExecutionPlan } from "../services/ffmpeg-planner.mjs";
-import { masterPlaylist, renditionLadder } from "../services/hls-master.mjs";
 import { LibraryEventCoalescer } from "../services/library-monitor.mjs";
-import { needsProbe, reconciliationUpdates, sourceFingerprint } from "../services/library-refresh.mjs";
 import { normalizeProbe } from "../services/media-probe.mjs";
 import { SourceManager } from "../services/source-manager.mjs";
 import { TranscodeAdmissionError, TranscodeManager } from "../services/transcode-manager.mjs";
-import { trickplayVtt } from "../services/trickplay-worker.mjs";
 
 test("completed cache regeneration preserves viewers and never restarts active encoders", () => {
   const children = [];
@@ -70,18 +67,6 @@ test("shared transcodes preserve active subscribers and enforce weighted admissi
   manager.release(signature, "viewer-one"); assert.equal(manager.reap().length, 0); manager.release(signature, "viewer-two"); assert.equal(manager.reap().length, 1);
 });
 
-test("adaptive HLS never upscales and publishes accurate variants", () => {
-  const ladder = renditionLadder({ width: 1920, height: 1080, bitRate: 10_000_000 });
-  assert.deepEqual(ladder.map((item) => item.height), [1080, 720, 480]);
-  const playlist = masterPlaylist(ladder); assert.match(playlist, /RESOLUTION=1920x1080/); assert.match(playlist, /720p\/index\.m3u8/);
-  assert.ok(renditionLadder({ width: 1280, height: 720, bitRate: 4_000_000 }).every((item) => item.height <= 720));
-});
-
-test("trickplay maps timestamps to deterministic sprite coordinates", () => {
-  const value = trickplayVtt({ durationSeconds: 25, intervalSeconds: 10, tileWidth: 160, tileHeight: 90, columns: 2, rows: 2 });
-  assert.match(value, /00:00:10\.000 --> 00:00:20\.000/); assert.match(value, /#xywh=160,0,160,90/);
-});
-
 test("library events remain root-relative and collapse under their parent", () => {
   const events = new LibraryEventCoalescer({ debounceMs: 0, ignored: [/\.novi-playback/] });
   const root = resolve("library-event-fixture");
@@ -90,14 +75,6 @@ test("library events remain root-relative and collapse under their parent", () =
   assert.equal(events.add("movies", root, join(root, "..", "library-event-fixture-other", "secret"), "changed"), false);
   assert.equal(events.add("movies", root, join(root, ".novi-playback", "segment.ts"), "changed"), false);
   assert.deepEqual(events.drain().map((event) => event.relativePath), ["Movie"]);
-});
-
-test("reconciliation only marks missing files after a completed generation", () => {
-  const rows = [{ rootKey: "movies", relativePath: "gone.mkv", scanGeneration: "old", missingSince: null }];
-  assert.deepEqual(reconciliationUpdates(rows, [], "new", false), []);
-  assert.equal(reconciliationUpdates(rows, [], "new", true)[0].state, "missing");
-  assert.equal(needsProbe({ size: 10, modifiedMs: 1, probeVersion: 2 }, { size: 10, modifiedMs: 1 }, 2), false);
-  assert.equal(sourceFingerprint({ rootKey: "movies", relativePath: "one.mkv", size: 10, modifiedMs: 1 }), "movies:one.mkv:10:1:");
 });
 
 test("probe normalization retains the stream facts required by planning", () => {

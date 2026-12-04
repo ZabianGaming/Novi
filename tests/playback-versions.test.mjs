@@ -5,7 +5,7 @@ import test from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createLocalD1 } from "../services/local-d1.mjs";
 import { saveVersions, readVersions, versionItemKey } from "../modules/acquisition/version-store.ts";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
@@ -51,7 +51,7 @@ test("local shortlist and durable rejection survive reopening; metadata excludes
 });
 
 test("Supabase schema is repeatable, service-only and keeps rejection tombstones while bounding active choices", async () => {
-  const pg = new PGlite();
+  const pg = freshPGlite();
   try {
     await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     const sql = await readFile(new URL("../supabase/migrations/202610190026_playback_versions.sql", import.meta.url), "utf8");

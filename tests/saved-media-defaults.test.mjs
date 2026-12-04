@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 test("named defaults migrate legacy preferences, pin exact movies and shared TV sources, and isolate targets", async () => {
- const db = new PGlite(), account = "b".repeat(64), hash = "a".repeat(40);
+ const db = freshPGlite(), account = "b".repeat(64), hash = "a".repeat(40);
  try {
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
   await db.exec(await readFile(new URL("../supabase/migrations/202611160002_saved_media_versions.sql", import.meta.url), "utf8"));

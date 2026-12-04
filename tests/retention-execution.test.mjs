@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { buildEligibilityPreview } from "../modules/retention/preview.ts";
 import { runRetentionBatch, RetentionExecutionError } from "../modules/retention/execution.ts";
 import { createDefaultEventRegistry } from "../modules/events/default-registry.ts";
 import { EVENT_TYPES } from "../modules/events/registry.ts";
 
 test("R08-R10 PostgreSQL policies, observed anchors and disabled bounded execution", async t => {
-  const db = new PGlite({ postgresqlconf: "max_prepared_transactions=5" });
+  const db = freshPGlite({ postgresqlconf: "max_prepared_transactions=5" });
   const scalar = async (sql, args = []) => (await db.query(sql, args)).rows[0].value;
   const preview = async server => buildEligibilityPreview(await scalar("select novi_retention_preview($1) as value", [server]), server);
   const assessment = async (server, category) => (await preview(server)).categories.find(row => row.category === category);

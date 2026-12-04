@@ -120,7 +120,7 @@ test("cloud worker client refuses operations before network access even with loo
 test("cloud direct setting overrides a saved local relay preference but still fails on storage outages", () => cloud(async () => {
   globalThis.fetch = async () => Response.json([{ key: "torbox.playback.directStreamingEnabled", value: "false" }]);
   assert.equal((await loadTorBoxPlaybackSettings()).directStreamingEnabled, true);
-  globalThis.fetch = async () => new Response(null, { status: 503 });
+  globalThis.fetch = async () => new Response(null, { status: 500 });
   await assert.rejects(loadTorBoxPlaybackSettings(), /configuration|settings|storage/i);
 }));
 

@@ -211,8 +211,8 @@ test("the local trigger is a task in the existing framework; each task is regist
 });
 
 test("the migration's bounded cleanup keeps the old rules, scopes by server, and its lease fences finishes", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   for (const name of ["202611140001_custom_collections", "202611140003_custom_video_durations", "202611150001_custom_watch_progress", "202611150002_custom_videos"]) {
     await pg.exec(await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8"));

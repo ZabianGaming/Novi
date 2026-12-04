@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { assignSearchProfile, listProfileAssignments, listSearchProfiles, resolveSearchProfile, SearchProfileError, updateSearchProfiles } from "../modules/profiles/search-profiles.ts";
 import { listKeptRetentionPolicies, listRetentionPolicies, resolveRetention, RetentionError, setRetentionPolicy } from "../modules/library/retention.ts";
 import { PolicyStorageError } from "../modules/settings/cloud-policy-store.ts";
@@ -16,7 +16,7 @@ test("cloud search and retention policy authority is atomic, server scoped and s
  Object.assign(process.env, { NOVI_POLICY_STORE: "supabase", SUPABASE_URL: "https://policies.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
  const local = { prepare() { throw Error("Unexpected SQLite policy read"); }, batch() { throw Error("Unexpected SQLite policy write"); } };
  globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: local };
- const pg = new PGlite(); let failCloud = false;
+ const pg = freshPGlite(); let failCloud = false;
  const scalar = async (sql, args = []) => (await pg.query(sql, args)).rows[0]?.value;
  const call = async (name, body) => {
   assert.match(name, /^novi_(?:list_search_profiles|update_search_profiles|list_search_assignments|assign_search_profile|resolve_search_profile|list_retention_policies|set_retention_policy)$/);

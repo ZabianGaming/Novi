@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import ts from "typescript";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
 import { cloudMaintenanceAuthorized, cloudMaintenanceConfiguration } from "../modules/tasks/cloud-configuration.ts";
 import { runCloudMaintenance } from "../modules/tasks/cloud-maintenance.ts";
@@ -175,7 +175,7 @@ test("cloud task administration preserves owner authorization, filters local exe
 }));
 
 async function postgres(run) {
-  const db = new PGlite(); const calls = []; let unavailable = false;
+  const db = freshPGlite(); const calls = []; let unavailable = false;
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     await db.exec("create table novi_playback_sessions(server_id text,id text,state text,last_heartbeat_at timestamptz,ended_at timestamptz,updated_at timestamptz,user_id text,device_id text,item_id text,primary key(server_id,id)); grant all on novi_playback_sessions to service_role;");

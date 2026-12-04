@@ -106,8 +106,8 @@ test("the progress route saves for the signed-in person and explains failures", 
 });
 
 test("the migration is additive and the monthly cleanup also removes progress for removed videos", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await pg.exec(await readFile(new URL("../supabase/migrations/202611140003_custom_video_durations.sql", import.meta.url), "utf8"));
   const sql = await readFile(new URL("../supabase/migrations/202611150001_custom_watch_progress.sql", import.meta.url), "utf8");

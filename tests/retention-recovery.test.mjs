@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';import {test} from 'node:test';import {readFile} from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
+import assert from 'node:assert/strict';import {test} from 'node:test';import {readFile} from 'node:fs/promises';import { freshPGlite } from './fixtures/pglite.mjs';
 import {TABLES,digest,exportRecovery,verifyRecovery,verifyPersonalRecovery} from '../scripts/retention-recovery.mjs';
 test('R22 recovery export pages safely and restores full payloads, cascaded rows and identities only in isolation',async()=>{
- const db=new PGlite();let tables;
+ const db=freshPGlite();let tables;
  try{
   await db.exec("set time zone 'UTC';create role anon;create role authenticated;create role service_role bypassrls;");
   for(const file of ['202610170004_job_queues.sql','202610170009_event_outbox.sql','202610170010_activity_diagnostics.sql'])await db.exec(await readFile(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8'));
@@ -24,7 +24,7 @@ test('R22 recovery export pages safely and restores full payloads, cascaded rows
  await assert.rejects(()=>verifyPersonalRecovery({...snapshot,scope:'personal_resume_recovery_only',owners:[]}),/Invalid personal/);
 });
 test('R22 personal recovery preserves nonzero epochs, offsets, history and measured intervals with owner FKs',async()=>{
- const db=new PGlite(),owner='11111111-1111-4111-8111-111111111111';let snapshot;
+ const db=freshPGlite(),owner='11111111-1111-4111-8111-111111111111';let snapshot;
  try{
   await db.exec("set time zone 'UTC';create role anon;create role authenticated;create role service_role bypassrls;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated,anon;grant execute on function auth.uid() to authenticated,anon;");
   for(const file of ['202610130001_personal_data.sql','202610130002_audiobook_personal_data.sql','202610180022_viewing_history.sql','202610180023_viewing_history_recording.sql','202610180024_watch_time.sql','202610180025_resume_expiry.sql'])await db.exec(await readFile(new URL(`../supabase/migrations/${file}`,import.meta.url),'utf8'));

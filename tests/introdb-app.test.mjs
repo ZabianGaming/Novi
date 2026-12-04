@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { lookupIntroDbApp } from "../modules/playback/introdb-app.ts";
 import { introSkipDecision } from "../modules/playback/intro-markers.ts";
 import { seriesIntroForRuntime } from "../modules/playback/series-intro-default.ts";
@@ -41,7 +41,7 @@ test("ignores missing, mismatched, invalid or recap-overlapping intro markers", 
 });
 
 test("provider migration labels legacy rows and preserves old writers", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create table public.novi_prepared_episode_intros (id integer primary key); insert into public.novi_prepared_episode_intros values (1)");
     const sql = await readFile(new URL("../supabase/migrations/202611290002_prepared_intro_provider.sql", import.meta.url), "utf8");
@@ -55,7 +55,7 @@ test("provider migration labels legacy rows and preserves old writers", async ()
 });
 
 test("the series default stores one reusable range and keeps the normal playback bounds", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     const sql = await readFile(new URL("../supabase/migrations/202611290003_series_intro_defaults.sql", import.meta.url), "utf8");

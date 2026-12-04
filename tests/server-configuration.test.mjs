@@ -29,7 +29,7 @@ globalThis.fetch = async (input, init) => {
   requests.push(url);
   assert.equal(url.origin, "https://configuration.example.test");
   assert.equal(request.headers.get("apikey"), "server-secret-test-key");
-  if (fail) return Response.json({ message: "provider failure includes secret-must-not-leak" }, { status: 503 });
+  if (fail) return Response.json({ message: "provider failure includes secret-must-not-leak" }, { status: 500 });
   if (url.pathname.endsWith("/rpc/novi_write_server_configuration")) {
     const body = await request.json();
     assert.equal(body.p_server_id, "test-family");

@@ -20,8 +20,8 @@ test("the task skips without a TorBox account and accumulates batches", async ()
 });
 
 test("only picks fully superseded by a Standard-edition manual mapping are retired; shared packs and other data are preserved", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   for (const name of ["202611070001_torrent_curation", "202611160002_saved_media_versions"]) await pg.exec(await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8"));
   const sql = await readFile(new URL("../supabase/migrations/202611180001_retire_superseded_picks.sql", import.meta.url), "utf8");

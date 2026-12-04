@@ -90,8 +90,8 @@ test("the Supabase store reads, records and prunes only this server's rows", asy
 });
 
 test("the migration is additive, validates rows and prunes at most once per 30 days per server", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   const sql = await readFile(new URL("../supabase/migrations/202611140003_custom_video_durations.sql", import.meta.url), "utf8");
   assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table (?!public\.novi_custom_(video_durations|content_upkeep))|drop |create or replace function (?!public\.novi_prune_custom_video_durations))/i, "touches nothing else");

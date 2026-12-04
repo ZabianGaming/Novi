@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { TorBoxClient } from "../modules/torbox/client.ts";
 import { directLinkRefreshSeconds, TORBOX_SOURCE_TTL_MS } from "../modules/torbox/link-lifetime.ts";
 import { assertSafeIndexerUrl, assertCloudIndexerUrl, assertStoredIndexerUrl } from "../modules/indexers/network-policy.ts";
@@ -84,7 +84,7 @@ test("caps preflight is explicit, bounded, read-only and redacts provider respon
 
 test("cloud renewal admission is atomic across isolates and denies foreign, ended and non-direct sessions", () => environment(async () => {
   process.env.NOVI_DEPLOYMENT_MODE = "cloud";
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table novi_playback_sessions(server_id text,id text,user_id text,state text,plan_signature text,primary key(server_id,id)); grant select,update on novi_playback_sessions to service_role;");
     const migration = await readFile(new URL("../supabase/migrations/202610240002_direct_link_renewal.sql", import.meta.url), "utf8"); await db.exec(migration); await db.exec(migration);

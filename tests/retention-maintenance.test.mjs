@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
-import {PGlite} from '@electric-sql/pglite';
+import { freshPGlite } from './fixtures/pglite.mjs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {runRetentionMaintenance} from '../modules/retention/maintenance.ts';
@@ -59,7 +59,7 @@ test('R23 reuses durable twice-daily buckets and terminally fails an ambiguous p
 });
 
 test('R23 owner release refuses changed candidates/preferences and enables only reviewed controls',async()=>{
- const db=new PGlite();try{
+ const db=freshPGlite();try{
   await db.exec(`create table novi_retention_controls(server_id text primary key,enabled_categories text[]);
    create table novi_resume_expiry_control(singleton boolean,enabled boolean);insert into novi_resume_expiry_control values(true,false);
    create table novi_viewing_preferences(resume_mode text);

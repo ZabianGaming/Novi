@@ -3,7 +3,7 @@ import { readFile,mkdtemp,rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
-import { PGlite } from '@electric-sql/pglite';
+import { freshPGlite } from './fixtures/pglite.mjs';
 import { D1ActivityRepository } from '../modules/observability/activity-repository.ts';
 import { ActivityStorageError,cloudActivityEnabled } from '../modules/observability/cloud-store.ts';
 import { sanitizeActivityDetail } from '../modules/observability/types.ts';
@@ -29,7 +29,7 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
  const keys=['NOVI_ACTIVITY_STORE','NOVI_PLAYBACK_STORE','NOVI_SOURCE_STORE','NOVI_CATALOG_STORE','SUPABASE_URL','SUPABASE_SECRET_KEY','NOVI_SERVER_ID'];
  const original=Object.fromEntries(keys.map(k=>[k,process.env[k]])); const originalFetch=globalThis.fetch;
  Object.assign(process.env,{NOVI_ACTIVITY_STORE:'supabase',NOVI_PLAYBACK_STORE:'supabase',NOVI_SOURCE_STORE:'supabase',NOVI_CATALOG_STORE:'supabase',SUPABASE_URL:'https://activity.example.test',SUPABASE_SECRET_KEY:'service-test',NOVI_SERVER_ID:'home'});
- const pg=new PGlite(); let unavailable=false;
+ const pg=freshPGlite(); let unavailable=false;
  const local={prepare(){throw Error('Unexpected SQLite activity access');},batch(){throw Error('Unexpected SQLite activity write');}};
  const repo=new D1ActivityRepository(local);
  const scalar=async(sql,args=[]) => (await pg.query(sql,args)).rows[0]?.value;

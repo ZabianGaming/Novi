@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { checksum, destructive, managementQuery, migrate, migrationFiles, projectRef } from "../scripts/apply-migrations.mjs";
 
 const file = (name, sql) => ({ name, sql, checksum: checksum(sql) });
 
 async function database() {
-  const pg = new PGlite();
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated;");
   const ran = [];
   const query = async (sql) => { ran.push(sql); return (await pg.exec(sql)).at(-1)?.rows ?? []; };

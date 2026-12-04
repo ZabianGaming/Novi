@@ -15,6 +15,3 @@ export function parseTorBoxSourceKey(key: string): TorBoxSourceRef | null {
   return { kind: match[1] ? "web" : "torrent", id, fileId };
 }
 
-export function torBoxSourceKey(ref: TorBoxSourceRef): string {
-  return `${ref.kind === "web" ? "web:" : ""}${ref.id}:${ref.fileId}`;
-}

@@ -1,7 +1,7 @@
-import assert from 'node:assert/strict';import {test} from 'node:test';import {readFile} from 'node:fs/promises';import {PGlite} from '@electric-sql/pglite';
+import assert from 'node:assert/strict';import {test} from 'node:test';import {readFile} from 'node:fs/promises';import { freshPGlite } from './fixtures/pglite.mjs';
 const alice='11111111-1111-4111-8111-111111111111',bob='22222222-2222-4222-8222-222222222222';
 test('R18-R21 preference, disabled expiry and durable generation fencing',async t=>{
- const db=new PGlite({postgresqlconf:'max_prepared_transactions=5'});const user=async id=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id||'']);await db.exec(`set role ${id?'authenticated':'anon'}`)};
+ const db=freshPGlite({postgresqlconf:'max_prepared_transactions=5'});const user=async id=>{await db.exec('reset role');await db.query("select set_config('request.jwt.claim.sub',$1,false)",[id||'']);await db.exec(`set role ${id?'authenticated':'anon'}`)};
  const prefs=async(mode,days=null)=>(await db.query('select novi_save_resume_preferences($1,$2) p',[mode,days])).rows[0].p;
  const save=record=>db.query("select novi_save_progress($1,'{}')",[JSON.stringify([record])]);
  const progress=(id=123,extra={})=>({key:`movie:${id}`,tvdbId:id,mediaType:'movie',name:'Movie',year:null,positionSeconds:75,durationSeconds:300,completed:false,watchedAt:'2026-10-18T12:00:00Z',...extra});

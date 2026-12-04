@@ -8,7 +8,6 @@ import { ensureNoviSchema } from "../modules/persistence.ts";
 import { D1LibraryItemRepository } from "../modules/media-items/repository.ts";
 import { backfillCanonicalLibrary } from "../modules/media-items/backfill.ts";
 import { itemId } from "../modules/domain/ids.ts";
-import { toPublicMediaSource } from "../modules/media-sources/types.ts";
 import { sanitizeActivityDetail } from "../modules/observability/types.ts";
 
 async function fixture() {
@@ -21,13 +20,6 @@ async function fixture() {
 test("branded identifiers reject paths, URLs, and whitespace", () => {
   assert.equal(itemId("item_movie_tvdb_42"), "item_movie_tvdb_42");
   for (const unsafe of ["../movie", "https://provider.invalid/file", "item with spaces", ""]) assert.throws(() => itemId(unsafe));
-});
-
-test("public source DTOs omit source ownership and cannot contain worker open handles", () => {
-  const source = { id: "source_local_one", itemId: "item_movie_tvdb_42", provider: "local", protocol: "file", displayName: "Movie", container: "mp4", size: 10, durationSeconds: 20, overallBitRate: 4, seekable: true, requiresOpening: false, supportsRange: true, available: true, fingerprint: "abc", probeVersion: 1, streams: [{ id: "stream_one", sourceId: "source_local_one", index: 0, type: "video", codec: "h264", profile: null, level: null, bitRate: null, bitDepth: 8, width: 1920, height: 1080, frameRate: 24, channels: null, sampleRate: null, language: null, title: null, isDefault: true, isForced: false, isHearingImpaired: false, isAttachment: false }] };
-  const json = JSON.stringify(toPublicMediaSource(source));
-  assert.doesNotMatch(json, /sourceId.*source_local_one.*index/);
-  assert.doesNotMatch(json, /input|closeToken|signedUrl|storageKey/);
 });
 
 test("activity detail redacts operational secrets and filesystem locations", () => {

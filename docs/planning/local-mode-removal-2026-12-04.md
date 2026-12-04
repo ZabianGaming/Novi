@@ -1,0 +1,146 @@
+# Removing local mode — inventory, 2026-12-04
+
+The owner no longer runs Novi on their own hardware and may split that
+functionality out later. This document lists everything that exists only for
+local mode, what removing it would cost, and the order that keeps the hosted
+app safe. Nothing has been removed yet.
+
+## What local mode is
+
+`NOVI_DEPLOYMENT_MODE` is `local` unless it is set to `cloud`
+(`modules/deployment/profile.ts`). The hosted Workers `novi` and
+`novi-cloud-preview` are built with `cloud`, and `assertCloudOperationalStores`
+forces all nine stores to Supabase. The hosted Worker has no D1 or R2 binding
+(`cloud/wrangler.json`), so `getRuntimeBindings().DB` and `.MEDIA` are always
+empty there.
+
+Local mode adds:
+
+- the Node media worker (`services/`), which runs FFmpeg and FFprobe, the library
+  folders, the download manager, mDNS and the acquisition poller;
+- a local SQLite database (`services/local-d1.mjs`, schema in
+  `modules/persistence.ts`), plus a local implementation of each of the nine
+  stores;
+- the Windows installer and the `npm run dev` / `npm start` scripts.
+
+The hosted app already hides or refuses these features through
+`requireLocalCapability`, `deploymentCapabilities()` and missing-DB checks.
+
+## The main risk: the tests run the local path
+
+Production uses Supabase, but much of the suite runs the SQLite path:
+
+- 41 test files create a local SQLite database through `createLocalD1`.
+- 12 source files switch to SQLite when `NOVI_AUTH_DISABLED_FOR_TESTS` is set
+  (`testMode`): playlists, watchlist, playback progress, continue watching,
+  audiobook progress and the account streaming profile.
+- Tests that import the built Worker run it in local mode.
+
+So for those features, the tests check code that production never runs. Some
+Supabase paths are covered separately with PGlite (for example `cloud-catalog`).
+Others, such as playlists and watchlist, may have no test against the code
+production runs. Deleting the SQLite path without first moving those tests to
+PGlite would lose coverage.
+
+## Tier 1 — whole files that only local mode uses (low risk)
+
+| Area | Files | Notes |
+| --- | --- | --- |
+| Media worker | `services/*.mjs` except `private-host.mjs` (22 files) | Move `private-host.mjs` into `modules/network/`, since the hosted SSRF guard imports it |
+| Windows installer | `installer/windows/` (10 files), `npm run build:windows` | |
+| Local start scripts | `scripts/start-web.mjs`, `copy-runtime-dependencies.mjs`, `migrate-server-configuration.mjs`; npm `dev`, `dev:media`, `dev:web`, `start`, `start:media`, `start:web`, `build:standalone`; the `concurrently` dependency | See "Local development" below |
+| Local library | `modules/library/*` (client, config, discovery, layout, settings, retention with `resolveRetention`, playback-compatibility, quality, manifest) | `quality.ts` and `layout.ts` need a check for hosted callers first |
+| Worker-only routes | `acquisition/tick`, `internal/network/discovery`, `library/assets`, `library/assets/[assetId]`, `library/assets/[assetId]/stream`, `library/health`, `library/layout`, `library/status`, `library/retention`, `playback/assets/**`, `playback/torbox/**` (compatible HLS), `downloads` and `downloads/[id]/**` (worker exports), `audiobooks/acquisition`, `admin/playback/transcodes` | `downloads/direct`, `acquisition/torbox/downloads`, `library/airlock` and `library/saved-versions` are hosted features and stay |
+| Local UI | `app/library-status.tsx`, `app/retention-controls.tsx`, `app/listen/` (audiobook player), the local-only Settings panes (`localSettingsPanes`), the export branch of `app/downloads/*` | |
+| Media providers | `modules/media-sources/local-provider.ts`, `r2-provider.ts` | There is no R2 binding in hosted mode |
+| Local-only tests | `local-d1`, `local-discovery`, `local-media-match`, `local-playback-compatibility`, `library-index`, `library-roots`, `media-worker-library`, `media-worker-playback`, `media-worker-tick`, `media-worker-v2`, `media-worker-v2-playback`, `mdns-advertiser`, `demand-poller`, `download-worker`, `file-promotion`, `subtitle-stream`, `playback-plan`, `platform-paths`, `persistence-migrations`, `retention-policy` | Plus the local cases inside larger files |
+| CI | The FFmpeg install steps | No test would need FFmpeg any more |
+| Docs | Source-install and Windows sections of `README.md`, `installer/windows/README.md`, local sections of module READMEs | Archive rather than delete |
+
+## Tier 2 — local branches inside shared files (medium risk)
+
+121 files read the local database, usually through a branch such as
+`if (!database && !cloudPlaybackEnabled())` or `deploymentMode() === "cloud"`.
+For each one: delete the local branch, make the Supabase path the only path,
+and drop the mode check. Examples:
+
+- the nine `NOVI_*_STORE` switches, their local implementations, and the
+  runtime-configuration code that reads them;
+- `D1PlaybackSessionRepository`, `D1TranscodeRepository` and the other `D1*`
+  classes (some already pass calls to Supabase when `database` is null);
+- `testMode` branches in the 12 files above;
+- `deploymentCapabilities()`, `requireLocalCapability`,
+  `UnsupportedCloudFeatureError` and the `DeploymentCapabilities` React
+  context, once nothing reads them. At that point `localMedia`, `noviDelivery`
+  and `localMaintenance` are always false;
+- the session-based HLS routes (`playback/sessions/[id]/master.m3u8`,
+  `hls/**`, `stream`) and the "Novi routing" option in TorBox playback
+  settings. That option is already disabled in hosted mode.
+
+The playback session routes, device registration, `system/ping` (the webOS
+launcher calls it on the hosted origin) and the connection settings still work
+in hosted mode. Only their local branches go.
+
+## Features that disappear (already unavailable in hosted mode)
+
+- Local library playback and the compatible-HLS fallback (FFmpeg).
+- Novi routing for TorBox files. TorBox's own conversion (`createstream`, Pro
+  plan) remains the hosted path.
+- Audiobook playback. The hosted Books area keeps discovery, follows and
+  progress, and already tells the viewer that playback "requires a local Novi
+  server". Removing local mode makes that permanent unless audiobook playback
+  is rebuilt on TorBox.
+- Per-title retention (keep on disk) and the library folder layout. The hosted
+  saved-version retention in `modules/retention/` is separate and stays.
+- LAN discovery (mDNS), and download exports converted to MP4.
+
+## Kept
+
+- `Curator/` is the owner's desktop curation tool. It does not import local mode.
+- webOS and Tizen apps target the hosted origins.
+- `scripts/retention-recovery.mjs` and `seed-source-catalog.mjs` work against
+  Supabase. Re-check `seed-source-catalog.mjs`, since it opens a local SQLite file.
+
+## Local development
+
+`npm run dev` runs in local mode against a local SQLite database. Without local
+mode there is no local database. Preview and production share one Supabase
+project, so a dev server in cloud mode would write to the live data. Today the
+routine already tests on preview, so this is acceptable. A future offline dev
+setup would need a separate Supabase project or a local Supabase.
+
+## Archive instead of delete
+
+The owner decided (2026-12-04) that removed local-mode code moves to a
+top-level `archive/local-mode/` folder rather than relying on Git history
+alone. The folder can later be zipped and set aside.
+
+- Keep the original paths inside it (`archive/local-mode/services/…`,
+  `archive/local-mode/app/api/v1/library/…`, `archive/local-mode/tests/…`).
+- Whole files (Tier 1) move there unchanged.
+- Shared files (Tier 2): before stripping a local branch, copy the file as it
+  was to the same path under `archive/local-mode/`, so the old dual-mode
+  version can still be read in one place.
+- `archive/local-mode/README.md` records the source commit, what each part
+  did, what it depended on (Supabase tables, the local SQLite schema) and why
+  it does not run as-is.
+- Archive only code from the original local Novi. Dead code from hosted-era
+  features is deleted as usual.
+- Exclude `archive/` from `tsc`, ESLint, the test glob and the builds, so the
+  archived code costs nothing in CI.
+
+## Suggested order
+
+1. **Move tests to the production path.** For each `testMode` and
+   `createLocalD1` test that covers a hosted feature, test the Supabase path
+   through the PGlite fixture (`tests/fixtures/pglite.mjs`). Tests that cover
+   only local behaviour are deleted in step 2.
+2. **Tier 1 deletions** with their tests and the CI FFmpeg steps. Small,
+   mostly mechanical.
+3. **Tier 2 branch removal**, one store at a time, each a separate commit
+   with the full suite green.
+4. **Remove the mode switch** (`NOVI_DEPLOYMENT_MODE`, capabilities context),
+   the `local` values of the store variables, and update the docs.
+
+Steps 2–4 change no hosted behaviour. Each removed branch was unreachable in
+hosted mode. Preview smoke checks after every step confirm this.

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { runDurableTask, TaskCancelledError, TaskDeadlineError, TaskLeaseLostError } from "../modules/jobs/runner.ts";
 import { cloudJobStoreEnabled, JobStorageError } from "../modules/jobs/cloud-store.ts";
 import { enqueueTask, listTaskDefinitions, listTaskHistory, listTaskRuns, requestTaskCancellation, seedTaskDefinitions, recoverStaleTaskLeases, durableTaskCounts } from "../modules/tasks/repository.ts";
@@ -15,7 +15,7 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
   const originals = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   const originalFetch = globalThis.fetch;
   Object.assign(process.env, { NOVI_JOB_STORE: "supabase", SUPABASE_URL: "https://queues.example.test", SUPABASE_SECRET_KEY: "test-service-secret", NOVI_SERVER_ID: "queue-family" });
-  const db = new PGlite();
+  const db = freshPGlite();
   const local = { prepare() { throw new Error("Cloud queue touched local storage"); }, batch() { throw new Error("Cloud queue touched local storage"); } };
   const scalar = async (sql, args = []) => (await db.query(sql, args)).rows[0].value;
   const row = (key) => scalar("select to_jsonb(r) as value from novi_job_runs r where server_id='queue-family' and idempotency_key=$1", [key]);
