@@ -87,6 +87,5 @@ export function createDefaultTaskExecutors(database: D1Database | undefined) {
     const { runMaintenanceTick } = await import("../maintenance/trigger.ts");
     return runMaintenanceTick({ maxBatches: 5, signal: context.signal });
   });
-  registry.register("backup.create", async (_payload, context) => { await context.heartbeat(0.1, "Creating a verified server backup."); const { BackupService } = await import("../backups/service.ts"); const service = new BackupService(database); const backup = await service.create("scheduled"); const pruned = await service.prune(10); return { id: backup?.id, state: backup?.state, pruned }; });
   return registry;
 }

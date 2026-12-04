@@ -68,7 +68,7 @@ function operationsFixture() {
   };
   const environment = { exports: {}, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; }, fetch: async (path, options) => {
     calls.push({ path, signal: options.signal });
-    return Response.json({ tasks: [], runs: [{ state: active ? "running" : "completed" }], health: { status: "healthy", dependencies: [] }, settings: { maximumBitRate: 1234 }, backups: [] });
+    return Response.json({ tasks: [], runs: [{ state: active ? "running" : "completed" }], health: { status: "healthy", dependencies: [] }, settings: { maximumBitRate: 1234 } });
   } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/settings/operations-settings.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, environment);
   const render = () => { si = ri = ei = ci = 0; return environment.exports.OperationsSettings({}); };
@@ -83,8 +83,7 @@ test("settings fetch only the selected pane, never open an event stream, and pol
   f.pane("tasks"); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/tasks");
   await b.advance(29999); assert.equal(f.calls.length, 2); f.active(true); await b.advance(1); await b.advance(5000); assert.equal(f.calls.length, 4);
   b.document.hidden = true; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(120000); assert.equal(f.calls.length, 4);
-  f.pane("backups"); await b.advance(0); assert.equal(f.calls.length, 4);
-  b.document.hidden = false; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/backups");
+  b.document.hidden = false; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/tasks");
   f.pane("playback-transcoding"); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/playback/settings");
   const count = f.calls.length; f.pane("profiles"); await b.advance(0); f.pane("playback-transcoding"); await b.advance(0); assert.equal(f.calls.length, count, "preserve the loaded playback form and unsaved edits");
 });

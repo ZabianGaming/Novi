@@ -149,6 +149,10 @@ alone. The folder can later be zipped and set aside.
   queueing, the worker tick) and the unused `local` Watch Now phase; archived
   `modules/library/discovery`, `layout`, `settings` and
   `modules/audiobooks/acquisition`. 1,656 tests pass.
+- Part 3a: archived Config Backups (routes, service, both stores, the backup
+  task and the `NOVI_BACKUP_STORE` switch) and Settings → Network & connections.
+  Both were blocked or hidden in the hosted app; hosted relies on Supabase
+  backups. 1,640 tests pass.
 - Deferred to later steps: `modules/library/client`, `config`, `retention`
   (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the

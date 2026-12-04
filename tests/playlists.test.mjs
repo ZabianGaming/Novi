@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createLocalD1 } from "../services/local-d1.mjs";
-import { BackupService } from "../modules/backups/service.ts";
 import { addPlaylistItem, createPlaylist, deletePlaylist, getPlaylist, listPlaylists, removePlaylistItem, renamePlaylist, validateItem, validateName } from "../modules/playlists/store.ts";
 
 const item = { mediaType: "movie", mediaId: "123", title: "Test movie", imageUrl: "https://example.com/poster.jpg", year: "2026", overview: "Test synopsis" };
@@ -29,11 +28,9 @@ test("playlists persist, isolate users, deduplicate items and delete children", 
     const saved = await getPlaylist("alice",alice.id); assert.equal(saved.playlist.name,"Keep forever"); assert.equal(saved.items[0].overview,item.overview);
     await addPlaylistItem("alice",alice.id,{...item,mediaType:"series"});
     await removePlaylistItem("alice",alice.id,item); assert.equal((await getPlaylist("alice",alice.id)).items[0].mediaType,"series");
-    const backups = new BackupService(database); const backup = await backups.create("test","alice");
     await deletePlaylist("alice",alice.id);
     assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM user_playlist_items WHERE playlist_id=?").bind(alice.id).first()).count,0);
     await assert.rejects(getPlaylist("alice",alice.id),missing); assert.equal((await listPlaylists("bob")).length,1);
-    await backups.restore(backup.id,"alice"); assert.equal((await getPlaylist("alice",alice.id)).items[0].mediaType,"series");
     await assert.rejects(createPlaylist("","Denied"),(error)=>error.status===401);
   } finally { globalThis.__NOVI_RUNTIME_BINDINGS__ = previous; database.close(); await rm(root,{recursive:true,force:true}); }
 });

@@ -154,7 +154,7 @@ test("cloud task administration preserves owner authorization, filters local exe
     "@/modules/runtime": { getRuntimeBindings },
     "@/modules/tasks/default-executors": { createDefaultTaskExecutors: () => createCloudTaskExecutors() },
     "@/modules/tasks/registry": { taskDefinition },
-    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), taskDefinition("backup.create")], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
+    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), taskDefinition("trickplay.generate")], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
   };
   async function compile(path) {
     const context = { exports: {}, crypto, Response, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
@@ -168,7 +168,7 @@ test("cloud task administration preserves owner authorization, filters local exe
   actor = { admin: false }; assert.equal((await invoke("events.dispatch")).status, 403); assert.equal(writes, 0);
   actor = { admin: true };
   const body = await (await list.GET()).json(); assert.deepEqual(body.tasks.map(task => task.taskKey), ["events.dispatch"]);
-  assert.equal((await invoke("backup.create")).status, 409); assert.equal(writes, 0);
+  assert.equal((await invoke("trickplay.generate")).status, 409); assert.equal(writes, 0);
   assert.equal((await invoke("events.dispatch")).status, 202); assert.equal(writes, 1);
   process.env.NOVI_DEPLOYMENT_ENVIRONMENT = "preview";
   assert.equal((await invoke("events.dispatch")).status, 503); assert.equal(writes, 1);

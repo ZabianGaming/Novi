@@ -86,7 +86,7 @@ test("cloud settings navigation omits local panes and stale local pane children 
     "../deployment-capabilities": { useDeploymentCapabilities: () => deploymentCapabilities() },
     "./settings-workspace.module.css": { default: {} },
     "./text-field-focus": { preventIndirectTextFieldFocus },
-    react: { createContext: () => ({ Provider: "context" }), useContext: () => "backups", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "backups" },
+    react: { createContext: () => ({ Provider: "context" }), useContext: () => "playback-transcoding", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "playback-transcoding" },
     "react/jsx-runtime": { jsx, jsxs: jsx },
   };
   const context = { exports: {}, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
@@ -97,7 +97,7 @@ test("cloud settings navigation omits local panes and stale local pane children 
   function walk(node) { if (!node || typeof node !== "object") return; if (Array.isArray(node)) return node.forEach(walk); if (node.type === "a") hrefs.push(node.props.href); walk(node.props?.children); }
   walk(tree);
   assert.ok(hrefs.includes("#torbox") && hrefs.includes("#profiles"));
-  for (const pane of ["network-connections", "playback-transcoding", "tasks", "backups"]) {
+  for (const pane of ["playback-transcoding", "tasks"]) {
     assert.ok(!hrefs.includes(`#${pane}`));
     assert.equal(context.exports.SettingsPanel({ id: pane, children: "must never mount" }), null);
   }

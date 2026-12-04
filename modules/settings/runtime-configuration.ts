@@ -51,7 +51,7 @@ const FAILED_REFRESH_RETRY_MS = 10_000;
 const cloudIdentity = {};
 let configurationRevision = 0;
 function usesCloudBootstrap() {
-  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE", "NOVI_BACKUP_STORE"].some((key) => process.env[key] === "supabase");
+  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE"].some((key) => process.env[key] === "supabase");
 }
 
 export class RuntimeConfigurationError extends Error {

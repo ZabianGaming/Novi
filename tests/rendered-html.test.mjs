@@ -760,10 +760,10 @@ test("renders an accessible server configuration page", async () => {
   const visiblePanes = document.querySelectorAll('[role="region"]').filter((pane) => pane.getAttribute("aria-label") !== "Diagnostic log records" && !pane.hasAttribute("hidden"));
   assert.equal(visiblePanes.length, 1);
   assert.equal(visiblePanes[0].getAttribute("aria-label"), "Overview");
-  const backupsPane = document.querySelector('[role="region"][aria-label="Config Backups"]');
-  assert.ok(backupsPane, "Config Backups must have a named settings region");
-  assert.ok(backupsPane.hasAttribute("hidden"));
-  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#backups"]').textContent, "Config Backups");
+  const tasksPane = document.querySelector('[role="region"][aria-label="Tasks"]');
+  assert.ok(tasksPane, "Tasks must have a named settings region");
+  assert.ok(tasksPane.hasAttribute("hidden"));
+  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#tasks"]').textContent, "Tasks");
   assert.match(html, /Local profiles/);
   assert.match(html, /Configure Supabase/);
   assert.match(html, /Add a local profile/);
