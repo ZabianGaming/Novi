@@ -115,17 +115,6 @@ test('only gone or unusable files fall through; unfinished sources stay pinned a
  const waiting=await(await fixture({download:{id:25,ready:false,files:[]}}).request()).json();assert.equal(waiting.state,'preparing');assert.equal(waiting.jobId,'25');
  const response=await fixture({error:new ProviderError(503,56)}).request();assert.equal(response.status,503);assert.equal(response.headers.get('retry-after'),'56');assert.notEqual((await response.json()).state,'missing');
 });
-test('local resume verifies the stored file, keeps pending imports pinned, and distinguishes missing from worker failure',async()=>{
- for(const [override,expected,status] of [[{},'ready',200],[{exists:false},'missing',200],[{asset:{state:'importing'}},'preparing',200],[{error:new ProviderError(404)},'missing',200],[{error:new ProviderError(503)},undefined,503]]){
- const f=fixture(override);f.state.history[0].playbackHref='/watch/local/11111111-1111-4111-8111-111111111111?tvdbId=10&mediaType=movie&name=Example';const response=await f.request();assert.equal(response.status,status);assert.equal((await response.json()).state,expected);
- }
-});
-
- test('resume validates cloud source ownership and saved progress without SQLite',async()=>{
- const f=fixture({noDatabase:true});const response=await f.request();assert.equal(response.status,200);assert.equal((await response.json()).positionSeconds,85);
- const denied=fixture({noDatabase:true,device:false});assert.equal((await denied.request()).status,403);assert.ok(!denied.calls.some(call=>call[0]==='history'));
- const foreign=fixture({noDatabase:true,sourceItem:'item_movie_tvdb_99'});assert.equal((await(await foreign.request()).json()).state,'missing');assert.ok(!foreign.calls.some(call=>call[0]==='download'));
-});
 
 test('AirLock replaces a different previous TorBox copy while preserving the resume position', async()=>{
  const f=fixture({airlock:{state:'ready',streamHref:'/watch/99/4'},download:{id:99,ready:true,files:[{id:4,streamable:true}]}});

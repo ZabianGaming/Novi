@@ -28,10 +28,18 @@ Files keep their original repository paths below this folder.
 | `package.json` | `package.json` before removal, with the `dev`, `start`, `build:standalone` and `build:windows` scripts and the `concurrently` dependency |
 | `next.config.ts` | Before removal, with the `NOVI_STANDALONE` output switch used by the installer |
 | `README.original.md` | The repository README before removal: source install, first-run setup, Windows installer, backups and troubleshooting |
+| `app/api/v1/library/` | Local library API: assets and their range streams, status per title, folder layout, keep-on-disk retention, worker health |
+| `app/api/v1/downloads/` | Download exports converted to MP4 by the worker, with one-time tickets (`[id]/handoff`, `[id]/file`) |
+| `app/api/v1/playback/assets/`, `playback/torbox/` | Compatible HLS from the worker for local assets and for TorBox files ("Novi routing") |
+| `app/api/v1/acquisition/tick`, `acquisition/requests`, `internal/tasks`, `internal/network` | Worker-token endpoints: queue tick, library import progress, task tick, LAN discovery settings |
+| `app/api/v1/audiobooks/acquisition`, `app/listen/` | Audiobook requests and the chapter-aware audiobook player |
+| `app/api/v1/admin/playback/transcodes` | Admin list of FFmpeg transcode jobs |
+| `app/watch/local/`, `app/downloads/[id]/save` | Local asset watch page and the MP4 export save page |
+| `app/library-status.tsx`, `app/retention-controls.tsx`, `app/settings/library-settings.tsx` | Title-page library status, keep-on-disk controls, Settings → Folders & naming |
+| `patches/` | One patch per removal step for shared files that stayed in the app. Each patch shows exactly what was removed from those files, with context. Apply in reverse (`git apply -R`) on the matching commit to see the original |
 
-Later removal steps add more here: the local library modules and routes, the
-local SQLite store implementations, and the original versions of shared files
-whose local branches were removed.
+Later removal steps add more here: the local library modules, the local
+SQLite store implementations, and patches for the shared files they touch.
 
 ## How the parts fitted together
 

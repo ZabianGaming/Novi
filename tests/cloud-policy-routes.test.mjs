@@ -38,7 +38,6 @@ test("policy routes return safe retryable failures rather than defaults or SDK c
     ["indexers/configurations", "DELETE"], ["indexers/configurations", "PATCH", { id: "fixture-indexer", enabled: false }],
     ["indexers/health", "GET"], ["indexers/search", "GET"], ["profiles/search", "GET"],
     ["profiles/search", "PUT", { profileId: "balanced", quality: 50, efficientSize: 60 }],
-    ["library/retention", "GET"], ["library/retention", "PUT", { tvdbId: 77, mediaType: "movie", scope: "title", keep: false, title: "Movie" }],
   ];
   for (const [path, method, body] of cases) {
     const response = await fixture(path).invoke(method, body);
@@ -49,7 +48,7 @@ test("policy routes return safe retryable failures rather than defaults or SDK c
 });
 
 test("policy mutations enforce actor/admin checks before storage", async () => {
-  for (const [path, method, body] of [["indexers/configurations", "POST", {}], ["profiles/search", "PUT", {}], ["library/retention", "PUT", {}]]) {
+  for (const [path, method, body] of [["indexers/configurations", "POST", {}], ["profiles/search", "PUT", {}]]) {
     const f = fixture(path); f.state.actor = null;
     assert.ok([401, 403].includes((await f.invoke(method, body)).status)); assert.equal(f.state.calls.length, 0);
     f.state.actor = { id: "viewer" }; f.state.admin = false;
@@ -57,10 +56,3 @@ test("policy mutations enforce actor/admin checks before storage", async () => {
   }
 });
 
-test("saved retention remains durable when immediate queueing is temporarily unavailable", async () => {
-  const f = fixture("library/retention"); f.state.fail = false; f.state.queueFails = true;
-  const response = await f.invoke("PUT", { tvdbId: 77, mediaType: "movie", scope: "title", keep: true, title: "Movie" });
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).enqueued, 0);
-  assert.deepEqual(f.state.calls, ["save-retention", "enqueue"]);
-});

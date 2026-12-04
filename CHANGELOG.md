@@ -9,6 +9,13 @@
   the `concurrently` dependency. Changes are checked on preview instead.
 - CI no longer installs FFmpeg, since no remaining test runs it.
 - The README now describes the hosted app only; the original is archived.
+- Archived the local-only API routes and pages (local library, worker MP4
+  exports, compatible HLS, worker ticks, audiobook requests and the audiobook
+  player) and the title-page library status, keep-on-disk controls and
+  Settings → Folders & naming. All of these were already blocked or hidden in
+  the hosted app. Books now says playback is unavailable instead of "requires
+  a local Novi server", and admins no longer see an empty "Season options"
+  section on series pages.
 
 ## 2026-12-03 - Test suite triage
 

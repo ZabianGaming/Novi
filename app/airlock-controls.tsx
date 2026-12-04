@@ -54,9 +54,7 @@ export function AirlockControls({ title, target, episodes, compact = false }: { 
       let torrentId = saved?.id;
       if (!saved) {
         update("Finding a suitable copy to save…");
-        let href = await acquireWatch(title, chosen, update, signal, { directOnly: true });
-        // Local history is useful for playback, but AirLock needs a TorBox copy.
-        if (href.startsWith("/watch/local/")) href = await acquireWatch(title, chosen, update, signal, { directOnly: true, resume: false });
+        const href = await acquireWatch(title, chosen, update, signal, { directOnly: true });
         const match = /^\/watch\/(\d+)\/(\d+)(?:\?|$)/.exec(href);
         if (!match) throw Error("A ready TorBox copy is required to save to AirLock.");
         torrentId = Number(match[1]);

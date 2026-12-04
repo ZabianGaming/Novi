@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getIndexerDefinitions } from "@/modules/indexers/definitions";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { TorBoxPlaybackSettings } from "./torbox-playback-settings";
 import { TorBoxStreams } from "../torbox-streams";
 import { PlaybackVersionSettings } from "./playback-version-settings";
@@ -14,11 +13,9 @@ import { getTvdbCacheStats } from "@/modules/tvdb/cache";
 import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { InviteSettings } from "./invite-settings";
-import { getLocalLibraryConfiguration } from "@/modules/library/config";
 import { CatalogHeader } from "../catalog-header";
 import { SettingsPanel, SettingsWorkspace } from "./settings-workspace";
 import { isAdmin } from "@/modules/accounts/roles";
-import { LibrarySettings } from "./library-settings";
 import { SearchProfileSettings } from "./search-profile-settings";
 import { RuntimeSettings } from "./runtime-settings";
 import { hydrateRuntimeConfiguration } from "@/modules/settings/runtime-configuration";
@@ -30,8 +27,6 @@ export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   await hydrateRuntimeConfiguration();
-  const localLibrary = getLocalLibraryConfiguration();
-  const storageConfigured = localLibrary.configured || Boolean(getRuntimeBindings().MEDIA);
   const subtitleConfiguration = getSubtitleConfiguration();
   const metadataCache = getTvdbCacheStats();
   const auth = getSupabaseAuthConfiguration();
@@ -49,7 +44,6 @@ export default async function SettingsPage() {
       <SettingsPanel id="indexers"><section className={styles.section} id="indexers"><div className={styles.heading}><div><h2>Indexers</h2></div><span>Connect an authorized Torznab or Newznab endpoint for each definition you want Novi to search.</span></div><IndexerSettings definitions={getIndexerDefinitions()} /></section></SettingsPanel>
       <SettingsPanel id="torbox"><section className={styles.section} id="torbox"><div className={styles.heading}><div><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate; Request keeps the selected release for library import.</span></div><TorBoxPlaybackSettings /><TorBoxStreams configured={getTorBoxConfiguration().configured} /><PlaybackVersionSettings configured={getTorBoxConfiguration().configured} /></section></SettingsPanel>
 
-      {isAdmin(user) ? <SettingsPanel id="library"><section className={styles.section} id="library"><div className={styles.heading}><div><h2>Folders and naming</h2></div><span>Novi renames and files every kept download using these templates. Viewers never see this.</span></div><LibrarySettings /><section className={styles.storageSection} id="storage"><div className={styles.heading}><div><h3>Storage destination</h3></div></div><div className={styles.storageCard}><span className={storageConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>{localLibrary.configured ? "Local device library" : "Novi managed library storage"}</strong><p>{localLibrary.configured ? "Requests download sequentially into staging, pass FFprobe video/audio verification, and are atomically promoted before Novi marks them available." : "Private object storage is used when available. Start the local media worker to save and stream media from this server device."}</p></div><span>{storageConfigured ? "Connected" : "Unavailable"}</span></div></section></section></SettingsPanel> : null}
 
       <SettingsPanel id="maintenance"><MaintenanceSettings /></SettingsPanel>
       <OperationsSettings overviewConnections={[

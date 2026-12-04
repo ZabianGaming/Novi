@@ -5,14 +5,13 @@ import type { TitleDetail } from "@/modules/tvdb/client";
 import type { ActionTitle } from "../acquisition-client";
 import { EpisodeActions } from "../title-actions";
 import { useSeasonSelection } from "./season-selection";
-import { RetentionControls } from "../retention-controls";
 import { SeasonWatchedToggle } from "../season-actions";
 import { readPlaybackHistory, subscribePlaybackHistory } from "../playback-history";
 import { preferredSeason } from "./episode-season";
 import { EpisodeThumbnail } from "./episode-thumbnail";
 import styles from "./title.module.css";
 
-export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode, canManageRetention }: { title: ActionTitle; seasons: TitleDetail["seasons"]; selectedSeason: number | null; selectedEpisode: number | null; canManageRetention: boolean }) {
+export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode }: { title: ActionTitle; seasons: TitleDetail["seasons"]; selectedSeason: number | null; selectedEpisode: number | null }) {
   const [seasonNumber, setSeasonNumber] = useState(() => preferredSeason(seasons.map((season) => season.seasonNumber), selectedSeason, title.tvdbId));
   const manuallySelected = useRef(false);
   const sorted = [...seasons].sort((a, b) => a.seasonNumber === 0 ? 1 : b.seasonNumber === 0 ? -1 : a.seasonNumber - b.seasonNumber);
@@ -37,12 +36,6 @@ export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode
         <div data-episode-copy className={styles.episodeCopy}><div data-episode-heading-copy className={styles.episodeSummary}><span>S{episode.seasonNumber} E{episode.episodeNumber}{episode.aired ? ` · ${episode.aired}` : ""}</span><h3><span data-episode-number>{episode.episodeNumber}. </span>{episode.name}</h3></div>{episode.overview ? <p>{episode.overview}</p> : null}</div>
         <EpisodeActions title={title} target={{ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired }} />
       </article>)}</div>
-      {canManageRetention ? <details className={styles.titleOptions} key={season.seasonNumber}>
-        <summary>Season options</summary>
-        <div className={styles.seasonToolbar} aria-label={`Season ${season.seasonNumber} settings`}>
-          <RetentionControls title={title} seasonNumber={season.seasonNumber} episodes={season.episodes} />
-        </div>
-      </details> : null}
     </> : <p className={styles.emptyEpisodes}>TheTVDB has not published an episode guide for this series.</p>}
   </section>;
 }

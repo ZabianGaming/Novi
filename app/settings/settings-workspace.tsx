@@ -7,16 +7,16 @@ import { preventIndirectTextFieldFocus } from "./text-field-focus";
 
 const groups = [
   { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"], ["network-connections", "Network & connections"]] },
-  { name: "Library", items: [["library", "Folders & naming"], ["curated-links", "Saved versions"]] },
+  { name: "Library", items: [["curated-links", "Saved versions"]] },
   { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Playback quality"]] },
   { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
   { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"], ["backups", "Config Backups"]] },
   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
 ] as const;
-export const localSettingsPanes = new Set(["library", "network-connections", "playback-transcoding", "tasks", "backups"]);
+export const localSettingsPanes = new Set(["network-connections", "playback-transcoding", "tasks", "backups"]);
 const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
 const ActivePane = createContext("overview");
-const legacyPanes: Record<string, string> = { storage: "library", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
+const legacyPanes: Record<string, string> = { storage: "curated-links", library: "curated-links", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
 function selectedPane() { const id = window.location.hash.slice(1); return Object.hasOwn(legacyPanes, id) ? legacyPanes[id] : labels.has(id) ? id : "overview"; }
 export function useSettingsPane() { return useContext(ActivePane); }
 function subscribe(listener: () => void) {

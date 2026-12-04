@@ -93,7 +93,7 @@ test("renders a book detail route without passing event handlers across the serv
     const html = await response.text();
     assert.match(html, /Detail Fixture/);
     assert.match(html, /Detail Author/);
-    assert.match(html, /Request audiobook/);
+    assert.match(html, /Audiobook playback isn&#x27;t available in Novi yet\./);
     assert.match(html, /href="\/books#book-search"/);
   } finally { globalThis.fetch = originalFetch; }
 });
@@ -1251,34 +1251,6 @@ test("Watch Now routes incompatible TorBox media through shared compatible HLS",
   }
 });
 
-test("compatible HLS manifests start on-demand playback at the beginning", async () => {
-  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
-  const originalFetch = globalThis.fetch;
-  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-media-token";
-  const assetId = "33333333-3333-4333-8333-333333333333";
-  globalThis.fetch = async (input) => {
-    const url = String(input);
-    if (url.endsWith(`/v1/playback/${assetId}/hls/index.m3u8`)) return new Response("#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:6,\nsegment-00000.ts\n", { headers: { "content-type": "application/vnd.apple.mpegurl" } });
-    throw new Error(`Unexpected fetch: ${url}`);
-  };
-  try {
-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-hls-start-position`);
-    const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request(`http://localhost/api/v1/playback/assets/${assetId}/hls/index.m3u8`), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("x-novi-delivery-mode"), "hls");
-    const manifest = await response.text();
-    assert.match(manifest, /^#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n/);
-    assert.doesNotMatch(manifest, /fixture-/);
-  } finally {
-    globalThis.fetch = originalFetch;
-    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
-  }
-});
 
 test("episode Watch Now matches the exact season and episode", async () => {
   const previousKey = process.env.TORBOX_API_KEY;
@@ -1696,15 +1668,6 @@ test("episode Watch Now can acquire a full season pack and select its episode", 
   }
 });
 
-test("marking media for retention reports unavailable storage instead of pretending to save", async () => {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-retention-storage`);
-  const { default: worker } = await import(workerUrl.href);
-  const response = await worker.fetch(new Request("http://localhost/api/v1/library/retention", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", scope: "title", seasonNumber: null, keep: true, title: "Authorized Movie", year: "2026" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-  assert.equal(response.status, 503);
-  const body = await response.json();
-  assert.equal(body.detail, "Retention storage is unavailable.");
-});
 
 test("the separate library request endpoint no longer exists for anyone to find", async () => {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -1714,148 +1677,10 @@ test("the separate library request endpoint no longer exists for anyone to find"
   assert.ok(response.status === 404 || response.status === 405, `expected the endpoint to be gone, got ${response.status}`);
 });
 
-test("the acquisition tick refuses callers without the media worker token", async () => {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-auth`);
-  const { default: worker } = await import(workerUrl.href);
-  const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST" }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-  assert.equal(response.status, 401);
-  const body = await response.json();
-  // Must be the route's own rejection, not a session-auth redirect: the worker
-  // has no user session, so user auth intercepting this would silently stop
-  // every library download.
-  assert.match(body.type, /worker_token_required/);
-});
 
-test("the acquisition tick accepts the media worker token without a user session", async () => {
-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
-  try {
-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-token`);
-    const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST", headers: { authorization: "Bearer fixture-worker-token" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 200);
-    const body = await response.json();
-    assert.equal(typeof body.reconciled, "number");
-    assert.equal(typeof body.advanced, "number");
-  } finally {
-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
-  }
-});
 
-test("the acquisition tick rejects a wrong media worker token", async () => {
-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
-  try {
-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-wrong-token`);
-    const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST", headers: { authorization: "Bearer not-the-token" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 401);
-  } finally {
-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
-  }
-});
 
-test("a failed library import resumes and stores the ready TorBox file", async () => {
-  const previousKey = process.env.TORBOX_API_KEY;
-  const originalFetch = globalThis.fetch;
-  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
-  const requestId = "11111111-1111-4111-8111-111111111111";
-  const row = {
-    id: requestId, tvdb_id: 42, media_type: "movie", title: "Authorized Movie", scope: "title", query: "Authorized Movie",
-    mode: "library", state: "failed", provider_id: "fixture", release_title: "Authorized Movie 2026 1080p", torbox_job_id: "77",
-    torrent_id: 77, file_id: 3, storage_key: null, detail: "Previous transient failure", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-  };
-  const database = {
-    prepare(sql) {
-      return {
-        bind(...values) {
-          return {
-            async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
-            async all() { return { results: [] }; },
-            async run() {
-              if (sql.startsWith("UPDATE acquisitions")) for (const [index, match] of [...sql.matchAll(/([a-z_]+)\s*=\s*\?/g)].entries()) row[match[1]] = values[index];
-              if (sql.includes("state = 'preparing'")) row.state = "preparing";
-              if (sql.includes("state = 'importing'")) row.state = "importing";
-              if (sql.includes("state = 'stored'")) { row.state = "stored"; row.storage_key = values[0]; row.detail = values[1]; }
-              if (sql.includes("state = 'failed'")) { row.state = "failed"; row.detail = values[0]; }
-              return {};
-            },
-          };
-        }, async all() { return { results: [] }; },
-      };
-    },
-    async batch() { return []; },
-  };
-  let storedBody = "";
-  const media = { async put(key, body) { row.storage_key = key; storedBody = await new Response(body).text(); } };
-  globalThis.fetch = async (input, init = {}) => {
-    const url = String(input);
-    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 77, name: "Authorized Movie 2026 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Movie.2026.mp4", size: 5, mimetype: "video/mp4" }] }] });
-    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 77, name: "Authorized Movie 2026 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Movie.2026.mp4", size: 5, mimetype: "video/mp4" }] } });
-    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/library-file" });
-    if (url === "https://nexus-test.tb-cdn.io/library-file") {
-      assert.equal(init.redirect, "manual");
-      return new Response("media", { headers: { "content-type": "video/mp4" } });
-    }
-    throw new Error(`Unexpected fetch: ${url}`);
-  };
-  try {
-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-library-resume`);
-    const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, MEDIA: media, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 200);
-    const body = await response.json();
-    assert.equal(body.state, "stored");
-    assert.equal(storedBody, "media");
-    assert.match(row.storage_key, /^movie\/42\/.+\/Authorized\.Movie\.2026\.mp4$/);
-  } finally {
-    globalThis.fetch = originalFetch;
-    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
-  }
-});
 
-test("a new local request imports a matching TorBox release without searching indexers", async () => {
-  const previousKey = process.env.TORBOX_API_KEY;
-  const originalFetch = globalThis.fetch;
-  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
-  const requestId = "33333333-3333-4333-8333-333333333333";
-  const row = { id: requestId, tvdb_id: 84, media_type: "movie", title: "Existing Cloud Movie", scope: "title", query: "Existing Cloud Movie", mode: "library", state: "searching", provider_id: null, release_title: null, torbox_job_id: null, torrent_id: null, file_id: null, storage_key: null, detail: null, is_anime: 0, episode_map: "[]", minimum_audio_tier: 0, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
-  const database = {
-    prepare(sql) { return { bind(...values) { return {
-      async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
-      async all() { return { results: [] }; },
-      async run() { if (sql.startsWith("UPDATE acquisitions")) for (const [index, match] of [...sql.matchAll(/([a-z_]+)\s*=\s*\?/g)].entries()) row[match[1]] = values[index]; return {}; },
-    }; }, async all() { return { results: [] }; } }; },
-    async batch() { return []; },
-  };
-  let stored = "";
-  const media = { async put(_key, body) { stored = await new Response(body).text(); } };
-  globalThis.fetch = async (input) => {
-    const url = String(input);
-    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 144, name: "Existing Cloud Movie 1080p", download_state: "cached", download_finished: true, files: [{ id: 2, short_name: "Existing.Cloud.Movie.mp4", size: 5, mimetype: "video/mp4" }] }] });
-    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 144, name: "Existing Cloud Movie 1080p", download_state: "cached", download_finished: true, files: [{ id: 2, short_name: "Existing.Cloud.Movie.mp4", size: 5, mimetype: "video/mp4" }] } });
-    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/existing-cloud-file" });
-    if (url === "https://nexus-test.tb-cdn.io/existing-cloud-file") return new Response("existing-media", { headers: { "content-type": "video/mp4" } });
-    throw new Error(`Indexer search must not run when TorBox already has the release: ${url}`);
-  };
-  try {
-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-library-existing-torbox`);
-    const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, MEDIA: media, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 200);
-    assert.equal((await response.json()).state, "stored");
-    assert.equal(stored, "existing-media");
-    assert.equal(row.torbox_job_id, "144");
-  } finally {
-    globalThis.fetch = originalFetch;
-    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
-  }
-});
 
 test("the browse experience never offers a separate library request action", async () => {
   const response = await request("/");
@@ -1863,113 +1688,8 @@ test("the browse experience never offers a separate library request action", asy
   assert.doesNotMatch(html, /Request (?:series|movie|season)/i);
 });
 
-test("a season pack is imported as one asset per episode", async () => {
-  const previousKey = process.env.TORBOX_API_KEY;
-  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
-  const originalFetch = globalThis.fetch;
-  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
-  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
-  const requestId = "22222222-2222-4222-8222-222222222222";
-  const row = {
-    id: requestId, tvdb_id: 99, media_type: "series", title: "Fixture Show", scope: "season 2", query: "Fixture Show S02",
-    mode: "library", state: "preparing", provider_id: "fixture", release_title: "Fixture Show S02 1080p", torbox_job_id: "88",
-    torrent_id: 88, file_id: null, storage_key: null, detail: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-  };
-  const assetInserts = [];
-  const database = {
-    prepare(sql) {
-      return {
-        bind(...values) {
-          if (sql.includes("INSERT OR REPLACE INTO media_assets")) assetInserts.push(values[3]);
-          return {
-            async first() {
-              if (sql.includes("FROM acquisitions")) return { ...row };
-              return null;
-            },
-            async run() {
-              if (sql.startsWith("UPDATE acquisitions")) { row.state = values[0]; row.detail = values[2]; }
-              return {};
-            },
-            async all() { return { results: [] }; },
-          };
-        },
-        async all() { return { results: [] }; },
-      };
-    },
-    async batch() { return []; },
-  };
-  const packFiles = [1, 2, 3].map((episode) => ({ id: episode, short_name: `Fixture.Show.S02E0${episode}.1080p.mkv`, size: 10, mimetype: "video/x-matroska" }));
-  const download = { id: 88, name: "Fixture Show S02 1080p", download_state: "cached", download_finished: true, files: packFiles };
-  const importedPaths = [];
-  globalThis.fetch = async (input, init = {}) => {
-    const url = String(input);
-    if (url.includes("/torrents/mylist")) return Response.json({ success: true, data: url.includes("?id=") ? download : [download] });
-    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/episode-file" });
-    if (url.endsWith("/v1/import/jobs")) {
-      const body = JSON.parse(String(init.body));
-      importedPaths.push(body.relativePath);
-      return Response.json({ id: body.id, state: "stored", bytes: 10, checksum: "abc", probe: { duration: 100, format: "matroska", streams: [] } });
-    }
-    throw new Error(`Unexpected fetch: ${url}`);
-  };
-  try {
-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-season-pack`);
-    const { default: worker } = await import(workerUrl.href);
-    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    assert.equal(response.status, 200);
-    const body = await response.json();
-    assert.equal(body.state, "stored", `expected a stored season, got ${JSON.stringify(body)}`);
-    assert.equal(importedPaths.length, 3, `expected one import job per episode, got ${importedPaths.length}`);
-    for (const [index, path] of importedPaths.entries()) {
-      assert.match(path, new RegExp(`Season 02/.*S02E0${index + 1}`), `unexpected path ${path}`);
-      assert.ok(!path.startsWith("/"), "the rendered path must stay relative to the media type base");
-    }
-    assert.deepEqual(assetInserts, ["season 2, episode 1", "season 2, episode 2", "season 2, episode 3"]);
-  } finally {
-    globalThis.fetch = originalFetch;
-    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
-    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
-  }
-});
 
-test("library status rejects a nonsense title reference", async () => {
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-status-bad`);
-  const { default: worker } = await import(workerUrl.href);
-  const response = await worker.fetch(new Request("http://localhost/api/v1/library/status?tvdbId=abc&mediaType=banana"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-  assert.equal(response.status, 400);
-});
 
-test("library status returns entries, and hides filesystem paths from non-admins", async () => {
-  const rows = [{ id: "55555555-5555-4555-8555-555555555555", scope: "season 2, episode 7", seasonNumber: 2, episodeNumber: 7, state: "stored", container: "matroska", duration: 2712, size: 4509715660, relativePath: "tv/Fixture/Season 02/Fixture - S02E07.mkv" }];
-  const streams = [
-    { assetId: "55555555-5555-4555-8555-555555555555", codecType: "video", codecName: "h264", width: 1920, height: 1080, channels: null },
-    { assetId: "55555555-5555-4555-8555-555555555555", codecType: "audio", codecName: "eac3", width: null, height: null, channels: 6 },
-  ];
-  const database = {
-    prepare(sql) {
-      return { bind() { return { async all() { return { results: sql.includes("media_streams") ? streams : sql.includes("media_assets a") ? rows : [] }; }, async first() { return null; }, async run() { return {}; } }; }, async all() { return { results: [] }; } };
-    },
-    async batch() { return []; },
-  };
-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-status-entries`);
-  const { default: worker } = await import(workerUrl.href);
-  const response = await worker.fetch(new Request("http://localhost/api/v1/library/status?tvdbId=99&mediaType=series"), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-  if (response.status === 401) return; // Supabase configured in this environment; auth is covered elsewhere.
-  assert.equal(response.status, 200);
-  const body = await response.json();
-  assert.equal(body.entries.length, 1);
-  assert.equal(body.entries[0].seasonNumber, 2);
-  assert.equal(body.entries[0].episodeNumber, 7);
-  assert.equal(body.entries[0].quality.resolution, "1080p");
-  assert.equal(body.entries[0].quality.videoCodec, "H.264");
-  assert.equal(body.entries[0].quality.audio, "5.1");
-});
 
 test("the shell renders the Novi mark rather than a bare wordmark", async () => {
   const response = await request("/");

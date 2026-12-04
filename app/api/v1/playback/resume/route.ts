@@ -1,6 +1,5 @@
 import { listSavedMedia, SavedMediaError } from "@/modules/acquisition/saved-media-store";
 import { mappedFile } from "@/modules/acquisition/saved-media-types";
-import { deploymentMode } from "@/modules/deployment/profile";
 import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
@@ -10,7 +9,6 @@ import { resumablePlayback } from "@/modules/playback/progress-policy";
 import { playbackSearchParams } from "@/modules/playback/href";
 import { parsePlaybackTarget } from "@/app/watch/playback-target";
 import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
-import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
 import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
 import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
 import { directFormatAllowed } from "@/modules/acquisition/direct-format";
@@ -116,15 +114,6 @@ export async function POST(request: Request) {
         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
       }
       pathname = `/watch/${torrentId}/${fileId}`;
-    } else if (target.assetId) {
-      if (deploymentMode() === "cloud") return missing();
-      const worker = new LocalLibraryClient();
-      const asset = await worker.importStatus(target.assetId);
-      if (["missing", "deleted", "failed"].includes(asset.state)) return missing();
-      if (asset.state !== "stored") return Response.json({ state: "preparing", detail: "Novi is still preparing your previously watched file." }, { headers });
-      const verification = await worker.verifyAssets([target.assetId]);
-      if (!verification.results.some((result) => result.id === target.assetId && result.exists)) return missing();
-      pathname = `/watch/local/${target.assetId}`;
     } else return missing();
     // Rebuild from saved metadata, discarding stale delivery flags and any arbitrary query fields.
     const query = playbackSearchParams(saved, { resume: true });
@@ -137,9 +126,9 @@ export async function POST(request: Request) {
     return Response.json({ state: "ready", streamHref, positionSeconds: saved.positionSeconds }, { headers: { ...headers, "x-novi-request-id": trace.id } });
   } catch (error) {
     if (error instanceof PlaybackStorageError || error instanceof VersionStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
-    if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) {
+    if (error instanceof TorBoxClientError) {
       if (error.status === 404) return missing();
-      return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);
+      return problem(error.status, error.code, error.message, error.retryAfter);
     }
     return problem(503, "resume_source_unavailable", "Novi could not verify your previous playback source. Try again shortly.");
   }

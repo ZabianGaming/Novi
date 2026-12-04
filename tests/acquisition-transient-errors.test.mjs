@@ -58,10 +58,6 @@ function fixture(path, error, stage = "operation") {
 const endpoints = [
   ["watch GET", "../app/api/v1/acquisition/watch/route.ts", "GET", "?title=Movie"],
   ["watch POST", "../app/api/v1/acquisition/watch/route.ts", "POST", "", { tvdbId: 42, mediaType: "movie", title: "Movie", phase: "local" }],
-  ["request GET", "../app/api/v1/acquisition/requests/[requestId]/route.ts", "GET", ""],
-  ["audiobook GET", "../app/api/v1/audiobooks/acquisition/route.ts", "GET", "?bookId=OL1W"],
-  ["audiobook POST", "../app/api/v1/audiobooks/acquisition/route.ts", "POST", "", { bookId: "OL1W" }],
-  ["tick POST", "../app/api/v1/acquisition/tick/route.ts", "POST", ""],
 ];
 async function invoke(endpoint, error, stage) {
   const [, path, method, query, input] = endpoint; const route = fixture(path, error, stage);
@@ -93,20 +89,9 @@ test("unknown errors stay safe gateway failures and cannot impersonate trusted t
   }
 });
 
-test("tick settings/job setup and acquisition authentication failures use the same transient boundary", async () => {
-  for (const stage of ["layout", "readiness", "durable-job"]) assert.equal((await invoke(endpoints[5], new JobStorageError(secret), stage)).status, 503);
-  for (const endpoint of endpoints.slice(0, 5).filter(row => row[0] !== "request GET")) {
+test("acquisition authentication failures use the same transient boundary", async () => {
+  for (const endpoint of endpoints) {
     assert.equal((await invoke(endpoint, new SourceStorageError(), "authentication")).status, 503, endpoint[0]);
   }
 });
 
-test("internal task ticks report cloud job outages safely and consume failed single-flight promises", async () => {
-  const endpoint = ["internal task POST", "../app/api/v1/internal/tasks/tick/route.ts", "POST", ""];
-  for (const stage of ["scheduler", "worker"]) {
-    const response = await invoke(endpoint, new JobStorageError(secret), stage); const body = await response.json();
-    assert.equal(response.status, 503); assert.equal(response.headers.get("retry-after"), "5");
-    assert.equal(body.type, "https://novi.local/problems/task_storage_unavailable"); assert.doesNotMatch(JSON.stringify(body), /SDK|key=|signed\.example|C:\\/);
-  }
-  const response = await invoke(endpoint, new Error(secret), "scheduler");
-  assert.equal(response.status, 500); assert.doesNotMatch(JSON.stringify(await response.json()), /SDK|key=|signed\.example|C:\\/);
-});

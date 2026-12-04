@@ -1,0 +1,969 @@
+diff --git a/app/airlock-controls.tsx b/app/airlock-controls.tsx
+index 3f3625d..aa92da2 100644
+--- a/app/airlock-controls.tsx
++++ b/app/airlock-controls.tsx
+@@ -54,9 +54,7 @@ export function AirlockControls({ title, target, episodes, compact = false }: {
+       let torrentId = saved?.id;
+       if (!saved) {
+         update("Finding a suitable copy to save…");
+-        let href = await acquireWatch(title, chosen, update, signal, { directOnly: true });
+-        // Local history is useful for playback, but AirLock needs a TorBox copy.
+-        if (href.startsWith("/watch/local/")) href = await acquireWatch(title, chosen, update, signal, { directOnly: true, resume: false });
++        const href = await acquireWatch(title, chosen, update, signal, { directOnly: true });
+         const match = /^\/watch\/(\d+)\/(\d+)(?:\?|$)/.exec(href);
+         if (!match) throw Error("A ready TorBox copy is required to save to AirLock.");
+         torrentId = Number(match[1]);
+diff --git a/app/api/v1/audiobooks/books/[bookId]/route.ts b/app/api/v1/audiobooks/books/[bookId]/route.ts
+index 39191d6..95cd53d 100644
+--- a/app/api/v1/audiobooks/books/[bookId]/route.ts
++++ b/app/api/v1/audiobooks/books/[bookId]/route.ts
+@@ -1,10 +1,9 @@
+ import { AudiobookMetadataError, OpenLibraryClient } from "@/modules/audiobooks/metadata";
+-import { listBookAssets } from "@/modules/audiobooks/store";
+ import { problemFor } from "@/modules/http/problem";
+ const problem = problemFor("Audiobook metadata error");
+ 
+ export async function GET(_request: Request, context: { params: Promise<{ bookId: string }> }) {
+   const { bookId } = await context.params;
+-  try { const [book, assets] = await Promise.all([new OpenLibraryClient().book(bookId), listBookAssets(bookId.toUpperCase())]); return Response.json({ book, assets }, { headers: { "cache-control": "private, max-age=300" } }); }
++  try { const book = await new OpenLibraryClient().book(bookId); return Response.json({ book }, { headers: { "cache-control": "private, max-age=300" } }); }
+   catch (error) { return error instanceof AudiobookMetadataError ? problem(error.status, error.code, error.message) : problem(502, "book_detail_failed", "Book details are temporarily unavailable."); }
+ }
+diff --git a/app/api/v1/playback/resume/route.ts b/app/api/v1/playback/resume/route.ts
+index ee01934..9914108 100644
+--- a/app/api/v1/playback/resume/route.ts
++++ b/app/api/v1/playback/resume/route.ts
+@@ -1,6 +1,5 @@
+ import { listSavedMedia, SavedMediaError } from "@/modules/acquisition/saved-media-store";
+ import { mappedFile } from "@/modules/acquisition/saved-media-types";
+-import { deploymentMode } from "@/modules/deployment/profile";
+ import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { getDevice } from "@/modules/devices/registration";
+@@ -10,7 +9,6 @@ import { resumablePlayback } from "@/modules/playback/progress-policy";
+ import { playbackSearchParams } from "@/modules/playback/href";
+ import { parsePlaybackTarget } from "@/app/watch/playback-target";
+ import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
+-import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+ import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
+ import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
+ import { directFormatAllowed } from "@/modules/acquisition/direct-format";
+@@ -116,15 +114,6 @@ export async function POST(request: Request) {
+         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
+       }
+       pathname = `/watch/${torrentId}/${fileId}`;
+-    } else if (target.assetId) {
+-      if (deploymentMode() === "cloud") return missing();
+-      const worker = new LocalLibraryClient();
+-      const asset = await worker.importStatus(target.assetId);
+-      if (["missing", "deleted", "failed"].includes(asset.state)) return missing();
+-      if (asset.state !== "stored") return Response.json({ state: "preparing", detail: "Novi is still preparing your previously watched file." }, { headers });
+-      const verification = await worker.verifyAssets([target.assetId]);
+-      if (!verification.results.some((result) => result.id === target.assetId && result.exists)) return missing();
+-      pathname = `/watch/local/${target.assetId}`;
+     } else return missing();
+     // Rebuild from saved metadata, discarding stale delivery flags and any arbitrary query fields.
+     const query = playbackSearchParams(saved, { resume: true });
+@@ -137,9 +126,9 @@ export async function POST(request: Request) {
+     return Response.json({ state: "ready", streamHref, positionSeconds: saved.positionSeconds }, { headers: { ...headers, "x-novi-request-id": trace.id } });
+   } catch (error) {
+     if (error instanceof PlaybackStorageError || error instanceof VersionStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
+-    if (error instanceof TorBoxClientError || error instanceof LocalLibraryError) {
++    if (error instanceof TorBoxClientError) {
+       if (error.status === 404) return missing();
+-      return problem(error.status, error.code, error.message, error instanceof TorBoxClientError ? error.retryAfter : undefined);
++      return problem(error.status, error.code, error.message, error.retryAfter);
+     }
+     return problem(503, "resume_source_unavailable", "Novi could not verify your previous playback source. Try again shortly.");
+   }
+diff --git a/app/books/[bookId]/page.tsx b/app/books/[bookId]/page.tsx
+index 7c37c6a..f60133d 100644
+--- a/app/books/[bookId]/page.tsx
++++ b/app/books/[bookId]/page.tsx
+@@ -1,7 +1,6 @@
+ import { notFound } from "next/navigation";
+ import { DEFAULT_ACCOUNT } from "@/modules/accounts/model";
+ import { OpenLibraryClient } from "@/modules/audiobooks/metadata";
+-import { listBookAssets } from "@/modules/audiobooks/store";
+ import { CatalogHeader } from "../../catalog-header";
+ import { BookActions } from "../book-actions";
+ import styles from "../books.module.css";
+@@ -10,8 +9,6 @@ export const dynamic = "force-dynamic";
+ export default async function BookPage({ params }: { params: Promise<{ bookId: string }> }) {
+   const { bookId } = await params; if (!/^OL\d+W$/i.test(bookId)) notFound();
+   let book; try { book = await new OpenLibraryClient().book(bookId); } catch { notFound(); }
+-  const assets = await listBookAssets(book.id); const author = book.authors[0] ?? null;
+-  return <div className={styles.detail}><CatalogHeader section="books" account={DEFAULT_ACCOUNT}/><main><section className={styles.detailHero}><div className={styles.detailCover}>{book.coverUrl ? <img src={book.coverUrl} alt={`Cover of ${book.title}`}/> : null}</div><div className={styles.detailCopy}><p className={styles.eyebrow}>Audiobook</p><h1>{book.title}</h1><p className={styles.byline}>by {author?.id.startsWith("OL") ? <a href={`/books/authors/${author.id}`}>{author.name}</a> : author?.name || "Unknown author"}</p><div className={styles.meta}>{book.firstPublished ? <span>First published {book.firstPublished}</span> : null}{book.isbn ? <span>ISBN {book.isbn}</span> : null}{book.publisher ? <span>{book.publisher}</span> : null}{book.language ? <span>{book.language.replace("/languages/", "").toUpperCase()}</span> : null}</div><p className={styles.description}>{book.description || "Book description is not available yet. Novi will preserve this work identity across audiobook editions and file upgrades."}</p><BookActions bookId={book.id} title={book.title} author={author?.name || "Unknown author"} authorId={author?.id.startsWith("OL") ? author.id : null} coverUrl={book.coverUrl} year={book.firstPublished === null ? null : String(book.firstPublished)} initialAssets={assets}/></div></section><section className={styles.chapters}><h2>Chapters</h2>{chapterRows(assets).length ? chapterRows(assets).map((chapter, index) => <div className={styles.chapter} key={`${chapter.assetId}:${chapter.start}`}><b>{String(index + 1).padStart(2,"0")}</b><div><b>{chapter.title}</b><br/><span>{chapter.fileName}</span></div><span>{duration(chapter.end - chapter.start)}</span></div>) : <div className={styles.empty}>The chapter list will appear after Novi imports and inspects the audiobook files.</div>}</section></main></div>;
++  const author = book.authors[0] ?? null;
++  return <div className={styles.detail}><CatalogHeader section="books" account={DEFAULT_ACCOUNT}/><main><section className={styles.detailHero}><div className={styles.detailCover}>{book.coverUrl ? <img src={book.coverUrl} alt={`Cover of ${book.title}`}/> : null}</div><div className={styles.detailCopy}><p className={styles.eyebrow}>Audiobook</p><h1>{book.title}</h1><p className={styles.byline}>by {author?.id.startsWith("OL") ? <a href={`/books/authors/${author.id}`}>{author.name}</a> : author?.name || "Unknown author"}</p><div className={styles.meta}>{book.firstPublished ? <span>First published {book.firstPublished}</span> : null}{book.isbn ? <span>ISBN {book.isbn}</span> : null}{book.publisher ? <span>{book.publisher}</span> : null}{book.language ? <span>{book.language.replace("/languages/", "").toUpperCase()}</span> : null}</div><p className={styles.description}>{book.description || "Book description is not available yet. Novi will preserve this work identity across audiobook editions and file upgrades."}</p><BookActions bookId={book.id} title={book.title} author={author?.name || "Unknown author"} authorId={author?.id.startsWith("OL") ? author.id : null} coverUrl={book.coverUrl} year={book.firstPublished === null ? null : String(book.firstPublished)}/></div></section></main></div>;
+ }
+-function chapterRows(assets: Awaited<ReturnType<typeof listBookAssets>>) { return assets.filter((asset) => asset.state === "stored").flatMap((asset) => asset.embeddedChapters.length ? asset.embeddedChapters.map((chapter) => ({ assetId: asset.id, fileName: asset.fileName, title: chapter.title || `Chapter ${chapter.id + 1}`, start: chapter.start, end: chapter.end })) : [{ assetId: asset.id, fileName: asset.fileName, title: asset.chapterTitle, start: 0, end: asset.durationSeconds || 0 }]); }
+-function duration(seconds: number) { if (!seconds) return ""; const hours = Math.floor(seconds/3600); const minutes = Math.round((seconds%3600)/60); return hours ? `${hours} hr ${minutes} min` : `${minutes} min`; }
+diff --git a/app/books/book-actions.tsx b/app/books/book-actions.tsx
+index 4cd020c..252e912 100644
+--- a/app/books/book-actions.tsx
++++ b/app/books/book-actions.tsx
+@@ -1,35 +1,17 @@
+ "use client";
+-import { useDeploymentCapabilities } from "../deployment-capabilities";
+-
+-import { useCallback, useEffect, useMemo, useState } from "react";
+-import type { AudiobookAsset } from "@/modules/audiobooks/store";
++import { useEffect, useState } from "react";
+ import { WatchlistButton } from "../watchlist-button";
+ import styles from "./books.module.css";
+ 
+-interface Acquisition { id?: string; state: string; detail?: string | null; progress?: number | null }
+-
+-export function BookActions({ bookId, title, author, authorId, coverUrl, year, initialAssets }: { bookId: string; title: string; author: string; authorId: string | null; coverUrl: string | null; year: string | null; initialAssets: AudiobookAsset[] }) {
+-  const { localMedia } = useDeploymentCapabilities();
+-  const [assets, setAssets] = useState(initialAssets); const [acquisition, setAcquisition] = useState<Acquisition | null>(null); const [loaded, setLoaded] = useState(false); const [message, setMessage] = useState<string | null>(null); const [busy, setBusy] = useState(false); const [followed, setFollowed] = useState(false);
+-  const playable = assets.find((asset) => asset.state === "stored");
+-  const requested = Boolean(acquisition && acquisition.state !== "missing");
+-  const active = acquisition?.state === "preparing" || acquisition?.state === "importing" || acquisition?.state === "searching";
+-  const percent = useMemo(() => requestPercent(acquisition), [acquisition]);
+-  const loadStatus = useCallback(async () => { if (!localMedia) return; const response = await fetch(`/api/v1/audiobooks/acquisition?bookId=${bookId}`, { cache: "no-store" }); if (!response.ok) { setLoaded(true); return; } const payload = await response.json() as { assets?: AudiobookAsset[]; acquisition?: Acquisition | null; state?: string }; setAssets(payload.assets ?? []); setAcquisition(payload.acquisition ? { ...payload.acquisition, state: payload.state === "available" ? "available" : payload.acquisition.state } : payload.state && payload.state !== "missing" ? { state: payload.state } : null); setLoaded(true); }, [bookId, localMedia]);
+-
+-  useEffect(() => { const frame = requestAnimationFrame(() => { void loadStatus(); }); return () => cancelAnimationFrame(frame); }, [loadStatus]);
+-  useEffect(() => { if (!active) return; const timer = window.setInterval(() => { void loadStatus(); }, 4000); return () => window.clearInterval(timer); }, [active, loadStatus]);
++export function BookActions({ bookId, title, author, authorId, coverUrl, year }: { bookId: string; title: string; author: string; authorId: string | null; coverUrl: string | null; year: string | null }) {
++  const [followed, setFollowed] = useState(false);
+   useEffect(() => { if (!authorId) return; void fetch("/api/v1/audiobooks/follows", { cache: "no-store" }).then((response) => response.json()).then((value) => { const payload = value as { items?: Array<{ authorId: string }> }; setFollowed(Boolean(payload.items?.some((item) => item.authorId === authorId))); }).catch(() => undefined); }, [authorId]);
+ 
+-  async function request() { if (busy || requested) return; setBusy(true); setMessage(null); const response = await fetch("/api/v1/audiobooks/acquisition", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ bookId, title, author }) }); const payload = await response.json() as Acquisition & { listenHref?: string }; if (response.ok) { setAcquisition(payload); setMessage(payload.detail || "Audiobook requested."); if (payload.listenHref) window.location.assign(payload.listenHref); } else setMessage(payload.detail || "The audiobook could not be requested."); setBusy(false); }
+   async function toggleFollow() { if (!authorId) return; const next = !followed; setFollowed(next); const response = await fetch("/api/v1/audiobooks/follows", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ authorId, authorName: author, followed: next }) }); if (!response.ok) setFollowed(!next); }
+ 
+-  return <><div className={styles.actions}>
+-    {!localMedia ? <span>Audiobook playback requires a local Novi server.</span> : playable ? <a className={styles.primary} href={`/listen/${bookId}/${playable.id}`}>▶ Listen now</a> : <button className={styles.primary} disabled={!loaded || busy || requested} onClick={() => void request()}>{busy ? "Requesting…" : requested ? requestLabel(acquisition?.state) : "Request audiobook"}</button>}
++  return <div className={styles.actions}>
++    <span>Audiobook playback isn&apos;t available in Novi yet.</span>
+     <WatchlistButton className={styles.secondary} item={{ mediaType: "book", mediaId: bookId, title, imageUrl: coverUrl, year, metadata: { author, authorId } }} />
+     {authorId ? <button className={styles.follow} onClick={() => void toggleFollow()}>{followed ? "✓ Following author" : "+ Follow author"}</button> : null}
+-  </div>{requested && !playable ? <div className={styles.requestProgress} data-state={acquisition?.state || "preparing"}><div><span>{requestLabel(acquisition?.state)}</span><b>{percent}%</b></div><progress max="100" value={percent}>{percent}%</progress><small>{acquisition?.detail || "Novi is preparing this audiobook. You can safely leave this page."}</small></div> : null}<p className={styles.message} aria-live="polite">{message}</p></>;
++  </div>;
+ }
+-
+-function requestLabel(state?: string) { if (state === "stored" || state === "available") return "Ready"; if (state === "failed") return "Request failed"; if (state === "importing") return "Importing…"; return "Requested · Preparing…"; }
+-function requestPercent(acquisition: Acquisition | null) { if (!acquisition) return 0; if (typeof acquisition.progress === "number") return Math.round(Math.max(0, Math.min(1, acquisition.progress)) * 100); if (acquisition.state === "stored" || acquisition.state === "available") return 100; const detail = acquisition.detail?.match(/(\d{1,3})%/)?.[1]; if (detail) return Math.min(99, Number(detail)); if (acquisition.state === "importing") return 75; if (acquisition.state === "failed") return 100; return 12; }
+diff --git a/app/downloads/downloads-view.tsx b/app/downloads/downloads-view.tsx
+index 3037cde..8779ecc 100644
+--- a/app/downloads/downloads-view.tsx
++++ b/app/downloads/downloads-view.tsx
+@@ -38,7 +38,7 @@ export function DownloadsView({ account }: { account: UserAccount }) {
+       const result = await response.json() as { fileName?: string; size?: number; detail?: string };
+       signal.throwIfAborted();
+       if (!response.ok) throw new Error(result.detail || "Could not obtain a TorBox download link.");
+-      update(row.id, { sourceHref, exportId: undefined, fileName: result.fileName, total: result.size ?? null, state: "ready", received: 0, progress: null, detail: "Ready on TorBox. Download the original file directly to this device." });
++      update(row.id, { sourceHref, fileName: result.fileName, total: result.size ?? null, state: "ready", received: 0, progress: null, detail: "Ready on TorBox. Download the original file directly to this device." });
+     } catch (failure) {
+       const current = rows.current.find((item) => item.id === row.id);
+       if (current?.state !== "cancelled") update(row.id, { state: signal.aborted ? "interrupted" : "failed", detail: signal.aborted ? "Download interrupted. Retry with this page open." : failure instanceof Error ? failure.message : "Download failed." });
+@@ -55,14 +55,12 @@ export function DownloadsView({ account }: { account: UserAccount }) {
+   async function cancel(row: DeviceDownload) {
+     update(row.id, { state: "cancelled", detail: "Cancelled. Existing TorBox downloads are kept." });
+     if (running.current?.id === row.id) running.current.controller.abort();
+-    if (row.exportId) await fetch(`/api/v1/downloads/${row.exportId}`, { method: "DELETE" }).catch(() => {});
+   }
+   async function remove(row: DeviceDownload) {
+     if (activeStates.has(row.state)) await cancel(row);
+     if (!row.sourceHref) {
+       try { const dir = await downloadDirectory(account.id); await dir.removeEntry(`${row.id}.mp4`); } catch { /* Already absent. */ }
+     }
+-    if (row.exportId) await fetch(`/api/v1/downloads/${row.exportId}`, { method: "DELETE" }).catch(() => {});
+     replace(rows.current.filter((item) => item.id !== row.id));
+   }
+   return <main className={styles.page}><CatalogHeader section="account" account={account} mobileTitle="Downloads" /><h1>Downloads</h1>
+@@ -71,9 +69,9 @@ export function DownloadsView({ account }: { account: UserAccount }) {
+     <label className={styles.preference}><input type="checkbox" checked={preferCompatible} onChange={(event) => { setPreferCompatible(event.target.checked); localStorage.setItem(`novi:download-compatible:${account.id}`, String(event.target.checked)); }} />Prefer device-compatible sources for new downloads</label>
+     <p className={styles.notice}>Prefer broadly compatible H.264/SDR releases using this browser’s playback capabilities. Release names and file extensions are hints, not a guarantee of compatibility; your device checks playback. Original formats are preserved. VLC may support more formats than this browser.</p>
+     {!loaded ? <p>Loading downloads…</p> : !items.length ? <p>Choose Download to Files on a movie or Download episode on an episode. Downloads on this device will appear here.</p> : <div className={styles.list}>{items.map((row) => <article className={styles.row} key={row.id}><div><h2>{row.title.name}{row.target.kind === "episode" ? ` · S${row.target.seasonNumber} E${row.target.episodeNumber}` : ""}</h2><p role="status">{row.detail}</p>{["preparing", "transferring"].includes(row.state) ? <progress aria-label={`${row.title.name} ${row.state === "preparing" ? "preparation" : "download"} progress`} max={1} value={row.progress ?? undefined} /> : null}{row.total ? <small>{bytes(row.total)} file size</small> : null}</div>
+-      <div className={styles.actions}>{["ready", "handed-off"].includes(row.state) && (row.sourceHref || row.exportId) ? <NativeDownloadAction sourceHref={row.sourceHref} exportId={row.exportId} onRequested={() => update(row.id, { state: "handed-off", detail: "Download requested. Safari/browser manages progress; check Files when finished." })} onExpired={() => update(row.id, { state: "failed", detail: "The file is no longer available. Use Start again." })} /> : null}
++      <div className={styles.actions}>{["ready", "handed-off"].includes(row.state) && row.sourceHref ? <NativeDownloadAction sourceHref={row.sourceHref} onRequested={() => update(row.id, { state: "handed-off", detail: "Download requested. Safari/browser manages progress; check Files when finished." })} onExpired={() => update(row.id, { state: "failed", detail: "The file is no longer available. Use Start again." })} /> : null}
+         {activeStates.has(row.state) || row.state === "queued" ? <button type="button" onClick={() => void cancel(row)}>Cancel</button> : null}
+-        {["failed", "interrupted"].includes(row.state) ? <><button type="button" onClick={() => update(row.id, { state: "queued", received: 0, detail: "Queued to retry." })}>Retry</button><button type="button" onClick={() => update(row.id, { state: "queued", exportId: undefined, sourceHref: undefined, received: 0, detail: "Finding a new source…" })}>Start again</button></> : null}
++        {["failed", "interrupted"].includes(row.state) ? <><button type="button" onClick={() => update(row.id, { state: "queued", received: 0, detail: "Queued to retry." })}>Retry</button><button type="button" onClick={() => update(row.id, { state: "queued", sourceHref: undefined, received: 0, detail: "Finding a new source…" })}>Start again</button></> : null}
+ 
+         {!activeStates.has(row.state) && row.state !== "queued" ? <button type="button" onClick={() => void remove(row)}>{row.sourceHref ? "Remove from list" : "Remove prepared copy"}</button> : null}
+       </div></article>)}</div>}
+diff --git a/app/downloads/native-download-action.tsx b/app/downloads/native-download-action.tsx
+index 8f82fc3..cca51d0 100644
+--- a/app/downloads/native-download-action.tsx
++++ b/app/downloads/native-download-action.tsx
+@@ -3,39 +3,39 @@ import { useEffect, useState } from "react";
+ import styles from "./downloads.module.css";
+ import { downloadAppLinks, isAppleMobile } from "./app-links";
+ 
+-export function NativeDownloadAction({ exportId, sourceHref, onRequested, onExpired }: { exportId?: string; sourceHref?: string; onRequested: () => void; onExpired: () => void }) {
++export function NativeDownloadAction({ sourceHref, onRequested, onExpired }: { sourceHref: string; onRequested: () => void; onExpired: () => void }) {
+   const [link, setLink] = useState<{ href: string; name: string } | null>(null);
+   const [message, setMessage] = useState(""); const [attempt, setAttempt] = useState(0);
+   useEffect(() => {
+     const controller = new AbortController();
+-    void fetch(sourceHref ? "/api/v1/downloads/direct" : `/api/v1/downloads/${exportId}/handoff`, { method: "POST", signal: controller.signal, ...(sourceHref ? { headers: { "content-type": "application/json" }, body: JSON.stringify({ href: sourceHref }) } : {}) }).then(async (response) => {
++    void fetch("/api/v1/downloads/direct", { method: "POST", signal: controller.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ href: sourceHref }) }).then(async (response) => {
+       const value = await response.json() as { fileHref?: string; fileName?: string; detail?: string };
+       if (controller.signal.aborted) return;
+-      if (response.status === 410 || response.status === 404 || (!sourceHref && response.status === 409)) { onExpired(); return; }
+-      if (!response.ok || !(value.fileHref && (sourceHref ? safeDirectLink(value.fileHref) : value.fileHref.startsWith(`/api/v1/downloads/${exportId}/file?ticket=`)))) throw new Error(value.detail || "Could not prepare a download link.");
++      if (response.status === 410 || response.status === 404) { onExpired(); return; }
++      if (!response.ok || !(value.fileHref && safeDirectLink(value.fileHref))) throw new Error(value.detail || "Could not prepare a download link.");
+       setLink({ href: value.fileHref!, name: value.fileName || "Novi-download.mp4" }); setMessage("");
+     }).catch((failure) => { if (!controller.signal.aborted) { setLink(null); setMessage(failure instanceof Error ? failure.message : "Could not prepare a download link."); } });
+     // Refresh while the page remains open so the short-lived link does not expire.
+     const timer = window.setTimeout(() => setAttempt((value) => value + 1), 50 * 60 * 1000);
+     return () => { controller.abort(); clearTimeout(timer); };
+-    // Callback changes do not invalidate the same export's link.
++    // Callback changes do not invalidate the same source's link.
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [exportId, sourceHref, attempt]);
++  }, [sourceHref, attempt]);
+   function copy() {
+     if (!link) return;
+     if (!navigator.clipboard?.writeText) { setMessage("Open Novi in Safari and use the download button there."); return; }
+     void navigator.clipboard.writeText(new URL(link.href, window.location.origin).href).then(() => setMessage("Link copied. Paste it into Safari to download directly. This private link is temporary; request a fresh link if it expires."), () => setMessage("Copying was blocked. Open Novi in Safari and use the download button there."));
+   }
+-  const appLinks = link ? downloadAppLinks(link.href, link.name, window.location.origin, Boolean(sourceHref)) : null;
++  const appLinks = link ? downloadAppLinks(link.href, link.name, window.location.origin, true) : null;
+   const safariDownload = Boolean(appLinks?.safari && isAppleMobile(navigator.userAgent, navigator.platform, navigator.maxTouchPoints));
+   function launch(app: "VLC" | "Safari") {
+     setMessage(`Asked iOS to open ${app}. Novi cannot confirm it launched. If nothing happens, use another option or copy the link.`);
+   }
+   return <div className={styles.nativeAction}>{link && appLinks ? <>
+-    <a className={styles.save} href={safariDownload ? appLinks.safari! : link.href} download={safariDownload ? undefined : link.name} target={safariDownload ? undefined : "_blank"} rel="noreferrer" onClick={() => { onRequested(); if (safariDownload) launch("Safari"); }}>{sourceHref ? "Download original" : "Download MP4"}</a>
++    <a className={styles.save} href={safariDownload ? appLinks.safari! : link.href} download={safariDownload ? undefined : link.name} target={safariDownload ? undefined : "_blank"} rel="noreferrer" onClick={() => { onRequested(); if (safariDownload) launch("Safari"); }}>Download original</a>
+     <a href={appLinks.vlcDownload} onClick={() => { onRequested(); launch("VLC"); }}>Download in VLC</a>
+     <button type="button" onClick={copy}>Copy download link</button>
+-    {sourceHref ? <button type="button" onClick={() => setAttempt(value => value + 1)}>Refresh download link</button> : null}
++    <button type="button" onClick={() => setAttempt(value => value + 1)}>Refresh download link</button>
+     <p className={styles.launchHelp}>{safariDownload ? "Download opens Safari. " : "Your browser manages download progress. "}Download in VLC saves a copy inside VLC. Links are temporary; refresh the link if it expires.</p>
+   </> : message ? <button type="button" onClick={() => setAttempt((value) => value + 1)}>Retry download link</button> : <button type="button" disabled>Preparing download link…</button>}{message ? <p role="status">{message}</p> : null}</div>;
+ }
+diff --git a/app/downloads/store.ts b/app/downloads/store.ts
+index 57a835d..789ed62 100644
+--- a/app/downloads/store.ts
++++ b/app/downloads/store.ts
+@@ -1,6 +1,6 @@
+ import type { ActionTitle, RequestTarget } from "../acquisition-client";
+ export type DownloadState = "queued" | "acquiring" | "preparing" | "transferring" | "ready" | "handed-off" | "failed" | "interrupted" | "cancelled";
+-export interface DeviceDownload { id: string; title: ActionTitle; target: RequestTarget; state: DownloadState; detail: string; received: number; total: number | null; progress: number | null; sourceHref?: string; exportId?: string; fileName?: string; createdAt: string }
++export interface DeviceDownload { id: string; title: ActionTitle; target: RequestTarget; state: DownloadState; detail: string; received: number; total: number | null; progress: number | null; sourceHref?: string; fileName?: string; createdAt: string }
+ const key = (owner: string) => `novi:device-downloads:v1:${owner}`;
+ export function readDownloads(owner: string): DeviceDownload[] {
+   try { const value = JSON.parse(localStorage.getItem(key(owner)) || "[]"); return Array.isArray(value) ? value.filter((item) => /^[a-f0-9-]{36}$/i.test(item?.id) && typeof item?.title?.name === "string").slice(0, 50) : []; } catch { return []; }
+diff --git a/app/home-personal-rows.ts b/app/home-personal-rows.ts
+index e660012..a8f14f5 100644
+--- a/app/home-personal-rows.ts
++++ b/app/home-personal-rows.ts
+@@ -7,7 +7,7 @@ import { isUpcomingRelease } from "@/modules/tvdb/release";
+ import { continueDismissed, type ContinueDismissals } from "@/modules/playback/continue-dismissals";
+ 
+ export interface ContinueItem { id: string; tvdbId: number; mediaType: CatalogItem["mediaType"]; name: string; imageUrl: string | null; year: string | null; label: string; detail: string; progress: number | null; positionSeconds: number | null; title: ActionTitle; target: RequestTarget }
+-export async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[], loadDetail = fetchTitleDetail, loadLocal = fetchLocalEpisodeKeys, dismissals: ContinueDismissals = {}): Promise<ContinueItem[]> {
++export async function resolveContinueWatching(history: PlaybackHistoryItem[], catalog: CatalogItem[], loadDetail = fetchTitleDetail, loadLocal: (tvdbId: number) => Promise<Set<string>> = async () => new Set<string>(), dismissals: ContinueDismissals = {}): Promise<ContinueItem[]> {
+   const latest = [...history].sort((left, right) => Date.parse(right.watchedAt) - Date.parse(left.watchedAt));
+   const groups = [...new Map(latest.map((item) => [`${item.mediaType}:${item.tvdbId}`, latest.filter((candidate) => candidate.mediaType === item.mediaType && candidate.tvdbId === item.tvdbId)])).entries()].filter(([, rows]) => !continueDismissed(rows[0], dismissals)).slice(0, 20);
+   const items = await Promise.all(groups.map(async ([, titleHistory]): Promise<ContinueItem | null> => {
+@@ -47,4 +47,3 @@ export async function resolveContinueWatching(history: PlaybackHistoryItem[], ca
+ 
+ export function watchlistCatalogItem(item: WatchlistItem): CatalogItem[] { if (item.mediaType !== "movie" && item.mediaType !== "series") return []; return [{ tvdbId: Number(item.mediaId), mediaType: item.mediaType, name: item.title, slug: null, imageUrl: item.imageUrl, year: item.year, releaseDate: typeof item.metadata.releaseDate === "string" ? item.metadata.releaseDate : null, overview: typeof item.metadata.overview === "string" ? item.metadata.overview : null, score: 0 }]; }
+ function progressPercent(item: PlaybackHistoryItem) { return item.durationSeconds ? Math.max(1, Math.min(99, Math.round(item.positionSeconds / item.durationSeconds * 100))) : 0; }
+-async function fetchLocalEpisodeKeys(tvdbId: number) { try { const response = await fetch(`/api/v1/library/status?tvdbId=${tvdbId}&mediaType=series`, { cache: "no-store" }); if (!response.ok) return new Set<string>(); const payload = await response.json() as { entries?: Array<{ seasonNumber: number | null; episodeNumber: number | null; state: string }> }; return new Set((payload.entries ?? []).filter((entry) => entry.state === "stored" && entry.seasonNumber !== null && entry.episodeNumber !== null).map((entry) => `${entry.seasonNumber}:${entry.episodeNumber}`)); } catch { return new Set<string>(); } }
+diff --git a/app/settings/page.tsx b/app/settings/page.tsx
+index 0d8d38a..8ef8966 100644
+--- a/app/settings/page.tsx
++++ b/app/settings/page.tsx
+@@ -1,7 +1,6 @@
+ import { redirect } from "next/navigation";
+ import { getIndexerDefinitions } from "@/modules/indexers/definitions";
+ import { getTorBoxConfiguration } from "@/modules/torbox/config";
+-import { getRuntimeBindings } from "@/modules/runtime";
+ import { TorBoxPlaybackSettings } from "./torbox-playback-settings";
+ import { TorBoxStreams } from "../torbox-streams";
+ import { PlaybackVersionSettings } from "./playback-version-settings";
+@@ -14,11 +13,9 @@ import { getTvdbCacheStats } from "@/modules/tvdb/cache";
+ import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { InviteSettings } from "./invite-settings";
+-import { getLocalLibraryConfiguration } from "@/modules/library/config";
+ import { CatalogHeader } from "../catalog-header";
+ import { SettingsPanel, SettingsWorkspace } from "./settings-workspace";
+ import { isAdmin } from "@/modules/accounts/roles";
+-import { LibrarySettings } from "./library-settings";
+ import { SearchProfileSettings } from "./search-profile-settings";
+ import { RuntimeSettings } from "./runtime-settings";
+ import { hydrateRuntimeConfiguration } from "@/modules/settings/runtime-configuration";
+@@ -30,8 +27,6 @@ export const dynamic = "force-dynamic";
+ 
+ export default async function SettingsPage() {
+   await hydrateRuntimeConfiguration();
+-  const localLibrary = getLocalLibraryConfiguration();
+-  const storageConfigured = localLibrary.configured || Boolean(getRuntimeBindings().MEDIA);
+   const subtitleConfiguration = getSubtitleConfiguration();
+   const metadataCache = getTvdbCacheStats();
+   const auth = getSupabaseAuthConfiguration();
+@@ -49,7 +44,6 @@ export default async function SettingsPage() {
+       <SettingsPanel id="indexers"><section className={styles.section} id="indexers"><div className={styles.heading}><div><h2>Indexers</h2></div><span>Connect an authorized Torznab or Newznab endpoint for each definition you want Novi to search.</span></div><IndexerSettings definitions={getIndexerDefinitions()} /></section></SettingsPanel>
+       <SettingsPanel id="torbox"><section className={styles.section} id="torbox"><div className={styles.heading}><div><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate; Request keeps the selected release for library import.</span></div><TorBoxPlaybackSettings /><TorBoxStreams configured={getTorBoxConfiguration().configured} /><PlaybackVersionSettings configured={getTorBoxConfiguration().configured} /></section></SettingsPanel>
+ 
+-      {isAdmin(user) ? <SettingsPanel id="library"><section className={styles.section} id="library"><div className={styles.heading}><div><h2>Folders and naming</h2></div><span>Novi renames and files every kept download using these templates. Viewers never see this.</span></div><LibrarySettings /><section className={styles.storageSection} id="storage"><div className={styles.heading}><div><h3>Storage destination</h3></div></div><div className={styles.storageCard}><span className={storageConfigured ? styles.statusDot : styles.statusDotOff} /><div><strong>{localLibrary.configured ? "Local device library" : "Novi managed library storage"}</strong><p>{localLibrary.configured ? "Requests download sequentially into staging, pass FFprobe video/audio verification, and are atomically promoted before Novi marks them available." : "Private object storage is used when available. Start the local media worker to save and stream media from this server device."}</p></div><span>{storageConfigured ? "Connected" : "Unavailable"}</span></div></section></section></SettingsPanel> : null}
+ 
+       <SettingsPanel id="maintenance"><MaintenanceSettings /></SettingsPanel>
+       <OperationsSettings overviewConnections={[
+diff --git a/app/settings/settings-workspace.tsx b/app/settings/settings-workspace.tsx
+index aaaa20f..efac1dc 100644
+--- a/app/settings/settings-workspace.tsx
++++ b/app/settings/settings-workspace.tsx
+@@ -7,16 +7,16 @@ import { preventIndirectTextFieldFocus } from "./text-field-focus";
+ 
+ const groups = [
+   { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"], ["network-connections", "Network & connections"]] },
+-  { name: "Library", items: [["library", "Folders & naming"], ["curated-links", "Saved versions"]] },
++  { name: "Library", items: [["curated-links", "Saved versions"]] },
+   { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Playback quality"]] },
+   { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
+   { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"], ["backups", "Config Backups"]] },
+   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
+ ] as const;
+-export const localSettingsPanes = new Set(["library", "network-connections", "playback-transcoding", "tasks", "backups"]);
++export const localSettingsPanes = new Set(["network-connections", "playback-transcoding", "tasks", "backups"]);
+ const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
+ const ActivePane = createContext("overview");
+-const legacyPanes: Record<string, string> = { storage: "library", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
++const legacyPanes: Record<string, string> = { storage: "curated-links", library: "curated-links", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
+ function selectedPane() { const id = window.location.hash.slice(1); return Object.hasOwn(legacyPanes, id) ? legacyPanes[id] : labels.has(id) ? id : "overview"; }
+ export function useSettingsPane() { return useContext(ActivePane); }
+ function subscribe(listener: () => void) {
+diff --git a/app/title-actions.tsx b/app/title-actions.tsx
+index 31345c6..e6c8958 100644
+--- a/app/title-actions.tsx
++++ b/app/title-actions.tsx
+@@ -8,8 +8,6 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
+ import { useSeasonSelection } from "./title/season-selection";
+ import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackContext, type PlaybackHistoryItem } from "./playback-history";
+ import { acquireWatch, prepareWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
+-import { RetentionControls } from "./retention-controls";
+-import { entryFor, useLibraryEntries } from "./library-status";
+ import styles from "./title/title.module.css";
+ import actionStyles from "./title/title-action-bar.module.css";
+ import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
+@@ -30,17 +28,16 @@ export function TitleActions({ title, episodes = [], canManageRetention = false,
+ 
+ function TitleActionsContent({ title, episodes, canManageRetention, variant }: { title: ActionTitle; episodes: EpisodeActionTarget[]; canManageRetention: boolean; variant: "standard" | "tv" }) {
+   const { history, loaded: historyLoaded } = usePlaybackHistory();
+-  const libraryEntries = useLibraryEntries();
+   const [message, setMessage] = useState<string | null>(null);
+   const [marking, setMarking] = useState(false);
+   const [failure,setFailure] = useState<TvActionFailure>(null);
+-  const seriesAction = useMemo(() => selectSeriesPlayback(title,episodes,history,episode=>entryFor(libraryEntries,episode.seasonNumber,episode.episodeNumber)?.state==="stored"),[episodes,history,libraryEntries,title]);
++  const seriesAction = useMemo(() => selectSeriesPlayback(title,episodes,history),[episodes,history,title]);
+   const movieHistory = title.mediaType === "movie" ? history.find((item) => item.key === playbackKey(title)) : undefined;
+   const watchLabel = seriesAction?.label || (resumable(movieHistory) ? "Resume movie" : movieHistory?.completed ? "Watch again" : "Start watching");
+   const watchTarget = seriesAction?.target || { kind: "title" as const };
+   const { watch, cancel, watching, blocked, launchPlayback } = useWatchAction({ title, target: watchTarget, context: contextFor(title, watchTarget), variant, preparationId: `title:${title.mediaType}:${title.tvdbId}`, setMessage, setFailure, failureMessage: "Playback failed. Try again shortly." });
+   const watchedEpisodes = title.mediaType === "series" ? episodes.filter((episode) => history.find((item) => item.key === playbackKey(contextFor(title, episode)))?.completed).length : 0;
+-  const unreleasedMovie = title.mediaType === "movie" && isUpcomingRelease(title) && entryFor(libraryEntries, null, null)?.state !== "stored";
++  const unreleasedMovie = title.mediaType === "movie" && isUpcomingRelease(title);
+   const allEpisodesWatched = title.mediaType === "series" && episodes.length > 0 && watchedEpisodes === episodes.length;
+   const continueRemoval = useContinueRemoval(title, history, historyLoaded && variant !== "tv");
+ 
+@@ -88,7 +85,6 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
+     </div>
+     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
+     {unreleasedMovie ? <p className={styles.availability}>Coming {releaseLabel(title.releaseDate) || title.year || "soon"}. Watch Now appears if a local file is added.</p> : null}
+-    {canManageRetention ? <div className={styles.titleSettings}><RetentionControls title={title} /></div> : null}
+   </div>;
+ }
+ 
+@@ -104,12 +100,11 @@ function RemoveIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="curr
+ /** Overflow menu beside the title icons; a home for less frequent actions. */
+ function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage, continueRemoval }: { title: ActionTitle; episodes: EpisodeActionTarget[]; fallbackSeason: number | null; onMessage: (message: string | null) => void; continueRemoval: ReturnType<typeof useContinueRemoval> }) {
+   const launchPlayback = usePlaybackLauncher();
+-  const entries = useLibraryEntries();
+   const selected = useSeasonSelection()?.seasonNumber ?? null;
+   const id = useId();
+   const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
+   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
+-  const playable = (episode: EpisodeActionTarget) => !episodeIsUpcoming(title, episode) || entryFor(entries, episode.seasonNumber, episode.episodeNumber)?.state === "stored";
++  const playable = (episode: EpisodeActionTarget) => !episodeIsUpcoming(title, episode);
+   const seasons = [...new Set(episodes.map(episode => episode.seasonNumber))];
+   const season = selected !== null && seasons.includes(selected) ? selected : fallbackSeason !== null && seasons.includes(fallbackSeason) ? fallbackSeason : seasons.filter(number => number > 0).sort((a, b) => a - b)[0] ?? seasons[0] ?? null;
+   const seasonEpisodes = episodes.filter(episode => episode.seasonNumber === season && playable(episode));
+@@ -165,14 +160,13 @@ function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage, continue
+ 
+ function EpisodeActionsContent({ title, target, variant }: { title: ActionTitle; target: EpisodeActionTarget; variant: "standard" | "tv" }) {
+   const { history, loaded } = usePlaybackHistory();
+-  const libraryEntry = entryFor(useLibraryEntries(), target.seasonNumber, target.episodeNumber);
+   const [message, setMessage] = useState<string | null>(null);
+   const [failure,setFailure] = useState<TvActionFailure>(null), [marking,setMarking] = useState(false);
+   const context = contextFor(title, target);
+   const { watch, cancel, watching, blocked, launchPlayback } = useWatchAction({ title, target, context, variant, preparationId: `episode:${target.seasonNumber}:${target.episodeNumber}`, setMessage, setFailure, failureMessage: "Episode playback failed." });
+   const item = history.find((candidate) => candidate.key === playbackKey(context));
+   const label = resumable(item) ? "Resume" : item?.completed ? "Replay" : "Play";
+-  const unreleased = episodeIsUpcoming(title, target) && libraryEntry?.state !== "stored";
++  const unreleased = episodeIsUpcoming(title, target);
+   async function markWatched() {
+     if (!loaded || marking) return;
+     setMarking(true);setFailure(null);setMessage(null);
+diff --git a/app/title/[mediaType]/[tvdbId]/page.tsx b/app/title/[mediaType]/[tvdbId]/page.tsx
+index c2d3edd..dffd904 100644
+--- a/app/title/[mediaType]/[tvdbId]/page.tsx
++++ b/app/title/[mediaType]/[tvdbId]/page.tsx
+@@ -4,7 +4,6 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { TitleActions } from "../../../title-actions";
+ import { SeriesEpisodes } from "../../series-episodes";
+-import { LibraryStatusProvider } from "../../../library-status";
+ import { CatalogHeader } from "../../../catalog-header";
+ import { DEFAULT_ACCOUNT } from "@/modules/accounts/model";
+ import { MovieRelated } from "../../movie-related";
+@@ -45,7 +44,7 @@ export default async function TitlePage({ params, searchParams }: Props) {
+   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired })));
+   return (
+     <main key={`${mediaType}:${tvdbId}`} className={`${styles.detailPage} ${mobile.page}`}>
+-      <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}><SeasonSelectionProvider>
++      <SeasonSelectionProvider>
+       <CatalogHeader section={mediaType} account={user ? { id: user.id, displayName: user.displayName, role: user.role, createdAt: "" } : DEFAULT_ACCOUNT} />
+       <section className={`${styles.detailHero} ${mobile.hero}`} style={{ "--detail-image": backdrop ? `url("${backdrop.imageUrl}")` : "none" } as React.CSSProperties}>
+         <MobileTitleBar mediaType={mediaType} />
+@@ -62,10 +61,10 @@ export default async function TitlePage({ params, searchParams }: Props) {
+         </div>
+       </section>
+ 
+-      <TitlePanels episodes={title.mediaType === "series" ? <SeriesEpisodes key={title.tvdbId} title={actionTitle} seasons={title.seasons} selectedSeason={selectedSeason} selectedEpisode={selectedEpisode} canManageRetention={canManageRetention} /> : undefined}
++      <TitlePanels episodes={title.mediaType === "series" ? <SeriesEpisodes key={title.tvdbId} title={actionTitle} seasons={title.seasons} selectedSeason={selectedSeason} selectedEpisode={selectedEpisode} /> : undefined}
+         about={<><h2>About {title.name}</h2><p>{title.overview || "No overview is currently available from TheTVDB."}</p><p>{title.year} · {title.mediaType === "series" ? "TV series" : "Movie"}{title.runtime ? ` · ${title.runtime} min` : ""}</p>{title.genres.length ? <p>{title.genres.join(" · ")}</p> : null}</>}
+         related={title.mediaType === "movie" ? <MovieRelated key={title.tvdbId} tvdbId={title.tvdbId} /> : undefined} />
+-      </SeasonSelectionProvider></LibraryStatusProvider>
++      </SeasonSelectionProvider>
+       <footer className={styles.footer}>Metadata provided by TheTVDB · Playback availability checked privately through TorBox</footer>
+     </main>
+   );
+diff --git a/app/title/series-episodes.tsx b/app/title/series-episodes.tsx
+index 5b69675..717a918 100644
+--- a/app/title/series-episodes.tsx
++++ b/app/title/series-episodes.tsx
+@@ -5,14 +5,13 @@ import type { TitleDetail } from "@/modules/tvdb/client";
+ import type { ActionTitle } from "../acquisition-client";
+ import { EpisodeActions } from "../title-actions";
+ import { useSeasonSelection } from "./season-selection";
+-import { RetentionControls } from "../retention-controls";
+ import { SeasonWatchedToggle } from "../season-actions";
+ import { readPlaybackHistory, subscribePlaybackHistory } from "../playback-history";
+ import { preferredSeason } from "./episode-season";
+ import { EpisodeThumbnail } from "./episode-thumbnail";
+ import styles from "./title.module.css";
+ 
+-export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode, canManageRetention }: { title: ActionTitle; seasons: TitleDetail["seasons"]; selectedSeason: number | null; selectedEpisode: number | null; canManageRetention: boolean }) {
++export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode }: { title: ActionTitle; seasons: TitleDetail["seasons"]; selectedSeason: number | null; selectedEpisode: number | null }) {
+   const [seasonNumber, setSeasonNumber] = useState(() => preferredSeason(seasons.map((season) => season.seasonNumber), selectedSeason, title.tvdbId));
+   const manuallySelected = useRef(false);
+   const sorted = [...seasons].sort((a, b) => a.seasonNumber === 0 ? 1 : b.seasonNumber === 0 ? -1 : a.seasonNumber - b.seasonNumber);
+@@ -37,12 +36,6 @@ export function SeriesEpisodes({ title, seasons, selectedSeason, selectedEpisode
+         <div data-episode-copy className={styles.episodeCopy}><div data-episode-heading-copy className={styles.episodeSummary}><span>S{episode.seasonNumber} E{episode.episodeNumber}{episode.aired ? ` · ${episode.aired}` : ""}</span><h3><span data-episode-number>{episode.episodeNumber}. </span>{episode.name}</h3></div>{episode.overview ? <p>{episode.overview}</p> : null}</div>
+         <EpisodeActions title={title} target={{ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired }} />
+       </article>)}</div>
+-      {canManageRetention ? <details className={styles.titleOptions} key={season.seasonNumber}>
+-        <summary>Season options</summary>
+-        <div className={styles.seasonToolbar} aria-label={`Season ${season.seasonNumber} settings`}>
+-          <RetentionControls title={title} seasonNumber={season.seasonNumber} episodes={season.episodes} />
+-        </div>
+-      </details> : null}
+     </> : <p className={styles.emptyEpisodes}>TheTVDB has not published an episode guide for this series.</p>}
+   </section>;
+ }
+diff --git a/tests/acquisition-transient-errors.test.mjs b/tests/acquisition-transient-errors.test.mjs
+index 102e592..64cdf55 100644
+--- a/tests/acquisition-transient-errors.test.mjs
++++ b/tests/acquisition-transient-errors.test.mjs
+@@ -58,10 +58,6 @@ function fixture(path, error, stage = "operation") {
+ const endpoints = [
+   ["watch GET", "../app/api/v1/acquisition/watch/route.ts", "GET", "?title=Movie"],
+   ["watch POST", "../app/api/v1/acquisition/watch/route.ts", "POST", "", { tvdbId: 42, mediaType: "movie", title: "Movie", phase: "local" }],
+-  ["request GET", "../app/api/v1/acquisition/requests/[requestId]/route.ts", "GET", ""],
+-  ["audiobook GET", "../app/api/v1/audiobooks/acquisition/route.ts", "GET", "?bookId=OL1W"],
+-  ["audiobook POST", "../app/api/v1/audiobooks/acquisition/route.ts", "POST", "", { bookId: "OL1W" }],
+-  ["tick POST", "../app/api/v1/acquisition/tick/route.ts", "POST", ""],
+ ];
+ async function invoke(endpoint, error, stage) {
+   const [, path, method, query, input] = endpoint; const route = fixture(path, error, stage);
+@@ -93,20 +89,9 @@ test("unknown errors stay safe gateway failures and cannot impersonate trusted t
+   }
+ });
+ 
+-test("tick settings/job setup and acquisition authentication failures use the same transient boundary", async () => {
+-  for (const stage of ["layout", "readiness", "durable-job"]) assert.equal((await invoke(endpoints[5], new JobStorageError(secret), stage)).status, 503);
+-  for (const endpoint of endpoints.slice(0, 5).filter(row => row[0] !== "request GET")) {
++test("acquisition authentication failures use the same transient boundary", async () => {
++  for (const endpoint of endpoints) {
+     assert.equal((await invoke(endpoint, new SourceStorageError(), "authentication")).status, 503, endpoint[0]);
+   }
+ });
+ 
+-test("internal task ticks report cloud job outages safely and consume failed single-flight promises", async () => {
+-  const endpoint = ["internal task POST", "../app/api/v1/internal/tasks/tick/route.ts", "POST", ""];
+-  for (const stage of ["scheduler", "worker"]) {
+-    const response = await invoke(endpoint, new JobStorageError(secret), stage); const body = await response.json();
+-    assert.equal(response.status, 503); assert.equal(response.headers.get("retry-after"), "5");
+-    assert.equal(body.type, "https://novi.local/problems/task_storage_unavailable"); assert.doesNotMatch(JSON.stringify(body), /SDK|key=|signed\.example|C:\\/);
+-  }
+-  const response = await invoke(endpoint, new Error(secret), "scheduler");
+-  assert.equal(response.status, 500); assert.doesNotMatch(JSON.stringify(await response.json()), /SDK|key=|signed\.example|C:\\/);
+-});
+diff --git a/tests/admin-settings-boundary.test.mjs b/tests/admin-settings-boundary.test.mjs
+index b12fb2a..7196fdc 100644
+--- a/tests/admin-settings-boundary.test.mjs
++++ b/tests/admin-settings-boundary.test.mjs
+@@ -15,7 +15,3 @@ test("indexer and TorBox configuration endpoints require an administrator", asyn
+   }
+ });
+ 
+-test("local file deletion remains protected by the shared admin predicate", async () => {
+-  const route = await readFile(new URL("../app/api/v1/library/assets/[assetId]/route.ts", import.meta.url), "utf8");
+-  assert.match(route, /if \(!isAdmin\(user\)\)/);
+-});
+diff --git a/tests/cloud-deployment-boundaries.test.mjs b/tests/cloud-deployment-boundaries.test.mjs
+index 5b2b372..a46fd2f 100644
+--- a/tests/cloud-deployment-boundaries.test.mjs
++++ b/tests/cloud-deployment-boundaries.test.mjs
+@@ -86,7 +86,7 @@ test("cloud settings navigation omits local panes and stale local pane children
+     "../deployment-capabilities": { useDeploymentCapabilities: () => deploymentCapabilities() },
+     "./settings-workspace.module.css": { default: {} },
+     "./text-field-focus": { preventIndirectTextFieldFocus },
+-    react: { createContext: () => ({ Provider: "context" }), useContext: () => "library", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "library" },
++    react: { createContext: () => ({ Provider: "context" }), useContext: () => "backups", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "backups" },
+     "react/jsx-runtime": { jsx, jsxs: jsx },
+   };
+   const context = { exports: {}, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
+@@ -97,7 +97,7 @@ test("cloud settings navigation omits local panes and stale local pane children
+   function walk(node) { if (!node || typeof node !== "object") return; if (Array.isArray(node)) return node.forEach(walk); if (node.type === "a") hrefs.push(node.props.href); walk(node.props?.children); }
+   walk(tree);
+   assert.ok(hrefs.includes("#torbox") && hrefs.includes("#profiles"));
+-  for (const pane of ["library", "network-connections", "playback-transcoding", "tasks", "backups"]) {
++  for (const pane of ["network-connections", "playback-transcoding", "tasks", "backups"]) {
+     assert.ok(!hrefs.includes(`#${pane}`));
+     assert.equal(context.exports.SettingsPanel({ id: pane, children: "must never mount" }), null);
+   }
+diff --git a/tests/cloud-policy-routes.test.mjs b/tests/cloud-policy-routes.test.mjs
+index 10df04b..55837cc 100644
+--- a/tests/cloud-policy-routes.test.mjs
++++ b/tests/cloud-policy-routes.test.mjs
+@@ -38,7 +38,6 @@ test("policy routes return safe retryable failures rather than defaults or SDK c
+     ["indexers/configurations", "DELETE"], ["indexers/configurations", "PATCH", { id: "fixture-indexer", enabled: false }],
+     ["indexers/health", "GET"], ["indexers/search", "GET"], ["profiles/search", "GET"],
+     ["profiles/search", "PUT", { profileId: "balanced", quality: 50, efficientSize: 60 }],
+-    ["library/retention", "GET"], ["library/retention", "PUT", { tvdbId: 77, mediaType: "movie", scope: "title", keep: false, title: "Movie" }],
+   ];
+   for (const [path, method, body] of cases) {
+     const response = await fixture(path).invoke(method, body);
+@@ -49,7 +48,7 @@ test("policy routes return safe retryable failures rather than defaults or SDK c
+ });
+ 
+ test("policy mutations enforce actor/admin checks before storage", async () => {
+-  for (const [path, method, body] of [["indexers/configurations", "POST", {}], ["profiles/search", "PUT", {}], ["library/retention", "PUT", {}]]) {
++  for (const [path, method, body] of [["indexers/configurations", "POST", {}], ["profiles/search", "PUT", {}]]) {
+     const f = fixture(path); f.state.actor = null;
+     assert.ok([401, 403].includes((await f.invoke(method, body)).status)); assert.equal(f.state.calls.length, 0);
+     f.state.actor = { id: "viewer" }; f.state.admin = false;
+@@ -57,10 +56,3 @@ test("policy mutations enforce actor/admin checks before storage", async () => {
+   }
+ });
+ 
+-test("saved retention remains durable when immediate queueing is temporarily unavailable", async () => {
+-  const f = fixture("library/retention"); f.state.fail = false; f.state.queueFails = true;
+-  const response = await f.invoke("PUT", { tvdbId: 77, mediaType: "movie", scope: "title", keep: true, title: "Movie" });
+-  assert.equal(response.status, 200);
+-  assert.equal((await response.json()).enqueued, 0);
+-  assert.deepEqual(f.state.calls, ["save-retention", "enqueue"]);
+-});
+diff --git a/tests/mobile-books.test.mjs b/tests/mobile-books.test.mjs
+index e171938..8d26fad 100644
+--- a/tests/mobile-books.test.mjs
++++ b/tests/mobile-books.test.mjs
+@@ -28,29 +28,8 @@ test("book pages use compact mobile grids and safe bottom spacing", async () =>
+   assert.match(css, /@media\(max-width:560px\)\{\.detailHero\{grid-template-columns:1fr/);
+ });
+ 
+-test("the audiobook player respects phone safe areas and touch targets", async () => {
+-  const css = await readFile(new URL("../app/listen/listen.module.css", import.meta.url), "utf8");
+-  assert.match(css, /min-height:100svh/);
+-  assert.match(css, /env\(safe-area-inset-top\)/);
+-  assert.match(css, /\.tools button,\.tools select\{min-height:44px/);
+-});
+ 
+-test("audiobook playback speed is capped at 2x in the player and API", async () => {
+-  const player = await readFile(new URL("../app/listen/audiobook-player.tsx", import.meta.url), "utf8");
+-  const store = await readFile(new URL("../modules/audiobooks/store.ts", import.meta.url), "utf8");
+-  assert.match(player, /PLAYBACK_RATES = \[\.5, \.75, 1, 1\.25, 1\.5, 1\.75, 2\]/);
+-  assert.doesNotMatch(player, /2\.5,3/);
+-  assert.match(store, /playbackRate > 2/);
+-});
+ 
+-test("audiobook progress restoration waits for the server and autosave remains stable", async () => {
+-  const player = await readFile(new URL("../app/listen/audiobook-player.tsx", import.meta.url), "utf8");
+-  assert.match(player, /restoreReady/);
+-  assert.match(player, /visibilitychange/);
+-  assert.match(player, /playbackSnapshot/);
+-  assert.match(player, /onLoadedMetadata=\{mediaReady\}/);
+-  assert.doesNotMatch(player, /\[chapter,playing,rate\]/);
+-});
+ 
+ test("mobile video playback retains Novi controls instead of hiding the chrome", async () => {
+   const player = await readFile(new URL("../app/watch/player.tsx", import.meta.url), "utf8");
+@@ -60,8 +39,3 @@ test("mobile video playback retains Novi controls instead of hiding the chrome",
+   assert.doesNotMatch(css, /\.chrome\{display:none\}/);
+ });
+ 
+-test("library settings expose an admin-managed staging path", async () => {
+-  const settings = await readFile(new URL("../app/settings/library-settings.tsx", import.meta.url), "utf8");
+-  assert.match(settings, /htmlFor="staging-path"/);
+-  assert.match(settings, /same volume as the library/);
+-});
+diff --git a/tests/rendered-html.test.mjs b/tests/rendered-html.test.mjs
+index d8adcb3..b5ad3f9 100644
+--- a/tests/rendered-html.test.mjs
++++ b/tests/rendered-html.test.mjs
+@@ -93,7 +93,7 @@ test("renders a book detail route without passing event handlers across the serv
+     const html = await response.text();
+     assert.match(html, /Detail Fixture/);
+     assert.match(html, /Detail Author/);
+-    assert.match(html, /Request audiobook/);
++    assert.match(html, /Audiobook playback isn&#x27;t available in Novi yet\./);
+     assert.match(html, /href="\/books#book-search"/);
+   } finally { globalThis.fetch = originalFetch; }
+ });
+@@ -1251,34 +1251,6 @@ test("Watch Now routes incompatible TorBox media through shared compatible HLS",
+   }
+ });
+ 
+-test("compatible HLS manifests start on-demand playback at the beginning", async () => {
+-  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
+-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+-  const originalFetch = globalThis.fetch;
+-  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
+-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-media-token";
+-  const assetId = "33333333-3333-4333-8333-333333333333";
+-  globalThis.fetch = async (input) => {
+-    const url = String(input);
+-    if (url.endsWith(`/v1/playback/${assetId}/hls/index.m3u8`)) return new Response("#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:6,\nsegment-00000.ts\n", { headers: { "content-type": "application/vnd.apple.mpegurl" } });
+-    throw new Error(`Unexpected fetch: ${url}`);
+-  };
+-  try {
+-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-hls-start-position`);
+-    const { default: worker } = await import(workerUrl.href);
+-    const response = await worker.fetch(new Request(`http://localhost/api/v1/playback/assets/${assetId}/hls/index.m3u8`), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-    assert.equal(response.status, 200);
+-    assert.equal(response.headers.get("x-novi-delivery-mode"), "hls");
+-    const manifest = await response.text();
+-    assert.match(manifest, /^#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n/);
+-    assert.doesNotMatch(manifest, /fixture-/);
+-  } finally {
+-    globalThis.fetch = originalFetch;
+-    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
+-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+-  }
+-});
+ 
+ test("episode Watch Now matches the exact season and episode", async () => {
+   const previousKey = process.env.TORBOX_API_KEY;
+@@ -1696,15 +1668,6 @@ test("episode Watch Now can acquire a full season pack and select its episode",
+   }
+ });
+ 
+-test("marking media for retention reports unavailable storage instead of pretending to save", async () => {
+-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-retention-storage`);
+-  const { default: worker } = await import(workerUrl.href);
+-  const response = await worker.fetch(new Request("http://localhost/api/v1/library/retention", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ tvdbId: 42, mediaType: "movie", scope: "title", seasonNumber: null, keep: true, title: "Authorized Movie", year: "2026" }) }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-  assert.equal(response.status, 503);
+-  const body = await response.json();
+-  assert.equal(body.detail, "Retention storage is unavailable.");
+-});
+ 
+ test("the separate library request endpoint no longer exists for anyone to find", async () => {
+   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+@@ -1714,148 +1677,10 @@ test("the separate library request endpoint no longer exists for anyone to find"
+   assert.ok(response.status === 404 || response.status === 405, `expected the endpoint to be gone, got ${response.status}`);
+ });
+ 
+-test("the acquisition tick refuses callers without the media worker token", async () => {
+-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-auth`);
+-  const { default: worker } = await import(workerUrl.href);
+-  const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST" }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-  assert.equal(response.status, 401);
+-  const body = await response.json();
+-  // Must be the route's own rejection, not a session-auth redirect: the worker
+-  // has no user session, so user auth intercepting this would silently stop
+-  // every library download.
+-  assert.match(body.type, /worker_token_required/);
+-});
+ 
+-test("the acquisition tick accepts the media worker token without a user session", async () => {
+-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
+-  try {
+-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-token`);
+-    const { default: worker } = await import(workerUrl.href);
+-    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST", headers: { authorization: "Bearer fixture-worker-token" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-    assert.equal(response.status, 200);
+-    const body = await response.json();
+-    assert.equal(typeof body.reconciled, "number");
+-    assert.equal(typeof body.advanced, "number");
+-  } finally {
+-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+-  }
+-});
+ 
+-test("the acquisition tick rejects a wrong media worker token", async () => {
+-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
+-  try {
+-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-tick-wrong-token`);
+-    const { default: worker } = await import(workerUrl.href);
+-    const response = await worker.fetch(new Request("http://localhost/api/v1/acquisition/tick", { method: "POST", headers: { authorization: "Bearer not-the-token" } }), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-    assert.equal(response.status, 401);
+-  } finally {
+-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+-  }
+-});
+ 
+-test("a failed library import resumes and stores the ready TorBox file", async () => {
+-  const previousKey = process.env.TORBOX_API_KEY;
+-  const originalFetch = globalThis.fetch;
+-  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+-  const requestId = "11111111-1111-4111-8111-111111111111";
+-  const row = {
+-    id: requestId, tvdb_id: 42, media_type: "movie", title: "Authorized Movie", scope: "title", query: "Authorized Movie",
+-    mode: "library", state: "failed", provider_id: "fixture", release_title: "Authorized Movie 2026 1080p", torbox_job_id: "77",
+-    torrent_id: 77, file_id: 3, storage_key: null, detail: "Previous transient failure", created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+-  };
+-  const database = {
+-    prepare(sql) {
+-      return {
+-        bind(...values) {
+-          return {
+-            async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
+-            async all() { return { results: [] }; },
+-            async run() {
+-              if (sql.startsWith("UPDATE acquisitions")) for (const [index, match] of [...sql.matchAll(/([a-z_]+)\s*=\s*\?/g)].entries()) row[match[1]] = values[index];
+-              if (sql.includes("state = 'preparing'")) row.state = "preparing";
+-              if (sql.includes("state = 'importing'")) row.state = "importing";
+-              if (sql.includes("state = 'stored'")) { row.state = "stored"; row.storage_key = values[0]; row.detail = values[1]; }
+-              if (sql.includes("state = 'failed'")) { row.state = "failed"; row.detail = values[0]; }
+-              return {};
+-            },
+-          };
+-        }, async all() { return { results: [] }; },
+-      };
+-    },
+-    async batch() { return []; },
+-  };
+-  let storedBody = "";
+-  const media = { async put(key, body) { row.storage_key = key; storedBody = await new Response(body).text(); } };
+-  globalThis.fetch = async (input, init = {}) => {
+-    const url = String(input);
+-    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 77, name: "Authorized Movie 2026 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Movie.2026.mp4", size: 5, mimetype: "video/mp4" }] }] });
+-    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 77, name: "Authorized Movie 2026 1080p", download_state: "cached", download_finished: true, files: [{ id: 3, short_name: "Authorized.Movie.2026.mp4", size: 5, mimetype: "video/mp4" }] } });
+-    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/library-file" });
+-    if (url === "https://nexus-test.tb-cdn.io/library-file") {
+-      assert.equal(init.redirect, "manual");
+-      return new Response("media", { headers: { "content-type": "video/mp4" } });
+-    }
+-    throw new Error(`Unexpected fetch: ${url}`);
+-  };
+-  try {
+-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-library-resume`);
+-    const { default: worker } = await import(workerUrl.href);
+-    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, MEDIA: media, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-    assert.equal(response.status, 200);
+-    const body = await response.json();
+-    assert.equal(body.state, "stored");
+-    assert.equal(storedBody, "media");
+-    assert.match(row.storage_key, /^movie\/42\/.+\/Authorized\.Movie\.2026\.mp4$/);
+-  } finally {
+-    globalThis.fetch = originalFetch;
+-    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+-  }
+-});
+ 
+-test("a new local request imports a matching TorBox release without searching indexers", async () => {
+-  const previousKey = process.env.TORBOX_API_KEY;
+-  const originalFetch = globalThis.fetch;
+-  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+-  const requestId = "33333333-3333-4333-8333-333333333333";
+-  const row = { id: requestId, tvdb_id: 84, media_type: "movie", title: "Existing Cloud Movie", scope: "title", query: "Existing Cloud Movie", mode: "library", state: "searching", provider_id: null, release_title: null, torbox_job_id: null, torrent_id: null, file_id: null, storage_key: null, detail: null, is_anime: 0, episode_map: "[]", minimum_audio_tier: 0, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+-  const database = {
+-    prepare(sql) { return { bind(...values) { return {
+-      async first() { return sql.startsWith("SELECT * FROM acquisitions") ? { ...row } : null; },
+-      async all() { return { results: [] }; },
+-      async run() { if (sql.startsWith("UPDATE acquisitions")) for (const [index, match] of [...sql.matchAll(/([a-z_]+)\s*=\s*\?/g)].entries()) row[match[1]] = values[index]; return {}; },
+-    }; }, async all() { return { results: [] }; } }; },
+-    async batch() { return []; },
+-  };
+-  let stored = "";
+-  const media = { async put(_key, body) { stored = await new Response(body).text(); } };
+-  globalThis.fetch = async (input) => {
+-    const url = String(input);
+-    if (url.includes("/torrents/mylist?limit=")) return Response.json({ success: true, data: [{ id: 144, name: "Existing Cloud Movie 1080p", download_state: "cached", download_finished: true, files: [{ id: 2, short_name: "Existing.Cloud.Movie.mp4", size: 5, mimetype: "video/mp4" }] }] });
+-    if (url.includes("/torrents/mylist?id=")) return Response.json({ success: true, data: { id: 144, name: "Existing Cloud Movie 1080p", download_state: "cached", download_finished: true, files: [{ id: 2, short_name: "Existing.Cloud.Movie.mp4", size: 5, mimetype: "video/mp4" }] } });
+-    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/existing-cloud-file" });
+-    if (url === "https://nexus-test.tb-cdn.io/existing-cloud-file") return new Response("existing-media", { headers: { "content-type": "video/mp4" } });
+-    throw new Error(`Indexer search must not run when TorBox already has the release: ${url}`);
+-  };
+-  try {
+-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-library-existing-torbox`);
+-    const { default: worker } = await import(workerUrl.href);
+-    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, MEDIA: media, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-    assert.equal(response.status, 200);
+-    assert.equal((await response.json()).state, "stored");
+-    assert.equal(stored, "existing-media");
+-    assert.equal(row.torbox_job_id, "144");
+-  } finally {
+-    globalThis.fetch = originalFetch;
+-    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+-  }
+-});
+ 
+ test("the browse experience never offers a separate library request action", async () => {
+   const response = await request("/");
+@@ -1863,113 +1688,8 @@ test("the browse experience never offers a separate library request action", asy
+   assert.doesNotMatch(html, /Request (?:series|movie|season)/i);
+ });
+ 
+-test("a season pack is imported as one asset per episode", async () => {
+-  const previousKey = process.env.TORBOX_API_KEY;
+-  const previousWorker = process.env.NOVI_MEDIA_WORKER_URL;
+-  const previousToken = process.env.NOVI_MEDIA_WORKER_TOKEN;
+-  const originalFetch = globalThis.fetch;
+-  process.env.TORBOX_API_KEY = "fixture-torbox-secret";
+-  process.env.NOVI_MEDIA_WORKER_URL = "http://127.0.0.1:3101";
+-  process.env.NOVI_MEDIA_WORKER_TOKEN = "fixture-worker-token";
+-  const requestId = "22222222-2222-4222-8222-222222222222";
+-  const row = {
+-    id: requestId, tvdb_id: 99, media_type: "series", title: "Fixture Show", scope: "season 2", query: "Fixture Show S02",
+-    mode: "library", state: "preparing", provider_id: "fixture", release_title: "Fixture Show S02 1080p", torbox_job_id: "88",
+-    torrent_id: 88, file_id: null, storage_key: null, detail: null, created_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+-  };
+-  const assetInserts = [];
+-  const database = {
+-    prepare(sql) {
+-      return {
+-        bind(...values) {
+-          if (sql.includes("INSERT OR REPLACE INTO media_assets")) assetInserts.push(values[3]);
+-          return {
+-            async first() {
+-              if (sql.includes("FROM acquisitions")) return { ...row };
+-              return null;
+-            },
+-            async run() {
+-              if (sql.startsWith("UPDATE acquisitions")) { row.state = values[0]; row.detail = values[2]; }
+-              return {};
+-            },
+-            async all() { return { results: [] }; },
+-          };
+-        },
+-        async all() { return { results: [] }; },
+-      };
+-    },
+-    async batch() { return []; },
+-  };
+-  const packFiles = [1, 2, 3].map((episode) => ({ id: episode, short_name: `Fixture.Show.S02E0${episode}.1080p.mkv`, size: 10, mimetype: "video/x-matroska" }));
+-  const download = { id: 88, name: "Fixture Show S02 1080p", download_state: "cached", download_finished: true, files: packFiles };
+-  const importedPaths = [];
+-  globalThis.fetch = async (input, init = {}) => {
+-    const url = String(input);
+-    if (url.includes("/torrents/mylist")) return Response.json({ success: true, data: url.includes("?id=") ? download : [download] });
+-    if (url.includes("/torrents/requestdl?")) return Response.json({ success: true, data: "https://nexus-test.tb-cdn.io/episode-file" });
+-    if (url.endsWith("/v1/import/jobs")) {
+-      const body = JSON.parse(String(init.body));
+-      importedPaths.push(body.relativePath);
+-      return Response.json({ id: body.id, state: "stored", bytes: 10, checksum: "abc", probe: { duration: 100, format: "matroska", streams: [] } });
+-    }
+-    throw new Error(`Unexpected fetch: ${url}`);
+-  };
+-  try {
+-    const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-    workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-season-pack`);
+-    const { default: worker } = await import(workerUrl.href);
+-    const response = await worker.fetch(new Request(`http://localhost/api/v1/acquisition/requests/${requestId}`), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-    assert.equal(response.status, 200);
+-    const body = await response.json();
+-    assert.equal(body.state, "stored", `expected a stored season, got ${JSON.stringify(body)}`);
+-    assert.equal(importedPaths.length, 3, `expected one import job per episode, got ${importedPaths.length}`);
+-    for (const [index, path] of importedPaths.entries()) {
+-      assert.match(path, new RegExp(`Season 02/.*S02E0${index + 1}`), `unexpected path ${path}`);
+-      assert.ok(!path.startsWith("/"), "the rendered path must stay relative to the media type base");
+-    }
+-    assert.deepEqual(assetInserts, ["season 2, episode 1", "season 2, episode 2", "season 2, episode 3"]);
+-  } finally {
+-    globalThis.fetch = originalFetch;
+-    if (previousKey === undefined) delete process.env.TORBOX_API_KEY; else process.env.TORBOX_API_KEY = previousKey;
+-    if (previousWorker === undefined) delete process.env.NOVI_MEDIA_WORKER_URL; else process.env.NOVI_MEDIA_WORKER_URL = previousWorker;
+-    if (previousToken === undefined) delete process.env.NOVI_MEDIA_WORKER_TOKEN; else process.env.NOVI_MEDIA_WORKER_TOKEN = previousToken;
+-  }
+-});
+ 
+-test("library status rejects a nonsense title reference", async () => {
+-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-status-bad`);
+-  const { default: worker } = await import(workerUrl.href);
+-  const response = await worker.fetch(new Request("http://localhost/api/v1/library/status?tvdbId=abc&mediaType=banana"), { ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-  assert.equal(response.status, 400);
+-});
+ 
+-test("library status returns entries, and hides filesystem paths from non-admins", async () => {
+-  const rows = [{ id: "55555555-5555-4555-8555-555555555555", scope: "season 2, episode 7", seasonNumber: 2, episodeNumber: 7, state: "stored", container: "matroska", duration: 2712, size: 4509715660, relativePath: "tv/Fixture/Season 02/Fixture - S02E07.mkv" }];
+-  const streams = [
+-    { assetId: "55555555-5555-4555-8555-555555555555", codecType: "video", codecName: "h264", width: 1920, height: 1080, channels: null },
+-    { assetId: "55555555-5555-4555-8555-555555555555", codecType: "audio", codecName: "eac3", width: null, height: null, channels: 6 },
+-  ];
+-  const database = {
+-    prepare(sql) {
+-      return { bind() { return { async all() { return { results: sql.includes("media_streams") ? streams : sql.includes("media_assets a") ? rows : [] }; }, async first() { return null; }, async run() { return {}; } }; }, async all() { return { results: [] }; } };
+-    },
+-    async batch() { return []; },
+-  };
+-  const workerUrl = new URL("../dist/server/index.js", import.meta.url);
+-  workerUrl.searchParams.set("test", `${process.pid}-${Date.now()}-status-entries`);
+-  const { default: worker } = await import(workerUrl.href);
+-  const response = await worker.fetch(new Request("http://localhost/api/v1/library/status?tvdbId=99&mediaType=series"), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+-  if (response.status === 401) return; // Supabase configured in this environment; auth is covered elsewhere.
+-  assert.equal(response.status, 200);
+-  const body = await response.json();
+-  assert.equal(body.entries.length, 1);
+-  assert.equal(body.entries[0].seasonNumber, 2);
+-  assert.equal(body.entries[0].episodeNumber, 7);
+-  assert.equal(body.entries[0].quality.resolution, "1080p");
+-  assert.equal(body.entries[0].quality.videoCodec, "H.264");
+-  assert.equal(body.entries[0].quality.audio, "5.1");
+-});
+ 
+ test("the shell renders the Novi mark rather than a bare wordmark", async () => {
+   const response = await request("/");
+diff --git a/tests/resume-source-api.test.mjs b/tests/resume-source-api.test.mjs
+index 34f4e19..51c31c1 100644
+--- a/tests/resume-source-api.test.mjs
++++ b/tests/resume-source-api.test.mjs
+@@ -115,17 +115,6 @@ test('only gone or unusable files fall through; unfinished sources stay pinned a
+  const waiting=await(await fixture({download:{id:25,ready:false,files:[]}}).request()).json();assert.equal(waiting.state,'preparing');assert.equal(waiting.jobId,'25');
+  const response=await fixture({error:new ProviderError(503,56)}).request();assert.equal(response.status,503);assert.equal(response.headers.get('retry-after'),'56');assert.notEqual((await response.json()).state,'missing');
+ });
+-test('local resume verifies the stored file, keeps pending imports pinned, and distinguishes missing from worker failure',async()=>{
+- for(const [override,expected,status] of [[{},'ready',200],[{exists:false},'missing',200],[{asset:{state:'importing'}},'preparing',200],[{error:new ProviderError(404)},'missing',200],[{error:new ProviderError(503)},undefined,503]]){
+- const f=fixture(override);f.state.history[0].playbackHref='/watch/local/11111111-1111-4111-8111-111111111111?tvdbId=10&mediaType=movie&name=Example';const response=await f.request();assert.equal(response.status,status);assert.equal((await response.json()).state,expected);
+- }
+-});
+-
+- test('resume validates cloud source ownership and saved progress without SQLite',async()=>{
+- const f=fixture({noDatabase:true});const response=await f.request();assert.equal(response.status,200);assert.equal((await response.json()).positionSeconds,85);
+- const denied=fixture({noDatabase:true,device:false});assert.equal((await denied.request()).status,403);assert.ok(!denied.calls.some(call=>call[0]==='history'));
+- const foreign=fixture({noDatabase:true,sourceItem:'item_movie_tvdb_99'});assert.equal((await(await foreign.request()).json()).state,'missing');assert.ok(!foreign.calls.some(call=>call[0]==='download'));
+-});
+ 
+ test('AirLock replaces a different previous TorBox copy while preserving the resume position', async()=>{
+  const f=fixture({airlock:{state:'ready',streamHref:'/watch/99/4'},download:{id:99,ready:true,files:[{id:4,streamable:true}]}});

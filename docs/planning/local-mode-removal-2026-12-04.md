@@ -118,9 +118,9 @@ alone. The folder can later be zipped and set aside.
 - Keep the original paths inside it (`archive/local-mode/services/…`,
   `archive/local-mode/app/api/v1/library/…`, `archive/local-mode/tests/…`).
 - Whole files (Tier 1) move there unchanged.
-- Shared files (Tier 2): before stripping a local branch, copy the file as it
-  was to the same path under `archive/local-mode/`, so the old dual-mode
-  version can still be read in one place.
+- Shared files that stay in the app: each removal step saves a patch in
+  `archive/local-mode/patches/` with exactly the lines removed, plus context.
+  Full copies of mostly-hosted files would duplicate hosted code and go stale.
 - `archive/local-mode/README.md` records the source commit, what each part
   did, what it depended on (Supabase tables, the local SQLite schema) and why
   it does not run as-is.
@@ -138,6 +138,12 @@ alone. The folder can later be zipped and set aside.
   files, the local npm scripts and the CI FFmpeg steps. 1,707 tests pass.
   Tests that cover hosted features move to Supabase together with the store
   they test (step 3), so they are not reworked twice.
+- Part 2a: archived the local-only routes (library, worker downloads, compatible
+  HLS, worker ticks, audiobook acquisition, transcode list), the `/listen`,
+  `/watch/local` and download save pages, the title-page library status and
+  keep-on-disk controls, and Settings → Folders & naming. Books shows that
+  playback is unavailable; Downloads keeps only direct TorBox links. 32 local
+  tests archived or removed.
 
 ## Suggested order
 
