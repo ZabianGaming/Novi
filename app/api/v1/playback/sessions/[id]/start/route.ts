@@ -1,4 +1,5 @@
-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { serverStoreConfigured } from "@/modules/deployment/server-store";
 import { createSupabaseServerClient, getNoviUser } from "@/modules/accounts/supabase-server";
 import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "@/modules/playback/session-repository";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -9,7 +10,7 @@ const problem = problemFor("Playback session error");
 
 export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
   const authClient = await createSupabaseServerClient();
-  const user = await getNoviUser(authClient); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  const user = await getNoviUser(authClient); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   try {
     const session = await new D1PlaybackSessionRepository(database).transition((await context.params).id, user.id, "playing");
     if (!session) return problem(404, "session_not_found", "That playback session was not found.");

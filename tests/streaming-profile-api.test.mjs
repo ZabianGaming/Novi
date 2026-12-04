@@ -24,9 +24,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
   const savedSettings = new Map(); const activity = [];
-  // The catalog, media sources and saved versions run on the real migrations.
+  // The catalog, media sources, saved versions, devices and playback sessions run on the real migrations.
   const supabase = await supabaseFixture({ url: "https://fixture.supabase.co", serverId: "server-one" });
-  const catalogPath = /^\/rest\/v1\/(rpc\/)?novi_(catalog_|media_|upsert_catalog|upsert_sources|replace_catalog|stale_catalog|save_playback_versions|restore_playback_versions|record_playback_version|playback_version)/;
+  const catalogPath = /^\/rest\/v1\/(rpc\/)?novi_(catalog_|media_|upsert_catalog|upsert_sources|replace_catalog|stale_catalog|save_playback_versions|restore_playback_versions|record_playback_version|playback_version|devices|register_device|revoke_device|device_connection_counts|active_playback_count|create_playback_session|get_playback_session|list_playback_sessions|mutate_playback_session|expire_playback_sessions)/;
   globalThis.fetch = async (input, options = {}) => {
     const target = new URL(String(input?.url ?? input));
     if (target.origin === "https://fixture.supabase.co" && catalogPath.test(target.pathname)) {
@@ -217,7 +217,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal((await request(ids[0], directPath, "PUT", { sequence:1, positionSeconds:123, paused:true })).status, 200);
     assert.equal((await request(ids[0], directPath, "PUT", { sequence:2, positionSeconds:133, paused:false })).status, 200);
     assert.equal((await request(ids[0], directPath, "PUT", { sequence:3, positionSeconds:95, paused:true })).status, 200);
-    assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id = ?").bind(direct.playSessionId).first()).position, 95);
+    assert.equal(Number((await supabase.pg.query("SELECT position_seconds AS position FROM novi_playback_sessions WHERE id = $1", [direct.playSessionId])).rows[0].position), 95);
     assert.equal((await request(null, `${directPath}/direct-url`, "POST")).status, 401);
     assert.equal((await request(ids[1], `${directPath}/direct-url`, "POST")).status, 404);
     const refreshed = await request(ids[0], `${directPath}/direct-url`, "POST");

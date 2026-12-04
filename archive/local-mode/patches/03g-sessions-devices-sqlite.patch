@@ -1,0 +1,558 @@
+diff --git a/app/api/v1/admin/playback/sessions/route.ts b/app/api/v1/admin/playback/sessions/route.ts
+index 2723e20..4dacee8 100644
+--- a/app/api/v1/admin/playback/sessions/route.ts
++++ b/app/api/v1/admin/playback/sessions/route.ts
+@@ -2,7 +2,8 @@ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { problemFor, json } from "@/modules/http/problem";
+ const problem = problemFor("Playback diagnostics error");
+ 
+@@ -12,7 +13,7 @@ export async function GET() {
+   const database = getRuntimeBindings().DB;
+   try {
+     // The hosted app keeps sessions in Supabase and has no local database.
+-    if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
++    if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+     const sessions = (await new D1PlaybackSessionRepository(database).listRecent(200)).map(({ id, deviceId, itemId, sourceId, state, positionSeconds, failureCode, lastHeartbeatAt, createdAt, updatedAt }) => ({ id, deviceId, itemId, sourceId, state, positionSeconds, failureCode, lastHeartbeatAt, createdAt, updatedAt }));
+     return json({ sessions });
+   } catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback session storage is temporarily unavailable."); return problem(500, "session_list_failed", "Novi could not list playback sessions."); }
+diff --git a/app/api/v1/devices/[deviceId]/route.ts b/app/api/v1/devices/[deviceId]/route.ts
+index 60041ec..2891fdf 100644
+--- a/app/api/v1/devices/[deviceId]/route.ts
++++ b/app/api/v1/devices/[deviceId]/route.ts
+@@ -1,14 +1,15 @@
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { deviceId } from "@/modules/domain/ids";
+ import { revokeDevice } from "@/modules/devices/registration";
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { problemFor, noContent } from "@/modules/http/problem";
+ const problem = problemFor("Device error");
+ 
+ export async function DELETE(_request: Request, context: { params: Promise<{ deviceId: string }> }) {
+   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to revoke a playback device.");
+-  const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "device_storage_unavailable", "Device storage is unavailable.");
++  const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "device_storage_unavailable", "Device storage is unavailable.");
+   let id: string; try { id = deviceId((await context.params).deviceId); } catch { return problem(400, "invalid_device_id", "A valid device ID is required."); }
+   try { await revokeDevice(database, user.id, id); }
+   catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback device storage is temporarily unavailable."); return problem(500, "device_revoke_failed", "Novi could not revoke this playback device."); }
+diff --git a/app/api/v1/devices/register/route.ts b/app/api/v1/devices/register/route.ts
+index 7b82895..cf92d39 100644
+--- a/app/api/v1/devices/register/route.ts
++++ b/app/api/v1/devices/register/route.ts
+@@ -1,6 +1,7 @@
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { registerDevice, DeviceRevokedError } from "@/modules/devices/registration";
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { currentOriginKind, loadConnectionSettings } from "@/modules/network/connections";
+ import { incrementMetric } from "@/modules/observability/metrics";
+@@ -9,7 +10,7 @@ const problem = problemFor("Device registration error");
+ 
+ export async function POST(request: Request) {
+   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to register a playback device.");
+-  const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "device_storage_unavailable", "Device storage is unavailable.");
++  const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "device_storage_unavailable", "Device storage is unavailable.");
+   const input = await readJson(request, () => problem(400, "invalid_device", "A JSON device profile is required.")); if (input instanceof Response) return input;
+   if (!input || typeof input !== "object") return problem(400, "invalid_device", "A valid device profile is required.");
+   try { const connection = currentOriginKind(request.url, await loadConnectionSettings()); const device = await registerDevice(database, user.id, input as Parameters<typeof registerDevice>[2], connection); if (connection === "lan") incrementMetric("connections_lan_total"); else if (connection === "public") incrementMetric("connections_public_total"); return json({ device }, { status: 201 }); }
+diff --git a/app/api/v1/devices/route.ts b/app/api/v1/devices/route.ts
+index a867a6f..2c8128b 100644
+--- a/app/api/v1/devices/route.ts
++++ b/app/api/v1/devices/route.ts
+@@ -1,13 +1,14 @@
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { listDevices } from "@/modules/devices/registration";
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { problemFor, json } from "@/modules/http/problem";
+ const problem = problemFor("Device error");
+ 
+ export async function GET() {
+   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to list playback devices.");
+-  const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "device_storage_unavailable", "Device storage is unavailable.");
++  const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "device_storage_unavailable", "Device storage is unavailable.");
+   try {
+     const devices = (await listDevices(database, user.id)).map(({ id, name, client, clientVersion, platform, profileVersion, capabilityHash, lastSeenAt, lastLanSeenAt, lastPublicSeenAt, createdAt, updatedAt }) => ({ id, name, client, clientVersion, platform, profileVersion, capabilityHash, lastSeenAt, lastLanSeenAt, lastPublicSeenAt, createdAt, updatedAt }));
+     return json({ devices });
+diff --git a/app/api/v1/items/[itemId]/playback-info/route.ts b/app/api/v1/items/[itemId]/playback-info/route.ts
+index bbb6464..1d848d1 100644
+--- a/app/api/v1/items/[itemId]/playback-info/route.ts
++++ b/app/api/v1/items/[itemId]/playback-info/route.ts
+@@ -1,6 +1,7 @@
+ import { directLinkRefreshSeconds } from "@/modules/torbox/link-lifetime";
+ import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { itemId } from "@/modules/domain/ids";
+ import { getDevice } from "@/modules/devices/registration";
+@@ -30,7 +31,7 @@ interface RequestBody { manualPlayback?: boolean; providerStreaming?: boolean; r
+ export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
+   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
+   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to start playback.");
+-  const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
++  const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
+   const input = await readJson<RequestBody>(request, () => problem(400, "invalid_playback_request", "A JSON playback request is required.")); if (input instanceof Response) return input;
+   if (input.manualPlayback !== undefined && typeof input.manualPlayback !== "boolean") return problem(400, "invalid_manual_playback", "The manual playback request is invalid.");
+diff --git a/app/api/v1/playback/resume/route.ts b/app/api/v1/playback/resume/route.ts
+index 433a856..452e6cd 100644
+--- a/app/api/v1/playback/resume/route.ts
++++ b/app/api/v1/playback/resume/route.ts
+@@ -1,6 +1,7 @@
+ import { listSavedMedia, SavedMediaError } from "@/modules/acquisition/saved-media-store";
+ import { mappedFile } from "@/modules/acquisition/saved-media-types";
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { getDevice } from "@/modules/devices/registration";
+ import { getRuntimeBindings } from "@/modules/runtime";
+@@ -42,7 +43,7 @@ export async function POST(request: Request) {
+     return problem(400, "invalid_resume_request", "A title, episode when applicable, and registered device are required.");
+   }
+   const database = getRuntimeBindings().DB;
+-  if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+   try {
+     const device = await getDevice(database, user.id, input.deviceId);
+     if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
+diff --git a/app/api/v1/playback/sessions/[id]/direct-url/route.ts b/app/api/v1/playback/sessions/[id]/direct-url/route.ts
+index 09d70bf..3f75f1f 100644
+--- a/app/api/v1/playback/sessions/[id]/direct-url/route.ts
++++ b/app/api/v1/playback/sessions/[id]/direct-url/route.ts
+@@ -1,7 +1,8 @@
+ import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
+ import { claimDirectRenewal } from "@/modules/playback/direct-renewal";
+ import { directLinkRefreshSeconds } from "@/modules/torbox/link-lifetime";
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { sessionId } from "@/modules/domain/ids";
+ import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
+@@ -17,7 +18,7 @@ export async function POST(_request: Request, context: { params: Promise<{ id: s
+   const user = await getNoviUser();
+   if (!user) return problem(401, "authentication_required", "Sign in to renew playback.");
+   const database = getRuntimeBindings().DB;
+-  if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+   let id: string;
+   try { id = sessionId((await context.params).id); }
+   catch { return problem(400, "invalid_session_id", "A valid playback session is required."); }
+diff --git a/app/api/v1/playback/sessions/[id]/route.ts b/app/api/v1/playback/sessions/[id]/route.ts
+index a25823b..fbc86fb 100644
+--- a/app/api/v1/playback/sessions/[id]/route.ts
++++ b/app/api/v1/playback/sessions/[id]/route.ts
+@@ -1,4 +1,5 @@
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "@/modules/playback/session-repository";
+ import { getRuntimeBindings } from "@/modules/runtime";
+@@ -7,7 +8,7 @@ import { problemFor, json, noContent } from "@/modules/http/problem";
+ const problem = problemFor("Playback session error");
+ 
+ export async function PUT(request: Request, context: { params: Promise<{ id: string }> }) {
+-  const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
++  const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+   let input: { sequence?: number; positionSeconds?: number; paused?: boolean }; try { input = await request.json(); } catch { return problem(400, "invalid_heartbeat", "A JSON playback heartbeat is required."); }
+   if (!input || !Number.isSafeInteger(input.sequence) || input.sequence! < 1 || typeof input.positionSeconds !== "number" || !Number.isFinite(input.positionSeconds) || input.positionSeconds < 0 || typeof input.paused !== "boolean") return problem(400, "invalid_heartbeat", "Sequence, position, and paused state are required.");
+   try {
+@@ -18,7 +19,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
+   catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return error instanceof InvalidSessionTransitionError ? problem(409, "invalid_session_transition", error.message) : problem(400, "invalid_session", "The playback session is invalid."); }
+ }
+ export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+-  const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to stop playback."); const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
++  const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to stop playback."); const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+   try { const id = (await context.params).id; const repository = new D1PlaybackSessionRepository(database); const current = await repository.get(id, user.id); if (!current) return problem(404, "session_not_found", "That playback session was not found."); const session = await repository.transition(id, user.id, "stopped"); return session ? noContent() : problem(404, "session_not_found", "That playback session was not found."); }
+   catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return error instanceof InvalidSessionTransitionError ? problem(409, "invalid_session_transition", error.message) : problem(400, "invalid_session", "The playback session is invalid."); }
+ }
+diff --git a/app/api/v1/playback/sessions/[id]/start/route.ts b/app/api/v1/playback/sessions/[id]/start/route.ts
+index 00fdc7d..4746793 100644
+--- a/app/api/v1/playback/sessions/[id]/start/route.ts
++++ b/app/api/v1/playback/sessions/[id]/start/route.ts
+@@ -1,4 +1,5 @@
+-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { createSupabaseServerClient, getNoviUser } from "@/modules/accounts/supabase-server";
+ import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "@/modules/playback/session-repository";
+ import { getRuntimeBindings } from "@/modules/runtime";
+@@ -9,7 +10,7 @@ const problem = problemFor("Playback session error");
+ 
+ export async function POST(_request: Request, context: { params: Promise<{ id: string }> }) {
+   const authClient = await createSupabaseServerClient();
+-  const user = await getNoviUser(authClient); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
++  const user = await getNoviUser(authClient); if (!user) return problem(401, "authentication_required", "Sign in to update playback."); const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+   try {
+     const session = await new D1PlaybackSessionRepository(database).transition((await context.params).id, user.id, "playing");
+     if (!session) return problem(404, "session_not_found", "That playback session was not found.");
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index 82f3739..23ff453 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -8,7 +8,7 @@ export function deploymentMode(environment: Record<string, string | undefined> =
+ }
+ 
+ export const CLOUD_OPERATIONAL_STORES = [
+-  "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
++  "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
+   "NOVI_EVENT_STORE",
+ ] as const;
+ 
+diff --git a/modules/devices/registration.ts b/modules/devices/registration.ts
+index 60e579f..4741f9a 100644
+--- a/modules/devices/registration.ts
++++ b/modules/devices/registration.ts
+@@ -1,59 +1,33 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { deviceId } from "../domain/ids.ts";
+ import { normalizeDeviceProfile } from "./profiles.ts";
+ import type { RegisteredDevice } from "./types.ts";
+-import { PlaybackStorageError, cloudPlaybackEnabled, playbackRpc } from "../playback/cloud-session-store.ts";
++import { playbackRpc } from "../playback/cloud-session-store.ts";
+ import { cloudDevices, registerCloudDevice } from "./cloud-store.ts";
+ export { DeviceRevokedError } from "./cloud-store.ts";
+ 
+ interface DeviceRegistrationInput { id: string; name: string; client: string; clientVersion: string; platform?: string; profile?: unknown }
+ 
+-export async function registerDevice(database: D1Database | undefined, userId: string, input: DeviceRegistrationInput, connection: "lan" | "public" | "unknown" = "unknown"): Promise<RegisteredDevice> {
++export async function registerDevice(_database: D1Database | undefined, userId: string, input: DeviceRegistrationInput, connection: "lan" | "public" | "unknown" = "unknown"): Promise<RegisteredDevice> {
+   const id = deviceId(input.id); const name = input.name.trim().slice(0, 80); const client = input.client.trim().slice(0, 80); const clientVersion = input.clientVersion.trim().slice(0, 40);
+   if (!name || !client || !clientVersion) throw new TypeError("Device name, client, and version are required.");
+-  const profile = normalizeDeviceProfile(input.profile, id, name, client); const profileJson = JSON.stringify(profile); const capabilityHash = await digest(profileJson); const stamp = new Date().toISOString(); const platform = input.platform?.trim().slice(0, 80) || null;
+-  if (cloudPlaybackEnabled()) return registerCloudDevice(userId, { id, name, client, client_version: clientVersion, platform, profile_json: profile, profile_version: profile.profileVersion, capability_hash: capabilityHash }, connection);
+-  if (!database) throw new PlaybackStorageError();
+-  await ensureNoviSchema(database);
+-  await database.prepare(`INSERT INTO devices (id, user_id, name, client, client_version, platform, profile_json, profile_version, capability_hash, last_seen_at, last_lan_seen_at, last_public_seen_at, created_at, updated_at)
+-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, id) DO UPDATE SET name=excluded.name, client=excluded.client, client_version=excluded.client_version, platform=excluded.platform, profile_json=excluded.profile_json, profile_version=excluded.profile_version, capability_hash=excluded.capability_hash, last_seen_at=excluded.last_seen_at, last_lan_seen_at=coalesce(excluded.last_lan_seen_at,devices.last_lan_seen_at), last_public_seen_at=coalesce(excluded.last_public_seen_at,devices.last_public_seen_at), revoked_at=NULL, updated_at=excluded.updated_at`)
+-    .bind(id, userId, name, client, clientVersion, platform, profileJson, profile.profileVersion, capabilityHash, stamp, connection === "lan" ? stamp : null, connection === "public" ? stamp : null, stamp, stamp).run();
+-  return (await getDevice(database, userId, id))!;
++  const profile = normalizeDeviceProfile(input.profile, id, name, client); const profileJson = JSON.stringify(profile); const capabilityHash = await digest(profileJson); const platform = input.platform?.trim().slice(0, 80) || null;
++  return registerCloudDevice(userId, { id, name, client, client_version: clientVersion, platform, profile_json: profile, profile_version: profile.profileVersion, capability_hash: capabilityHash }, connection);
+ }
+ 
+-export async function getDevice(database: D1Database | undefined, userId: string, id: string): Promise<RegisteredDevice | null> {
+-  if (cloudPlaybackEnabled()) return (await cloudDevices(userId, id))[0] || null;
+-  if (!database) throw new PlaybackStorageError();
+-  await ensureNoviSchema(database);
+-  const row = await database.prepare("SELECT id, user_id AS userId, name, client, client_version AS clientVersion, platform, profile_json AS profileJson, profile_version AS profileVersion, capability_hash AS capabilityHash, last_seen_at AS lastSeenAt, last_lan_seen_at AS lastLanSeenAt, last_public_seen_at AS lastPublicSeenAt, revoked_at AS revokedAt, created_at AS createdAt, updated_at AS updatedAt FROM devices WHERE user_id = ? AND id = ? AND revoked_at IS NULL").bind(userId, deviceId(id)).first<Omit<RegisteredDevice, "id" | "profile"> & { id: string; profileJson: string }>();
+-  return row ? { ...row, id: deviceId(row.id), profile: normalizeDeviceProfile(JSON.parse(row.profileJson), row.id, row.name, row.client) } : null;
++export async function getDevice(_database: D1Database | undefined, userId: string, id: string): Promise<RegisteredDevice | null> {
++  return (await cloudDevices(userId, id))[0] || null;
+ }
+ 
+-export async function listDevices(database: D1Database | undefined, userId?: string): Promise<RegisteredDevice[]> {
+-  if (cloudPlaybackEnabled()) return cloudDevices(userId);
+-  if (!database) throw new PlaybackStorageError();
+-  await ensureNoviSchema(database);
+-  const rows = (await database.prepare(`SELECT id,user_id AS userId FROM devices WHERE revoked_at IS NULL${userId !== undefined ? " AND user_id=?" : ""} ORDER BY last_seen_at DESC`).bind(...(userId !== undefined ? [userId] : [])).all<{ id: string; userId: string }>()).results;
+-  const devices = await Promise.all(rows.map((row) => getDevice(database, row.userId, row.id)));
+-  return devices.filter((device): device is RegisteredDevice => device !== null);
++export async function listDevices(_database: D1Database | undefined, userId?: string): Promise<RegisteredDevice[]> {
++  return cloudDevices(userId);
+ }
+ 
+-export async function revokeDevice(database: D1Database | undefined, userId: string, id: string): Promise<boolean> {
+-  if (cloudPlaybackEnabled()) return playbackRpc<boolean>("novi_revoke_device", { p_user_id: userId, p_device_id: deviceId(id) });
+-  if (!database) throw new PlaybackStorageError();
+-  await ensureNoviSchema(database);
+-  const stamp = new Date().toISOString();
+-  const results = await database.batch([
+-    database.prepare("UPDATE devices SET revoked_at=coalesce(revoked_at,?),updated_at=? WHERE user_id=? AND id=?").bind(stamp, stamp, userId, deviceId(id)),
+-    database.prepare("UPDATE playback_sessions SET state='stopped',ended_at=?,updated_at=?,token_revision=token_revision+1 WHERE user_id=? AND device_id=? AND state IN ('created','opening','ready','playing','paused')").bind(stamp, stamp, userId, id),
+-  ]);
+-  return Number(results[0].meta.changes ?? 0) > 0;
++export async function revokeDevice(_database: D1Database | undefined, userId: string, id: string): Promise<boolean> {
++  return playbackRpc<boolean>("novi_revoke_device", { p_user_id: userId, p_device_id: deviceId(id) });
+ }
+ 
+-export async function deviceConnectionCounts(database: D1Database | undefined): Promise<{ lan: number; public: number }> {
+-  if (cloudPlaybackEnabled()) return playbackRpc<{ lan: number; public: number }>("novi_device_connection_counts");
+-  const devices = await listDevices(database);
+-  return { lan: devices.filter((device) => device.lastLanSeenAt !== null).length, public: devices.filter((device) => device.lastPublicSeenAt !== null).length };
++export async function deviceConnectionCounts(_database: D1Database | undefined): Promise<{ lan: number; public: number }> {
++  return playbackRpc<{ lan: number; public: number }>("novi_device_connection_counts");
+ }
+ 
+ async function digest(value: string) { const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)); return [...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join(""); }
+diff --git a/modules/observability/metrics.ts b/modules/observability/metrics.ts
+index eb0546b..442984f 100644
+--- a/modules/observability/metrics.ts
++++ b/modules/observability/metrics.ts
+@@ -1,9 +1,8 @@
+ import { durableTaskCounts } from "../tasks/repository.ts";
+ import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
+ import { deviceConnectionCounts } from "../devices/registration.ts";
+-import { cloudPlaybackEnabled } from "../playback/cloud-session-store.ts";
+ 
+-const ALLOWED_METRICS = new Set(["playback_sessions_active", "transcodes_active", "task_runs_total", "task_failures_total", "library_refresh_total", "provider_failures_total", "sse_connections_active", "connections_lan_total", "connections_public_total"]);
++const ALLOWED_METRICS = new Set(["playback_sessions_active", "task_runs_total", "task_failures_total", "library_refresh_total", "provider_failures_total", "sse_connections_active", "connections_lan_total", "connections_public_total"]);
+ const values = new Map<string, number>();
+ export function incrementMetric(name: string, amount = 1) { if (!ALLOWED_METRICS.has(name)) throw new TypeError("Metric name is not registered."); values.set(name, (values.get(name) ?? 0) + amount); }
+ export function setMetric(name: string, value: number) { if (!ALLOWED_METRICS.has(name) || !Number.isFinite(value)) throw new TypeError("Metric is invalid."); values.set(name, value); }
+@@ -12,15 +11,13 @@ export function metricsSnapshot() { return [...ALLOWED_METRICS].map((name) => ({
+ /** Durable gauges and counters reconstructed from selected stores so every application
+  * instance reports the same operational truth after restarts and failover. */
+ export async function durableMetricsSnapshot(database: D1Database) {
+-  const [sessions, transcodes, taskCounts, devices] = await Promise.all([
+-    cloudPlaybackEnabled() ? new D1PlaybackSessionRepository(database).activeCount().then(value => ({ value })) : database.prepare("SELECT count(*) AS value FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused')").first<{ value: number }>(),
+-    database.prepare("SELECT count(*) AS value FROM transcode_jobs WHERE state IN ('starting','running')").first<{ value: number }>(),
++  const [sessions, taskCounts, devices] = await Promise.all([
++    new D1PlaybackSessionRepository(database).activeCount(),
+     durableTaskCounts(database),
+-    cloudPlaybackEnabled() ? deviceConnectionCounts(database) : database.prepare("SELECT sum(CASE WHEN last_lan_seen_at IS NOT NULL THEN 1 ELSE 0 END) AS lan, sum(CASE WHEN last_public_seen_at IS NOT NULL THEN 1 ELSE 0 END) AS public FROM devices WHERE revoked_at IS NULL").first<{ lan: number | null; public: number | null }>(),
++    deviceConnectionCounts(database),
+   ]);
+   const durable = new Map<string, number>([
+-    ["playback_sessions_active", Number(sessions?.value ?? 0)],
+-    ["transcodes_active", Number(transcodes?.value ?? 0)],
++    ["playback_sessions_active", Number(sessions ?? 0)],
+     ["task_runs_total", taskCounts.tasks],
+     ["task_failures_total", taskCounts.failures],
+     ["connections_lan_total", Number(devices?.lan ?? 0)],
+diff --git a/modules/playback/cloud-session-store.ts b/modules/playback/cloud-session-store.ts
+index ea90d9a..f6bb608 100644
+--- a/modules/playback/cloud-session-store.ts
++++ b/modules/playback/cloud-session-store.ts
+@@ -9,14 +9,6 @@ export class PlaybackStorageError extends Error {
+   constructor() { super("Supabase playback storage is unavailable. Check the playback migration and deployment credentials."); }
+ }
+ 
+-export function cloudPlaybackEnabled() {
+-  try {
+-    const mode = process.env.NOVI_PLAYBACK_STORE || "local";
+-    if (mode !== "local" && mode !== "supabase") throw new PlaybackStorageError();
+-    return mode === "supabase";
+-  } catch { throw new PlaybackStorageError(); }
+-}
+-
+ /** Never fall back to local authority after a cloud failure. */
+ export async function playbackResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+   try { const result = await operation(); if (result.error) throw result.error; return result.data; }
+diff --git a/modules/playback/session-repository.ts b/modules/playback/session-repository.ts
+index 02db599..ed747b1 100644
+--- a/modules/playback/session-repository.ts
++++ b/modules/playback/session-repository.ts
+@@ -1,139 +1,60 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+-import { deviceId, itemId, sessionId, sourceId, transcodeJobId } from "../domain/ids.ts";
++import { deviceId, itemId, sessionId, sourceId } from "../domain/ids.ts";
+ import type { PlaybackPlan } from "./plan-types.ts";
+ import type { PlaybackSession, PlaybackSessionState } from "./session-types.ts";
+ import { setMetric } from "../observability/metrics.ts";
+-import { PlaybackStorageError, cloudPlaybackEnabled, playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-session-store.ts";
+-import { attachLocalSessionResources, getLocalSessionResources } from "./local-runtime-resources.ts";
++import { playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-session-store.ts";
+ import { wakeBackgroundWork } from "../tasks/wake.ts";
+ 
+-interface SessionRow { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; planJson: string; sourceHandleId: string | null; transcodeJobId: string | null; tokenRevision: number; state: PlaybackSessionState; positionSeconds: number; clientSequence: number; failureCode: string | null; lastHeartbeatAt: string; createdAt: string; updatedAt: string; endedAt: string | null }
+-const SELECT = "SELECT id, user_id AS userId, device_id AS deviceId, item_id AS itemId, source_id AS sourceId, plan_json AS planJson, source_handle_id AS sourceHandleId, transcode_job_id AS transcodeJobId, token_revision AS tokenRevision, state, position_seconds AS positionSeconds, client_sequence AS clientSequence, failure_code AS failureCode, last_heartbeat_at AS lastHeartbeatAt, created_at AS createdAt, updated_at AS updatedAt, ended_at AS endedAt FROM playback_sessions";
+ const TERMINAL: PlaybackSessionState[] = ["stopped", "completed", "failed", "expired"];
+-const TRANSITIONS: Record<PlaybackSessionState, PlaybackSessionState[]> = {
+-  created: ["opening", "ready", "failed", "stopped", "expired"], opening: ["ready", "failed", "stopped", "expired"],
+-  ready: ["playing", "paused", "failed", "stopped", "expired"], playing: ["paused", "stopped", "completed", "failed", "expired"],
+-  paused: ["playing", "stopped", "completed", "failed", "expired"], stopped: [], completed: [], failed: [], expired: [],
+-};
+ 
++/** Playback sessions in Supabase. The database argument is unused and goes in the final cleanup. */
+ export class D1PlaybackSessionRepository {
+-  private readonly binding?: D1Database;
+-  constructor(database?: D1Database) { this.binding = database; }
+-  private get database(): D1Database { if (!this.binding) throw new PlaybackStorageError(); return this.binding; }
++  constructor(_database?: D1Database) {}
+   async create(input: { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; plan: PlaybackPlan; positionSeconds: number }) {
+-    if (cloudPlaybackEnabled()) {
+-      const row = await playbackRpc<CloudSessionRow | null>("novi_create_playback_session", { p_session: { id: sessionId(input.id), user_id: input.userId, device_id: deviceId(input.deviceId), item_id: itemId(input.itemId), source_id: sourceId(input.sourceId), plan_json: input.plan, plan_signature: input.plan.signature, position_seconds: Math.max(0, input.positionSeconds) } });
+-      await this.refreshActiveMetric();
+-      if (row) wakeBackgroundWork("tasks");
+-      return row ? this.withResources(mapCloudSession(row)) : null;
+-    }
+-    await ensureNoviSchema(this.database); const stamp = new Date().toISOString();
+-    await this.database.prepare(`INSERT INTO playback_sessions (id, user_id, device_id, item_id, source_id, plan_json, plan_signature, state, position_seconds, client_sequence, last_heartbeat_at, created_at, updated_at)
+-      VALUES (?, ?, ?, ?, ?, ?, ?, 'created', ?, 0, ?, ?, ?)`)
+-      .bind(sessionId(input.id), input.userId, deviceId(input.deviceId), itemId(input.itemId), sourceId(input.sourceId), JSON.stringify(input.plan), input.plan.signature, Math.max(0, input.positionSeconds), stamp, stamp, stamp).run();
++    const row = await playbackRpc<CloudSessionRow | null>("novi_create_playback_session", { p_session: { id: sessionId(input.id), user_id: input.userId, device_id: deviceId(input.deviceId), item_id: itemId(input.itemId), source_id: sourceId(input.sourceId), plan_json: input.plan, plan_signature: input.plan.signature, position_seconds: Math.max(0, input.positionSeconds) } });
+     await this.refreshActiveMetric();
+-    wakeBackgroundWork("tasks");
+-    return this.get(input.id, input.userId);
++    if (row) wakeBackgroundWork("tasks");
++    return row ? mapCloudSession(row) : null;
+   }
+   async get(id: string, userId?: string) {
+-    if (cloudPlaybackEnabled()) {
+-      const row = await playbackRpc<CloudSessionRow | null>("novi_get_playback_session", { p_id: sessionId(id), p_user_id: userId ?? null });
+-      return row ? this.withResources(mapCloudSession(row)) : null;
+-    }
+-    await ensureNoviSchema(this.database); const row = await this.database.prepare(`${SELECT} WHERE id = ?${userId ? " AND user_id = ?" : ""}`).bind(...(userId ? [sessionId(id), userId] : [sessionId(id)])).first<SessionRow>(); return row ? map(row) : null;
++    const row = await playbackRpc<CloudSessionRow | null>("novi_get_playback_session", { p_id: sessionId(id), p_user_id: userId ?? null });
++    return row ? mapCloudSession(row) : null;
+   }
+   async transition(id: string, userId: string, next: PlaybackSessionState, failureCode: string | null = null) {
+-    if (cloudPlaybackEnabled()) {
+-      const session = await this.cloudMutate(id, userId, "transition", { state: next, failure_code: failureCode });
+-      if (TERMINAL.includes(next)) await this.refreshActiveMetric();
+-      return session;
+-    }
+-    const current = await this.get(id, userId); if (!current) return null;
+-    if (current.state === next) return current;
+-    if (!TRANSITIONS[current.state].includes(next)) throw new InvalidSessionTransitionError(current.state, next);
+-    const stamp = new Date().toISOString(); const ended = TERMINAL.includes(next) ? stamp : null;
+-    await this.database.prepare("UPDATE playback_sessions SET state = ?, failure_code = ?, ended_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND state = ?").bind(next, failureCode, ended, stamp, current.id, userId, current.state).run();
++    const session = await this.mutate(id, userId, "transition", { state: next, failure_code: failureCode });
+     if (TERMINAL.includes(next)) await this.refreshActiveMetric();
+-    wakeBackgroundWork("tasks");
+-    return this.get(id, userId);
++    return session;
+   }
+   async heartbeat(id: string, userId: string, input: { sequence: number; positionSeconds: number; paused: boolean }, onIntroRetryDue?: (id: string, userId: string) => void) {
+-    if (cloudPlaybackEnabled()) return this.cloudMutate(id, userId, "heartbeat",
++    return this.mutate(id, userId, "heartbeat",
+       { sequence: input.sequence, position_seconds: Math.max(0, input.positionSeconds), paused: input.paused }, row => {
+         if (!input.paused && row.state === "playing" && Number(row.client_sequence) === input.sequence &&
+             row.next_intro_retry_at && Date.parse(row.next_intro_retry_at) <= Date.now()) onIntroRetryDue?.(row.id, row.user_id);
+       });
+-    const current = await this.get(id, userId); if (!current || TERMINAL.includes(current.state) || input.sequence <= current.clientSequence) return current;
+-    const next: PlaybackSessionState = input.paused ? "paused" : "playing";
+-    if (current.state !== next && !TRANSITIONS[current.state].includes(next)) throw new InvalidSessionTransitionError(current.state, next);
+-    const stamp = new Date().toISOString();
+-    // Sequence, not position, establishes freshness. A newer heartbeat may be a
+-    // deliberate seek or rewind and therefore must be allowed to move backward.
+-    await this.database.prepare("UPDATE playback_sessions SET state = ?, position_seconds = ?, client_sequence = ?, last_heartbeat_at = ?, updated_at = ? WHERE id = ? AND user_id = ? AND client_sequence < ? AND state IN ('ready','playing','paused')").bind(next, Math.max(0, input.positionSeconds), input.sequence, stamp, stamp, current.id, userId, input.sequence).run();
+-    wakeBackgroundWork("tasks");
+-    return this.get(id, userId);
+-  }
+-  async rotateToken(id: string, userId: string) {
+-    if (cloudPlaybackEnabled()) return this.cloudMutate(id, userId, "rotate");
+-    const stamp = new Date().toISOString();
+-    const result = await this.database.prepare("UPDATE playback_sessions SET token_revision = token_revision + 1, updated_at = ? WHERE id = ? AND user_id = ? AND state IN ('created','opening','ready','playing','paused')").bind(stamp, sessionId(id), userId).run();
+-    return Number(result.meta.changes ?? 0) === 1 ? this.get(id, userId) : null;
+-  }
+-  async attachRuntimeResources(id: string, userId: string, input: { sourceHandleId: string; transcodeJobId: string }) {
+-    if (cloudPlaybackEnabled()) { const session = await this.get(id, userId); if (!session || session.state !== "opening") return session; await attachLocalSessionResources(this.database, session, input); return this.get(id, userId); }
+-    const stamp = new Date().toISOString(); await this.database.prepare("UPDATE playback_sessions SET source_handle_id = ?, transcode_job_id = ?, updated_at = ? WHERE id = ? AND user_id = ? AND state = 'opening'").bind(input.sourceHandleId, transcodeJobId(input.transcodeJobId), stamp, sessionId(id), userId).run(); return this.get(id, userId);
+-  }
+-  async listRecent(limit = 100): Promise<PlaybackSession[]> {
+-    if (cloudPlaybackEnabled()) return this.cloudList(null, limit);
+-    await ensureNoviSchema(this.database);
+-    return (await this.database.prepare(`${SELECT} ORDER BY updated_at DESC,id LIMIT ?`).bind(Math.max(1, Math.min(10000, limit))).all<SessionRow>()).results.map(map);
+-  }
+-  async listStale(staleBefore: string): Promise<PlaybackSession[]> {
+-    if (cloudPlaybackEnabled()) return this.cloudList(staleBefore, 10000);
+-    await ensureNoviSchema(this.database);
+-    return (await this.database.prepare(`${SELECT} WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ?`).bind(staleBefore).all<SessionRow>()).results.map(map);
+-  }
+-  async activeCount(): Promise<number> {
+-    if (cloudPlaybackEnabled()) return Number(await playbackRpc<number>("novi_active_playback_count"));
+-    await ensureNoviSchema(this.database);
+-    const row = await this.database.prepare("SELECT count(*) AS count FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused')").first<{ count: number }>(); return Number(row?.count ?? 0);
+   }
++  async rotateToken(id: string, userId: string) { return this.mutate(id, userId, "rotate"); }
++  async listRecent(limit = 100): Promise<PlaybackSession[]> { return this.list(null, limit); }
++  async listStale(staleBefore: string): Promise<PlaybackSession[]> { return this.list(staleBefore, 10000); }
++  async activeCount(): Promise<number> { return Number(await playbackRpc<number>("novi_active_playback_count")); }
+   async expireStaleSessions(staleBefore: string): Promise<PlaybackSession[]> {
+-    let sessions: PlaybackSession[];
+-    if (cloudPlaybackEnabled()) {
+-      const rows = await playbackRpc<CloudSessionRow[]>("novi_expire_playback_sessions", { p_stale_before: staleBefore });
+-      sessions = await Promise.all(rows.map((row) => this.withResources(mapCloudSession(row))));
+-    } else {
+-      await ensureNoviSchema(this.database); const stamp = new Date().toISOString();
+-      // RETURNING identifies exactly the rows this expiry changed, including a
+-      // racing heartbeat's final predicate check, before callers release handles.
+-      const result = await this.database.prepare("UPDATE playback_sessions SET state = 'expired', ended_at = ?, updated_at = ? WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ? RETURNING id").bind(stamp, stamp, staleBefore).all<{ id: string }>();
+-      const rows = await Promise.all(result.results.map((row) => this.get(row.id)));
+-      sessions = rows.filter((row): row is PlaybackSession => row !== null);
+-    }
+-    await this.refreshActiveMetric(); return sessions;
++    const rows = await playbackRpc<CloudSessionRow[]>("novi_expire_playback_sessions", { p_stale_before: staleBefore });
++    await this.refreshActiveMetric();
++    return rows.map(mapCloudSession);
+   }
+   async expireStale(staleBefore: string) { return (await this.expireStaleSessions(staleBefore)).length; }
+   private async refreshActiveMetric() { setMetric("playback_sessions_active", await this.activeCount()); }
+-  private async withResources(session: PlaybackSession): Promise<PlaybackSession> {
+-    // Provider HLS may remux on TorBox, but never owns a local worker handle.
+-    if (session.plan.method === "direct-play" || session.plan.signature.startsWith("torbox-direct:")) return session;
+-    const resources = await getLocalSessionResources(this.database, session.id, session.userId);
+-    return resources ? { ...session, ...resources, transcodeJobId: resources.transcodeJobId ? transcodeJobId(resources.transcodeJobId) : null } : session;
+-  }
+-  private async cloudList(staleBefore: string | null, limit: number): Promise<PlaybackSession[]> {
++  private async list(staleBefore: string | null, limit: number): Promise<PlaybackSession[]> {
+     const rows = await playbackRpc<CloudSessionRow[]>("novi_list_playback_sessions", { p_stale_before: staleBefore, p_limit: Math.max(1, Math.min(10000, limit)) });
+-    return Promise.all(rows.map((row) => this.withResources(mapCloudSession(row))));
++    return rows.map(mapCloudSession);
+   }
+-  private async cloudMutate(id: string, userId: string, action: string, input: Record<string, unknown> = {}, onRow?: (row: CloudSessionRow) => void): Promise<PlaybackSession | null> {
++  private async mutate(id: string, userId: string, action: string, input: Record<string, unknown> = {}, onRow?: (row: CloudSessionRow) => void): Promise<PlaybackSession | null> {
+     const row = await playbackRpc<CloudSessionRow | { invalid_transition: true; from: string; to: string } | null>("novi_mutate_playback_session", { p_id: sessionId(id), p_user_id: userId, p_action: action, p_input: input });
+     if (!row) return null;
+     if ("invalid_transition" in row) throw new InvalidSessionTransitionError(row.from, row.to);
+     onRow?.(row);
+     wakeBackgroundWork("tasks");
+-    return this.withResources(mapCloudSession(row));
++    return mapCloudSession(row);
+   }
+ }
+ 
+ export class InvalidSessionTransitionError extends Error { constructor(from: string, to: string) { super(`Playback session cannot transition from ${from} to ${to}.`); this.name = "InvalidSessionTransitionError"; } }
+-function map(row: SessionRow): PlaybackSession { return { ...row, id: sessionId(row.id), deviceId: deviceId(row.deviceId), itemId: itemId(row.itemId), sourceId: sourceId(row.sourceId), transcodeJobId: row.transcodeJobId ? transcodeJobId(row.transcodeJobId) : null, plan: JSON.parse(row.planJson) as PlaybackPlan }; }
+diff --git a/modules/tasks/readiness.ts b/modules/tasks/readiness.ts
+index a4a8ba8..9cd90d4 100644
+--- a/modules/tasks/readiness.ts
++++ b/modules/tasks/readiness.ts
+@@ -1,7 +1,6 @@
+ import { ensureNoviSchema } from "../persistence.ts";
+ import { jobRpc } from "../jobs/cloud-store.ts";
+ import { cloudEventsEnabled } from "../events/cloud-store.ts";
+-import { cloudPlaybackEnabled } from "../playback/cloud-session-store.ts";
+ import { cloudQueueEnabled, queueRecords } from "../acquisition/cloud-queue.ts";
+ import { listKeptRetentionPolicies } from "../library/retention.ts";
+ import { cloudPolicyEnabled } from "../settings/cloud-policy-store.ts";
+@@ -22,7 +21,7 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
+     if (cloudEventsEnabled()) cloudKeys.push("events");
+     cloudKeys.push("catalog");
+   }
+-  if (keys.has("playback.expire-sessions") && cloudPlaybackEnabled()) cloudKeys.push("playback");
++  if (keys.has("playback.expire-sessions")) cloudKeys.push("playback");
+   const cloud = await cloudMaintenanceReadiness(cloudKeys);
+   const ready = new Map<string, boolean>();
+   const exists = async (sql: string, ...values: string[]) => {
+@@ -31,7 +30,7 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
+     return Boolean(await database.prepare(sql).bind(...values).first());
+   };
+   if (keys.has("events.dispatch")) ready.set("events.dispatch", Boolean(cloud.catalog) || (cloudEventsEnabled() ? Boolean(cloud.events) : await exists("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL AND next_attempt_at <= ? LIMIT 1", now.toISOString())));
+-  if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", cloudPlaybackEnabled() ? Boolean(cloud.playback) : await exists("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ? LIMIT 1", new Date(now.getTime() - 90_000).toISOString()));
++  if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", Boolean(cloud.playback));
+   // Outside the maintenance window this needs no storage access and queues nothing.
+   if (keys.has("maintenance.run-due")) ready.set("maintenance.run-due", maintenanceTickReady(now));
+   return ready;
+@@ -76,12 +75,11 @@ export function markAcquisitionReconciled(database: D1Database, version = acquis
+ export async function needsTaskMonitoring(database: D1Database) {
+   const cloud = await cloudMaintenanceReadiness([
+     ...(process.env.NOVI_JOB_STORE === "supabase" ? ["jobs" as const] : []),
+-    ...(cloudPlaybackEnabled() ? ["sessions" as const] : []),
++    "sessions" as const,
+     ...(cloudEventsEnabled() ? ["event_backlog" as const] : ["catalog" as const]),
+   ]);
+   await ensureNoviSchema(database);
+   if (cloud.jobs || cloud.sessions || cloud.event_backlog || cloud.catalog) return true;
+-  if (!cloudPlaybackEnabled() && await database.prepare("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') LIMIT 1").first()) return true;
+   if (!cloudEventsEnabled() && await database.prepare("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL LIMIT 1").first()) return true;
+   return process.env.NOVI_JOB_STORE !== "supabase" && Boolean(await database.prepare("SELECT 1 FROM job_runs WHERE state IN ('queued','retry','running') AND task_key IN (SELECT task_key FROM task_definitions WHERE enabled=1) LIMIT 1").first());
+ }

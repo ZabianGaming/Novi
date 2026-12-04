@@ -9,14 +9,6 @@ export class PlaybackStorageError extends Error {
   constructor() { super("Supabase playback storage is unavailable. Check the playback migration and deployment credentials."); }
 }
 
-export function cloudPlaybackEnabled() {
-  try {
-    const mode = process.env.NOVI_PLAYBACK_STORE || "local";
-    if (mode !== "local" && mode !== "supabase") throw new PlaybackStorageError();
-    return mode === "supabase";
-  } catch { throw new PlaybackStorageError(); }
-}
-
 /** Never fall back to local authority after a cloud failure. */
 export async function playbackResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
   try { const result = await operation(); if (result.error) throw result.error; return result.data; }

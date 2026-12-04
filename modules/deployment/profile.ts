@@ -8,7 +8,7 @@ export function deploymentMode(environment: Record<string, string | undefined> =
 }
 
 export const CLOUD_OPERATIONAL_STORES = [
-  "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
+  "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
   "NOVI_EVENT_STORE",
 ] as const;
 

@@ -1,7 +1,6 @@
 import { ensureNoviSchema } from "../persistence.ts";
 import { jobRpc } from "../jobs/cloud-store.ts";
 import { cloudEventsEnabled } from "../events/cloud-store.ts";
-import { cloudPlaybackEnabled } from "../playback/cloud-session-store.ts";
 import { cloudQueueEnabled, queueRecords } from "../acquisition/cloud-queue.ts";
 import { listKeptRetentionPolicies } from "../library/retention.ts";
 import { cloudPolicyEnabled } from "../settings/cloud-policy-store.ts";
@@ -22,7 +21,7 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
     if (cloudEventsEnabled()) cloudKeys.push("events");
     cloudKeys.push("catalog");
   }
-  if (keys.has("playback.expire-sessions") && cloudPlaybackEnabled()) cloudKeys.push("playback");
+  if (keys.has("playback.expire-sessions")) cloudKeys.push("playback");
   const cloud = await cloudMaintenanceReadiness(cloudKeys);
   const ready = new Map<string, boolean>();
   const exists = async (sql: string, ...values: string[]) => {
@@ -31,7 +30,7 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
     return Boolean(await database.prepare(sql).bind(...values).first());
   };
   if (keys.has("events.dispatch")) ready.set("events.dispatch", Boolean(cloud.catalog) || (cloudEventsEnabled() ? Boolean(cloud.events) : await exists("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL AND next_attempt_at <= ? LIMIT 1", now.toISOString())));
-  if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", cloudPlaybackEnabled() ? Boolean(cloud.playback) : await exists("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ? LIMIT 1", new Date(now.getTime() - 90_000).toISOString()));
+  if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", Boolean(cloud.playback));
   // Outside the maintenance window this needs no storage access and queues nothing.
   if (keys.has("maintenance.run-due")) ready.set("maintenance.run-due", maintenanceTickReady(now));
   return ready;
@@ -76,12 +75,11 @@ export function markAcquisitionReconciled(database: D1Database, version = acquis
 export async function needsTaskMonitoring(database: D1Database) {
   const cloud = await cloudMaintenanceReadiness([
     ...(process.env.NOVI_JOB_STORE === "supabase" ? ["jobs" as const] : []),
-    ...(cloudPlaybackEnabled() ? ["sessions" as const] : []),
+    "sessions" as const,
     ...(cloudEventsEnabled() ? ["event_backlog" as const] : ["catalog" as const]),
   ]);
   await ensureNoviSchema(database);
   if (cloud.jobs || cloud.sessions || cloud.event_backlog || cloud.catalog) return true;
-  if (!cloudPlaybackEnabled() && await database.prepare("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') LIMIT 1").first()) return true;
   if (!cloudEventsEnabled() && await database.prepare("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL LIMIT 1").first()) return true;
   return process.env.NOVI_JOB_STORE !== "supabase" && Boolean(await database.prepare("SELECT 1 FROM job_runs WHERE state IN ('queued','retry','running') AND task_key IN (SELECT task_key FROM task_definitions WHERE enabled=1) LIMIT 1").first());
 }

@@ -45,6 +45,7 @@ Files keep their original repository paths below this folder.
 | `scripts/seed-source-catalog.mjs`, `seed-cloud-sources.mjs` | One-off imports of the local SQLite catalog and media sources into Supabase, used when the hosted catalog first moved there |
 | `app/api/v1/playback/sessions/[id]/{hls,master.m3u8,stream,token}`, `modules/playback/{delivery,planner,worker-plan,transcode-repository,tokens,stream-selection,hls-codecs,hls-response,artifact-diagnostics,resume-compatibility,stop-href}.ts`, `modules/library/playback-compatibility.ts` | Novi delivery: the playback planner (Direct Play, remux, audio or video conversion), signed session tokens, the stream proxy and HLS playlists served from the media worker, transcode job tracking and the Apple remux check |
 | `modules/torbox/playback-settings.ts`, `app/api/v1/admin/torbox/settings/`, `app/settings/torbox-playback-settings.tsx` | The TorBox "stream directly" switch that let a local server route TorBox files through Novi instead |
+| `modules/playback/local-runtime-resources.ts` | Worker source handles and transcode IDs that local SQLite kept alongside Supabase playback sessions |
 | `patches/` | One patch per removal step for shared files that stayed in the app. Each patch shows exactly what was removed from those files, with context. Apply in reverse (`git apply -R`) on the matching commit to see the original |
 
 Later removal steps add more here: the local SQLite store implementations,

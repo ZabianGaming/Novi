@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { freshPGlite } from "./fixtures/pglite.mjs";
 import { registerDevice, getDevice, listDevices, revokeDevice, deviceConnectionCounts, DeviceRevokedError } from "../modules/devices/registration.ts";
 import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "../modules/playback/session-repository.ts";
-import { cloudPlaybackEnabled, PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
+import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 
 test("cloud devices and playback enforce server/account scope, revocation and atomic lifecycle authority", async (t) => {
   const keys = ["NOVI_PLAYBACK_STORE", "NOVI_SOURCE_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
@@ -162,9 +162,6 @@ test("cloud devices and playback enforce server/account scope, revocation and at
         await assert.rejects(operation(), (error) => error.status === 503 && error.code === "playback_storage_unavailable" && !error.message.includes("private-provider-error"));
       }
       failCloud = false;
-      for (const [key, value] of [["NOVI_PLAYBACK_STORE", "invalid"]]) {
-        const previous = process.env[key]; process.env[key] = value; assert.throws(cloudPlaybackEnabled, PlaybackStorageError); process.env[key] = previous;
-      }
       const secret = process.env.SUPABASE_SECRET_KEY; delete process.env.SUPABASE_SECRET_KEY;
       await assert.rejects(repo.get("one"), PlaybackStorageError); process.env.SUPABASE_SECRET_KEY = secret;
     });

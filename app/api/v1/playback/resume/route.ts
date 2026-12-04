@@ -1,6 +1,7 @@
 import { listSavedMedia, SavedMediaError } from "@/modules/acquisition/saved-media-store";
 import { mappedFile } from "@/modules/acquisition/saved-media-types";
-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { serverStoreConfigured } from "@/modules/deployment/server-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
     return problem(400, "invalid_resume_request", "A title, episode when applicable, and registered device are required.");
   }
   const database = getRuntimeBindings().DB;
-  if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   try {
     const device = await getDevice(database, user.id, input.deviceId);
     if (!device) return problem(403, "device_not_registered", "Register this playback device first.");

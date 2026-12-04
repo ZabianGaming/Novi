@@ -1,6 +1,7 @@
 import { directLinkRefreshSeconds } from "@/modules/torbox/link-lifetime";
 import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
-import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+import { serverStoreConfigured } from "@/modules/deployment/server-store";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { itemId } from "@/modules/domain/ids";
 import { getDevice } from "@/modules/devices/registration";
@@ -30,7 +31,7 @@ interface RequestBody { manualPlayback?: boolean; providerStreaming?: boolean; r
 export async function POST(request: Request, context: { params: Promise<{ itemId: string }> }) {
   const correlationId=request.headers.get("x-novi-request-id")||`playback_${crypto.randomUUID().replaceAll("-","")}`;
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to start playback.");
-  const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+  const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
   let canonicalId: string; try { canonicalId = itemId((await context.params).itemId); } catch { return problem(400, "invalid_item_id", "A valid item ID is required."); }
   const input = await readJson<RequestBody>(request, () => problem(400, "invalid_playback_request", "A JSON playback request is required.")); if (input instanceof Response) return input;
   if (input.manualPlayback !== undefined && typeof input.manualPlayback !== "boolean") return problem(400, "invalid_manual_playback", "The manual playback request is invalid.");

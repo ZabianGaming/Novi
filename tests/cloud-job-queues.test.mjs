@@ -36,6 +36,9 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
     try {
       if (url.pathname.includes("/rpc/")) {
         const name = url.pathname.split("/").at(-1);
+        // Metrics also read playback and device counts; those stores have their own tests.
+        if (name === "novi_active_playback_count") return Response.json(3);
+        if (name === "novi_device_connection_counts") return Response.json({ lan: 1, public: 2 });
         assert.ok(["novi_maintenance_readiness", "novi_seed_task_definitions", "novi_enqueue_job", "novi_claim_job", "novi_ready_jobs", "novi_heartbeat_job", "novi_finish_job", "novi_cancel_job", "novi_recover_job_leases"].includes(name));
         const args = await request.json();
         assert.equal(args.p_server_id, "queue-family");

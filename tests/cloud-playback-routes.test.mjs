@@ -137,7 +137,7 @@ function fixture(path, overrides = {}) {
   const authClient = {};
   const dependencies = {
     "@/modules/playback/direct-renewal": { claimDirectRenewal: () => operation("renewal", state.renewal ?? { state: "allowed", retryAfterSeconds: 0 }) },
-    "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => state.cloud !== false },
+    "@/modules/playback/cloud-session-store": { PlaybackStorageError },
     "@/modules/media-sources/cloud-store": { SourceStorageError, sourceRecord: () => operation("source", state.source) },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user, createSupabaseServerClient: async () => authClient },
     "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
@@ -268,7 +268,8 @@ function playbackInfoFixture(failAt, options = {}) {
   const path = "../app/api/v1/items/[itemId]/playback-info/route.ts";
   for (const match of readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/from "([^"]+)"/g)) dependencies[match[1]] = {};
   Object.assign(dependencies, {
-    "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => true },
+    "@/modules/playback/cloud-session-store": { PlaybackStorageError },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/acquisition/direct-format": { directFormatAllowed, videoCodecHint },
     "@/modules/acquisition/version-success": { playbackDeviceKey: async () => "c".repeat(64) },
     "@/modules/acquisition/version-store": { versionAccountScope: async () => null },
@@ -410,7 +411,8 @@ function deviceFixture(path, overrides = {}) {
   const route = compile("../app/api/v1/" + path, {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
     "@/modules/accounts/roles": { isAdmin: () => state.admin },
-    "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => state.cloud !== false },
+    "@/modules/playback/cloud-session-store": { PlaybackStorageError },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => state.configured !== false },
     "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
     "@/modules/devices/registration": { DeviceRevokedError, listDevices: (_db, owner) => operation("list", owner, [{ id: "device_one", name: "Phone", userId: "private_owner", profile: { private: true }, capabilityHash: "hash" }]), registerDevice: (_db, owner) => operation("register", owner, { id: "device_one" }), revokeDevice: (_db, owner) => operation("revoke", owner, undefined) },
     "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { listRecent(limit) { assert.equal(limit, 200); return operation("sessions", "admin", [{ id: "session_one", state: "playing", plan: { private: true }, userId: "private_owner", tokenRevision: 9 }]); } } },
@@ -442,7 +444,7 @@ test("admin session listing requires an administrator and returns only the docum
   const error = new PlaybackStorageError(); error.message = secret; await unavailable(await deviceFixture(path, { admin: true, error }).invoke());
   // Hosted: no local database, sessions come from Supabase (Settings > Diagnostics > Logs).
   const hosted = deviceFixture(path, { admin: true, noDatabase: true }); assert.deepEqual(await (await hosted.invoke()).json(), { sessions: [{ id: "session_one", state: "playing" }] });
-  assert.equal((await deviceFixture(path, { admin: true, noDatabase: true, cloud: false }).invoke()).status, 503, "a local server without its database is still unavailable");
+  assert.equal((await deviceFixture(path, { admin: true, noDatabase: true, configured: false }).invoke()).status, 503, "without a server store the route is unavailable");
 });
 
 

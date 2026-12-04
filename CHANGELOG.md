@@ -26,6 +26,7 @@
   new PGlite-backed Supabase test fixture, so they check the code production
   runs, including row-level security.
 - Activity, playback diagnostics and error reports are stored only in Supabase.
+- Playback sessions and registered devices are stored only in Supabase.
 - Removed Novi's own media relay and conversion ("Novi delivery"), which the
   hosted app never used: playback always streams directly from TorBox. The
   TorBox "stream directly" switch and Settings → Playback & transcoding are

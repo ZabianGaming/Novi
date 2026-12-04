@@ -190,6 +190,10 @@ alone. The folder can later be zipped and set aside.
   embedded tracks and cache only in Supabase. The `noviDelivery` capability is
   gone. The health check keeps its settings read through the playback settings.
   1,570 tests pass.
+- Part 3g: playback sessions and devices are Supabase-only
+  (`NOVI_PLAYBACK_STORE` removed). Routes answer 503 only when no server store is
+  configured (tests). The durable metrics read session and device counts from
+  Supabase and drop `transcodes_active`. 1,570 tests pass.
 - Left for the final sweep: `r2SubtitleCache` (now used only by its unit test),
   stale dependency stubs in `tests/cloud-playback-routes.test.mjs`, and modules
   that were already unused before this work (`app/downloads/save-link.tsx`,

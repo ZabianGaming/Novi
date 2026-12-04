@@ -12,7 +12,7 @@ import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
 import * as httpProblem from "../modules/http/problem.ts";
 
 function compile(path, dependencies = {}, environment = {}) {
-  const context = {exports:{}, Response, URL, URLSearchParams, process: { env: environment }, require:name => { if (name === "@/modules/acquisition/saved-media-types") return savedMediaTypes; if (name === "@/modules/acquisition/saved-media-store") return dependencies[name] ?? {}; if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
+  const context = {exports:{}, Response, URL, URLSearchParams, process: { env: environment }, require:name => { if (name === "@/modules/acquisition/saved-media-types") return savedMediaTypes; if (name === "@/modules/acquisition/saved-media-store") return dependencies[name] ?? {}; if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; if (name.endsWith("/deployment/server-store")) return { serverStoreConfigured: () => true };
     assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name];
   }};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url),'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
@@ -33,7 +33,7 @@ function fixture(overrides={}) {
     '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({releaseLanguage:state.releaseLanguage ?? 'any'})},
     '@/modules/acquisition/release-language':{acceptsPlaybackLanguage},
     '@/modules/media-sources/transient-registration':{registerTorboxPlaybackSource:async(db,value)=>{calls.push(['register',value.torrentId,value.fileId]);}},
-    '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{},cloudPlaybackEnabled:()=>true},
+    '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{}},
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
     '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
     '@/modules/runtime':{getRuntimeBindings:()=>state.noDatabase?{}:({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
