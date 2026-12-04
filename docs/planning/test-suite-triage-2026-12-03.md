@@ -3,6 +3,64 @@
 Goal: shorten the `Application checks` job that gates merges into `main`,
 and remove tests that cost more than they protect.
 
+## Outcome (branch `test-suite-triage`)
+
+| Change | Effect |
+| --- | --- |
+| Test files run in parallel (`npm test`); `npm run test:serial` keeps the old mode | 229s → 56s at the CI runner's concurrency of 3 |
+| Fake Supabase outages return 500, not 503 | 37s of real retry back-off removed |
+| `freshPGlite()` (`tests/fixtures/pglite.mjs`) loads a pre-initialised data directory | about 0.6s saved per test database, each test still gets its own |
+| Code left behind by retired features removed, with its 13 tests | 1,795 → 1,782 tests, all passing |
+
+Locally, `npm test` (build plus tests) went from about 245s to 40s.
+
+Removed as dead (no production caller): the TV home snapshot cache and TV
+route helpers (React TV interface retired 2026-11-13), `clientEvents` (settings
+event feed retired 2026-10-21), the adaptive HLS ladder, trickplay and
+reconciliation helpers (never wired up after the 2026-08 cutover),
+`createClientNetworkContext`, `skippedPosition`, `preferDownloadCandidates`,
+`toPublicMediaSource` and `torBoxSourceKey`.
+
+Kept on purpose:
+
+- `isDirectCompatible`: a thin wrapper, but its tests exercise the live
+  `inspectDirectCompatibility` check.
+- `selectBestRelease` and `selectBestSubDlFile`: entry points for the matching
+  contract and matrix suites.
+- `assignSearchProfile` and `listProfileAssignments`: setup for larger
+  profile tests. Removing them means rewriting those tests.
+- `resolveRetention` (season policy beats title policy) has **never** had a
+  production caller. Title-scope retention enqueues the whole title even when
+  a season says not to keep it. This needs an owner decision: either wire the
+  rule in or delete it. It is not a test cleanup.
+
+## FFmpeg in CI
+
+FFmpeg is the self-hosted media worker's encoder and prober (`services/`). It
+probes local files, encodes the v1 compatible-HLS fallback for local library
+playback (`/v1/playback/:asset/hls`, still used by `modules/library/client.ts`),
+runs v2 transcodes, and converts downloads to H264/AAC MP4. The hosted
+Cloudflare app never runs it.
+
+Only 3 test files need the binaries, and all of them cover live paths:
+
+| File | What it checks with real FFmpeg | Serial time |
+| --- | --- | --- |
+| `media-worker-playback` | v1 HLS: VOD playlist ahead of the encoder, encoder stop and idle reaping, advertised vs real segment durations, no restart on re-read, stale segment cleanup, seeking | 6.6s |
+| `media-worker-v2-playback` | v2 aligned segments before encoding finishes; HEVC audio conversion to decodable fMP4 | 3.3s |
+| `download-worker` | exported MP4 is H264/AAC, owner checks, range transfer, cancellation | under 1s |
+
+Five other files only mention FFmpeg: plans, the installer's pinned build, or
+a deliberately missing `ffprobe`.
+
+The tests are worth keeping. The cost is the apt install of 37s on every run,
+which sits on the critical path. Options, from least to most change:
+
+1. Start the apt install in the background at the start of the job and wait
+   for it just before `npm test`. It overlaps with `npm ci` and `tsc`.
+2. Cache a pinned static FFmpeg build with `actions/cache`.
+3. Move the three files into their own parallel job.
+
 ## Where the time goes
 
 CI run 46753350905 (2026-12-01) took 6m20s for `Application checks`. The

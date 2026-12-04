@@ -2,10 +2,18 @@
 
 ## 2026-12-03 - Test suite triage
 
-- Added a triage of the test suite (290 files, 1,795 tests) with measured
-  per-file timings and a ranked plan to shorten the merge checks. Running test
-  files in parallel and avoiding real Supabase retry delays in outage tests
-  would cut about 3 minutes. No app behaviour changed.
+- The merge checks run test files in parallel, skip real Supabase retry
+  delays in outage tests and start each test database from a pre-initialised
+  template. Tests take about 56s on the CI runner instead of about 4 minutes.
+  `npm run test:serial` keeps the old one-at-a-time run for debugging.
+- Removed code that retired features left behind, with the 13 tests that
+  covered it: the old React TV home cache and route helpers, the settings
+  event feed's client reader, and unused HLS ladder, trickplay and
+  reconciliation helpers. On TV, a page restored with Back now reloads
+  directly. It already reloaded, because nothing handled the in-place refresh
+  any more.
+- Added a test suite triage (`docs/planning/test-suite-triage-2026-12-03.md`)
+  with timings, the FFmpeg review and remaining follow-ups.
 
 ## 2026-12-01 - Match releases by TheTVDB title aliases; prefer season packs
 
