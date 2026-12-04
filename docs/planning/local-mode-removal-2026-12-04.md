@@ -161,6 +161,12 @@ alone. The folder can later be zipped and set aside.
   keeps its sign-in bypass but acts as a fixed UUID test account through the
   fixture (`NOVI_TEST_SUPABASE_TOKEN`). Eight tests moved from SQLite to the
   production Supabase path. 1,645 tests pass.
+- Part 3c: server configuration is Supabase-only (`NOVI_CONFIGURATION_STORE`
+  removed). Without a Supabase connection (tests only; hosted refuses to start
+  without one) there are no saved settings and writes fail cleanly. Connection
+  settings report no LAN addresses or discovery; household plays read only the
+  Supabase RPC. Archived `scripts/migrate-server-configuration.mjs`, the one-off
+  SQLite-to-Supabase settings import. 1,641 tests pass.
 - Deferred to later steps: `modules/library/client`, `config`, `retention`
   (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the

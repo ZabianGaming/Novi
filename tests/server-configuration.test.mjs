@@ -1,21 +1,14 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createLocalD1 } from "../services/local-d1.mjs";
 
-const names = ["NOVI_CONFIGURATION_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_CONFIG_ENCRYPTION_KEY", "TORBOX_API_KEY"];
+const names = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_CONFIG_ENCRYPTION_KEY", "TORBOX_API_KEY"];
 const original = Object.fromEntries(names.map((key) => [key, process.env[key]]));
-Object.assign(process.env, { NOVI_CONFIGURATION_STORE: "supabase", SUPABASE_URL: "https://configuration.example.test", SUPABASE_SECRET_KEY: "server-secret-test-key", NOVI_SERVER_ID: "test-family", NOVI_CONFIG_ENCRYPTION_KEY: "cloud-config-encryption-test-key-32", TORBOX_API_KEY: "environment-key" });
+Object.assign(process.env, { SUPABASE_URL: "https://configuration.example.test", SUPABASE_SECRET_KEY: "server-secret-test-key", NOVI_SERVER_ID: "test-family", NOVI_CONFIG_ENCRYPTION_KEY: "cloud-config-encryption-test-key-32", TORBOX_API_KEY: "environment-key" });
 const store = await import("../modules/settings/server-configuration.ts");
 const runtime = await import("../modules/settings/runtime-configuration.ts");
-const { readConfigurationForMigration } = await import("../scripts/migrate-server-configuration.mjs");
 const { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } = await import("../modules/torbox/playback-settings.ts");
-const { loadConnectionSettings, saveConnectionSettings } = await import("../modules/network/connections.ts");
+const { loadConnectionSettings } = await import("../modules/network/connections.ts");
 const { loadPlaybackSettings, PLAYBACK_SETTINGS_KEY } = await import("../modules/playback/settings.ts");
-const root = await mkdtemp(join(tmpdir(), "novi-cloud-settings-"));
-const database = createLocalD1(join(root, "novi.sqlite3"));
 const originalFetch = globalThis.fetch;
 const rows = new Map();
 let fail = false;
@@ -45,13 +38,10 @@ globalThis.fetch = async (input, init) => {
 after(async () => {
   globalThis.fetch = originalFetch;
   for (const [key, value] of Object.entries(original)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
-  delete globalThis.__NOVI_RUNTIME_BINDINGS__;
   delete globalThis.__NOVI_RUNTIME_CONFIGURATION__;
-  database.close();
-  await rm(root, { recursive: true, force: true });
 });
 
-test("cloud settings preserve encryption, scope and defaults without a local database", async (t) => {
+test("Supabase settings preserve encryption, scope and defaults", async (t) => {
   await t.test("reuse hydrated cloud settings for 60 seconds and coalesce concurrent refreshes", async () => {
     const now = Date.now; let clock = 100_000; Date.now = () => clock;
     try {
@@ -105,33 +95,20 @@ test("cloud settings preserve encryption, scope and defaults without a local dat
     rows.clear();
   });
   await t.test("network and playback preferences use the cloud repository", async () => {
-    await saveConnectionSettings(database, { serverName: "Cloud family" });
-    assert.equal((await loadConnectionSettings()).serverName, "Cloud family");
+    await store.writeServerConfiguration(null, { "network.connections.v1": JSON.stringify({ serverName: "Cloud family", lanUrls: ["https://lan.example"] }) });
+    const connection = await loadConnectionSettings();
+    assert.equal(connection.serverName, "Cloud family"); assert.deepEqual(connection.lanUrls, [], "hosted Novi has no LAN addresses");
     await store.writeServerConfiguration(null, { [TORBOX_PLAYBACK_SETTINGS_KEY]: "false", [PLAYBACK_SETTINGS_KEY]: JSON.stringify({ maximumTranscodes: 5 }) });
-    assert.equal((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled, false);
-    assert.equal((await loadPlaybackSettings(database)).maximumTranscodes, 5);
+    assert.equal((await loadTorBoxPlaybackSettings()).directStreamingEnabled, false);
+    assert.equal((await loadPlaybackSettings()).maximumTranscodes, 5);
   });
-  await t.test("outages preserve environment and local data without leaking upstream errors", async () => {
+  await t.test("outages preserve the environment without leaking upstream errors", async () => {
     fail = true;
-    await assert.rejects(store.writeServerConfiguration(database, { library_concurrency: "6" }), /No local copy was changed/);
-    await assert.rejects(store.readServerConfiguration(database), (error) => error.status === 503 && !error.message.includes("secret-must-not-leak"));
+    await assert.rejects(store.writeServerConfiguration(null, { library_concurrency: "6" }), /Nothing was changed/);
+    await assert.rejects(store.readServerConfiguration(), (error) => error.status === 503 && !error.message.includes("secret-must-not-leak"));
     await assert.rejects(runtime.saveRuntimeConfiguration({ values: { TORBOX_API_KEY: "must-not-apply" } }));
     assert.equal(process.env.TORBOX_API_KEY, "environment-key");
     fail = false;
     assert.ok(requests.length);
-  });
-  await t.test("local mode still works and import verifies encryption without changing the source", async () => {
-    process.env.NOVI_CONFIGURATION_STORE = "local";
-    globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
-    delete globalThis.__NOVI_RUNTIME_CONFIGURATION__;
-    await runtime.saveRuntimeConfiguration({ values: { TORBOX_API_KEY: "local-key", SUPABASE_SECRET_KEY: "local-bootstrap-key" } });
-    await store.writeServerConfiguration(database, { library_concurrency: "3" });
-    const imported = readConfigurationForMigration(join(root, "novi.sqlite3"), process.env.NOVI_CONFIG_ENCRYPTION_KEY);
-    assert.ok(imported.some((row) => row.key === "runtime.TORBOX_API_KEY"));
-    assert.ok(!imported.some((row) => row.key === "runtime.SUPABASE_SECRET_KEY"));
-    assert.throws(() => readConfigurationForMigration(join(root, "novi.sqlite3"), "wrong-key"), /nothing was uploaded/);
-    assert.equal((await store.readServerConfiguration(database, ["library_concurrency"]))[0].value, "3");
-    process.env.NOVI_CONFIGURATION_STORE = "invalid";
-    assert.throws(store.cloudConfigurationEnabled, /must be local or supabase/);
   });
 });

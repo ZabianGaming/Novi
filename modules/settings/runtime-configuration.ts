@@ -1,5 +1,4 @@
-import { getRuntimeBindings } from "../runtime.ts";
-import { BOOTSTRAP_SETTINGS, cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
+import { BOOTSTRAP_SETTINGS, configurationStoreConfigured, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
 
 type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
 
@@ -42,17 +41,13 @@ const initialEnvironment = new Map(runtimeSettingDefinitions.map(({ key }) => [k
 const prefix = "runtime.";
 
 declare global {
-  var __NOVI_RUNTIME_CONFIGURATION__: { database: object; promise: Promise<void>; loadedAt?: number; ready?: boolean; refreshing?: { promise: Promise<void>; startedAt: number } } | undefined;
+  var __NOVI_RUNTIME_CONFIGURATION__: { promise: Promise<void>; loadedAt?: number; ready?: boolean; refreshing?: { promise: Promise<void>; startedAt: number } } | undefined;
 }
 /** Keeps a reload running if the request that started it is cancelled (Workers `ctx.waitUntil`). */
 export interface RuntimeConfigurationLifetime { waitUntil(promise: Promise<unknown>): void }
 const CLOUD_REFRESH_MS = 60_000;
 const FAILED_REFRESH_RETRY_MS = 10_000;
-const cloudIdentity = {};
 let configurationRevision = 0;
-function usesCloudBootstrap() {
-  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE"].some((key) => process.env[key] === "supabase");
-}
 
 export class RuntimeConfigurationError extends Error {
   readonly status: number;
@@ -69,22 +64,18 @@ export class RuntimeConfigurationError extends Error {
  * request cancels the reload, which must not fail other requests.
  */
 export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfigurationLifetime) {
-  const database = getRuntimeBindings().DB;
-  const cloud = cloudConfigurationEnabled();
-  const cloudBootstrap = usesCloudBootstrap();
+  if (!configurationStoreConfigured()) return;
   const secret = encryptionSecret();
-  if (cloud && !secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
-  if ((!database && !cloud) || !secret) return;
-  const identity = cloud ? cloudIdentity : database!;
+  if (!secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
   const cached = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
   // Saves update this process immediately; other instances refresh within a minute.
-  if (cached?.database === identity) {
-    if (!cloud || Date.now() - (cached.loadedAt || 0) < CLOUD_REFRESH_MS) return cached.promise;
+  if (cached) {
+    if (Date.now() - (cached.loadedAt || 0) < CLOUD_REFRESH_MS) return cached.promise;
     if (cached.ready) {
       const now = Date.now();
       // A reload that never settled (its request was cancelled) is replaced after one refresh period.
       if (!cached.refreshing || now - cached.refreshing.startedAt >= CLOUD_REFRESH_MS) {
-        const refresh = loadRuntimeConfiguration(database, cloud, cloudBootstrap, secret).then(
+        const refresh = loadRuntimeConfiguration(secret).then(
           () => { cached.loadedAt = Date.now(); },
           () => { cached.loadedAt = Date.now() - CLOUD_REFRESH_MS + FAILED_REFRESH_RETRY_MS; },
         ).finally(() => { if (cached.refreshing?.promise === refresh) cached.refreshing = undefined; });
@@ -94,8 +85,8 @@ export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfiguratio
       return;
     }
   }
-  const promise = loadRuntimeConfiguration(database, cloud, cloudBootstrap, secret);
-  const entry: NonNullable<typeof globalThis.__NOVI_RUNTIME_CONFIGURATION__> = { database: identity, promise, loadedAt: Date.now() };
+  const promise = loadRuntimeConfiguration(secret);
+  const entry: NonNullable<typeof globalThis.__NOVI_RUNTIME_CONFIGURATION__> = { promise, loadedAt: Date.now() };
   globalThis.__NOVI_RUNTIME_CONFIGURATION__ = entry;
   // Clear a failed first load whoever is waiting on it, not only the request that started it.
   promise.then(() => { entry.ready = true; }, () => { if (globalThis.__NOVI_RUNTIME_CONFIGURATION__ === entry) globalThis.__NOVI_RUNTIME_CONFIGURATION__ = undefined; });
@@ -103,22 +94,23 @@ export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfiguratio
   await promise;
 }
 
-async function loadRuntimeConfiguration(database: D1Database | undefined, cloud: boolean, cloudBootstrap: boolean, secret: string) {
+/** Connection values (BOOTSTRAP_SETTINGS) always come from the deployment: they are needed to reach the store. */
+async function loadRuntimeConfiguration(secret: string) {
   const revision = configurationRevision;
-  const rows = await readServerConfiguration(database);
+  const rows = await readServerConfiguration();
   const loaded = new Map<string, string>();
   for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
     const key = row.key.slice(prefix.length);
-    if (!definitionMap.has(key) || (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key))) continue;
+    if (!definitionMap.has(key) || BOOTSTRAP_SETTINGS.has(key)) continue;
     try { loaded.set(key, await decrypt(row.value, secret)); } catch {
-      if (cloud) throw new RuntimeConfigurationError("Cloud settings cannot be decrypted. Restore the original encryption key.", 503, "settings_decryption_failed");
+      throw new RuntimeConfigurationError("Cloud settings cannot be decrypted. Restore the original encryption key.", 503, "settings_decryption_failed");
     }
   }
   // Apply only after every encrypted setting is validated. Refresh also
   // removes overrides cleared by another cloud instance.
   if (revision !== configurationRevision) return;
   for (const { key } of runtimeSettingDefinitions) {
-    if (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key)) continue;
+    if (BOOTSTRAP_SETTINGS.has(key)) continue;
     const value = loaded.get(key) ?? initialEnvironment.get(key);
     if (value) process.env[key] = value; else delete process.env[key];
   }
@@ -126,12 +118,11 @@ async function loadRuntimeConfiguration(database: D1Database | undefined, cloud:
 
 export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSetting[]> {
   await hydrateRuntimeConfiguration();
-  const database = getRuntimeBindings().DB;
   const stored = new Set<string>();
-  const rows = await readServerConfiguration(database);
+  const rows = await readServerConfiguration();
   for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
     const key = row.key.slice(prefix.length);
-    if (usesCloudBootstrap() && BOOTSTRAP_SETTINGS.has(key)) continue;
+    if (BOOTSTRAP_SETTINGS.has(key)) continue;
     stored.add(key);
   }
   return runtimeSettingDefinitions.map((definition) => {
@@ -141,22 +132,19 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
 }
 
 export async function saveRuntimeConfiguration(input: unknown) {
-  const database = getRuntimeBindings().DB;
   const secret = encryptionSecret();
-  const cloud = cloudConfigurationEnabled();
-  const cloudBootstrap = usesCloudBootstrap();
-  if (!database && !cloud) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+  if (!configurationStoreConfigured()) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
   if (!secret) throw new RuntimeConfigurationError("Set NOVI_CONFIG_ENCRYPTION_KEY once at the machine level before saving credentials.", 503, "settings_encryption_unavailable");
   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};
   const values = body.values && typeof body.values === "object" ? body.values as Record<string, unknown> : {};
   const clear = new Set(Array.isArray(body.clear) ? body.clear.filter((value): value is string => typeof value === "string" && definitionMap.has(value)) : []);
-  if (cloudBootstrap && [...clear, ...Object.keys(values).filter((key) => typeof values[key] === "string" && (values[key] as string).trim() && (values[key] as string).trim() !== (process.env[key]?.trim() || ""))].some((key) => BOOTSTRAP_SETTINGS.has(key))) throw new RuntimeConfigurationError("Change Supabase connection, owner and server identity in the deployment environment when using cloud storage.", 400, "deployment_setting_required");
+  if ([...clear, ...Object.keys(values).filter((key) => typeof values[key] === "string" && (values[key] as string).trim() && (values[key] as string).trim() !== (process.env[key]?.trim() || ""))].some((key) => BOOTSTRAP_SETTINGS.has(key))) throw new RuntimeConfigurationError("Change Supabase connection, owner and server identity in the deployment environment when using cloud storage.", 400, "deployment_setting_required");
   const storedValues: Record<string, string> = {};
   const applied = new Map<string, string>();
   for (const [key, raw] of Object.entries(values)) {
     const definition = definitionMap.get(key);
     if (!definition || clear.has(key) || typeof raw !== "string") continue;
-    if (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key)) continue;
+    if (BOOTSTRAP_SETTINGS.has(key)) continue;
     const value = raw.trim();
     if (!value && definition.secret) continue; // Empty password fields retain the existing credential.
     validate(definition, value);
@@ -164,7 +152,7 @@ export async function saveRuntimeConfiguration(input: unknown) {
     storedValues[`${prefix}${key}`] = await encrypt(value, secret);
     applied.set(key, value);
   }
-  await writeServerConfiguration(database, storedValues, [...clear].map((key) => `${prefix}${key}`));
+  await writeServerConfiguration(null, storedValues, [...clear].map((key) => `${prefix}${key}`));
   configurationRevision++;
   for (const [key, value] of applied) process.env[key] = value;
   for (const key of clear) {
@@ -172,7 +160,7 @@ export async function saveRuntimeConfiguration(input: unknown) {
     if (fallback) process.env[key] = fallback; else delete process.env[key];
   }
   // The same DB remains hydrated, and process.env now reflects this update.
-  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { database: cloud ? cloudIdentity : database!, promise: Promise.resolve(), loadedAt: Date.now() };
+  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { promise: Promise.resolve(), loadedAt: Date.now() };
   return listRuntimeConfiguration();
 }
 

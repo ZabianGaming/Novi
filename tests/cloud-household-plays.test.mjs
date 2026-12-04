@@ -8,9 +8,9 @@ const NOW = new Date("2026-10-18T12:00:00Z");
 const daysAgo = days => new Date(NOW.getTime() - days * 86400000).toISOString();
 
 test("cloud household counts aggregate existing progress with server isolation and no SQLite", async t => {
-  const keys = ["NOVI_CONFIGURATION_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_OWNER_EMAIL"];
+  const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_OWNER_EMAIL"];
   const original = Object.fromEntries(keys.map(key => [key, process.env[key]])); const oldFetch = globalThis.fetch;
-  Object.assign(process.env, { NOVI_CONFIGURATION_STORE: "supabase", SUPABASE_URL: "https://household.example.test", SUPABASE_SECRET_KEY: "household-service-key", NOVI_SERVER_ID: "home", NOVI_OWNER_EMAIL: "OWNER@example.test " });
+  Object.assign(process.env, { SUPABASE_URL: "https://household.example.test", SUPABASE_SECRET_KEY: "household-service-key", NOVI_SERVER_ID: "home", NOVI_OWNER_EMAIL: "OWNER@example.test " });
   const db = freshPGlite(); let failure = null; let calls = 0;
   const local = { prepare() { throw new Error("Cloud statistics must not read SQLite"); } };
   const rpc = (server = "home", owner = "owner@example.test", now = NOW.toISOString()) => db.query("select public.novi_household_plays($1,$2,$3) as value", [server, owner, now]);

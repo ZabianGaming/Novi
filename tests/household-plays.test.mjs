@@ -40,20 +40,8 @@ test("unusable rows are skipped rather than poisoning the chart", () => {
   assert.deepEqual(current, { "series:5": 1 });
 });
 
-test("with no database at all the chart still gets empty play counts", async () => {
+test("without a Supabase connection the chart still gets empty play counts", async () => {
   assert.deepEqual(await householdPlays(null, NOW), { current: {}, previous: {} });
 });
 
-test("a database that cannot be read never breaks the home page", async () => {
-  const broken = { prepare() { throw new Error("no such table"); } };
-  assert.deepEqual(await householdPlays(broken, NOW), { current: {}, previous: {} });
-});
 
-test("household plays are read once for the whole four week window", async () => {
-  const asked = [];
-  const database = { prepare(sql) { asked.push(sql); return { bind: (...values) => ({ all: async () => ({ results: [row(1, 2), row(2, 20)] }), values }) }; } };
-  const { current, previous } = await householdPlays(database, NOW);
-  assert.equal(asked.length, 1);
-  assert.equal(current["series:1"], 1);
-  assert.equal(previous["series:2"], 1);
-});

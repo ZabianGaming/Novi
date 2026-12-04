@@ -90,11 +90,12 @@ export async function supabaseFixture({ url = "https://supabase.fixture.test", s
      */
     async useAsTestAccount() {
       await fixture.addUser(TEST_ACCOUNT_ID, "owner@novi.invalid");
-      const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_TEST_SUPABASE_TOKEN"];
+      const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_TEST_SUPABASE_TOKEN", "NOVI_CONFIG_ENCRYPTION_KEY"];
       const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
-      Object.assign(process.env, { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY, SUPABASE_SECRET_KEY: SECRET_KEY, NOVI_SERVER_ID: serverId, NOVI_TEST_SUPABASE_TOKEN: fixture.tokenFor(TEST_ACCOUNT_ID, { email: "owner@novi.invalid" }) });
+      Object.assign(process.env, { SUPABASE_URL: url, SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE_KEY, SUPABASE_SECRET_KEY: SECRET_KEY, NOVI_SERVER_ID: serverId, NOVI_TEST_SUPABASE_TOKEN: fixture.tokenFor(TEST_ACCOUNT_ID, { email: "owner@novi.invalid" }), NOVI_CONFIG_ENCRYPTION_KEY: process.env.NOVI_CONFIG_ENCRYPTION_KEY || "fixture-configuration-key-at-least-32-characters" });
+      delete globalThis.__NOVI_RUNTIME_CONFIGURATION__; // Settings belong to this project, not one loaded earlier.
       const uninstall = fixture.install();
-      return () => { uninstall(); for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } };
+      return () => { uninstall(); delete globalThis.__NOVI_RUNTIME_CONFIGURATION__; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } };
     },
     /** A supabase-js client signed in as `userId`. */
     clientFor(userId, email = `${userId.slice(0, 8)}@fixture.test`) {

@@ -9,10 +9,10 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   const root = await mkdtemp(join(tmpdir(), "novi-hdr-api-"));
   const database = createLocalD1(join(root, "state.sqlite"));
   const oldBindings = globalThis.__NOVI_RUNTIME_BINDINGS__;
-  const keys = ["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN", "NOVI_PLAYBACK_TOKEN_SECRET"];
+  const keys = ["NOVI_CONFIG_ENCRYPTION_KEY", "SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_OWNER_EMAIL", "NOVI_SERVER_ID", "NOVI_AUTH_DISABLED_FOR_TESTS", "TORBOX_API_KEY", "NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE", "NOVI_MEDIA_WORKER_URL", "NOVI_MEDIA_WORKER_TOKEN", "NOVI_PLAYBACK_TOKEN_SECRET"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]])); const originalFetch = globalThis.fetch;
   delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
-  Object.assign(process.env, { SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: "server-one", TORBOX_API_KEY: "fixture-torbox-key", NOVI_PLAYBACK_TOKEN_SECRET: "fixture-playback-secret-".repeat(3) });
+  Object.assign(process.env, { NOVI_CONFIG_ENCRYPTION_KEY: "fixture-configuration-key-at-least-32-characters", SUPABASE_URL: "https://fixture.supabase.co", SUPABASE_PUBLISHABLE_KEY: "fixture-public-key", SUPABASE_SECRET_KEY: "fixture-secret-key", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_SERVER_ID: "server-one", TORBOX_API_KEY: "fixture-torbox-key", NOVI_PLAYBACK_TOKEN_SECRET: "fixture-playback-secret-".repeat(3) });
   const ids = ["11111111-1111-4111-8111-111111111111", "22222222-2222-4222-8222-222222222222"];
   const users = new Map(ids.map(id => [id, { id, email: id===ids[0]?"owner@example.com":`${id}@example.com`, app_metadata: { novi_access: true, novi_server_id: "server-one" }, user_metadata: { display_name: "Member" }, email_confirmed_at: "2026-10-14", aud: "authenticated", created_at: "2026-10-14" }]));
   const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
@@ -22,7 +22,20 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   let workerCalls = 0, linkCalls = 0, credentialLinks = false, linkFailure = false, resumeProbeMode = null;
   delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
+  const savedSettings = new Map();
   globalThis.fetch = async (input, options = {}) => {
+    // Server settings: a tiny in-memory stand-in for the configuration table and its write RPC.
+    const settingsUrl = String(input?.url ?? input);
+    if (settingsUrl.startsWith("https://fixture.supabase.co/rest/v1/novi_server_configuration")) {
+      const wanted = new URL(settingsUrl).searchParams.get("key")?.match(/^in\.\((.*)\)$/)?.[1].split(",").map(key => key.replace(/^"|"$/g, ""));
+      return Response.json([...savedSettings].filter(([key]) => !wanted || wanted.includes(key)).map(([key, value]) => ({ key, value, updated_at: "2026-12-04T00:00:00Z" })));
+    }
+    if (settingsUrl === "https://fixture.supabase.co/rest/v1/rpc/novi_write_server_configuration") {
+      const body = JSON.parse(options.body ?? await input.text());
+      for (const [key, value] of Object.entries(body.p_values)) savedSettings.set(key, value);
+      for (const key of body.p_removed_keys) savedSettings.delete(key);
+      return new Response(null, { status: 204 });
+    }
     const url = String(input);
     if (url === "https://fixture.supabase.co/auth/v1/user") {
       const bearer = new Headers(options.headers).get("authorization").replace(/^Bearer /i, "");

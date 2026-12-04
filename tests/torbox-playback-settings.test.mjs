@@ -34,7 +34,7 @@ function fixture(overrides = {}) {
     '@/modules/torbox/playback-settings': settings,
     '@/modules/settings/server-configuration': { writeServerConfiguration: async (db, values) => {
       for (const [key, value] of Object.entries(values)) await db.prepare('').bind(key, value).run();
-    }, cloudConfigurationEnabled: () => false, ConfigurationStorageError: class extends Error {} },
+    }, configurationStoreConfigured: () => !state.unavailable, ConfigurationStorageError: class extends Error {} },
   });
   return { state, route, put: value => route.PUT(new Request('https://novi.test/api/v1/admin/torbox/settings', { method: 'PUT', body: JSON.stringify(value) })) };
 }
@@ -79,14 +79,3 @@ test('invalid delivery setting payloads never change the persisted preference', 
 });
 
 
-test('reading TorBox playback settings initializes a fresh database safely',async()=>{
-  const {mkdtemp,rm}=await import('node:fs/promises');const {tmpdir}=await import('node:os');const {join}=await import('node:path');
-  const {createLocalD1}=await import('../services/local-d1.mjs');
-  const {loadTorBoxPlaybackSettings,TORBOX_PLAYBACK_SETTINGS_KEY}=await import('../modules/torbox/playback-settings.ts');
-  const root=await mkdtemp(join(tmpdir(),'novi-torbox-setting-'));const database=createLocalD1(join(root,'test.sqlite'));
-  try {
-    assert.equal((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,true);
-    await database.prepare('INSERT INTO server_settings (key,value,updated_at) VALUES (?,?,?)').bind(TORBOX_PLAYBACK_SETTINGS_KEY,'false',new Date().toISOString()).run();
-    assert.equal((await loadTorBoxPlaybackSettings(database)).directStreamingEnabled,false);
-  } finally {database.close();await rm(root,{recursive:true,force:true});}
-});

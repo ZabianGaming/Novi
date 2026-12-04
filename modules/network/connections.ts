@@ -1,8 +1,4 @@
-import { deploymentMode } from "../deployment/profile.ts";
-import { requireLocalCapability } from "../deployment/capabilities.ts";
-import { ensureNoviSchema } from "../persistence.ts";
-import { wakeBackgroundWork } from "../tasks/wake.ts";
-import { cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "../settings/server-configuration.ts";
+import { readServerConfiguration } from "../settings/server-configuration.ts";
 
 export interface ConnectionSettings {
   serverId: string;
@@ -17,37 +13,23 @@ export interface ConnectionSettings {
 }
 
 const SETTINGS_KEY = "network.connections.v1";
-const SERVER_ID_KEY = "network.server-id";
 
-export async function loadConnectionSettings(database?: D1Database) {
-  const cloud = deploymentMode() === "cloud";
+/** Hosted Novi has no LAN addresses or discovery; the LAN fields stay empty for older clients. */
+export async function loadConnectionSettings() {
   let stored: Partial<ConnectionSettings> = {};
-  if (database || cloudConfigurationEnabled()) {
-    const [row] = await readServerConfiguration(database, [SETTINGS_KEY]);
-    try { stored = row ? JSON.parse(row.value) as Partial<ConnectionSettings> : {}; } catch { stored = {}; }
-  }
-  const serverId = cloudConfigurationEnabled() ? configuredServerId() : database ? await ensureServerId(database) : configuredServerId();
+  const [row] = await readServerConfiguration(null, [SETTINGS_KEY]);
+  try { stored = row ? JSON.parse(row.value) as Partial<ConnectionSettings> : {}; } catch { stored = {}; }
   return normalizeConnectionSettings({
-    serverId,
+    serverId: configuredServerId(),
     serverName: stored.serverName ?? process.env.NOVI_SERVER_NAME ?? "Novi",
     publicUrl: stored.publicUrl ?? process.env.NOVI_PUBLIC_URL ?? null,
-    lanUrls: cloud ? [] : stored.lanUrls ?? split(process.env.NOVI_LAN_URLS),
+    lanUrls: [],
     trustedProxyCidrs: stored.trustedProxyCidrs ?? split(process.env.NOVI_TRUSTED_PROXY_CIDRS),
-    lanNetworks: cloud ? [] : stored.lanNetworks ?? split(process.env.NOVI_LAN_NETWORKS),
-    discoveryEnabled: !cloud && (stored.discoveryEnabled ?? process.env.NOVI_LAN_DISCOVERY_ENABLED !== "0"),
+    lanNetworks: [],
+    discoveryEnabled: false,
     requireHttps: stored.requireHttps ?? process.env.NOVI_REQUIRE_HTTPS === "1",
     revision: stored.revision ?? 1,
   });
-}
-
-export async function saveConnectionSettings(database: D1Database | undefined, input: unknown) {
-  requireLocalCapability();
-  const current = await loadConnectionSettings(database);
-  const candidate = input && typeof input === "object" ? input as Partial<ConnectionSettings> : {};
-  const settings = normalizeConnectionSettings({ ...current, ...candidate, serverId: current.serverId, revision: current.revision + 1 });
-  await writeServerConfiguration(database, { [SETTINGS_KEY]: JSON.stringify(settings) });
-  wakeBackgroundWork();
-  return settings;
 }
 
 export function normalizeConnectionSettings(input: Partial<ConnectionSettings>): ConnectionSettings {
@@ -102,14 +84,6 @@ function normalizeOrigin(value: string, requireHttps: boolean, local: boolean) {
 function normalizeCidr(value: string) { const normalized = String(value).trim(); if (!/^[0-9a-f:.]+(?:\/\d{1,3})?$/i.test(normalized)) throw new TypeError(`Invalid network CIDR: ${normalized}`); return normalized; }
 function normalizeServerId(value: string) { const normalized = String(value).trim(); if (!/^[A-Za-z0-9._:-]{2,128}$/.test(normalized)) throw new TypeError("Server ID is invalid."); return normalized; }
 function configuredServerId() { return normalizeServerId(process.env.NOVI_SERVER_ID || "novi-local"); }
-async function ensureServerId(database: D1Database) {
-  await ensureNoviSchema(database);
-  const configured = process.env.NOVI_SERVER_ID?.trim(); if (configured) return normalizeServerId(configured);
-  const existing = await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(SERVER_ID_KEY).first<{ value: string }>(); if (existing) return normalizeServerId(existing.value);
-  const value = `server_${crypto.randomUUID().replaceAll("-", "")}`; const stamp = new Date().toISOString();
-  await database.prepare("INSERT OR IGNORE INTO server_settings (key,value,updated_at) VALUES (?,?,?)").bind(SERVER_ID_KEY, value, stamp).run();
-  return (await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(SERVER_ID_KEY).first<{ value: string }>())?.value ?? value;
-}
 function split(value: string | undefined) { return value?.split(",").map((item) => item.trim()).filter(Boolean) ?? []; }
 function unique<T>(values: T[]) { return [...new Set(values)]; }
 function isLoopback(host: string) { return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1"; }

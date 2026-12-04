@@ -24,6 +24,7 @@ Files keep their original repository paths below this folder.
 | `installer/windows/` | Inno Setup installer that bundled pinned Node, FFmpeg, FFprobe and WinSW and installed the `NoviMediaServer` service |
 | `scripts/start-web.mjs` | Production web start: opened the local SQLite database and passed it to the app as the `DB` binding |
 | `scripts/copy-runtime-dependencies.mjs` | Copied runtime packages into the installer build |
+| `scripts/migrate-server-configuration.mjs` | One-off import of encrypted settings from a local `novi.sqlite3` into Supabase |
 | `tests/` | Tests for the files above. Several ran real FFmpeg |
 | `package.json` | `package.json` before removal, with the `dev`, `start`, `build:standalone` and `build:windows` scripts and the `concurrently` dependency |
 | `next.config.ts` | Before removal, with the `NOVI_STANDALONE` output switch used by the installer |

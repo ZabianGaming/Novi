@@ -25,6 +25,9 @@
   gone. Tests run these features against the real Supabase migrations through a
   new PGlite-backed Supabase test fixture, so they check the code production
   runs, including row-level security.
+- Server settings (provider credentials and preferences) are stored only in
+  Supabase; the local SQLite copy and the one-off settings import script are
+  gone. Hosted behaviour is unchanged.
 - Archived Config Backups and Settings → Network & connections, both local-server
   features that were hidden in the hosted app. Hosted data is backed up by
   Supabase.
