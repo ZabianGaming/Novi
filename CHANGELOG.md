@@ -16,6 +16,10 @@
   the hosted app. Books now says playback is unavailable instead of "requires
   a local Novi server", and admins no longer see an empty "Season options"
   section on series pages.
+- Removed the local library paths from Watch Now and the acquisition service
+  (local file lookup, library imports, keep-on-disk queueing and the worker
+  tick), and archived the library folder, naming and settings modules and
+  audiobook requests. Hosted Watch Now is unchanged.
 
 ## 2026-12-03 - Test suite triage
 

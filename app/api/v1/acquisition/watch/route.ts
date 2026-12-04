@@ -6,7 +6,7 @@ import { verifyWatchDynamicRange } from "@/modules/acquisition/hdr-verification"
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { LocalLibraryError } from "@/modules/library/client";
-import { AcquisitionError, inspectLocalWatch, inspectTorBoxWatch, inspectWatch, startWatch, prepareWatchBackups, rejectWatchVersion, type AcquisitionInput } from "@/modules/acquisition/service";
+import { AcquisitionError, inspectTorBoxWatch, inspectWatch, startWatch, prepareWatchBackups, rejectWatchVersion, type AcquisitionInput } from "@/modules/acquisition/service";
 import { IndexerClientError } from "@/modules/indexers/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
@@ -97,14 +97,14 @@ export async function POST(request: Request) {
       const result = await acquire();
       return json(result, { status: result.state === "ready" ? 200 : 202, headers: { "x-novi-request-id": trace.id } });
     }
-    const selected = input.phase === "local" ? await inspectLocalWatch(input) : await inspectTorBoxWatch(input);
+    const selected = await inspectTorBoxWatch(input);
     const result = await verifyWatchDynamicRange(selected, input);
     return json(result, { status: result.state === "ready" ? 200 : 202 });
   }
   catch (error) { return handled(error); }
 }
 
-async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "local" | "torbox" | "acquire" | "prepare" | "reject"; rejectSource?: string; retryReason?: unknown; previousJobId?: unknown }) | Response> {
+async function acquisitionInput(request: Request): Promise<(AcquisitionInput & { phase: "torbox" | "acquire" | "prepare" | "reject"; rejectSource?: string; retryReason?: unknown; previousJobId?: unknown }) | Response> {
   const value = await readJson(request, () => problem(400, "invalid_request", "A JSON request body is required.")); if (value instanceof Response) return value;
   const item = value && typeof value === "object" ? value as Record<string, unknown> : {};
   const title = typeof item.title === "string" ? item.title.trim() : ""; const query = typeof item.query === "string" ? item.query.trim() : title;
@@ -119,7 +119,7 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
   if (item.directOnly !== undefined && typeof item.directOnly !== "boolean") return problem(400, "invalid_selection", "The direct playback preference is invalid.");
   if (item.rejectSource !== undefined && (typeof item.rejectSource !== "string" || !/^source_torbox_\d+_\d+$/.test(item.rejectSource))) return problem(400, "invalid_source", "A valid TorBox source is required.");
   if (item.savedVersionId && item.mediaType === "series" && (!Number.isInteger(item.season) || Number(item.season) < 0 || !Number.isInteger(item.episode) || Number(item.episode) < 1)) return problem(400, "episode_required", "Choose an episode for this saved version.");
-  const phase = item.phase === "local" || item.phase === "torbox" || item.phase === "acquire" || item.phase === "prepare" || item.phase === "reject" ? item.phase : "acquire";
+  const phase = item.phase === "torbox" || item.phase === "acquire" || item.phase === "prepare" || item.phase === "reject" ? item.phase : "acquire";
   // 0 means "unknown" (TheTVDB has no runtime for many new movies), not an error.
   const runtime = item.runtimeMinutes === 0 ? null : item.runtimeMinutes;
   if (runtime != null && (typeof runtime !== "number" || !Number.isFinite(runtime) || runtime < 0 || runtime > 1440)) return problem(400, "invalid_runtime", "Runtime must be more than 0 and at most 1440 minutes.");

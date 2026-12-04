@@ -24,9 +24,3 @@ test("the temporary HDR probe supplies direct compatibility facts and releases i
  assert.equal(result.sourceProbe,facts);assert.equal(released,1);assert.equal(await isDirectCompatible(result,input),true);
 });
 
-test("direct-only service requests never inspect local storage, including fallback calls",async()=>{
- const {readFileSync}=await import("node:fs");const vm=await import("node:vm");const ts=(await import("typescript")).default;
- const context={exports:{},require:()=>new Proxy({}, {get:()=>()=>assert.fail("direct-only local lookup must not call dependencies")})};
- vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
- for(const preferCompatible of [true,false]) assert.equal((await context.exports.inspectLocalWatch({directOnly:true,preferCompatible})).state,"missing");
-});

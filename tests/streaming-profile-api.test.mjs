@@ -317,8 +317,6 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal((await selectedDirect.json()).streamHref,"/watch/24/1");
     const directPoll = await request(ids[0], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=24&runtimeMinutes=60&deviceId=${hdrDevice}&directOnly=1&preferCompatible=1`);
     assert.equal((await directPoll.json()).streamHref,"/watch/24/1");
-    const localDirect = await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...directSelection, phase:"local" });
-    assert.equal((await localDirect.json()).state,"missing");
     releases = [{...release(25,1e9),name:"Film Collection (2018 - 2021)",files:[{id:29,name:"1. Other Movie (2021) 1080p.mp4",size:2e9,mimetype:"video/mp4"},{id:10,name:"2. Example (2020) 1080p.mp4",size:1e9,mimetype:"video/mp4"}]}];
     const moviePack = await request(ids[0],"/api/v1/acquisition/watch","POST",directSelection);
     assert.equal((await moviePack.json()).streamHref,"/watch/25/10","a collection must yield only the requested movie");

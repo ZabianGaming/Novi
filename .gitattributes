@@ -1,0 +1,2 @@
+# Removal patches must stay byte-exact.
+archive/local-mode/patches/*.patch -text

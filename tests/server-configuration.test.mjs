@@ -11,7 +11,6 @@ Object.assign(process.env, { NOVI_CONFIGURATION_STORE: "supabase", SUPABASE_URL:
 const store = await import("../modules/settings/server-configuration.ts");
 const runtime = await import("../modules/settings/runtime-configuration.ts");
 const { readConfigurationForMigration } = await import("../scripts/migrate-server-configuration.mjs");
-const { saveLibrarySettings, getLibrarySettings } = await import("../modules/library/settings.ts");
 const { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } = await import("../modules/torbox/playback-settings.ts");
 const { loadConnectionSettings, saveConnectionSettings } = await import("../modules/network/connections.ts");
 const { loadPlaybackSettings, PLAYBACK_SETTINGS_KEY } = await import("../modules/playback/settings.ts");
@@ -105,10 +104,7 @@ test("cloud settings preserve encryption, scope and defaults without a local dat
     assert.equal(process.env.TORBOX_API_KEY, "environment-key");
     rows.clear();
   });
-  await t.test("library, network and playback preferences use the cloud repository", async () => {
-    const settings = await getLibrarySettings();
-    await saveLibrarySettings({ ...settings, concurrency: 4 });
-    assert.equal((await getLibrarySettings()).concurrency, 4);
+  await t.test("network and playback preferences use the cloud repository", async () => {
     await saveConnectionSettings(database, { serverName: "Cloud family" });
     assert.equal((await loadConnectionSettings()).serverName, "Cloud family");
     await store.writeServerConfiguration(null, { [TORBOX_PLAYBACK_SETTINGS_KEY]: "false", [PLAYBACK_SETTINGS_KEY]: JSON.stringify({ maximumTranscodes: 5 }) });
@@ -130,7 +126,6 @@ test("cloud settings preserve encryption, scope and defaults without a local dat
     delete globalThis.__NOVI_RUNTIME_CONFIGURATION__;
     await runtime.saveRuntimeConfiguration({ values: { TORBOX_API_KEY: "local-key", SUPABASE_SECRET_KEY: "local-bootstrap-key" } });
     await store.writeServerConfiguration(database, { library_concurrency: "3" });
-    assert.equal((await getLibrarySettings()).concurrency, 3);
     const imported = readConfigurationForMigration(join(root, "novi.sqlite3"), process.env.NOVI_CONFIG_ENCRYPTION_KEY);
     assert.ok(imported.some((row) => row.key === "runtime.TORBOX_API_KEY"));
     assert.ok(!imported.some((row) => row.key === "runtime.SUPABASE_SECRET_KEY"));

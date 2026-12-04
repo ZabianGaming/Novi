@@ -36,10 +36,14 @@ Files keep their original repository paths below this folder.
 | `app/api/v1/admin/playback/transcodes` | Admin list of FFmpeg transcode jobs |
 | `app/watch/local/`, `app/downloads/[id]/save` | Local asset watch page and the MP4 export save page |
 | `app/library-status.tsx`, `app/retention-controls.tsx`, `app/settings/library-settings.tsx` | Title-page library status, keep-on-disk controls, Settings → Folders & naming |
+| `modules/library/discovery.ts`, `layout.ts`, `settings.ts` | Finding existing files on disk, folder and file naming templates, library settings (staging path, keep default, import concurrency) |
+| `modules/audiobooks/acquisition.ts` | Audiobook requests: TorBox search, multi-file import into the library, queue tick |
 | `patches/` | One patch per removal step for shared files that stayed in the app. Each patch shows exactly what was removed from those files, with context. Apply in reverse (`git apply -R`) on the matching commit to see the original |
 
-Later removal steps add more here: the local library modules, the local
-SQLite store implementations, and patches for the shared files they touch.
+Later removal steps add more here: the local SQLite store implementations,
+the remaining library modules (`client`, `config`, `retention`, `manifest`) once
+their hosted callers lose their local branches, and patches for the shared
+files they touch.
 
 ## How the parts fitted together
 

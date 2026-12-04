@@ -17,7 +17,6 @@ function fixture(path) {
     "@/modules/accounts/roles": { isAdmin: actor => Boolean(actor && state.admin) },
     "@/modules/runtime": { getRuntimeBindings: () => ({ DB: { prepare() { return { bind() { return { all: async () => ({ results: [] }) }; } }; } } }) },
     "@/modules/persistence": { ensureNoviSchema: async () => undefined },
-    "@/modules/library/settings": { getLibrarySettings: async () => ({ keepDefault: "none" }) },
     "@/modules/indexers/store": { IndexerStoreError: DomainError, listSanitizedConfigurations: () => run("indexers", []), saveIndexerConfiguration: () => run("save-indexer"), deleteIndexerConfiguration: () => run("delete-indexer"), setIndexerEnabled: () => run("toggle-indexer") },
     "@/modules/indexers/client": { IndexerClientError: DomainError },
     "@/modules/indexers/search": { searchConfiguredIndexers: () => run("search", { results: [], providers: [] }) },

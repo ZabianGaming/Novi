@@ -144,6 +144,15 @@ alone. The folder can later be zipped and set aside.
   keep-on-disk controls, and Settings → Folders & naming. Books shows that
   playback is unavailable; Downloads keeps only direct TorBox links. 32 local
   tests archived or removed.
+- Part 2b: removed the local library paths from `modules/acquisition/service.ts`
+  (local file lookup in Watch Now, library requests and imports, keep-on-disk
+  queueing, the worker tick) and the unused `local` Watch Now phase; archived
+  `modules/library/discovery`, `layout`, `settings` and
+  `modules/audiobooks/acquisition`. 1,656 tests pass.
+- Deferred to later steps: `modules/library/client`, `config`, `retention`
+  (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
+  `cloudRequestGuard` entries for routes that no longer exist. They go with the
+  stores and mode switch they belong to.
 
 ## Suggested order
 
