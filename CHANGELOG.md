@@ -6,6 +6,8 @@
   delays in outage tests and start each test database from a pre-initialised
   template. Tests take about 56s on the CI runner instead of about 4 minutes.
   `npm run test:serial` keeps the old one-at-a-time run for debugging.
+- CI installs FFmpeg in the background while `npm ci` and `tsc` run, instead
+  of waiting about 37s for it before they start.
 - Removed code that retired features left behind, with the 13 tests that
   covered it: the old React TV home cache and route helpers, the settings
   event feed's client reader, and unused HLS ladder, trickplay and

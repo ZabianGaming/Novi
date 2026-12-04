@@ -58,6 +58,7 @@ which sits on the critical path. Options, from least to most change:
 
 1. Start the apt install in the background at the start of the job and wait
    for it just before `npm test`. It overlaps with `npm ci` and `tsc`.
+   **Done** (owner approved 2026-12-04).
 2. Cache a pinned static FFmpeg build with `actions/cache`.
 3. Move the three files into their own parallel job.
 
@@ -133,7 +134,8 @@ production. Each failed GET to Supabase can use up to 4 subrequests and wait
 up to 7s of wall time. Under the Workers Free limit of 50 subrequests, this
 can multiply the cost of an outage. Consider `retry: false` on the server's
 Supabase client. That changes runtime behaviour, so it stays out of this
-cleanup.
+cleanup. **Decision (2026-12-04):** the owner keeps the retry, so a brief
+Supabase blip does not surface as an error.
 
 ### 3. Reuse PGlite instances (about −45s serial, about −12s parallel)
 
