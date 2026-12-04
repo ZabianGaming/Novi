@@ -1,0 +1,64 @@
+# Archived: local (self-hosted) Novi
+
+Novi originally ran on the owner's own machine: a Node web server, a separate
+media worker that used FFmpeg, a local SQLite database and a Windows installer.
+In autumn 2026 Novi moved to a hosted Cloudflare Worker backed by Supabase, and
+local mode stopped being used. This folder keeps that original code for
+reference in case a local version of Novi is built again.
+
+Nothing here is built, linted, type-checked or tested. `tsconfig.json` and
+`eslint.config.mjs` exclude `archive/`, and the test runner only reads
+`tests/*.test.mjs`. The code will not run as-is. See "Reusing it" below.
+
+Archived from `main` at commit `729fce5` (2026-12-04) on branch
+`local-mode-removal`. The plan and the inventory are in
+[docs/planning/local-mode-removal-2026-12-04.md](../../docs/planning/local-mode-removal-2026-12-04.md).
+
+## Layout
+
+Files keep their original repository paths below this folder.
+
+| Path | What it was |
+| --- | --- |
+| `services/` | The Node media worker (`media-worker.mjs`, port 3101) and its parts: FFmpeg transcode and HLS delivery (`transcode-manager`, `compatible-hls`, `hardware-acceleration`, `playback-plan`, `subtitle-stream`), the local library (`library-index`, `library-monitor`, `library-roots`, `library-path`, `local-media-match`, `file-promotion`), downloads and acquisition (`download-manager`, `demand-poller`, `source-manager`, `media-router`), LAN discovery (`mdns-advertiser`) and helpers |
+| `installer/windows/` | Inno Setup installer that bundled pinned Node, FFmpeg, FFprobe and WinSW and installed the `NoviMediaServer` service |
+| `scripts/start-web.mjs` | Production web start: opened the local SQLite database and passed it to the app as the `DB` binding |
+| `scripts/copy-runtime-dependencies.mjs` | Copied runtime packages into the installer build |
+| `tests/` | Tests for the files above. Several ran real FFmpeg |
+| `package.json` | `package.json` before removal, with the `dev`, `start`, `build:standalone` and `build:windows` scripts and the `concurrently` dependency |
+| `next.config.ts` | Before removal, with the `NOVI_STANDALONE` output switch used by the installer |
+| `README.original.md` | The repository README before removal: source install, first-run setup, Windows installer, backups and troubleshooting |
+
+Later removal steps add more here: the local library modules and routes, the
+local SQLite store implementations, and the original versions of shared files
+whose local branches were removed.
+
+## How the parts fitted together
+
+- `npm run dev` / `npm start` ran two processes: the web app (port 3000) and the
+  media worker (loopback port 3101), sharing `NOVI_MEDIA_WORKER_TOKEN`.
+- The web app reached the worker through `modules/library/client.ts`
+  (`NOVI_MEDIA_WORKER_URL`). The worker called back into the web app for queue
+  ticks (`/api/v1/acquisition/tick`) and LAN discovery settings.
+- Data lived in `.novi/novi.sqlite3` (`services/local-d1.mjs`, schema in
+  `modules/persistence.ts`). Each of the nine stores (`NOVI_*_STORE`) defaulted
+  to `local` (SQLite). Hosted mode sets them all to `supabase`.
+- Sign-in and newer features (My Content, saved versions, curated links, TV
+  pairing, playlists, watchlist) already needed Supabase, even in local mode.
+
+## Reusing it
+
+A future local Novi would most likely be the hosted app plus a media worker
+add-on that stores its state in Supabase, rather than this SQLite design. Useful
+starting points:
+
+- the FFmpeg planning and HLS pipeline (`services/transcode-manager.mjs`,
+  `compatible-hls.mjs`, `hardware-acceleration.mjs`, the archived
+  `ffmpeg-planner` and `playback-plan` tests);
+- the library scanner and file promotion (`library-index`, `library-monitor`,
+  `file-promotion`);
+- the Windows service packaging (`installer/windows/`).
+
+Expect to re-check imports: archived files import app modules by their
+original relative paths, and some of those modules have changed or been
+archived since.

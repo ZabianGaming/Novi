@@ -129,6 +129,16 @@ alone. The folder can later be zipped and set aside.
 - Exclude `archive/` from `tsc`, ESLint, the test glob and the builds, so the
   archived code costs nothing in CI.
 
+## Progress
+
+- 2026-12-04, part 1 (branch `local-mode-removal`): archived the media worker
+  (`services/` except `local-d1`, `private-host`, `ffmpeg-planner` and
+  `media-probe`, which hosted-feature tests still import), the Windows
+  installer, `start-web` and `copy-runtime-dependencies`, 17 local-only test
+  files, the local npm scripts and the CI FFmpeg steps. 1,707 tests pass.
+  Tests that cover hosted features move to Supabase together with the store
+  they test (step 3), so they are not reworked twice.
+
 ## Suggested order
 
 1. **Move tests to the production path.** For each `testMode` and

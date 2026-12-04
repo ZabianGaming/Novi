@@ -24,6 +24,7 @@ const eslintConfig = defineConfig([
     "outputs/**",
     "Curator/desktop/**",
     "knip.json",
+    "archive/**",
   ]),
   eslint.configs.recommended,
   ...tseslint.configs.recommended,

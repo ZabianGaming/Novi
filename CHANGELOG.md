@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-04 - Archive the local media server (local mode removal, part 1)
+
+- Moved the original self-hosted pieces into `archive/local-mode/`: the Node
+  media worker and its FFmpeg pipeline, the Windows installer, the local start
+  scripts and their 17 test files. The hosted app does not use any of them.
+- Removed the `dev`, `start`, `build:standalone` and `build:windows` scripts and
+  the `concurrently` dependency. Changes are checked on preview instead.
+- CI no longer installs FFmpeg, since no remaining test runs it.
+- The README now describes the hosted app only; the original is archived.
+
 ## 2026-12-03 - Test suite triage
 
 - The merge checks run test files in parallel, skip real Supabase retry
