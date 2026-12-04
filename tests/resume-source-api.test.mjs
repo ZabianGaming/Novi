@@ -40,7 +40,6 @@ function fixture(overrides={}) {
     '@/modules/media-sources/cloud-store':{sourceByProviderKey:async()=>{if(state.sourceError)throw state.sourceError;return {item_id:state.sourceItem};}},
     '@/modules/acquisition/version-store':{VersionStorageError:class extends Error{},versionAccountScope:async()=>"fixture",readVersions:async()=>state.versions??[]},
     '@/modules/acquisition/direct-format':{directFormatAllowed},
-    '@/modules/torbox/playback-settings':{loadTorBoxPlaybackSettings:async()=>{state.settingsReads=(state.settingsReads??0)+1;return {directStreamingEnabled:state.directStreaming!==false};}},
     '@/modules/playback/progress-store':{readPlaybackProgress:async (user,key)=>{calls.push(['history',user,key]);return state.history.find(item=>item.key===key);}},
     '@/modules/playback/progress-policy':policy,
     '@/modules/playback/href':href,
@@ -49,7 +48,6 @@ function fixture(overrides={}) {
       async getDownload(id){calls.push(['download',id]);if(state.verificationDelay)await new Promise(resolve=>setTimeout(resolve,state.verificationDelay));if(state.error)throw state.error;return state.download;}
       async supportsWebStreaming(){state.streamingChecks=(state.streamingChecks??0)+1;return Boolean(state.providerStreaming);}
     }},
-    '@/modules/library/client':{LocalLibraryError:ProviderError,LocalLibraryClient:class {async importStatus(){if(state.error)throw state.error;return state.asset;}async verifyAssets(ids){return {results:[{id:ids[0],exists:state.exists}]};}}},
   }, { NOVI_POLICY_STORE: state.manualLibrary ? "supabase" : undefined });
   return {state,calls,traces,request:async(input={})=>route.POST(new Request('https://novi.test/api/v1/playback/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tvdbId:10,mediaType:'movie',deviceId:'phone',...input})}))};
 }
@@ -60,7 +58,6 @@ test('resume pins the saved exact file and authoritative position, stripping sta
  assert.equal(url.pathname,'/watch/25/2');assert.equal(url.searchParams.get('resumePosition'),'85');assert.equal(url.searchParams.get('resumeSource'),'1');
  assert.equal(url.searchParams.has('token'),false);assert.equal(url.searchParams.has('delivery'),false);assert.notEqual(url.searchParams.get('resume'),'0');
  assert.deepEqual(f.calls,[['device','viewer','phone'],['history','viewer','movie:10'],['download',25]]);assert.equal(response.headers.get('cache-control'),'private, no-store');
- assert.equal(f.state.settingsReads,1);
 });
 test('authentication and device ownership precede history and provider access',async()=>{
  for(const [overrides,status] of [[{user:null},401],[{device:false},403]]){const f=fixture(overrides);assert.equal((await f.request()).status,status);assert.ok(!f.calls.some(call=>call[0]==='history'||call[0]==='download'));}
@@ -69,7 +66,6 @@ test('authentication and device ownership precede history and provider access',a
 test('resume skips a known unsupported HEVC copy for direct playback without rejecting the file household-wide',async()=>{
  const values={device:{profile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}},download:{id:25,ready:true,name:"Example.HEVC",files:[{id:2,streamable:true,name:"Example.x265.mp4"}]}};
  assert.equal((await(await fixture(values).request()).json()).state,'missing');
- assert.equal((await(await fixture({...values,directStreaming:false}).request()).json()).state,'ready','Novi conversion remains eligible');
 });
 
 test('a mapped H.264 MKV resumes on an MP4-only browser when TorBox can deliver it', async () => {
@@ -99,7 +95,7 @@ test('English-only resume skips a foreign-tagged saved file', async () => {
   const download = { id: 25, ready: true, name: "Example.1080p.WEB-DL", files: [
     { id: 2, streamable: true, name: "Example.1080p.WEB-DL.FRENCH.mp4" },
   ] };
-  const options = { download, directStreaming: false };
+  const options = { download, device: { id: "phone", profile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } } };
   assert.equal((await (await fixture({ ...options, releaseLanguage: "english" }).request()).json()).state, "missing");
   assert.equal((await (await fixture({ ...options, releaseLanguage: "any" }).request()).json()).positionSeconds, 85);
 });
@@ -153,7 +149,7 @@ test('hosted resume lookup uses the authenticated account and requested progress
 test('manual editions resume the same file even when another torrent is AirLock protected', async () => {
  const hash='a'.repeat(40), file={id:2,name:'Example.Extended.1080p.mp4',size:100,streamable:true};
  const version={torrent_id:25,file_id:2,hash,file_path:file.name,file_size:file.size};
- const f=fixture({directStreaming:false,manualLibrary:{versions:[version],defaultEdition:'theatrical'},download:{id:25,hash,ready:true,name:'Example',files:[file]},airlock:{state:'ready',streamHref:'/watch/99/4'}});
+ const f=fixture({device:{id:'phone',profile:{directPlayProfiles:[{container:['mp4'],videoCodecs:['h264'],audioCodecs:['aac']}]}},manualLibrary:{versions:[version],defaultEdition:'theatrical'},download:{id:25,hash,ready:true,name:'Example',files:[file]},airlock:{state:'ready',streamHref:'/watch/99/4'}});
  const response=await f.request();assert.equal(response.status,200);
  const body=await response.json();assert.equal(new URL(body.streamHref,'https://novi.test').pathname,'/watch/25/2');
  assert.equal(body.positionSeconds,85);assert.equal(f.state.airlockChecks,undefined);

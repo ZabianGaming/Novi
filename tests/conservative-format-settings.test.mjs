@@ -17,7 +17,7 @@ test("conservative formats default on, preserve explicit false, and never accept
   for (const value of [undefined, {}, { preferConservativeFormats: "false" }, { preferConservativeFormats: null }]) assert.equal(normalizePlaybackSettings(value).preferConservativeFormats, true);
   assert.equal(normalizePlaybackSettings({ preferConservativeFormats: false }).preferConservativeFormats, false);
 });
-test("format preference API is admin-only, validates partial writes and preserves encoder settings", async () => {
+test("format preference API is admin-only, validates partial writes and preserves other saved settings", async () => {
   let user = null, cloud = true, unavailable = false, writes = 0;
   let stored = { ...DEFAULT_PLAYBACK_SETTINGS, maximumBitRate: 12345678, maximumTranscodes: 7 };
   class Failure extends Error { status = 503; code = "settings_storage_unavailable"; }
@@ -36,8 +36,6 @@ test("format preference API is admin-only, validates partial writes and preserve
   const response = await route.PATCH(request({ preferConservativeFormats: false }));
   assert.equal(response.status, 200); assert.equal(response.headers.get("cache-control"), "private, no-store");
   assert.equal(stored.preferConservativeFormats, false); assert.equal(stored.maximumTranscodes, 7); assert.equal(stored.maximumBitRate, 12345678);
-  assert.equal((await route.PUT(request({ cacheHours: 12 }))).status, 200);
-  assert.equal(stored.preferConservativeFormats, false, "older encoder clients must not reset the new toggle");
   unavailable = true; assert.equal((await route.GET()).status, 503);
   cloud = false; assert.equal((await route.PATCH(request({ preferConservativeFormats: true }))).status, 503);
 });

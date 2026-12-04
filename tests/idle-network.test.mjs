@@ -84,8 +84,6 @@ test("settings fetch only the selected pane, never open an event stream, and pol
   await b.advance(29999); assert.equal(f.calls.length, 2); f.active(true); await b.advance(1); await b.advance(5000); assert.equal(f.calls.length, 4);
   b.document.hidden = true; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(120000); assert.equal(f.calls.length, 4);
   b.document.hidden = false; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/tasks");
-  f.pane("playback-transcoding"); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/playback/settings");
-  const count = f.calls.length; f.pane("profiles"); await b.advance(0); f.pane("playback-transcoding"); await b.advance(0); assert.equal(f.calls.length, count, "preserve the loaded playback form and unsaved edits");
 });
 
 test("background sync reuses history, backs off when idle, retries pending writes, and skips TV clients", async () => {

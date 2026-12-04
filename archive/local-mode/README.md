@@ -43,6 +43,8 @@ Files keep their original repository paths below this folder.
 | `app/api/v1/admin/network/`, `app/settings/network-settings.tsx` | Settings → Network & connections: LAN addresses, public URL and mDNS discovery for the local server |
 | `modules/media-items/backfill.ts` | Projected local library assets (`media_assets`, `media_files`) into catalog items and media sources, with a consistency check; ran as the `architecture.canonical-*` tasks |
 | `scripts/seed-source-catalog.mjs`, `seed-cloud-sources.mjs` | One-off imports of the local SQLite catalog and media sources into Supabase, used when the hosted catalog first moved there |
+| `app/api/v1/playback/sessions/[id]/{hls,master.m3u8,stream,token}`, `modules/playback/{delivery,planner,worker-plan,transcode-repository,tokens,stream-selection,hls-codecs,hls-response,artifact-diagnostics,resume-compatibility,stop-href}.ts`, `modules/library/playback-compatibility.ts` | Novi delivery: the playback planner (Direct Play, remux, audio or video conversion), signed session tokens, the stream proxy and HLS playlists served from the media worker, transcode job tracking and the Apple remux check |
+| `modules/torbox/playback-settings.ts`, `app/api/v1/admin/torbox/settings/`, `app/settings/torbox-playback-settings.tsx` | The TorBox "stream directly" switch that let a local server route TorBox files through Novi instead |
 | `patches/` | One patch per removal step for shared files that stayed in the app. Each patch shows exactly what was removed from those files, with context. Apply in reverse (`git apply -R`) on the matching commit to see the original |
 
 Later removal steps add more here: the local SQLite store implementations,

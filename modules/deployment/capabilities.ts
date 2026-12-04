@@ -2,7 +2,7 @@ import { deploymentMode } from "./profile.ts";
 
 export function deploymentCapabilities() {
   const cloud = deploymentMode() === "cloud";
-  return { mode: cloud ? "cloud" as const : "local" as const, localMedia: !cloud, localMaintenance: !cloud, taskMaintenance: !cloud || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED === "true", noviDelivery: !cloud };
+  return { mode: cloud ? "cloud" as const : "local" as const, localMedia: !cloud, localMaintenance: !cloud, taskMaintenance: !cloud || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED === "true" };
 }
 
 export class UnsupportedCloudFeatureError extends Error {

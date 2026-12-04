@@ -1,11 +1,8 @@
-import { deploymentMode } from "@/modules/deployment/profile";
 import { normalizeStreamingProfile } from "@/modules/profiles/streaming-profile";
 import { loadPlaybackSettings } from "@/modules/playback/settings";
-import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 import { verifyWatchDynamicRange } from "@/modules/acquisition/hdr-verification";
 import { getDevice } from "@/modules/devices/registration";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { LocalLibraryError } from "@/modules/library/client";
 import { AcquisitionError, inspectTorBoxWatch, inspectWatch, startWatch, prepareWatchBackups, rejectWatchVersion, type AcquisitionInput } from "@/modules/acquisition/service";
 import { IndexerClientError } from "@/modules/indexers/client";
 import { TorBoxClientError } from "@/modules/torbox/client";
@@ -74,7 +71,6 @@ export async function POST(request: Request) {
       return json({ state: "rejected" });
     }
     if (input.phase === "prepare") {
-      if (!input.directOnly) return json({ state: "skipped" });
       if (input.mediaType === "series" && (input.season == null || input.episode == null)) return problem(400, "episode_required", "Select an episode to prepare playback.");
       await prepareWatchBackups(input);
       return json({ state: "prepared" });
@@ -127,7 +123,7 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
   return { edition: item.edition as AcquisitionInput["edition"], savedVersionId: typeof item.savedVersionId === "string" ? item.savedVersionId : undefined, rejectSource: typeof item.rejectSource === "string" ? item.rejectSource : undefined, download: item.download === true, directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof runtime === "number" ? runtime : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, episodeName: typeof item.episodeName === "string" ? item.episodeName.slice(0,240) : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase, retryReason: item.retryReason, previousJobId: item.previousJobId };
 }
 
-function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
+function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
 function optionalNumber(value: string | null): number | null | false { if (value === null || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }
 
 function parseExclusions(value: unknown): string[] | null {
@@ -136,15 +132,12 @@ function parseExclusions(value: unknown): string[] | null {
 }
 async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<typeof getNoviUser>>) {
   const database = getRuntimeBindings().DB;
-  if (input.download || deploymentMode() === "cloud") input.directOnly = true;
-  if (deploymentMode() !== "cloud" && !input.download && input.directOnly && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
+  // Playback always streams directly from TorBox.
+  input.directOnly = true;
   // Recovery can narrow this attempt to SDR without changing account metadata.
   if (input.preferSdr) input.streamingProfile = normalizeStreamingProfile({ ...input.streamingProfile, hdrPreference: "sdr" });
   input.hdrCapabilities = {};
-  if (!input.deviceId) {
-    if (input.directOnly) throw new AcquisitionError("Register this playback device before selecting a direct release.", 400, "device_required");
-    return;
-  }
+  if (!input.deviceId) throw new AcquisitionError("Register this playback device before selecting a direct release.", 400, "device_required");
   const device = actor ? await getDevice(database, actor.id, input.deviceId) : null;
   if (!device) throw new AcquisitionError("Register this playback device before selecting a release.", 403, "device_not_registered");
   input.deviceProfile = device.profile;

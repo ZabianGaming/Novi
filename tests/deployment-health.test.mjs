@@ -19,13 +19,13 @@ test("deployment mode is explicit, defaults to local with Supabase, and rejects 
 function fixture(cloud = false) {
   const env = cloud ? { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CONFIG_ENCRYPTION_KEY: "test-only-key" } : {};
   const calls = [];
-  const state = { settingsFailure: false, torboxFailure: false, workerFailure: false, direct: true };
+  const state = { settingsFailure: false, torboxFailure: false, workerFailure: false };
   const dependencies = {
     "../deployment/profile.ts": { deploymentMode: () => deploymentMode(env), assertCloudOperationalStores: () => assertCloudOperationalStores(env) },
     "../library/client.ts": { LocalLibraryClient: class { async health() { calls.push("worker"); if (state.workerFailure) throw Error("Worker unavailable."); } } },
     "../persistence.ts": { ensureNoviSchema: async () => { calls.push("schema"); } },
     "../media-sources/default-manager.ts": { defaultMediaSourceProviders: () => { calls.push("providers"); return [{ providerId: "torbox", health: async () => ({ status: "healthy" }) }]; } },
-    "../torbox/playback-settings.ts": { loadTorBoxPlaybackSettings: async database => { assert.equal(database, undefined); calls.push("cloud-settings"); if (state.settingsFailure) throw Error("Cloud settings unavailable."); return { directStreamingEnabled: state.direct }; } },
+    "../playback/settings.ts": { loadPlaybackSettings: async database => { assert.equal(database, undefined); calls.push("cloud-settings"); if (state.settingsFailure) throw Error("Cloud settings unavailable."); return { preferConservativeFormats: true }; } },
     "../torbox/client.ts": { TorBoxClient: class { async health() { calls.push("torbox"); if (state.torboxFailure) throw Error("TorBox unavailable."); } } },
   };
   const context = { exports: {}, process: { env }, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; } };
@@ -43,8 +43,8 @@ test("cloud health works without D1 or worker and ignores a poisoned local bindi
   }
 });
 
-test("cloud health fails closed for wrong stores, absent encryption, provider failures or disabled direct playback", async () => {
-  for (const mutate of [f => { f.env.NOVI_POLICY_STORE = "local"; }, f => { delete f.env.NOVI_CONFIG_ENCRYPTION_KEY; }, f => { f.state.settingsFailure = true; }, f => { f.state.direct = false; }, f => { f.state.torboxFailure = true; }]) {
+test("cloud health fails closed for wrong stores, absent encryption, or provider failures", async () => {
+  for (const mutate of [f => { f.env.NOVI_POLICY_STORE = "local"; }, f => { delete f.env.NOVI_CONFIG_ENCRYPTION_KEY; }, f => { f.state.settingsFailure = true; }, f => { f.state.torboxFailure = true; }]) {
     const f = fixture(true); mutate(f); const result = await f.health();
     assert.equal(result.ready, false); assert.equal(result.status, "unavailable");
     assert.ok(!f.calls.includes("worker") && !f.calls.includes("schema") && !f.calls.includes("providers"));

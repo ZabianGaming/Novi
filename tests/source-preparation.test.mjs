@@ -121,17 +121,15 @@ test("page preparation only registers the device and sends a scoped discovery re
 });
 
 test("preparation API returns no acquisition references and never starts playback or submits torrents", async () => {
-  let actor = { id: "alice" }, enabled = true, searches = 0;
+  let actor = { id: "alice" }, searches = 0;
   const exports = {};
   class AcquisitionError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
   const dependencies = {
     "@/modules/profiles/streaming-profile": { normalizeStreamingProfile: value => value },
     "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 10e6 }) },
-    "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: enabled }) },
     "@/modules/acquisition/hdr-verification": { verifyWatchDynamicRange: () => assert.fail("no media verification") },
     "@/modules/devices/registration": { getDevice: async (_db, user) => user === "alice" ? { platform: "Windows", profile: { directPlayProfiles: [], maxStreamingBitRate: 10e6 } } : null },
     "@/modules/runtime": { getRuntimeBindings: () => ({}) },
-    "@/modules/library/client": { LocalLibraryError: class extends Error {} },
     "@/modules/acquisition/service": { AcquisitionError, prepareWatchBackups: async input => { assert.equal(input.userId, "alice"); searches++; }, startWatch: () => assert.fail("no acquisition"), inspectTorBoxWatch: () => assert.fail("no provider requests") },
     "@/modules/indexers/client": { IndexerClientError: class extends Error {} },
     "@/modules/torbox/client": { TorBoxClientError: class extends Error {} },
@@ -152,9 +150,6 @@ test("preparation API returns no acquisition references and never starts playbac
   assert.match(response.headers.get("cache-control"), /no-store/);
   assert.equal(searches, 1);
   assert.equal((await request({ mediaType: "series" })).status, 400);
-  enabled = false;
-  assert.deepEqual(await (await request({})).json(), { state: "skipped" });
-  assert.equal(searches, 1);
   actor = null;
   assert.equal((await request({})).status, 401);
   assert.equal(searches, 1);

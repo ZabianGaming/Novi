@@ -33,12 +33,10 @@ function fixture(path, error, stage = "operation") {
     "@/modules/acquisition/service": { AcquisitionError: DomainError, inspectLocalWatch: fail, inspectTorBoxWatch: fail, inspectWatch: fail, startWatch: fail, progressLibraryRequest: fail, runAcquisitionTick: fail },
     "@/modules/torbox/client": { TorBoxClientError: DomainError },
     "@/modules/indexers/client": { IndexerClientError: DomainError },
-    "@/modules/library/client": { LocalLibraryError: DomainError },
     "@/modules/profiles/streaming-profile": { normalizeStreamingProfile: value => value },
-    "@/modules/playback/settings": { loadPlaybackSettings: async () => ({}) },
-    "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
+    "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ preferConservativeFormats: true, maximumBitRate: 20_000_000 }) },
     "@/modules/acquisition/hdr-verification": { verifyWatchDynamicRange: async value => value },
-    "@/modules/devices/registration": { getDevice: async () => null },
+    "@/modules/devices/registration": { getDevice: async () => ({ id: "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", platform: "web", profile: { directPlayProfiles: [], maxStreamingBitRate: 10_000_000 } }) },
     "@/modules/runtime": { getRuntimeBindings: () => ({ DB: {} }) },
     "@/modules/accounts/supabase-server": { getNoviUser: stage === "authentication" ? fail : async () => ({ id: "viewer" }) },
     "@/modules/accounts/supabase-config": { getSupabaseAuthConfiguration: () => ({ configured: true }) },
@@ -53,8 +51,8 @@ function fixture(path, error, stage = "operation") {
   return compile(path, dependencies);
 }
 const endpoints = [
-  ["watch GET", "../app/api/v1/acquisition/watch/route.ts", "GET", "?title=Movie"],
-  ["watch POST", "../app/api/v1/acquisition/watch/route.ts", "POST", "", { tvdbId: 42, mediaType: "movie", title: "Movie", phase: "local" }],
+  ["watch GET", "../app/api/v1/acquisition/watch/route.ts", "GET", "?title=Movie&deviceId=device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+  ["watch POST", "../app/api/v1/acquisition/watch/route.ts", "POST", "", { tvdbId: 42, mediaType: "movie", title: "Movie", phase: "torbox", deviceId: "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }],
 ];
 async function invoke(endpoint, error, stage) {
   const [, path, method, query, input] = endpoint; const route = fixture(path, error, stage);

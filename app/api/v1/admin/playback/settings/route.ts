@@ -1,7 +1,7 @@
 import { serverStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { loadPlaybackSettings, normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
+import { loadPlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { problemFor, readJson, json } from "@/modules/http/problem";
 const problem = problemFor("Playback settings error");
@@ -10,20 +10,6 @@ export async function GET() {
   const access = await admin(); if (access instanceof Response) return access;
   try { return json({ settings: await loadPlaybackSettings(access.database) }); }
   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
-}
-export async function PUT(request: Request) {
-  const access = await admin(); if (access instanceof Response) return access;
-  const value = await readJson(request, () => problem(400, "invalid_playback_settings", "JSON settings are required.")); if (value instanceof Response) return value;
-  if (!value || typeof value !== "object") return problem(400, "invalid_playback_settings", "Playback settings are invalid.");
-  if ("preferConservativeFormats" in value && typeof value.preferConservativeFormats !== "boolean") return problem(400, "invalid_playback_settings", "The conservative format preference must be enabled or disabled.");
-  let settings;
-  try {
-    const current = await loadPlaybackSettings(access.database);
-    settings = normalizePlaybackSettings({ ...current, ...value });
-    await writeServerConfiguration(access.database, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings) });
-  }
-  catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
-  return json({ settings });
 }
 /** Change only the format preference; preserve independent encoder settings. */
 export async function PATCH(request: Request) {

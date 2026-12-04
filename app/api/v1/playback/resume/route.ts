@@ -12,7 +12,6 @@ import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
 import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
 import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
 import { directFormatAllowed } from "@/modules/acquisition/direct-format";
-import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
 import { preferredAirlockWatch } from "@/modules/acquisition/service";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { acceptsPlaybackLanguage } from "@/modules/acquisition/release-language";
@@ -57,9 +56,8 @@ export async function POST(request: Request) {
     if (!context || context.tvdbId !== saved.tvdbId || context.mediaType !== saved.mediaType ||
         saved.mediaType === "series" && (context.seasonNumber !== saved.seasonNumber || context.episodeNumber !== saved.episodeNumber)) return missing();
     const expectedItem = saved.mediaType === "series" ? `item_series_tvdb_${saved.tvdbId}_s${saved.seasonNumber}_e${saved.episodeNumber}` : `item_movie_tvdb_${saved.tvdbId}`;
-    const provider = target.torrentId ? "torbox" : "local";
-    const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : target.assetId;
-    const registered = providerKey ? await sourceByProviderKey(database, provider, providerKey) : null;
+    const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : null;
+    const registered = providerKey ? await sourceByProviderKey(database, "torbox", providerKey) : null;
     if (registered?.item_id !== expectedItem) return missing();
     const streamingProfile = await readAccountStreamingProfile(user.id);
     let manualVersion = null;
@@ -74,19 +72,17 @@ export async function POST(request: Request) {
           && (saved.mediaType === "movie" ? manualVersion.id === library.defaultVersionId : manualVersion.hash === library.defaultSourceHash)));
       } catch (error) { if (!(error instanceof SavedMediaError && error.missingMigration)) return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
     }
-    let playbackSettings: ReturnType<typeof loadTorBoxPlaybackSettings> | undefined;
-    const directStreamingEnabled = async () => (await (playbackSettings ??= loadTorBoxPlaybackSettings(database))).directStreamingEnabled;
     const protectedCopy = !managedTitle ? await preferredAirlockWatch({
       tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
       season: saved.seasonNumber, episode: saved.episodeNumber,
       absoluteEpisode: context.absoluteEpisode, episodeName: context.episodeName, isAnime: context.isAnime,
       scope: "resume", query: saved.name, userId: user.id, deviceId: device.id, deviceProfile: device.profile,
-      directOnly: await directStreamingEnabled(),
+      directOnly: true,
       streamingProfile,
       hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs) },
     }) : null;
     const protectedTarget = protectedCopy?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
-    if (protectedTarget) target = { ...target, torrentId: protectedTarget[1], fileId: protectedTarget[2], assetId: undefined };
+    if (protectedTarget) target = { ...target, torrentId: protectedTarget[1], fileId: protectedTarget[2] };
     const unavailable = () => manualVersion ? problem(409, "saved_version_unavailable", "Your saved version cannot resume on this device. Choose another version or Start over; Novi has kept your place.") : missing();
     let pathname: string;
     if (target.torrentId && target.fileId) {
@@ -104,13 +100,13 @@ export async function POST(request: Request) {
       if (!download.files.some((file) => file.id === fileId && file.streamable)) return unavailable();
       const file = download.files.find(file => file.id === fileId)!;
       if (!acceptsLanguage(file.name)) return unavailable();
-      if (!manualAttempt && await directStreamingEnabled()) {
+      if (!manualAttempt) {
         const format = { directOnly: true, deviceProfile: device.profile };
         if (!directFormatAllowed(file.name, format, download.name)
           && (!directFormatAllowed(file.name, { ...format, providerStreaming: true }, download.name)
             || !await torbox.supportsWebStreaming())) return unavailable();
       }
-      if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
+      if (protectedTarget && providerKey !== `${torrentId}:${fileId}`) {
         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
       }
       pathname = `/watch/${torrentId}/${fileId}`;

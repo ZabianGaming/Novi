@@ -105,8 +105,8 @@ test("artwork that finishes uploading after the editor closes still refreshes th
 
 test("a My Content video the device can't decode falls back to TorBox conversion", () => {
   const player = source("app/watch/player.tsx");
-  const recovery = player.slice(player.indexOf("recoverDirectCopy.current = "), player.indexOf("const useNoviDelivery"));
-  assert.match(recovery, /if \(routeThroughNovi\.current \|\| !torboxDirectStreamingEnabled \|\| assetId \|\| !canonicalItemId\) return false;/);
+  const recovery = player.slice(player.indexOf("recoverDirectCopy.current = "), player.indexOf("useDeliveryRenewal("));
+  assert.match(recovery, /if \(!canonicalItemId\) return false;/);
   assert.match(recovery, /if \(!context\) return false;/, "finding another copy still needs a catalog title");
   assert.ok(recovery.indexOf("providerConversionTried.current.add") < recovery.indexOf("if (!context) return false;"), "conversion is tried before the context check");
 });

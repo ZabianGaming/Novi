@@ -62,14 +62,12 @@ test("playback targets preserve episode/resume context and sanitize optional met
   const target = parsePlaybackTarget("/watch/123/4?tvdbId=5&mediaType=series&name=Show&season=0&episode=2&resume=0&delivery=hls&imdbId=bad&imageUrl=javascript%3Aalert(1)");
   assert.equal(target.torrentId, "123"); assert.equal(target.fileId, "4");
   assert.equal(target.context.seasonNumber, 0); assert.equal(target.context.episodeNumber, 2);
-  assert.equal(target.resumeFromStart, true); assert.equal(target.preferCompatibleDelivery, true);
+  assert.equal(target.resumeFromStart, true); assert.equal("preferCompatibleDelivery" in target, false, "stale delivery flags are ignored");
   assert.equal(target.manualPlayback, undefined);
   assert.equal(parsePlaybackTarget("/watch/123/4?manual=1").manualPlayback, true);
   assert.equal(parsePlaybackTarget("/watch/web/123/4?manual=1").manualPlayback, undefined);
-  assert.equal(parsePlaybackTarget("/watch/local/12345678-1234-1234-1234-123456789012?manual=1").manualPlayback, undefined);
   assert.equal(target.context.imdbId, null); assert.equal(target.context.imageUrl, null);
-  assert.equal(parsePlaybackTarget("/watch/local/12345678-1234-1234-1234-123456789012").assetId, "12345678-1234-1234-1234-123456789012");
-  for (const href of ["https://evil.test/watch/1/2", "//evil.test/watch/1/2", "/watch/1/2/../../../api/private", "/watch/1/2\\evil", "/watch/x/y"]) assert.throws(() => parsePlaybackTarget(href));
+  for (const href of ["https://evil.test/watch/1/2", "//evil.test/watch/1/2", "/watch/1/2/../../../api/private", "/watch/1/2\\evil", "/watch/x/y", "/watch/local/12345678-1234-1234-1234-123456789012"]) assert.throws(() => parsePlaybackTarget(href));
 });
 
 test("standalone close returns to an existing title entry or replaces a direct watch entry", () => {

@@ -6,7 +6,6 @@ import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
 import { recoverStaleTaskLeases } from "./repository.ts";
 import { TaskExecutorRegistry } from "./worker.ts";
-import { D1TranscodeRepository } from "../playback/transcode-repository.ts";
 import { bridgeCatalogEvents, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
 import { runRetentionMaintenance } from "../retention/maintenance.ts";
 
@@ -33,24 +32,8 @@ export function createDefaultTaskExecutors(database: D1Database | undefined) {
     const staleBefore = new Date(Date.now() - 90_000).toISOString();
     const stale = await new D1PlaybackSessionRepository(database).expireStaleSessions(staleBefore);
     const expired = stale.length;
-    if (stale.some((session) => session.transcodeJobId || session.sourceHandleId)) { const { LocalLibraryClient } = await import("../library/client.ts"); const worker = new LocalLibraryClient(); const transcodes = new D1TranscodeRepository(database); for (const session of stale) await Promise.allSettled([...(session.transcodeJobId ? [worker.releaseTranscode(session.plan.signature, session.id), transcodes.release(session.id)] : []), ...(session.sourceHandleId ? [worker.releaseSource(session.sourceHandleId, session.id)] : [])]); }
     await context.heartbeat(0.9, `Expired ${expired} playback session${expired === 1 ? "" : "s"}.`);
     return { expired };
-  });
-  registry.register("playback.reconcile-transcodes", async (_payload, context) => {
-    await context.heartbeat(0.1, "Reconciling active transcodes.");
-    const rows = await database.prepare("SELECT plan_signature AS signature FROM transcode_jobs WHERE state IN ('starting','running') ORDER BY updated_at LIMIT 100").all<{ signature: string }>();
-    const repository = new D1TranscodeRepository(database); let observed = 0;
-    if (rows.results.length) {
-      const { LocalLibraryClient, LocalLibraryError } = await import("../library/client.ts"); const worker = new LocalLibraryClient();
-      for (const row of rows.results) {
-        await context.throwIfCancelled();
-        try { await repository.observe(row.signature, await worker.transcodeStatus(row.signature)); observed += 1; }
-        catch (error) { if (!(error instanceof LocalLibraryError) || error.status !== 404) throw error; }
-      }
-    }
-    const lost = await repository.markLost(new Date(Date.now() - 90_000).toISOString());
-    return { observed, lost };
   });
   registry.register("jobs.recover-leases", async (_payload, context) => {
     await context.heartbeat(0.25, "Recovering stale task leases.");

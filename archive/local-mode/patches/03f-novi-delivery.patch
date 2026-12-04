@@ -1,0 +1,1435 @@
+diff --git a/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts b/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
+index 4d0fcfd..bc4ea99 100644
+--- a/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
++++ b/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
+@@ -1,26 +1,17 @@
+-import { deploymentMode } from "@/modules/deployment/profile";
+-import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+-import { serverStoreConfigured } from "@/modules/settings/server-configuration";
+ import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
+-import { getGuardedTorBoxSource, openGuardedTorBoxStream, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
++import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { getRuntimeBindings } from "@/modules/runtime";
+-import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+ import { problemFor, json } from "@/modules/http/problem";
+ const routeProblem = problemFor("TorBox streaming error");
+ const problem = (status: number, code: string, detail: string, retryAfter?: number) => routeProblem(status, code, detail, retryAfter ? { headers: { "retry-after": String(retryAfter) } } : {});
+ 
+-/** Resolve the administrator's raw-file preview without implicitly starting a proxy. */
++/** Resolve a guarded direct TorBox link for the raw-file preview. */
+ export async function POST(_request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
+   if (!await getNoviUser()) return problem(401,"authentication_required","Sign in to play this file.");
+   const {torrentId,fileId} = await context.params;
+   const torrent=Number(torrentId),file=Number(fileId);
+   if (!Number.isSafeInteger(torrent) || torrent <= 0 || !Number.isSafeInteger(file) || file < 0) return problem(400,"invalid_torbox_file","Invalid TorBox stream selection.");
+-  const database=getRuntimeBindings().DB;
+-  if (!serverStoreConfigured()) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
+   try {
+-    const {directStreamingEnabled}=await loadTorBoxPlaybackSettings(database);
+-    if (!directStreamingEnabled) return json({delivery:"novi",streamUrl:`/api/v1/acquisition/torbox/streams/${torrent}/${file}`});
+     const source=await getGuardedTorBoxSource(torrent,file);
+     assertBrowserSafeTorBoxUrl(source.url);
+     return json({delivery:"torbox-direct",streamUrl:source.url.toString()});
+@@ -30,24 +21,3 @@ export async function POST(_request: Request, context: { params: Promise<{ torre
+   }
+ }
+ 
+-export async function GET(request: Request, context: { params: Promise<{ torrentId: string; fileId: string }> }) {
+-  if (deploymentMode() === "cloud") return unsupportedCloudResponse();
+-  const { torrentId, fileId } = await context.params;
+-  const torrent = Number(torrentId);
+-  const file = Number(fileId);
+-  if (!Number.isSafeInteger(torrent) || torrent <= 0 || !Number.isSafeInteger(file) || file < 0) return problem(400, "invalid_torbox_file", "Invalid TorBox stream selection.");
+-  try {
+-    const { upstream, source } = await openGuardedTorBoxStream(torrent, file, request.headers.get("range"));
+-    const upstreamType = upstream.headers.get("content-type");
+-    const contentType = !upstreamType || upstreamType === "application/octet-stream" ? source.mediaType || upstreamType || "application/octet-stream" : upstreamType;
+-    const headers = new Headers({ "cache-control": "private, no-store", "accept-ranges": upstream.headers.get("accept-ranges") || "bytes", "content-type": contentType, "x-content-type-options": "nosniff", "x-novi-stream-guard": "active" });
+-    for (const name of ["content-length", "content-range", "etag", "last-modified"]) { const value = upstream.headers.get(name); if (value) headers.set(name, value); }
+-    if (!headers.has("content-length")) { const match = headers.get("content-range")?.match(/^bytes (\d+)-(\d+)\/\d+$/); if (match) headers.set("content-length", String(Number(match[2]) - Number(match[1]) + 1)); }
+-    return new Response(upstream.body, { status: upstream.status, headers });
+-  } catch (error) {
+-    if (error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message, error.retryAfter);
+-    if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message);
+-    return problem(502, "torbox_stream_unavailable", "The TorBox stream is currently unavailable.");
+-  }
+-}
+-
+diff --git a/app/api/v1/acquisition/watch/route.ts b/app/api/v1/acquisition/watch/route.ts
+index 2fd4756..1a9b29f 100644
+--- a/app/api/v1/acquisition/watch/route.ts
++++ b/app/api/v1/acquisition/watch/route.ts
+@@ -1,11 +1,8 @@
+-import { deploymentMode } from "@/modules/deployment/profile";
+ import { normalizeStreamingProfile } from "@/modules/profiles/streaming-profile";
+ import { loadPlaybackSettings } from "@/modules/playback/settings";
+-import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+ import { verifyWatchDynamicRange } from "@/modules/acquisition/hdr-verification";
+ import { getDevice } from "@/modules/devices/registration";
+ import { getRuntimeBindings } from "@/modules/runtime";
+-import { LocalLibraryError } from "@/modules/library/client";
+ import { AcquisitionError, inspectTorBoxWatch, inspectWatch, startWatch, prepareWatchBackups, rejectWatchVersion, type AcquisitionInput } from "@/modules/acquisition/service";
+ import { IndexerClientError } from "@/modules/indexers/client";
+ import { TorBoxClientError } from "@/modules/torbox/client";
+@@ -74,7 +71,6 @@ export async function POST(request: Request) {
+       return json({ state: "rejected" });
+     }
+     if (input.phase === "prepare") {
+-      if (!input.directOnly) return json({ state: "skipped" });
+       if (input.mediaType === "series" && (input.season == null || input.episode == null)) return problem(400, "episode_required", "Select an episode to prepare playback.");
+       await prepareWatchBackups(input);
+       return json({ state: "prepared" });
+@@ -127,7 +123,7 @@ async function acquisitionInput(request: Request): Promise<(AcquisitionInput & {
+   return { edition: item.edition as AcquisitionInput["edition"], savedVersionId: typeof item.savedVersionId === "string" ? item.savedVersionId : undefined, rejectSource: typeof item.rejectSource === "string" ? item.rejectSource : undefined, download: item.download === true, directOnly: item.directOnly === true, preferSdr: item.preferSdr === true, deviceId: typeof item.deviceId === "string" ? item.deviceId : undefined, excludedSources, runtimeMinutes: typeof runtime === "number" ? runtime : null, seasonEpisodeCount: typeof item.seasonEpisodeCount === "number" ? item.seasonEpisodeCount : null, tvdbId: item.tvdbId as number, mediaType: item.mediaType, title, year: typeof item.year === "string" ? item.year : null, imdbId: typeof item.imdbId === "string" && /^tt\d{7,10}$/.test(item.imdbId) ? item.imdbId : null, season: Number.isSafeInteger(item.season) ? item.season as number : null, episode: Number.isSafeInteger(item.episode) ? item.episode as number : null, episodeName: typeof item.episodeName === "string" ? item.episodeName.slice(0,240) : null, absoluteEpisode: Number.isSafeInteger(item.absoluteEpisode) ? item.absoluteEpisode as number : null, isAnime: item.isAnime === true, preferCompatible: item.preferCompatible === true, scope: typeof item.scope === "string" ? item.scope.slice(0, 80) : "title", query, userId: typeof item.userId === "string" && /^[a-zA-Z0-9-]{1,80}$/.test(item.userId) ? item.userId : null, phase, retryReason: item.retryReason, previousJobId: item.previousJobId };
+ }
+ 
+-function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof LocalLibraryError || error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
++function handled(error: unknown) { const transient = acquisitionTransientFailure(error); if (transient) return problem(transient.status, transient.code, transient.detail, transient.retryAfter); if (error instanceof TorBoxClientError) return problem(error.status, error.code, error.message, error.retryAfter); if (error instanceof StreamingProfileError) return problem(503, "streaming_profile_unavailable", error.message); if (error instanceof AcquisitionError || error instanceof IndexerClientError) return problem(error.status, error.code, error.message); return problem(502, "watch_acquisition_failed", "Novi could not start playback acquisition."); }
+ function optionalNumber(value: string | null): number | null | false { if (value === null || value === "") return null; const number = Number(value); return Number.isSafeInteger(number) && number >= 0 ? number : false; }
+ 
+ function parseExclusions(value: unknown): string[] | null {
+@@ -136,15 +132,12 @@ function parseExclusions(value: unknown): string[] | null {
+ }
+ async function applyDevice(input: AcquisitionInput, actor: Awaited<ReturnType<typeof getNoviUser>>) {
+   const database = getRuntimeBindings().DB;
+-  if (input.download || deploymentMode() === "cloud") input.directOnly = true;
+-  if (deploymentMode() !== "cloud" && !input.download && input.directOnly && !(await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) input.directOnly = false;
++  // Playback always streams directly from TorBox.
++  input.directOnly = true;
+   // Recovery can narrow this attempt to SDR without changing account metadata.
+   if (input.preferSdr) input.streamingProfile = normalizeStreamingProfile({ ...input.streamingProfile, hdrPreference: "sdr" });
+   input.hdrCapabilities = {};
+-  if (!input.deviceId) {
+-    if (input.directOnly) throw new AcquisitionError("Register this playback device before selecting a direct release.", 400, "device_required");
+-    return;
+-  }
++  if (!input.deviceId) throw new AcquisitionError("Register this playback device before selecting a direct release.", 400, "device_required");
+   const device = actor ? await getDevice(database, actor.id, input.deviceId) : null;
+   if (!device) throw new AcquisitionError("Register this playback device before selecting a release.", 403, "device_not_registered");
+   input.deviceProfile = device.profile;
+diff --git a/app/api/v1/admin/playback/settings/route.ts b/app/api/v1/admin/playback/settings/route.ts
+index 16845bb..94ba57a 100644
+--- a/app/api/v1/admin/playback/settings/route.ts
++++ b/app/api/v1/admin/playback/settings/route.ts
+@@ -1,7 +1,7 @@
+ import { serverStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { loadPlaybackSettings, normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
++import { loadPlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { problemFor, readJson, json } from "@/modules/http/problem";
+ const problem = problemFor("Playback settings error");
+@@ -11,20 +11,6 @@ export async function GET() {
+   try { return json({ settings: await loadPlaybackSettings(access.database) }); }
+   catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
+ }
+-export async function PUT(request: Request) {
+-  const access = await admin(); if (access instanceof Response) return access;
+-  const value = await readJson(request, () => problem(400, "invalid_playback_settings", "JSON settings are required.")); if (value instanceof Response) return value;
+-  if (!value || typeof value !== "object") return problem(400, "invalid_playback_settings", "Playback settings are invalid.");
+-  if ("preferConservativeFormats" in value && typeof value.preferConservativeFormats !== "boolean") return problem(400, "invalid_playback_settings", "The conservative format preference must be enabled or disabled.");
+-  let settings;
+-  try {
+-    const current = await loadPlaybackSettings(access.database);
+-    settings = normalizePlaybackSettings({ ...current, ...value });
+-    await writeServerConfiguration(access.database, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings) });
+-  }
+-  catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
+-  return json({ settings });
+-}
+ /** Change only the format preference; preserve independent encoder settings. */
+ export async function PATCH(request: Request) {
+   const access = await admin(); if (access instanceof Response) return access;
+diff --git a/app/api/v1/items/[itemId]/playback-info/route.ts b/app/api/v1/items/[itemId]/playback-info/route.ts
+index d3026f4..bbb6464 100644
+--- a/app/api/v1/items/[itemId]/playback-info/route.ts
++++ b/app/api/v1/items/[itemId]/playback-info/route.ts
+@@ -1,9 +1,6 @@
+ import { directLinkRefreshSeconds } from "@/modules/torbox/link-lifetime";
+-import { deploymentMode } from "@/modules/deployment/profile";
+ import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+ import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/cloud-session-store";
+-import { dynamicRangeFromProbe, dynamicRangeHint, acceptsDynamicRange, type DynamicRange } from "@/modules/profiles/dynamic-range";
+-import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { itemId } from "@/modules/domain/ids";
+ import { getDevice } from "@/modules/devices/registration";
+@@ -12,27 +9,19 @@ import { playbackDeviceKey } from "@/modules/acquisition/version-success";
+ import { versionAccountScope } from "@/modules/acquisition/version-store";
+ import { D1LibraryItemRepository } from "@/modules/media-items/repository";
+ import { createDefaultMediaSourceManager } from "@/modules/media-sources/default-manager";
+-import { resumeNeedsAppleRemux } from "@/modules/playback/resume-compatibility";
+-import { planPlayback, PlaybackPlanningError } from "@/modules/playback/planner";
+-import { playbackWorkerPlan } from "@/modules/playback/worker-plan";
+ import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
+-import { issuePlaybackToken } from "@/modules/playback/tokens";
+-import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
+-import { loadPlaybackSettings } from "@/modules/playback/settings";
+-import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+ import { getRuntimeBindings } from "@/modules/runtime";
+-import { LocalLibraryClient, LocalLibraryError } from "@/modules/library/client";
+ import { sourceResolution } from "@/modules/library/quality";
+ import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
+ import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+-import { D1ActivityRepository } from "@/modules/observability/activity-repository";
+-import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
+-import { sourceRecord, sourceStreamRecords, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
++import type { PlaybackPlan } from "@/modules/playback/plan-types";
++import { sourceRecord, SourceStorageError } from "@/modules/media-sources/cloud-store";
++import { dynamicRangeHint } from "@/modules/profiles/dynamic-range";
++import { reviewedIntro } from "@/modules/playback/intro-markers";
++import { reviewedCredits } from "@/modules/playback/credits-markers";
+ import { problemFor, readJson } from "@/modules/http/problem";
+ import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
+ import { savedManualSourceAllowed } from "@/modules/playback/manual-source";
+-import { introFromChapters, reviewedIntro } from "@/modules/playback/intro-markers";
+-import { finalCreditsFromChapters, reviewedCredits } from "@/modules/playback/credits-markers";
+ const routeProblem = problemFor("Playback error");
+ const problem = (status: number, code: string, detail: string, extra: Record<string, unknown> = {}) => routeProblem(status, code, detail, { extra, headers: typeof extra.retryAfterSeconds === "number" ? { "retry-after": String(extra.retryAfterSeconds) } : {} });
+ 
+@@ -50,7 +39,7 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
+   if (input.providerStreaming !== undefined && typeof input.providerStreaming !== "boolean") return problem(400, "invalid_provider_streaming", "The provider streaming request is invalid.");
+   if (input.resumeSource !== undefined && typeof input.resumeSource !== "boolean") return problem(400, "invalid_resume_source", "The resume-source check is invalid.");
+   if (input.resumeSource && !input.sourceId) return problem(400, "resume_source_required", "Resume must identify the previously watched source.");
+-  if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox or Novi delivery.");
++  if (input.delivery !== undefined && input.delivery !== "torbox-direct" && input.delivery !== "novi") return problem(400, "invalid_delivery", "Choose direct TorBox delivery.");
+   if (!input.deviceId) return problem(400, "device_required", "Register a playback device first.");
+   const resolved = await Promise.all([new D1LibraryItemRepository(database).get(itemId(canonicalId)), getDevice(database, user.id, input.deviceId), createDefaultMediaSourceManager(database).resolve({ itemId: itemId(canonicalId), ...(input.sourceId ? { sourceId: input.sourceId } : {}) }, { userId: user.id, signal: request.signal })]).catch((error: unknown) => {
+     if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
+@@ -63,181 +52,75 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
+   if (!device) return problem(403, "device_not_registered", "Register this playback device first.");
+   const source = input.sourceId ? sources.find((candidate) => candidate.id === input.sourceId) : sources[0];
+   if (!source) return problem(409, "source_unavailable", "No available source can play this item.");
+-  if (deploymentMode() === "cloud" && (source.provider !== "torbox" || input.delivery === "novi")) return unsupportedCloudResponse();
++  // Playback streams straight from TorBox to the browser; Novi does not relay or convert media.
++  if (source.provider !== "torbox" || input.delivery === "novi") return unsupportedCloudResponse();
+   const playSessionId = `session_${crypto.randomUUID().replaceAll("-", "")}`;
+-  const worker = new LocalLibraryClient(correlationId);
+-  let handle: Awaited<ReturnType<LocalLibraryClient["openSource"]>> | null = null;
+-  let row: { providerKey: string } | null = null;
+-  let remoteInput: string | undefined;
+-  let planningSource = source;
++  const planningSource = source;
+   const introConfig = item.kind === "episode" ? process.env.NOVI_EPISODE_INTROS : undefined;
+   const creditsConfig = item.kind === "episode" ? process.env.NOVI_EPISODE_CREDITS : undefined;
+-  let intro = reviewedIntro(introConfig, canonicalId, source.id);
+-  let credits = reviewedCredits(creditsConfig, canonicalId, source.id, "original");
+-  let sourceRange: DynamicRange = "unknown";
+-  let plan: Awaited<ReturnType<typeof planPlayback>> | null = null;
+-  let sessionCreated = false;
+-  let appleRemux = false;
++  const intro = reviewedIntro(introConfig, canonicalId, source.id);
++  const credits = reviewedCredits(creditsConfig, canonicalId, source.id, "original");
+   try {
+-    if (source.provider === "torbox" && input.delivery !== "novi" && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) {
+-      row = await sourceOwnership(database, source.id);
+-      const identity = parseTorBoxSourceKey(row.providerKey);
+-      if (!identity) throw new Error("TorBox source identity is invalid.");
+-      // The client's word alone never relaxes the guards: the file must be a saved version of this title.
+-      let manualPlayback = false;
+-      if (manualRequested) {
+-        try { manualPlayback = await savedManualSourceAllowed(canonicalId, identity); }
+-        catch { return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
+-      }
+-      let direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, kind: identity.kind });
+-      if (!manualPlayback && input.providerStreaming && !["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))) return problem(409, "direct_source_incompatible", "HDR conversion is not verified for this provider route.");
+-      const originalAllowed = directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName);
+-      // Manual choice may attempt the original even when filename hints reject it.
+-      // Prefer the provider's browser stream for those formats when available.
+-      const manualProviderAvailable = manualPlayback && !originalAllowed && await new TorBoxClient().supportsWebStreaming().catch(() => false);
+-      const providerStreaming = input.providerStreaming === true || !originalAllowed && (!manualPlayback || manualProviderAvailable);
+-      const sourceCodec = videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? "");
+-      const verifyProviderOutput = !manualPlayback && (input.providerStreaming === true || Boolean(sourceCodec && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes(sourceCodec))));
+-      if (verifyProviderOutput && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"))) return problem(409, "direct_source_incompatible", "This device does not advertise the verified H.264/AAC output profile.");
+-      if (providerStreaming) {
+-        if ((!manualPlayback && !directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
+-        direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput, kind: identity.kind });
+-        if (verifyProviderOutput && !direct.providerOutput) return problem(503, "torbox_output_unavailable", "TorBox output verification is temporarily unavailable.");
+-        if (direct.providerOutput && (direct.providerOutput.width > device.profile.maxWidth || direct.providerOutput.height > device.profile.maxHeight)) return problem(409, "direct_source_incompatible", "The provider stream exceeds this device's verified resolution limit.");
+-      }
+-      assertBrowserSafeTorBoxUrl(direct.url);
+-      // Provider conversion is inspected with a bounded stream prefix; raw direct
+-      // delivery still relies on the browser for actual decoding acceptance.
+-      const video = planningSource.streams.find((stream) => stream.type === "video");
+-      const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
+-      plan = {
+-        ...(direct.providerOutput ? { providerOutputVerified: true } : {}),
+-        sourcePreparation: await versionAccountScope().then(async accountScope => accountScope ? { accountScope, deviceKey: await playbackDeviceKey(device.id, device.profile) } : undefined),
+-        id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
+-        method: direct.providerOutput?.inputVideoCodec === "hevc" ? "video-transcode" : providerStreaming ? "remux" : "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
+-        selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,
+-        outputContainer: providerStreaming ? "mpegts" : source.container ?? "unknown", protocol: providerStreaming ? "hls-ts" : "file",
+-        video: { action: direct.providerOutput?.inputVideoCodec === "hevc" ? "transcode" : providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.videoCodec ?? video?.codec ?? null }, audio: { action: providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.audioCodec ?? audio?.codec ?? null },
+-        subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: [], hardwarePreference: "auto", renditions: [],
+-      };
+-      const sessions = new D1PlaybackSessionRepository(database);
+-      const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
+-      if (!session) throw new Error("Playback session could not be created.");
+-      sessionCreated = true;
+-      await sessions.transition(playSessionId, user.id, "ready");
+-      const deliveryIntro = providerStreaming ? reviewedIntro(introConfig, canonicalId, source.id, "torbox-provider") : intro;
+-      const deliveryCredits = providerStreaming ? reviewedCredits(creditsConfig, canonicalId, source.id, "torbox-provider") : credits;
+-      return Response.json({
+-        durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
+-        ...(deliveryIntro || deliveryCredits ? { episodeMarkers: { intro: deliveryIntro, credits: deliveryCredits } } : {}),
+-        delivery: "torbox-direct", providerStreaming, refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
+-        selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
+-        audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
+-        reasons: [], qualityOptions: ["auto", "original"],
+-        // TorBox metadata describes the input file; the guarded URL may be a lower-resolution conversion.
+-        sourceVideo: sourceResolution([video, direct.providerOutput], [direct.fileName, direct.releaseName, source.displayName]),
+-      }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });
++    const row = await sourceOwnership(database, source.id);
++    const identity = parseTorBoxSourceKey(row.providerKey);
++    if (!identity) throw new Error("TorBox source identity is invalid.");
++    // The client's word alone never relaxes the guards: the file must be a saved version of this title.
++    let manualPlayback = false;
++    if (manualRequested) {
++      try { manualPlayback = await savedManualSourceAllowed(canonicalId, identity); }
++      catch { return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
+     }
+-    if (!database) return problem(503, "worker_storage_unavailable", "Worker storage is required for Novi delivery.");
+-    // Jellyfin-style playback decisions require real stream facts. Transient
+-    // TorBox sources have only a filename at registration time, so probe the
+-    // opened provider URL once before choosing Direct Play/remux/transcode.
+-    if (source.provider === "torbox" && (!source.streams.length || input.resumeSource)) {
+-      row = await sourceOwnership(database, source.id);
+-      remoteInput = await torboxInput(row.providerKey);
+-      handle = await worker.openSource({ provider: source.provider, providerKey: row.providerKey, sourceId: source.id, sessionId: playSessionId, supportsRange: source.supportsRange, input: remoteInput });
+-      try {
+-        const probe = await worker.probeSource(handle.handleId);
+-        planningSource = applyProbe(source, probe);
+-        if (item.kind === "episode") {
+-          intro ??= introFromChapters(probe);
+-          credits ??= finalCreditsFromChapters(probe);
+-        }
+-        appleRemux = input.resumeSource === true && resumeNeedsAppleRemux(device.platform,probe.streams);
+-        sourceRange = dynamicRangeFromProbe(probe.streams);
+-        await saveProbe(database, planningSource, probe);
+-      } catch (error) { if (error instanceof SourceStorageError) throw error; /* The safe incomplete-probe plan below still transcodes unknown codecs. */ }
+-    }
+-    const videoItem = item.kind !== "audiobook" && item.kind !== "chapter";
+-    if (videoItem && source.provider !== "torbox") {
+-      const rows = await sourceStreamRecords(database, source.id);
+-      sourceRange = dynamicRangeFromProbe(rows.map((row) => ({ codecType: row.codec_type, colorTransfer: row.color_transfer as string | null })));
+-    }
+-    if (!videoItem) sourceRange = "sdr";
+-    else if (sourceRange === "unknown") sourceRange = dynamicRangeHint(source.displayName);
+-    if (sourceRange !== "unknown" && sourceRange !== "sdr") {
+-      let preference;
+-      try { preference = await readAccountStreamingProfile(user.id); }
+-      catch { throw new PlaybackPlanningError("Novi could not confirm your HDR preference. Try playback again shortly.", [{ code: "dynamic-range-incompatible" }]); }
+-      if (!acceptsDynamicRange(sourceRange, preference.hdrPreference, device.profile)) throw new PlaybackPlanningError("This file's HDR format does not match your device or preference. Close the player and use Watch Now to find a compatible release.", [{ code: "dynamic-range-incompatible" }]);
+-    }
+-    const settings = await loadPlaybackSettings(database);
+-    // Remote sources use one rendition to keep software work bounded, but Auto
+-    // retains the source resolution within the actual device and server limits.
+-    plan = await planPlayback(planningSource, device.profile, { ...input, ...(appleRemux ? { allowDirectPlay:false } : {}) }, { maxBitRate: settings.maximumBitRate, hardwarePreference: settings.hardwareAcceleration, adaptiveHls: settings.adaptiveHls && source.provider !== "torbox" });
+-    if (sourceRange !== "unknown" && sourceRange !== "sdr" && plan.video.action === "transcode") throw new PlaybackPlanningError("HDR video conversion is not supported. Choose Prefer SDR in User Settings and use Watch Now to select another release.", [{ code: "hdr-conversion-unavailable" }]);
+-    if (plan.subtitle.action === "burn-in") {
+-      if (handle) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
+-      return problem(409, "subtitle_burn_in_unavailable", "This embedded subtitle track requires burn-in, which Novi does not support yet. Select external subtitles or turn embedded subtitles off and try again.");
++    let direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, kind: identity.kind });
++    if (!manualPlayback && input.providerStreaming && !["sdr", "unknown"].includes(dynamicRangeHint(`${direct.fileName ?? ""} ${direct.releaseName ?? ""}`))) return problem(409, "direct_source_incompatible", "HDR conversion is not verified for this provider route.");
++    const originalAllowed = directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName);
++    // Manual choice may attempt the original even when filename hints reject it.
++    // Prefer the provider's browser stream for those formats when available.
++    const manualProviderAvailable = manualPlayback && !originalAllowed && await new TorBoxClient().supportsWebStreaming().catch(() => false);
++    const providerStreaming = input.providerStreaming === true || !originalAllowed && (!manualPlayback || manualProviderAvailable);
++    const sourceCodec = videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? "");
++    const verifyProviderOutput = !manualPlayback && (input.providerStreaming === true || Boolean(sourceCodec && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes(sourceCodec))));
++    if (verifyProviderOutput && !device.profile.directPlayProfiles.some(profile => profile.videoCodecs.includes("h264") && profile.audioCodecs?.includes("aac"))) return problem(409, "direct_source_incompatible", "This device does not advertise the verified H.264/AAC output profile.");
++    if (providerStreaming) {
++      if ((!manualPlayback && !directFormatAllowed(direct.fileName ?? source.displayName, { directOnly: true, providerStreaming: true, deviceProfile: device.profile }, direct.releaseName ?? source.displayName)) || !await new TorBoxClient().supportsWebStreaming()) return problem(409, "direct_source_incompatible", "This version needs TorBox Pro compatible streaming or a different browser-compatible copy.");
++      direct = await getGuardedTorBoxSource(identity.id, identity.fileId, { consumer: playSessionId, providerStreaming: true, verifyProviderOutput, kind: identity.kind });
++      if (verifyProviderOutput && !direct.providerOutput) return problem(503, "torbox_output_unavailable", "TorBox output verification is temporarily unavailable.");
++      if (direct.providerOutput && (direct.providerOutput.width > device.profile.maxWidth || direct.providerOutput.height > device.profile.maxHeight)) return problem(409, "direct_source_incompatible", "The provider stream exceeds this device's verified resolution limit.");
+     }
++    assertBrowserSafeTorBoxUrl(direct.url);
++    // Provider conversion is inspected with a bounded stream prefix; raw direct
++    // delivery still relies on the browser for actual decoding acceptance.
++    const video = planningSource.streams.find((stream) => stream.type === "video");
++    const audio = planningSource.streams.find((stream) => stream.type === "audio" && stream.isDefault) ?? planningSource.streams.find((stream) => stream.type === "audio");
++    const plan: PlaybackPlan = {
++      ...(direct.providerOutput ? { providerOutputVerified: true } : {}),
++      sourcePreparation: await versionAccountScope().then(async accountScope => accountScope ? { accountScope, deviceKey: await playbackDeviceKey(device.id, device.profile) } : undefined),
++      id: `plan_${playSessionId}`, signature: `torbox-direct:${playSessionId}`,
++      method: direct.providerOutput?.inputVideoCodec === "hevc" ? "video-transcode" : providerStreaming ? "remux" : "direct-play", sourceId: source.id, deviceProfileId: device.profile.id,
++      selectedVideoStream: video?.index ?? null, selectedAudioStream: audio?.index ?? null, selectedSubtitleStream: null,
++      outputContainer: providerStreaming ? "mpegts" : source.container ?? "unknown", protocol: providerStreaming ? "hls-ts" : "file",
++      video: { action: direct.providerOutput?.inputVideoCodec === "hevc" ? "transcode" : providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.videoCodec ?? video?.codec ?? null }, audio: { action: providerStreaming ? "provider" : "copy", codec: direct.providerOutput?.audioCodec ?? audio?.codec ?? null },
++      subtitle: { action: "none", codec: null }, maxBitRate: 0, reasons: [], hardwarePreference: "auto", renditions: [],
++    };
+     const sessions = new D1PlaybackSessionRepository(database);
+     const session = await sessions.create({ id: playSessionId, userId: user.id, deviceId: device.id, itemId: canonicalId, sourceId: source.id, plan, positionSeconds: input.startPositionSeconds ?? 0 });
+     if (!session) throw new Error("Playback session could not be created.");
+-    sessionCreated = true;
+-    await sessions.transition(playSessionId, user.id, "opening");
+-    if (plan.method !== "direct-play") {
+-      row ??= await sourceOwnership(database, source.id);
+-      if (source.provider === "torbox") remoteInput ??= await torboxInput(row.providerKey);
+-      if (source.provider === "r2") throw new PlaybackPlanningError("R2 sources currently require Direct Play on this server.", [{ code: "source-requires-opening" }]);
+-      try {
+-        handle ??= await worker.openSource({ provider: source.provider, providerKey: row.providerKey, sourceId: source.id, sessionId: playSessionId, supportsRange: source.supportsRange, ...(remoteInput ? { input: remoteInput } : {}) });
+-        const executionPlan = playbackWorkerPlan(plan, planningSource.durationSeconds); const weight = transcodeWeight(planningSource);
+-        const job = await worker.subscribeTranscode({ handleId: handle.handleId, signature: plan.signature, sessionId: playSessionId, weight, plan: executionPlan });
+-        await new D1TranscodeRepository(database).subscribe({ id: job.id, signature: plan.signature, sourceId: source.id, sessionId: playSessionId, state: job.state, weight, plan: executionPlan, artifactPrefix: plan.signature });
+-        await sessions.attachRuntimeResources(playSessionId, user.id, { sourceHandleId: handle.handleId, transcodeJobId: job.id });
+-      } catch (error) {
+-        await new D1ActivityRepository(database).append({ id: crypto.randomUUID(), severity: "error", category: "playback-server", eventType: "playback.session.open-failed", userId: user.id, deviceId: device.id, itemId: canonicalId, sessionId: playSessionId, taskRunId: null,
+-          message: "Media worker could not open playback.", detail: { method: plan.method, errorCode: error instanceof LocalLibraryError ? error.code : error instanceof PlaybackPlanningError ? "playback_not_supported" : "worker_open_failed", status: error instanceof LocalLibraryError ? error.status : null }, createdAt: new Date().toISOString() }).catch(() => undefined);
+-        await sessions.transition(playSessionId, user.id, "failed", error instanceof PlaybackPlanningError ? "playback_not_supported" : "media_worker_open_failed").catch(() => null);
+-        await new D1TranscodeRepository(database).release(playSessionId).catch(() => null);
+-        await Promise.allSettled([worker.releaseTranscode(plan.signature, playSessionId), ...(handle ? [worker.releaseSource(handle.handleId, playSessionId)] : [])]);
+-        throw error;
+-      }
+-    } else if (handle) {
+-      await worker.releaseSource(handle.handleId, playSessionId).catch(() => null); handle = null;
+-    }
+-    const tokenTtlSeconds = 4 * 60 * 60; const token = await issuePlaybackToken(playSessionId, user.id, tokenTtlSeconds, { deviceId: device.id, revision: session.tokenRevision }); const query = `?token=${encodeURIComponent(token)}`;
+-    return Response.json({ delivery: "novi", durationSeconds: planningSource.durationSeconds, ...(intro || credits ? { episodeMarkers: { intro, credits } } : {}), playSessionId, correlationId, state: "opening", expiresAt: new Date(Date.now() + tokenTtlSeconds * 1_000).toISOString(), selectedSourceId: source.id, method: plan.method, streamUrl: plan.method === "direct-play" ? `/api/v1/playback/sessions/${playSessionId}/stream${query}` : null, masterPlaylistUrl: plan.method === "direct-play" ? null : `/api/v1/playback/sessions/${playSessionId}/master.m3u8${query}`, audioStreams: planningSource.streams.filter((stream) => stream.type === "audio"), subtitleStreams: planningSource.streams.filter((stream) => stream.type === "subtitle"), selectedAudioStreamIndex: plan.selectedAudioStream, selectedSubtitleStreamIndex: plan.selectedSubtitleStream, reasons: plan.reasons, qualityOptions: ["auto", "original", 1080, 720, 480], sourceVideo: sourceResolution([planningSource.streams.find((stream) => stream.type === "video")], [source.displayName]) }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id":correlationId } });
++    await sessions.transition(playSessionId, user.id, "ready");
++    const deliveryIntro = providerStreaming ? reviewedIntro(introConfig, canonicalId, source.id, "torbox-provider") : intro;
++    const deliveryCredits = providerStreaming ? reviewedCredits(creditsConfig, canonicalId, source.id, "torbox-provider") : credits;
++    return Response.json({
++      durationSeconds: planningSource.durationSeconds, playSessionId, correlationId, state: "ready",
++      ...(deliveryIntro || deliveryCredits ? { episodeMarkers: { intro: deliveryIntro, credits: deliveryCredits } } : {}),
++      delivery: "torbox-direct", providerStreaming, refreshAfterSeconds: directLinkRefreshSeconds(direct.expiresAt),
++      selectedSourceId: source.id, videoCodecHint: providerStreaming ? null : videoCodecHint(direct.fileName ?? "") ?? videoCodecHint(direct.releaseName ?? source.displayName), method: plan.method, streamUrl: direct.url.toString(), masterPlaylistUrl: null,
++      audioStreams: [], subtitleStreams: [], selectedAudioStreamIndex: audio?.index ?? null, selectedSubtitleStreamIndex: null,
++      reasons: [], qualityOptions: ["auto", "original"],
++      // TorBox metadata describes the input file; the guarded URL may be a lower-resolution conversion.
++      sourceVideo: sourceResolution([video, direct.providerOutput], [direct.fileName, direct.releaseName, source.displayName]),
++    }, { status: 201, headers: { "cache-control": "private, no-store", "x-novi-request-id": correlationId } });
+   } catch (error) {
+-    if (handle && (!sessionCreated || !plan)) await worker.releaseSource(handle.handleId, playSessionId).catch(() => null);
+-    if (error instanceof PlaybackPlanningError) return problem(409, "playback_not_supported", error.message, { reasons: error.reasons });
+     if (error instanceof PlaybackStorageError || error instanceof SourceStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly.");
+-    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError || error instanceof LocalLibraryError) return problem(error.status, error.code, error.message, { ...((error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) && error.retryAfter ? { retryAfterSeconds:error.retryAfter } : {}) });
++    if (error instanceof TorBoxClientError || error instanceof TorBoxStreamGuardError) return problem(error.status, error.code, error.message, { ...(error.retryAfter ? { retryAfterSeconds:error.retryAfter } : {}) });
+     return problem(500, "playback_session_failed", "Novi could not create the playback session.");
+   }
+ }
+-function transcodeWeight(source: Awaited<ReturnType<ReturnType<typeof createDefaultMediaSourceManager>["resolve"]>>[number]) { const video = source.streams.find((stream) => stream.type === "video"); if ((video?.height ?? 0) > 2160 || (video?.bitDepth ?? 8) > 8) return 4; if ((video?.height ?? 0) > 1080) return 3; return 1; }
+ async function sourceOwnership(database: D1Database | undefined, id: string) { const row = await sourceRecord(database, id, true); if (!row) throw new Error("Playback source ownership is unavailable."); return { providerKey: row.provider_key }; }
+-async function saveProbe(database: D1Database | undefined, source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>) {
+-  await updateSourceProbe(database, source.id, { container: source.container, size: source.size, duration_seconds: source.durationSeconds, overall_bit_rate: source.overallBitRate, probe_version: source.probeVersion }, probeStreamRecords(source.id, probe.streams));
+-}
+-async function torboxInput(providerKey: string) {
+-  const identity = parseTorBoxSourceKey(providerKey); if (!identity) throw new Error("TorBox source identity is invalid.");
+-  const client = new TorBoxClient(); let lastError: unknown;
+-  for (let attempt = 0; attempt < 3; attempt += 1) {
+-    try { return (await client.getStreamSource(identity.id, identity.fileId, identity.kind)).url.toString(); }
+-    catch (error) {
+-      lastError = error;
+-      const retryable = error instanceof TorBoxClientError && (error.status >= 500 || error.status === 429);
+-      if (!retryable || error instanceof TorBoxClientError && error.retryAfter || attempt === 2) throw error;
+-      await new Promise((resolveWait) => setTimeout(resolveWait, 250 * 2 ** attempt));
+-    }
+-  }
+-  throw lastError;
+-}
+-function applyProbe(source: MediaSource, probe: Awaited<ReturnType<LocalLibraryClient["probeSource"]>>): MediaSource {
+-  const validTypes = new Set<MediaStreamType>(["video", "audio", "subtitle", "attachment", "data"]);
+-  const streams: MediaStream[] = probe.streams.filter((stream) => validTypes.has(stream.codecType as MediaStreamType)).map((stream) => ({ id: `${source.id}:probe:${stream.index}`, sourceId: source.id, index: stream.index, type: stream.codecType as MediaStreamType, codec: stream.codecName, profile: stream.profile, level: stream.level ?? null, bitRate: stream.bitRate ?? null, bitDepth: stream.bitDepth ?? null, width: stream.width, height: stream.height, frameRate: stream.frameRate ?? null, channels: stream.channels, sampleRate: stream.sampleRate ?? null, language: stream.language ?? null, title: stream.title ?? null, isDefault: stream.default === true, isForced: stream.forced === true, isHearingImpaired: stream.hearingImpaired === true, isAttachment: stream.codecType === "attachment" }));
+-  return { ...source, container: normalizedProbeContainer(probe.format) || source.container, size: probe.size ?? source.size, durationSeconds: probe.duration, overallBitRate: probe.bitRate ?? null, probeVersion: 2, streams };
+-}
+-function normalizedProbeContainer(value: string | null) { const formats = value?.toLowerCase().split(",") ?? []; const first = formats[0] || null; return formats.includes("mp4") ? "mp4" : formats.includes("webm") ? "webm" : first === "matroska" ? "mkv" : first === "quicktime" ? "mov" : first; }
+diff --git a/app/api/v1/playback/resume/route.ts b/app/api/v1/playback/resume/route.ts
+index 9914108..433a856 100644
+--- a/app/api/v1/playback/resume/route.ts
++++ b/app/api/v1/playback/resume/route.ts
+@@ -12,7 +12,6 @@ import { TorBoxClient, TorBoxClientError } from "@/modules/torbox/client";
+ import { sourceByProviderKey } from "@/modules/media-sources/cloud-store";
+ import { readVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
+ import { directFormatAllowed } from "@/modules/acquisition/direct-format";
+-import { loadTorBoxPlaybackSettings } from "@/modules/torbox/playback-settings";
+ import { preferredAirlockWatch } from "@/modules/acquisition/service";
+ import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
+ import { acceptsPlaybackLanguage } from "@/modules/acquisition/release-language";
+@@ -57,9 +56,8 @@ export async function POST(request: Request) {
+     if (!context || context.tvdbId !== saved.tvdbId || context.mediaType !== saved.mediaType ||
+         saved.mediaType === "series" && (context.seasonNumber !== saved.seasonNumber || context.episodeNumber !== saved.episodeNumber)) return missing();
+     const expectedItem = saved.mediaType === "series" ? `item_series_tvdb_${saved.tvdbId}_s${saved.seasonNumber}_e${saved.episodeNumber}` : `item_movie_tvdb_${saved.tvdbId}`;
+-    const provider = target.torrentId ? "torbox" : "local";
+-    const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : target.assetId;
+-    const registered = providerKey ? await sourceByProviderKey(database, provider, providerKey) : null;
++    const providerKey = target.torrentId ? `${Number(target.torrentId)}:${Number(target.fileId)}` : null;
++    const registered = providerKey ? await sourceByProviderKey(database, "torbox", providerKey) : null;
+     if (registered?.item_id !== expectedItem) return missing();
+     const streamingProfile = await readAccountStreamingProfile(user.id);
+     let manualVersion = null;
+@@ -74,19 +72,17 @@ export async function POST(request: Request) {
+           && (saved.mediaType === "movie" ? manualVersion.id === library.defaultVersionId : manualVersion.hash === library.defaultSourceHash)));
+       } catch (error) { if (!(error instanceof SavedMediaError && error.missingMigration)) return problem(503, "saved_version_unavailable", "Saved version preferences could not be checked. Try again shortly."); }
+     }
+-    let playbackSettings: ReturnType<typeof loadTorBoxPlaybackSettings> | undefined;
+-    const directStreamingEnabled = async () => (await (playbackSettings ??= loadTorBoxPlaybackSettings(database))).directStreamingEnabled;
+     const protectedCopy = !managedTitle ? await preferredAirlockWatch({
+       tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, year: saved.year,
+       season: saved.seasonNumber, episode: saved.episodeNumber,
+       absoluteEpisode: context.absoluteEpisode, episodeName: context.episodeName, isAnime: context.isAnime,
+       scope: "resume", query: saved.name, userId: user.id, deviceId: device.id, deviceProfile: device.profile,
+-      directOnly: await directStreamingEnabled(),
++      directOnly: true,
+       streamingProfile,
+       hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs) },
+     }) : null;
+     const protectedTarget = protectedCopy?.streamHref?.match(/^\/watch\/(\d+)\/(\d+)(?:\?|$)/);
+-    if (protectedTarget) target = { ...target, torrentId: protectedTarget[1], fileId: protectedTarget[2], assetId: undefined };
++    if (protectedTarget) target = { ...target, torrentId: protectedTarget[1], fileId: protectedTarget[2] };
+     const unavailable = () => manualVersion ? problem(409, "saved_version_unavailable", "Your saved version cannot resume on this device. Choose another version or Start over; Novi has kept your place.") : missing();
+     let pathname: string;
+     if (target.torrentId && target.fileId) {
+@@ -104,13 +100,13 @@ export async function POST(request: Request) {
+       if (!download.files.some((file) => file.id === fileId && file.streamable)) return unavailable();
+       const file = download.files.find(file => file.id === fileId)!;
+       if (!acceptsLanguage(file.name)) return unavailable();
+-      if (!manualAttempt && await directStreamingEnabled()) {
++      if (!manualAttempt) {
+         const format = { directOnly: true, deviceProfile: device.profile };
+         if (!directFormatAllowed(file.name, format, download.name)
+           && (!directFormatAllowed(file.name, { ...format, providerStreaming: true }, download.name)
+             || !await torbox.supportsWebStreaming())) return unavailable();
+       }
+-      if (protectedTarget && (provider !== "torbox" || providerKey !== `${torrentId}:${fileId}`)) {
++      if (protectedTarget && providerKey !== `${torrentId}:${fileId}`) {
+         await registerTorboxPlaybackSource(database, { tvdbId: saved.tvdbId, mediaType: saved.mediaType, title: saved.name, seasonNumber: saved.seasonNumber, episodeNumber: saved.episodeNumber, torrentId, fileId, fileName: file.name });
+       }
+       pathname = `/watch/${torrentId}/${fileId}`;
+diff --git a/app/api/v1/playback/sessions/[id]/route.ts b/app/api/v1/playback/sessions/[id]/route.ts
+index 856e895..a25823b 100644
+--- a/app/api/v1/playback/sessions/[id]/route.ts
++++ b/app/api/v1/playback/sessions/[id]/route.ts
+@@ -2,8 +2,6 @@ import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/c
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "@/modules/playback/session-repository";
+ import { getRuntimeBindings } from "@/modules/runtime";
+-import { LocalLibraryClient } from "@/modules/library/client";
+-import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
+ import { retryNextEpisodeIntroInBackground } from "@/modules/playback/prepared-episode-intro";
+ import { problemFor, json, noContent } from "@/modules/http/problem";
+ const problem = problemFor("Playback session error");
+@@ -21,6 +19,6 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
+ }
+ export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to stop playback."); const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
+-  try { const id = (await context.params).id; const repository = new D1PlaybackSessionRepository(database); const current = await repository.get(id, user.id); if (!current) return problem(404, "session_not_found", "That playback session was not found."); const session = await repository.transition(id, user.id, "stopped"); if (current.sourceHandleId || current.transcodeJobId) { const worker = new LocalLibraryClient(); await Promise.allSettled([...(current.transcodeJobId ? [worker.releaseTranscode(current.plan.signature, id), ...(database ? [new D1TranscodeRepository(database).release(id)] : [])] : []), ...(current.sourceHandleId ? [worker.releaseSource(current.sourceHandleId, id)] : [])]); } return session ? noContent() : problem(404, "session_not_found", "That playback session was not found."); }
++  try { const id = (await context.params).id; const repository = new D1PlaybackSessionRepository(database); const current = await repository.get(id, user.id); if (!current) return problem(404, "session_not_found", "That playback session was not found."); const session = await repository.transition(id, user.id, "stopped"); return session ? noContent() : problem(404, "session_not_found", "That playback session was not found."); }
+   catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return error instanceof InvalidSessionTransitionError ? problem(409, "invalid_session_transition", error.message) : problem(400, "invalid_session", "The playback session is invalid."); }
+ }
+diff --git a/app/api/v1/subtitles/english/route.ts b/app/api/v1/subtitles/english/route.ts
+index d5f40ec..c28504c 100644
+--- a/app/api/v1/subtitles/english/route.ts
++++ b/app/api/v1/subtitles/english/route.ts
+@@ -1,15 +1,11 @@
+-import { deploymentMode } from "@/modules/deployment/profile";
+-import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { OpenSubtitlesClient, subtitleFromTorBox, type SubtitleSearchInput, type SubtitleTrace } from "@/modules/subtitles/client";
+-import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, type SubtitleCacheSource, type SubtitleCacheStore } from "@/modules/subtitles/cache-store";
++import { readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, type SubtitleCacheSource, type SubtitleCacheStore } from "@/modules/subtitles/cache-store";
+ import { getSubtitleConfiguration } from "@/modules/subtitles/config";
+ import { resolveProviderSubtitle } from "@/modules/subtitles/resolver";
+ import { reportFailure } from "@/modules/observability/report-failure";
+ import { SubDlClient } from "@/modules/subtitles/subdl";
+ import { TorBoxClient } from "@/modules/torbox/client";
+-import { getRuntimeBindings } from "@/modules/runtime";
+-import { LocalLibraryClient } from "@/modules/library/client";
+-import { getGuardedTorBoxSource } from "@/modules/torbox/stream-guard";
+ import { problemFor } from "@/modules/http/problem";
+ const problem = problemFor("Subtitle error");
+ 
+@@ -37,21 +33,15 @@ async function englishSubtitle(request: Request, another: boolean) {
+   const episode = integer(parameters.get("episode"), 0);
+   const imdbId = parameters.get("imdbId");
+   const tvdbId = integer(parameters.get("tvdbId"), 1);
+-  const assetId = parameters.get("assetId")?.trim() || null;
+   if (!title || title.length > 240 || (mediaType !== "series" && mediaType !== "movie")) return problem(400, "invalid_subtitle_context", "Valid playback metadata is required for subtitle discovery.");
+-  const cloud = deploymentMode() === "cloud";
+-  if (cloud && assetId) return unsupportedCloudResponse();
+-  const direct = cloud || parameters.get("delivery") === "direct";
+-  const cacheKey = tvdbId ? subtitleCacheKey(mediaType, tvdbId, season, episode, torrentId, fileId, assetId) : null;
+-  // Hosted Workers save results in Supabase (shared by preview and production); local servers use R2 when bound.
+-  const media = cloud ? undefined : getRuntimeBindings().MEDIA;
+-  const cache: SubtitleCacheStore | null = cloud ? supabaseSubtitleCache() : media ? r2SubtitleCache(media) : null;
++  const cacheKey = tvdbId ? subtitleCacheKey(mediaType, tvdbId, season, episode, torrentId, fileId) : null;
++  // Results are saved in Supabase, shared by preview and production.
++  const cache: SubtitleCacheStore | null = serverStoreConfigured() ? supabaseSubtitleCache() : null;
+   const cached = await readSubtitleCache(cache, cacheKey);
+   if (cached?.vtt && !another) return track(cached.vtt, { source: cached.source || "novi-cache", id: cached.subtitleId, release: cached.release, cache: "hit", maxAge: 86400 });
+   // Each step appends e.g. "sidecar:none" or "subdl-season:found"; the player gets them in x-novi-subtitle-attempts.
+   const trace: SubtitleTrace = [];
+   const stored = Boolean(cache && cacheKey);
+-  const worker = new LocalLibraryClient();
+   const torbox = new TorBoxClient();
+   let releaseName: string | null = null;
+   const remember = async (vtt: string, source: SubtitleCacheSource, id: string, release: string, tried: string[]) => {
+@@ -59,16 +49,9 @@ async function englishSubtitle(request: Request, another: boolean) {
+     return track(vtt, { source, id, release, cache: stored ? "stored" : null, trace });
+   };
+ 
+-  if (!another) {
+-    if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
+-      try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) return await remember(embedded, "embedded", "embedded:track", "", ["embedded:track"]); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
+-    } else if (torrentId !== null && fileId !== null && !direct) {
+-      try { const source = await getGuardedTorBoxSource(torrentId, fileId); releaseName = [source.releaseName, source.fileName].filter(Boolean).join(" ") || null; const embedded = await worker.remoteEnglishSubtitle({ torrentId, fileId, sourceUrl: source.url }); if (embedded) return await remember(embedded, "embedded", "embedded:track", "", ["embedded:track"]); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
+-    }
+-  }
+-  if (torrentId !== null && (direct || another) && !releaseName) {
++  if (torrentId !== null) {
+     if (!another) trace.push("embedded:skipped");
+-    // Direct playback must not start FFprobe/FFmpeg reads merely to discover CC.
++    // Embedded tracks are not read: playback goes straight from TorBox to the browser.
+     try { const download = await torbox.getDownload(torrentId); releaseName = [download?.name, download?.files.find((file) => file.id === fileId)?.name].filter(Boolean).join(" ") || null; } catch { /* Providers can still work without it. */ }
+   }
+   if (!another && torrentId !== null && fileId !== null) {
+@@ -120,4 +103,4 @@ function track(value: string, options: { source: string; id: string | null; rele
+ /** Release names come from providers; headers carry only printable ASCII. */
+ function headerText(value: string) { return value.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 200); }
+ function integer(value: string | null, minimum: number) { if (value === null || value === "") return null; const parsed = Number(value); return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : null; }
+-function subtitleCacheKey(mediaType: "series" | "movie", tvdbId: number, season: number | null, episode: number | null, torrentId: number | null, fileId: number | null, assetId: string | null) { return `subtitles/v3/en/${mediaType}/${tvdbId}/${season ?? "title"}-${episode ?? "title"}/${torrentId ?? assetId ?? "library"}-${fileId ?? "asset"}.vtt`; }
++function subtitleCacheKey(mediaType: "series" | "movie", tvdbId: number, season: number | null, episode: number | null, torrentId: number | null, fileId: number | null) { return `subtitles/v3/en/${mediaType}/${tvdbId}/${season ?? "title"}-${episode ?? "title"}/${torrentId ?? "library"}-${fileId ?? "asset"}.vtt`; }
+diff --git a/app/deployment-capabilities.tsx b/app/deployment-capabilities.tsx
+index 95e2c74..e8fdbd2 100644
+--- a/app/deployment-capabilities.tsx
++++ b/app/deployment-capabilities.tsx
+@@ -5,7 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
+ import type { deploymentCapabilities } from "../modules/deployment/capabilities";
+ 
+ type Capabilities = ReturnType<typeof deploymentCapabilities>;
+-const DeploymentCapabilities = createContext<Capabilities>({ mode: "local", localMedia: true, localMaintenance: true, taskMaintenance: true, noviDelivery: true });
++const DeploymentCapabilities = createContext<Capabilities>({ mode: "local", localMedia: true, localMaintenance: true, taskMaintenance: true });
+ export function DeploymentCapabilitiesProvider({ value, children }: { value: Capabilities; children: ReactNode }) {
+   return <DeploymentCapabilities.Provider value={value}><TvBrowserBridge />{children}</DeploymentCapabilities.Provider>;
+ }
+diff --git a/app/settings/operations-settings.tsx b/app/settings/operations-settings.tsx
+index c225f11..b3d62dd 100644
+--- a/app/settings/operations-settings.tsx
++++ b/app/settings/operations-settings.tsx
+@@ -10,27 +10,23 @@ interface Task { taskKey: string; name: string; description: string; enabled: bo
+ interface Health { status: string; checkedAt?: string; dependencies: Array<{ key: string; status: string; required?: boolean; latencyMs?: number; message?: string }> }
+ const hiddenTasks = new Set(["playback.reconcile-transcodes", "jobs.recover-leases", "events.dispatch", "activity.prune", "maintenance.run-due"]);
+ const cardDependencies = new Set(["database", "media-worker", "source-local", "source-r2", "source-torbox"]);
+-const initialPlayback = { maximumBitRate: 20_000_000, hardwareAcceleration: "auto", hdrToneMapping: true, adaptiveHls: true, maximumTranscodes: 2, cacheHours: 6 };
+ export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
+-  const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [health,setHealth]=useState<Health | null>(null);const [playback,setPlayback]=useState(initialPlayback);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
++  const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [health,setHealth]=useState<Health | null>(null);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
+   const pane = useSettingsPane();
+   const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+-  const playbackLoaded = useRef(false);
+   const poller = useRef<ReturnType<typeof createVisiblePoller> | null>(null);
+   const load = useCallback(async (signal?: AbortSignal): Promise<number | null> => {
+     if (!localMaintenance && pane !== "overview" && !(pane === "tasks" && taskMaintenance)) return null;
+     const path = pane === "overview" ? "/api/v1/admin/system/health"
+-      : pane === "tasks" ? "/api/v1/admin/tasks"
+-      : pane === "playback-transcoding" && !playbackLoaded.current ? "/api/v1/admin/playback/settings" : null;
++      : pane === "tasks" ? "/api/v1/admin/tasks" : null;
+     if (!path) return null;
+     try {
+       const response = await fetch(path, { cache: "no-store", signal });
+       if (!response.ok) throw new Error("Unavailable");
+-      const value = await response.json() as { tasks: Task[]; runs: Run[]; health: Health; settings: typeof initialPlayback };
++      const value = await response.json() as { tasks: Task[]; runs: Run[]; health: Health };
+       if (signal?.aborted) return null;
+       if (pane === "overview") { setHealth(value.health); setHealthError(""); }
+       if (pane === "tasks") { setTasks(value.tasks); setRuns(value.runs); }
+-      if (pane === "playback-transcoding" && !playbackLoaded.current) { setPlayback(value.settings); playbackLoaded.current = true; }
+       if (pane === "tasks") return value.runs.some(run => !hiddenTasks.has(run.taskKey) && ["queued", "running", "retry"].includes(run.state)) ? 5_000 : 30_000;
+       return null;
+     } catch (error) {
+@@ -45,11 +41,9 @@ export function OperationsSettings({ overviewConnections }: { overviewConnection
+     return () => { updates.dispose(); if (poller.current === updates) poller.current = null; };
+   }, [load]);
+   function refresh() { poller.current?.refresh(); }
+-  async function save(){setMessage("Saving playback settings…");const response=await fetch("/api/v1/admin/playback/settings",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(playback)});setMessage(response.ok?"Playback settings saved.":"Playback settings could not be saved.")}
+   async function run(key:string){const response=await fetch(`/api/v1/admin/tasks/${encodeURIComponent(key)}/runs`,{method:"POST"});setMessage(response.ok?`${key} queued.`:`${key} could not be queued.`);refresh()}
+   async function cancel(runId:string){const response=await fetch(`/api/v1/admin/task-runs/${encodeURIComponent(runId)}`,{method:"DELETE"});setMessage(response.ok?"Task cancellation requested.":"Task could not be cancelled.");refresh()}
+   return <><SettingsPanel id="overview"><section className={styles.section} id="overview"><Heading title="Overview" detail="Check server readiness, provider configuration and metadata caching in one place."/><div className={styles.overviewToolbar}><strong>System health: {health?.status ?? "Checking"}</strong><button type="button" onClick={refresh}>Refresh health</button></div>{healthError?<p role="alert">{healthError}</p>:null}<div className={styles.healthCards}>{health?.dependencies.filter(item=>cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}</p>{item.message?<small>{item.message}</small>:null}</div></article>)}</div><div className={styles.connectionList}>{health?.dependencies.filter(item=>!cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}{item.message ? ` · ${item.message}` : ""}</p></div></article>)??<p>Loading system health…</p>}{overviewConnections?.map(item => <article className={styles.storageCard} key={item.name}><span className={item.configured ? styles.statusDot : styles.statusDotOff}/><div><strong>{item.name}</strong><p>{item.detail}</p></div><span>{item.status}</span></article>)}</div></section></SettingsPanel>
+-  <SettingsPanel id="playback-transcoding"><section className={styles.section} id="playback-transcoding"><Heading title="Playback & Transcoding" detail="Device negotiation selects Direct Play, remux, audio conversion, or video conversion."/><div className={styles.opsForm}><label>Maximum streaming bitrate<input type="number" value={playback.maximumBitRate} onChange={event=>setPlayback({...playback,maximumBitRate:Number(event.target.value)})}/></label><label>Hardware acceleration<select value={playback.hardwareAcceleration} onChange={event=>setPlayback({...playback,hardwareAcceleration:event.target.value})}>{["auto","software","nvenc","qsv","vaapi","videotoolbox","amf"].map(value=><option key={value}>{value}</option>)}</select></label><label>Concurrent transcodes<input type="number" min="1" max="16" value={playback.maximumTranscodes} onChange={event=>setPlayback({...playback,maximumTranscodes:Number(event.target.value)})}/></label><label>Cache retention hours<input type="number" min="1" max="168" value={playback.cacheHours} onChange={event=>setPlayback({...playback,cacheHours:Number(event.target.value)})}/></label><label className={styles.opsCheck}><input type="checkbox" checked={playback.adaptiveHls} onChange={event=>setPlayback({...playback,adaptiveHls:event.target.checked})}/>Adaptive HLS</label><label className={styles.opsCheck}><input type="checkbox" checked={playback.hdrToneMapping} onChange={event=>setPlayback({...playback,hdrToneMapping:event.target.checked})}/>HDR tone mapping</label><button type="button" onClick={()=>void save()}>Save playback settings</button></div></section></SettingsPanel>
+ 
+   <SettingsPanel id="tasks"><section className={styles.section} id="tasks"><Heading title="Tasks" detail="Run available maintenance tasks and cancel active work. Planned tasks are marked as future features."/><div className={styles.opsList}>{tasks.filter(task=>!hiddenTasks.has(task.taskKey)).map(task=>{const active=runs.find(run=>run.taskKey===task.taskKey&&["queued","running","retry"].includes(run.state));return <article key={task.taskKey}><div><strong>{task.name}</strong><p>{task.description} · {task.concurrencyGroup}{active?` · ${active.state} ${Math.round(active.progress*100)}%`:""}</p></div>{!task.runnable?<span className={styles.futureFeature}>Future feature</span>:active?<button type="button" onClick={()=>void cancel(active.id)}>Cancel</button>:<button type="button" onClick={()=>void run(task.taskKey)}>Run</button>}</article>})}</div></section></SettingsPanel>
+   <SettingsPanel id="diagnostics"><ErrorReports /><DiagnosticsLogs /></SettingsPanel>{message?<p className={styles.message} role="status">{message}</p>:null}</>;
+diff --git a/app/settings/page.tsx b/app/settings/page.tsx
+index 8ef8966..f27b8a8 100644
+--- a/app/settings/page.tsx
++++ b/app/settings/page.tsx
+@@ -1,7 +1,6 @@
+ import { redirect } from "next/navigation";
+ import { getIndexerDefinitions } from "@/modules/indexers/definitions";
+ import { getTorBoxConfiguration } from "@/modules/torbox/config";
+-import { TorBoxPlaybackSettings } from "./torbox-playback-settings";
+ import { TorBoxStreams } from "../torbox-streams";
+ import { PlaybackVersionSettings } from "./playback-version-settings";
+ import { getSubtitleConfiguration } from "@/modules/subtitles/config";
+@@ -42,7 +41,7 @@ export default async function SettingsPage() {
+       {isAdmin(user) ? <SettingsPanel id="profiles"><section className={styles.section} id="profiles"><div className={styles.heading}><div><h2>Playback quality</h2></div><span>Adjust the quality and size weights used to rank playback quality.</span></div><SearchProfileSettings /></section></SettingsPanel> : null}
+ 
+       <SettingsPanel id="indexers"><section className={styles.section} id="indexers"><div className={styles.heading}><div><h2>Indexers</h2></div><span>Connect an authorized Torznab or Newznab endpoint for each definition you want Novi to search.</span></div><IndexerSettings definitions={getIndexerDefinitions()} /></section></SettingsPanel>
+-      <SettingsPanel id="torbox"><section className={styles.section} id="torbox"><div className={styles.heading}><div><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate; Request keeps the selected release for library import.</span></div><TorBoxPlaybackSettings /><TorBoxStreams configured={getTorBoxConfiguration().configured} /><PlaybackVersionSettings configured={getTorBoxConfiguration().configured} /></section></SettingsPanel>
++      <SettingsPanel id="torbox"><section className={styles.section} id="torbox"><div className={styles.heading}><div><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate and streams it directly from TorBox.</span></div><TorBoxStreams configured={getTorBoxConfiguration().configured} /><PlaybackVersionSettings configured={getTorBoxConfiguration().configured} /></section></SettingsPanel>
+ 
+ 
+       <SettingsPanel id="maintenance"><MaintenanceSettings /></SettingsPanel>
+@@ -50,7 +49,7 @@ export default async function SettingsPage() {
+         { name: "Supabase accounts", configured: auth.configured, status: auth.configured ? "Configured" : "Setup required", detail: "Account authentication and cloud progress. Configuration status; sign-in verifies the connection." },
+         { name: "TVDB metadata", configured: getTvdbConfiguration().configured, status: getTvdbConfiguration().configured ? "Configured" : "Setup required", detail: "Catalog credentials. Browsing verifies the provider connection." },
+         { name: "TVDB metadata cache", configured: true, status: "Active", detail: `Layered metadata caching active: ${metadataCache.entries} local entries, ${metadataCache.memoryHits + metadataCache.edgeHits} hits. Stale metadata remains available during temporary outages.` },
+-        { name: "English subtitles / SubDL", configured: subtitleConfiguration.subDlConfigured, status: subtitleConfiguration.subDlConfigured ? "Configured" : "Not configured", detail: "Primary external subtitle provider. Embedded tracks and TorBox sidecars are checked first." },
++        { name: "English subtitles / SubDL", configured: subtitleConfiguration.subDlConfigured, status: subtitleConfiguration.subDlConfigured ? "Configured" : "Not configured", detail: "Primary external subtitle provider. TorBox sidecars are checked first." },
+         { name: "English subtitles / OpenSubtitles", configured: subtitleConfiguration.openSubtitlesConfigured, status: subtitleConfiguration.openSubtitlesConfigured ? "Configured" : "Not configured", detail: "Optional fallback subtitle provider. Credentials are managed in Connections & API Keys." },
+       ]} />
+       </SettingsWorkspace>
+diff --git a/app/settings/settings-workspace.tsx b/app/settings/settings-workspace.tsx
+index 6e366e4..1f87b51 100644
+--- a/app/settings/settings-workspace.tsx
++++ b/app/settings/settings-workspace.tsx
+@@ -9,14 +9,13 @@ const groups = [
+   { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"]] },
+   { name: "Library", items: [["curated-links", "Saved versions"]] },
+   { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Playback quality"]] },
+-  { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
+   { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"]] },
+   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
+ ] as const;
+-export const localSettingsPanes = new Set(["playback-transcoding", "tasks"]);
++export const localSettingsPanes = new Set(["tasks"]);
+ const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
+ const ActivePane = createContext("overview");
+-const legacyPanes: Record<string, string> = { storage: "curated-links", library: "curated-links", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
++const legacyPanes: Record<string, string> = { storage: "curated-links", library: "curated-links", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics", "playback-transcoding": "overview" };
+ function selectedPane() { const id = window.location.hash.slice(1); return Object.hasOwn(legacyPanes, id) ? legacyPanes[id] : labels.has(id) ? id : "overview"; }
+ export function useSettingsPane() { return useContext(ActivePane); }
+ function subscribe(listener: () => void) {
+diff --git a/app/watch/playback-target.ts b/app/watch/playback-target.ts
+index 00f1a61..bc82b9b 100644
+--- a/app/watch/playback-target.ts
++++ b/app/watch/playback-target.ts
+@@ -15,10 +15,8 @@ export function myContentWatchHref(href: string, from: string, startOver = false
+ }
+ 
+ export type WatchPlaybackProps = {
+-  torrentId?: string; webId?: string; fileId?: string; assetId?: string; title?: string; canonicalItemId?: string | null; sourceId?: string | null;
+-  sourceHref?: string; fallbackHlsHref?: string; preferCompatibleDelivery?: boolean;
++  torrentId?: string; webId?: string; fileId?: string; title?: string; canonicalItemId?: string | null; sourceId?: string | null;
+   resumeFromStart?: boolean; context: PlaybackContext | null;
+-  torboxDirectStreamingEnabled?: boolean;
+   resumeSource?: boolean; resumePositionSeconds?: number | null;
+   /** Explicit same-file attempt; browser acceptance is checked during playback. */
+   manualPlayback?: boolean;
+@@ -31,12 +29,11 @@ export function parsePlaybackTarget(href: string): WatchPlaybackProps {
+   if (!href.startsWith("/watch/") || href.includes("\\")) throw new Error("Invalid playback address.");
+   const url = new URL(href, "https://novi.invalid");
+   const torbox = /^\/watch\/(\d+)\/(\d+)$/.exec(url.pathname);
+-  const local = /^\/watch\/local\/([a-f0-9-]{36})$/i.exec(url.pathname);
+   const web = /^\/watch\/web\/(\d{1,15})\/(\d{1,15})$/.exec(url.pathname);
+-  if (!torbox && !local && !web) throw new Error("Invalid playback address.");
++  if (!torbox && !web) throw new Error("Invalid playback address.");
+   const query = url.searchParams;
+   // Personal videos have no catalog title, so caller-supplied TVDB context is ignored.
+-  if (web) return { webId: web[1], fileId: web[2], context: null, resumeSource: false, resumePositionSeconds: null, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: false };
++  if (web) return { webId: web[1], fileId: web[2], context: null, resumeSource: false, resumePositionSeconds: null, resumeFromStart: query.get("resume") === "0" };
+   const integer = (key: string, minimum: number) => { const raw = query.get(key); const value = Number(raw); return raw !== null && Number.isSafeInteger(value) && value >= minimum ? value : null; };
+   const tvdbId = integer("tvdbId", 1); const mediaType = query.get("mediaType"); const name = query.get("name");
+   const rawPosition = query.get("resumePosition"); const position = rawPosition === null ? null : Number(rawPosition);
+@@ -47,7 +44,7 @@ export function parsePlaybackTarget(href: string): WatchPlaybackProps {
+     ...(query.get("isAnime") === "1" ? { isAnime: true } : {}), ...(integer("absoluteEpisode", 0) !== null ? { absoluteEpisode: integer("absoluteEpisode", 0) } : {}), tvdbId, mediaType, name: name.slice(0, 240), year: query.get("year"), imdbId: imdbId && /^tt\d{7,10}$/.test(imdbId) ? imdbId : null,
+     seasonNumber: integer("season", 0), episodeNumber: integer("episode", 0), episodeTvdbId: integer("episodeTvdbId", 1), episodeName: query.get("episodeName")?.slice(0, 240) || null, imageUrl,
+   } : null;
+-  return { ...(torbox ? { torrentId: torbox[1], fileId: torbox[2], ...(query.get("manual") === "1" ? { manualPlayback: true } : {}) } : { assetId: local![1] }), context, resumeSource:query.get("resumeSource") === "1", resumePositionSeconds, resumeFromStart: query.get("resume") === "0", preferCompatibleDelivery: query.get("delivery") === "hls" };
++  return { torrentId: torbox![1], fileId: torbox![2], ...(query.get("manual") === "1" ? { manualPlayback: true } : {}), context, resumeSource:query.get("resumeSource") === "1", resumePositionSeconds, resumeFromStart: query.get("resume") === "0" };
+ }
+ 
+ export function standaloneCloseAction(backHref: string, referrer: string, origin: string): "back" | "replace" {
+diff --git a/app/watch/player.tsx b/app/watch/player.tsx
+index b444af2..328c85e 100644
+--- a/app/watch/player.tsx
++++ b/app/watch/player.tsx
+@@ -1,5 +1,4 @@
+ "use client";
+-import { useDeploymentCapabilities } from "../deployment-capabilities";
+ /* eslint-disable react-hooks/refs */
+ import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore, type Ref } from "react";
+ import { standaloneCloseAction, type WatchPlaybackProps } from "./playback-target";
+@@ -10,7 +9,6 @@ import overlay from "./overlay.module.css";
+ import { attemptPlayback } from "./playback-start";
+ import { installPlaybackDiagnostics } from "./diagnostics";
+ import { avoidJitteryCodec } from "./codec-experience";
+-import { playbackStopHref } from "@/modules/playback/stop-href";
+ import { introMatchesTimeline, introSkipDecision, type IntroMarker } from "@/modules/playback/intro-markers";
+ import { resolutionLabel } from "@/modules/library/quality";
+ import { saveMyContentProgress } from "../my-content/progress-client";
+@@ -24,7 +22,7 @@ import styles from "./watch.module.css";
+ import { TvPlayerControls, type TvPlayerMenu } from "../tv/player-controls";
+ import { readTvMode, subscribeTvMode } from "../tv/mode";
+ import { SettingsIcon } from "../settings-icon";
+-import { findSdrPlayback, findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
++import { findCompatibleDirectPlayback, type SdrPlayback } from "./sdr-recovery";
+ import { DirectCopyRecovery, DirectDeliveryRecovery, PreparedDirectLink, isDirectFormatError, refreshDirectDelivery } from "./direct-delivery";
+ import { StartupRecovery } from "./startup-recovery";
+ import { observePlaybackTimeline, playbackTimeline, seekPlayback } from "./timeline";
+@@ -39,13 +37,11 @@ type QualityChoice = "auto" | "original" | number;
+ /** The file's own resolution as reported by the server (probe, provider metadata or name). */
+ type SourceVideo = { label:string; width:number|null; height:number|null; basis:"probe"|"name" };
+ type EpisodeMarkers = { intro?: IntroMarker };
+-type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"|"novi"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; episodeMarkers?:EpisodeMarkers; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
++type SessionDelivery = { providerStreaming?: boolean; videoCodecHint?:string|null; delivery?:"torbox-direct"; refreshAfterSeconds?:number; requiresVideoTranscode?:boolean; replacement?:SdrPlayback; sourceId?:string; durationSeconds?:number|null; episodeMarkers?:EpisodeMarkers; id:string|null; url:string; compatible:boolean; method:string; audioStreams:PlaybackStream[]; selectedAudioStreamIndex:number|null; qualityOptions:QualityChoice[]; quality:QualityChoice; sourceVideo?:SourceVideo|null };
+ type WebKitFullscreenVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void; webkitExitFullscreen?: () => void; webkitDisplayingFullscreen?: boolean };
+ 
+ export type NoviPlayerHandle = { prime(): void };
+-export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonicalItemId, sourceId: initialSourceId, sourceHref, fallbackHlsHref, preferCompatibleDelivery = false, manualPlayback = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, returnHref, torboxDirectStreamingEnabled = true, context, pending = false, pendingMessage, onClose, playbackHref, registeredDeviceId, playerHandle, onPreparationState, onEpisodeAdvance }: WatchPlaybackProps & { registeredDeviceId?: string; pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void; onEpisodeAdvance?: (href: string, props: WatchPlaybackProps) => void }) {
+-  const { noviDelivery } = useDeploymentCapabilities();
+-  if (!noviDelivery) torboxDirectStreamingEnabled = true;
++export function NoviPlayer({ torrentId, webId, fileId, title, canonicalItemId, sourceId: initialSourceId, manualPlayback = false, resumeFromStart = false, resumeSource = false, resumePositionSeconds, returnHref, context, pending = false, pendingMessage, onClose, playbackHref, registeredDeviceId, playerHandle, onPreparationState, onEpisodeAdvance }: WatchPlaybackProps & { registeredDeviceId?: string; pending?: boolean; pendingMessage?: string; onClose?: () => void; playbackHref?: string; playerHandle?: Ref<NoviPlayerHandle>; onPreparationState?: (message: string, ready: boolean) => void; onEpisodeAdvance?: (href: string, props: WatchPlaybackProps) => void }) {
+   const player = useRef<HTMLElement>(null);
+   const video = useRef<HTMLVideoElement>(null);
+   const introButton = useRef<HTMLButtonElement | null>(null);
+@@ -85,7 +81,6 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+   const playbackPosition = useRef(0);
+   const startupRecovery = useRef(new StartupRecovery());
+   const compatibilityAttempted = useRef(false);
+-  const routeThroughNovi = useRef(!torboxDirectStreamingEnabled);
+   const providerConversionTried = useRef(new Set<string>());
+   const providerConversionPending = useRef(false);
+   const directCopyRecovery = useRef(new DirectCopyRecovery());
+@@ -100,8 +95,6 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+   const preparedDirectLink = useRef(new PreparedDirectLink());
+   const nextDirectRefresh = useRef<{ sessionId: string; seconds: number } | null>(null);
+   const pendingPaused = useRef(false);
+-  const [offerNoviFallback, setOfferNoviFallback] = useState(false);
+-  const sdrFallbackAttempted = useRef(false);
+   const retrySession = useRef<() => void>(() => undefined);
+   const needsPlayGesture = useRef(false);
+   const surfacePointerType = useRef("mouse");
+@@ -142,8 +135,6 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+   const seekRef = useRef<(value: number) => boolean>(() => false);
+   const [scrubber] = useState(() => createScrubber({ commit: value => seekRef.current(value) }));
+   const [subtitleChoice, setSubtitleChoice] = useState<"english" | "off">("english");
+-  const [compatibleOverride, setCompatibleDelivery] = useState<boolean | null>(null);
+-  const compatibleDelivery = compatibleOverride ?? preferCompatibleDelivery;
+   const [sessionDelivery, setSessionDelivery] = useState<SessionDelivery | null>(null);
+   const sessionDeliveryRef = useRef<SessionDelivery | null>(null);
+   sessionDeliveryRef.current = sessionDelivery;
+@@ -151,10 +142,8 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+   const [renewalRevision, setRenewalRevision] = useState(0);
+   const [renewalRetry, setRenewalRetry] = useState(false);
+   const [playbackNotice, setPlaybackNotice] = useState<string | null>(null);
+-  const source = sourceHref || `/api/v1/acquisition/torbox/streams/${torrentId}/${fileId}`;
+   const activeTorrentId = sessionDelivery?.replacement ? sessionDelivery.replacement.torrentId : torrentId;
+   const activeFileId = sessionDelivery?.replacement ? sessionDelivery.replacement.fileId : fileId;
+-  const activeAssetId = sessionDelivery?.replacement ? sessionDelivery.replacement.assetId : assetId;
+   const backHref = context ? `/title/${context.mediaType}/${context.tvdbId}` : returnHref ?? (webId ? "/my-content" : "/");
+   // What a playback failure is recorded against in Settings > Diagnostics.
+   const failureSubject = useRef<string | null>(null);
+@@ -224,7 +213,6 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+       const startPositionSeconds = initial ? (resumeFromStart ? 0 : (resumeEpoch.current??0)>0 ? (saved?.completed?0:saved?.positionSeconds??0) : resumePositionSeconds ?? (saved?.completed ? 0 : saved?.positionSeconds ?? 0)) : (pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime) ?? 0);
+       pendingPaused.current = preservePaused && !initial && !video.current?.error && Boolean(video.current?.paused);
+       pendingSeek.current=startPositionSeconds;
+-      setOfferNoviFallback(false);
+       const stopCurrent = async () => {
+         if (!stopTarget.current) return;
+         const previous = stopTarget.current; stopTarget.current = null;
+@@ -236,10 +224,9 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+         } catch (error) { stopTarget.current = previous; throw error; }
+       };
+       if (forceVideo) await stopCurrent();
+-      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct"|"novi";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;episodeMarkers?:EpisodeMarkers;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
++      type SessionResponse = {providerStreaming?:boolean;videoCodecHint?:string|null;delivery?:"torbox-direct";refreshAfterSeconds?:number;selectedSourceId?:string;durationSeconds?:number|null;episodeMarkers?:EpisodeMarkers;playSessionId:string;method:string;streamUrl:string|null;masterPlaylistUrl:string|null;audioStreams:PlaybackStream[];selectedAudioStreamIndex:number|null;qualityOptions:QualityChoice[];sourceVideo?:SourceVideo|null};
+       if (chooseDirectCopy && manualPlayback) throw new Error("This is an exact saved-file selection. Close the player and select another version to change files.");
+       if (chooseDirectCopy && context) {
+-        routeThroughNovi.current = false;
+         await stopCurrent();
+         setWaiting(true); setPlaybackNotice("Finding a compatible copy to stream directly from TorBox…");
+         replacement = await findCompatibleDirectPlayback(context, directCopyRecovery.current.latestSourceId(), current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, startPositionSeconds, directCopyRecovery.current.exclusions(), rejectCurrent);
+@@ -249,7 +236,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+         forceVideo = false;
+       }
+       const requestDelivery = async (sourceId: string | undefined | null, audio: number | null, compatible: boolean): Promise<SessionResponse> => {
+-        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(deviceId, startPositionSeconds, quality, audio), ...(manualPlayback ? { manualPlayback: true } : {}), ...(forceProviderStreaming ? { providerStreaming: true } : {}), resumeSource:resumeSource || Boolean(replacement), delivery: routeThroughNovi.current || !torboxDirectStreamingEnabled ? "novi" : "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } }, { retryTransport: true });
++        const response = await fetchWithTorBoxRetry(`/api/v1/items/${encodeURIComponent(canonicalItemId)}/playback-info`, { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({ ...webPlaybackRequest(deviceId, startPositionSeconds, quality, audio), ...(manualPlayback ? { manualPlayback: true } : {}), ...(forceProviderStreaming ? { providerStreaming: true } : {}), resumeSource:resumeSource || Boolean(replacement), delivery: "torbox-direct", ...(sourceId ? { sourceId } : {}), ...(compatible ? { allowVideoStreamCopy: false, allowDirectPlay: false } : {}) }), signal:controller.signal }, message => { if (!controller.signal.aborted) { setWaiting(true); setPlaybackNotice(message); } }, { retryTransport: true });
+         if (!response.ok) {
+           const problem = await response.json().catch(() => null) as { type?: unknown; detail?: unknown; reasons?: unknown } | null;
+           if (reusedRegistration && response.status === 403 && problem?.type === "https://novi.local/problems/device_not_registered") {
+@@ -261,26 +248,13 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+         }
+         return response.json() as Promise<SessionResponse>;
+       };
+-      let value: SessionResponse;
+-      try { value = await requestDelivery(sourceId, audioStreamIndex, forceVideo); }
+-      catch (error) {
+-        if (manualPlayback || !routeThroughNovi.current || !(error instanceof PlaybackSessionRequestError) || !error.needsSdrReplacement || !context || sdrFallbackAttempted.current) throw error;
+-        sdrFallbackAttempted.current = true;
+-        setWaiting(true); setPlaybackNotice("This HDR copy cannot play here. Finding an SDR copy…");
+-        await stopCurrent();
+-        replacement = await findSdrPlayback(context, sourceId ?? undefined, current?.durationSeconds, message => { if (!controller.signal.aborted) setPlaybackNotice(message); }, controller.signal, current?.replacement?.assetId ?? assetId);
+-        selectedDirectReplacement.current = undefined;
+-        // Audio stream numbers belong to a file, so use the new copy's default.
+-        forceVideo = true;
+-        value = await requestDelivery(replacement.sourceId, null, true);
+-      }
++      const value = await requestDelivery(sourceId, audioStreamIndex, forceVideo);
+       if (controller.signal.aborted) { void fetch(`/api/v1/playback/sessions/${encodeURIComponent(value.playSessionId)}`, { method: "DELETE", keepalive: true }).catch(() => undefined); return; }
+-      if (value.delivery === "novi") routeThroughNovi.current = true;
+       const url=value.streamUrl||value.masterPlaylistUrl;if(!url)throw new Error("Session delivery URL is missing.");
+       const previous=stopTarget.current; stopTarget.current=null;
+       startupRecovery.current = new StartupRecovery();
+       setSessionDelivery({providerStreaming:value.providerStreaming,videoCodecHint:value.videoCodecHint,delivery:value.delivery,refreshAfterSeconds:value.refreshAfterSeconds,requiresVideoTranscode:forceVideo,replacement,sourceId:value.selectedSourceId ?? replacement?.sourceId ?? sourceId ?? undefined,durationSeconds:value.durationSeconds,episodeMarkers:value.episodeMarkers,id:value.playSessionId,url,compatible:Boolean(value.masterPlaylistUrl),method:value.method,audioStreams:value.audioStreams,selectedAudioStreamIndex:value.selectedAudioStreamIndex,qualityOptions:value.qualityOptions,quality,sourceVideo:value.sourceVideo??null});
+-      setCompatibleDelivery(Boolean(value.masterPlaylistUrl)); setWaiting(true); setSettingsOpen(false);
++      setWaiting(true); setSettingsOpen(false);
+       if(previous)void fetch(previous,{method:"DELETE",keepalive:true}).catch(()=>undefined);
+     } catch (error) {
+       if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false;
+@@ -289,33 +263,30 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+         if (directReplacementRequest.current === controller) directReplacementRequest.current = null;
+         if (recoverDirectCopy.current(sourceId)) return;
+       }
+-      if (forceVideo || sdrFallbackAttempted.current || startupRecovery.current.terminal || error instanceof PlaybackSessionRequestError && !error.canUseCompatibilityFallback) {
++      if (forceVideo || startupRecovery.current.terminal || error instanceof PlaybackSessionRequestError && !error.canUseCompatibilityFallback) {
+         startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
+-        if (!assetId && !routeThroughNovi.current && (!(error instanceof PlaybackSessionRequestError) || error.status !== 401 && error.status !== 403)) setOfferNoviFallback(true);
+         setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Compatible playback could not start."); return;
+       }
+-      if (!assetId && !routeThroughNovi.current) { startupRecovery.current.fail(); setOfferNoviFallback(true); setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Direct playback is unavailable."); return; }
+-      if(initial && noviDelivery)setSessionDelivery({id:null,url:preferCompatibleDelivery&&fallbackHlsHref?fallbackHlsHref:source,compatible:preferCompatibleDelivery,method:"compatibility",audioStreams:[],selectedAudioStreamIndex:null,qualityOptions:["auto","original"],quality:"auto"});
++      startupRecovery.current.fail(); setWaiting(false); setControlsVisible(true); setPlaybackNotice(error instanceof Error ? error.message : "Direct playback is unavailable.");
+     } finally {
+       if (directReplacementRequest.current === controller) directReplacementRequest.current = null;
+       if (forceProviderStreaming && sessionRequest.current === controller) providerConversionPending.current = false;
+       if (chooseDirectCopy && sessionRequest.current === controller) { versionSwitchPending.current = false; setSwitchingVersion(false); }
+     }
+-  },[noviDelivery,assetId,canonicalItemId,initialSourceId,context,fallbackHlsHref,preferCompatibleDelivery,manualPlayback,resumeFromStart,resumeSource,resumePositionSeconds,torboxDirectStreamingEnabled,source,registeredDeviceId]);
++  },[canonicalItemId,initialSourceId,context,manualPlayback,resumeFromStart,resumeSource,resumePositionSeconds,registeredDeviceId]);
+ 
+-  retrySession.current = () => { if (!selectedDirectReplacement.current) directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; if (!current?.replacement) sdrFallbackAttempted.current = false; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
++  retrySession.current = () => { if (!selectedDirectReplacement.current) directCopyRecovery.current = new DirectCopyRecovery(); const current = sessionDeliveryRef.current; void openSession(current?.quality ?? "auto", current?.selectedAudioStreamIndex ?? null, false, compatibilityAttempted.current); };
+ 
+   const openInitialSession = useRef(openSession);
+   openInitialSession.current = openSession;
+   useEffect(() => {
+     if (pending || !canonicalItemId) return;
+     let cancelled = false;
+-    routeThroughNovi.current = !torboxDirectStreamingEnabled;
+     selectedDirectReplacement.current = undefined;
+-    startupRecovery.current = new StartupRecovery(); compatibilityAttempted.current = false; sdrFallbackAttempted.current = false; directCopyRecovery.current = new DirectCopyRecovery();
++    startupRecovery.current = new StartupRecovery(); compatibilityAttempted.current = false; directCopyRecovery.current = new DirectCopyRecovery();
+     queueMicrotask(() => { if (!cancelled) void openInitialSession.current("auto", null, true); });
+     return () => { cancelled = true; sessionRequest.current?.abort(); };
+-  }, [canonicalItemId, initialSourceId, source, pending, torboxDirectStreamingEnabled, manualPlayback, resumeFromStart, resumeSource, resumePositionSeconds]);
++  }, [canonicalItemId, initialSourceId, pending, manualPlayback, resumeFromStart, resumeSource, resumePositionSeconds]);
+ 
+   useEffect(() => {
+     if (pending) return;
+@@ -328,14 +299,14 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+   const offerFallback = useCallback((searchForCopy = false) => {
+     if (searchForCopy && recoverDirectCopy.current()) return;
+     startupRecovery.current.fail(); video.current?.pause();
+-    setPlaying(false); setWaiting(false); setControlsVisible(true); setOfferNoviFallback(true);
++    setPlaying(false); setWaiting(false); setControlsVisible(true);
+     setPlaybackNotice("Direct playback could not connect or this file is unsupported on your device.");
+     reportPlaybackFailure("web.playback_direct_failed", "Direct playback could not connect or the file is unsupported on this device.");
+   }, [reportPlaybackFailure]);
+ 
+   const refreshDirect = useCallback(async (required = true) => {
+     const current = sessionDeliveryRef.current;
+-    if (routeThroughNovi.current || current?.delivery !== "torbox-direct" || !current.id) return;
++    if (current?.delivery !== "torbox-direct" || !current.id) return;
+     if (directRefreshRequest.current) { directRefreshRequired.current ||= required; return; }
+     directRefreshRequired.current = required;
+     const controller = new AbortController(); directRefreshRequest.current = controller;
+@@ -343,7 +314,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+       const standby = required ? preparedDirectLink.current.take(current.id) : null;
+       if (!standby) reportDiagnostic.current("link-refresh-start", { required });
+       const value = standby ?? await refreshDirectDelivery(current.id, controller.signal);
+-      if (controller.signal.aborted || routeThroughNovi.current || sessionDeliveryRef.current?.id !== current.id) return;
++      if (controller.signal.aborted || sessionDeliveryRef.current?.id !== current.id) return;
+       nextDirectRefresh.current = { sessionId: current.id, seconds: value.refreshAfterSeconds };
+       if (directRefreshRequired.current) {
+         // Switch only after an actual connection failure, preserving the clock.
+@@ -360,7 +331,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+       }
+       setRenewalRetry(false); setRenewalRevision(revision => revision + 1);
+     } catch {
+-      if (!controller.signal.aborted && !routeThroughNovi.current && sessionDeliveryRef.current?.id === current.id) {
++      if (!controller.signal.aborted && sessionDeliveryRef.current?.id === current.id) {
+         reportDiagnostic.current("link-refresh-failed", { required: directRefreshRequired.current });
+         if (directRefreshRequired.current) offerFallback(false);
+         else { setRenewalRetry(true); setRenewalRevision(revision => revision + 1); }
+@@ -370,7 +341,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+   }, [offerFallback]);
+ 
+   recoverDirectCopy.current = (failedSourceId) => {
+-    if (routeThroughNovi.current || !torboxDirectStreamingEnabled || assetId || !canonicalItemId) return false;
++    if (!canonicalItemId) return false;
+     const current = sessionDeliveryRef.current;
+     const sameSource = current?.sourceId;
+     if (providerConversionPending.current || directReplacementRequest.current && !directReplacementRequest.current.signal.aborted) return true;
+@@ -395,22 +366,12 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+     directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
+     directRecovery.current = new DirectDeliveryRecovery();
+     startupRecovery.current.fail(); video.current?.pause(); setPlaying(false);
+-    setOfferNoviFallback(false); setWaiting(true);
++    setWaiting(true);
+     setPlaybackNotice("Finding a compatible copy to stream directly from TorBox…");
+     void openSession("auto", null, false, false, false, true);
+     return true;
+   };
+ 
+-  const useNoviDelivery = useCallback(() => {
+-    const preservePaused = !startupRecovery.current.terminal;
+-    if (!noviDelivery) return;
+-    routeThroughNovi.current = true; directRefreshRequest.current?.abort(); directRefreshRequest.current = null;
+-    setOfferNoviFallback(false); setWaiting(true); setPlaybackNotice("Preparing playback through Novi…");
+-    const current = sessionDeliveryRef.current;
+-    if (canonicalItemId) void openSession(current?.quality ?? "auto", null, false, false, preservePaused);
+-    else { startupRecovery.current = new StartupRecovery(); setSessionDelivery({ id:null, url:preferCompatibleDelivery && fallbackHlsHref ? fallbackHlsHref : source, compatible:preferCompatibleDelivery, method:"compatibility", delivery:"novi", audioStreams:[], selectedAudioStreamIndex:null, qualityOptions:["auto","original"], quality:"auto" }); }
+-  }, [noviDelivery, canonicalItemId, fallbackHlsHref, openSession, preferCompatibleDelivery, source]);
+-
+   useDeliveryRenewal(sessionDelivery, nextDirectRefresh, renewalRevision, renewalRetry, refreshDirect, setSessionDelivery);
+   useEffect(() => {
+     const media = video.current; const id = sessionDelivery?.id;
+@@ -429,11 +390,11 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+     const media = video.current; if (!media || pending) return;
+     let cancelled = false; let switching = false; let destroy: (() => void) | null = null; let restartTimer: ReturnType<typeof setTimeout> | null = null;
+     if (canonicalItemId && !sessionDelivery) return;
+-    if (!assetId && !canonicalItemId && !routeThroughNovi.current) {
++    if (!canonicalItemId || !sessionDelivery) {
+       queueMicrotask(() => { if (!cancelled) offerFallback(); }); return;
+     }
+     needsPlayGesture.current = false;
+-    const activeSource = sessionDelivery?.url ?? (compatibleDelivery && fallbackHlsHref ? fallbackHlsHref : source);
++    const activeSource = sessionDelivery.url;
+     const retryDelivery = (reason: string) => {
+       if (cancelled || switching || restartTimer || startupRecovery.current.terminal) return;
+       if (sessionDelivery?.delivery === "torbox-direct") {
+@@ -489,9 +450,9 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+       } else retryDelivery("Playback needs to reconnect…"); });
+     });
+     return () => { cancelled = true; clearTimeout(startupWatchdog); if (restartTimer) clearTimeout(restartTimer); destroy?.(); if (detachDelivery.current === destroy) detachDelivery.current = null; };
+-  }, [canonicalItemId, compatibleDelivery, deliveryRevision, fallbackHlsHref, sessionDelivery, source, startPlayback, pending, openSession, assetId, offerFallback, refreshDirect, reportPlaybackFailure]);
++  }, [canonicalItemId, deliveryRevision, sessionDelivery, startPlayback, pending, openSession, offerFallback, refreshDirect, reportPlaybackFailure]);
+ 
+-  useEffect(() => { stopTarget.current = sessionDelivery?.id ? `/api/v1/playback/sessions/${sessionDelivery.id}` : compatibleDelivery ? playbackStopHref(fallbackHlsHref) : null; }, [compatibleDelivery, fallbackHlsHref, sessionDelivery]);
++  useEffect(() => { stopTarget.current = sessionDelivery?.id ? `/api/v1/playback/sessions/${sessionDelivery.id}` : null; }, [sessionDelivery]);
+ 
+   useSessionHeartbeat(video, sessionDelivery?.id, context?.mediaType === "series");
+ 
+@@ -522,12 +483,12 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+     const position = pendingSeek.current ?? (media.error ? playbackPosition.current : media.currentTime);
+     // My Content videos keep their own progress, apart from catalog history and Continue watching.
+     if (!context) { if (webId && fileId && media.readyState >= 1) saveMyContentProgress(`web:${webId}:${fileId}`, position, progressDuration, ended); return; }
+-    if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, position, progressDuration, ended, !compatibleDelivery || hasSourceDuration);
+-  }, [compatibleDelivery, context, fileId, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href, webId]);
++    if (Number.isFinite(progressDuration)) savePlaybackProgress({...context,resumeGeneration:resumeEpoch.current??currentResumeGeneration(playbackKey(context))}, sessionDelivery?.replacement?.href || playbackHref || window.location.pathname + window.location.search, position, progressDuration, ended, true);
++  }, [context, fileId, playbackHref, sessionDelivery?.durationSeconds, sessionDelivery?.replacement?.href, webId]);
+ 
+   const tryAnotherVersion = useCallback(() => {
+     const current = sessionDeliveryRef.current;
+-    if (manualPlayback || versionSwitchPending.current || directReplacementRequest.current || !context || !canonicalItemId || assetId || !current?.sourceId?.startsWith("source_torbox_")) return;
++    if (manualPlayback || versionSwitchPending.current || directReplacementRequest.current || !context || !canonicalItemId || !current?.sourceId?.startsWith("source_torbox_")) return;
+     nextRequest.current?.abort();
+     learnPlaybackProblem.current();
+     pendingSeek.current = pendingSeek.current ?? (video.current?.error ? playbackPosition.current : video.current?.currentTime ?? playbackPosition.current);
+@@ -540,7 +501,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+     setWaiting(true); setSettingsOpen(false); setControlsVisible(true);
+     setPlaybackNotice("Trying another version from your saved candidates…");
+     void openSession("auto", null, false, false, false, true, true);
+-  }, [assetId, canonicalItemId, context, manualPlayback, openSession, persist]);
++  }, [canonicalItemId, context, manualPlayback, openSession, persist]);
+ 
+   const closePlayer = useCallback(() => {
+     nextRequest.current?.abort();
+@@ -644,7 +605,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+     };
+   }, [context, seek, startPlayback]);
+ 
+-  const subtitle = useEnglishSubtitles(context, { torrentId: activeTorrentId, fileId: activeFileId, assetId: activeAssetId, delivery: sessionDelivery?.delivery, pending });
++  const subtitle = useEnglishSubtitles(context, { torrentId: activeTorrentId, fileId: activeFileId, pending });
+ 
+   const captionMode = captionTrackMode(subtitleChoice === "english" && Boolean(subtitle.url), nativeVideoFullscreen);
+ 
+@@ -849,11 +810,11 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+       ...(subtitle.canTryAnother ? [{ id: "another", label: subtitle.trying ? "Finding another subtitle…" : "Try another subtitle", disabled: subtitle.trying, select: () => { setSubtitleChoice("english"); subtitle.tryAnother(); } }] : []),
+     ] },
+     { id: "quality", label: "Quality", description: sessionDelivery?.qualityOptions.length ? "Available choices depend on this stream and delivery method." : "Quality selection is unavailable for this stream.", options: (sessionDelivery?.qualityOptions || []).map(quality => ({ id: String(quality), label: qualityLabel(quality,sessionDelivery?.delivery === "torbox-direct"), selected: sessionDelivery?.quality === quality, select: () => { void openSession(quality,sessionDelivery?.selectedAudioStreamIndex ?? null); } })) },
+-    { id: "information", label: "Info", description: deliveryInformation(sessionDelivery, compatibleDelivery, activeAssetId, playingSize), options: noviDelivery && sessionDelivery?.delivery === "torbox-direct" ? [{id:"novi",label:"Try streaming through Novi",select:useNoviDelivery}] : [] },
++    { id: "information", label: "Info", description: deliveryInformation(sessionDelivery, playingSize), options: [] },
+   ];
+   const primaryTitle = context?.name || title || "Novi playback";
+   const secondaryTitle = context?.mediaType === "series" ? `${seasonEpisode(context)}${context.episodeName ? ` · ${context.episodeName}` : ""}` : context?.year || "Now playing";
+-  const versionButton = !manualPlayback && !pending && context && canonicalItemId && !assetId && torboxDirectStreamingEnabled && sessionDelivery?.sourceId?.startsWith("source_torbox_")
++  const versionButton = !manualPlayback && !pending && context && canonicalItemId && sessionDelivery?.sourceId?.startsWith("source_torbox_")
+     ? <button className={styles.versionButton} type="button" disabled={!tvControls && switchingVersion} aria-disabled={switchingVersion || undefined} aria-busy={switchingVersion || undefined} onClick={tryAnotherVersion} title="Reject this copy and resume another at your current position">{switchingVersion ? "Switching version…" : "Try another version"}</button> : null;
+ 
+   const introSession = sessionDelivery?.id;
+@@ -967,10 +928,10 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+       </video>
+       {captionText ? <div className={`${styles.captions} ${controlsVisible || subtitlesOpen || settingsOpen || tvControls ? styles.captionsRaised : ""}`} aria-hidden="true"><span>{captionText}</span></div> : null}
+       {!nativeControls && !tvControls ? <button className={styles.surfaceButton} data-tv-surface type="button" aria-label="Video controls" onClick={surfaceClick} onDoubleClick={() => surfaceClicks.doubleClick(surfacePointerType.current)} onKeyDown={(event) => { if (event.key === " ") { event.preventDefault(); togglePlayback(); } else if (event.key === "Enter") { event.preventDefault(); toggleControls(); } }} /> : null}
+-      {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span>{noviDelivery && offerNoviFallback ? <><button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button><small>Novi can relay or convert this file for your device.</small></> : null}</div> : null}
++      {!tvControls && (pending || waiting) ? <div className={styles.loadingState} role="status"><div className={styles.spinner} aria-hidden="true" /><span>{pending ? pendingMessage || "Preparing the stream…" : playbackNotice || "Buffering…"}</span></div> : !tvControls && playbackNotice ? <div className={styles.playbackNotice} role="alert"><span>{playbackNotice}</span></div> : null}
+       {nativeControls ? <button className={styles.mobileCloseButton} type="button" onClick={closePlayer} aria-label="Close playback and return to details"><PlayerIcon name="close" /></button> : null}
+       {nativeControls && versionButton ? <div className={styles.mobileVersion}>{versionButton}</div> : null}
+-      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} episodeAction={nextEpisodeButton} extra={<>{nextVisible ? null : skipIntroButton}{versionButton}{noviDelivery && offerNoviFallback ? <button type="button" onClick={useNoviDelivery}>Try streaming through Novi</button> : null}</>} /> : null}
++      {tvControls ? <TvPlayerControls title={primaryTitle} subtitle={secondaryTitle} playing={playing} pending={pending} waiting={waiting} ended={Boolean(video.current?.ended)} failed={startupRecovery.current.terminal} position={currentTime} duration={duration} notice={pending ? pendingMessage || "Preparing playback…" : playbackNotice} menus={tvMenus} toggle={togglePlayback} play={() => { if (!playing) togglePlayback(); }} pause={() => video.current?.pause()} seek={seek} close={closePlayer} episodeAction={nextEpisodeButton} extra={<>{nextVisible ? null : skipIntroButton}{versionButton}</>} /> : null}
+       {/* The browser action stays outside the auto-hiding transport controls. */}
+       {!tvControls ? <div className={styles.episodeAction}>{nextEpisodeButton}{nextVisible ? null : skipIntroButton}</div> : null}
+       {!nativeControls && !tvControls && seekIndicator ? <div key={seekIndicator.key} className={`${overlay.seekRipple} ${seekIndicator.side < 0 ? overlay.seekRippleBack : overlay.seekRippleForward}`} aria-hidden="true"><PlayerIcon name={seekIndicator.side < 0 ? "fastRewind" : "fastForward"} /><span>{seekIndicator.side < 0 ? "−" : "+"}{seekIndicator.seconds}s</span></div> : null}
+@@ -1039,7 +1000,7 @@ export function NoviPlayer({ torrentId, webId, fileId, title, assetId, canonical
+           </div> : settingsPanel === "speed" ? <div className={overlay.options}>{SPEEDS.map(rate => <button key={rate} type="button" role="menuitemradio" aria-checked={playbackRate === rate} onClick={() => { setPlaybackRate(rate); setSettingsPanel("main"); }}><span className={overlay.radio} aria-hidden="true" /><span>{rateLabel(rate)}{rate === 1 ? <small>Normal</small> : null}</span></button>)}</div>
+           : settingsPanel === "fit" ? <div className={overlay.options}>{FITS.map(option => <button key={option.id} type="button" role="menuitemradio" aria-checked={fit === option.id} onClick={() => { setFit(option.id); setSettingsPanel("main"); }}><span className={overlay.radio} aria-hidden="true" /><span>{option.label}<small>{option.detail}</small></span></button>)}</div>
+           : settingsPanel === "quality" ? <div className={overlay.options}>{(sessionDelivery?.qualityOptions??["auto","original"]).map((quality)=><button key={quality} type="button" aria-pressed={sessionDelivery?.quality===quality} onClick={()=>void openSession(quality,sessionDelivery?.selectedAudioStreamIndex??null)}>{qualityLabel(quality, sessionDelivery?.delivery === "torbox-direct")} {sessionDelivery?.quality===quality?<b>✓</b>:null}</button>)}</div>
+-          : <div className={overlay.info}><dl><div><dt>Delivery</dt><dd>{sessionDelivery?.delivery === "torbox-direct" ? "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file"}</dd></div><div><dt>Source</dt><dd>{activeAssetId ? "Local library" : "TorBox provider"}</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl></div>}
++          : <div className={overlay.info}><dl><div><dt>Delivery</dt><dd>{sessionDelivery?.providerStreaming ? "From TorBox · Converted stream" : "Direct from TorBox"}</dd></div><div><dt>Source</dt><dd>TorBox provider</dd></div><div><dt>Resolution</dt><dd>{video.current?.videoWidth && video.current?.videoHeight ? `${video.current.videoWidth}×${video.current.videoHeight}` : "Preparing"}</dd></div><div><dt>Session</dt><dd>{sessionDelivery?.id ? sessionDelivery.method : "Compatibility route"}</dd></div></dl></div>}
+         </div> : null}
+       </div> : null}
+     </section>
+@@ -1068,9 +1029,9 @@ function updateMediaSessionPosition(position: number, duration: number, playback
+ function formatTime(value: number) { if (!Number.isFinite(value) || value < 0) return "0:00"; const total = Math.floor(value); const hours = Math.floor(total / 3600); const minutes = Math.floor(total % 3600 / 60); const seconds = String(total % 60).padStart(2, "0"); return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${seconds}` : `${minutes}:${seconds}`; }
+ function seasonEpisode(context: PlaybackContext) { return Number.isInteger(context.seasonNumber) && Number.isInteger(context.episodeNumber) ? `S${context.seasonNumber} E${context.episodeNumber}` : "Episode"; }
+ /** The TV player's "Info" panel: how this stream is delivered and at what size. */
+-function deliveryInformation(sessionDelivery: SessionDelivery | null, compatibleDelivery: boolean, activeAssetId: string | null | undefined, playingSize: { width: number; height: number } | null) {
+-  const route = sessionDelivery?.delivery === "torbox-direct" ? sessionDelivery.providerStreaming ? "From TorBox · Converted stream" : "Direct from TorBox" : compatibleDelivery ? "Through Novi · Compatible HLS" : "Through Novi · Original file";
+-  const origin = activeAssetId ? "Local library" : "TorBox provider";
++function deliveryInformation(sessionDelivery: SessionDelivery | null, playingSize: { width: number; height: number } | null) {
++  const route = sessionDelivery?.providerStreaming ? "From TorBox · Converted stream" : "Direct from TorBox";
++  const origin = "TorBox provider";
+   const sourceVideo = sessionDelivery?.sourceVideo;
+   const file = sourceVideo ? ` · File ${sourceVideo.label}${sourceVideo.width && sourceVideo.height ? ` (${sourceVideo.width}×${sourceVideo.height})` : sourceVideo.basis === "name" ? " (from file name)" : ""}` : "";
+   const playing = playingSize ? ` · Playing ${resolutionLabel(playingSize.height, playingSize.width)} (${playingSize.width}×${playingSize.height})` : "";
+diff --git a/app/watch/session-effects.ts b/app/watch/session-effects.ts
+index 32bb772..483d9b0 100644
+--- a/app/watch/session-effects.ts
++++ b/app/watch/session-effects.ts
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
+ import type { PlaybackContext } from "../playback-history";
+ 
+-type RenewableDelivery = { id: string | null; url: string; delivery?: "torbox-direct" | "novi"; refreshAfterSeconds?: number };
++type RenewableDelivery = { id: string | null; url: string; delivery?: "torbox-direct"; refreshAfterSeconds?: number };
+ export type SubtitleState = { url: string | null; status: string; label: string };
+ /** `tryAnother` swaps in the next-best provider subtitle; `trying` is true while it loads. */
+ export type EnglishSubtitles = SubtitleState & { tryAnother: () => void; canTryAnother: boolean; trying: boolean };
+@@ -54,14 +54,12 @@ export function useDeliveryRenewal<T extends RenewableDelivery>(
+   }, [sessionDelivery?.id, sessionDelivery?.delivery, sessionDelivery?.refreshAfterSeconds, renewalRevision, renewalRetry, refreshDirect, nextDirectRefresh, setSessionDelivery]);
+ }
+ 
+-type SubtitleSource = { torrentId: string | null | undefined; fileId: string | null | undefined; assetId: string | null | undefined; delivery: string | undefined; pending: boolean };
++type SubtitleSource = { torrentId: string | null | undefined; fileId: string | null | undefined; pending: boolean };
+ 
+ function subtitleParameters(context: PlaybackContext, source: SubtitleSource) {
+   const parameters = new URLSearchParams({ tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
+   if (source.torrentId) parameters.set("torrentId", source.torrentId);
+   if (source.fileId) parameters.set("fileId", source.fileId);
+-  if (source.assetId) parameters.set("assetId", source.assetId);
+-  if (!source.assetId && source.delivery !== "novi") parameters.set("delivery", "direct");
+   if (context.year) parameters.set("year", context.year);
+   if (context.imdbId) parameters.set("imdbId", context.imdbId);
+   if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
+@@ -74,7 +72,7 @@ function subtitleParameters(context: PlaybackContext, source: SubtitleSource) {
+  * "Try another subtitle" asks the server for the next-best one not yet shown for this file.
+  */
+ export function useEnglishSubtitles(context: PlaybackContext | null | undefined, source: SubtitleSource): EnglishSubtitles {
+-  const { torrentId, fileId, assetId, delivery, pending } = source;
++  const { torrentId, fileId, pending } = source;
+   const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
+   const [trying, setTrying] = useState(false);
+   const objectUrl = useRef<string | null>(null);
+@@ -92,7 +90,7 @@ export function useEnglishSubtitles(context: PlaybackContext | null | undefined,
+     if (!context || pending) return;
+     const controller = new AbortController();
+     tried.current = [];
+-    fetch(`/api/v1/subtitles/english?${subtitleParameters(context, { torrentId, fileId, assetId, delivery, pending })}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
++    fetch(`/api/v1/subtitles/english?${subtitleParameters(context, { torrentId, fileId, pending })}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
+       if (!response.ok) { const problem = await response.json() as { detail?: string }; throw new Error(problem.detail || "English subtitles are unavailable."); }
+       show(await response.blob(), response.headers);
+     }).catch((error) => { if (!controller.signal.aborted) setSubtitle({ url: null, label: "English unavailable", status: error instanceof Error ? error.message : "English subtitles are unavailable." }); });
+@@ -100,11 +98,11 @@ export function useEnglishSubtitles(context: PlaybackContext | null | undefined,
+       controller.abort(); retry.current?.abort(); setTrying(false);
+       if (objectUrl.current) { URL.revokeObjectURL(objectUrl.current); objectUrl.current = null; }
+     };
+-  }, [assetId, context, fileId, torrentId, pending, delivery, show]);
++  }, [context, fileId, torrentId, pending, show]);
+   const tryAnother = useCallback(() => {
+     if (!context || pending || retry.current) return;
+     const controller = new AbortController(); retry.current = controller;
+-    const parameters = subtitleParameters(context, { torrentId, fileId, assetId, delivery, pending });
++    const parameters = subtitleParameters(context, { torrentId, fileId, pending });
+     if (tried.current.length) parameters.set("tried", tried.current.slice(-20).join(","));
+     setTrying(true);
+     setSubtitle((current) => ({ ...current, status: "Finding another English subtitle…" }));
+@@ -115,7 +113,7 @@ export function useEnglishSubtitles(context: PlaybackContext | null | undefined,
+       // A failed swap keeps the current subtitle.
+       if (!controller.signal.aborted) setSubtitle((current) => ({ ...current, status: error instanceof Error ? error.message : "Another subtitle could not be loaded." }));
+     }).finally(() => { if (retry.current === controller) { retry.current = null; setTrying(false); } });
+-  }, [assetId, context, delivery, fileId, pending, show, torrentId]);
++  }, [context, fileId, pending, show, torrentId]);
+   return { ...subtitle, tryAnother, canTryAnother: Boolean(context && subtitle.url), trying };
+ }
+ 
+diff --git a/modules/acquisition/hdr-verification.ts b/modules/acquisition/hdr-verification.ts
+index e78a22c..04f5925 100644
+--- a/modules/acquisition/hdr-verification.ts
++++ b/modules/acquisition/hdr-verification.ts
+@@ -1,86 +1,10 @@
+-import { checkResumeCompatibility, resumeNeedsAppleRemux } from "../playback/resume-compatibility.ts";
+-import type { MediaSource, MediaStreamType } from "../media-sources/types.ts";
+-import { dynamicRangeFromProbe, dynamicRangeFileHint, acceptsHdrProbe, type DynamicRange } from "../profiles/dynamic-range.ts";
+-import { LocalLibraryClient, LocalLibraryError } from "../library/client.ts";
+-import { TorBoxClient } from "../torbox/client.ts";
+-import { getRuntimeBindings } from "../runtime.ts";
+-import { D1ActivityRepository } from "../observability/activity-repository.ts";
+ import type { AcquisitionInput, WatchState } from "./service";
+ 
+-type SourceProbe = Awaited<ReturnType<LocalLibraryClient["probeSource"]>>;
+-interface VerifiedProbe { sourceProbe?: SourceProbe; format: DynamicRange; video?: { codecName: string; width: number | null; height: number | null }; bitRate?: number | null }
+-const verified = new Map<string, { probe: VerifiedProbe; expires: number }>();
+-
+-/** Check the selected file, not a release label. Handles are temporary and always released. */
+-export async function probeWatchRange(provider: "local" | "torbox", providerKey: string, worker = new LocalLibraryClient(), torbox = new TorBoxClient()) {
+-  const remote = provider === "torbox" ? await torbox.getStreamSource(...providerKey.split(":").map(Number) as [number, number]) : null;
+-  const key = `${provider}:${providerKey}:${remote?.size ?? ""}:${remote?.fileName ?? ""}`;
+-  const cached = verified.get(key);
+-  if (cached && cached.expires > Date.now()) return cached.probe;
+-  const sessionId = `session_${crypto.randomUUID().replaceAll("-", "")}`;
+-  const sourceId = `source_${crypto.randomUUID().replaceAll("-", "")}`;
+-  const handle = await worker.openSource({ provider, providerKey, sourceId, sessionId, supportsRange: true, ...(remote ? { input: remote.url.toString() } : {}) });
+-  try {
+-    const probe = await worker.probeSource(handle.handleId);
+-    const format = dynamicRangeFromProbe(probe.streams);
+-    // An unlabelled transfer characteristic must not erase an explicit HDR label.
+-    const resolved = format === "unknown" && remote ? dynamicRangeFileHint(remote.releaseName ?? "", remote.fileName ?? "") : format;
+-    if (verified.size >= 200) verified.delete(verified.keys().next().value!);
+-    const result: VerifiedProbe = { sourceProbe: probe, format: resolved, video: probe.streams.find(stream => stream.codecType === "video"), bitRate: probe.bitRate };
+-    verified.set(key, { probe: result, expires: Date.now() + 5 * 60_000 });
+-    return result;
+-  } catch { throw new LocalLibraryError("Novi could not verify the selected file's video format. Try again shortly.", 503, "dynamic_range_probe_failed"); }
+-  finally { await worker.releaseSource(handle.handleId, sessionId).catch(() => undefined); }
+-}
+-
+-export async function verifyWatchDynamicRange(state: WatchState, input: AcquisitionInput, probeRange = probeWatchRange): Promise<WatchState> {
++/**
++ * Direct playback must land on a TorBox file. The browser then checks the actual
++ * format; Novi does not probe files itself.
++ */
++export async function verifyWatchDynamicRange(state: WatchState, input: AcquisitionInput): Promise<WatchState> {
+   if (input.directOnly && state.state === "ready" && !/^\/watch\/\d+\/\d+(?:[?]|$)/.test(state.streamHref ?? "")) return { state: "incompatible", rejectedSource: state.streamHref?.split("?")[0], detail: "Direct playback requires a compatible TorBox copy." };
+-  if (state.state !== "ready" || !state.streamHref || !input.deviceId) return state;
+-  const remote = /^\/watch\/(\d+)\/(\d+)/.exec(state.streamHref);
+-  const local = /^\/watch\/local\/([a-zA-Z0-9_-]+)/.exec(state.streamHref);
+-  if (!remote && !local) return state;
+-  // Direct TorBox delivery is verified by the browser, never the local worker.
+-  if (remote && input.directOnly) return state;
+-  const probe = await probeRange(remote ? "torbox" : "local", remote ? `${remote[1]}:${remote[2]}` : local![1]);
+-  const compatibility = input.directOnly ? await inspectDirectCompatibility(probe, input) : {direct:true,reasons:[]};
+-  const direct = compatibility.direct;
+-  if (direct && acceptsHdrProbe(probe, input.streamingProfile?.hdrPreference, input.hdrCapabilities)) return state;
+-  const detail = !direct ? "This copy cannot play directly on this device. Looking for a compatible TorBox release." : "This file's HDR format, resolution or bitrate does not match this device or preference. Looking for a compatible release.";
+-  const database = getRuntimeBindings().DB;
+-  try {
+-    await new D1ActivityRepository(database).append({ id: crypto.randomUUID(), severity: "warning", category: "playback-selection", eventType: "playback.source.incompatible",
+-      userId: input.userId ?? null, deviceId: input.deviceId, itemId: null, sessionId: null, taskRunId: null,
+-      message: detail, detail: { title: input.title, jobId: state.jobId ?? null, source:state.streamHref.split("?")[0], container:probe.sourceProbe?.format ?? null, audio:probe.sourceProbe?.streams.filter(stream=>stream.codecType === "audio").map(stream=>({codec:stream.codecName,channels:stream.channels,language:stream.language,default:stream.default})) ?? [], reasons:compatibility.reasons, format: probe.format, video: probe.video ?? null, bitRate: probe.bitRate ?? null, capabilities: input.hdrCapabilities ?? {}, preference: input.streamingProfile?.hdrPreference ?? "auto" }, createdAt: new Date().toISOString() });
+-  } catch { /* A diagnostic failure must not prevent trying another release. */ }
+-  return { state: "incompatible", jobId: state.jobId, rejectedSource: state.streamHref.split("?")[0], detail };
+-}
+-
+-/** Reuse the range probe so direct selection checks audio and packaging too. */
+-export async function isDirectCompatible(probe: VerifiedProbe, input: AcquisitionInput): Promise<boolean> {
+-  return (await inspectDirectCompatibility(probe,input)).direct;
+-}
+-
+-async function inspectDirectCompatibility(probe: VerifiedProbe, input: AcquisitionInput): Promise<{direct:boolean;reasons:string[]}> {
+-  if (!input.deviceProfile || !probe.sourceProbe) return {direct:false,reasons:["media-probe-incomplete"]};
+-  const facts = probe.sourceProbe;
+-  const formats = facts.format?.toLowerCase().split(",") ?? [];
+-  const container = formats.includes("mp4") ? "mp4" : formats.includes("webm") ? "webm" : formats[0] === "matroska" ? "mkv" : formats[0] ?? null;
+-  const id = "source_direct_probe" as MediaSource["id"];
+-  const source: MediaSource = {
+-    id, itemId: "item_direct_probe" as MediaSource["itemId"], provider: "torbox", protocol: "https", displayName: "Selected media",
+-    container, size: facts.size ?? null, durationSeconds: facts.duration, overallBitRate: facts.bitRate ?? null,
+-    seekable: true, requiresOpening: true, supportsRange: true, available: true, fingerprint: "direct-probe", probeVersion: 2,
+-    streams: facts.streams.filter(stream => ["video", "audio", "subtitle", "attachment", "data"].includes(stream.codecType)).map(stream => ({
+-      id: `${id}:${stream.index}`, sourceId: id, index: stream.index, type: stream.codecType as MediaStreamType,
+-      codec: stream.codecName, profile: stream.profile, level: stream.level ?? null, bitRate: stream.bitRate ?? null,
+-      bitDepth: stream.bitDepth ?? null, width: stream.width, height: stream.height, frameRate: stream.frameRate ?? null,
+-      channels: stream.channels, sampleRate: stream.sampleRate ?? null, language: stream.language ?? null, title: stream.title ?? null,
+-      isDefault: stream.default === true, isForced: stream.forced === true, isHearingImpaired: stream.hearingImpaired === true, isAttachment: stream.codecType === "attachment",
+-    })),
+-  };
+-  try {
+-    const applePackaging = resumeNeedsAppleRemux(input.devicePlatform ?? null, facts.streams);
+-    const result = await checkResumeCompatibility(source, input.deviceProfile, {}, input.hdrCapabilities?.maxBitRate ?? input.deviceProfile.maxStreamingBitRate, applePackaging);
+-    return {direct:result.direct,reasons:[...result.reasons.map(reason=>reason.code),...(applePackaging ? ["apple-hevc-packaging"] : [])]};
+-  } catch { return {direct:false,reasons:["compatibility-check-failed"]}; }
++  return state;
+ }
+diff --git a/modules/deployment/capabilities.ts b/modules/deployment/capabilities.ts
+index eddbc20..b1f9712 100644
+--- a/modules/deployment/capabilities.ts
++++ b/modules/deployment/capabilities.ts
+@@ -2,7 +2,7 @@ import { deploymentMode } from "./profile.ts";
+ 
+ export function deploymentCapabilities() {
+   const cloud = deploymentMode() === "cloud";
+-  return { mode: cloud ? "cloud" as const : "local" as const, localMedia: !cloud, localMaintenance: !cloud, taskMaintenance: !cloud || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED === "true", noviDelivery: !cloud };
++  return { mode: cloud ? "cloud" as const : "local" as const, localMedia: !cloud, localMaintenance: !cloud, taskMaintenance: !cloud || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED === "true" };
+ }
+ 
+ export class UnsupportedCloudFeatureError extends Error {
+diff --git a/modules/observability/health.ts b/modules/observability/health.ts
+index eeaff97..3b0e81b 100644
+--- a/modules/observability/health.ts
++++ b/modules/observability/health.ts
+@@ -3,8 +3,8 @@ import { ensureNoviSchema } from "../persistence.ts";
+ import type { DependencyHealth, HealthStatus, SystemHealth } from "./types.ts";
+ import { defaultMediaSourceProviders } from "../media-sources/default-manager.ts";
+ import { deploymentMode, assertCloudOperationalStores } from "../deployment/profile.ts";
+-import { loadTorBoxPlaybackSettings } from "../torbox/playback-settings.ts";
+ import { TorBoxClient } from "../torbox/client.ts";
++import { loadPlaybackSettings } from "../playback/settings.ts";
+ 
+ export async function systemHealth(database?: D1Database): Promise<SystemHealth> {
+   const checkedAt = new Date().toISOString(); const dependencies: DependencyHealth[] = [];
+@@ -20,7 +20,7 @@ export async function systemHealth(database?: D1Database): Promise<SystemHealth>
+       if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Cloud deployment requires NOVI_CONFIG_ENCRYPTION_KEY.");
+       // Read the authoritative settings without a DB binding. A successful probe
+       // checks configuration access, not every feature's migrations or readiness.
+-      if (!(await loadTorBoxPlaybackSettings()).directStreamingEnabled) throw new Error("Cloud deployment requires direct TorBox playback.");
++      await loadPlaybackSettings();
+     }));
+     dependencies.push(await check("source-torbox", true, async () => { await new TorBoxClient().health(); }));
+     return summarize(checkedAt, dependencies);
+diff --git a/modules/playback/watch-props.ts b/modules/playback/watch-props.ts
+index ffdac26..191a202 100644
+--- a/modules/playback/watch-props.ts
++++ b/modules/playback/watch-props.ts
+@@ -1,12 +1,8 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+-import { requireLocalCapability } from "../deployment/capabilities.ts";
+-import { loadTorBoxPlaybackSettings } from "../torbox/playback-settings";
+ import { parsePlaybackTarget, type WatchPlaybackProps } from "@/app/watch/playback-target";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { TorBoxClient } from "@/modules/torbox/client";
+ import { registerCustomPlaybackSource, registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
+ import { isMyContentVideo, myContentTitle, videoDisplayName } from "@/modules/my-content/library";
+-import { localAssetPrefersCompatibleDelivery } from "@/modules/library/playback-compatibility";
+ import { sourceByProviderKey } from "../media-sources/cloud-store.ts";
+ import { serverStoreConfigured } from "../deployment/server-store.ts";
+ 
+@@ -14,32 +10,22 @@ import { serverStoreConfigured } from "../deployment/server-store.ts";
+ export class WebContentNotFoundError extends Error { constructor() { super("This video is no longer saved in AirLock."); this.name = "WebContentNotFoundError"; } }
+ 
+ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackProps> {
+-  const props = parsePlaybackTarget(href); const { context, assetId, torrentId, fileId } = props;
++  const props = parsePlaybackTarget(href); const { context, torrentId, fileId } = props;
+   if (props.webId) return resolveWebPlayback(props);
+-  if (assetId) {
+-    requireLocalCapability();
+-    const database = getRuntimeBindings().DB;
+-    const source = database ? await sourceByProviderKey(database, "local", assetId) : null;
+-    return { ...props, sourceId: source?.id ?? null, sourceHref: `/api/v1/library/assets/${assetId}/stream`, fallbackHlsHref: `/api/v1/playback/assets/${assetId}/hls/index.m3u8`,
+-      preferCompatibleDelivery: await localAssetPrefersCompatibleDelivery(assetId),
+-      canonicalItemId: context ? context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}` : null };
+-  }
+   let canonicalItemId: string | null = null; const database = getRuntimeBindings().DB;
+-  const {directStreamingEnabled} = await loadTorBoxPlaybackSettings(database);
+-  props.torboxDirectStreamingEnabled = directStreamingEnabled;
+   // Only tests run without a server store; they skip catalog registration.
+   if (context && props.resumeSource && serverStoreConfigured()) {
+     const expectedItemId = context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}`;
+     const previous = await sourceByProviderKey(database, "torbox", `${Number(torrentId)}:${Number(fileId)}`);
+     if (previous?.item_id !== expectedItemId) throw new Error("The previously watched source is no longer available for this title.");
+-    return { ...props, canonicalItemId:expectedItemId, sourceId:previous.id, fallbackHlsHref: deploymentMode() === "cloud" ? undefined : `/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
++    return { ...props, canonicalItemId:expectedItemId, sourceId:previous.id };
+   }
+   if (context && serverStoreConfigured()) {
+     const download = await new TorBoxClient().getDownload(Number(torrentId));
+     const file = download?.files.find((item) => String(item.id) === fileId);
+     canonicalItemId = await registerTorboxPlaybackSource(database, { tvdbId: context.tvdbId, mediaType: context.mediaType, title: context.name, seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, torrentId: Number(torrentId), fileId: Number(fileId), fileName: file?.name });
+   }
+-  return { ...props, canonicalItemId, sourceId: canonicalItemId ? `source_torbox_${Number(torrentId)}_${Number(fileId)}` : null, fallbackHlsHref: deploymentMode() === "cloud" ? undefined : `/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
++  return { ...props, canonicalItemId, sourceId: canonicalItemId ? `source_torbox_${Number(torrentId)}_${Number(fileId)}` : null };
+ }
+ 
+ async function resolveWebPlayback(props: WatchPlaybackProps): Promise<WatchPlaybackProps> {
+@@ -49,7 +35,6 @@ async function resolveWebPlayback(props: WatchPlaybackProps): Promise<WatchPlayb
+   if (!file || !isMyContentVideo(file)) throw new WebContentNotFoundError();
+   // A rename applies here too; the file name is the fallback.
+   const title = (await videoDisplayName(webId, fileId)) ?? myContentTitle(file.name);
+-  const { directStreamingEnabled } = await loadTorBoxPlaybackSettings(database);
+   const canonicalItemId = await registerCustomPlaybackSource(database, { webId, fileId, title, fileName: file.name });
+-  return { ...props, title, canonicalItemId, sourceId: `source_torbox_web_${webId}_${fileId}`, torboxDirectStreamingEnabled: directStreamingEnabled, fallbackHlsHref: undefined };
++  return { ...props, title, canonicalItemId, sourceId: `source_torbox_web_${webId}_${fileId}` };
+ }
+diff --git a/modules/tasks/default-executors.ts b/modules/tasks/default-executors.ts
+index 5afbcd9..94db52e 100644
+--- a/modules/tasks/default-executors.ts
++++ b/modules/tasks/default-executors.ts
+@@ -6,7 +6,6 @@ import { D1ActivityRepository } from "../observability/activity-repository.ts";
+ import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
+ import { recoverStaleTaskLeases } from "./repository.ts";
+ import { TaskExecutorRegistry } from "./worker.ts";
+-import { D1TranscodeRepository } from "../playback/transcode-repository.ts";
+ import { bridgeCatalogEvents, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
+ import { runRetentionMaintenance } from "../retention/maintenance.ts";
+ 
+@@ -33,25 +32,9 @@ export function createDefaultTaskExecutors(database: D1Database | undefined) {
+     const staleBefore = new Date(Date.now() - 90_000).toISOString();
+     const stale = await new D1PlaybackSessionRepository(database).expireStaleSessions(staleBefore);
+     const expired = stale.length;
+-    if (stale.some((session) => session.transcodeJobId || session.sourceHandleId)) { const { LocalLibraryClient } = await import("../library/client.ts"); const worker = new LocalLibraryClient(); const transcodes = new D1TranscodeRepository(database); for (const session of stale) await Promise.allSettled([...(session.transcodeJobId ? [worker.releaseTranscode(session.plan.signature, session.id), transcodes.release(session.id)] : []), ...(session.sourceHandleId ? [worker.releaseSource(session.sourceHandleId, session.id)] : [])]); }
+     await context.heartbeat(0.9, `Expired ${expired} playback session${expired === 1 ? "" : "s"}.`);
+     return { expired };
+   });
+-  registry.register("playback.reconcile-transcodes", async (_payload, context) => {
+-    await context.heartbeat(0.1, "Reconciling active transcodes.");
+-    const rows = await database.prepare("SELECT plan_signature AS signature FROM transcode_jobs WHERE state IN ('starting','running') ORDER BY updated_at LIMIT 100").all<{ signature: string }>();
+-    const repository = new D1TranscodeRepository(database); let observed = 0;
+-    if (rows.results.length) {
+-      const { LocalLibraryClient, LocalLibraryError } = await import("../library/client.ts"); const worker = new LocalLibraryClient();
+-      for (const row of rows.results) {
+-        await context.throwIfCancelled();
+-        try { await repository.observe(row.signature, await worker.transcodeStatus(row.signature)); observed += 1; }
+-        catch (error) { if (!(error instanceof LocalLibraryError) || error.status !== 404) throw error; }
+-      }
+-    }
+-    const lost = await repository.markLost(new Date(Date.now() - 90_000).toISOString());
+-    return { observed, lost };
+-  });
+   registry.register("jobs.recover-leases", async (_payload, context) => {
+     await context.heartbeat(0.25, "Recovering stale task leases.");
+     const recovered = await recoverStaleTaskLeases(database, new Date(Date.now() - 60_000).toISOString());
+diff --git a/modules/tasks/readiness.ts b/modules/tasks/readiness.ts
+index c5baf2e..a4a8ba8 100644
+--- a/modules/tasks/readiness.ts
++++ b/modules/tasks/readiness.ts
+@@ -34,7 +34,6 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
+   if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", cloudPlaybackEnabled() ? Boolean(cloud.playback) : await exists("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ? LIMIT 1", new Date(now.getTime() - 90_000).toISOString()));
+   // Outside the maintenance window this needs no storage access and queues nothing.
+   if (keys.has("maintenance.run-due")) ready.set("maintenance.run-due", maintenanceTickReady(now));
+-  if (keys.has("playback.reconcile-transcodes")) ready.set("playback.reconcile-transcodes", await exists("SELECT 1 FROM transcode_jobs WHERE state IN ('starting','running') LIMIT 1"));
+   return ready;
+ }
+ 
+@@ -82,7 +81,6 @@ export async function needsTaskMonitoring(database: D1Database) {
+   ]);
+   await ensureNoviSchema(database);
+   if (cloud.jobs || cloud.sessions || cloud.event_backlog || cloud.catalog) return true;
+-  if (await database.prepare("SELECT 1 FROM transcode_jobs WHERE state IN ('starting','running') LIMIT 1").first()) return true;
+   if (!cloudPlaybackEnabled() && await database.prepare("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') LIMIT 1").first()) return true;
+   if (!cloudEventsEnabled() && await database.prepare("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL LIMIT 1").first()) return true;
+   return process.env.NOVI_JOB_STORE !== "supabase" && Boolean(await database.prepare("SELECT 1 FROM job_runs WHERE state IN ('queued','retry','running') AND task_key IN (SELECT task_key FROM task_definitions WHERE enabled=1) LIMIT 1").first());
+diff --git a/modules/tasks/registry.ts b/modules/tasks/registry.ts
+index 7d720dc..553440c 100644
+--- a/modules/tasks/registry.ts
++++ b/modules/tasks/registry.ts
+@@ -11,7 +11,6 @@ export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "up
+   { taskKey: "trickplay.generate", name: "Trickplay generation", description: "Builds source-keyed preview tiles.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 3600, maxAttempts: 3, concurrencyGroup: "media-background" },
+   { taskKey: "playback.expire-sessions", name: "Expire playback sessions", description: "Expires stale viewer sessions.", defaultTrigger: { everySeconds: 60 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
+   { taskKey: "playback.clean-cache", name: "Playback cache cleanup", description: "Removes unreferenced playback artifacts.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 900, maxAttempts: 3, concurrencyGroup: "maintenance" },
+-  { taskKey: "playback.reconcile-transcodes", name: "Reconcile transcodes", description: "Reconciles durable transcode state with the media worker.", defaultTrigger: { everySeconds: 30 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
+   { taskKey: "jobs.recover-leases", name: "Recover task leases", description: "Requeues abandoned task leases.", defaultTrigger: { everySeconds: 60 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
+   { taskKey: "events.dispatch", name: "Dispatch events", description: "Delivers transactional outbox events to registered consumers.", defaultTrigger: { everySeconds: 5 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 8, concurrencyGroup: "events" },
+   { taskKey: "activity.prune", name: "Retention maintenance", description: "Runs one bounded batch per enabled retention scope.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 1, concurrencyGroup: "maintenance" },

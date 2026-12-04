@@ -2,8 +2,6 @@ import { cloudPlaybackEnabled, PlaybackStorageError } from "@/modules/playback/c
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "@/modules/playback/session-repository";
 import { getRuntimeBindings } from "@/modules/runtime";
-import { LocalLibraryClient } from "@/modules/library/client";
-import { D1TranscodeRepository } from "@/modules/playback/transcode-repository";
 import { retryNextEpisodeIntroInBackground } from "@/modules/playback/prepared-episode-intro";
 import { problemFor, json, noContent } from "@/modules/http/problem";
 const problem = problemFor("Playback session error");
@@ -21,6 +19,6 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
 }
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
   const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to stop playback."); const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "playback_storage_unavailable", "Playback storage is unavailable.");
-  try { const id = (await context.params).id; const repository = new D1PlaybackSessionRepository(database); const current = await repository.get(id, user.id); if (!current) return problem(404, "session_not_found", "That playback session was not found."); const session = await repository.transition(id, user.id, "stopped"); if (current.sourceHandleId || current.transcodeJobId) { const worker = new LocalLibraryClient(); await Promise.allSettled([...(current.transcodeJobId ? [worker.releaseTranscode(current.plan.signature, id), ...(database ? [new D1TranscodeRepository(database).release(id)] : [])] : []), ...(current.sourceHandleId ? [worker.releaseSource(current.sourceHandleId, id)] : [])]); } return session ? noContent() : problem(404, "session_not_found", "That playback session was not found."); }
+  try { const id = (await context.params).id; const repository = new D1PlaybackSessionRepository(database); const current = await repository.get(id, user.id); if (!current) return problem(404, "session_not_found", "That playback session was not found."); const session = await repository.transition(id, user.id, "stopped"); return session ? noContent() : problem(404, "session_not_found", "That playback session was not found."); }
   catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback storage is temporarily unavailable. Retry shortly."); return error instanceof InvalidSessionTransitionError ? problem(409, "invalid_session_transition", error.message) : problem(400, "invalid_session", "The playback session is invalid."); }
 }

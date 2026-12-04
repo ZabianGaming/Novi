@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import { getIndexerDefinitions } from "@/modules/indexers/definitions";
 import { getTorBoxConfiguration } from "@/modules/torbox/config";
-import { TorBoxPlaybackSettings } from "./torbox-playback-settings";
 import { TorBoxStreams } from "../torbox-streams";
 import { PlaybackVersionSettings } from "./playback-version-settings";
 import { getSubtitleConfiguration } from "@/modules/subtitles/config";
@@ -42,7 +41,7 @@ export default async function SettingsPage() {
       {isAdmin(user) ? <SettingsPanel id="profiles"><section className={styles.section} id="profiles"><div className={styles.heading}><div><h2>Playback quality</h2></div><span>Adjust the quality and size weights used to rank playback quality.</span></div><SearchProfileSettings /></section></SettingsPanel> : null}
 
       <SettingsPanel id="indexers"><section className={styles.section} id="indexers"><div className={styles.heading}><div><h2>Indexers</h2></div><span>Connect an authorized Torznab or Newznab endpoint for each definition you want Novi to search.</span></div><IndexerSettings definitions={getIndexerDefinitions()} /></section></SettingsPanel>
-      <SettingsPanel id="torbox"><section className={styles.section} id="torbox"><div className={styles.heading}><div><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate; Request keeps the selected release for library import.</span></div><TorBoxPlaybackSettings /><TorBoxStreams configured={getTorBoxConfiguration().configured} /><PlaybackVersionSettings configured={getTorBoxConfiguration().configured} /></section></SettingsPanel>
+      <SettingsPanel id="torbox"><section className={styles.section} id="torbox"><div className={styles.heading}><div><h2>TorBox</h2></div><span>Watch Now submits the best torrent candidate and streams it directly from TorBox.</span></div><TorBoxStreams configured={getTorBoxConfiguration().configured} /><PlaybackVersionSettings configured={getTorBoxConfiguration().configured} /></section></SettingsPanel>
 
 
       <SettingsPanel id="maintenance"><MaintenanceSettings /></SettingsPanel>
@@ -50,7 +49,7 @@ export default async function SettingsPage() {
         { name: "Supabase accounts", configured: auth.configured, status: auth.configured ? "Configured" : "Setup required", detail: "Account authentication and cloud progress. Configuration status; sign-in verifies the connection." },
         { name: "TVDB metadata", configured: getTvdbConfiguration().configured, status: getTvdbConfiguration().configured ? "Configured" : "Setup required", detail: "Catalog credentials. Browsing verifies the provider connection." },
         { name: "TVDB metadata cache", configured: true, status: "Active", detail: `Layered metadata caching active: ${metadataCache.entries} local entries, ${metadataCache.memoryHits + metadataCache.edgeHits} hits. Stale metadata remains available during temporary outages.` },
-        { name: "English subtitles / SubDL", configured: subtitleConfiguration.subDlConfigured, status: subtitleConfiguration.subDlConfigured ? "Configured" : "Not configured", detail: "Primary external subtitle provider. Embedded tracks and TorBox sidecars are checked first." },
+        { name: "English subtitles / SubDL", configured: subtitleConfiguration.subDlConfigured, status: subtitleConfiguration.subDlConfigured ? "Configured" : "Not configured", detail: "Primary external subtitle provider. TorBox sidecars are checked first." },
         { name: "English subtitles / OpenSubtitles", configured: subtitleConfiguration.openSubtitlesConfigured, status: subtitleConfiguration.openSubtitlesConfigured ? "Configured" : "Not configured", detail: "Optional fallback subtitle provider. Credentials are managed in Connections & API Keys." },
       ]} />
       </SettingsWorkspace>

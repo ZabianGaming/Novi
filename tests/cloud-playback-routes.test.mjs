@@ -243,7 +243,7 @@ test("session management fails safely on cloud reads and mutations", async () =>
   for (const [path, method, stage, body] of [
     ["route.ts", "PUT", "heartbeat", { sequence: 1, positionSeconds: 0, paused: false }],
     ["route.ts", "DELETE", "get"], ["route.ts", "DELETE", "transition"],
-    ["start/route.ts", "POST", "transition"], ["token/route.ts", "POST", "get"], ["token/route.ts", "POST", "rotate"],
+    ["start/route.ts", "POST", "transition"],
     ["direct-url/route.ts", "POST", "get"], ["diagnostics/route.ts", "POST", "get", { events: [] }],
   ]) {
     const error = new PlaybackStorageError(); error.message = secret;
@@ -252,51 +252,13 @@ test("session management fails safely on cloud reads and mutations", async () =>
   }
 });
 
-test("signed media routes fail closed before authorization and after loading a session", async () => {
-  for (const path of ["stream/route.ts", "master.m3u8/route.ts", "hls/[rendition]/[file]/route.ts"]) {
-    for (const ErrorClass of [PlaybackStorageError, SourceStorageError]) {
-      const error = new ErrorClass(); error.message = secret;
-      const f = fixture(path, { failAt: "authorize", error }); await unavailable(await invoke(f, "GET"), error.code);
-      assert.deepEqual(f.calls, ["authorize"]);
-    }
-    if (path.includes("master")) continue;
-    const f = fixture(path, { failAt: "transition", error: new PlaybackStorageError() });
-    await unavailable(await invoke(f, "GET")); assert.deepEqual(f.calls.slice(0, 3), ["authorize", "media", "transition"]);
-  }
-});
-
-test("heartbeat validation rejects overflow before persistence; authentication and terminal states remain enforced", async () => {
+test("heartbeat validation rejects overflow before persistence and requires authentication", async () => {
   for (const body of ['{"sequence":1,"positionSeconds":1e309,"paused":false}', "null", { sequence: 0, positionSeconds: 0, paused: false }]) {
     const f = fixture("route.ts"); assert.equal((await invoke(f, "PUT", body)).status, 400); assert.deepEqual(f.calls, []);
   }
   assert.equal((await invoke(fixture("route.ts", { user: null }), "PUT", {})).status, 401);
-  assert.equal((await invoke(fixture("token/route.ts", { session: null }))).status, 404);
-  const f = fixture("token/route.ts"); f.state.session.state = "stopped";
-  assert.equal((await invoke(f)).status, 409); assert.deepEqual(f.calls, ["get"]);
-  const valid = fixture("token/route.ts"); const renewed = await invoke(valid); assert.equal(renewed.status, 200); assert.deepEqual(JSON.parse((await renewed.json()).token), { deviceId: "device_one", revision: 2 }); assert.deepEqual(valid.calls, ["get", "rotate", "issue"]);
-  const invalid = fixture("stream/route.ts", { authorized: false }); assert.equal((await invoke(invalid, "GET")).status, 401); assert.deepEqual(invalid.calls, ["authorize"]);
 });
 
-test("delivery validates live session ownership, device, revision and revocation before looking up a source", async () => {
-  const payload = { userId: "viewer", deviceId: "device_one", revision: 2 };
-  let session = { deviceId: "device_one", tokenRevision: 2, state: "playing", sourceId: "source_one" };
-  let sourceReads = 0; let getError; let sourceError; let available = true;
-  const delivery = compile("../modules/playback/delivery.ts", {
-    "../library/client.ts": {}, "../persistence.ts": { ensureNoviSchema: async () => {} }, "../runtime.ts": {}, "../torbox/stream-guard.ts": {},
-    "./session-repository.ts": { D1PlaybackSessionRepository: class { async get(id, userId) { assert.equal(id, "session_one"); assert.equal(userId, "viewer"); if (getError) throw getError; return session; } } },
-    "./tokens.ts": { verifyPlaybackToken: async () => payload }, "./range.ts": {},
-    "../media-sources/cloud-store.ts": { sourceRecord: async () => { sourceReads++; if (sourceError) throw sourceError; return available ? { provider: "torbox", provider_key: "1:2" } : null; } },
-  });
-  const authorize = () => delivery.authorizedDelivery({}, new Request("https://novi.test/stream?token=signed"), "session_one");
-  assert.ok(await authorize()); assert.equal(sourceReads, 1);
-  for (const invalid of [null, { ...session, deviceId: "another_device" }, { ...session, tokenRevision: 3 }, ...["stopped", "completed", "failed", "expired"].map(state => ({ ...session, state }))]) {
-    const previous = session; session = invalid; assert.equal(await authorize(), null); session = previous;
-  }
-  assert.equal(sourceReads, 1, "rejected tokens must not resolve sources");
-  getError = new PlaybackStorageError(); await assert.rejects(authorize, PlaybackStorageError); getError = null;
-  sourceError = new SourceStorageError(); await assert.rejects(authorize, SourceStorageError); sourceError = null;
-  available = false; assert.equal(await authorize(), null, "unavailable source must never use a stale source mapping");
-});
 function playbackInfoFixture(failAt, options = {}) {
   const calls = [];
   const error = new PlaybackStorageError(); error.message = secret;
@@ -495,7 +457,7 @@ test("cloud device and direct-session lifecycle APIs work without a SQLite bindi
   for (const [path, method, body, status] of [
     ["route.ts", "PUT", { sequence: 1, positionSeconds: 85, paused: false }, 200],
     ["route.ts", "DELETE", undefined, 204], ["start/route.ts", "POST", undefined, 200],
-    ["token/route.ts", "POST", undefined, 200], ["direct-url/route.ts", "POST", undefined, 200],
+    ["direct-url/route.ts", "POST", undefined, 200],
     ["diagnostics/route.ts", "POST", { events: [] }, 204],
   ]) {
     const f = fixture(path, { noDatabase: true });
@@ -512,7 +474,7 @@ test("cloud device and direct-session lifecycle APIs work without a SQLite bindi
   assert.equal((await direct.invoke()).status, 201); assert.ok(direct.calls.includes("create"));
   const fallback = playbackInfoFixture(null, { noDatabase: true });
   const response = await fallback.invoke({ delivery: "novi" });
-  assert.equal(response.status, 503); assert.match((await response.json()).type, /worker_storage_unavailable$/);
+  assert.equal(response.status, 409, "Novi never relays or converts media"); assert.match((await response.json()).type, /cloud_feature_unsupported$/);
   assert.ok(!fallback.calls.includes("create") && !fallback.calls.includes("provider"));
 });
 

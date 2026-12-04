@@ -181,6 +181,20 @@ alone. The folder can later be zipped and set aside.
   imports. Skip Intro lookups gate on `serverStoreConfigured()`. The Supabase
   fixture now passes JSON `null` RPC arguments as SQL `NULL`, as PostgREST does.
   1,629 tests pass.
+- Part 3f: removed Novi delivery, the relay and conversion path that hosted
+  already refused. Playback always streams directly from TorBox: the playback
+  planner, session tokens, stream proxy, session HLS routes, transcode tracking,
+  the TorBox "stream directly" setting, Settings → Playback & transcoding, the
+  player's "Try streaming through Novi" fallback, local `/watch/local` targets
+  and the worker probes in Watch Now are archived. Subtitles never extract
+  embedded tracks and cache only in Supabase. The `noviDelivery` capability is
+  gone. The health check keeps its settings read through the playback settings.
+  1,570 tests pass.
+- Left for the final sweep: `r2SubtitleCache` (now used only by its unit test),
+  stale dependency stubs in `tests/cloud-playback-routes.test.mjs`, and modules
+  that were already unused before this work (`app/downloads/save-link.tsx`,
+  `modules/downloads/ticket.ts`, `modules/audiobooks/matching.ts`,
+  `modules/acquisition/{children,queue,season-files}.ts`).
 - Deferred to later steps: `modules/library/client`, `config`, `retention`
   (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the

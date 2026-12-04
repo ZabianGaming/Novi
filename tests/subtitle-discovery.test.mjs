@@ -285,17 +285,13 @@ test("Try another subtitle excludes what was shown and saves the new choice for 
   let resolvedWith = null; let saved = null;
   const cached = { vtt: VTT, source: "subdl", attempts: "", checkedAt: 0, subtitleId: "subdl:/subtitle/2/b", release: "old", tried: ["subdl:/subtitle/1/a", "subdl:/subtitle/2/b"] };
   const dependencies = {
-    "@/modules/deployment/profile": { deploymentMode: () => "cloud" },
-    "@/modules/deployment/capabilities": { unsupportedCloudResponse: () => new Response(null, { status: 409 }) },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/subtitles/client": { OpenSubtitlesClient: class {}, subtitleFromTorBox: () => assert.fail("Sidecars are not retried") },
     "@/modules/subtitles/config": { getSubtitleConfiguration: () => ({ configured: true, subDlConfigured: true, openSubtitlesConfigured: true }) },
     "@/modules/subtitles/subdl": { SubDlClient: class {} },
     "@/modules/subtitles/resolver": { resolveProviderSubtitle: async (input, providers, trace, options) => { resolvedWith = { input, options }; return { subtitle: { vtt: "WEBVTT\n\nnew", source: "opensubtitles", id: "opensubtitles:42", release: "The.Rookie.S05E03.1080p.WEBé" }, error: null }; } },
-    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => ({}), r2SubtitleCache: () => assert.fail(), readSubtitleCache: async () => cached, saveSubtitleTrack: async (_store, key, vtt, source, choice) => { saved = { key, vtt, source, choice }; }, saveSubtitleMiss: async () => assert.fail() },
+    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => ({}), readSubtitleCache: async () => cached, saveSubtitleTrack: async (_store, key, vtt, source, choice) => { saved = { key, vtt, source, choice }; }, saveSubtitleMiss: async () => assert.fail() },
     "@/modules/torbox/client": { TorBoxClient: class { async getDownload() { return { name: "The.Rookie.S05E03.1080p.AMZN.WEB-DL-NTb", files: [{ id: 3, name: "The.Rookie.S05E03.mkv" }] }; } async getEnglishSubtitleSource() { assert.fail("Sidecars are not retried"); } } },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
-    "@/modules/library/client": { LocalLibraryClient: class {} },
-    "@/modules/torbox/stream-guard": { getGuardedTorBoxSource: () => assert.fail() },
     "@/modules/observability/report-failure": { reportFailure: async () => {} },
   };
   const context = { exports: {}, Response, URL, URLSearchParams, Set, fetch, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };

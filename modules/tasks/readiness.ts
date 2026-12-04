@@ -34,7 +34,6 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
   if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", cloudPlaybackEnabled() ? Boolean(cloud.playback) : await exists("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') AND last_heartbeat_at < ? LIMIT 1", new Date(now.getTime() - 90_000).toISOString()));
   // Outside the maintenance window this needs no storage access and queues nothing.
   if (keys.has("maintenance.run-due")) ready.set("maintenance.run-due", maintenanceTickReady(now));
-  if (keys.has("playback.reconcile-transcodes")) ready.set("playback.reconcile-transcodes", await exists("SELECT 1 FROM transcode_jobs WHERE state IN ('starting','running') LIMIT 1"));
   return ready;
 }
 
@@ -82,7 +81,6 @@ export async function needsTaskMonitoring(database: D1Database) {
   ]);
   await ensureNoviSchema(database);
   if (cloud.jobs || cloud.sessions || cloud.event_backlog || cloud.catalog) return true;
-  if (await database.prepare("SELECT 1 FROM transcode_jobs WHERE state IN ('starting','running') LIMIT 1").first()) return true;
   if (!cloudPlaybackEnabled() && await database.prepare("SELECT 1 FROM playback_sessions WHERE state IN ('created','opening','ready','playing','paused') LIMIT 1").first()) return true;
   if (!cloudEventsEnabled() && await database.prepare("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL LIMIT 1").first()) return true;
   return process.env.NOVI_JOB_STORE !== "supabase" && Boolean(await database.prepare("SELECT 1 FROM job_runs WHERE state IN ('queued','retry','running') AND task_key IN (SELECT task_key FROM task_definitions WHERE enabled=1) LIMIT 1").first());

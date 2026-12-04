@@ -10,7 +10,6 @@ import { getRuntimeBindings } from "../modules/runtime.ts";
 import { returnTo } from "../modules/security/return-to.ts";
 import { LocalLibraryClient } from "../modules/library/client.ts";
 import { getLocalLibraryConfiguration } from "../modules/library/config.ts";
-import { loadTorBoxPlaybackSettings } from "../modules/torbox/playback-settings.ts";
 import { getSupabaseAuthConfiguration } from "../modules/accounts/supabase-config.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
@@ -86,7 +85,7 @@ test("cloud settings navigation omits local panes and stale local pane children 
     "../deployment-capabilities": { useDeploymentCapabilities: () => deploymentCapabilities() },
     "./settings-workspace.module.css": { default: {} },
     "./text-field-focus": { preventIndirectTextFieldFocus },
-    react: { createContext: () => ({ Provider: "context" }), useContext: () => "playback-transcoding", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "playback-transcoding" },
+    react: { createContext: () => ({ Provider: "context" }), useContext: () => "tasks", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "tasks" },
     "react/jsx-runtime": { jsx, jsxs: jsx },
   };
   const context = { exports: {}, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
@@ -97,7 +96,8 @@ test("cloud settings navigation omits local panes and stale local pane children 
   function walk(node) { if (!node || typeof node !== "object") return; if (Array.isArray(node)) return node.forEach(walk); if (node.type === "a") hrefs.push(node.props.href); walk(node.props?.children); }
   walk(tree);
   assert.ok(hrefs.includes("#torbox") && hrefs.includes("#profiles"));
-  for (const pane of ["playback-transcoding", "tasks"]) {
+  assert.ok(!hrefs.includes("#playback-transcoding"), "Novi no longer converts media, so it has no transcoding pane");
+  for (const pane of ["tasks"]) {
     assert.ok(!hrefs.includes(`#${pane}`));
     assert.equal(context.exports.SettingsPanel({ id: pane, children: "must never mount" }), null);
   }
@@ -117,32 +117,21 @@ test("cloud worker client refuses operations before network access even with loo
   }
 }));
 
-test("cloud direct setting overrides a saved local relay preference but still fails on storage outages", () => cloud(async () => {
-  globalThis.fetch = async () => Response.json([{ key: "torbox.playback.directStreamingEnabled", value: "false" }]);
-  assert.equal((await loadTorBoxPlaybackSettings()).directStreamingEnabled, true);
-  globalThis.fetch = async () => new Response(null, { status: 500 });
-  await assert.rejects(loadTorBoxPlaybackSettings(), /configuration|settings|storage/i);
-}));
 
-test("cloud subtitle lookup skips embedded worker extraction for stale clients without a direct flag", () => cloud(async () => {
-  let workerCalls = 0;
+test("subtitle lookup never extracts embedded tracks and checks the TorBox sidecar first", () => cloud(async () => {
   const dependencies = {
-    "@/modules/deployment/profile": { deploymentMode: () => "cloud" },
-    "@/modules/deployment/capabilities": { unsupportedCloudResponse: () => new Response(null, { status: 409 }) },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/subtitles/client": { subtitleFromTorBox: async () => "WEBVTT\n\n", SubtitleProviderError: class extends Error {} },
     "@/modules/subtitles/config": { getSubtitleConfiguration: () => ({ configured: false }) },
     "@/modules/subtitles/subdl": {},
     "@/modules/subtitles/resolver": { resolveProviderSubtitle: () => assert.fail("Providers are not configured") },
-    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => null, r2SubtitleCache: () => assert.fail("Cloud uses Supabase, not R2"), readSubtitleCache: async () => null, saveSubtitleTrack: async () => undefined, saveSubtitleMiss: async () => undefined },
+    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => null, readSubtitleCache: async () => null, saveSubtitleTrack: async () => undefined, saveSubtitleMiss: async () => undefined },
     "@/modules/torbox/client": { TorBoxClient: class { async getDownload() { return { name: "Example" }; } async getEnglishSubtitleSource() { return { url: "https://cdn.example/subtitle", format: "srt" }; } } },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
-    "@/modules/library/client": { LocalLibraryClient: class { async remoteEnglishSubtitle() { workerCalls++; assert.fail("Worker extraction"); } } },
-    "@/modules/torbox/stream-guard": { getGuardedTorBoxSource: () => assert.fail("Embedded source fetch") },
     "@/modules/observability/report-failure": { reportFailure: async () => {} },
   };
   const context = { exports: {}, Response, URL, fetch, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/api/v1/subtitles/english/route.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, context);
   const response = await context.exports.GET(new Request("https://novi.test/api/v1/subtitles/english?title=Example&mediaType=movie&torrentId=1&fileId=0"));
-  assert.equal(response.status, 200); assert.equal(response.headers.get("x-novi-subtitle-source"), "torbox-sidecar"); assert.equal(workerCalls, 0);
-  assert.equal((await context.exports.GET(new Request("https://novi.test/api/v1/subtitles/english?title=Example&mediaType=movie&assetId=local"))).status, 409);
+  assert.equal(response.status, 200); assert.equal(response.headers.get("x-novi-subtitle-source"), "torbox-sidecar");
+  assert.match(response.headers.get("x-novi-subtitle-attempts") ?? "", /embedded:skipped/);
 }));

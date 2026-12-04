@@ -5,7 +5,6 @@ import { freshPGlite } from './fixtures/pglite.mjs';
 import { D1ActivityRepository } from '../modules/observability/activity-repository.ts';
 import { ActivityStorageError } from '../modules/observability/cloud-store.ts';
 import { sanitizeActivityDetail } from '../modules/observability/types.ts';
-import { recordArtifactDiagnostic } from '../modules/playback/artifact-diagnostics.ts';
 import { createDefaultEventRegistry } from '../modules/events/default-registry.ts';
 import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
 
@@ -96,14 +95,6 @@ test('cloud activity and diagnostic authority is scoped, bounded, redacted and i
    assert.equal((await repo.list({sessionId:'session-alice',userId:'alice',limit:200})).length,200);
    assert.equal(await repo.appendDiagnostics([diagnostic('bob-diagnostic',{userId:'bob',sessionId:'session-bob'})]),1);
    assert.equal((await repo.list({sessionId:'session-alice',userId:'bob'})).length,0);
-  });
-  await t.test('artifact diagnostics suppress repeated initial responses, cap failures and never interrupt delivery',async()=>{
-   const session={id:'session-alice',userId:'alice',deviceId:'device',itemId:'item'};
-   await recordArtifactDiagnostic(local,session,'index.m3u8',200,5);await recordArtifactDiagnostic(local,session,'index.m3u8',200,5);
-   assert.equal((await repo.list({category:'playback-delivery'})).length,1);
-   for(let i=0;i<35;i++)await recordArtifactDiagnostic(local,session,'segment-00001.m4s',500,10);
-   assert.equal((await repo.list({category:'playback-delivery'})).length,30);
-   unavailable=true;await recordArtifactDiagnostic(local,session,'index.m3u8',500,10);unavailable=false;
   });
   await t.test('event activity consumers are idempotent without local storage',async()=>{
    const handler=createDefaultEventRegistry(local).consumers('library-item-updated.v1')[0][1];

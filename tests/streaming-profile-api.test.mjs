@@ -78,7 +78,14 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const request = (id, path, method = "GET", body, storedSession) => worker.fetch(new Request(`http://localhost${path}`, { method, headers: { "content-type": "application/json", ...(id ? { cookie: `sb-fixture-auth-token=base64-${storedSession ?? encode(session(id))}` } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) }), { DB: database, ASSETS: { fetch: async () => new Response("Not found", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     assert.equal((await request(null, "/api/v1/profiles/streaming")).status, 401);
     assert.deepEqual((await (await request(ids[0], "/api/v1/profiles/streaming")).json()).profile, { preset: "balanced", gbPerHour: 1, hdrPreference: "auto", releaseLanguage: "english" });
-    const body = { tvdbId: 1, title: "Example", year: "2020", mediaType: "movie", scope: "title", query: "Example 2020", runtimeMinutes: 60, phase: "torbox" };
+    globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
+    // Watch Now always selects for a registered playback device.
+    const sharedDevice = "device_cccccccccccccccccccccccccccccccc";
+    for (const id of ids) {
+      const registered = await request(id, "/api/v1/devices/register", "POST", { id: sharedDevice, name: "Browser", client: "Fixture", clientVersion: "1", profile: { supportsHdr10: false, maxWidth: 3840, maxHeight: 2160, directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"], conditions: [] }] } });
+      assert.equal(registered.status, 201, await registered.clone().text());
+    }
+    const body = { tvdbId: 1, title: "Example", year: "2020", mediaType: "movie", scope: "title", query: "Example 2020", runtimeMinutes: 60, phase: "torbox", deviceId: sharedDevice };
     const existing = await request(ids[0], "/api/v1/acquisition/watch", "POST", body);
     assert.equal(existing.status, 200); assert.match((await existing.json()).streamHref, /\/watch\/2\/1/);
     users.get(ids[0]).user_metadata.novi_streaming_profile={preset:"720p",gbPerHour:1.5,hdrPreference:"sdr"};
@@ -137,7 +144,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     releases[0].files.push({ id: 2, name: "Example.2020.1080p.sample.mp4", size: 0.5e9, mimetype: "video/mp4" }, { id: 3, name: "Example.2020.1080p.trailer.mp4", size: 1e9, mimetype: "video/mp4" }, { id: 4, name: "Example.2020.soundtrack.m4a", size: 1e9, mimetype: "audio/mp4" });
     const feature = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire" });
     assert.equal(feature.status, 200); assert.match((await feature.json()).streamHref, /\/watch\/5\/1/);
-    const polled = await request(ids[1], "/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=5&runtimeMinutes=60");
+    const polled = await request(ids[1], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=5&runtimeMinutes=60&deviceId=${sharedDevice}`);
     assert.equal(polled.status, 200); assert.match((await polled.json()).streamHref, /\/watch\/5\/1/);
     releases = [release(57, 2e9)];
     releases[0].files.push({ id: 2, name: "Example.2020.1080p.sample.mp4", size: 1e7, mimetype: "video/mp4" });
@@ -148,9 +155,6 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const excludedFeature = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, excludedSources: ["/watch/57/1"] });
     assert.equal(excludedFeature.status, 200);
     assert.match((await excludedFeature.json()).streamHref, /\/watch\/58\/1/);
-    releases = [release(6, 2e9)]; releases[0].name = "Example.2020.1080p.HEVC"; releases[0].files[0].name = "Example.2020.1080p.HEVC.mkv";
-    const compatibleFallback = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire", preferCompatible: true });
-    assert.equal(compatibleFallback.status, 200); assert.match((await compatibleFallback.json()).streamHref, /\/watch\/6\/1\?delivery=hls/); assert.equal(creates, 0);
     assert.equal((await request(ids[0], "/api/v1/profiles/streaming", "PUT", { preset: "balanced", gbPerHour: 0 })).status, 400);
     assert.equal((await request(null, "/api/v1/profiles/display-name", "PUT", { displayName: "Guest" })).status, 401);
     for (const displayName of ["", "   ", "x".repeat(61), "Name\nOther"]) assert.equal((await request(ids[0], "/api/v1/profiles/display-name", "PUT", { displayName })).status, 400);
@@ -172,7 +176,6 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(users.get(ids[1]).user_metadata.novi_streaming_profile, undefined);
     assert.equal((await request(ids[0], "/api/v1/profiles/streaming", "PUT", { ...hdrProfile, hdrPreference: "bad" })).status, 400);
 
-    globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
     Object.assign(process.env, { NOVI_MEDIA_WORKER_URL: "http://127.0.0.1:13991", NOVI_MEDIA_WORKER_TOKEN: "fixture" });
     const hdrDevice = "device_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", sdrDevice = "device_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     for (const [id, deviceId, hdr] of [[ids[0], hdrDevice, true], [ids[1], sdrDevice, false]]) {
@@ -234,7 +237,6 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     for (const path of [
       `/api/v1/playback/sessions/${outageSession.playSessionId}/direct-url`,
       `/api/v1/items/${resolved.canonicalItemId}/playback-info`,
-      `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=21&deviceId=${hdrDevice}`,
     ]) {
       const poll = path.includes("/acquisition/watch?");
       const failedLink = await request(ids[0], path, poll ? "GET" : "POST", poll ? undefined : { deviceId:hdrDevice, sourceId:resolved.sourceId });
@@ -267,9 +269,8 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const approvedRenewal = await request(ids[0], `/api/v1/playback/sessions/${approvedSession.playSessionId}/direct-url`, "POST");
     assert.equal(approvedRenewal.status, 200, await approvedRenewal.clone().text());
     delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
-    const privateFallback = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { ...credentialRequest, delivery:"novi", allowVideoStreamCopy:false, subtitleStreamIndex:"off" });
-    assert.equal(privateFallback.status, 201, await privateFallback.clone().text());
-    assert.equal((await privateFallback.text()).includes("fixture-torbox-key"), false);
+    const relay = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { ...credentialRequest, delivery:"novi", allowVideoStreamCopy:false, subtitleStreamIndex:"off" });
+    assert.equal(relay.status, 409, "Novi never relays media"); assert.equal((await relay.text()).includes("fixture-torbox-key"), false);
     credentialLinks = false;
     const resolvedResume = await request(ids[0], "/api/v1/playback/resolve", "POST", { href:"/watch/21/1?tvdbId=1&mediaType=movie&name=Example&resumeSource=1&resumePosition=123" });
     assert.equal(resolvedResume.status,200,await resolvedResume.clone().text());
@@ -292,36 +293,12 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     const uncheckedAudio = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", resumeBody);
     assert.equal(uncheckedAudio.status,201);
     assert.equal((await uncheckedAudio.json()).delivery,"torbox-direct");
-    const torboxSettingsPath="/api/v1/admin/torbox/settings";
-    assert.equal((await request(null,torboxSettingsPath)).status,401);
-    assert.equal((await request(ids[1],torboxSettingsPath,"PUT",{directStreamingEnabled:false})).status,403);
-    assert.equal((await (await request(ids[0],torboxSettingsPath)).json()).settings.directStreamingEnabled,true);
     const previewPath="/api/v1/acquisition/torbox/streams/21/1";
     assert.equal((await request(null,previewPath,"POST")).status,401);
     const directPreview=await request(ids[0],previewPath,"POST");
     assert.equal(directPreview.status,200,await directPreview.clone().text());
     assert.equal((await directPreview.json()).delivery,"torbox-direct");
-    const ongoingDirect=await (await request(ids[0],`/api/v1/items/${resolved.canonicalItemId}/playback-info`,"POST",{deviceId:hdrDevice,sourceId:resolved.sourceId})).json();
-    assert.equal((await request(ids[0],torboxSettingsPath,"PUT",{directStreamingEnabled:false})).status,200);
-    assert.equal((await (await request(ids[0],torboxSettingsPath)).json()).settings.directStreamingEnabled,false);
-    const offProps=await (await request(ids[0],"/api/v1/playback/resolve","POST",{href:"/watch/21/1?tvdbId=1&mediaType=movie&name=Example&resumeSource=1&resumePosition=123"})).json();
-    assert.equal(offProps.torboxDirectStreamingEnabled,false);
-    const forcedNovi=await request(ids[0],`/api/v1/items/${resolved.canonicalItemId}/playback-info`,"POST",{...resumeBody,delivery:"torbox-direct"});
-    assert.equal(forcedNovi.status,201,await forcedNovi.clone().text());
-    const routed=await forcedNovi.json();assert.equal(routed.delivery,"novi");assert.equal(routed.selectedSourceId,resolved.sourceId);
-    assert.match(routed.streamUrl||routed.masterPlaylistUrl,/^\/api\/v1\/playback\/sessions\//);
-    assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id=?").bind(routed.playSessionId).first()).position,123);
-    const previewLinkCalls=linkCalls;
-    const offPreview=await (await request(ids[0],previewPath,"POST")).json();
-    assert.equal(offPreview.delivery,"novi");assert.equal(offPreview.streamUrl,previewPath);assert.equal(linkCalls,previewLinkCalls);
-    assert.equal((await request(ids[0],`/api/v1/playback/sessions/${ongoingDirect.playSessionId}/direct-url`,"POST")).status,200,"existing direct sessions can renew after the default changes");
-    const offReleases=releases;releases=[release(52,1e9)];
-    const offAcquisition=await request(ids[0],"/api/v1/acquisition/watch","POST",{...body,phase:"acquire",directOnly:true,deviceId:hdrDevice});
-    assert.equal((await offAcquisition.json()).streamHref,"/watch/52/1","Novi routing does not reject the file solely for direct audio incompatibility");
-    releases=offReleases;
-    assert.equal((await request(ids[0],torboxSettingsPath,"PUT",{directStreamingEnabled:true})).status,200);
-    const onProps=await (await request(ids[0],"/api/v1/playback/resolve","POST",{href:"/watch/21/1?tvdbId=1&mediaType=movie&name=Example&resumeSource=1&resumePosition=123"})).json();
-    assert.equal(onProps.torboxDirectStreamingEnabled,true);
+    assert.equal((await request(ids[0],previewPath)).status,405,"Novi never proxies TorBox files");
     const beforeDirectSelection = releases;
     const directSelection = { ...body, phase:"acquire", directOnly:true, preferCompatible:true, deviceId:hdrDevice };
     assert.equal((await request(ids[0], "/api/v1/acquisition/watch", "POST", { ...directSelection, directOnly:"yes" })).status,400);
@@ -351,42 +328,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     excludedMovie.delete("excludedSources");
     assert.equal((await (await request(ids[0],`/api/v1/acquisition/watch?${excludedMovie}`)).json()).streamHref,undefined);
     assert.equal(workerCalls,beforePackProbe,"known unsupported containers must not consume probe retries");
-    resumeProbeMode = "audio-conversion";
     releases = beforeDirectSelection;
-    const sameFileCompatible = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { ...resumeBody, delivery:"novi" });
-    assert.equal(sameFileCompatible.status,201,await sameFileCompatible.clone().text());
-    const sameFileSession = await sameFileCompatible.json();
-    assert.equal(sameFileSession.selectedSourceId,resolved.sourceId);assert.equal(sameFileSession.method,"audio-transcode");
-    assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id = ?").bind(sameFileSession.playSessionId).first()).position,123);
     resumeProbeMode = null;
     delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
-    const pinned = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { delivery: "novi", deviceId: hdrDevice, sourceId: resolved.sourceId, allowVideoStreamCopy: false, startPositionSeconds: 123, subtitleStreamIndex: "off" });
-    assert.equal(pinned.status, 201, await pinned.clone().text());
-    const pinnedSession = await pinned.json();
-    assert.equal(pinnedSession.selectedSourceId, "source_torbox_21_1"); assert.equal(pinnedSession.method, "video-transcode");
-    assert.equal((await database.prepare("SELECT position_seconds AS position FROM playback_sessions WHERE id = ?").bind(pinnedSession.playSessionId).first()).position, 123);
-    const hdrConversion = await request(ids[0], `/api/v1/items/${resolved.canonicalItemId}/playback-info`, "POST", { delivery: "novi", deviceId: hdrDevice, sourceId: "source_torbox_20_1", allowVideoStreamCopy: false, subtitleStreamIndex: "off" });
-    assert.equal(hdrConversion.status, 409);
-    assert.ok((await hdrConversion.json()).reasons.some(reason => reason.code === "hdr-conversion-unavailable"));
-    releases = [release(22, 1e9), release(21, 1e9)];
-    const mislabelled = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice });
-    const rejection = await mislabelled.json(); assert.equal(rejection.state, "incompatible"); assert.equal(rejection.rejectedSource, "/watch/22/1");
-    const diagnostic = activity.filter(record => record.eventType === "playback.source.incompatible" && record.deviceId === sdrDevice).at(-1);
-    assert.equal(diagnostic.detail.format, "hdr10");
-    assert.equal(diagnostic.detail.video.width, 1920);
-    const retry = await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, deviceId: sdrDevice, excludedSources: [rejection.rejectedSource] });
-    assert.match((await retry.json()).streamHref, /\/watch\/21\/1/);
-
-    releases = [release(30, 2e9), release(31, 1e9)];
-    releases[0].name = "Example.S01.1080p.H264.AAC";
-    releases[0].files = [{ id: 1, name: "Example.S01E01.1080p.mp4", size: 1e9, mimetype: "video/mp4" }, { id: 2, name: "Example.S01E02.1080p.mp4", size: 1e9, mimetype: "video/mp4" }];
-    releases[1].name = "Example.S01E01.1080p.H264.AAC"; releases[1].files[0].name = "Example.S01E01.1080p.mp4";
-    const episodeBody = { ...body, mediaType: "series", season: 1, episode: 1, query: "Example S01E01", deviceId: sdrDevice };
-    const packRejected = await (await request(ids[1], "/api/v1/acquisition/watch", "POST", episodeBody)).json();
-    assert.equal(packRejected.rejectedSource, "/watch/30/1");
-    const episodeQuery = new URLSearchParams({ title: "Example", mediaType: "series", season: "1", episode: "1", jobId: "30", runtimeMinutes: "60", deviceId: sdrDevice, excludedSources: JSON.stringify([packRejected.rejectedSource]) });
-    const packRetry = await (await request(ids[1], `/api/v1/acquisition/watch?${episodeQuery}`)).json();
-    assert.match(packRetry.streamHref, /\/watch\/31\/1/);
     releases = [{ ...release(40, 1e9), files: [], download_finished: false, download_state: "downloading", progress: 0.1 }];
     const pending = await (await request(ids[1], "/api/v1/acquisition/watch", "POST", { ...body, phase: "acquire", deviceId: sdrDevice })).json();
     assert.equal(pending.state, "preparing"); assert.equal(pending.jobId, "40");
@@ -394,7 +338,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     releases = [];
     const deleted = await request(ids[1], "/api/v1/acquisition/watch", "POST", body);
     assert.equal(deleted.status, 202); assert.equal((await deleted.json()).state, "missing");
-    const missingJob = await request(ids[1], "/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=6&runtimeMinutes=60");
+    const missingJob = await request(ids[1], `/api/v1/acquisition/watch?title=Example&year=2020&mediaType=movie&jobId=6&runtimeMinutes=60&deviceId=${sharedDevice}`);
     assert.equal(missingJob.status, 200); assert.equal((await missingJob.json()).state, "missing");
     const {assignSearchProfile}=await import("../modules/profiles/search-profiles.ts");
     await assignSearchProfile(database,ids[1],"compact");

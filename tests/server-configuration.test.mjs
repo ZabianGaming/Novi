@@ -6,7 +6,6 @@ const original = Object.fromEntries(names.map((key) => [key, process.env[key]]))
 Object.assign(process.env, { SUPABASE_URL: "https://configuration.example.test", SUPABASE_SECRET_KEY: "server-secret-test-key", NOVI_SERVER_ID: "test-family", NOVI_CONFIG_ENCRYPTION_KEY: "cloud-config-encryption-test-key-32", TORBOX_API_KEY: "environment-key" });
 const store = await import("../modules/settings/server-configuration.ts");
 const runtime = await import("../modules/settings/runtime-configuration.ts");
-const { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } = await import("../modules/torbox/playback-settings.ts");
 const { loadConnectionSettings } = await import("../modules/network/connections.ts");
 const { loadPlaybackSettings, PLAYBACK_SETTINGS_KEY } = await import("../modules/playback/settings.ts");
 const originalFetch = globalThis.fetch;
@@ -98,9 +97,8 @@ test("Supabase settings preserve encryption, scope and defaults", async (t) => {
     await store.writeServerConfiguration(null, { "network.connections.v1": JSON.stringify({ serverName: "Cloud family", lanUrls: ["https://lan.example"] }) });
     const connection = await loadConnectionSettings();
     assert.equal(connection.serverName, "Cloud family"); assert.deepEqual(connection.lanUrls, [], "hosted Novi has no LAN addresses");
-    await store.writeServerConfiguration(null, { [TORBOX_PLAYBACK_SETTINGS_KEY]: "false", [PLAYBACK_SETTINGS_KEY]: JSON.stringify({ maximumTranscodes: 5 }) });
-    assert.equal((await loadTorBoxPlaybackSettings()).directStreamingEnabled, false);
-    assert.equal((await loadPlaybackSettings()).maximumTranscodes, 5);
+    await store.writeServerConfiguration(null, { [PLAYBACK_SETTINGS_KEY]: JSON.stringify({ preferConservativeFormats: false }) });
+    assert.equal((await loadPlaybackSettings()).preferConservativeFormats, false);
   });
   await t.test("outages preserve the environment without leaking upstream errors", async () => {
     fail = true;
