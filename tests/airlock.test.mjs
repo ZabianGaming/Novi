@@ -108,13 +108,15 @@ export function airlockFixture(series = false, compact = false) {
 test("AirLock UI waits for provider confirmation, saves through normal acquisition and releases without acquiring", async () => {
   const f = airlockFixture();
   try {
-    await new Promise(resolve => setTimeout(resolve, 20));
+    // Wait on the outcome rather than a fixed delay, so a busy machine cannot fail the test.
+    const settled = async (condition) => { for (const started = Date.now(); !condition() && Date.now() - started < 3000;) await new Promise(resolve => setTimeout(resolve, 5)); };
     const button = () => f.find(node => node.props?.role === "switch")[0];
+    await settled(() => button()?.props.disabled === false);
     assert.equal(button().props["aria-checked"], false); assert.equal(button().props.disabled, false);
-    button().props.onClick(); await new Promise(resolve => setTimeout(resolve, 30));
+    button().props.onClick(); await settled(() => button().props["aria-checked"] === true && f.calls.filter(call => call.action === "status").length >= 4);
     assert.equal(button().props["aria-checked"], true); assert.equal(f.acquisitionCount(), 1);
     assert.ok(f.calls.filter(call => call.action === "status").length >= 4, "polls stale metadata");
-    button().props.onClick(); await new Promise(resolve => setTimeout(resolve, 30));
+    button().props.onClick(); await settled(() => button().props["aria-checked"] === false && f.calls.some(call => call.action === "release"));
     assert.equal(button().props["aria-checked"], false); assert.equal(f.acquisitionCount(), 1);
     assert.deepEqual(f.calls.filter(call => call.action !== "status").map(call => [call.action, call.torrentId]), [["save", 1], ["release", 1]]);
   } finally { f.cleanup(); }

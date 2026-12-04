@@ -16,14 +16,8 @@ export function progressKey(mediaType: "series" | "movie", tvdbId: number, seaso
     ? `series:${tvdbId}:s${seasonNumber}:e${episodeNumber}`
     : `${mediaType}:${tvdbId}`;
 }
-export const PROGRESS_UPSERT_SQL = "INSERT INTO playback_progress (user_id, progress_key, tvdb_id, media_type, name, year, imdb_id, season_number, episode_number, episode_tvdb_id, episode_name, image_url, playback_href, position_seconds, duration_seconds, completed, watched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, progress_key) DO UPDATE SET name = excluded.name, year = excluded.year, imdb_id = excluded.imdb_id, episode_tvdb_id = excluded.episode_tvdb_id, episode_name = excluded.episode_name, image_url = excluded.image_url, playback_href = excluded.playback_href, position_seconds = excluded.position_seconds, duration_seconds = excluded.duration_seconds, completed = excluded.completed, watched_at = excluded.watched_at WHERE excluded.watched_at >= playback_progress.watched_at";
 
 export type ProgressRecord = NonNullable<ReturnType<typeof validProgress>>;
-
-/** Bind one validated record in the exact column order PROGRESS_UPSERT_SQL declares. */
-export function progressBindings(userId: string, item: ProgressRecord) {
-  return [userId, item.key, item.tvdbId, item.mediaType, item.name, item.year, item.imdbId, item.seasonNumber, item.episodeNumber, item.episodeTvdbId, item.episodeName, item.imageUrl, item.playbackHref, item.positionSeconds, item.durationSeconds, item.completed ? 1 : 0, item.watchedAt];
-}
 
 export function validProgress(value: unknown) {
   if (!value || typeof value !== "object") return null; const item = value as Record<string, unknown>;

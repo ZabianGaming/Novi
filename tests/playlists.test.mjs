@@ -1,38 +1,43 @@
+import "./fixtures/register.mjs";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { createLocalD1 } from "../services/local-d1.mjs";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 import { addPlaylistItem, createPlaylist, deletePlaylist, getPlaylist, listPlaylists, removePlaylistItem, renamePlaylist, validateItem, validateName } from "../modules/playlists/store.ts";
 
 const item = { mediaType: "movie", mediaId: "123", title: "Test movie", imageUrl: "https://example.com/poster.jpg", year: "2026", overview: "Test synopsis" };
 const missing = (error) => error.status === 404;
-test("playlists persist, isolate users, deduplicate items and delete children", async () => {
-  const root = await mkdtemp(join(tmpdir(), "novi-playlists-")); const path = join(root,"test.sqlite3"); let database = createLocalD1(path);
-  const previous = globalThis.__NOVI_RUNTIME_BINDINGS__; globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
-  try {
-    const alice = await createPlaylist("alice","Favorites"); const bob = await createPlaylist("bob","Favorites");
-    await addPlaylistItem("alice",alice.id,item); await addPlaylistItem("alice",alice.id,{...item,mediaId:"000123"});
-    assert.equal((await getPlaylist("alice",alice.id)).items.length,1);
-    assert.equal((await listPlaylists("alice",item))[0].containsItem,true);
-    assert.deepEqual((await listPlaylists("bob")).map(p=>p.id),[bob.id]);
-    await assert.rejects(getPlaylist("bob",alice.id),missing);
-    await assert.rejects(renamePlaylist("bob",alice.id,"Stolen"),missing);
-    await assert.rejects(addPlaylistItem("bob",alice.id,{...item,mediaId:"456"}),missing);
-    await assert.rejects(removePlaylistItem("bob",alice.id,item),missing);
-    await assert.rejects(deletePlaylist("bob",alice.id),missing);
-    assert.equal((await getPlaylist("alice",alice.id)).items.length,1);
-    await renamePlaylist("alice",alice.id,"Keep forever");
-    database.close(); database = createLocalD1(path); globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
-    const saved = await getPlaylist("alice",alice.id); assert.equal(saved.playlist.name,"Keep forever"); assert.equal(saved.items[0].overview,item.overview);
-    await addPlaylistItem("alice",alice.id,{...item,mediaType:"series"});
-    await removePlaylistItem("alice",alice.id,item); assert.equal((await getPlaylist("alice",alice.id)).items[0].mediaType,"series");
-    await deletePlaylist("alice",alice.id);
-    assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM user_playlist_items WHERE playlist_id=?").bind(alice.id).first()).count,0);
-    await assert.rejects(getPlaylist("alice",alice.id),missing); assert.equal((await listPlaylists("bob")).length,1);
-    await assert.rejects(createPlaylist("","Denied"),(error)=>error.status===401);
-  } finally { globalThis.__NOVI_RUNTIME_BINDINGS__ = previous; database.close(); await rm(root,{recursive:true,force:true}); }
+const alice = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const bob = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+test("playlists persist, isolate users, deduplicate items and delete children", async (t) => {
+  const supabase = await supabaseFixture();
+  const restore = supabase.install();
+  t.after(async () => { restore(); await supabase.close(); });
+  for (const id of [alice, bob]) await supabase.addUser(id);
+  const as = (id, run) => supabase.as(id, run);
+  const mine = await as(alice, () => createPlaylist(alice, "Favorites")); const theirs = await as(bob, () => createPlaylist(bob, "Favorites"));
+  await as(alice, async () => { await addPlaylistItem(alice, mine.id, item); await addPlaylistItem(alice, mine.id, { ...item, mediaId: "000123" }); });
+  assert.equal((await as(alice, () => getPlaylist(alice, mine.id))).items.length, 1, "a padded ID is the same title");
+  assert.equal((await as(alice, () => listPlaylists(alice, item)))[0].containsItem, true);
+  assert.deepEqual((await as(bob, () => listPlaylists(bob))).map((playlist) => playlist.id), [theirs.id]);
+  await as(bob, async () => {
+    await assert.rejects(getPlaylist(bob, mine.id), missing);
+    await assert.rejects(renamePlaylist(bob, mine.id, "Stolen"), missing);
+    await assert.rejects(addPlaylistItem(bob, mine.id, { ...item, mediaId: "456" }), missing);
+    await assert.rejects(removePlaylistItem(bob, mine.id, item), missing);
+    await assert.rejects(deletePlaylist(bob, mine.id), missing);
+    await assert.rejects(createPlaylist(alice, "Denied"), (error) => error.status === 409, "an account cannot write as another account");
+  });
+  await as(alice, async () => {
+    assert.equal((await getPlaylist(alice, mine.id)).items.length, 1);
+    await renamePlaylist(alice, mine.id, "Keep forever");
+    const saved = await getPlaylist(alice, mine.id); assert.equal(saved.playlist.name, "Keep forever"); assert.equal(saved.items[0].overview, item.overview);
+    await addPlaylistItem(alice, mine.id, { ...item, mediaType: "series" });
+    await removePlaylistItem(alice, mine.id, item); assert.equal((await getPlaylist(alice, mine.id)).items[0].mediaType, "series");
+    await deletePlaylist(alice, mine.id);
+    await assert.rejects(getPlaylist(alice, mine.id), missing);
+  });
+  assert.equal((await supabase.pg.query("select count(*)::int as n from public.novi_playlist_items where playlist_id = $1", [mine.id])).rows[0].n, 0, "items are deleted with their playlist");
+  assert.equal((await as(bob, () => listPlaylists(bob))).length, 1);
 });
 test("playlist validation rejects malformed and oversized inputs", () => {
   for (const name of [null,"", " ",[],"x".repeat(121)]) assert.throws(()=>validateName(name));

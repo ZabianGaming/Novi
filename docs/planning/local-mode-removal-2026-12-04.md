@@ -153,6 +153,14 @@ alone. The folder can later be zipped and set aside.
   task and the `NOVI_BACKUP_STORE` switch) and Settings → Network & connections.
   Both were blocked or hidden in the hosted app; hosted relies on Supabase
   backups. 1,640 tests pass.
+- Part 3b: added `tests/fixtures/supabase.mjs`, a Supabase stand-in that applies
+  every migration to PGlite and answers supabase-js through a PostgREST-compatible
+  handler (filters, embeds, upserts, counts, RPC, `auth/v1/user`) with real
+  row-level security. Playlists, watchlist, playback progress, Continue Watching
+  and audiobook follows/progress/bookmarks now always use Supabase; test mode
+  keeps its sign-in bypass but acts as a fixed UUID test account through the
+  fixture (`NOVI_TEST_SUPABASE_TOKEN`). Eight tests moved from SQLite to the
+  production Supabase path. 1,645 tests pass.
 - Deferred to later steps: `modules/library/client`, `config`, `retention`
   (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the

@@ -5,6 +5,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { parse as parseYaml } from "yaml";
 import { parse as parseHtml } from "node-html-parser";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 
 async function request(path = "/", accept = "text/html", bindings = {}) {
   const workerUrl = new URL("../dist/server/index.js", import.meta.url);
@@ -61,9 +62,11 @@ test("keeps the architecture module catalog aligned with runtime capabilities", 
 });
 
 test("renders the independent Books experience with real metadata links", async () => {
+  const supabase = await supabaseFixture(); const restoreSupabase = await supabase.useAsTestAccount();
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async (input) => {
-    const url = String(input);
+  globalThis.fetch = async (input, init) => {
+    const url = String(input?.url ?? input);
+    if (url.startsWith(supabase.url)) return originalFetch(input, init);
     if (url.includes("openlibrary.org/trending/weekly.json")) return Response.json({ works: [{ key: "/works/OL123W", title: "Fixture Book", author_name: ["Fixture Author"], author_key: ["OL456A"], first_publish_year: 2024, cover_i: 789, subject: ["Adventure"], edition_count: 4 }] });
     throw new Error(`Unexpected fetch: ${url}`);
   };
@@ -76,7 +79,7 @@ test("renders the independent Books experience with real metadata links", async 
     assert.match(html, /Fixture Book/);
     assert.match(html, /href="\/books\/OL123W"/);
     assert.match(html, /Books from Authors You Follow/);
-  } finally { globalThis.fetch = originalFetch; }
+  } finally { globalThis.fetch = originalFetch; restoreSupabase(); await supabase.close(); }
 });
 
 test("renders a book detail route without passing event handlers across the server boundary", async () => {
@@ -132,7 +135,7 @@ test("keeps playback progress behind durable account-scoped storage", async () =
   const response = await request("/api/v1/playback/progress", "application/json");
   assert.equal(response.status, 503);
   const body = await response.json();
-  assert.equal(body.detail, "Playback progress storage is unavailable.");
+  assert.equal(body.detail, "Personal data storage is not configured.");
   assert.doesNotMatch(JSON.stringify(body), /localStorage|cookie|token/i);
 });
 

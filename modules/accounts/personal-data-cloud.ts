@@ -10,10 +10,11 @@ export class PersonalDataError extends Error {
 }
 export async function clientFor(userId: string): Promise<SupabaseClient> {
   const client = await createSupabaseServerClient();
-  const actor = client && await getNoviUser(client);
+  if (!client) throw new PersonalDataError(503, "Personal data storage is not configured.");
+  const actor = await getNoviUser(client);
   if (!actor) throw new PersonalDataError(401, "Sign in to access personal data.");
   if (actor.id !== userId) throw new PersonalDataError(409, "The signed-in account changed. Retry under the original account.");
-  return client!;
+  return client;
 }
 export function checked<T>({ data, error }: { data: T; error: { code?: string } | null }): T {
   if (error) throw new PersonalDataError(503, ["PGRST202", "PGRST205", "42P01", "42703"].includes(error.code || "") ? "Supabase personal-data tables or functions are not ready. Run the relevant SQL setup from supabase/migrations in the project's SQL Editor." : "Supabase personal-data storage is unavailable. Retry shortly.");

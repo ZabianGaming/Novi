@@ -20,6 +20,11 @@
   (local file lookup, library imports, keep-on-disk queueing and the worker
   tick), and archived the library folder, naming and settings modules and
   audiobook requests. Hosted Watch Now is unchanged.
+- Playlists, watchlist, playback progress, Continue Watching and audiobook
+  follows and progress now only use Supabase; their local SQLite copies are
+  gone. Tests run these features against the real Supabase migrations through a
+  new PGlite-backed Supabase test fixture, so they check the code production
+  runs, including row-level security.
 - Archived Config Backups and Settings → Network & connections, both local-server
   features that were hidden in the hosted app. Hosted data is backed up by
   Supabase.
