@@ -2,11 +2,9 @@ import * as deploymentProfile from "../modules/deployment/profile.ts";
 import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { freshPGlite } from "./fixtures/pglite.mjs";
-import { createLocalD1 } from "../services/local-d1.mjs";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 import { saveVersions, readVersions, versionItemKey } from "../modules/acquisition/version-store.ts";
 import { findCachedRelease } from "../modules/acquisition/cache-priority.ts";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
@@ -22,6 +20,14 @@ const scope = "a".repeat(64), item = "item_movie_tvdb_1";
 const hash = index => index.toString(16).padStart(40, "0");
 const candidate = index => ({ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: `unsafe-${index}`, title: `Example.2020.1080p.H264.AAC.${index}.mp4`, size: 1e9, categories: [2000], seeders: 100, peers: 0, grabs: 0, publishedAt: null, sourceUrl: `https://private.fixture/?apikey=secret-${index}` });
 const versions = (...ids) => ids.map(index => ({ hash: hash(index), candidate: candidate(index) }));
+/** Runs `work` with the app's server store pointed at a fresh Supabase fixture. */
+async function withSupabase(work) {
+  const supabase = await supabaseFixture();
+  const original = Object.fromEntries(Object.keys(supabase.env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, supabase.env); const uninstall = supabase.install();
+  try { return await work(supabase); }
+  finally { uninstall(); await supabase.close(); for (const [key, value] of Object.entries(original)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
+}
 
 test("three cached choices preserve ranking and deduplicate aliases without adding torrents", async () => {
   const ranked = [1, 1, 2, 3, 4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` }));
@@ -30,25 +36,18 @@ test("three cached choices preserve ranking and deduplicate aliases without addi
   assert.equal(found.selected.candidate, ranked[0]);
 });
 
-test("local shortlist and durable rejection survive reopening; metadata excludes acquisition URLs", async () => {
-  const root = await mkdtemp(join(tmpdir(), "novi-versions-")), previous = process.env.NOVI_SOURCE_STORE;
-  process.env.NOVI_SOURCE_STORE = "local";
-  let db = createLocalD1(join(root, "state.sqlite"));
-  try {
-    await saveVersions(db, scope, item, versions(1, 2, 3));
-    await saveVersions(db, scope, item, [], hash(1));
-    await saveVersions(db, scope, item, versions(1, 3, 4));
-    const rows = await readVersions(db, scope, item);
-    assert.equal(rows.find(row => row.hash === hash(1)).rejected, true);
-    assert.ok(rows.filter(row => !row.rejected).length <= 3);
-    assert.doesNotMatch(JSON.stringify(rows), /apikey|secret|unsafe-|sourceUrl/);
-    assert.deepEqual(await readVersions(db, "b".repeat(64), item), []);
-    assert.deepEqual(await readVersions(db, scope, "item_movie_tvdb_2"), []);
-    await db.close(); db = createLocalD1(join(root, "state.sqlite"));
-    assert.equal((await readVersions(db, scope, item)).find(row => row.hash === hash(1)).rejected, true);
-    assert.equal(versionItemKey({ tvdbId: 1, mediaType: "series", season: 2, episode: 3 }), "item_series_tvdb_1_s2_e3");
-  } finally { await db.close(); if (previous === undefined) delete process.env.NOVI_SOURCE_STORE; else process.env.NOVI_SOURCE_STORE = previous; await rm(root, { recursive: true, force: true }); }
-});
+test("shortlist and durable rejection are kept per account and title; metadata excludes acquisition URLs", () => withSupabase(async () => {
+  await saveVersions(undefined, scope, item, versions(1, 2, 3));
+  await saveVersions(undefined, scope, item, [], hash(1));
+  await saveVersions(undefined, scope, item, versions(1, 3, 4));
+  const rows = await readVersions(undefined, scope, item);
+  assert.equal(rows.find(row => row.hash === hash(1)).rejected, true);
+  assert.ok(rows.filter(row => !row.rejected).length <= 3);
+  assert.doesNotMatch(JSON.stringify(rows), /apikey|secret|unsafe-|sourceUrl/);
+  assert.deepEqual(await readVersions(undefined, "b".repeat(64), item), []);
+  assert.deepEqual(await readVersions(undefined, scope, "item_movie_tvdb_2"), []);
+  assert.equal(versionItemKey({ tvdbId: 1, mediaType: "series", season: 2, episode: 3 }), "item_series_tvdb_1_s2_e3");
+}));
 
 test("Supabase schema is repeatable, service-only and keeps rejection tombstones while bounding active choices", async () => {
   const pg = freshPGlite();
@@ -73,8 +72,9 @@ test("Supabase schema is repeatable, service-only and keeps rejection tombstones
 });
 
 test("acquisition saves three, verifies cached backups without adding them and switches without another indexer search", async () => {
-  const root = await mkdtemp(join(tmpdir(), "novi-versions-flow-")), db = createLocalD1(join(root, "state.sqlite"));
-  const previous = process.env.NOVI_SOURCE_STORE; process.env.NOVI_SOURCE_STORE = "local";
+  const supabase = await supabaseFixture(), db = undefined;
+  const original = Object.fromEntries(Object.keys(supabase.env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, supabase.env); const uninstall = supabase.install();
   let searches = 0, cacheChecks = 0, enabled = false, nearTarget = true;
   const downloads = new Map(), submissions = [];
   const dependencies = {
@@ -151,5 +151,5 @@ test("acquisition saves three, verifies cached backups without adding them and s
     enabled = true;
     await exports.submitBestTorrent(torbox, input, false);
     assert.ok(searches > beforeSwitch, "changed format preference must not blindly reuse the prior shortlist");
-  } finally { await db.close(); if (previous === undefined) delete process.env.NOVI_SOURCE_STORE; else process.env.NOVI_SOURCE_STORE = previous; await rm(root,{recursive:true,force:true}); }
+  } finally { uninstall(); await supabase.close(); for (const [key, value] of Object.entries(original)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; } }
 });

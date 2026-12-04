@@ -3,16 +3,13 @@ import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import vm from "node:vm";
 import ts from "typescript";
 import * as myContent from "../modules/my-content/library.ts";
 import { parsePlaybackTarget } from "../app/watch/playback-target.ts";
 
 function compile(path, dependencies = {}) {
-  const context = { exports: {}, Response, Request, URL, URLSearchParams, require(name) { if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
+  const context = { exports: {}, Response, Request, URL, URLSearchParams, require(name) { if (name.includes("/deployment/server-store")) return { serverStoreConfigured: () => true }; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
     assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name];
   } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
@@ -65,22 +62,21 @@ test("missing, released or non-video web files are not found and never registere
   }
 });
 
-test("custom sources are stored under web keys in the local catalog", async () => {
-  const names = ["NOVI_SOURCE_STORE", "NOVI_CATALOG_STORE"]; const previous = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-  for (const name of names) delete process.env[name];
-  const { createLocalD1 } = await import("../services/local-d1.mjs");
+test("custom sources are stored under web keys in the catalog", async () => {
+  const { supabaseFixture } = await import("./fixtures/supabase.mjs");
+  const supabase = await supabaseFixture();
+  const previous = Object.fromEntries(Object.keys(supabase.env).map((name) => [name, process.env[name]]));
+  Object.assign(process.env, supabase.env); const uninstall = supabase.install();
   const { registerCustomPlaybackSource } = await import("../modules/media-sources/transient-registration.ts");
-  const root = await mkdtemp(join(tmpdir(), "novi-my-content-"));
-  const database = createLocalD1(join(root, "novi.sqlite3"));
   try {
-    assert.equal(await registerCustomPlaybackSource(database, { webId: 12, fileId: 0, title: "Song", fileName: "Song.mp4" }), "item_custom_web_12_0");
-    const source = await database.prepare("SELECT id, item_id, provider, provider_key, fingerprint, container FROM media_sources WHERE id = ?").bind("source_torbox_web_12_0").first();
+    assert.equal(await registerCustomPlaybackSource(undefined, { webId: 12, fileId: 0, title: "Song", fileName: "Song.mp4" }), "item_custom_web_12_0");
+    const source = (await supabase.pg.query("SELECT id, item_id, provider, provider_key, fingerprint, container FROM novi_media_sources WHERE id = $1", ["source_torbox_web_12_0"])).rows[0];
     assert.deepEqual({ ...source }, { id: "source_torbox_web_12_0", item_id: "item_custom_web_12_0", provider: "torbox", provider_key: "web:12:0", fingerprint: "torbox:web:12:0", container: "mp4" });
-    const item = await database.prepare("SELECT kind, preferred_title FROM library_items WHERE id = ?").bind("item_custom_web_12_0").first();
+    const item = (await supabase.pg.query("SELECT kind, preferred_title FROM novi_catalog_items WHERE id = $1", ["item_custom_web_12_0"])).rows[0];
     assert.deepEqual({ ...item }, { kind: "movie", preferred_title: "Song" });
-    assert.equal((await database.prepare("SELECT COUNT(*) AS n FROM external_ids WHERE item_id = ?").bind("item_custom_web_12_0").first()).n, 0);
+    assert.equal((await supabase.pg.query("SELECT count(*)::int AS n FROM novi_catalog_external_ids WHERE item_id = $1", ["item_custom_web_12_0"])).rows[0].n, 0);
   } finally {
-    database.close(); await rm(root, { recursive: true, force: true });
+    uninstall(); await supabase.close();
     for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
   }
 });

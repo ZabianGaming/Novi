@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { freshPGlite } from "./fixtures/pglite.mjs";
-import { createLocalD1 } from "../services/local-d1.mjs";
-import { ensureNoviSchema } from "../modules/persistence.ts";
-import { maintenanceReadiness, acquisitionTickReadiness, markAcquisitionReconciled } from "../modules/tasks/readiness.ts";
-import { requestAcquisitionReconciliation } from "../modules/tasks/wake.ts";
 
 test("cloud readiness is server scoped, read only, respects leases/backoff and denies browsers", async () => {
   const db = freshPGlite();
@@ -67,24 +61,4 @@ test("cloud readiness is server scoped, read only, respects leases/backoff and d
       await assert.rejects(ready, /permission denied/);
     }
   } finally { await db.close(); }
-});
-
-test("local readiness skips idle jobs and preserves events, transcodes and reconciliation", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "novi-readiness-"));
-  const database = createLocalD1(join(directory, "db.sqlite"));
-  try {
-    await ensureNoviSchema(database);
-    const now = new Date();
-    const keys = new Set(["events.dispatch", "playback.expire-sessions", "playback.reconcile-transcodes"]);
-    assert.ok([...(await maintenanceReadiness(database, keys, now)).values()].every(value => value === false));
-    assert.equal((await acquisitionTickReadiness(database)).needed, false);
-    await database.prepare(`INSERT INTO event_outbox (id,event_type,event_version,aggregate_type,aggregate_id,audience,correlation_id,payload_json,created_at,next_attempt_at) VALUES ('ready','library-item-updated.v1',1,'library-item','one','system','check','{}',?,?)`).bind(now.toISOString(), now.toISOString()).run();
-    assert.equal((await maintenanceReadiness(database, keys, now)).get("events.dispatch"), true);
-    markAcquisitionReconciled(database);
-    assert.equal((await acquisitionTickReadiness(database)).reconcileDue, false);
-    assert.equal((await acquisitionTickReadiness(database, now.getTime() + 12 * 60 * 60_000 + 1000)).reconcileDue, true);
-    const version = (await acquisitionTickReadiness(database)).reconciliationVersion;
-    requestAcquisitionReconciliation(); markAcquisitionReconciled(database, version);
-    assert.equal((await acquisitionTickReadiness(database)).reconcileDue, true, "A policy change racing with reconciliation is not acknowledged prematurely");
-  } finally { database.close(); await rm(directory, { recursive: true, force: true }); }
 });

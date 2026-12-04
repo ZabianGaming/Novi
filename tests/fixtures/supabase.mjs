@@ -390,7 +390,8 @@ async function rpc(pg, name, args, request) {
   const params = given.length ? [JSON.stringify(args)] : [];
   const call = `public.${identifier(name)}(${given.map((key) => {
     const type = fn.types[inputNames.indexOf(key)];
-    const value = type === "jsonb" || type === "json" ? `($1::jsonb -> '${key}')::${type}`
+    // PostgREST passes a JSON null argument as SQL NULL.
+    const value = type === "jsonb" || type === "json" ? `nullif($1::jsonb -> '${key}', 'null'::jsonb)::${type}`
       : type.endsWith("[]") ? `(case when jsonb_typeof($1::jsonb -> '${key}') = 'array' then (select coalesce(array_agg(x), '{}') from jsonb_array_elements_text($1::jsonb -> '${key}') x) end)::${type}`
       : `($1::jsonb ->> '${key}')::${type}`;
     return `${identifier(key)} => ${value}`;

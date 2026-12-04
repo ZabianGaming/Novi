@@ -1,22 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { tmpdir } from "node:os";
 import vm from "node:vm";
 import ts from "typescript";
 import { freshPGlite } from "./fixtures/pglite.mjs";
-import { createLocalD1 } from "../services/local-d1.mjs";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 import { readVersions, readRejectedVersions, parseVersionItemKey, saveVersions, restoreVersions, versionItemKey, VersionStorageError } from "../modules/acquisition/version-store.ts";
 import { saveVersionSuccess, successfulVersions } from "../modules/acquisition/version-success.ts";
 import * as httpProblem from "../modules/http/problem.ts";
+/** The app's server store pointed at a fresh Supabase fixture for `work`. */
+async function withSupabase(work){
+ const supabase=await supabaseFixture();
+ const original=Object.fromEntries(Object.keys(supabase.env).map(key=>[key,process.env[key]]));Object.assign(process.env,supabase.env);const uninstall=supabase.install();
+ try{return await work(undefined);}finally{uninstall();await supabase.close();for(const [key,value] of Object.entries(original)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
+}
 const scope="a".repeat(64), device="b".repeat(64), item="item_movie_tvdb_1", hash=n=>n.toString(16).padStart(40,"0");
 
-test("SQLite restore/reset affect only rejected copies in the requested scope and clear their prior promotion",async()=>{
- const root=await mkdtemp(join(tmpdir(),"novi-restore-")), db=createLocalD1(join(root,"state.sqlite"));
- const previous=process.env.NOVI_SOURCE_STORE;process.env.NOVI_SOURCE_STORE="local";
- try {
+test("restore/reset affect only rejected copies in the requested scope and clear their prior promotion",async()=>{
+ await withSupabase(async db=>{
   await saveVersionSuccess(db,scope,item,device,hash(1));
   await saveVersions(db,scope,item,[{hash:hash(3),candidate:{title:"Good",size:1}}],hash(1));
   await saveVersions(db,scope,item,[],hash(2));
@@ -32,7 +34,7 @@ test("SQLite restore/reset affect only rejected copies in the requested scope an
   await saveVersions(db,scope,item,[{hash:hash(1),candidate:{title:"Rechecked"}}]);
   assert.equal((await readVersions(db,scope,item))[0].rejected,false,"restored hash can be discovered again");
   await assert.rejects(restoreVersions(db,scope,item,"bad"),/Invalid/);
- }finally{await db.close();await rm(root,{recursive:true,force:true});if(previous===undefined)delete process.env.NOVI_SOURCE_STORE;else process.env.NOVI_SOURCE_STORE=previous;}
+ });
 });
 
 test("Supabase restore RPC is service-only, repeatable and isolated; active shortlist rows survive",async()=>{
@@ -79,14 +81,12 @@ test("maintenance routes authenticate, validate episode scope, sanitize output a
 });
 
 test("household rejected listing spans items in one account scope and item keys round-trip",async()=>{
- const root=await mkdtemp(join(tmpdir(),"novi-rejected-")), db=createLocalD1(join(root,"state.sqlite"));
- const previous=process.env.NOVI_SOURCE_STORE;process.env.NOVI_SOURCE_STORE="local";
- try {
+ await withSupabase(async db=>{
   await saveVersions(db,scope,item,[{hash:hash(3),candidate:{title:"Good"}}],hash(1));
   await saveVersions(db,scope,"item_series_tvdb_5_s1_e2",[],hash(2));
   await saveVersions(db,"c".repeat(64),item,[],hash(4));
   assert.deepEqual((await readRejectedVersions(db,scope)).map(row=>[row.item,row.hash]).sort(),[[item,hash(1)],["item_series_tvdb_5_s1_e2",hash(2)]]);
- }finally{await db.close();await rm(root,{recursive:true,force:true});if(previous===undefined)delete process.env.NOVI_SOURCE_STORE;else process.env.NOVI_SOURCE_STORE=previous;}
+ });
  assert.deepEqual(parseVersionItemKey(versionItemKey({tvdbId:5,mediaType:"series",season:0,episode:3})),{tvdbId:5,mediaType:"series",season:0,episode:3});
  assert.deepEqual(parseVersionItemKey("item_movie_tvdb_9"),{tvdbId:9,mediaType:"movie"});
  assert.equal(parseVersionItemKey("item_series_tvdb_9"),null);

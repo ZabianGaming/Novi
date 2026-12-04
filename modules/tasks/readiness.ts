@@ -1,5 +1,4 @@
 import { ensureNoviSchema } from "../persistence.ts";
-import { cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
 import { jobRpc } from "../jobs/cloud-store.ts";
 import { cloudEventsEnabled } from "../events/cloud-store.ts";
 import { cloudPlaybackEnabled } from "../playback/cloud-session-store.ts";
@@ -21,7 +20,7 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
   const cloudKeys: ReadinessKey[] = [];
   if (keys.has("events.dispatch")) {
     if (cloudEventsEnabled()) cloudKeys.push("events");
-    if (cloudCatalogEnabled()) cloudKeys.push("catalog");
+    cloudKeys.push("catalog");
   }
   if (keys.has("playback.expire-sessions") && cloudPlaybackEnabled()) cloudKeys.push("playback");
   const cloud = await cloudMaintenanceReadiness(cloudKeys);
@@ -79,7 +78,7 @@ export async function needsTaskMonitoring(database: D1Database) {
   const cloud = await cloudMaintenanceReadiness([
     ...(process.env.NOVI_JOB_STORE === "supabase" ? ["jobs" as const] : []),
     ...(cloudPlaybackEnabled() ? ["sessions" as const] : []),
-    ...(cloudEventsEnabled() ? ["event_backlog" as const] : cloudCatalogEnabled() ? ["catalog" as const] : []),
+    ...(cloudEventsEnabled() ? ["event_backlog" as const] : ["catalog" as const]),
   ]);
   await ensureNoviSchema(database);
   if (cloud.jobs || cloud.sessions || cloud.event_backlog || cloud.catalog) return true;

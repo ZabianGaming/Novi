@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { reportFailure } from "../observability/report-failure.ts";
 import { currentRequestLifetime } from "../observability/request-lifetime.ts";
@@ -29,7 +30,7 @@ export interface IntroPreparationMeasurement {
 }
 
 export async function readPreparedEpisodeIntro(itemId: string, sourceId: string, account: string | undefined, durationMs?: number, fetcher?: typeof fetch) {
-  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !torboxSource.test(sourceId)) return;
+  if (!serverStoreConfigured() || !account || !torboxSource.test(sourceId)) return;
   try {
     const { client, serverId } = catalogConnection(fetcher);
     const { data, error } = await client.from("novi_prepared_episode_intros")
@@ -44,7 +45,7 @@ export async function readPreparedEpisodeIntro(itemId: string, sourceId: string,
 }
 
 export async function savePreparedEpisodeIntro(itemId: string, sourceId: string, account: string | undefined, reference: CommunityIntroReference, fetcher?: typeof fetch) {
-  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !torboxSource.test(sourceId)) return false;
+  if (!serverStoreConfigured() || !account || !torboxSource.test(sourceId)) return false;
   try {
     const { client, serverId } = catalogConnection(fetcher);
     const { error } = await client.from("novi_prepared_episode_intros").upsert({
@@ -81,7 +82,7 @@ async function measureIntro({ itemId, account, sourceId, imdbId }: IntroSource, 
   });
   const match = torboxSource.exec(sourceId);
   const episode = theIntroDbEpisode(itemId);
-  if (!episode || !match || process.env.NOVI_CATALOG_STORE !== "supabase") return finish("unsupported");
+  if (!episode || !match || !serverStoreConfigured()) return finish("unsupported");
   if (deadline - Date.now() < 6500) return finish("deadline");
   const [, torrent, file] = match;
   const read = countedFetch("markerRead");

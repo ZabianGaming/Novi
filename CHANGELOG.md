@@ -26,6 +26,9 @@
   new PGlite-backed Supabase test fixture, so they check the code production
   runs, including row-level security.
 - Activity, playback diagnostics and error reports are stored only in Supabase.
+- The catalog, media sources and saved playback versions are stored only in
+  Supabase. The local legacy-library backfill and the one-off catalog and
+  source import scripts are archived. Hosted behaviour is unchanged.
 - Server settings (provider credentials and preferences) are stored only in
   Supabase; the local SQLite copy and the one-off settings import script are
   gone. Hosted behaviour is unchanged.

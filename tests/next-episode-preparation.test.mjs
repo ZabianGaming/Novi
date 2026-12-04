@@ -166,10 +166,11 @@ test("intro prep measures one attempt and retries later with the same file and r
     "./theintrodb.ts": { communityIntroForRuntime, theIntroDbEpisode },
     "./introdb-app.ts": { INTRODB_APP_PROVIDER, lookupIntroDbApp },
     "./series-intro-default.ts": { seriesIntroForRuntime, readSeriesIntroDefault: async () => seriesDefault },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
   };
   const source = readFileSync(new URL("../modules/playback/prepared-episode-intro.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name], process: { env: { NOVI_CATALOG_STORE: "supabase" } }, AbortSignal, Date, performance, fetch,
+    { exports, require: name => dependencies[name], process: { env: {} }, AbortSignal, Date, performance, fetch,
       console: { info: event => logs.push(event) } });
   const measure = (session) => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000, session, imdbId);
   const assertRequests = (measurement, expected) => assert.deepEqual(Object.values(measurement.requests), expected);

@@ -6,30 +6,22 @@ import { D1ActivityRepository } from "../observability/activity-repository.ts";
 import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
 import { recoverStaleTaskLeases } from "./repository.ts";
 import { TaskExecutorRegistry } from "./worker.ts";
-import { backfillCanonicalLibrary, canonicalConsistency } from "../media-items/backfill.ts";
 import { D1TranscodeRepository } from "../playback/transcode-repository.ts";
-import { bridgeCatalogEvents, cloudCatalogEnabled, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
+import { bridgeCatalogEvents, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
 import { runRetentionMaintenance } from "../retention/maintenance.ts";
 
 export function createDefaultTaskExecutors(database: D1Database | undefined) {
   if (deploymentMode() === "cloud") return createCloudTaskExecutors();
   if (!database) throw new Error("Local task storage is unavailable.");
   const registry = new TaskExecutorRegistry();
-  registry.register("architecture.canonical-backfill", async (_payload, context) => {
-    let processed = 0; let result = await backfillCanonicalLibrary(database, 100);
-    processed += result.processed;
-    while (!result.complete) { await context.heartbeat(Math.min(0.95, processed / Math.max(100, processed + 100)), `Projected ${processed} legacy assets.`); result = await backfillCanonicalLibrary(database, 100); processed += result.processed; await context.throwIfCancelled(); }
-    return { processed, cursor: result.cursor, complete: true };
-  });
-  registry.register("architecture.canonical-verify", async (_payload, context) => { await context.heartbeat(0.25, "Comparing legacy and canonical availability."); const result = await canonicalConsistency(database); if (!result.consistent) throw new Error(`${result.unprojected} stored asset${result.unprojected === 1 ? " is" : "s are"} missing from canonical sources.`); return result; });
   registry.register("metadata.refresh-stale", async (_payload, context) => {
     const [{ createDefaultMetadataManager }, { D1LibraryItemRepository }, { itemId }] = await Promise.all([import("../metadata/default-manager.ts"), import("../media-items/repository.ts"), import("../domain/ids.ts")]);
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
-    const rows = cloudCatalogEnabled() ? { results: await staleCloudCatalogItems(cutoff) } : await database.prepare(`SELECT i.id FROM library_items i WHERE i.state = 'active' AND EXISTS (SELECT 1 FROM external_ids e WHERE e.item_id = i.id AND e.provider IN ('tvdb','open-library')) AND NOT EXISTS (SELECT 1 FROM metadata_values m WHERE m.item_id = i.id AND m.fetched_at >= ?) ORDER BY i.updated_at LIMIT 50`).bind(cutoff).all<{ id: string }>();
+    const rows = { results: await staleCloudCatalogItems(cutoff) };
     const items = new D1LibraryItemRepository(database); const manager = createDefaultMetadataManager(database); let updated = 0; const failures: Array<{ itemId: string; provider: string }> = [];
     for (const [index, row] of rows.results.entries()) {
       await context.throwIfCancelled(); const item = await items.get(itemId(row.id)); if (!item) continue;
-      const ids = cloudCatalogEnabled() ? { results: await cloudCatalogExternalIds(row.id) } : await database.prepare("SELECT provider, external_id AS externalId FROM external_ids WHERE item_id = ?").bind(row.id).all<{ provider: string; externalId: string }>();
+      const ids = { results: await cloudCatalogExternalIds(row.id) };
       const result = await manager.refresh(item, { language: "en", signal: context.signal, externalIds: Object.fromEntries(ids.results.map((entry) => [entry.provider, entry.externalId])), mode: "stale-only" });
       if (result.updated) updated += 1; failures.push(...result.failures.map((entry) => ({ itemId: row.id, provider: entry.provider })));
       await context.heartbeat((index + 1) / Math.max(1, rows.results.length), `Refreshed metadata for ${index + 1} of ${rows.results.length} items.`);
@@ -69,7 +61,7 @@ export function createDefaultTaskExecutors(database: D1Database | undefined) {
   registry.register("events.dispatch", async (_payload, context) => {
     await context.heartbeat(0.1, "Dispatching the transactional event outbox.");
     let catalogBridgeUnavailable = false;
-    if (cloudCatalogEnabled()) { try { await bridgeCatalogEvents(database); } catch { catalogBridgeUnavailable = true; } }
+    try { await bridgeCatalogEvents(database); } catch { catalogBridgeUnavailable = true; }
     const result = await dispatchOutbox(database, createDefaultEventRegistry(database), 100);
     await context.heartbeat(0.9, `Published ${result.published} event${result.published === 1 ? "" : "s"}.`);
     return { ...result, ...(catalogBridgeUnavailable ? { catalogBridgeUnavailable: true } : {}) };

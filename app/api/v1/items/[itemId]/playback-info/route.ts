@@ -27,8 +27,7 @@ import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/m
 import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
 import { D1ActivityRepository } from "@/modules/observability/activity-repository";
 import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
-import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityStatements, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
-import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
+import { sourceRecord, sourceStreamRecords, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
 import { problemFor, readJson } from "@/modules/http/problem";
 import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
 import { savedManualSourceAllowed } from "@/modules/playback/manual-source";
@@ -80,10 +79,6 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
   let sessionCreated = false;
   let appleRemux = false;
   try {
-    if (database && cloudSourcesEnabled() && !cloudPlaybackEnabled()) {
-      const identity = await sourceRecord(database, source.id, true); if (!identity) throw new SourceStorageError();
-      await database.batch([...catalogIdentityStatements(database, [{ id: item.id, kind: item.kind, preferred_title: item.preferredTitle, sort_title: item.sortTitle, state: item.state }]), ...sourceIdentityStatements(database, [identity])]);
-    }
     if (source.provider === "torbox" && input.delivery !== "novi" && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) {
       row = await sourceOwnership(database, source.id);
       const identity = parseTorBoxSourceKey(row.providerKey);

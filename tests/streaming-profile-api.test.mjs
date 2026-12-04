@@ -2,6 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLocalD1 } from "../services/local-d1.mjs";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -23,7 +24,16 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
   const savedSettings = new Map(); const activity = [];
+  // The catalog, media sources and saved versions run on the real migrations.
+  const supabase = await supabaseFixture({ url: "https://fixture.supabase.co", serverId: "server-one" });
+  const catalogPath = /^\/rest\/v1\/(rpc\/)?novi_(catalog_|media_|upsert_catalog|upsert_sources|replace_catalog|stale_catalog|save_playback_versions|restore_playback_versions|record_playback_version|playback_version)/;
   globalThis.fetch = async (input, options = {}) => {
+    const target = new URL(String(input?.url ?? input));
+    if (target.origin === "https://fixture.supabase.co" && catalogPath.test(target.pathname)) {
+      const original = new Request(input, options); const headers = new Headers(original.headers);
+      headers.set("apikey", supabase.secretKey); headers.set("authorization", `Bearer ${supabase.secretKey}`);
+      return supabase.handle(new Request(original, { headers }));
+    }
     // Server settings: a tiny in-memory stand-in for the configuration table and its write RPC.
     const settingsUrl = String(input?.url ?? input);
     if (settingsUrl.startsWith("https://fixture.supabase.co/rest/v1/novi_server_configuration")) {
@@ -57,7 +67,7 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
       if (url.endsWith("/sources/open")) return Response.json({ handleId: `handle_${JSON.parse(options.body).providerKey.split(":")[0]}` });
       if (url.endsWith("/transcodes")) { const payload = JSON.parse(options.body); return Response.json({ id: `transcode_${payload.signature.slice(0,32)}`, signature: payload.signature, state: "running" }); }
       if (url.endsWith("/probes") && resumeProbeMode) return Response.json({format:resumeProbeMode === "container" ? "matroska" : "mov,mp4,m4a,3gp,3g2,mj2",duration:3600,bitRate:4e6,streams:[{index:0,codecType:"video",codecName:"h264",codecTag:"avc1",width:1280,height:720,colorTransfer:"bt709",default:true}, {index:1,codecType:"audio",codecName:resumeProbeMode === "audio-conversion" ? "dts" : "aac",channels:resumeProbeMode === "surround" ? 6 : 2,sampleRate:48000,default:true}]});
-      if (url.endsWith("/probes")) { const id = JSON.parse(options.body).handleId; return Response.json({ format: "mp4", duration: 3600, bitRate: 4e6, streams: [{ codecType: "video", codecName: "hevc", width: 1920, height: 1080, colorTransfer: ["handle_20", "handle_22", "handle_30"].includes(id) ? "smpte2084" : "bt709" }] }); }
+      if (url.endsWith("/probes")) { const id = JSON.parse(options.body).handleId; return Response.json({ format: "mp4", duration: 3600, bitRate: 4e6, streams: [{ index: 0, codecType: "video", codecName: "hevc", width: 1920, height: 1080, colorTransfer: ["handle_20", "handle_22", "handle_30"].includes(id) ? "smpte2084" : "bt709" }] }); }
       return new Response(null, { status: 204 });
     }
     if (url.includes("/torrents/createtorrent")) { creates++; throw new Error("Unexpected download"); }
@@ -211,9 +221,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal(refreshed.status, 200, await refreshed.clone().text());
     assert.notEqual((await refreshed.json()).streamUrl, direct.streamUrl);
     assert.equal((await request(ids[0], `${directPath}/direct-url`, "POST")).status, 429);
-    await database.prepare("UPDATE media_sources SET available = 0 WHERE id = ?").bind(resolved.sourceId).run();
+    await supabase.pg.query("UPDATE novi_media_sources SET available = false WHERE id = $1", [resolved.sourceId]);
     assert.equal((await request(ids[0], `${directPath}/direct-url`, "POST")).status, 409);
-    await database.prepare("UPDATE media_sources SET available = 1 WHERE id = ?").bind(resolved.sourceId).run();
+    await supabase.pg.query("UPDATE novi_media_sources SET available = true WHERE id = $1", [resolved.sourceId]);
     assert.equal((await request(ids[0], directPath, "DELETE")).status, 204);
     assert.equal((await request(ids[0], `${directPath}/direct-url`, "POST")).status, 409);
     assert.equal(workerCalls, workerBefore);
@@ -391,5 +401,5 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
     assert.equal((await (await request(ids[1],"/api/v1/profiles/streaming")).json()).profile.preset,"compact");
     assert.equal((await request(ids[1],"/api/v1/profiles/streaming","PUT",{preset:"balanced",gbPerHour:1,hdrPreference:"auto"})).status,200);
     assert.equal((await (await request(ids[1],"/api/v1/profiles/streaming")).json()).profile.preset,"balanced");
-  } finally { database.close(); await rm(root, { recursive: true, force: true }); globalThis.__NOVI_RUNTIME_BINDINGS__ = oldBindings; globalThis.fetch = originalFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
+  } finally { await supabase.close(); database.close(); await rm(root, { recursive: true, force: true }); globalThis.__NOVI_RUNTIME_BINDINGS__ = oldBindings; globalThis.fetch = originalFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
 });

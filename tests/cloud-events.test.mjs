@@ -127,8 +127,7 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       }
       unavailable = false;
       process.env.NOVI_EVENT_STORE = 'typo'; assert.throws(cloudEventsEnabled, EventStorageError);
-      process.env.NOVI_EVENT_STORE = 'supabase'; process.env.NOVI_CATALOG_STORE = 'local'; assert.throws(cloudEventsEnabled, EventStorageError);
-      process.env.NOVI_CATALOG_STORE = 'supabase';
+      process.env.NOVI_EVENT_STORE = 'supabase';
     });
 
     await t.test('browser database roles cannot read tables or call delivery/stream RPCs', async () => {

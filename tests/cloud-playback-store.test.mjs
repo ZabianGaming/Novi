@@ -162,7 +162,7 @@ test("cloud devices and playback enforce server/account scope, revocation and at
         await assert.rejects(operation(), (error) => error.status === 503 && error.code === "playback_storage_unavailable" && !error.message.includes("private-provider-error"));
       }
       failCloud = false;
-      for (const [key, value] of [["NOVI_PLAYBACK_STORE", "invalid"], ["NOVI_SOURCE_STORE", "local"], ["NOVI_CATALOG_STORE", "local"]]) {
+      for (const [key, value] of [["NOVI_PLAYBACK_STORE", "invalid"]]) {
         const previous = process.env[key]; process.env[key] = value; assert.throws(cloudPlaybackEnabled, PlaybackStorageError); process.env[key] = previous;
       }
       const secret = process.env.SUPABASE_SECRET_KEY; delete process.env.SUPABASE_SECRET_KEY;

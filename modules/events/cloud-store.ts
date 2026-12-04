@@ -1,4 +1,4 @@
-import { catalogConnection, cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
+import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { assertRegisteredEvent } from "./registry.ts";
 import { eventId } from "../domain/ids.ts";
 import { wakeBackgroundWork } from "../tasks/wake.ts";
@@ -12,7 +12,6 @@ export class EventStorageError extends Error {
 export function cloudEventsEnabled() {
   const mode = process.env.NOVI_EVENT_STORE || "local";
   if (mode !== "local" && mode !== "supabase") throw new EventStorageError();
-  if (mode === "supabase" && !cloudCatalogEnabled()) throw new EventStorageError();
   return mode === "supabase";
 }
 export async function eventRpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {

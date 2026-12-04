@@ -98,8 +98,8 @@ in hosted mode. Only their local branches go.
 
 - `Curator/` is the owner's desktop curation tool. It does not import local mode.
 - webOS and Tizen apps target the hosted origins.
-- `scripts/retention-recovery.mjs` and `seed-source-catalog.mjs` work against
-  Supabase. Re-check `seed-source-catalog.mjs`, since it opens a local SQLite file.
+- `scripts/retention-recovery.mjs` works against Supabase. `seed-source-catalog.mjs`
+  opened a local SQLite file and was archived in Part 3e.
 
 ## Local development
 
@@ -172,6 +172,15 @@ alone. The folder can later be zipped and set aside.
   `modules/deployment/server-store.ts` (`serverStoreConfigured`) as the one
   "is Supabase connected" check, and the ESLint `^_` convention for parameters
   kept only for existing callers until the final sweep. 1,637 tests pass.
+- Part 3e: the catalog, media sources and saved versions are Supabase-only
+  (`NOVI_CATALOG_STORE` and `NOVI_SOURCE_STORE` removed), including metadata
+  provenance and the version success evidence. Removed the local FK placeholder
+  rows that let SQLite playback sessions reference cloud sources. Archived the
+  legacy asset backfill (`architecture.canonical-*` tasks), audiobook chapter
+  registration and the one-off `seed-source-catalog` and `seed-cloud-sources`
+  imports. Skip Intro lookups gate on `serverStoreConfigured()`. The Supabase
+  fixture now passes JSON `null` RPC arguments as SQL `NULL`, as PostgREST does.
+  1,629 tests pass.
 - Deferred to later steps: `modules/library/client`, `config`, `retention`
   (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the

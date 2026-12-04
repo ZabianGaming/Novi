@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import { freshPGlite } from "./fixtures/pglite.mjs";
-import { createLocalD1 } from "../services/local-d1.mjs";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 import { SourceSuccessTracker } from "../app/watch/source-success.ts";
 import { playbackDeviceKey, saveVersionSuccess, successfulVersions } from "../modules/acquisition/version-success.ts";
 import { saveVersions } from "../modules/acquisition/version-store.ts";
@@ -72,9 +70,9 @@ test("success diagnostics are sanitized and server checks reject insufficient or
  for(const changed of [{playedSeconds:59},{elapsedMs:50000},{playedFrames:100},{droppedFramesDelta:100},{visibility:"hidden"},{paused:true},{seeking:true},{ended:true},{readyState:1}]) assert.equal(validSourceSuccess(event.event,{...detail,...changed}),false);
 });
 
-test("local evidence is bounded, isolated, expires, and cannot restore a rejected hash",async()=>{
- const root=await mkdtemp(join(tmpdir(),"novi-success-")), db=createLocalD1(join(root,"state.sqlite"));
- const previous=process.env.NOVI_SOURCE_STORE;process.env.NOVI_SOURCE_STORE="local";
+test("stored evidence is bounded, isolated, expires, and cannot restore a rejected hash",async()=>{
+ const supabase=await supabaseFixture(), db=undefined;
+ const original=Object.fromEntries(Object.keys(supabase.env).map(key=>[key,process.env[key]]));Object.assign(process.env,supabase.env);const uninstall=supabase.install();
  try {
   for(const n of [1,2,3,4]) await saveVersionSuccess(db,scope,item,device,hash(n));
   assert.equal((await successfulVersions(db,scope,item,device)).length,3);
@@ -83,12 +81,12 @@ test("local evidence is bounded, isolated, expires, and cannot restore a rejecte
   assert.deepEqual(await successfulVersions(db,"d".repeat(64),item,device),[]);
   await saveVersions(db,scope,item,[],hash(5)); await saveVersionSuccess(db,scope,item,device,hash(5));
   assert.equal((await successfulVersions(db,scope,item,device)).includes(hash(5)),false);
-  await db.prepare("UPDATE playback_version_success SET succeeded_at='2020-01-01'").run();assert.deepEqual(await successfulVersions(db,scope,item,device),[]);
-  assert.deepEqual(await successfulVersions(null,scope,item,device),[]);
+  await supabase.pg.query("UPDATE novi_playback_version_success SET succeeded_at='2020-01-01'");assert.deepEqual(await successfulVersions(db,scope,item,device),[]);
+  supabase.failNext(()=>Response.json({message:"unavailable"},{status:400}));assert.deepEqual(await successfulVersions(db,scope,item,device),[],"an outage never blocks playback");
   const profile={profileVersion:3,directPlayProfiles:[{videoCodecs:["h264"]}]};
   assert.notEqual(await playbackDeviceKey("device1",profile),await playbackDeviceKey("device2",profile));
   assert.notEqual(await playbackDeviceKey("device1",profile),await playbackDeviceKey("device1",{...profile,profileVersion:4}));
- } finally {await db.close();await rm(root,{recursive:true,force:true});if(previous===undefined)delete process.env.NOVI_SOURCE_STORE;else process.env.NOVI_SOURCE_STORE=previous;}
+ } finally {uninstall();await supabase.close();for(const [key,value] of Object.entries(original)){if(value===undefined)delete process.env[key];else process.env[key]=value;}}
 });
 
 test("Supabase success evidence is service-only, repeatable, bounded and honors rejection",async()=>{

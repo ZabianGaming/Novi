@@ -1,8 +1,6 @@
 import type { TaskDefinition } from "./types.ts";
 
 export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "updatedAt">> = [
-  { taskKey: "architecture.canonical-backfill", name: "Canonical library backfill", description: "Projects legacy media records into canonical items and sources.", defaultTrigger: { manual: true }, enabled: true, maxRuntimeSeconds: 21600, maxAttempts: 3, concurrencyGroup: "architecture" },
-  { taskKey: "architecture.canonical-verify", name: "Canonical consistency", description: "Compares stored legacy assets with canonical available sources.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 3, concurrencyGroup: "architecture" },
   { taskKey: "acquisition.tick", name: "Acquisition queue", description: "Advances pending acquisitions.", defaultTrigger: { everySeconds: 15 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 5, concurrencyGroup: "acquisition" },
   { taskKey: "library.incremental-refresh", name: "Incremental library refresh", description: "Refreshes changed paths only.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 5, concurrencyGroup: "library" },
   { taskKey: "library.full-reconcile", name: "Full library reconciliation", description: "Reconciles each configured root by generation.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 21600, maxAttempts: 3, concurrencyGroup: "library" },

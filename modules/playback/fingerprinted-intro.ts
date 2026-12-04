@@ -1,10 +1,11 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { introMatchesTimeline } from "./intro-markers.ts";
 import type { PlaybackSession } from "./session-types.ts";
 
 export async function fingerprintedIntro(session: PlaybackSession, durationMs: number) {
   const account = session.plan.sourcePreparation?.accountScope;
-  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !session.plan.signature.startsWith("torbox-direct:") ||
+  if (!serverStoreConfigured() || !account || !session.plan.signature.startsWith("torbox-direct:") ||
       !/^source_torbox_\d+_\d+$/.test(session.sourceId)) return;
   const timeline = session.plan.protocol === "file" ? "original" : "torbox-provider";
   return readFingerprintedIntro(session.itemId, session.sourceId, account, durationMs, timeline);

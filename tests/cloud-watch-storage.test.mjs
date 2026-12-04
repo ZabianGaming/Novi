@@ -8,7 +8,7 @@ import ts from "typescript";
 import * as httpProblem from "../modules/http/problem.ts";
 
 function compile(path, dependencies = {}) {
-  const context = { exports: {}, Response, Request, URL, URLSearchParams, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
+  const context = { exports: {}, Response, Request, URL, URLSearchParams, require(name) { if (name.includes("/deployment/server-store")) return { serverStoreConfigured: () => true }; if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
     assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name];
   } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);

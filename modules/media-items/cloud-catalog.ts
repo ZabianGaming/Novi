@@ -15,12 +15,6 @@ export class CatalogStorageError extends Error {
   constructor() { super("Supabase catalog storage is unavailable. Check the catalog migration and deployment credentials."); }
 }
 
-export function cloudCatalogEnabled() {
-  const mode = process.env.NOVI_CATALOG_STORE || "local";
-  if (mode !== "local" && mode !== "supabase") throw new Error("NOVI_CATALOG_STORE must be local or supabase.");
-  return mode === "supabase";
-}
-
 export function catalogConnection(fetcher?: typeof fetch) {
   const { url, secret, serverId } = cloudConfigurationConnection();
   const options = maintenanceFetchOptions(serverId, fetcher);
@@ -47,21 +41,6 @@ export async function upsertCloudCatalog(items: CatalogItemInput[], externalIds:
   const { client, serverId } = catalogConnection();
   await catalogResult(() => client.rpc("novi_upsert_catalog", { p_server_id: serverId, p_items: items, p_external_ids: externalIds }));
   wakeBackgroundWork("tasks");
-}
-
-/** Local source/session foreign keys still need identities until their own phase.
- * These placeholders are never read as catalog data in cloud mode. */
-export function catalogIdentityStatements(database: D1Database, items: CatalogItemInput[]) {
-  const now = new Date().toISOString();
-  return items.map((item) => database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,?,NULL,'Cloud catalog item','cloud catalog item','active',1,?,?) ON CONFLICT(id) DO NOTHING").bind(item.id, item.kind, item.created_at || now, item.updated_at || now));
-}
-
-export async function commitCatalogRegistration(database: D1Database, items: CatalogItemInput[], externalIds: CatalogExternalInput[], localCatalog: D1PreparedStatement[], localSources: D1PreparedStatement[]) {
-  if (!cloudCatalogEnabled()) { await database.batch([...localCatalog, ...localSources]); return; }
-  // Cloud commits first. A local failure can leave a harmless catalog item with
-  // no source, and retry repairs it. A cloud failure never publishes a new source.
-  await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: ["movie", "series", "episode"].includes(item.kind) })), externalIds);
-  await database.batch([...catalogIdentityStatements(database, items), ...localSources]);
 }
 
 export async function cloudCatalogExternalIds(id: string) {
