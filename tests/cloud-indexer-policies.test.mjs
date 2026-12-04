@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { resolveIndexerConfigurations, resolveNativeIndexers, listSanitizedConfigurations, saveIndexerConfiguration, deleteIndexerConfiguration, setIndexerEnabled } from "../modules/indexers/store.ts";
 
 test("cloud indexers retain encryption, server isolation and authoritative enable/delete state", async (t) => {
   const names = ["NOVI_POLICY_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_CONFIG_ENCRYPTION_KEY", "NOVI_INDEXERS_JSON"];
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
   const originalFetch = globalThis.fetch; const originalBindings = globalThis.__NOVI_RUNTIME_BINDINGS__;
-  const db = new PGlite(); let unavailable = false; let calls = 0; let localReads = 0;
+  const db = freshPGlite(); let unavailable = false; let calls = 0; let localReads = 0;
   const input = { id: "fixture", definitionId: "generic-torznab", name: "Fixture", protocol: "torznab", baseUrl: "https://indexer.example.test/api?format=xml", apiKey: "private-api-key", enabled: true, priority: 12, categories: [2000, 5000], allowPrivateAddress: false };
   const failClosed = (error) => error.status === 503 && error.code === "policy_storage_unavailable" && !error.message.includes("private-provider-error");
   Object.assign(process.env, { NOVI_POLICY_STORE: "supabase", SUPABASE_URL: "https://indexer-policy.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home", NOVI_CONFIG_ENCRYPTION_KEY: "stable-encryption-test-secret", NOVI_INDEXERS_JSON: JSON.stringify([{ ...input, id: "deployment-fallback" }]) });
@@ -24,7 +24,7 @@ test("cloud indexers retain encryption, server isolation and authoritative enabl
       const request = new Request(input, init); const url = new URL(request.url);
       assert.equal(url.origin, "https://indexer-policy.example.test");
       assert.equal(request.headers.get("apikey"), "service-test-key");
-      if (unavailable) return Response.json({ message: "private-provider-error" }, { status: 503 });
+      if (unavailable) return Response.json({ message: "private-provider-error" }, { status: 500 });
       try {
         const table = url.pathname.split("/").at(-1);
         if (url.pathname.includes("/rpc/")) {
