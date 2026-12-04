@@ -10,10 +10,6 @@ export function createPlayerClickActions(single: () => void, double: () => void,
   };
 }
 
-export function skippedPosition(position: number, seconds: number, duration: number) {
-  return Math.max(0, Math.min(Number.isFinite(duration) && duration > 0 ? duration : Number.MAX_SAFE_INTEGER, position + seconds));
-}
-
 /**
  * Touch taps on the video surface: a single tap toggles the controls (after a
  * short wait), a double tap on the left or right half skips 15 seconds, and

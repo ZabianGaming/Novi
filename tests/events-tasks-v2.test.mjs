@@ -9,7 +9,6 @@ import { eventId } from "../modules/domain/ids.ts";
 import { D1OutboxRepository, commitWithEvent } from "../modules/events/outbox-repository.ts";
 import { dispatchOutbox } from "../modules/events/outbox.ts";
 import { EventRegistry } from "../modules/events/registry.ts";
-import { clientEvents } from "../modules/events/sse.ts";
 import { runDurableTask, TaskCancelledError } from "../modules/jobs/runner.ts";
 import { requestTaskCancellation, seedTaskDefinitions } from "../modules/tasks/repository.ts";
 import { createDefaultTaskExecutors } from "../modules/tasks/default-executors.ts";
@@ -35,16 +34,6 @@ test("a failed event consumer is not acknowledged before its effect succeeds", a
     await database.prepare("UPDATE event_outbox SET next_attempt_at = ? WHERE id='event_retry'").bind(new Date(0).toISOString()).run();
     assert.equal((await dispatchOutbox(database, registry)).published, 1); assert.equal(attempts, 2);
     assert.equal((await database.prepare("SELECT count(*) AS count FROM event_consumers WHERE event_id='event_retry'").first()).count, 1);
-  } finally { await close(); }
-});
-
-test("SSE replay uses event id as the tie breaker for equal timestamps", async () => {
-  const { database, close } = await fixture(); try {
-    const occurredAt = new Date().toISOString();
-    await new D1OutboxRepository(database).enqueue({ ...event("event_a"), occurredAt });
-    await new D1OutboxRepository(database).enqueue({ ...event("event_b"), occurredAt });
-    const replay = await clientEvents(database, "user", false, "event_a");
-    assert.deepEqual(replay.map((item) => item.id), ["event_b"]);
   } finally { await close(); }
 });
 

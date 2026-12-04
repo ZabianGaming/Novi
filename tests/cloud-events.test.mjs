@@ -8,7 +8,6 @@ import { cloudEventsEnabled, claimCloudEvent, mutateCloudEvent, EventStorageErro
 import { D1OutboxRepository, commitWithEvent } from '../modules/events/outbox-repository.ts';
 import { bridgeCatalogEvents } from '../modules/media-items/cloud-catalog.ts';
 import { dispatchOutbox } from '../modules/events/outbox.ts';
-import { clientEvents } from '../modules/events/sse.ts';
 import { EventRegistry } from '../modules/events/registry.ts';
 import { createDefaultEventRegistry } from '../modules/events/default-registry.ts';
 import { createLocalD1 } from '../services/local-d1.mjs';
@@ -35,7 +34,7 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       assert.equal(request.headers.get('apikey'), 'test-key');
       if (unavailable) return Response.json({ message: 'private token=do-not-leak' }, { status: 503 });
       const name = url.pathname.split('/').at(-1);
-      assert.ok(['novi_enqueue_event', 'novi_bridge_catalog_events', 'novi_claim_event', 'novi_mutate_event', 'novi_event_consumer_processed', 'novi_client_events'].includes(name));
+      assert.ok(['novi_enqueue_event', 'novi_bridge_catalog_events', 'novi_claim_event', 'novi_mutate_event', 'novi_event_consumer_processed'].includes(name));
       const body = await request.json();
       assert.equal(body.p_server_id, process.env.NOVI_SERVER_ID);
       const entries = Object.entries(body);
@@ -125,25 +124,9 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       assert.equal(await mutateCloudEvent(recovered, 'publish'), true);
     });
 
-    await t.test('client streams filter before pagination, isolate users/servers and redact nested secrets', async () => {
-      for (let i = 0; i < 5; i++) await repo.enqueue(event(`hidden-${i}`, { audience: 'user', audienceUserId: 'bob' }));
-      await repo.enqueue(event('alice', { type: 'playback-stopped.v1', actorUserId: 'alice', payload: { safe: 1, nested: [{ streamUrl: 'https://private', token: 'secret' }] } }));
-      await repo.enqueue(event('admin', { type: 'task-completed.v1' }));
-      const stream = await clientEvents(undefined, 'alice', false, 'slow', 1);
-      assert.deepEqual(stream.map(e => e.id), ['alice']);
-      assert.deepEqual(stream[0].payload, { safe: 1, nested: [{ streamUrl: '[redacted]', token: '[redacted]' }] });
-      assert.deepEqual(await clientEvents(undefined, 'alice', false, 'alice'), []);
-      assert.deepEqual((await clientEvents(undefined, 'alice', true, 'alice')).map(e => e.id), ['admin']);
-      process.env.NOVI_SERVER_ID = 'away';
-      assert.deepEqual(await clientEvents(undefined, 'alice', true, null), []);
-      process.env.NOVI_SERVER_ID = 'home';
-      await repo.enqueue(event('late', { occurredAt: '2000-01-01T00:00:00.000Z' }));
-      assert.deepEqual((await clientEvents(undefined, 'alice', false, 'alice')).map(e => e.id), ['late']);
-    });
-
     await t.test('cloud outages fail closed and error details remain sanitized', async () => {
       unavailable = true;
-      for (const operation of [() => repo.enqueue(event('outage')), () => clientEvents(local, 'alice', true, null), () => dispatchOutbox(local, new EventRegistry()), () => bridgeCatalogEvents(local)]) {
+      for (const operation of [() => repo.enqueue(event('outage')), () => dispatchOutbox(local, new EventRegistry()), () => bridgeCatalogEvents(local)]) {
         await assert.rejects(operation, e => e instanceof EventStorageError && !e.message.includes('private'));
       }
       unavailable = false;

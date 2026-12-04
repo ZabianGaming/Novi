@@ -1,3 +1,0 @@
-export function sourceFingerprint(facts) { return facts.checksum || [facts.rootKey, facts.relativePath, facts.size, facts.modifiedMs, facts.inodeOrFileId || ""].join(":"); }
-export function needsProbe(previous, next, probeVersion) { return !previous || previous.size !== next.size || previous.modifiedMs !== next.modifiedMs || previous.probeVersion !== probeVersion; }
-export function reconciliationUpdates(stored, seenPaths, generation, completed) { if (!completed) return []; const seen = new Set(seenPaths); return stored.filter((row) => row.scanGeneration !== generation && !seen.has(row.relativePath)).map((row) => ({ rootKey: row.rootKey, relativePath: row.relativePath, state: "missing", missingSince: row.missingSince || new Date().toISOString() })); }
