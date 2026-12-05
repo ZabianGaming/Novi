@@ -1,0 +1,77 @@
+import { env } from "cloudflare:workers";
+import { getNoviUser } from "../accounts/supabase-server.ts";
+import { isAdmin } from "../accounts/roles.ts";
+import { json, problemFor } from "../http/problem.ts";
+import { importIdPattern, ImportInputError, importProviderScope, readImportInput } from "./import-input.ts";
+import { importStore, type ImportBatch, type ImportStore } from "./import-store.ts";
+import type { ImportWorkflowEnv, ImportWorkflowParams } from "./import-workflow.ts";
+
+const problem = problemFor("My Content import error");
+const terminal = new Set(["complete", "errored", "terminated"]);
+const instanceId = (batch: ImportBatch) => `${batch.id}-${batch.attempt}`;
+
+async function workflowState(workflow: Workflow<ImportWorkflowParams>, batch: ImportBatch) {
+  try { return (await (await workflow.get(instanceId(batch))).status()).status; }
+  catch { return "unknown"; }
+}
+
+async function ensureWorkflow(workflow: Workflow<ImportWorkflowParams>, batch: ImportBatch) {
+  try {
+    await workflow.create({ id: instanceId(batch), params: { id: batch.id, attempt: batch.attempt } });
+    return true;
+  } catch {
+    return await workflowState(workflow, batch) !== "unknown";
+  }
+}
+
+async function publicBatch(store: ImportStore, batch: ImportBatch) {
+  return {
+    id: batch.id, video_ids: batch.video_ids, collection_ids: batch.collection_ids,
+    save_to_airlock: batch.save_to_airlock, attempt: batch.attempt, created_at: batch.created_at,
+    items: await store.items(batch.id),
+  };
+}
+
+export async function handleImports(operation: "list" | "start" | "status" | "retry", request?: Request, rawId?: string) {
+  const user = await getNoviUser();
+  if (!user) return problem(401, "authentication_required", "Sign in to manage My Content imports.");
+  if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage My Content imports.");
+  try {
+    const store = importStore();
+    if (operation === "list") return json({ batches: await store.recent() });
+    const workflow = (env as ImportWorkflowEnv).MY_CONTENT_IMPORTS;
+    if (!workflow) return problem(503, "import_workflow_unavailable", "The import workflow is temporarily unavailable.");
+
+    if (operation === "start") {
+      const input = await readImportInput(request!);
+      const providerScope = await importProviderScope();
+      if (!providerScope) return problem(503, "torbox_not_configured", "Configure TorBox before starting an import.");
+      const result = await store.start(input, user.id, providerScope);
+      if (result === "conflict") return problem(409, "import_conflict", "This request ID is already used by another import.");
+      if (result === "collection_not_found") return problem(404, "collection_not_found", "A selected collection no longer exists.");
+      rawId = input.id;
+    }
+
+    if (!rawId || !importIdPattern.test(rawId)) return problem(404, "import_not_found", "That import does not exist.");
+    const id = rawId.toLowerCase();
+    let batch = await store.batch(id);
+    if (!batch) return problem(404, "import_not_found", "That import does not exist.");
+    if (operation === "status") return json({ batch: await publicBatch(store, batch), workflowState: await workflowState(workflow, batch) });
+
+    if (operation === "retry") {
+      if (await importProviderScope() !== batch.provider_scope) return problem(409, "import_account_changed", "This import belongs to a different TorBox account.");
+      const state = await workflowState(workflow, batch);
+      if (terminal.has(state)) {
+        const current = await publicBatch(store, batch);
+        if (current.items.every(item => item.state === "complete")) return json({ batch: current, workflowState: state });
+        batch = await store.nextAttempt(batch) ?? await store.batch(id);
+        if (!batch) return problem(404, "import_not_found", "That import does not exist.");
+      }
+    }
+    if (!await ensureWorkflow(workflow, batch)) return problem(503, "import_start_pending", "The import was recorded. Retry to start the same job.", { extra: { id } });
+    return json({ batch: await publicBatch(store, batch) }, { status: 202 });
+  } catch (error) {
+    if (error instanceof ImportInputError) return problem(error.status, "invalid_import", error.message);
+    return problem(503, "import_storage_unavailable", "My Content imports are temporarily unavailable.");
+  }
+}

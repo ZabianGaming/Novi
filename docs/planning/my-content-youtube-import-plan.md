@@ -86,6 +86,16 @@ stale, keep the item pending and poll before issuing another edit.
   concurrent edits and duplicate protection. Refresh the My Content cache so
   finalized imports appear promptly across Worker isolates.
 
+The backend exposes `POST /api/v1/my-content/imports` with `id` (a client-generated
+UUID), `links`, `collectionIds`, and `saveToAirLock`. Reuse the same ID when
+retrying a submission whose response was lost. `GET /api/v1/my-content/imports`
+lists recent jobs, `GET /api/v1/my-content/imports/{id}` also returns the Workflow
+state, and `POST /api/v1/my-content/imports/{id}/retry` resumes incomplete work.
+The admin can refresh the library with `GET /api/v1/my-content?refresh=imports`
+after destination updates. An uncertain TorBox submission is reconciled on
+retry without sending a second create request. The desktop UI and playback
+eligibility for collection-only imports are subsequent phases.
+
 ### 3. Make collection-only imports playable
 
 - `myContentItems` in `modules/my-content/library.ts` currently lists only

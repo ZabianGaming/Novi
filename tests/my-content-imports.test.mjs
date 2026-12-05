@@ -1,0 +1,149 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { parseImportInput, readImportInput } from "../modules/my-content/import-input.ts";
+import { runImportBatch } from "../modules/my-content/import-runner.ts";
+import { CollectionConflictError } from "../modules/my-content/collections.ts";
+import { TorBoxClientError } from "../modules/torbox/client.ts";
+import { freshPGlite } from "./fixtures/pglite.mjs";
+
+const batchId = "11111111-1111-4111-8111-111111111111";
+const collectionId = "22222222-2222-4222-8222-222222222222";
+const otherCollectionId = "33333333-3333-4333-8333-333333333333";
+const admin = "44444444-4444-4444-8444-444444444444";
+const videoId = "YE7VzlLtp-4";
+const otherVideoId = "HF5vGPU4vUo";
+const scope = "a".repeat(64);
+const url = id => `https://www.youtube.com/watch?v=${id}`;
+
+test("import input canonicalizes and deduplicates destinations and validates before persistence", async () => {
+  const input = { id: batchId, links: [url(videoId), `https://youtu.be/${videoId}?t=5`, url(otherVideoId)], collectionIds: [collectionId, collectionId], saveToAirLock: false };
+  assert.deepEqual(parseImportInput(input), { id: batchId, videoIds: [videoId, otherVideoId], collectionIds: [collectionId], saveToAirLock: false });
+  assert.throws(() => parseImportInput({ ...input, collectionIds: [] }), /choose a collection/i);
+  assert.throws(() => parseImportInput({ ...input, links: [url(videoId), "https://youtube.com/playlist?list=one"] }), /link 2/i);
+  assert.throws(() => parseImportInput({ ...input, links: Array.from({ length: 11 }, (_, index) => url(String(index).padStart(11, "0"))) }), /10 unique/);
+  const large = new Request("https://novi.test", { method: "POST", headers: { "content-type": "application/json" }, body: " ".repeat(33_000) });
+  await assert.rejects(readImportInput(large), { status: 413 });
+});
+
+test("migration creates batches atomically, scopes collections, deduplicates requests and excludes browser roles", async t => {
+  const db = freshPGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+  for (const name of ["202611140001_custom_collections.sql", "202612050001_my_content_imports.sql", "202612050001_my_content_imports.sql"]) {
+    await db.exec(await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8"));
+  }
+  await db.query("insert into novi_custom_collections(id,server_id,name) values ($1,'preview-test','Preview'),($2,'production-test','Production')", [collectionId, otherCollectionId]);
+  await db.exec("set role service_role");
+  const start = async (server, collections, videos = [videoId]) => (await db.query(
+    "select novi_start_content_import($1,$2,$3,$4,$5,$6,false) as status", [server, batchId, admin, scope, videos, collections],
+  )).rows[0].status;
+  assert.equal(await start("preview-test", [otherCollectionId]), "collection_not_found");
+  await assert.rejects(start("preview-test", [collectionId], ["invalid"]), /check constraint/);
+  assert.equal(await start("preview-test", [collectionId]), "created");
+  assert.equal(await start("preview-test", [collectionId]), "existing");
+  assert.equal(await start("preview-test", [collectionId], [otherVideoId]), "conflict");
+  assert.equal(await start("production-test", [otherCollectionId]), "created");
+  const stored = await db.query("select server_id,video_id from novi_content_import_items order by server_id");
+  assert.deepEqual(stored.rows, [{ server_id: "preview-test", video_id: videoId }, { server_id: "production-test", video_id: videoId }]);
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(db.query("select * from novi_content_import_batches"), /permission denied/);
+  await assert.rejects(start("preview-test", [collectionId]), /permission denied/);
+});
+
+function fixture({ save = true, collections = [collectionId], videos = [videoId] } = {}) {
+  const items = new Map(videos.map(id => [id, { video_id: id, web_id: null, file_id: null, state: "queued", error: null, airlock: "none", collections: {} }]));
+  const sources = new Map();
+  const events = [];
+  const batch = { id: batchId, video_ids: videos, collection_ids: collections, provider_scope: scope, save_to_airlock: save };
+  const download = id => ({ id: id === videoId ? 12 : 13, ready: true, airlocked: false, sourceUrl: url(id), files: [{ id: 0, name: "video.mp4", mediaType: "video/mp4" }] });
+  const store = {
+    async item(_batch, id) { return items.get(id); },
+    async update(_batch, id, patch) { items.set(id, { ...items.get(id), ...structuredClone(patch) }); },
+    async source(_scope, id) { return sources.get(id) ?? null; },
+    async reserve(_scope, id, reservation) {
+      if (sources.has(id)) return false;
+      sources.set(id, { web_id: null, reservation });
+      return true;
+    },
+    async recordSource(_scope, id, webId) { if (!sources.get(id)?.web_id) sources.set(id, { web_id: webId }); },
+    async releaseSource(_scope, id, reservation) { if (sources.get(id)?.reservation === reservation) sources.delete(id); },
+  };
+  const client = {
+    async listWebDownloads() { return []; },
+    async getWebDownload(id) { return download(id === 12 ? videoId : otherVideoId); },
+    async createWebDownload(link) { events.push(["create", link]); return { webId: link === url(videoId) ? 12 : 13 }; },
+    async setWebAirlocked(id) { events.push(["airlock", id]); return { ...download(videoId), airlocked: true }; },
+  };
+  const dependencies = { store, torbox: async () => client, async changeCollectionItems(id, refs) { events.push(["collection", id, refs[0]]); return { id }; } };
+  const steps = { run: (_name, action) => action(), async sleep(name, seconds) { events.push(["sleep", name, seconds]); } };
+  return { batch, client, dependencies, steps, items, events, sources, download, run: () => runImportBatch(batch, steps, dependencies) };
+}
+
+test("an ambiguous create is reconciled without another submission and does not stop another video", async () => {
+  const f = fixture({ save: false, videos: [videoId, otherVideoId] });
+  f.client.createWebDownload = async link => {
+    f.events.push(["create", link]);
+    if (link === url(videoId)) throw new TorBoxClientError("Provider request timed out", 502, "torbox_unavailable");
+    return { webId: 13 };
+  };
+  f.client.listWebDownloads = async () => f.events.some(event => event[0] === "sleep") ? [f.download(videoId)] : [];
+  await f.run();
+  assert.deepEqual(f.events.filter(event => event[0] === "create"), [["create", url(videoId)], ["create", url(otherVideoId)]]);
+  assert.equal(f.items.get(videoId).state, "complete");
+  assert.equal(f.items.get(otherVideoId).state, "complete");
+});
+
+test("concurrent batches reserve one provider submission and reuse the provider ID", async () => {
+  const first = fixture({ save: false }), second = fixture({ save: false });
+  const sourceStore = first.dependencies.store;
+  Object.assign(second.dependencies.store, {
+    reserve: sourceStore.reserve, source: sourceStore.source, recordSource: sourceStore.recordSource, releaseSource: sourceStore.releaseSource,
+  });
+  await Promise.all([first.run(), second.run()]);
+  assert.equal([...first.events, ...second.events].filter(event => event[0] === "create").length, 1);
+  assert.equal(first.items.get(videoId).state, "complete");
+  assert.equal(second.items.get(videoId).state, "complete");
+});
+
+test("retry preserves finished destinations and polls a pending AirLock edit without repeating it", async () => {
+  const f = fixture({ collections: [collectionId, otherCollectionId] });
+  let confirmed = false, missing = true;
+  f.client.setWebAirlocked = async () => { f.events.push(["airlock"]); return { ...f.download(videoId), airlockPending: true }; };
+  f.client.listWebDownloads = async () => confirmed ? [{ ...f.download(videoId), airlocked: true }] : [];
+  f.dependencies.changeCollectionItems = async id => { f.events.push(["collection", id]); return id === otherCollectionId && missing ? null : { id }; };
+  await f.run();
+  assert.equal(f.items.get(videoId).state, "failed");
+  assert.deepEqual(f.items.get(videoId).collections, { [collectionId]: "added", [otherCollectionId]: "missing" });
+  assert.equal(f.items.get(videoId).airlock, "pending");
+  confirmed = true;
+  missing = false;
+  await f.run();
+  assert.equal(f.items.get(videoId).state, "complete");
+  assert.equal(f.events.filter(event => event[0] === "airlock").length, 1);
+  assert.equal(f.events.filter(event => event[0] === "collection" && event[1] === collectionId).length, 1);
+});
+
+test("a rate-limited submission retries after the provider cooldown", async () => {
+  const f = fixture({ save: false });
+  let calls = 0;
+  f.client.createWebDownload = async () => {
+    if (++calls === 1) throw new TorBoxClientError("Rate limited", 429, "torbox_request_failed", 240);
+    return { webId: 12 };
+  };
+  await f.run();
+  assert.equal(calls, 2);
+  assert.ok(f.events.some(event => event[0] === "sleep" && event[2] === 240));
+  assert.equal(f.items.get(videoId).state, "complete");
+});
+
+test("one failed collection does not prevent later destinations from receiving the video", async () => {
+  const f = fixture({ save: false, collections: [collectionId, otherCollectionId] });
+  f.dependencies.changeCollectionItems = async id => {
+    if (id === collectionId) throw new CollectionConflictError();
+    return { id };
+  };
+  await f.run();
+  assert.equal(f.items.get(videoId).state, "failed");
+  assert.deepEqual(f.items.get(videoId).collections, { [collectionId]: "failed", [otherCollectionId]: "added" });
+});

@@ -22,9 +22,15 @@ export function isolateCloudBuildEnvironment(environment = process.env) {
  * both EST and EDT. The code checks the exact window (modules/maintenance/schedule.ts). */
 export const PRODUCTION_MAINTENANCE_CRONS = ["*/15 7-10 * * *"] as const;
 
+export function myContentImportsWorkflow(workerName: string) {
+  return { name: `${workerName}-my-content-imports`, binding: "MY_CONTENT_IMPORTS", class_name: "MyContentImportWorkflow" };
+}
+
 export function cloudWorkerConfig(target: "preview" | "production") {
+  const name = target === "production" ? "novi" : "novi-cloud-preview";
   return {
-    name: target === "production" ? "novi" : "novi-cloud-preview",
+    name,
+    workflows: [myContentImportsWorkflow(name)],
     workers_dev: true,
     observability: { enabled: true, logs: { enabled: target === "preview", invocation_logs: target === "preview" } },
     // Only production runs scheduled maintenance; the preview shares its database.

@@ -7,7 +7,7 @@ import { unstable_getMiniflareWorkerOptions } from "wrangler";
 import { verifyCloudArtifact } from "./cloud-artifact.mjs";
 
 // Built application in workerd, with fixture-only bindings and intercepted egress.
-// No local server, D1, R2, hosted writes, provider searches or media requests.
+// No local server, D1, R2, hosted writes or real provider data.
 const target = process.argv[2] ?? "preview";
 if (!["preview", "production"].includes(target) || process.argv.length > 3) throw new Error("Usage: node scripts/test-cloud-runtime.mjs [preview|production]");
 const config = await verifyCloudArtifact("dist-cloud", target);
@@ -36,13 +36,17 @@ const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url")
 const token = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({ sub: user.id, email: user.email, app_metadata: user.app_metadata, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })}.${Buffer.alloc(32).toString("base64url")}`;
 const cookie = `sb-fixture-auth-token=base64-${encode({ access_token: token, refresh_token: "fixture-refresh", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user })}`;
 let outbound = 0, outage = false;
-async function start(overrides = {}) {
+async function start(overrides = {}, intercept) {
   return new Miniflare({
     ...options.workerOptions, modules, modulesRoot: resolve("dist-cloud/server"), bindings: { ...fixture, ...overrides },
     log: new Log(LogLevel.ERROR), cf: false, inspectorPort: undefined,
     outboundService: async request => {
       outbound++;
       const url = new URL(request.url);
+      if (intercept) {
+        const mocked = await intercept(request, url);
+        if (mocked) return mocked;
+      }
       if (url.origin === "https://api.github.com" && url.pathname === "/repos/ZabianGaming/Novi/releases") {
         assert.equal(request.method, "GET");
         assert.equal(request.headers.has("authorization"), false, "public release reads don't require a GitHub token");
@@ -230,6 +234,90 @@ if (target === "preview") {
   finally { await unsafeShared.dispose(); }
   assert.equal(outbound, beforeUnsafeShared, "unsafe shared-project preview must fail before storage reads");
 }
+
+// Exercise the actual Workflow binding and compiled entrypoint without browser
+// polling. PostgREST writes and TorBox egress stay inside this fixture.
+{
+  const id = "22222222-2222-4222-8222-222222222222", video = "YE7VzlLtp-4";
+  const apiKey = "runtime-fixture-torbox-key";
+  const workflowUrl = "https://novi.test/api/v1/my-content/imports";
+  let batch, source, creates = 0, airlocks = 0;
+  const item = { video_id: video, web_id: null, file_id: null, state: "queued", error: null, airlock: "none", collections: {} };
+  const fakeDownload = { id: 20, name: "Source.mp4", airlocked: false, size: 100,
+    original_url: `https://www.youtube.com/watch?v=${video}`, download_finished: true,
+    files: [{ id: 0, name: "Source.mp4", mimetype: "video/mp4", size: 100 }] };
+  const workflowWorker = await start({ TORBOX_API_KEY: apiKey }, async (request, url) => {
+    if (url.origin === "https://api.torbox.app") {
+      assert.equal(request.headers.get("authorization"), `Bearer ${apiKey}`);
+      let data;
+      if (url.pathname.endsWith("/createwebdownload")) {
+        assert.deepEqual([...await request.formData()], [["link", fakeDownload.original_url]]);
+        creates++;
+        data = { webdownload_id: fakeDownload.id };
+      } else if (url.pathname.endsWith("/mylist")) {
+        data = creates ? [fakeDownload] : [];
+      } else if (url.pathname.endsWith("/user/stats")) {
+        data = { general: { airlock_storage_limit: 1000, airlocked_downloads: 0 } };
+      } else {
+        assert.equal(url.pathname, "/v1/api/webdl/editwebdownload");
+        assert.deepEqual(await request.json(), { webdl_id: fakeDownload.id, airlocked: true });
+        fakeDownload.airlocked = true;
+        airlocks++;
+      }
+      return Response.json({ success: true, data });
+    }
+    if (!url.pathname.includes("content_import")) return;
+    assert.equal(url.origin, fixture.SUPABASE_URL);
+    if (url.pathname.endsWith("/rpc/novi_start_content_import")) {
+      const args = await request.json();
+      assert.equal(args.p_server_id, fixture.NOVI_SERVER_ID);
+      assert.equal(args.p_requested_by, user.id);
+      assert.deepEqual(args.p_video_ids, [video]);
+      if (batch) return Response.json("existing");
+      batch = { id, provider_scope: args.p_provider_scope, video_ids: [video], collection_ids: [], save_to_airlock: true, attempt: 1, created_at: new Date().toISOString() };
+      return Response.json("created");
+    }
+    if (url.pathname.endsWith("_batches")) {
+      assert.equal(url.searchParams.get("server_id"), `eq.${fixture.NOVI_SERVER_ID}`);
+      return Response.json(batch ? [batch] : []);
+    }
+    if (url.pathname.endsWith("_items")) {
+      assert.equal(url.searchParams.get("server_id"), `eq.${fixture.NOVI_SERVER_ID}`);
+      if (request.method === "PATCH") Object.assign(item, await request.json());
+      return Response.json(url.searchParams.has("video_id") ? item : [item]);
+    }
+    assert.ok(url.pathname.endsWith("_sources"));
+    if (request.method === "GET") return Response.json(source ? [source] : []);
+    if (request.method === "POST") {
+      const row = await request.json();
+      assert.equal(row.server_id, fixture.NOVI_SERVER_ID);
+      source ??= row;
+      if (url.searchParams.has("select")) return Response.json({ reservation: source.reservation }, { status: 201 });
+    }
+    if (request.method === "PATCH") Object.assign(source, await request.json());
+    return new Response(null, { status: 204 });
+  });
+  try {
+    const startRequest = { method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ id, links: [`https://youtu.be/${video}`], collectionIds: [], saveToAirLock: true }) };
+    const denied = await dispatch(workflowWorker, workflowUrl, { ...startRequest, headers: { "content-type": "application/json" } });
+    assert.equal(denied.status, 401);
+    const started = await dispatch(workflowWorker, workflowUrl, startRequest);
+    assert.equal(started.status, 202, await started.clone().text());
+    assert.doesNotMatch(await started.text(), /provider_scope|runtime-fixture-torbox-key/);
+    const deadline = Date.now() + 15_000;
+    while (!["failed", "complete"].includes(item.state) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(item.state, "complete", JSON.stringify(item));
+    const replay = await dispatch(workflowWorker, workflowUrl, startRequest);
+    assert.equal(replay.status, 202, await replay.clone().text());
+    const status = await dispatch(workflowWorker, `${workflowUrl}/${id}`, { headers: { cookie } });
+    assert.equal(status.status, 200, await status.clone().text());
+    assert.equal((await status.json()).batch.items[0].airlock, "saved");
+    assert.equal(creates, 1);
+    assert.equal(airlocks, 1);
+  } finally { await workflowWorker.dispose(); }
+}
+
 outage = true;
 const worker = await start();
 try {

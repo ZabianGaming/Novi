@@ -6,6 +6,7 @@ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } fr
 import handler from "vinext/server/app-router-entry";
 import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configuration";
 import { withRequestLifetime } from "../modules/observability/request-lifetime";
+export { MyContentImportWorkflow } from "../modules/my-content/import-workflow";
 
 interface Env {
   ASSETS?: Fetcher;

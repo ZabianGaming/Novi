@@ -6,6 +6,8 @@
   collection playback and YouTube thumbnail reuse for issue #40.
 - Added TorBox YouTube submission and web AirLock support for the importer.
   Import submissions and My Content thumbnails share YouTube link validation.
+- Added administrator-only import APIs and a durable Worker workflow with
+  per-video status, deduplicated TorBox submissions and destination retries.
 
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 

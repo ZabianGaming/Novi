@@ -3,7 +3,7 @@ import { defineConfig, loadEnv } from "vite";
 import { sites } from "./build/sites-vite-plugin";
 import { browserCompatibility, legacyCssTargets } from "./build/browser-compat";
 import { sharedTvAssets } from "./build/tv-assets";
-import { cloudBuildEnvDirectory, cloudBuildTarget, cloudWorkerConfig, isolateCloudBuildEnvironment } from "./build/cloud-profile";
+import { cloudBuildEnvDirectory, cloudBuildTarget, cloudWorkerConfig, isolateCloudBuildEnvironment, myContentImportsWorkflow } from "./build/cloud-profile";
 
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
@@ -11,6 +11,7 @@ const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const devWorkerConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
+  workflows: [myContentImportsWorkflow("novi-development")],
 };
 
 export default defineConfig(async ({ mode }) => {

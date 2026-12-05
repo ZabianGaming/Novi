@@ -63,9 +63,9 @@ async function accountKey() {
 }
 
 /** Cached per isolate so tab switches do not list the TorBox account again. */
-export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads"> & Partial<Pick<TorBoxClient, "getWebVideoDuration">> = new TorBoxClient(), durationStore?: DurationStore | null): Promise<MyContentItem[]> {
+export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads"> & Partial<Pick<TorBoxClient, "getWebVideoDuration">> = new TorBoxClient(), durationStore?: DurationStore | null, refresh = false): Promise<MyContentItem[]> {
   const account = await accountKey();
-  if (cached && cached.account === account && cached.expiresAt > Date.now()) return cached.items;
+  if (!refresh && cached && cached.account === account && cached.expiresAt > Date.now()) return cached.items;
   const downloads = await client.listWebDownloads();
   let items = myContentItems(downloads);
   if (client.getWebVideoDuration) {
@@ -125,14 +125,14 @@ export function resolveCollections(collections: CustomCollection[], items: MyCon
 
 type ArtworkVersions = Map<string, Partial<Record<"poster" | "wallpaper", number>>>;
 interface MyContentSources {
-  list: () => Promise<MyContentItem[]>;
+  list: (refresh?: boolean) => Promise<MyContentItem[]>;
   collections: () => Promise<CustomCollection[]>;
   artwork?: () => Promise<ArtworkVersions>;
   sign?: (collectionId: string, kind: "poster" | "wallpaper", version: number) => Promise<string | null>;
   videos?: () => Promise<Pick<VideoStore, "list" | "record">>;
 }
 const defaultSources: MyContentSources = {
-  list: () => listMyContent(),
+  list: (refresh) => listMyContent(undefined, undefined, refresh),
   // Loaded on demand so callers that only list videos stay independent of collection storage.
   collections: async () => (await import("./collections.ts")).listCollections(),
   artwork: async () => (await import("./artwork.ts")).listArtworkVersions(),
@@ -175,10 +175,10 @@ async function nameVideos(items: MyContentItem[], sources: MyContentSources) {
 }
 
 /** Videos plus collections; a collection or artwork storage outage (e.g. migration not yet run) keeps the videos. */
-export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean; collectionsNeedMigration: boolean; artworkNeedsMigration: boolean; namesAvailable: boolean; namesNeedMigration: boolean }> {
+export async function loadMyContent(admin: boolean, sources: MyContentSources = defaultSources, refresh = false): Promise<{ items: MyContentItem[]; collections: MyContentCollection[]; collectionsAvailable: boolean; collectionsNeedMigration: boolean; artworkNeedsMigration: boolean; namesAvailable: boolean; namesNeedMigration: boolean }> {
   let needMigration = false; let artworkNeedsMigration = false;
   const [listed, collections, versions] = await Promise.all([
-    sources.list(),
+    sources.list(refresh),
     sources.collections().catch((error: unknown) => { needMigration = storageOutage(error).missingTable; return null; }),
     (sources.artwork?.() ?? Promise.resolve(new Map() as ArtworkVersions)).catch((error: unknown) => { artworkNeedsMigration = storageOutage(error).missingTable; return new Map() as ArtworkVersions; }),
   ]);

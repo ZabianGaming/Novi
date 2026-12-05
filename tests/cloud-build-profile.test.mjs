@@ -55,6 +55,7 @@ test("artifact inspection rejects local bindings, credential files and leaked bu
     await save({ ...config, vars: { ...config.vars, NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" } }); await assert.rejects(verifyCloudArtifact(directory, "preview"));
     await assert.rejects(verifyCloudArtifact(directory, "invalid"));
     await save({ ...config, d1_databases: [{ binding: "DB" }] }); await assert.rejects(verifyCloudArtifact(directory, "preview"));
+    await save({ ...config, workflows: production.workflows }); await assert.rejects(verifyCloudArtifact(directory, "preview"), /Workflow binding/);
     await save(config);
     const secret = "fixture-secret-that-must-never-ship";
     await writeFile(join(directory, "client/main.js"), `const secret = '${secret}';`);
