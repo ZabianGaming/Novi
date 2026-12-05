@@ -510,7 +510,8 @@ paths:
       responses:
         "200": { description: An existing file is ready }
         "202": { description: TorBox is preparing the selected release }
-        "404": { description: No downloadable torrent candidate was found }
+        "404": { description: Every search source answered and none had a downloadable candidate (no_acquisition_candidate) }
+        "503": { description: Nothing was found while some search sources were busy (search_sources_busy); Retry-After gives the suggested wait }
   /api/v1/acquisition/requests:
     post:
       operationId: startLibraryAcquisition

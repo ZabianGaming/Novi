@@ -1,3 +1,4 @@
+import * as searchAvailability from "../modules/acquisition/search-availability.ts";
 import * as deploymentProfile from "../modules/deployment/profile.ts";
 import * as deploymentCapabilities from "../modules/deployment/capabilities.ts";
 import assert from "node:assert/strict";
@@ -84,7 +85,7 @@ test("acquisition saves three, verifies cached backups without adding them and s
     "./curated-torrents.ts": { lookupCuratedTorrent: async () => null },
     "./torbox-file-references.ts": { readTorBoxFileReference: async () => null, rememberTorBoxFile: async () => {} },
     "./added-torrents.ts": { recordAddedTorrent: async () => {} },
-    "./direct-format": { directFormatAllowed },
+    "./search-availability.ts": searchAvailability, "./direct-format": { directFormatAllowed },
     "./torrent-hash.ts": { magnetInfoHash, torrentInfoHash },
     "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async () => { searches++; return { results: [1,2,3,4].map(index => ({ ...candidate(index), sourceUrl: `magnet:?xt=urn:btih:${hash(index)}` })) }; } },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 1, nearStreamingTarget: () => nearTarget },
