@@ -81,8 +81,8 @@ test("a missing artwork table is reported as a missing migration", async () => {
 });
 
 test("the artwork migration is additive and enforces its limits", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await pg.exec(readFileSync(new URL("../supabase/migrations/202611140001_custom_collections.sql", import.meta.url), "utf8"));
   const sql = readFileSync(new URL("../supabase/migrations/202611140002_custom_collection_images.sql", import.meta.url), "utf8");

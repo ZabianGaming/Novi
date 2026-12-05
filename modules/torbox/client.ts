@@ -2,7 +2,6 @@ import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.
 import { isPrivateDestinationHost } from "../network/private-host.ts";
 import { getTorBoxConfiguration } from "./config.ts";
 import { reportFailure } from "../observability/report-failure.ts";
-import { deploymentMode } from "../deployment/profile.ts";
 
 const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
 const MAX_JSON_BYTES = 1_000_000;
@@ -130,7 +129,7 @@ export class TorBoxClient {
     if (!key) return this.listAccount("torrents", normalizeDownload);
     let listings = accountListings.get(this.fetcher);
     if (!listings) { listings = new Map(); accountListings.set(this.fetcher, listings); }
-    const maxAge = deploymentMode() === "cloud" ? Math.min(Math.max(0, options.maxAgeMs ?? 0), ACCOUNT_LISTING_REUSE_MS) : 0;
+    const maxAge = Math.min(Math.max(0, options.maxAgeMs ?? 0), ACCOUNT_LISTING_REUSE_MS);
     const existing = listings.get(key);
     if (existing && maxAge > 0 && Date.now() - existing.startedAt <= maxAge) return [...await existing.downloads];
     const entry = { startedAt: Date.now(), downloads: this.listAccount("torrents", normalizeDownload) };

@@ -1,5 +1,4 @@
 import { resolve } from "node:path";
-import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
 
 export function cloudBuildTarget(environment = process.env) {
   const target = environment.NOVI_CLOUD_TARGET ?? "preview";
@@ -31,9 +30,7 @@ export function cloudWorkerConfig(target: "preview" | "production") {
     // Only production runs scheduled maintenance; the preview shares its database.
     triggers: { crons: target === "production" ? [...PRODUCTION_MAINTENANCE_CRONS] : [] },
     vars: {
-      NOVI_DEPLOYMENT_MODE: "cloud",
       NOVI_DEPLOYMENT_ENVIRONMENT: target,
-      ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])),
       NOVI_CLOUD_MAINTENANCE_ENABLED: "false",
       NOVI_RETENTION_EXECUTION_ENABLED: "false",
       NOVI_RESUME_EXPIRY_ENABLED: "false",

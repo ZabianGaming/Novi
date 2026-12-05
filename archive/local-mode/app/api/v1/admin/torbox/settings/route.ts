@@ -1,0 +1,40 @@
+import { deploymentMode } from "@/modules/deployment/profile";
+import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+import { isAdmin } from "@/modules/accounts/roles";
+import { getNoviUser } from "@/modules/accounts/supabase-server";
+import { getRuntimeBindings } from "@/modules/runtime";
+import { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } from "@/modules/torbox/playback-settings";
+import { serverStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+import { problemFor, readJson, json } from "@/modules/http/problem";
+const problem = problemFor("TorBox settings error");
+
+export async function GET() {
+  const access = await admin();
+  if (access instanceof Response) return access;
+  try { return json({ settings: await loadTorBoxPlaybackSettings(access.database) }); }
+  catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
+}
+
+export async function PUT(request: Request) {
+  const access = await admin();
+  if (access instanceof Response) return access;
+  const value = await readJson(request, () => problem(400, "invalid_torbox_settings", "JSON settings are required.")); if (value instanceof Response) return value;
+  if (!value || typeof value !== "object" || Array.isArray(value) || !("directStreamingEnabled" in value) || typeof value.directStreamingEnabled !== "boolean") {
+    return problem(400, "invalid_torbox_settings", "Direct streaming must be enabled or disabled.");
+  }
+  if (deploymentMode() === "cloud" && !value.directStreamingEnabled) return unsupportedCloudResponse();
+  const settings = { directStreamingEnabled: value.directStreamingEnabled };
+  try { await writeServerConfiguration(access.database, { [TORBOX_PLAYBACK_SETTINGS_KEY]: JSON.stringify(settings.directStreamingEnabled) }); }
+  catch (error) { if (error instanceof ConfigurationStorageError) return problem(error.status, error.code, error.message); throw error; }
+  return json({ settings });
+}
+
+async function admin() {
+  const user = await getNoviUser();
+  if (!user) return problem(401, "authentication_required", "Sign in to manage TorBox settings.");
+  if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage TorBox settings.");
+  const database = getRuntimeBindings().DB;
+  if (!serverStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
+  return { database };
+}
+

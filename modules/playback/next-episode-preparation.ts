@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { startWatch, type AcquisitionInput } from "../acquisition/service.ts";
 import { PreparationCache } from "../acquisition/preparation-cache.ts";
 import { versionAccountScope } from "../acquisition/version-store.ts";
@@ -7,6 +8,7 @@ import { currentRequestLifetime } from "../observability/request-lifetime.ts";
 import type { StreamingProfile } from "../profiles/streaming-profile.ts";
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { TvdbClient, type TitleDetail } from "../tvdb/client.ts";
+import { isUpcomingRelease } from "../tvdb/release.ts";
 import { loadPlaybackSettings } from "./settings.ts";
 import { prepareEpisodeIntro } from "./prepared-episode-intro.ts";
 import type { PlaybackSession } from "./session-types.ts";
@@ -27,7 +29,7 @@ export function nextAiredEpisode(title: TitleDetail, season: number, episode: nu
 
 /** Playback owns the authorization. This work uses the verified session identity
  * and server metadata, with no client-supplied episode, magnet or next title. */
-export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D1Database | undefined, readStreamingProfile: () => Promise<StreamingProfile>) {
+export function prepareAfterPlaybackStarts(session: PlaybackSession, readStreamingProfile: () => Promise<StreamingProfile>) {
   const target = seriesEpisode.exec(session.itemId);
   if (!target) return;
   const [, seriesId, season, episode] = target;
@@ -35,7 +37,7 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
   const deadline = startedAt + 26_000;
   const identity = { mediaType: "series" as const, tvdbId: Number(seriesId), season: Number(season), episode: Number(episode),
     userId: session.userId, deviceId: session.deviceId };
-  const traceOptions = { database, mode: "next-episode" as const, startedAt, sessionId: session.id, fromItemId: session.itemId };
+  const traceOptions = { mode: "next-episode" as const, startedAt, sessionId: session.id, fromItemId: session.itemId };
   const stop = (reason: NextEpisodeReason, failed = false) =>
     createWatchTrace(identity, traceOptions).finish(undefined, failed ? "failed" : "skipped", reason);
   const run = prepare().catch(() => undefined);
@@ -48,7 +50,7 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
     const scheduled = await preparations.run(`${server}:${account}:${session.itemId}`, async () => {
       let phase: NextEpisodeReason = "claim-unavailable";
       try {
-        if (process.env.NOVI_POLICY_STORE === "supabase") {
+        if (serverStoreConfigured()) {
           const { client, serverId } = policyConnection();
           const { data, error } = await client.rpc("novi_claim_next_episode_preparation", {
             p_server: serverId, p_account: account, p_item: session.itemId,
@@ -62,21 +64,25 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
         if (!next) { await stop("no-aired-successor"); return; }
         if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
         phase = "device-unavailable";
-        const device = await getDevice(database, session.userId, session.deviceId);
+        const device = await getDevice(session.userId, session.deviceId);
         if (!device) { await stop("device-unavailable"); return; }
         phase = "settings-unavailable";
-        const settings = await loadPlaybackSettings(database);
+        const settings = await loadPlaybackSettings();
         phase = "profile-unavailable";
         const streamingProfile = await readStreamingProfile();
         if (Date.now() + 3000 >= deadline) { await stop("deadline"); return; }
         const query = `${title.name} S${String(next.seasonNumber).padStart(2, "0")}E${String(next.episodeNumber).padStart(2, "0")}`;
         const seasonEpisodes = title.seasons.find(entry => entry.seasonNumber === next.seasonNumber)?.episodes ?? [];
-        const numberedEpisodes = [...new Set(seasonEpisodes.map(entry => entry.episodeNumber).filter(number => Number.isSafeInteger(number) && number > 0))];
+        // A pack cannot contain episodes that have not aired; requiring them would
+        // reject every pack for a season that is still airing.
+        const numberedEpisodes = [...new Set(seasonEpisodes.filter(entry => entry.episodeNumber === next.episodeNumber || entry.aired && !isUpcomingRelease({ releaseDate: entry.aired }))
+          .map(entry => entry.episodeNumber).filter(number => Number.isSafeInteger(number) && number > 0))];
         const input: AcquisitionInput = {
           mediaType: "series", tvdbId: title.tvdbId, title: title.name, year: title.year, imdbId: title.imdbId,
           isAnime: title.genres.some(genre => genre.toLowerCase() === "anime"),
           season: next.seasonNumber, episode: next.episodeNumber, absoluteEpisode: next.absoluteNumber, episodeName: next.name,
           runtimeMinutes: next.runtimeMinutes ?? title.runtime, seasonEpisodeCount: numberedEpisodes.length,
+          episodeRuntimes: Object.fromEntries(seasonEpisodes.flatMap(entry => entry.runtimeMinutes && entry.runtimeMinutes > 0 ? [[entry.episodeNumber, entry.runtimeMinutes]] : [])),
           scope: "next episode", query, userId: session.userId, deviceId: session.deviceId, deviceProfile: device.profile, devicePlatform: device.platform,
           serverPlaybackSettings: settings, streamingProfile, directOnly: session.plan.method === "direct-play",
           hdrCapabilities: { ...device.profile, videoCodecs: device.profile.directPlayProfiles.flatMap(profile => profile.videoCodecs),

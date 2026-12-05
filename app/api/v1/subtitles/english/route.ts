@@ -1,15 +1,11 @@
-import { deploymentMode } from "@/modules/deployment/profile";
-import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+import { serverStoreConfigured } from "@/modules/deployment/server-store";
 import { OpenSubtitlesClient, subtitleFromTorBox, type SubtitleSearchInput, type SubtitleTrace } from "@/modules/subtitles/client";
-import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, type SubtitleCacheSource, type SubtitleCacheStore } from "@/modules/subtitles/cache-store";
+import { readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, type SubtitleCacheSource, type SubtitleCacheStore } from "@/modules/subtitles/cache-store";
 import { getSubtitleConfiguration } from "@/modules/subtitles/config";
 import { resolveProviderSubtitle } from "@/modules/subtitles/resolver";
 import { reportFailure } from "@/modules/observability/report-failure";
 import { SubDlClient } from "@/modules/subtitles/subdl";
 import { TorBoxClient } from "@/modules/torbox/client";
-import { getRuntimeBindings } from "@/modules/runtime";
-import { LocalLibraryClient } from "@/modules/library/client";
-import { getGuardedTorBoxSource } from "@/modules/torbox/stream-guard";
 import { problemFor } from "@/modules/http/problem";
 const problem = problemFor("Subtitle error");
 
@@ -37,21 +33,15 @@ async function englishSubtitle(request: Request, another: boolean) {
   const episode = integer(parameters.get("episode"), 0);
   const imdbId = parameters.get("imdbId");
   const tvdbId = integer(parameters.get("tvdbId"), 1);
-  const assetId = parameters.get("assetId")?.trim() || null;
   if (!title || title.length > 240 || (mediaType !== "series" && mediaType !== "movie")) return problem(400, "invalid_subtitle_context", "Valid playback metadata is required for subtitle discovery.");
-  const cloud = deploymentMode() === "cloud";
-  if (cloud && assetId) return unsupportedCloudResponse();
-  const direct = cloud || parameters.get("delivery") === "direct";
-  const cacheKey = tvdbId ? subtitleCacheKey(mediaType, tvdbId, season, episode, torrentId, fileId, assetId) : null;
-  // Hosted Workers save results in Supabase (shared by preview and production); local servers use R2 when bound.
-  const media = cloud ? undefined : getRuntimeBindings().MEDIA;
-  const cache: SubtitleCacheStore | null = cloud ? supabaseSubtitleCache() : media ? r2SubtitleCache(media) : null;
+  const cacheKey = tvdbId ? subtitleCacheKey(mediaType, tvdbId, season, episode, torrentId, fileId) : null;
+  // Results are saved in Supabase, shared by preview and production.
+  const cache: SubtitleCacheStore | null = serverStoreConfigured() ? supabaseSubtitleCache() : null;
   const cached = await readSubtitleCache(cache, cacheKey);
   if (cached?.vtt && !another) return track(cached.vtt, { source: cached.source || "novi-cache", id: cached.subtitleId, release: cached.release, cache: "hit", maxAge: 86400 });
   // Each step appends e.g. "sidecar:none" or "subdl-season:found"; the player gets them in x-novi-subtitle-attempts.
   const trace: SubtitleTrace = [];
   const stored = Boolean(cache && cacheKey);
-  const worker = new LocalLibraryClient();
   const torbox = new TorBoxClient();
   let releaseName: string | null = null;
   const remember = async (vtt: string, source: SubtitleCacheSource, id: string, release: string, tried: string[]) => {
@@ -59,16 +49,9 @@ async function englishSubtitle(request: Request, another: boolean) {
     return track(vtt, { source, id, release, cache: stored ? "stored" : null, trace });
   };
 
-  if (!another) {
-    if (assetId && /^[a-f0-9-]{36}$/i.test(assetId)) {
-      try { const embedded = await worker.localEnglishSubtitle(assetId); if (embedded) return await remember(embedded, "embedded", "embedded:track", "", ["embedded:track"]); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
-    } else if (torrentId !== null && fileId !== null && !direct) {
-      try { const source = await getGuardedTorBoxSource(torrentId, fileId); releaseName = [source.releaseName, source.fileName].filter(Boolean).join(" ") || null; const embedded = await worker.remoteEnglishSubtitle({ torrentId, fileId, sourceUrl: source.url }); if (embedded) return await remember(embedded, "embedded", "embedded:track", "", ["embedded:track"]); trace.push("embedded:none"); } catch { trace.push("embedded:error"); }
-    }
-  }
-  if (torrentId !== null && (direct || another) && !releaseName) {
+  if (torrentId !== null) {
     if (!another) trace.push("embedded:skipped");
-    // Direct playback must not start FFprobe/FFmpeg reads merely to discover CC.
+    // Embedded tracks are not read: playback goes straight from TorBox to the browser.
     try { const download = await torbox.getDownload(torrentId); releaseName = [download?.name, download?.files.find((file) => file.id === fileId)?.name].filter(Boolean).join(" ") || null; } catch { /* Providers can still work without it. */ }
   }
   if (!another && torrentId !== null && fileId !== null) {
@@ -120,4 +103,4 @@ function track(value: string, options: { source: string; id: string | null; rele
 /** Release names come from providers; headers carry only printable ASCII. */
 function headerText(value: string) { return value.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").trim().slice(0, 200); }
 function integer(value: string | null, minimum: number) { if (value === null || value === "") return null; const parsed = Number(value); return Number.isSafeInteger(parsed) && parsed >= minimum ? parsed : null; }
-function subtitleCacheKey(mediaType: "series" | "movie", tvdbId: number, season: number | null, episode: number | null, torrentId: number | null, fileId: number | null, assetId: string | null) { return `subtitles/v3/en/${mediaType}/${tvdbId}/${season ?? "title"}-${episode ?? "title"}/${torrentId ?? assetId ?? "library"}-${fileId ?? "asset"}.vtt`; }
+function subtitleCacheKey(mediaType: "series" | "movie", tvdbId: number, season: number | null, episode: number | null, torrentId: number | null, fileId: number | null) { return `subtitles/v3/en/${mediaType}/${tvdbId}/${season ?? "title"}-${episode ?? "title"}/${torrentId ?? "library"}-${fileId ?? "asset"}.vtt`; }

@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { introMatchesTimeline } from "./intro-markers.ts";
 
@@ -5,7 +6,7 @@ type Range = { startSeconds: number; endSeconds: number };
 const cache = new Map<number, { range: Range | undefined; expiresAt: number }>();
 
 export async function readSeriesIntroDefault(seriesId: number, fetcher?: typeof fetch): Promise<Range | undefined> {
-  if (process.env.NOVI_CATALOG_STORE !== "supabase") return;
+  if (!serverStoreConfigured()) return;
   const cached = cache.get(seriesId);
   if (cached && cached.expiresAt > Date.now()) return cached.range;
   try {

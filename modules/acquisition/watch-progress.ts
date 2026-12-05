@@ -1,7 +1,6 @@
 import type { WatchState } from "./service.ts";
 
 export const WATCH_STAGE_MESSAGES = {
-  local: "Checking the Novi library for a local file…",
   account: "Checking your TorBox downloads for a playable copy…",
   versions: "Checking saved release options…",
   releases: "Checking available release options…",

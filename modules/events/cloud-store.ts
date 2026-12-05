@@ -1,19 +1,11 @@
-import { catalogConnection, cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
-import { assertRegisteredEvent } from "./registry.ts";
+import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import { eventId } from "../domain/ids.ts";
-import { wakeBackgroundWork } from "../tasks/wake.ts";
 import type { DomainEvent, EventEnvelope } from "./types.ts";
 
 export class EventStorageError extends Error {
   readonly status = 503;
   readonly code = "event_storage_unavailable";
   constructor() { super("Supabase event storage is unavailable. Check the event migration and deployment configuration."); }
-}
-export function cloudEventsEnabled() {
-  const mode = process.env.NOVI_EVENT_STORE || "local";
-  if (mode !== "local" && mode !== "supabase") throw new EventStorageError();
-  if (mode === "supabase" && !cloudCatalogEnabled()) throw new EventStorageError();
-  return mode === "supabase";
 }
 export async function eventRpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
   try {
@@ -22,11 +14,6 @@ export async function eventRpc<T>(name: string, args: Record<string, unknown> = 
     if (error) throw error;
     return data as T;
   } catch { throw new EventStorageError(); }
-}
-export async function enqueueCloudEvent(event: DomainEvent) {
-  assertRegisteredEvent(event);
-  await eventRpc("novi_enqueue_event", { p_event: event });
-  wakeBackgroundWork("tasks");
 }
 interface ClaimedEvent extends EventEnvelope { attempts: number; claimToken: string }
 export async function claimCloudEvent(): Promise<ClaimedEvent | null> {

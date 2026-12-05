@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 const migration = name => readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");
 
 test("batched search claims and finishes match the per-provider functions in one round trip each", async () => {
- const db = new PGlite(), a = "a".repeat(64), b = "b".repeat(64), q = "c".repeat(64), rows = [{ title: "Known release" }];
+ const db = freshPGlite(), a = "a".repeat(64), b = "b".repeat(64), q = "c".repeat(64), rows = [{ title: "Known release" }];
  try {
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
   await db.exec(await migration("202611170001_indexer_search_cache.sql"));

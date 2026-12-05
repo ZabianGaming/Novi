@@ -1,0 +1,940 @@
+diff --git a/app/api/v1/playback/resolve/route.ts b/app/api/v1/playback/resolve/route.ts
+index f48c039..3d6f152 100644
+--- a/app/api/v1/playback/resolve/route.ts
++++ b/app/api/v1/playback/resolve/route.ts
+@@ -1,4 +1,3 @@
+-import { UnsupportedCloudFeatureError, unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { parsePlaybackTarget } from "@/app/watch/playback-target";
+ import { resolveWatchPlayback, WebContentNotFoundError } from "@/modules/playback/watch-props";
+@@ -11,5 +10,5 @@ export async function POST(request: Request) {
+   try { const input = await request.json() as { href?: unknown } | null; if (typeof input?.href !== "string" || input.href.length > 8000) throw new Error(); href = input.href; parsePlaybackTarget(href); }
+   catch { return Response.json({ detail: "A valid Novi playback address is required." }, { status: 400, headers }); }
+   try { return Response.json(await resolveWatchPlayback(href), { headers }); }
+-  catch (error) { if (error instanceof UnsupportedCloudFeatureError) return unsupportedCloudResponse(); if (error instanceof WebContentNotFoundError) return Response.json({ detail: error.message }, { status: 404, headers }); return Response.json({ detail: "Novi could not prepare this title. Try again." }, { status: 503, headers }); }
++  catch (error) { if (error instanceof WebContentNotFoundError) return Response.json({ detail: error.message }, { status: 404, headers }); return Response.json({ detail: "Novi could not prepare this title. Try again." }, { status: 503, headers }); }
+ }
+diff --git a/app/deployment-capabilities.tsx b/app/deployment-capabilities.tsx
+index e8fdbd2..c5f543f 100644
+--- a/app/deployment-capabilities.tsx
++++ b/app/deployment-capabilities.tsx
+@@ -5,7 +5,7 @@ import { createContext, useContext, type ReactNode } from "react";
+ import type { deploymentCapabilities } from "../modules/deployment/capabilities";
+ 
+ type Capabilities = ReturnType<typeof deploymentCapabilities>;
+-const DeploymentCapabilities = createContext<Capabilities>({ mode: "local", localMedia: true, localMaintenance: true, taskMaintenance: true });
++const DeploymentCapabilities = createContext<Capabilities>({ taskMaintenance: false });
+ export function DeploymentCapabilitiesProvider({ value, children }: { value: Capabilities; children: ReactNode }) {
+   return <DeploymentCapabilities.Provider value={value}><TvBrowserBridge />{children}</DeploymentCapabilities.Provider>;
+ }
+diff --git a/app/settings/diagnostics-logs.module.css b/app/settings/diagnostics-logs.module.css
+index 3d427eb..815b128 100644
+--- a/app/settings/diagnostics-logs.module.css
++++ b/app/settings/diagnostics-logs.module.css
+@@ -1,2 +1,2 @@
+-.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}.toolbar>div{display:grid;gap:4px;margin-right:auto}.toolbar span,.count{font-size:.78rem;color:var(--text-secondary)}.toolbar button{min-height:38px;padding:8px 14px;border:1px solid rgba(var(--brand-tint),.3);border-radius:6px;background:var(--surface-2);color:var(--foreground);font:inherit;font-size:.85rem;cursor:pointer}.toolbar button:hover:not(:disabled){background:var(--surface-3);border-color:var(--brand)}.toolbar button:disabled{opacity:.55;cursor:wait}.toolbar button:focus-visible,.filters input:focus-visible,.filters select:focus-visible,.entry summary:focus-visible,.logViewport:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.metrics{display:flex;gap:0;flex-wrap:wrap;margin:0 0 20px;padding:12px 0;border-block:1px solid rgba(var(--brand-tint),.16)}.metrics>div{padding:6px 20px 6px 0;min-width:140px}.metrics dt{font-size:.75rem;color:var(--text-secondary);text-transform:capitalize}.metrics dd{margin:5px 0 0;font-size:1.1rem;font-weight:650;font-variant-numeric:tabular-nums}.filters{display:grid;grid-template-columns:minmax(180px,1fr) 160px 160px;gap:12px}.filters label{display:grid;gap:7px;color:var(--text-secondary);font-size:.78rem}.filters input,.filters select{min-width:0;width:100%;min-height:42px;padding:9px 11px;border:1px solid rgba(var(--brand-tint),.25);border-radius:6px;background:var(--surface-1);color:var(--foreground);font:inherit;font-size:.85rem}.count{margin:16px 0 10px;line-height:1.5}.logViewport{max-height:65dvh;overflow:auto;border:1px solid rgba(var(--brand-tint),.23);border-radius:7px;background:var(--surface-1);scrollbar-width:thin}.columns,.entry summary{display:grid;grid-template-columns:175px 70px 85px minmax(240px,1fr);gap:14px;align-items:baseline;padding:12px 14px;min-width:700px}.columns{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--text-secondary);font-size:.75rem;font-weight:650}.entry{border-top:1px solid rgba(var(--brand-tint),.12);font: .78rem/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.entry summary{cursor:pointer;list-style:none}.entry summary::-webkit-details-marker{display:none}.entry summary:hover,.entry[open] summary{background:var(--surface-2)}.entry time{color:var(--text-secondary);font-variant-numeric:tabular-nums}.level{text-transform:uppercase;font-size:.7rem;color:var(--text-secondary)}.level[data-level=error]{color:#ff9696}.level[data-level=warning]{color:#e4c273}.message{overflow-wrap:anywhere}.message b{font-weight:650;color:var(--foreground)}.message b::after{content:' · ';color:var(--text-muted)}.entry pre{margin:0;padding:12px 18px;background:var(--surface-0);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-secondary);font:inherit}.empty{padding:24px 16px;color:var(--text-secondary);font-size:.85rem}.error{padding:12px 14px;border-left:3px solid #e4c273;color:var(--text-secondary);background:var(--surface-2);font-size:.85rem;line-height:1.5}
+-@media(max-width:720px){.filters{grid-template-columns:1fr 1fr}.filters>label:first-child{grid-column:1/-1}.toolbar>div{width:100%;margin:0 0 4px}.metrics>div{min-width:0;flex:1 1 30%;padding-right:12px}.columns{display:none}.entry summary{min-width:0;grid-template-columns:1fr auto;gap:5px 12px}.entry summary>span:nth-child(3){font-size:.7rem;color:var(--text-muted)}.message{grid-column:1/-1}.logViewport{max-height:62dvh}.entry time{font-size:.72rem}}
++.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}.toolbar>div{display:grid;gap:4px;margin-right:auto}.toolbar span,.count{font-size:.78rem;color:var(--text-secondary)}.toolbar button{min-height:38px;padding:8px 14px;border:1px solid rgba(var(--brand-tint),.3);border-radius:6px;background:var(--surface-2);color:var(--foreground);font:inherit;font-size:.85rem;cursor:pointer}.toolbar button:hover:not(:disabled){background:var(--surface-3);border-color:var(--brand)}.toolbar button:disabled{opacity:.55;cursor:wait}.toolbar button:focus-visible,.filters input:focus-visible,.filters select:focus-visible,.entry summary:focus-visible,.logViewport:focus-visible{outline:2px solid var(--brand);outline-offset:2px}.filters{display:grid;grid-template-columns:minmax(180px,1fr) 160px 160px;gap:12px}.filters label{display:grid;gap:7px;color:var(--text-secondary);font-size:.78rem}.filters input,.filters select{min-width:0;width:100%;min-height:42px;padding:9px 11px;border:1px solid rgba(var(--brand-tint),.25);border-radius:6px;background:var(--surface-1);color:var(--foreground);font:inherit;font-size:.85rem}.count{margin:16px 0 10px;line-height:1.5}.logViewport{max-height:65dvh;overflow:auto;border:1px solid rgba(var(--brand-tint),.23);border-radius:7px;background:var(--surface-1);scrollbar-width:thin}.columns,.entry summary{display:grid;grid-template-columns:175px 70px 85px minmax(240px,1fr);gap:14px;align-items:baseline;padding:12px 14px;min-width:700px}.columns{position:sticky;top:0;z-index:1;background:var(--surface-2);color:var(--text-secondary);font-size:.75rem;font-weight:650}.entry{border-top:1px solid rgba(var(--brand-tint),.12);font: .78rem/1.6 ui-monospace,SFMono-Regular,Consolas,monospace}.entry summary{cursor:pointer;list-style:none}.entry summary::-webkit-details-marker{display:none}.entry summary:hover,.entry[open] summary{background:var(--surface-2)}.entry time{color:var(--text-secondary);font-variant-numeric:tabular-nums}.level{text-transform:uppercase;font-size:.7rem;color:var(--text-secondary)}.level[data-level=error]{color:#ff9696}.level[data-level=warning]{color:#e4c273}.message{overflow-wrap:anywhere}.message b{font-weight:650;color:var(--foreground)}.message b::after{content:' · ';color:var(--text-muted)}.entry pre{margin:0;padding:12px 18px;background:var(--surface-0);white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text-secondary);font:inherit}.empty{padding:24px 16px;color:var(--text-secondary);font-size:.85rem}.error{padding:12px 14px;border-left:3px solid #e4c273;color:var(--text-secondary);background:var(--surface-2);font-size:.85rem;line-height:1.5}
++@media(max-width:720px){.filters{grid-template-columns:1fr 1fr}.filters>label:first-child{grid-column:1/-1}.toolbar>div{width:100%;margin:0 0 4px}.columns{display:none}.entry summary{min-width:0;grid-template-columns:1fr auto;gap:5px 12px}.entry summary>span:nth-child(3){font-size:.7rem;color:var(--text-muted)}.message{grid-column:1/-1}.logViewport{max-height:62dvh}.entry time{font-size:.72rem}}
+diff --git a/app/settings/diagnostics-logs.tsx b/app/settings/diagnostics-logs.tsx
+index 98e2868..47a6af0 100644
+--- a/app/settings/diagnostics-logs.tsx
++++ b/app/settings/diagnostics-logs.tsx
+@@ -2,33 +2,24 @@
+ 
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import { useSettingsPane } from "./settings-workspace";
+-import { useDeploymentCapabilities } from "../deployment-capabilities";
+ import { createVisiblePoller } from "../visible-poller";
+-import { buildDiagnosticEntries, filterDiagnosticEntries, type DiagnosticActivity, type DiagnosticSession, type DiagnosticTranscode } from "./diagnostics-model";
++import { buildDiagnosticEntries, filterDiagnosticEntries, type DiagnosticActivity, type DiagnosticSession } from "./diagnostics-model";
+ import styles from "./diagnostics-logs.module.css";
+ import settings from "./settings.module.css";
+ 
+-type Metric = { name: string; value: number; durable: boolean };
+ const feeds = [
+   ["Activity", "/api/v1/admin/activity?limit=200", "records"],
+   ["Sessions", "/api/v1/admin/playback/sessions", "sessions"],
+-  ["Transcodes", "/api/v1/admin/playback/transcodes", "transcodes"],
+-  ["Metrics", "/api/v1/admin/system/metrics", "metrics"],
+ ] as const;
+-/** Transcodes and metrics come from a local server's own database; the hosted app has neither. */
+-const localOnlyFeeds = new Set<string>(["Transcodes", "Metrics"]);
+ 
+ export function DiagnosticsLogs() {
+   const active = useSettingsPane() === "diagnostics";
+-  const hosted = useDeploymentCapabilities().mode === "cloud";
+   const [live, setLive] = useState(true);
+   const [query, setQuery] = useState("");
+   const [severity, setSeverity] = useState("all");
+   const [source, setSource] = useState("all");
+   const [activity, setActivity] = useState<DiagnosticActivity[]>([]);
+   const [sessions, setSessions] = useState<DiagnosticSession[]>([]);
+-  const [transcodes, setTranscodes] = useState<DiagnosticTranscode[]>([]);
+-  const [metrics, setMetrics] = useState<Metric[]>([]);
+   const [error, setError] = useState("");
+   const [updated, setUpdated] = useState<string | null>(null);
+   const [loading, setLoading] = useState(false);
+@@ -37,7 +28,7 @@ export function DiagnosticsLogs() {
+     if (inFlight.current) return;
+     inFlight.current = true; setLoading(true);
+     try {
+-      const enabled = feeds.filter(([name]) => !(hosted && localOnlyFeeds.has(name)));
++      const enabled = feeds;
+       const results = await Promise.allSettled(enabled.map(async ([, path, key]) => {
+         const response = await fetch(path, { cache: "no-store", signal });
+         if (!response.ok) throw new Error("Unavailable");
+@@ -46,7 +37,6 @@ export function DiagnosticsLogs() {
+         return payload[key];
+       }));
+       if (signal?.aborted) return;
+-      if (signal?.aborted) return;
+       const failures: string[] = [];
+       results.forEach((result, index) => {
+         const name = enabled[index][0];
+@@ -54,28 +44,25 @@ export function DiagnosticsLogs() {
+         switch (name) {
+           case "Activity": setActivity(result.value as DiagnosticActivity[]); break;
+           case "Sessions": setSessions(result.value as DiagnosticSession[]); break;
+-          case "Transcodes": setTranscodes(result.value as DiagnosticTranscode[]); break;
+-          case "Metrics": setMetrics(result.value as Metric[]); break;
+         }
+       });
+       setError(failures.length ? `Could not refresh ${failures.join(", ").toLowerCase()}. Previous results are retained; use Refresh to retry.` : "");
+       if (failures.length < enabled.length) setUpdated(new Date().toISOString());
+     } finally { inFlight.current = false; setLoading(false); }
+-  }, [hosted]);
++  }, []);
+   useEffect(() => {
+     if (!active || !live) return;
+     const poller = createVisiblePoller(async signal => { await load(signal); return 15_000; }, 15_000);
+     return () => poller.dispose();
+   }, [active, live, load]);
+-  const entries = buildDiagnosticEntries(activity, sessions, transcodes);
++  const entries = buildDiagnosticEntries(activity, sessions);
+   const filtered = filterDiagnosticEntries(entries, { query, severity, source });
+   return <section className={settings.section} id="diagnostics">
+-    <div className={settings.heading}><div><h2>Logs</h2></div><span>{hosted ? "Activity events and the latest playback session states." : "Activity events and the latest session and transcode states."} Auto-refreshes every 15 seconds while this tab is open.</span></div>
++    <div className={settings.heading}><div><h2>Logs</h2></div><span>{"Activity events and the latest playback session states."} Auto-refreshes every 15 seconds while this tab is open.</span></div>
+     <div className={styles.toolbar}><div><strong>{live ? "Live updates" : "Updates paused"}</strong><span>{updated ? `Last refreshed ${new Date(updated).toLocaleTimeString()}` : "No results loaded yet"}</span></div><button type="button" onClick={() => setLive(!live)} aria-pressed={!live}>{live ? "Pause updates" : "Resume updates"}</button><button type="button" disabled={loading} onClick={() => void load()}>{loading ? "Refreshing…" : "Refresh"}</button></div>
+     {error ? <p className={styles.error} role="alert">{error}</p> : null}
+-    {metrics.length ? <dl className={styles.metrics}>{metrics.map(metric => <div key={metric.name}><dt title={metric.durable ? "Database value" : "Current process value"}>{metric.name.replaceAll("_", " ")}</dt><dd>{metric.value.toLocaleString()}</dd></div>)}</dl> : null}
+-    <div className={styles.filters}><label>Search logs<input type="search" placeholder="Search messages, categories or IDs…" value={query} onChange={event => setQuery(event.target.value)} /></label><label>Source<select value={source} onChange={event => setSource(event.target.value)}><option value="all">All sources</option><option value="activity">Activity</option><option value="session">Sessions</option>{hosted ? null : <option value="transcode">Transcodes</option>}</select></label><label>Severity<select value={severity} onChange={event => setSeverity(event.target.value)}><option value="all">All severities</option>{["debug", "info", "warning", "error"].map(level => <option key={level} value={level}>{level}</option>)}</select></label></div>
+-    <p className={styles.count} role="status" title={hosted ? "Latest 200 activity events and 200 sessions. Session records show their most recent state." : "Latest 200 activity events, 200 sessions and 100 transcodes. Session and transcode records show their most recent state."}>{filtered.length} of {entries.length} records · newest first</p>
++    <div className={styles.filters}><label>Search logs<input type="search" placeholder="Search messages, categories or IDs…" value={query} onChange={event => setQuery(event.target.value)} /></label><label>Source<select value={source} onChange={event => setSource(event.target.value)}><option value="all">All sources</option><option value="activity">Activity</option><option value="session">Sessions</option></select></label><label>Severity<select value={severity} onChange={event => setSeverity(event.target.value)}><option value="all">All severities</option>{["debug", "info", "warning", "error"].map(level => <option key={level} value={level}>{level}</option>)}</select></label></div>
++    <p className={styles.count} role="status" title="Latest 200 activity events and 200 sessions. Session records show their most recent state.">{filtered.length} of {entries.length} records · newest first</p>
+     {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users need to scroll this bounded viewport. */}
+     <div className={styles.logViewport} tabIndex={0} role="region" aria-label="Diagnostic log records" aria-busy={loading}>
+       <div className={styles.columns} aria-hidden="true"><span>Time</span><span>Severity</span><span>Source</span><span>Event / latest state</span></div>
+diff --git a/app/settings/diagnostics-model.ts b/app/settings/diagnostics-model.ts
+index 7a551fc..40c6613 100644
+--- a/app/settings/diagnostics-model.ts
++++ b/app/settings/diagnostics-model.ts
+@@ -1,15 +1,13 @@
+ export interface DiagnosticActivity { id: string; severity: string; category: string; message: string; createdAt: string; detail?: unknown; }
+ export interface DiagnosticSession { id: string; deviceId: string; itemId: string; state: string; positionSeconds: number; failureCode: string | null; lastHeartbeatAt: string; updatedAt?: string; }
+-export interface DiagnosticTranscode { id: string; state: string; weight: number; subscribers: number; diagnostic: string | null; updatedAt: string; }
+-interface DiagnosticEntry { id: string; timestamp: string; severity: string; source: "activity" | "session" | "transcode"; category: string; message: string; detail: unknown; }
++interface DiagnosticEntry { id: string; timestamp: string; severity: string; source: "activity" | "session"; category: string; message: string; detail: unknown; }
+ const severityFor = (state: string, failure: unknown) => failure || ["failed", "error"].includes(state) ? "error" : ["stalled", "retry"].includes(state) ? "warning" : "info";
+ 
+ /** Session/job rows are latest-state snapshots, not fabricated historical events. */
+-export function buildDiagnosticEntries(activity: DiagnosticActivity[], sessions: DiagnosticSession[], transcodes: DiagnosticTranscode[]): DiagnosticEntry[] {
++export function buildDiagnosticEntries(activity: DiagnosticActivity[], sessions: DiagnosticSession[]): DiagnosticEntry[] {
+   return [
+     ...activity.map(row => ({ id: `activity:${row.id}`, timestamp: row.createdAt, severity: row.severity, source: "activity" as const, category: row.category, message: row.message, detail: row.detail ?? null })),
+     ...sessions.map(row => ({ id: `session:${row.id}`, timestamp: row.updatedAt ?? row.lastHeartbeatAt, severity: severityFor(row.state, row.failureCode), source: "session" as const, category: row.state, message: `${row.itemId} · device ${row.deviceId} · ${Math.round(row.positionSeconds)}s${row.failureCode ? ` · ${row.failureCode}` : ""}`, detail: row })),
+-    ...transcodes.map(row => ({ id: `transcode:${row.id}`, timestamp: row.updatedAt, severity: severityFor(row.state, row.state === "failed"), source: "transcode" as const, category: row.state, message: `Weight ${row.weight} · ${row.subscribers} subscribers${row.diagnostic ? ` · ${row.diagnostic}` : ""}`, detail: row })),
+   ].sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp) || left.id.localeCompare(right.id));
+ }
+ export function filterDiagnosticEntries(entries: DiagnosticEntry[], filters: { query: string; severity: string; source: string }) {
+diff --git a/app/settings/operations-settings.tsx b/app/settings/operations-settings.tsx
+index c248025..7d47a64 100644
+--- a/app/settings/operations-settings.tsx
++++ b/app/settings/operations-settings.tsx
+@@ -13,10 +13,10 @@ const cardDependencies = new Set(["database", "media-worker", "source-local", "s
+ export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
+   const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [health,setHealth]=useState<Health | null>(null);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
+   const pane = useSettingsPane();
+-  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
++  const { taskMaintenance } = useDeploymentCapabilities();
+   const poller = useRef<ReturnType<typeof createVisiblePoller> | null>(null);
+   const load = useCallback(async (signal?: AbortSignal): Promise<number | null> => {
+-    if (!localMaintenance && pane !== "overview" && !(pane === "tasks" && taskMaintenance)) return null;
++    if (pane !== "overview" && !(pane === "tasks" && taskMaintenance)) return null;
+     const path = pane === "overview" ? "/api/v1/admin/system/health"
+       : pane === "tasks" ? "/api/v1/admin/tasks" : null;
+     if (!path) return null;
+@@ -34,7 +34,7 @@ export function OperationsSettings({ overviewConnections }: { overviewConnection
+       else if (!signal?.aborted && pane === "tasks") setMessage("Tasks could not be loaded. Check maintenance configuration and refresh to retry.");
+       throw error;
+     }
+-  }, [pane, localMaintenance, taskMaintenance]);
++  }, [pane, taskMaintenance]);
+   useEffect(() => {
+     const updates = createVisiblePoller(load);
+     poller.current = updates;
+diff --git a/app/settings/settings-workspace.tsx b/app/settings/settings-workspace.tsx
+index 1f87b51..6e85d61 100644
+--- a/app/settings/settings-workspace.tsx
++++ b/app/settings/settings-workspace.tsx
+@@ -24,10 +24,10 @@ function subscribe(listener: () => void) {
+ }
+ 
+ export function SettingsWorkspace({ children }: { children: ReactNode }) {
+-  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+-  const availableGroups = groups.map(group => ({ ...group, items: group.items.filter(([id]) => localMaintenance || !localSettingsPanes.has(id) || id === "tasks" && taskMaintenance) })).filter(group => group.items.length);
++  const { taskMaintenance } = useDeploymentCapabilities();
++  const availableGroups = groups.map(group => ({ ...group, items: group.items.filter(([id]) => !localSettingsPanes.has(id) || id === "tasks" && taskMaintenance) })).filter(group => group.items.length);
+   const selected = useSyncExternalStore(subscribe, selectedPane, () => "overview");
+-  const active = !localMaintenance && localSettingsPanes.has(selected) && !(selected === "tasks" && taskMaintenance) ? "overview" : selected;
++  const active = localSettingsPanes.has(selected) && !(selected === "tasks" && taskMaintenance) ? "overview" : selected;
+   const pane = useRef<HTMLDivElement>(null);
+   const sidebar = useRef<HTMLElement>(null);
+   useEffect(() => { if (window.location.hash === "#devices") window.location.replace("/account/settings#devices"); }, []);
+@@ -59,7 +59,7 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
+ /** Hide rather than unmount panes so switching does not discard unsaved edits. */
+ export function SettingsPanel({ id, children }: { id: string; children: ReactNode }) {
+   const active = useContext(ActivePane);
+-  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+-  if (!localMaintenance && localSettingsPanes.has(id) && !(id === "tasks" && taskMaintenance)) return null;
++  const { taskMaintenance } = useDeploymentCapabilities();
++  if (localSettingsPanes.has(id) && !(id === "tasks" && taskMaintenance)) return null;
+   return <div className={styles.panel} hidden={active !== id} role="region" aria-label={labels.get(id) || id}>{children}</div>;
+ }
+diff --git a/build/cloud-profile.ts b/build/cloud-profile.ts
+index 52f851f..cc339ef 100644
+--- a/build/cloud-profile.ts
++++ b/build/cloud-profile.ts
+@@ -30,7 +30,6 @@ export function cloudWorkerConfig(target: "preview" | "production") {
+     // Only production runs scheduled maintenance; the preview shares its database.
+     triggers: { crons: target === "production" ? [...PRODUCTION_MAINTENANCE_CRONS] : [] },
+     vars: {
+-      NOVI_DEPLOYMENT_MODE: "cloud",
+       NOVI_DEPLOYMENT_ENVIRONMENT: target,
+       NOVI_CLOUD_MAINTENANCE_ENABLED: "false",
+       NOVI_RETENTION_EXECUTION_ENABLED: "false",
+diff --git a/modules/accounts/supabase-config.ts b/modules/accounts/supabase-config.ts
+index b575179..b87c90e 100644
+--- a/modules/accounts/supabase-config.ts
++++ b/modules/accounts/supabase-config.ts
+@@ -1,4 +1,4 @@
+-import { deploymentMode } from "../deployment/profile.ts";
++import { hostedDeployment } from "../deployment/profile.ts";
+ export interface SupabaseAuthConfiguration {
+   url: string | null;
+   publishableKey: string | null;
+@@ -15,7 +15,7 @@ export function getSupabaseAuthConfiguration(): SupabaseAuthConfiguration {
+   const secretKey = clean(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
+   // Tests skip sign-in but keep Supabase: personal data goes to the test project
+   // the suite configures (tests/fixtures/supabase.mjs) as the fixed test account.
+-  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1" && deploymentMode() !== "cloud") return { url, publishableKey, secretKey, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
++  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1" && !hostedDeployment()) return { url, publishableKey, secretKey, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
+   const ownerEmail = validEmail(process.env.NOVI_OWNER_EMAIL);
+   const serverId = clean(process.env.NOVI_SERVER_ID)?.slice(0, 80) || "novi-local";
+   return { url, publishableKey, secretKey, ownerEmail, serverId, configured: Boolean(url && publishableKey && secretKey && ownerEmail), testMode: false };
+diff --git a/modules/acquisition/prepared-search.ts b/modules/acquisition/prepared-search.ts
+index 5c31575..4a67a98 100644
+--- a/modules/acquisition/prepared-search.ts
++++ b/modules/acquisition/prepared-search.ts
+@@ -2,7 +2,6 @@ import { PreparationCache } from "./preparation-cache.ts";
+ import { searchConfiguredIndexers, type FederatedSearchResponse } from "../indexers/search";
+ import { resolveIndexerConfigurations, resolveNativeIndexers } from "../indexers/store";
+ import type { AcquisitionInput } from "./service";
+-import { deploymentMode } from "../deployment/profile.ts";
+ import { omitReleaseTitleApostrophes } from "./release-identity.ts";
+ import type { SearchRequest } from "../indexers/search-cache.ts";
+ 
+@@ -26,7 +25,7 @@ export async function searchWatchReleases(input: AcquisitionInput, query: string
+     const native = packIndexers.flatMap(id => configuration[1].filter(indexer => indexer.enabled && indexer.id === id && (id !== "animetosho" || input.isAnime)));
+     // Each round gets its own cache claim, provider requests and cache finish.
+     // Keep fallback inside the same Workers Free request as exact discovery.
+-    const limit = deploymentMode() === "cloud" ? 2 : Infinity;
++    const limit = 2;
+     configuration = [configured.slice(0, limit), native.slice(0, Math.max(0, limit - configured.length))];
+     if (!configuration[0].length && !configuration[1].length) return { results: [], providers: [] };
+   }
+diff --git a/modules/acquisition/service.ts b/modules/acquisition/service.ts
+index bf84a1d..03ee204 100644
+--- a/modules/acquisition/service.ts
++++ b/modules/acquisition/service.ts
+@@ -1,5 +1,4 @@
+ import { serverStoreConfigured } from "../deployment/server-store.ts";
+-import { deploymentMode } from "../deployment/profile.ts";
+ import { directFormatAllowed, videoCodecHint } from "./direct-format";
+ import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
+ import type { DeviceProfile } from "../devices/types";
+@@ -194,7 +193,7 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput,
+   // the best so their packs are cache-checked too.
+   if (candidates.size < 6 && !(deadline && deadline - Date.now() < 6000)) {
+     const unresolved = ranked.filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? ""));
+-    for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(6 - candidates.size, packResolveLimit()))) {
++    for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(6 - candidates.size, PACK_RESOLVE_LIMIT))) {
+       const hash = magnetInfoHash(candidate.sourceUrl!);
+       if (usable(hash) && !candidates.has(hash)) candidates.set(hash, candidate);
+     }
+@@ -364,7 +363,7 @@ function resolveCandidateSource(candidate: NormalizedIndexerResult): Promise<Tor
+ }
+ 
+ /** Each resolution is an indexer request; Workers Free allows 50 per request. */
+-const packResolveLimit = () => deploymentMode() === "cloud" ? 2 : 4;
++const PACK_RESOLVE_LIMIT = 2;
+ 
+ /** Resolve up to `limit` link-only results, keeping those that yield a magnet. */
+ async function resolveMagnetCandidates(candidates: NormalizedIndexerResult[], limit: number): Promise<NormalizedIndexerResult[]> {
+@@ -541,8 +540,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput,
+   // An alias the primary query cannot return gets its own search. Workers Free
+   // only spends that indexer fan-out when the primary search finds nothing.
+   const aliasQuery = aliasSearchQuery({ title: input.title, query: editionQuery, titleAliases: input.titleAliases });
+-  const parallelAlias = Boolean(aliasQuery) && deploymentMode() !== "cloud";
+-  const queries = [editionQuery, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : []), ...(parallelAlias ? [aliasQuery!] : [])];
++  const queries = [editionQuery, ...(input.isAnime && Number.isInteger(input.absoluteEpisode) ? [`${input.title} ${input.absoluteEpisode}`] : [])];
+   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
+   const selectionKey = selectionIdentity(input);
+   const saved = item && scope && !input.skipSavedVersions ? (input.versionRows ?? await readVersions(databaseBinding(), scope, item)).filter(row => !row.rejected && row.candidate.selectionKey === selectionKey && Date.now() - Date.parse(row.updatedAt) < 6 * 60 * 60_000).map(row => ({ ...row.candidate, sourceUrl: `magnet:?xt=urn:btih:${row.hash}` })) : [];
+@@ -592,7 +590,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput,
+   const responses = await (reusable.length ? Promise.resolve([{ results: reusable }]) : Promise.all(queries.map(query => search(query))))
+     .finally(async () => { discoveryComplete = true; await earlyCheck; });
+   let ranked = rank(responses.flatMap(response => response.results));
+-  if (!ranked.length && aliasQuery && !parallelAlias && !reusable.length) {
++  if (!ranked.length && aliasQuery && !reusable.length) {
+     try { ranked = rank((await search(aliasQuery)).results); } catch { /* The primary search result stands. */ }
+   }
+   if (!ranked[0]?.sourceUrl && reusable.length) return submitBestTorrent(torbox, { ...input, skipSavedVersions: true }, cachedOnly, knownDownloads, { ...attempt, selected: true });
+@@ -624,7 +622,7 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput,
+       }
+       if (byHash.size < 10) {
+         const unresolved = candidates.filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? ""));
+-        for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(10 - byHash.size, packResolveLimit()))) {
++        for (const candidate of await resolveMagnetCandidates(unresolved, Math.min(10 - byHash.size, PACK_RESOLVE_LIMIT))) {
+           const hash = magnetInfoHash(candidate.sourceUrl!)!;
+           if (!rejectedHashes.has(hash) && !accountHashes.has(hash) && !byHash.has(hash)) byHash.set(hash, candidate);
+         }
+@@ -641,11 +639,9 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput,
+     // Text-only fallback is capped on Workers. A large exact URL resolution pass
+     // already spent its budget; preserve the normal exact-source path in that case.
+     if (!availability.selected && !saveOnly && attempt.broaden && input.mediaType === "series" && input.season != null && input.season > 0 && input.episode != null
+-      && (attempt.nextEpisode || deploymentMode() !== "cloud" || ranked.slice(0, 100).filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? "")).length <= 1)) {
++      && (attempt.nextEpisode || ranked.slice(0, 100).filter(candidate => !magnetInfoHash(candidate.sourceUrl ?? "")).length <= 1)) {
+       const seasonLabel = `S${String(input.season).padStart(2, "0")}`;
+-      const aliasTitle = parallelAlias ? aliasSearchQuery({ title: input.title, query: input.title, titleAliases: input.titleAliases }) : null;
+-      const queries: ReadonlyArray<readonly [string, "season" | "series"]> = [[`${input.title} ${seasonLabel}`, "season"],
+-        ...(aliasTitle ? [[`${aliasTitle} ${seasonLabel}`, "season"] as const] : []), [input.title, "series"]];
++      const queries: ReadonlyArray<readonly [string, "season" | "series"]> = [[`${input.title} ${seasonLabel}`, "season"], [input.title, "series"]];
+       for (const [query, pack] of queries) {
+         if (pack === "season" && attempt.seasonPackChecked) continue;
+         if (attempt.deadline && Date.now() + 3000 >= attempt.deadline) break;
+@@ -801,7 +797,7 @@ function movieBasename(name: string) {
+ }
+ 
+ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = new TorBoxClient()):Promise<AcquisitionInput> {
+-  if (deploymentMode() === "cloud") input = { ...input, directOnly: true };
++  input = { ...input, directOnly: true };
+   let preference=input.streamingProfile;
+   if (!preference) {
+     const assigned=await resolveSearchProfile(databaseBinding(),input.userId);
+diff --git a/modules/audiobooks/manifest.ts b/modules/audiobooks/manifest.ts
+index 5a3b6d8..b364cba 100644
+--- a/modules/audiobooks/manifest.ts
++++ b/modules/audiobooks/manifest.ts
+@@ -5,7 +5,7 @@ export const audiobookManifest: ModuleManifest = {
+   name: "Audiobooks",
+   version: "0.1.0",
+   description: "Book metadata, author discovery, follows, ordered multi-file imports, bookmarks, and synchronized audio playback.",
+-  dependencies: ["core", "accounts", "playback", "library-local", "search-indexers", "acquisition-torbox"],
++  dependencies: ["core", "accounts", "playback", "search-indexers", "acquisition-torbox"],
+   featureFlags: ["audiobooks.catalog", "audiobooks.authors", "audiobooks.follows", "audiobooks.acquisition", "audiobooks.multi-file", "audiobooks.chapters", "audiobooks.progress", "audiobooks.bookmarks", "audiobooks.player"],
+   apiNamespaces: ["/api/v1/audiobooks"],
+   permissions: ["audiobooks:browse", "audiobooks:request", "audiobooks:play", "audiobooks:progress-own"],
+diff --git a/modules/deployment/capabilities.ts b/modules/deployment/capabilities.ts
+index b1f9712..b194961 100644
+--- a/modules/deployment/capabilities.ts
++++ b/modules/deployment/capabilities.ts
+@@ -1,39 +1,15 @@
+-import { deploymentMode } from "./profile.ts";
+-
++/** What the hosted app offers that depends on deployment settings. */
+ export function deploymentCapabilities() {
+-  const cloud = deploymentMode() === "cloud";
+-  return { mode: cloud ? "cloud" as const : "local" as const, localMedia: !cloud, localMaintenance: !cloud, taskMaintenance: !cloud || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED === "true" };
++  return { taskMaintenance: process.env.NOVI_CLOUD_MAINTENANCE_ENABLED === "true" };
+ }
+ 
+-export class UnsupportedCloudFeatureError extends Error {
++class UnsupportedCloudFeatureError extends Error {
+   readonly status = 409;
+   readonly code = "cloud_feature_unsupported";
+-  constructor() { super("This action requires a local Novi server. Use direct TorBox playback or downloads and Save to TorBox in cloud mode."); }
+-}
+-
+-export function requireLocalCapability() {
+-  if (deploymentMode() === "cloud") throw new UnsupportedCloudFeatureError();
++  constructor() { super("This action isn't available in Novi. Use direct TorBox playback or downloads and Save to TorBox."); }
+ }
+ 
+ export function unsupportedCloudResponse() {
+   const error = new UnsupportedCloudFeatureError();
+-  return Response.json({ type: `https://novi.local/problems/${error.code}`, title: "Action unavailable in cloud mode", status: error.status, detail: error.message }, { status: error.status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
+-}
+-
+-/** Server request boundary; service guards also protect non-HTTP callers. */
+-export function cloudRequestGuard(pathname: string) {
+-  if (deploymentMode() !== "cloud") return null;
+-  const path = pathname.replace(/\/+$/, "");
+-  const under = (prefix: string) => path === prefix || path.startsWith(`${prefix}/`);
+-  // Saved versions are account-scoped TorBox mappings, not local media storage.
+-  const local = (under("/api/v1/library") && !under("/api/v1/library/airlock") && path !== "/api/v1/library/saved-versions")
+-    || (under("/api/v1/downloads") && !under("/api/v1/downloads/direct"))
+-    || ["/api/v1/admin/backups", "/api/v1/admin/network", "/api/v1/admin/retention", "/api/v1/admin/playback/transcodes",
+-      "/api/v1/internal/network", "/api/v1/internal/tasks", "/api/v1/admin/system/metrics",
+-      "/api/v1/playback/assets", "/watch/local", "/api/v1/audiobooks/acquisition", "/listen"].some(under)
+-    || /^\/downloads\/[^/]+\/save$/.test(path)
+-    || path === "/api/v1/acquisition/tick" || under("/api/v1/acquisition/requests")
+-    || /^\/api\/v1\/playback\/torbox\//.test(path)
+-    || /^\/api\/v1\/playback\/sessions\/[^/]+\/(?:stream|master\.m3u8|hls)(?:\/|$)/.test(path);
+-  return local ? unsupportedCloudResponse() : null;
++  return Response.json({ type: `https://novi.local/problems/${error.code}`, title: "Action unavailable", status: error.status, detail: error.message }, { status: error.status, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } });
+ }
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index fd40c82..3715aa8 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -1,17 +1,14 @@
+-type DeploymentMode = "local" | "cloud";
+-
+-/** Deployment-only switch. Supabase-backed local servers remain local by default. */
+-export function deploymentMode(environment: Record<string, string | undefined> = process.env): DeploymentMode {
+-  const mode = environment.NOVI_DEPLOYMENT_MODE ?? "local";
+-  if (mode !== "local" && mode !== "cloud") throw new Error("NOVI_DEPLOYMENT_MODE must be local or cloud.");
+-  return mode;
++/** True on the hosted Workers (preview and production), whose generated profile
++ * sets NOVI_DEPLOYMENT_ENVIRONMENT. False in tests and local tooling, which may
++ * use the test sign-in bypass. */
++export function hostedDeployment(environment: Record<string, string | undefined> = process.env) {
++  return environment.NOVI_DEPLOYMENT_ENVIRONMENT === "preview" || environment.NOVI_DEPLOYMENT_ENVIRONMENT === "production";
+ }
+ 
+ 
+ /** Separate projects by default. An explicitly authorized shared-project preview
+  * still needs its own namespace and must keep all maintenance disabled. */
+ export function assertCloudDeploymentIdentity(environment: Record<string, string | undefined> = process.env) {
+-  if (deploymentMode(environment) !== "cloud") return;
+   const target = environment.NOVI_DEPLOYMENT_ENVIRONMENT;
+   const id = environment.NOVI_SERVER_ID ?? "", productionId = environment.NOVI_PRODUCTION_SERVER_ID ?? "";
+   if (!["preview", "production"].includes(target ?? "") || ![id, productionId].every(value => /^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$/.test(value))) throw new Error("Cloud deployment identity is incomplete.");
+diff --git a/modules/indexers/network-policy.ts b/modules/indexers/network-policy.ts
+index c815942..ea37112 100644
+--- a/modules/indexers/network-policy.ts
++++ b/modules/indexers/network-policy.ts
+@@ -1,10 +1,9 @@
+ import { isPrivateDestinationHost } from "../network/private-host.ts";
+-import { deploymentMode } from "../deployment/profile.ts";
+ 
+-export function assertSafeIndexerUrl(value: string, allowPrivateAddress: boolean): URL {
+-  if (deploymentMode() !== "cloud") return indexerUrl(value, allowPrivateAddress);
++/** Hosted Novi only reaches public HTTPS indexers, whatever the stored connector allows. */
++export function assertSafeIndexerUrl(value: string, _allowPrivateAddress: boolean): URL {
+   try { return indexerUrl(value, false); }
+-  catch (error) { if (error instanceof IndexerPolicyError) throw new IndexerPolicyError(`Cloud indexers require a public HTTPS endpoint; private connectors require local Novi. ${error.message}`); throw error; }
++  catch (error) { if (error instanceof IndexerPolicyError) throw new IndexerPolicyError(`Indexers need a public HTTPS endpoint. ${error.message}`); throw error; }
+ }
+ 
+ /** Validate a stored connector without granting cloud network access. */
+diff --git a/modules/maintenance/config.ts b/modules/maintenance/config.ts
+index 50e68ac..b7f9ed3 100644
+--- a/modules/maintenance/config.ts
++++ b/modules/maintenance/config.ts
+@@ -1,27 +1,18 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+ 
+ export interface MaintenanceAvailability { enabled: boolean; reason: string | null }
+ 
+ /**
+  * Whether this deployment runs scheduled maintenance.
+- * - Hosted: only the production Worker, with NOVI_SCHEDULED_MAINTENANCE_ENABLED=true
+- *   and its production pins. A preview never runs it while it shares the
+- *   production database, whatever its variables say.
+- * - Local: on whenever Supabase is configured, unless set to "false".
++ * Only the production Worker, with NOVI_SCHEDULED_MAINTENANCE_ENABLED=true and its
++ * production pins. A preview never runs it while it shares the production database,
++ * whatever its variables say.
+  */
+ export function scheduledMaintenanceAvailability(environment: Record<string, string | undefined> = process.env): MaintenanceAvailability {
+   const flag = environment.NOVI_SCHEDULED_MAINTENANCE_ENABLED;
+-  if (deploymentMode(environment) === "cloud") {
+-    if (environment.NOVI_DEPLOYMENT_ENVIRONMENT !== "production" || environment.NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT === "true")
+-      return { enabled: false, reason: "Scheduled maintenance is disabled on previews while they share the production database." };
+-    if (flag !== "true") return { enabled: false, reason: "Scheduled maintenance is not enabled for this deployment." };
+-    const serverId = environment.NOVI_SERVER_ID?.trim();
+-    if (!serverId || serverId !== environment.NOVI_PRODUCTION_SERVER_ID?.trim()) return { enabled: false, reason: "Scheduled maintenance requires the production server identity." };
+-    return { enabled: true, reason: null };
+-  }
+-  if (flag === "false") return { enabled: false, reason: "Scheduled maintenance is turned off (NOVI_SCHEDULED_MAINTENANCE_ENABLED=false)." };
+-  const supabase = environment.SUPABASE_URL?.trim() && (environment.SUPABASE_SECRET_KEY || environment.SUPABASE_SERVICE_ROLE_KEY)?.trim()
+-    && /^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$/.test(environment.NOVI_SERVER_ID?.trim() ?? "");
+-  if (!supabase) return { enabled: false, reason: "Scheduled maintenance needs Supabase (SUPABASE_URL, SUPABASE_SECRET_KEY and NOVI_SERVER_ID)." };
++  if (environment.NOVI_DEPLOYMENT_ENVIRONMENT !== "production" || environment.NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT === "true")
++    return { enabled: false, reason: "Scheduled maintenance is disabled on previews while they share the production database." };
++  if (flag !== "true") return { enabled: false, reason: "Scheduled maintenance is not enabled for this deployment." };
++  const serverId = environment.NOVI_SERVER_ID?.trim();
++  if (!serverId || serverId !== environment.NOVI_PRODUCTION_SERVER_ID?.trim()) return { enabled: false, reason: "Scheduled maintenance requires the production server identity." };
+   return { enabled: true, reason: null };
+ }
+diff --git a/modules/media-sources/default-manager.ts b/modules/media-sources/default-manager.ts
+index 1701b98..aca83c7 100644
+--- a/modules/media-sources/default-manager.ts
++++ b/modules/media-sources/default-manager.ts
+@@ -1,18 +1,11 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+-import { LocalMediaSourceProvider } from "./local-provider.ts";
+ import { MediaSourceManager } from "./manager.ts";
+-import { R2MediaSourceProvider } from "./r2-provider.ts";
+ import { TorBoxMediaSourceProvider } from "./torbox-provider.ts";
+ 
++/** Hosted Novi plays TorBox sources only. */
+ export function createDefaultMediaSourceManager(database: D1Database | undefined) {
+-  if (deploymentMode() === "cloud") return new MediaSourceManager().register(new TorBoxMediaSourceProvider(database));
+-  return new MediaSourceManager()
+-    .register(new LocalMediaSourceProvider(database))
+-    .register(new R2MediaSourceProvider(database))
+-    .register(new TorBoxMediaSourceProvider(database));
++  return new MediaSourceManager().register(new TorBoxMediaSourceProvider(database));
+ }
+ 
+ export function defaultMediaSourceProviders(database: D1Database | undefined) {
+-  if (deploymentMode() === "cloud") return [new TorBoxMediaSourceProvider(database)];
+-  return [new LocalMediaSourceProvider(database), new R2MediaSourceProvider(database), new TorBoxMediaSourceProvider(database)] as const;
++  return [new TorBoxMediaSourceProvider(database)];
+ }
+diff --git a/modules/observability/health.ts b/modules/observability/health.ts
+index 530ca1a..4f9d401 100644
+--- a/modules/observability/health.ts
++++ b/modules/observability/health.ts
+@@ -1,32 +1,16 @@
+-import { LocalLibraryClient } from "../library/client.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
+ import type { DependencyHealth, HealthStatus, SystemHealth } from "./types.ts";
+-import { defaultMediaSourceProviders } from "../media-sources/default-manager.ts";
+-import { deploymentMode } from "../deployment/profile.ts";
+ import { TorBoxClient } from "../torbox/client.ts";
+ import { loadPlaybackSettings } from "../playback/settings.ts";
+ 
+-export async function systemHealth(database?: D1Database): Promise<SystemHealth> {
++export async function systemHealth(_database?: D1Database): Promise<SystemHealth> {
+   const checkedAt = new Date().toISOString(); const dependencies: DependencyHealth[] = [];
+-  let mode: ReturnType<typeof deploymentMode>;
+-  try { mode = deploymentMode(); }
+-  catch {
+-    dependencies.push(await check("deployment", true, async () => { throw new Error("NOVI_DEPLOYMENT_MODE must be local or cloud."); }));
+-    return summarize(checkedAt, dependencies);
+-  }
+-  if (mode === "cloud") {
+-    dependencies.push(await check("cloud-configuration", true, async () => {
+-      if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Cloud deployment requires NOVI_CONFIG_ENCRYPTION_KEY.");
+-      // Read the authoritative settings without a DB binding. A successful probe
+-      // checks configuration access, not every feature's migrations or readiness.
+-      await loadPlaybackSettings();
+-    }));
+-    dependencies.push(await check("source-torbox", true, async () => { await new TorBoxClient().health(); }));
+-    return summarize(checkedAt, dependencies);
+-  }
+-  dependencies.push(await check("database", true, async () => { if (!database) throw new Error("Database binding is missing."); await ensureNoviSchema(database); await database.prepare("SELECT 1 AS ready").first(); }));
+-  dependencies.push(await check("media-worker", true, async () => { await new LocalLibraryClient().health(); }));
+-  if (database) for (const provider of defaultMediaSourceProviders(database)) dependencies.push(await check(`source-${provider.providerId}`, false, async () => { const health = await provider.health(); if (health.status !== "healthy") throw new Error(health.detail || `${provider.providerId} source provider is ${health.status}.`); }));
++  dependencies.push(await check("cloud-configuration", true, async () => {
++    if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Novi requires NOVI_CONFIG_ENCRYPTION_KEY.");
++    // Read the authoritative settings. A successful probe checks configuration
++    // access, not every feature's migrations or readiness.
++    await loadPlaybackSettings();
++  }));
++  dependencies.push(await check("source-torbox", true, async () => { await new TorBoxClient().health(); }));
+   return summarize(checkedAt, dependencies);
+ }
+ function summarize(checkedAt: string, dependencies: DependencyHealth[]): SystemHealth {
+diff --git a/modules/observability/metrics.ts b/modules/observability/metrics.ts
+index 442984f..b560313 100644
+--- a/modules/observability/metrics.ts
++++ b/modules/observability/metrics.ts
+@@ -1,27 +1,5 @@
+-import { durableTaskCounts } from "../tasks/repository.ts";
+-import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
+-import { deviceConnectionCounts } from "../devices/registration.ts";
+-
+ const ALLOWED_METRICS = new Set(["playback_sessions_active", "task_runs_total", "task_failures_total", "library_refresh_total", "provider_failures_total", "sse_connections_active", "connections_lan_total", "connections_public_total"]);
+ const values = new Map<string, number>();
+ export function incrementMetric(name: string, amount = 1) { if (!ALLOWED_METRICS.has(name)) throw new TypeError("Metric name is not registered."); values.set(name, (values.get(name) ?? 0) + amount); }
+ export function setMetric(name: string, value: number) { if (!ALLOWED_METRICS.has(name) || !Number.isFinite(value)) throw new TypeError("Metric is invalid."); values.set(name, value); }
+ export function metricsSnapshot() { return [...ALLOWED_METRICS].map((name) => ({ name, value: values.get(name) ?? 0 })); }
+-
+-/** Durable gauges and counters reconstructed from selected stores so every application
+- * instance reports the same operational truth after restarts and failover. */
+-export async function durableMetricsSnapshot(database: D1Database) {
+-  const [sessions, taskCounts, devices] = await Promise.all([
+-    new D1PlaybackSessionRepository(database).activeCount(),
+-    durableTaskCounts(database),
+-    deviceConnectionCounts(database),
+-  ]);
+-  const durable = new Map<string, number>([
+-    ["playback_sessions_active", Number(sessions ?? 0)],
+-    ["task_runs_total", taskCounts.tasks],
+-    ["task_failures_total", taskCounts.failures],
+-    ["connections_lan_total", Number(devices?.lan ?? 0)],
+-    ["connections_public_total", Number(devices?.public ?? 0)],
+-  ]);
+-  return [...ALLOWED_METRICS].map((name) => ({ name, value: durable.get(name) ?? values.get(name) ?? 0, durable: durable.has(name) }));
+-}
+diff --git a/modules/playback/direct-renewal.ts b/modules/playback/direct-renewal.ts
+index a1d10ce..9720cb2 100644
+--- a/modules/playback/direct-renewal.ts
++++ b/modules/playback/direct-renewal.ts
+@@ -1,23 +1,11 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+ import { playbackRpc, PlaybackStorageError } from "./cloud-session-store.ts";
+ 
+-const renewals = new Map<string, number>();
+-const INTERVAL_MS = 10_000;
+ type Renewal = { state: "allowed" | "limited" | "unavailable"; retryAfterSeconds: number };
+ 
+ /** Call after session/source ownership checks. Cloud admission is atomic across
+  * isolates and stores no CDN URL, credential, or device IP. */
+ export async function claimDirectRenewal(userId: string, sessionId: string): Promise<Renewal> {
+-  if (deploymentMode() === "cloud") {
+-    const result = await playbackRpc<Renewal>("novi_claim_direct_renewal", { p_user_id: userId, p_session_id: sessionId });
+-    if (!result || !["allowed", "limited", "unavailable"].includes(result.state) || !Number.isSafeInteger(result.retryAfterSeconds) || result.retryAfterSeconds < 0 || result.retryAfterSeconds > 10) throw new PlaybackStorageError();
+-    return result;
+-  }
+-  const now = Date.now(), key = JSON.stringify([process.env.SUPABASE_URL, process.env.NOVI_SERVER_ID, userId, sessionId]);
+-  for (const [id, time] of renewals) if (now - time >= INTERVAL_MS) renewals.delete(id);
+-  const prior = renewals.get(key);
+-  if (prior !== undefined) return { state: "limited", retryAfterSeconds: Math.max(1, Math.ceil((prior + INTERVAL_MS - now) / 1000)) };
+-  if (renewals.size >= 4096) return { state: "limited", retryAfterSeconds: 10 };
+-  renewals.set(key, now);
+-  return { state: "allowed", retryAfterSeconds: 0 };
++  const result = await playbackRpc<Renewal>("novi_claim_direct_renewal", { p_user_id: userId, p_session_id: sessionId });
++  if (!result || !["allowed", "limited", "unavailable"].includes(result.state) || !Number.isSafeInteger(result.retryAfterSeconds) || result.retryAfterSeconds < 0 || result.retryAfterSeconds > 10) throw new PlaybackStorageError();
++  return result;
+ }
+diff --git a/modules/registry.ts b/modules/registry.ts
+index 129e903..3091f3f 100644
+--- a/modules/registry.ts
++++ b/modules/registry.ts
+@@ -6,13 +6,12 @@ import { torBoxManifest } from "./torbox/manifest";
+ import { subtitleManifest } from "./subtitles/manifest";
+ import { webShellManifest } from "./web-shell/manifest";
+ import { accountManifest } from "./accounts/manifest";
+-import { localLibraryManifest } from "./library/manifest";
+ import { playbackManifest } from "./playback/manifest";
+ import { searchProfilesManifest } from "./profiles/manifest";
+ import { audiobookManifest } from "./audiobooks/manifest";
+ import { systemSettingsManifest } from "./settings/manifest";
+ 
+-const manifests = [coreManifest, accountManifest, systemSettingsManifest, webShellManifest, tvdbManifest, localLibraryManifest, playbackManifest, indexerManifest, searchProfilesManifest, torBoxManifest, subtitleManifest, audiobookManifest] as const;
++const manifests = [coreManifest, accountManifest, systemSettingsManifest, webShellManifest, tvdbManifest, playbackManifest, indexerManifest, searchProfilesManifest, torBoxManifest, subtitleManifest, audiobookManifest] as const;
+ 
+ class ModuleRegistry {
+   private readonly modules = new Map<string, ModuleManifest>();
+diff --git a/modules/runtime.ts b/modules/runtime.ts
+index e3463ce..6c41f8a 100644
+--- a/modules/runtime.ts
++++ b/modules/runtime.ts
+@@ -1,6 +1,5 @@
+-import { deploymentMode } from "./deployment/profile.ts";
+ interface NoviRuntimeBindings { DB?: D1Database; MEDIA?: R2Bucket; }
+ declare global { var __NOVI_RUNTIME_BINDINGS__: NoviRuntimeBindings | undefined; }
+-export function getRuntimeBindings(): NoviRuntimeBindings { if (deploymentMode() === "cloud") { return { MEDIA: globalThis.__NOVI_RUNTIME_BINDINGS__?.MEDIA }; } return globalThis.__NOVI_RUNTIME_BINDINGS__ ?? {}; }
++export function getRuntimeBindings(): NoviRuntimeBindings { return { MEDIA: globalThis.__NOVI_RUNTIME_BINDINGS__?.MEDIA }; }
+ export function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
+ export function mediaBinding(): R2Bucket | null { return getRuntimeBindings().MEDIA || null; }
+diff --git a/modules/security/request-policy.ts b/modules/security/request-policy.ts
+index b2c5299..f626330 100644
+--- a/modules/security/request-policy.ts
++++ b/modules/security/request-policy.ts
+@@ -1,4 +1,4 @@
+-import { deploymentMode } from "../deployment/profile.ts";
++import { hostedDeployment } from "../deployment/profile.ts";
+ import { problemFor } from "../http/problem.ts";
+ const problem = problemFor("Request rejected");
+ const UNSAFE=new Set(["POST","PUT","PATCH","DELETE"]);const buckets=new Map<string,{started:number;count:number}>();
+@@ -10,7 +10,7 @@ export function requestGuard(request:{url:string;method:string;headers:Headers})
+   const packagedOrigin=request.headers.get("origin");
+   const opaquePairing=(packagedOrigin==="null"||packagedOrigin==="file://")&&/^\/api\/v1\/auth\/tv-pairing\/(?:start|status|cancel|redeem|ack)$/.test(path)&&request.method==="POST";
+   const authorization=request.headers.get("authorization");if(UNSAFE.has(request.method)&&!authorization){const fetchSite=request.headers.get("sec-fetch-site");if(fetchSite==="cross-site"&&!opaquePairing)return problem(403,"cross_site_request_blocked","Cross-site mutations are not permitted.");const origin=request.headers.get("origin");if(origin&&!allowedOrigin(origin,url.origin)&&!opaquePairing)return problem(403,"origin_not_permitted","The request origin is not permitted.");}
+-  if(process.env.NOVI_AUTH_DISABLED_FOR_TESTS!=="1"||deploymentMode()==="cloud"){const limit=path==="/api/v1/auth/tv-pairing/status"?60:path.includes("/system/ping")?120:path.includes("/auth/")?20:path.includes("/playback/sessions")?120:path.includes("/admin/")?60:300;const peer=request.headers.get("cf-connecting-ip")||`direct:${host||url.host}:${(request.headers.get("user-agent")||"unknown").slice(0,80)}`;const key=`${path.split("/").slice(0,6).join("/")}:${peer}`;const now=Date.now();const bucket=buckets.get(key);if(!bucket||now-bucket.started>=60_000)buckets.set(key,{started:now,count:1});else if(++bucket.count>limit)return new Response(JSON.stringify({type:"https://novi.local/problems/rate-limited",title:"Rate limited",status:429,detail:"Too many requests. Try again shortly."}),{status:429,headers:{"content-type":"application/problem+json","retry-after":"60","cache-control":"no-store"}})}
++  if(process.env.NOVI_AUTH_DISABLED_FOR_TESTS!=="1"||hostedDeployment()){const limit=path==="/api/v1/auth/tv-pairing/status"?60:path.includes("/system/ping")?120:path.includes("/auth/")?20:path.includes("/playback/sessions")?120:path.includes("/admin/")?60:300;const peer=request.headers.get("cf-connecting-ip")||`direct:${host||url.host}:${(request.headers.get("user-agent")||"unknown").slice(0,80)}`;const key=`${path.split("/").slice(0,6).join("/")}:${peer}`;const now=Date.now();const bucket=buckets.get(key);if(!bucket||now-bucket.started>=60_000)buckets.set(key,{started:now,count:1});else if(++bucket.count>limit)return new Response(JSON.stringify({type:"https://novi.local/problems/rate-limited",title:"Rate limited",status:429,detail:"Too many requests. Try again shortly."}),{status:429,headers:{"content-type":"application/problem+json","retry-after":"60","cache-control":"no-store"}})}
+   return null;
+ }
+ function allowedOrigin(value:string,currentOrigin:string){try{const origin=new URL(value).origin;const configured=[process.env.NOVI_PUBLIC_URL,...(process.env.NOVI_LAN_URLS||"").split(",")].filter(Boolean).map(item=>{try{return new URL(item!).origin}catch{return ""}});return origin===currentOrigin||configured.includes(origin)}catch{return false}}
+diff --git a/modules/tasks/cloud-api.ts b/modules/tasks/cloud-api.ts
+index 9d272ef..1957839 100644
+--- a/modules/tasks/cloud-api.ts
++++ b/modules/tasks/cloud-api.ts
+@@ -1,9 +1,7 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+ import { cloudMaintenanceConfiguration } from "./cloud-configuration.ts";
+ 
+ /** Reject disabled/misconfigured cloud administration before any durable write. */
+ export function cloudTaskApiGuard() {
+-  if (deploymentMode() !== "cloud") return null;
+   try {
+     if (cloudMaintenanceConfiguration()) return null;
+     return Response.json({ detail: "Cloud maintenance is disabled for this deployment." }, { status: 409, headers: { "cache-control": "private, no-store" } });
+diff --git a/modules/tasks/cloud-configuration.ts b/modules/tasks/cloud-configuration.ts
+index 4f0f904..799d679 100644
+--- a/modules/tasks/cloud-configuration.ts
++++ b/modules/tasks/cloud-configuration.ts
+@@ -1,4 +1,3 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+ 
+ export class CloudMaintenanceConfigurationError extends Error {
+   readonly status = 503;
+@@ -8,7 +7,7 @@ export class CloudMaintenanceConfigurationError extends Error {
+ 
+ /** Opt-in, pinned namespace. Preview must name a distinct server from production. */
+ export function cloudMaintenanceConfiguration() {
+-  if (deploymentMode() !== "cloud" || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED !== "true") return null;
++  if (process.env.NOVI_CLOUD_MAINTENANCE_ENABLED !== "true") return null;
+   const serverId = process.env.NOVI_SERVER_ID?.trim();
+   const target = process.env.NOVI_CLOUD_MAINTENANCE_SERVER_ID?.trim();
+   const production = process.env.NOVI_PRODUCTION_SERVER_ID?.trim();
+diff --git a/modules/tasks/scheduler.ts b/modules/tasks/scheduler.ts
+index 63ba32d..dd922c6 100644
+--- a/modules/tasks/scheduler.ts
++++ b/modules/tasks/scheduler.ts
+@@ -1,4 +1,3 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+ import { enqueueTask, listTaskDefinitions, seedTaskDefinitions } from "./repository.ts";
+ import { maintenanceReadiness } from "./readiness.ts";
+ 
+@@ -6,7 +5,7 @@ type Schedule = { refreshedAt: number; definitions: Awaited<ReturnType<typeof li
+ const schedules = new Map<string, Schedule>();
+ 
+ export async function enqueueDueTasks(database: D1Database | undefined, now = new Date(), executableKeys?: Iterable<string>) {
+-  const key = `${deploymentMode()}:${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
++  const key = `${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
+   let schedule = schedules.get(key);
+   if (!schedule || now.getTime() - schedule.refreshedAt >= 60_000 || now.getTime() < schedule.refreshedAt) {
+     await seedTaskDefinitions(database);
+diff --git a/modules/torbox/client.ts b/modules/torbox/client.ts
+index 4a32a75..16bd4fc 100644
+--- a/modules/torbox/client.ts
++++ b/modules/torbox/client.ts
+@@ -2,7 +2,6 @@ import { verifyProviderHlsOutput, ProviderOutputError } from "./provider-output.
+ import { isPrivateDestinationHost } from "../network/private-host.ts";
+ import { getTorBoxConfiguration } from "./config.ts";
+ import { reportFailure } from "../observability/report-failure.ts";
+-import { deploymentMode } from "../deployment/profile.ts";
+ 
+ const TORBOX_API_ROOT = "https://api.torbox.app/v1/api";
+ const MAX_JSON_BYTES = 1_000_000;
+@@ -130,7 +129,7 @@ export class TorBoxClient {
+     if (!key) return this.listAccount("torrents", normalizeDownload);
+     let listings = accountListings.get(this.fetcher);
+     if (!listings) { listings = new Map(); accountListings.set(this.fetcher, listings); }
+-    const maxAge = deploymentMode() === "cloud" ? Math.min(Math.max(0, options.maxAgeMs ?? 0), ACCOUNT_LISTING_REUSE_MS) : 0;
++    const maxAge = Math.min(Math.max(0, options.maxAgeMs ?? 0), ACCOUNT_LISTING_REUSE_MS);
+     const existing = listings.get(key);
+     if (existing && maxAge > 0 && Date.now() - existing.startedAt <= maxAge) return [...await existing.downloads];
+     const entry = { startedAt: Date.now(), downloads: this.listAccount("torrents", normalizeDownload) };
+diff --git a/modules/torbox/stream-guard.ts b/modules/torbox/stream-guard.ts
+index 23bb937..98e76ba 100644
+--- a/modules/torbox/stream-guard.ts
++++ b/modules/torbox/stream-guard.ts
+@@ -1,21 +1,11 @@
+ import { getTorBoxConfiguration } from "./config.ts";
+ import { TORBOX_SOURCE_TTL_MS } from "./link-lifetime.ts";
+-import { requireLocalCapability } from "../deployment/capabilities.ts";
+ import { TorBoxClient, type TorBoxSourceKind } from "./client.ts";
+ 
+-const DEFAULT_COOLDOWN_MS = 60 * 1000;
+-const MAX_COOLDOWN_MS = 10 * 60 * 1000;
+-const MAX_CONNECTIONS_PER_FILE = 3;
+-const STREAM_CONNECT_TIMEOUT_MS = 30 * 1000;
+-
+ interface SourceRecord { url: URL; mediaType: string | null; size: number | null; releaseName: string | null; fileName: string | null; expiresAt: number; providerOutput?: { videoCodec: "h264"; audioCodec: "aac"; inputVideoCodec: string | null; width: number; height: number }; }
+-interface Gate { active: number; waiting: Array<() => void>; }
+ 
+ const sources = new Map<string, SourceRecord>();
+ const sourceRequests = new Map<string, Promise<SourceRecord>>();
+-const gates = new Map<string, Gate>();
+-const cooldowns = new Map<string, number>();
+-const providerCooldowns = new Map<string, number>();
+ 
+ export class TorBoxStreamGuardError extends Error {
+   readonly status: number;
+@@ -24,57 +14,11 @@ export class TorBoxStreamGuardError extends Error {
+   constructor(message: string, status: number, code: string, retryAfter?: number) { super(message); this.name = "TorBoxStreamGuardError"; this.status = status; this.code = code; this.retryAfter = retryAfter; }
+ }
+ 
+-export async function openGuardedTorBoxStream(torrentId: number, fileId: number, range: string | null) {
+-  requireLocalCapability();
+-  const account = await accountKey();
+-  const key = `${account}:server:${torrentId}:${fileId}`;
+-  const providerCooldownUntil = providerCooldowns.get(account) ?? 0;
+-  if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
+-  if (providerCooldownUntil) providerCooldowns.delete(account);
+-  const blockedUntil = cooldowns.get(key) ?? 0;
+-  if (blockedUntil > Date.now()) throw rateLimited(blockedUntil - Date.now());
+-  if (blockedUntil) cooldowns.delete(key);
+-
+-  const release = await acquire(key);
+-  try {
+-    const source = await getGuardedTorBoxSource(torrentId, fileId);
+-    const upstream = await fetch(source.url, { headers: { ...(range ? { range } : {}), "user-agent": "Novi/0.11" }, redirect: "manual", signal: AbortSignal.timeout(STREAM_CONNECT_TIMEOUT_MS) });
+-    if (upstream.status === 429) {
+-      const cooldown = retryDelay(upstream.headers.get("retry-after"));
+-      cooldowns.set(key, Date.now() + cooldown);
+-      providerCooldowns.set(account, Math.max(providerCooldownUntil, Date.now() + cooldown));
+-      sources.delete(key);
+-      await upstream.body?.cancel();
+-      release();
+-      throw rateLimited(cooldown);
+-    }
+-    if (upstream.status >= 300 && upstream.status < 400) {
+-      await upstream.body?.cancel();
+-      release();
+-      throw new TorBoxStreamGuardError("TorBox returned an unexpected stream redirect.", 502, "torbox_stream_redirect_blocked");
+-    }
+-    if (!upstream.ok && upstream.status !== 206) {
+-      await upstream.body?.cancel();
+-      release();
+-      throw new TorBoxStreamGuardError("The TorBox stream is currently unavailable.", 502, "torbox_stream_unavailable");
+-    }
+-    release();
+-    return { upstream, source };
+-  } catch (error) {
+-    release();
+-    throw error;
+-  }
+-}
+-
+ export async function getGuardedTorBoxSource(torrentId: number, fileId: number, options: { refresh?: boolean; consumer?: string; providerStreaming?: boolean; verifyProviderOutput?: boolean; kind?: TorBoxSourceKind } = {}) {
+   const kind = options.kind ?? "torrent";
+   const client = new TorBoxClient();
+   const account = await accountKey();
+   const key = `${account}:${options.consumer ?? "server"}:${kind === "web" ? "web:" : ""}${torrentId}:${fileId}${options.providerStreaming ? ":hls" : ""}${options.verifyProviderOutput ? ":verified" : ""}`;
+-  const providerCooldownUntil = providerCooldowns.get(account) ?? 0;
+-  if (providerCooldownUntil > Date.now()) throw rateLimited(providerCooldownUntil - Date.now());
+-  const blockedUntil = cooldowns.get(key) ?? 0;
+-  if (blockedUntil > Date.now()) throw rateLimited(blockedUntil - Date.now());
+   // Share in-flight issuance, including concurrent renewals, but never reuse a
+   // completed cached URL when the player explicitly asks for renewal.
+   if (options.refresh) sources.delete(key);
+@@ -84,7 +28,6 @@ export async function getGuardedTorBoxSource(torrentId: number, fileId: number,
+ async function getSource(key: string, torrentId: number, fileId: number, client: TorBoxClient, providerStreaming = false, verifyOutput = false, kind: TorBoxSourceKind = "torrent"): Promise<SourceRecord> {
+   const now = Date.now();
+   for (const [id, source] of sources) if (source.expiresAt <= now) sources.delete(id);
+-  for (const map of [cooldowns, providerCooldowns]) for (const [id, until] of map) if (until <= now) map.delete(id);
+   const cached = sources.get(key);
+   if (cached && cached.expiresAt > Date.now()) return cached;
+   const pending = sourceRequests.get(key);
+@@ -100,31 +43,6 @@ async function getSource(key: string, torrentId: number, fileId: number, client:
+   try { return await request; } finally { sourceRequests.delete(key); }
+ }
+ 
+-async function acquire(key: string) {
+-  const gate = gates.get(key) ?? { active: 0, waiting: [] };
+-  gates.set(key, gate);
+-  if (gate.active >= MAX_CONNECTIONS_PER_FILE) await new Promise<void>((resolve) => gate.waiting.push(resolve));
+-  gate.active += 1;
+-  let released = false;
+-  return () => {
+-    if (released) return;
+-    released = true;
+-    gate.active -= 1;
+-    gate.waiting.shift()?.();
+-    if (!gate.active && !gate.waiting.length) gates.delete(key);
+-  };
+-}
+-
+-function retryDelay(value: string | null) {
+-  if (!value) return DEFAULT_COOLDOWN_MS;
+-  const seconds = Number(value);
+-  if (Number.isFinite(seconds) && seconds >= 0) return Math.min(MAX_COOLDOWN_MS, Math.max(DEFAULT_COOLDOWN_MS, seconds * 1000));
+-  const date = Date.parse(value);
+-  return Number.isFinite(date) ? Math.min(MAX_COOLDOWN_MS, Math.max(DEFAULT_COOLDOWN_MS, date - Date.now())) : DEFAULT_COOLDOWN_MS;
+-}
+-function rateLimited(milliseconds: number) { return new TorBoxStreamGuardError("TorBox temporarily limited this stream. Novi has paused upstream requests to protect the connection; retry shortly.", 503, "torbox_stream_rate_limited", Math.max(1, Math.ceil(milliseconds / 1000))); }
+-
+-
+ async function accountKey() {
+   const { apiKey } = getTorBoxConfiguration();
+   if (!apiKey) throw new TorBoxStreamGuardError("TorBox is not configured.", 503, "torbox_not_configured");
+diff --git a/proxy.ts b/proxy.ts
+index 22bdcdd..55698ed 100644
+--- a/proxy.ts
++++ b/proxy.ts
+@@ -1,14 +1,10 @@
+-import { cloudRequestGuard } from "./modules/deployment/capabilities";
+ import { createServerClient } from "@supabase/ssr";
+ import { NextResponse, type NextRequest } from "next/server";
+ import { getSupabaseAuthConfiguration } from "./modules/accounts/supabase-config";
+ import { requestGuard } from "./modules/security/request-policy";
+ import { returnTo } from "./modules/security/return-to";
+ 
+-// The acquisition tick is called by the loopback media worker, which holds the
+-// shared worker token rather than a user session. It authenticates itself in the
+-// route handler, so user auth must not intercept it first.
+-const PUBLIC_PATHS = ["/tv/connect", "/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/access", "/api/v1/auth/enroll", "/api/v1/auth/tv-pairing", "/api/v1/acquisition/tick", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
++const PUBLIC_PATHS = ["/tv/connect", "/login", "/join", "/auth/callback", "/api/v1/auth/config", "/api/v1/auth/session", "/api/v1/auth/access", "/api/v1/auth/enroll", "/api/v1/auth/tv-pairing", "/api/v1/internal", "/api/v1/system/ping", "/api/v1/system/connection-info", "/api/v1/playback/sessions"];
+ 
+ export async function proxy(request: NextRequest) {
+   const blocked = requestGuard(request); if (blocked) return secure(blocked, request);
+@@ -24,10 +20,9 @@ export async function proxy(request: NextRequest) {
+     login.searchParams.set("returnTo", returnTo(request));
+     const result = secure(NextResponse.redirect(login), request); result.headers.set("cache-control", "private, no-store"); return result;
+   }
+-  const downloadHandoff = request.method === "GET" || request.method === "HEAD" ? (/^\/downloads\/[a-f0-9-]{36}\/save$/i.test(request.nextUrl.pathname) || /^\/api\/v1\/downloads\/[a-f0-9-]{36}\/file$/i.test(request.nextUrl.pathname)) && request.nextUrl.searchParams.has("ticket") : false;
+   // Signed My Content artwork: the HMAC in `sig` is the access check, so <img> tags work on the TV too.
+   const signedArtwork = ["GET", "HEAD"].includes(request.method) && /^\/api\/v1\/my-content\/images\/[0-9a-f-]{36}\/(poster|wallpaper)\/\d{1,15}$/i.test(request.nextUrl.pathname) && request.nextUrl.searchParams.has("sig");
+-  if (configuration.testMode || offlineAsset || sharedTvAsset(request) || downloadHandoff || signedArtwork || (request.nextUrl.pathname === "/api/v1/tv/standalone" && ["GET", "POST", "OPTIONS"].includes(request.method)) || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(cloudRequestGuard(request.nextUrl.pathname) ?? NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); if (downloadHandoff) { result.headers.set("referrer-policy", "no-referrer"); result.headers.set("cache-control", "private, no-store"); } return result; }
++  if (configuration.testMode || offlineAsset || sharedTvAsset(request) || signedArtwork || (request.nextUrl.pathname === "/api/v1/tv/standalone" && ["GET", "POST", "OPTIONS"].includes(request.method)) || PUBLIC_PATHS.some((path) => request.nextUrl.pathname === path || request.nextUrl.pathname.startsWith(`${path}/`))) { const result = secure(NextResponse.next(), request); if (offlineAsset) result.headers.set("cache-control", "no-cache"); return result; }
+   let response = NextResponse.next({ request });
+   const supabase = createServerClient(configuration.url!, configuration.publishableKey!, {
+     cookies: {
+@@ -45,7 +40,7 @@ export async function proxy(request: NextRequest) {
+   const email = typeof claims?.email === "string" ? claims.email.toLowerCase() : "";
+   const app = claims?.app_metadata && typeof claims.app_metadata === "object" ? claims.app_metadata as Record<string, unknown> : {};
+   const allowed = !error && Boolean(claims?.sub) && (email === configuration.ownerEmail || (app.novi_access === true && app.novi_server_id === configuration.serverId));
+-  if (allowed) return secure(cloudRequestGuard(request.nextUrl.pathname) ?? response, request);
++  if (allowed) return secure(response, request);
+   if (request.nextUrl.pathname.startsWith("/api/")) return secure(Response.json({ type: "https://novi.local/problems/authentication-required", title: "Authentication required", status: 401, detail: "Sign in with an invited Novi account." }, { status: 401, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store" } }), request);
+   const login = request.nextUrl.clone();
+   login.pathname = "/login";
+diff --git a/scripts/cloud-artifact.mjs b/scripts/cloud-artifact.mjs
+index 6bec341..cd3ef2a 100644
+--- a/scripts/cloud-artifact.mjs
++++ b/scripts/cloud-artifact.mjs
+@@ -10,7 +10,7 @@ export async function verifyCloudArtifact(directory, target, secrets = []) {
+     const value = config[key];
+     if (Array.isArray(value) ? value.length : value && Object.values(value).some(item => Array.isArray(item) ? item.length : Boolean(item))) throw new Error("Cloud artifact contains an unexpected resource binding.");
+   }
+-  const expected = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_DEPLOYMENT_ENVIRONMENT: target,
++  const expected = { NOVI_DEPLOYMENT_ENVIRONMENT: target,
+     NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false",
+     NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false" };
+   // Only production carries the scheduled-maintenance Cron Trigger.
+diff --git a/worker/index.ts b/worker/index.ts
+index 58452c0..7e7e6c4 100644
+--- a/worker/index.ts
++++ b/worker/index.ts
+@@ -1,6 +1,6 @@
+ import { runCloudMaintenance } from "../modules/tasks/cloud-maintenance";
+ import { runHostedMaintenance } from "../modules/maintenance/trigger";
+-import { deploymentMode, assertCloudDeploymentIdentity } from "../modules/deployment/profile";
++import { hostedDeployment, assertCloudDeploymentIdentity } from "../modules/deployment/profile";
+ /** Cloudflare Worker entry point for the vinext-starter template. */
+ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
+ import handler from "vinext/server/app-router-entry";
+@@ -97,9 +97,9 @@ const worker = {
+     // through ordinary bootstrap first could await an unrelated stalled request
+     // before its sweep deadline exists. Keep normal proxy/origin/auth routing.
+     try {
+-      const cloud = deploymentMode() === "cloud";
+-      if (cloud) assertCloudDeploymentIdentity();
+-      const maintenance = cloud && request.method === "POST" && url.pathname === "/api/v1/internal/maintenance";
++      const hosted = hostedDeployment();
++      if (hosted) assertCloudDeploymentIdentity();
++      const maintenance = hosted && request.method === "POST" && url.pathname === "/api/v1/internal/maintenance";
+       if (!maintenance) await hydrateRuntimeConfiguration(ctx);
+     }
+     catch (error) {

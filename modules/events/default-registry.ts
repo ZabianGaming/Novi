@@ -1,9 +1,9 @@
-import { D1ActivityRepository } from "../observability/activity-repository.ts";
+import { SupabaseActivityRepository } from "../observability/activity-repository.ts";
 import { EVENT_TYPES, EventRegistry } from "./registry.ts";
 
-export function createDefaultEventRegistry(database: D1Database | undefined) {
+export function createDefaultEventRegistry() {
   const registry = new EventRegistry();
-  const activity = new D1ActivityRepository(database);
+  const activity = new SupabaseActivityRepository();
   for (const type of EVENT_TYPES) {
     registry.register(type, "activity-log.v1", async (event) => {
       await activity.append({

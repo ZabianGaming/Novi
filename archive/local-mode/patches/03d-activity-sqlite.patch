@@ -1,0 +1,417 @@
+diff --git a/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts b/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
+index e2de9c4..4d0fcfd 100644
+--- a/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
++++ b/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
+@@ -1,6 +1,6 @@
+ import { deploymentMode } from "@/modules/deployment/profile";
+ import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+-import { configurationStoreConfigured } from "@/modules/settings/server-configuration";
++import { serverStoreConfigured } from "@/modules/settings/server-configuration";
+ import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
+ import { getGuardedTorBoxSource, openGuardedTorBoxStream, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+@@ -17,7 +17,7 @@ export async function POST(_request: Request, context: { params: Promise<{ torre
+   const torrent=Number(torrentId),file=Number(fileId);
+   if (!Number.isSafeInteger(torrent) || torrent <= 0 || !Number.isSafeInteger(file) || file < 0) return problem(400,"invalid_torbox_file","Invalid TorBox stream selection.");
+   const database=getRuntimeBindings().DB;
+-  if (!configurationStoreConfigured()) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
++  if (!serverStoreConfigured()) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
+   try {
+     const {directStreamingEnabled}=await loadTorBoxPlaybackSettings(database);
+     if (!directStreamingEnabled) return json({delivery:"novi",streamUrl:`/api/v1/acquisition/torbox/streams/${torrent}/${file}`});
+diff --git a/app/api/v1/admin/activity/route.ts b/app/api/v1/admin/activity/route.ts
+index 5f132b8..4934aab 100644
+--- a/app/api/v1/admin/activity/route.ts
++++ b/app/api/v1/admin/activity/route.ts
+@@ -1,7 +1,8 @@
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { D1ActivityRepository } from "@/modules/observability/activity-repository";
+-import { ActivityStorageError, cloudActivityEnabled } from "@/modules/observability/cloud-store";
++import { ActivityStorageError } from "@/modules/observability/cloud-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { problemFor, json } from "@/modules/http/problem";
+ const problem = problemFor("Activity error");
+@@ -12,7 +13,7 @@ export async function GET(request: Request) {
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can view activity.");
+   try {
+     const database = getRuntimeBindings().DB;
+-    if (!database && !cloudActivityEnabled()) return problem(503, "activity_storage_unavailable", "Activity storage is unavailable.");
++    if (!serverStoreConfigured()) return problem(503, "activity_storage_unavailable", "Activity storage is unavailable.");
+     const parameters = new URL(request.url).searchParams; const severity = parameters.get("severity");
+     const records = await new D1ActivityRepository(database).list({
+       ...(severity && ["debug", "info", "warning", "error"].includes(severity) ? { severity: severity as "debug" | "info" | "warning" | "error" } : {}),
+diff --git a/app/api/v1/admin/playback/settings/route.ts b/app/api/v1/admin/playback/settings/route.ts
+index 5eed94a..16845bb 100644
+--- a/app/api/v1/admin/playback/settings/route.ts
++++ b/app/api/v1/admin/playback/settings/route.ts
+@@ -1,4 +1,4 @@
+-import { configurationStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
++import { serverStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { loadPlaybackSettings, normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
+@@ -41,6 +41,6 @@ async function admin() {
+   if (!user) return problem(401, "authentication_required", "Sign in to manage playback settings.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage playback settings.");
+   const database = getRuntimeBindings().DB;
+-  if (!configurationStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
+   return { database };
+ }
+diff --git a/app/api/v1/admin/torbox/settings/route.ts b/app/api/v1/admin/torbox/settings/route.ts
+index 234c6f5..18abfa1 100644
+--- a/app/api/v1/admin/torbox/settings/route.ts
++++ b/app/api/v1/admin/torbox/settings/route.ts
+@@ -4,7 +4,7 @@ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } from "@/modules/torbox/playback-settings";
+-import { configurationStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
++import { serverStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+ import { problemFor, readJson, json } from "@/modules/http/problem";
+ const problem = problemFor("TorBox settings error");
+ 
+@@ -34,7 +34,7 @@ async function admin() {
+   if (!user) return problem(401, "authentication_required", "Sign in to manage TorBox settings.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage TorBox settings.");
+   const database = getRuntimeBindings().DB;
+-  if (!configurationStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
+   return { database };
+ }
+ 
+diff --git a/app/api/v1/playback/sessions/[id]/diagnostics/route.ts b/app/api/v1/playback/sessions/[id]/diagnostics/route.ts
+index 7747101..924e452 100644
+--- a/app/api/v1/playback/sessions/[id]/diagnostics/route.ts
++++ b/app/api/v1/playback/sessions/[id]/diagnostics/route.ts
+@@ -1,5 +1,6 @@
+-import { PlaybackStorageError, cloudPlaybackEnabled } from "@/modules/playback/cloud-session-store";
+-import { ActivityStorageError, cloudActivityEnabled } from "@/modules/observability/cloud-store";
++import { PlaybackStorageError } from "@/modules/playback/cloud-session-store";
++import { ActivityStorageError } from "@/modules/observability/cloud-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
+@@ -11,7 +12,7 @@ import { NO_STORE } from "@/modules/http/problem";
+ export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+   const headers = NO_STORE;
+   const user = await getNoviUser(); if (!user) return Response.json({ detail: "Sign in to record playback diagnostics." }, { status: 401, headers });
+-  const database = getRuntimeBindings().DB; if (!database && !(cloudActivityEnabled() && cloudPlaybackEnabled())) return Response.json({ detail: "Diagnostic storage unavailable." }, { status: 503, headers });
++  const database = getRuntimeBindings().DB; if (!serverStoreConfigured()) return Response.json({ detail: "Diagnostic storage unavailable." }, { status: 503, headers });
+   let session;
+   try { session = await new D1PlaybackSessionRepository(database).get((await context.params).id, user.id); } catch (error) { if (error instanceof PlaybackStorageError) return Response.json({ type: `https://novi.local/problems/${error.code}`, status: 503, detail: "Playback storage is temporarily unavailable. Retry shortly." }, { status: 503, headers: { ...headers, "content-type": "application/problem+json" } }); /* Invalid session ID. */ }
+   if (!session) return Response.json({ detail: "Playback session not found." }, { status: 404, headers });
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index f828a14..4fc68bd 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -10,7 +10,7 @@ export function deploymentMode(environment: Record<string, string | undefined> =
+ export const CLOUD_OPERATIONAL_STORES = [
+   "NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE",
+   "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
+-  "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE",
++  "NOVI_EVENT_STORE",
+ ] as const;
+ 
+ /** Do not silently fall back to a local database in an explicitly cloud deployment. */
+diff --git a/modules/discovery/household.ts b/modules/discovery/household.ts
+index 9e34c61..8054135 100644
+--- a/modules/discovery/household.ts
++++ b/modules/discovery/household.ts
+@@ -1,6 +1,6 @@
+ import type { PlayCounts } from "./trending.ts";
+ import { createClient } from "@supabase/supabase-js";
+-import { cloudConfigurationConnection, configurationStoreConfigured } from "../settings/server-configuration.ts";
++import { cloudConfigurationConnection, serverStoreConfigured } from "../settings/server-configuration.ts";
+ 
+ const DAY_MS = 86400000;
+ const FORTNIGHT_DAYS = 14;
+@@ -32,7 +32,7 @@ export function tallyPlays(rows: PlayRow[], now: Date): HouseholdPlays {
+ /** Optional household signal: an outage or missing store means no signal, never an error. */
+ export async function householdPlays(_database: D1Database | null | undefined, now = new Date()): Promise<HouseholdPlays> {
+   try {
+-    if (!configurationStoreConfigured()) return { current: {}, previous: {} };
++    if (!serverStoreConfigured()) return { current: {}, previous: {} };
+     const { url, secret, serverId } = cloudConfigurationConnection();
+     const client = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+     const { data, error } = await client.rpc("novi_household_plays", { p_server_id: serverId, p_owner_email: process.env.NOVI_OWNER_EMAIL?.trim().toLowerCase() || null, p_now: now.toISOString() });
+diff --git a/modules/observability/activity-repository.ts b/modules/observability/activity-repository.ts
+index 21d5711..690bc9f 100644
+--- a/modules/observability/activity-repository.ts
++++ b/modules/observability/activity-repository.ts
+@@ -1,68 +1,27 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { sanitizeActivityDetail, type ActivityRecord, type ActivitySeverity } from "./types.ts";
+-import { activityRpc, ActivityStorageError, cloudActivityEnabled, listCloudActivity } from "./cloud-store.ts";
++import { activityRpc, listCloudActivity } from "./cloud-store.ts";
+ 
+ interface ActivityFilters { severity?: ActivitySeverity; category?: string; sessionId?: string; userId?: string; limit?: number }
+ 
++/** Activity and diagnostics in Supabase. The constructor argument is accepted for existing callers. */
+ export class D1ActivityRepository {
+-  private readonly database?: D1Database;
+-  constructor(database?: D1Database) { this.database = database; }
+-  private local() { if (!this.database) throw new ActivityStorageError(); return this.database; }
++  constructor(_database?: D1Database) {}
+ 
+   async append(record: ActivityRecord, ignoreDuplicate = false) {
+-    if (cloudActivityEnabled()) { await activityRpc("novi_append_activity", { p_record: { ...record, message: record.message.slice(0, 500), detail: sanitizeActivityDetail(record.detail) }, p_ignore_duplicate: ignoreDuplicate }); return; }
+-    const database = this.local();
+-    await ensureNoviSchema(database);
+-    await database.prepare(`INSERT INTO activity_log (id, severity, category, event_type, user_id, device_id, item_id, session_id, task_run_id, message, detail_json, created_at)
+-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)${ignoreDuplicate ? " ON CONFLICT(id) DO NOTHING" : ""}`)
+-      .bind(record.id, record.severity, record.category, record.eventType, record.userId, record.deviceId, record.itemId, record.sessionId, record.taskRunId, record.message.slice(0, 500), record.detail ? JSON.stringify(sanitizeActivityDetail(record.detail)) : null, record.createdAt).run();
++    await activityRpc("novi_append_activity", { p_record: { ...record, message: record.message.slice(0, 500), detail: sanitizeActivityDetail(record.detail) }, p_ignore_duplicate: ignoreDuplicate });
+   }
+ 
+   async list(filters: ActivityFilters = {}) {
+     const limit = Number.isFinite(filters.limit) ? Math.max(1, Math.min(200, Math.trunc(filters.limit!))) : 50;
+-    if (cloudActivityEnabled()) return listCloudActivity({ ...filters, limit });
+-    const database = this.local();
+-    await ensureNoviSchema(database);
+-    const clauses: string[] = []; const bindings: unknown[] = [];
+-    if (filters.severity) { clauses.push("severity = ?"); bindings.push(filters.severity); }
+-    if (filters.category) { clauses.push("category = ?"); bindings.push(filters.category); }
+-    if (filters.sessionId) { clauses.push("session_id = ?"); bindings.push(filters.sessionId); }
+-    if (filters.userId) { clauses.push("user_id = ?"); bindings.push(filters.userId); }
+-    bindings.push(limit);
+-    return (await database.prepare(`SELECT id, severity, category, event_type AS eventType, user_id AS userId, device_id AS deviceId, item_id AS itemId, session_id AS sessionId, task_run_id AS taskRunId, message, detail_json AS detailJson, created_at AS createdAt FROM activity_log${clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""} ORDER BY created_at DESC, id LIMIT ?`).bind(...bindings).all<ActivityRecord & { detailJson: string | null }>()).results.map(({ detailJson, ...row }) => ({ ...row, detail: detailJson ? sanitizeActivityDetail(JSON.parse(detailJson)) : null }));
++    return listCloudActivity({ ...filters, limit });
+   }
+ 
+   async appendDiagnostics(records: ActivityRecord[]) {
+     if (!records.length) return 0;
+-    if (cloudActivityEnabled()) return activityRpc<number>("novi_append_diagnostics", { p_records: records.map(record => ({ ...record, detail: sanitizeActivityDetail(record.detail) })) });
+-    const database = this.local(); await ensureNoviSchema(database);
+-    let inserted = 0;
+-    for (const record of records) {
+-      const budget = record.category === "playback-client" ? 200 : record.category === "playback-delivery" ? 30 : 0;
+-      if (!budget || !record.sessionId || !record.userId) throw new Error("Invalid diagnostic scope.");
+-      const initial = record.category === "playback-delivery" && record.eventType.startsWith("playback.artifact.initial.");
+-      const result = await database.prepare(`INSERT INTO activity_log (id,severity,category,event_type,user_id,device_id,item_id,session_id,task_run_id,message,detail_json,created_at)
+-        SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM activity_log WHERE session_id=? AND category=? AND user_id=?) < ?
+-        AND NOT EXISTS(SELECT 1 FROM activity_log WHERE id=?)
+-        AND (?=0 OR NOT EXISTS(SELECT 1 FROM activity_log WHERE session_id=? AND user_id=? AND event_type=?))`)
+-        .bind(record.id,record.severity,record.category,record.eventType,record.userId,record.deviceId,record.itemId,record.sessionId,record.taskRunId,record.message.slice(0,500),record.detail ? JSON.stringify(sanitizeActivityDetail(record.detail)) : null,record.createdAt,record.sessionId,record.category,record.userId,budget,record.id,initial ? 1 : 0,record.sessionId,record.userId,record.eventType).run();
+-      inserted += Number(result.meta.changes ?? 0);
+-    }
+-    return inserted;
++    return activityRpc<number>("novi_append_diagnostics", { p_records: records.map(record => ({ ...record, detail: sanitizeActivityDetail(record.detail) })) });
+   }
+ 
+   async prune(cutoff: string) {
+-    if (cloudActivityEnabled()) return activityRpc<number>("novi_prune_activity", { p_cutoff: cutoff });
+-    const database = this.local(); await ensureNoviSchema(database);
+-    // Keep viewing evidence until durable history/watch-time preservation ships.
+-    // Unknown task associations are held conservatively, including mixed-store
+-    // deployments and records whose logical parent is no longer available.
+-    return Number((await database.prepare(`DELETE FROM activity_log WHERE created_at < ?
+-      AND session_id IS NULL
+-      AND lower(trim(category)) NOT LIKE 'playback%' AND lower(trim(category)) NOT LIKE 'transcode%'
+-      AND lower(trim(event_type)) NOT LIKE 'playback%' AND lower(trim(event_type)) NOT LIKE 'transcode%'
+-      AND (task_run_id IS NULL OR EXISTS (SELECT 1 FROM job_runs j WHERE j.id=activity_log.task_run_id
+-        AND lower(trim(j.task_key)) NOT LIKE 'playback%' AND lower(trim(j.task_key)) NOT LIKE 'transcode%'))`)
+-      .bind(cutoff).run()).meta.changes ?? 0);
++    return activityRpc<number>("novi_prune_activity", { p_cutoff: cutoff });
+   }
+ }
+diff --git a/modules/observability/cloud-store.ts b/modules/observability/cloud-store.ts
+index a89d6a5..93139f2 100644
+--- a/modules/observability/cloud-store.ts
++++ b/modules/observability/cloud-store.ts
+@@ -1,5 +1,4 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { cloudPlaybackEnabled } from "../playback/cloud-session-store.ts";
+ import { sanitizeActivityDetail, type ActivityRecord } from "./types.ts";
+ 
+ export class ActivityStorageError extends Error {
+@@ -7,14 +6,6 @@ export class ActivityStorageError extends Error {
+   readonly code = "activity_storage_unavailable";
+   constructor() { super("Supabase activity storage is unavailable. Check the activity migration and deployment configuration."); }
+ }
+-export function cloudActivityEnabled() {
+-  try {
+-    const mode = process.env.NOVI_ACTIVITY_STORE || "local";
+-    if (mode !== "local" && mode !== "supabase") throw new ActivityStorageError();
+-    if (mode === "supabase" && !cloudPlaybackEnabled()) throw new ActivityStorageError();
+-    return mode === "supabase";
+-  } catch { throw new ActivityStorageError(); }
+-}
+ export async function activityRpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
+   try {
+     const { client, serverId } = catalogConnection();
+diff --git a/modules/observability/error-reports.ts b/modules/observability/error-reports.ts
+index 6ddc20e..74f4ae6 100644
+--- a/modules/observability/error-reports.ts
++++ b/modules/observability/error-reports.ts
+@@ -1,7 +1,6 @@
+ import { createClient } from "@supabase/supabase-js";
+ import { cloudConfigurationConnection } from "../settings/server-configuration.ts";
+-import { D1ActivityRepository } from "./activity-repository.ts";
+-import { cloudActivityEnabled } from "./cloud-store.ts";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { getRuntimeBindings } from "../runtime.ts";
+ import { sanitizeActivityDetail } from "./types.ts";
+ 
+@@ -121,40 +120,6 @@ export function supabaseErrorReports(options: { client?: Client; serverId?: stri
+   };
+ }
+ 
+-/**
+- * Local server store: errors become activity-log records (no grouping), so the
+- * existing activity panel shows them. Summaries are built from recent records.
+- */
+-export function activityErrorReports(database: D1Database | undefined): ErrorReportStore {
+-  const activity = new D1ActivityRepository(database);
+-  const list = async (filters: ErrorReportFilters = {}): Promise<StoredErrorReport[]> => {
+-    const severities: ErrorSeverity[] = filters.severity ? [filters.severity] : ["error", "warning"];
+-    const records = (await Promise.all(severities.map(severity => activity.list({ severity, ...(filters.category ? { category: filters.category } : {}), limit: 200 })))).flat();
+-    return records.filter(record => record.detail?.errorReport === true && (!filters.code || record.eventType === filters.code) && (!filters.source || record.detail?.source === filters.source))
+-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, filters.limit ?? 100)
+-      .map(record => ({
+-        id: record.id, severity: record.severity as ErrorSeverity, source: (record.detail?.source as ErrorSource) || "server", category: record.category,
+-        code: record.eventType, message: record.message, subject: typeof record.detail?.subject === "string" ? record.detail.subject : null,
+-        userId: record.userId, deviceId: record.deviceId, requestId: typeof record.detail?.requestId === "string" ? record.detail.requestId : null,
+-        detail: record.detail, occurrences: 1, firstSeenAt: record.createdAt, lastSeenAt: record.createdAt,
+-      }));
+-  };
+-  return {
+-    async report(record) {
+-      const clean = normalizeErrorReport(record);
+-      if (!clean) throw new TypeError("Invalid error report.");
+-      await activity.append({
+-        id: crypto.randomUUID(), severity: clean.severity, category: clean.category, eventType: clean.code, userId: clean.userId, deviceId: clean.deviceId,
+-        itemId: null, sessionId: null, taskRunId: null, message: clean.message, createdAt: new Date().toISOString(),
+-        detail: { ...(clean.detail ?? {}), errorReport: true, source: clean.source, subject: clean.subject, requestId: clean.requestId },
+-      });
+-      return "stored";
+-    },
+-    list,
+-    async summary(days = 14) { return summarizeErrorReports(await list({ limit: 200 }), days); },
+-  };
+-}
+-
+ /** Groups reports by code: totals and a count per day. */
+ export function summarizeErrorReports(reports: StoredErrorReport[], days = 14, now = Date.now()): ErrorSummary[] {
+   const since = now - days * 86_400_000, groups = new Map<string, ErrorSummary & { subjectSet: Set<string>; reporterSet: Set<string> }>();
+@@ -179,9 +144,8 @@ export function summarizeErrorReports(reports: StoredErrorReport[], days = 14, n
+ }
+ 
+ /** The store for this deployment, or null when none is configured. */
+-export function errorReportStore(database?: D1Database): ErrorReportStore | null {
+-  try { if (cloudActivityEnabled()) return supabaseErrorReports(); } catch { return null; }
+-  return database ? activityErrorReports(database) : null;
++export function errorReportStore(_database?: D1Database): ErrorReportStore | null {
++  return serverStoreConfigured() ? supabaseErrorReports() : null;
+ }
+ 
+ /** The same failure from this isolate is written at most every 10 seconds (the stored count is then approximate). */
+diff --git a/modules/retention/execution.ts b/modules/retention/execution.ts
+index 623f605..76ff217 100644
+--- a/modules/retention/execution.ts
++++ b/modules/retention/execution.ts
+@@ -1,6 +1,6 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
+-import { cloudActivityEnabled } from "../observability/cloud-store.ts";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { cloudEventsEnabled } from "../events/cloud-store.ts";
+ 
+ const EXECUTABLE_RETENTION_CATEGORIES = ["jobs", "activity", "events"] as const;
+@@ -22,7 +22,7 @@ export async function runRetentionBatch(categories: ExecutableRetentionCategory[
+     || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new TypeError("Invalid retention batch.");
+   if (process.env.NOVI_RETENTION_EXECUTION_ENABLED !== "true") return emptyResult();
+   try {
+-    if (!cloudJobStoreEnabled() || !cloudActivityEnabled() || !cloudEventsEnabled()) throw new RetentionExecutionError();
++    if (!cloudJobStoreEnabled() || !serverStoreConfigured() || !cloudEventsEnabled()) throw new RetentionExecutionError();
+     const { client, serverId } = catalogConnection();
+     const { data, error } = await client.rpc("novi_retention_execute", { p_server_id: serverId, p_categories: categories, p_limit: limit })
+       .abortSignal(AbortSignal.timeout(20_000));
+diff --git a/modules/retention/preview.ts b/modules/retention/preview.ts
+index 22e2020..c21c019 100644
+--- a/modules/retention/preview.ts
++++ b/modules/retention/preview.ts
+@@ -1,6 +1,6 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
+-import { cloudActivityEnabled } from "../observability/cloud-store.ts";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { cloudEventsEnabled } from "../events/cloud-store.ts";
+ 
+ export const RETENTION_CATEGORIES = ["jobs", "job_history", "activity", "events", "event_receipts", "catalog_events", "playback_sessions", "acquisitions"] as const;
+@@ -125,7 +125,7 @@ export function buildEligibilityPreview(value: unknown, serverId: string) {
+ /** Never scans or falls back to local SQLite, and never calls a mutation RPC. */
+ export async function previewRetention() {
+   try {
+-    if (!cloudJobStoreEnabled() || !cloudActivityEnabled() || !cloudEventsEnabled()) throw new RetentionPreviewError();
++    if (!cloudJobStoreEnabled() || !serverStoreConfigured() || !cloudEventsEnabled()) throw new RetentionPreviewError();
+     const { client, serverId } = catalogConnection();
+     const { data, error } = await client.rpc("novi_retention_preview", { p_server_id: serverId }).abortSignal(AbortSignal.timeout(10_000));
+     if (error) throw new RetentionPreviewError();
+diff --git a/modules/settings/runtime-configuration.ts b/modules/settings/runtime-configuration.ts
+index 30661e3..898055a 100644
+--- a/modules/settings/runtime-configuration.ts
++++ b/modules/settings/runtime-configuration.ts
+@@ -1,4 +1,4 @@
+-import { BOOTSTRAP_SETTINGS, configurationStoreConfigured, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
++import { BOOTSTRAP_SETTINGS, serverStoreConfigured, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
+ 
+ type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
+ 
+@@ -64,7 +64,7 @@ export class RuntimeConfigurationError extends Error {
+  * request cancels the reload, which must not fail other requests.
+  */
+ export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfigurationLifetime) {
+-  if (!configurationStoreConfigured()) return;
++  if (!serverStoreConfigured()) return;
+   const secret = encryptionSecret();
+   if (!secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
+   const cached = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
+@@ -133,7 +133,7 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
+ 
+ export async function saveRuntimeConfiguration(input: unknown) {
+   const secret = encryptionSecret();
+-  if (!configurationStoreConfigured()) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
++  if (!serverStoreConfigured()) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+   if (!secret) throw new RuntimeConfigurationError("Set NOVI_CONFIG_ENCRYPTION_KEY once at the machine level before saving credentials.", 503, "settings_encryption_unavailable");
+   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};
+   const values = body.values && typeof body.values === "object" ? body.values as Record<string, unknown> : {};
+diff --git a/modules/settings/server-configuration.ts b/modules/settings/server-configuration.ts
+index ed49871..9694588 100644
+--- a/modules/settings/server-configuration.ts
++++ b/modules/settings/server-configuration.ts
+@@ -1,5 +1,7 @@
+ import { maintenanceFetchOptions } from "../tasks/cloud-context.ts";
+ import { createClient } from "@supabase/supabase-js";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
++export { serverStoreConfigured };
+ 
+ interface ConfigurationRecord { key: string; value: string; updated_at: string }
+ export const BOOTSTRAP_SETTINGS = new Set(["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_OWNER_EMAIL"]);
+@@ -10,13 +12,7 @@ export class ConfigurationStorageError extends Error {
+   readonly code = "settings_storage_unavailable";
+ }
+ 
+-/**
+- * Settings live in Supabase. A process without a Supabase connection (only tests;
+- * a hosted deployment refuses to start without one) simply has no saved settings.
+- */
+-export function configurationStoreConfigured() {
+-  return Boolean(process.env.SUPABASE_URL?.trim() && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)?.trim() && process.env.NOVI_SERVER_ID?.trim());
+-}
++
+ 
+ export function migratableConfigurationKey(key: string) {
+   return preferenceKeys.has(key) || (/^runtime\.[A-Z_]+$/.test(key) && !BOOTSTRAP_SETTINGS.has(key.slice(8)));
+@@ -42,7 +38,7 @@ function cloud() {
+ 
+ /** Outages throw rather than fall back: there is no second copy that could diverge. */
+ export async function readServerConfiguration(_database?: D1Database | null, keys?: readonly string[]): Promise<ConfigurationRecord[]> {
+-  if (!configurationStoreConfigured()) return [];
++  if (!serverStoreConfigured()) return [];
+   const { client, serverId } = cloud();
+   try {
+     let query = client.from("novi_server_configuration").select("key,value,updated_at").eq("server_id", serverId);

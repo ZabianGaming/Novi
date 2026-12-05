@@ -1,0 +1,494 @@
+diff --git a/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts b/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
+index 3d09560..e2de9c4 100644
+--- a/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
++++ b/app/api/v1/acquisition/torbox/streams/[torrentId]/[fileId]/route.ts
+@@ -1,6 +1,6 @@
+ import { deploymentMode } from "@/modules/deployment/profile";
+ import { unsupportedCloudResponse } from "@/modules/deployment/capabilities";
+-import { cloudConfigurationEnabled } from "@/modules/settings/server-configuration";
++import { configurationStoreConfigured } from "@/modules/settings/server-configuration";
+ import { TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/modules/torbox/client";
+ import { getGuardedTorBoxSource, openGuardedTorBoxStream, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+@@ -17,7 +17,7 @@ export async function POST(_request: Request, context: { params: Promise<{ torre
+   const torrent=Number(torrentId),file=Number(fileId);
+   if (!Number.isSafeInteger(torrent) || torrent <= 0 || !Number.isSafeInteger(file) || file < 0) return problem(400,"invalid_torbox_file","Invalid TorBox stream selection.");
+   const database=getRuntimeBindings().DB;
+-  if (!database && !cloudConfigurationEnabled()) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
++  if (!configurationStoreConfigured()) return problem(503,"settings_storage_unavailable","Playback settings are unavailable.");
+   try {
+     const {directStreamingEnabled}=await loadTorBoxPlaybackSettings(database);
+     if (!directStreamingEnabled) return json({delivery:"novi",streamUrl:`/api/v1/acquisition/torbox/streams/${torrent}/${file}`});
+diff --git a/app/api/v1/admin/playback/settings/route.ts b/app/api/v1/admin/playback/settings/route.ts
+index f58b38e..5eed94a 100644
+--- a/app/api/v1/admin/playback/settings/route.ts
++++ b/app/api/v1/admin/playback/settings/route.ts
+@@ -1,4 +1,4 @@
+-import { cloudConfigurationEnabled, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
++import { configurationStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { loadPlaybackSettings, normalizePlaybackSettings, PLAYBACK_SETTINGS_KEY } from "@/modules/playback/settings";
+@@ -41,6 +41,6 @@ async function admin() {
+   if (!user) return problem(401, "authentication_required", "Sign in to manage playback settings.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage playback settings.");
+   const database = getRuntimeBindings().DB;
+-  if (!database && !cloudConfigurationEnabled()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
++  if (!configurationStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
+   return { database };
+ }
+diff --git a/app/api/v1/admin/torbox/settings/route.ts b/app/api/v1/admin/torbox/settings/route.ts
+index 3b187c5..234c6f5 100644
+--- a/app/api/v1/admin/torbox/settings/route.ts
++++ b/app/api/v1/admin/torbox/settings/route.ts
+@@ -4,7 +4,7 @@ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { getRuntimeBindings } from "@/modules/runtime";
+ import { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } from "@/modules/torbox/playback-settings";
+-import { cloudConfigurationEnabled, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
++import { configurationStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+ import { problemFor, readJson, json } from "@/modules/http/problem";
+ const problem = problemFor("TorBox settings error");
+ 
+@@ -34,7 +34,7 @@ async function admin() {
+   if (!user) return problem(401, "authentication_required", "Sign in to manage TorBox settings.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage TorBox settings.");
+   const database = getRuntimeBindings().DB;
+-  if (!database && !cloudConfigurationEnabled()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
++  if (!configurationStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
+   return { database };
+ }
+ 
+diff --git a/app/api/v1/devices/register/route.ts b/app/api/v1/devices/register/route.ts
+index 71763ca..7b82895 100644
+--- a/app/api/v1/devices/register/route.ts
++++ b/app/api/v1/devices/register/route.ts
+@@ -12,6 +12,6 @@ export async function POST(request: Request) {
+   const database = getRuntimeBindings().DB; if (!database && !cloudPlaybackEnabled()) return problem(503, "device_storage_unavailable", "Device storage is unavailable.");
+   const input = await readJson(request, () => problem(400, "invalid_device", "A JSON device profile is required.")); if (input instanceof Response) return input;
+   if (!input || typeof input !== "object") return problem(400, "invalid_device", "A valid device profile is required.");
+-  try { const connection = currentOriginKind(request.url, await loadConnectionSettings(database)); const device = await registerDevice(database, user.id, input as Parameters<typeof registerDevice>[2], connection); if (connection === "lan") incrementMetric("connections_lan_total"); else if (connection === "public") incrementMetric("connections_public_total"); return json({ device }, { status: 201 }); }
++  try { const connection = currentOriginKind(request.url, await loadConnectionSettings()); const device = await registerDevice(database, user.id, input as Parameters<typeof registerDevice>[2], connection); if (connection === "lan") incrementMetric("connections_lan_total"); else if (connection === "public") incrementMetric("connections_public_total"); return json({ device }, { status: 201 }); }
+   catch (error) { if (error instanceof PlaybackStorageError) return problem(503, error.code, "Playback device storage is temporarily unavailable."); if (error instanceof DeviceRevokedError) return problem(error.status, error.code, error.message); return problem(400, "invalid_device", "The device profile is invalid."); }
+ }
+diff --git a/app/api/v1/system/connection-info/route.ts b/app/api/v1/system/connection-info/route.ts
+index 2496391..3f1dfd8 100644
+--- a/app/api/v1/system/connection-info/route.ts
++++ b/app/api/v1/system/connection-info/route.ts
+@@ -1,10 +1,9 @@
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { currentOriginKind, loadConnectionSettings } from "@/modules/network/connections";
+-import { getRuntimeBindings } from "@/modules/runtime";
+ import { json } from "@/modules/http/problem";
+ 
+ export async function GET(request: Request) {
+   const user = await getNoviUser(); if (!user) return Response.json({ detail: "Authentication required." }, { status: 401 });
+-  const settings = await loadConnectionSettings(getRuntimeBindings().DB);
++  const settings = await loadConnectionSettings();
+   return json({ serverId: settings.serverId, serverName: settings.serverName, publicUrl: settings.publicUrl, lanUrls: settings.lanUrls, currentOriginKind: currentOriginKind(request.url, settings), discoveryEnabled: settings.discoveryEnabled, minimumClientProtocol: 1, connectionRevision: settings.revision });
+ }
+diff --git a/app/api/v1/system/ping/route.ts b/app/api/v1/system/ping/route.ts
+index 582f261..b97ec96 100644
+--- a/app/api/v1/system/ping/route.ts
++++ b/app/api/v1/system/ping/route.ts
+@@ -1,5 +1,4 @@
+ import { allowedProbeOrigin, loadConnectionSettings } from "@/modules/network/connections";
+-import { getRuntimeBindings } from "@/modules/runtime";
+ 
+ const WINDOW_MS = 60_000; const MAX_PROBES = 120; let windowStarted = Date.now(); let probes = 0;
+ 
+@@ -8,7 +7,7 @@ export async function GET(request: Request) {
+   if (++probes > MAX_PROBES) return Response.json({ detail: "Probe rate limit exceeded." }, { status: 429, headers: { "retry-after": "60", "cache-control": "no-store" } });
+   const nonce = new URL(request.url).searchParams.get("nonce") || "";
+   if (!/^[A-Za-z0-9_-]{8,128}$/.test(nonce)) return Response.json({ detail: "A valid probe nonce is required." }, { status: 400, headers: { "cache-control": "no-store" } });
+-  const settings = await loadConnectionSettings(getRuntimeBindings().DB); const origin = allowedProbeOrigin(request.headers.get("origin"), settings);
++  const settings = await loadConnectionSettings(); const origin = allowedProbeOrigin(request.headers.get("origin"), settings);
+   const headers: Record<string, string> = { "cache-control": "no-store", vary: "Origin" };
+   if (origin) { headers["access-control-allow-origin"] = origin; headers["access-control-allow-methods"] = "GET"; }
+   return Response.json({ nonce, serverId: settings.serverId, serverName: settings.serverName, protocol: 1, connectionRevision: settings.revision }, { headers });
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index 8422a88..f828a14 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -8,7 +8,7 @@ export function deploymentMode(environment: Record<string, string | undefined> =
+ }
+ 
+ export const CLOUD_OPERATIONAL_STORES = [
+-  "NOVI_CONFIGURATION_STORE", "NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE",
++  "NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE",
+   "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
+   "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE",
+ ] as const;
+diff --git a/modules/discovery/household.ts b/modules/discovery/household.ts
+index 3d84b21..9e34c61 100644
+--- a/modules/discovery/household.ts
++++ b/modules/discovery/household.ts
+@@ -1,6 +1,6 @@
+ import type { PlayCounts } from "./trending.ts";
+ import { createClient } from "@supabase/supabase-js";
+-import { cloudConfigurationConnection, cloudConfigurationEnabled } from "../settings/server-configuration.ts";
++import { cloudConfigurationConnection, configurationStoreConfigured } from "../settings/server-configuration.ts";
+ 
+ const DAY_MS = 86400000;
+ const FORTNIGHT_DAYS = 14;
+@@ -8,12 +8,10 @@ const FORTNIGHT_DAYS = 14;
+ interface PlayRow { mediaType?: unknown; tvdbId?: unknown; watchedAt?: unknown }
+ interface HouseholdPlays { current: PlayCounts; previous: PlayCounts }
+ 
+-const PLAYS_SQL = "SELECT media_type AS mediaType, tvdb_id AS tvdbId, watched_at AS watchedAt FROM playback_progress WHERE watched_at >= ?";
+-
+ /** The oldest moment the chart cares about: two fortnights, so this one has a predecessor to move against. */
+ export function windowStart(now: Date) { return new Date(now.getTime() - 2 * FORTNIGHT_DAYS * DAY_MS).toISOString(); }
+ 
+-/** Splits raw progress rows into this fortnight's plays and the fortnight before it. */
++/** Splits raw progress rows into this fortnight's plays and the fortnight before it (the rule `novi_household_plays` implements). */
+ export function tallyPlays(rows: PlayRow[], now: Date): HouseholdPlays {
+   const current: PlayCounts = {};
+   const previous: PlayCounts = {};
+@@ -31,19 +29,15 @@ export function tallyPlays(rows: PlayRow[], now: Date): HouseholdPlays {
+   return { current, previous };
+ }
+ 
+-/** Optional household signal. Cloud errors never fall back to old local progress. */
+-export async function householdPlays(database: D1Database | null | undefined, now = new Date()): Promise<HouseholdPlays> {
++/** Optional household signal: an outage or missing store means no signal, never an error. */
++export async function householdPlays(_database: D1Database | null | undefined, now = new Date()): Promise<HouseholdPlays> {
+   try {
+-    if (cloudConfigurationEnabled()) {
+-      const { url, secret, serverId } = cloudConfigurationConnection();
+-      const client = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
+-      const { data, error } = await client.rpc("novi_household_plays", { p_server_id: serverId, p_owner_email: process.env.NOVI_OWNER_EMAIL?.trim().toLowerCase() || null, p_now: now.toISOString() });
+-      if (error || !validCounts(data?.current) || !validCounts(data?.previous)) throw new Error("Household statistics unavailable.");
+-      return { current: data.current, previous: data.previous };
+-    }
+-    if (!database) return { current: {}, previous: {} };
+-    const result = await database.prepare(PLAYS_SQL).bind(windowStart(now)).all<PlayRow>();
+-    return tallyPlays(result.results ?? [], now);
++    if (!configurationStoreConfigured()) return { current: {}, previous: {} };
++    const { url, secret, serverId } = cloudConfigurationConnection();
++    const client = createClient(url, secret, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } });
++    const { data, error } = await client.rpc("novi_household_plays", { p_server_id: serverId, p_owner_email: process.env.NOVI_OWNER_EMAIL?.trim().toLowerCase() || null, p_now: now.toISOString() });
++    if (error || !validCounts(data?.current) || !validCounts(data?.previous)) throw new Error("Household statistics unavailable.");
++    return { current: data.current, previous: data.previous };
+   } catch { return { current: {}, previous: {} }; }
+ }
+ 
+diff --git a/modules/network/connections.ts b/modules/network/connections.ts
+index 787ccb6..784fd4c 100644
+--- a/modules/network/connections.ts
++++ b/modules/network/connections.ts
+@@ -1,8 +1,4 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+-import { requireLocalCapability } from "../deployment/capabilities.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
+-import { cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "../settings/server-configuration.ts";
++import { readServerConfiguration } from "../settings/server-configuration.ts";
+ 
+ export interface ConnectionSettings {
+   serverId: string;
+@@ -17,39 +13,25 @@ export interface ConnectionSettings {
+ }
+ 
+ const SETTINGS_KEY = "network.connections.v1";
+-const SERVER_ID_KEY = "network.server-id";
+ 
+-export async function loadConnectionSettings(database?: D1Database) {
+-  const cloud = deploymentMode() === "cloud";
++/** Hosted Novi has no LAN addresses or discovery; the LAN fields stay empty for older clients. */
++export async function loadConnectionSettings() {
+   let stored: Partial<ConnectionSettings> = {};
+-  if (database || cloudConfigurationEnabled()) {
+-    const [row] = await readServerConfiguration(database, [SETTINGS_KEY]);
+-    try { stored = row ? JSON.parse(row.value) as Partial<ConnectionSettings> : {}; } catch { stored = {}; }
+-  }
+-  const serverId = cloudConfigurationEnabled() ? configuredServerId() : database ? await ensureServerId(database) : configuredServerId();
++  const [row] = await readServerConfiguration(null, [SETTINGS_KEY]);
++  try { stored = row ? JSON.parse(row.value) as Partial<ConnectionSettings> : {}; } catch { stored = {}; }
+   return normalizeConnectionSettings({
+-    serverId,
++    serverId: configuredServerId(),
+     serverName: stored.serverName ?? process.env.NOVI_SERVER_NAME ?? "Novi",
+     publicUrl: stored.publicUrl ?? process.env.NOVI_PUBLIC_URL ?? null,
+-    lanUrls: cloud ? [] : stored.lanUrls ?? split(process.env.NOVI_LAN_URLS),
++    lanUrls: [],
+     trustedProxyCidrs: stored.trustedProxyCidrs ?? split(process.env.NOVI_TRUSTED_PROXY_CIDRS),
+-    lanNetworks: cloud ? [] : stored.lanNetworks ?? split(process.env.NOVI_LAN_NETWORKS),
+-    discoveryEnabled: !cloud && (stored.discoveryEnabled ?? process.env.NOVI_LAN_DISCOVERY_ENABLED !== "0"),
++    lanNetworks: [],
++    discoveryEnabled: false,
+     requireHttps: stored.requireHttps ?? process.env.NOVI_REQUIRE_HTTPS === "1",
+     revision: stored.revision ?? 1,
+   });
+ }
+ 
+-export async function saveConnectionSettings(database: D1Database | undefined, input: unknown) {
+-  requireLocalCapability();
+-  const current = await loadConnectionSettings(database);
+-  const candidate = input && typeof input === "object" ? input as Partial<ConnectionSettings> : {};
+-  const settings = normalizeConnectionSettings({ ...current, ...candidate, serverId: current.serverId, revision: current.revision + 1 });
+-  await writeServerConfiguration(database, { [SETTINGS_KEY]: JSON.stringify(settings) });
+-  wakeBackgroundWork();
+-  return settings;
+-}
+-
+ export function normalizeConnectionSettings(input: Partial<ConnectionSettings>): ConnectionSettings {
+   const requireHttps = input.requireHttps === true;
+   const publicUrl = input.publicUrl ? normalizeOrigin(input.publicUrl, requireHttps, false) : null;
+@@ -102,14 +84,6 @@ function normalizeOrigin(value: string, requireHttps: boolean, local: boolean) {
+ function normalizeCidr(value: string) { const normalized = String(value).trim(); if (!/^[0-9a-f:.]+(?:\/\d{1,3})?$/i.test(normalized)) throw new TypeError(`Invalid network CIDR: ${normalized}`); return normalized; }
+ function normalizeServerId(value: string) { const normalized = String(value).trim(); if (!/^[A-Za-z0-9._:-]{2,128}$/.test(normalized)) throw new TypeError("Server ID is invalid."); return normalized; }
+ function configuredServerId() { return normalizeServerId(process.env.NOVI_SERVER_ID || "novi-local"); }
+-async function ensureServerId(database: D1Database) {
+-  await ensureNoviSchema(database);
+-  const configured = process.env.NOVI_SERVER_ID?.trim(); if (configured) return normalizeServerId(configured);
+-  const existing = await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(SERVER_ID_KEY).first<{ value: string }>(); if (existing) return normalizeServerId(existing.value);
+-  const value = `server_${crypto.randomUUID().replaceAll("-", "")}`; const stamp = new Date().toISOString();
+-  await database.prepare("INSERT OR IGNORE INTO server_settings (key,value,updated_at) VALUES (?,?,?)").bind(SERVER_ID_KEY, value, stamp).run();
+-  return (await database.prepare("SELECT value FROM server_settings WHERE key = ?").bind(SERVER_ID_KEY).first<{ value: string }>())?.value ?? value;
+-}
+ function split(value: string | undefined) { return value?.split(",").map((item) => item.trim()).filter(Boolean) ?? []; }
+ function unique<T>(values: T[]) { return [...new Set(values)]; }
+ function isLoopback(host: string) { return host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1"; }
+diff --git a/modules/settings/runtime-configuration.ts b/modules/settings/runtime-configuration.ts
+index 08bd6c3..30661e3 100644
+--- a/modules/settings/runtime-configuration.ts
++++ b/modules/settings/runtime-configuration.ts
+@@ -1,5 +1,4 @@
+-import { getRuntimeBindings } from "../runtime.ts";
+-import { BOOTSTRAP_SETTINGS, cloudConfigurationEnabled, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
++import { BOOTSTRAP_SETTINGS, configurationStoreConfigured, readServerConfiguration, writeServerConfiguration } from "./server-configuration.ts";
+ 
+ type RuntimeSettingGroup = "Metadata" | "Acquisition" | "Subtitles" | "Accounts" | "Invitations";
+ 
+@@ -42,17 +41,13 @@ const initialEnvironment = new Map(runtimeSettingDefinitions.map(({ key }) => [k
+ const prefix = "runtime.";
+ 
+ declare global {
+-  var __NOVI_RUNTIME_CONFIGURATION__: { database: object; promise: Promise<void>; loadedAt?: number; ready?: boolean; refreshing?: { promise: Promise<void>; startedAt: number } } | undefined;
++  var __NOVI_RUNTIME_CONFIGURATION__: { promise: Promise<void>; loadedAt?: number; ready?: boolean; refreshing?: { promise: Promise<void>; startedAt: number } } | undefined;
+ }
+ /** Keeps a reload running if the request that started it is cancelled (Workers `ctx.waitUntil`). */
+ export interface RuntimeConfigurationLifetime { waitUntil(promise: Promise<unknown>): void }
+ const CLOUD_REFRESH_MS = 60_000;
+ const FAILED_REFRESH_RETRY_MS = 10_000;
+-const cloudIdentity = {};
+ let configurationRevision = 0;
+-function usesCloudBootstrap() {
+-  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE"].some((key) => process.env[key] === "supabase");
+-}
+ 
+ export class RuntimeConfigurationError extends Error {
+   readonly status: number;
+@@ -69,22 +64,18 @@ export class RuntimeConfigurationError extends Error {
+  * request cancels the reload, which must not fail other requests.
+  */
+ export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfigurationLifetime) {
+-  const database = getRuntimeBindings().DB;
+-  const cloud = cloudConfigurationEnabled();
+-  const cloudBootstrap = usesCloudBootstrap();
++  if (!configurationStoreConfigured()) return;
+   const secret = encryptionSecret();
+-  if (cloud && !secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
+-  if ((!database && !cloud) || !secret) return;
+-  const identity = cloud ? cloudIdentity : database!;
++  if (!secret) throw new RuntimeConfigurationError("Cloud settings require NOVI_CONFIG_ENCRYPTION_KEY in the deployment environment.", 503, "settings_encryption_unavailable");
+   const cached = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
+   // Saves update this process immediately; other instances refresh within a minute.
+-  if (cached?.database === identity) {
+-    if (!cloud || Date.now() - (cached.loadedAt || 0) < CLOUD_REFRESH_MS) return cached.promise;
++  if (cached) {
++    if (Date.now() - (cached.loadedAt || 0) < CLOUD_REFRESH_MS) return cached.promise;
+     if (cached.ready) {
+       const now = Date.now();
+       // A reload that never settled (its request was cancelled) is replaced after one refresh period.
+       if (!cached.refreshing || now - cached.refreshing.startedAt >= CLOUD_REFRESH_MS) {
+-        const refresh = loadRuntimeConfiguration(database, cloud, cloudBootstrap, secret).then(
++        const refresh = loadRuntimeConfiguration(secret).then(
+           () => { cached.loadedAt = Date.now(); },
+           () => { cached.loadedAt = Date.now() - CLOUD_REFRESH_MS + FAILED_REFRESH_RETRY_MS; },
+         ).finally(() => { if (cached.refreshing?.promise === refresh) cached.refreshing = undefined; });
+@@ -94,8 +85,8 @@ export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfiguratio
+       return;
+     }
+   }
+-  const promise = loadRuntimeConfiguration(database, cloud, cloudBootstrap, secret);
+-  const entry: NonNullable<typeof globalThis.__NOVI_RUNTIME_CONFIGURATION__> = { database: identity, promise, loadedAt: Date.now() };
++  const promise = loadRuntimeConfiguration(secret);
++  const entry: NonNullable<typeof globalThis.__NOVI_RUNTIME_CONFIGURATION__> = { promise, loadedAt: Date.now() };
+   globalThis.__NOVI_RUNTIME_CONFIGURATION__ = entry;
+   // Clear a failed first load whoever is waiting on it, not only the request that started it.
+   promise.then(() => { entry.ready = true; }, () => { if (globalThis.__NOVI_RUNTIME_CONFIGURATION__ === entry) globalThis.__NOVI_RUNTIME_CONFIGURATION__ = undefined; });
+@@ -103,22 +94,23 @@ export async function hydrateRuntimeConfiguration(lifetime?: RuntimeConfiguratio
+   await promise;
+ }
+ 
+-async function loadRuntimeConfiguration(database: D1Database | undefined, cloud: boolean, cloudBootstrap: boolean, secret: string) {
++/** Connection values (BOOTSTRAP_SETTINGS) always come from the deployment: they are needed to reach the store. */
++async function loadRuntimeConfiguration(secret: string) {
+   const revision = configurationRevision;
+-  const rows = await readServerConfiguration(database);
++  const rows = await readServerConfiguration();
+   const loaded = new Map<string, string>();
+   for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
+     const key = row.key.slice(prefix.length);
+-    if (!definitionMap.has(key) || (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key))) continue;
++    if (!definitionMap.has(key) || BOOTSTRAP_SETTINGS.has(key)) continue;
+     try { loaded.set(key, await decrypt(row.value, secret)); } catch {
+-      if (cloud) throw new RuntimeConfigurationError("Cloud settings cannot be decrypted. Restore the original encryption key.", 503, "settings_decryption_failed");
++      throw new RuntimeConfigurationError("Cloud settings cannot be decrypted. Restore the original encryption key.", 503, "settings_decryption_failed");
+     }
+   }
+   // Apply only after every encrypted setting is validated. Refresh also
+   // removes overrides cleared by another cloud instance.
+   if (revision !== configurationRevision) return;
+   for (const { key } of runtimeSettingDefinitions) {
+-    if (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key)) continue;
++    if (BOOTSTRAP_SETTINGS.has(key)) continue;
+     const value = loaded.get(key) ?? initialEnvironment.get(key);
+     if (value) process.env[key] = value; else delete process.env[key];
+   }
+@@ -126,12 +118,11 @@ async function loadRuntimeConfiguration(database: D1Database | undefined, cloud:
+ 
+ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSetting[]> {
+   await hydrateRuntimeConfiguration();
+-  const database = getRuntimeBindings().DB;
+   const stored = new Set<string>();
+-  const rows = await readServerConfiguration(database);
++  const rows = await readServerConfiguration();
+   for (const row of rows.filter((row) => row.key.startsWith(prefix))) {
+     const key = row.key.slice(prefix.length);
+-    if (usesCloudBootstrap() && BOOTSTRAP_SETTINGS.has(key)) continue;
++    if (BOOTSTRAP_SETTINGS.has(key)) continue;
+     stored.add(key);
+   }
+   return runtimeSettingDefinitions.map((definition) => {
+@@ -141,22 +132,19 @@ export async function listRuntimeConfiguration(): Promise<SanitizedRuntimeSettin
+ }
+ 
+ export async function saveRuntimeConfiguration(input: unknown) {
+-  const database = getRuntimeBindings().DB;
+   const secret = encryptionSecret();
+-  const cloud = cloudConfigurationEnabled();
+-  const cloudBootstrap = usesCloudBootstrap();
+-  if (!database && !cloud) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
++  if (!configurationStoreConfigured()) throw new RuntimeConfigurationError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+   if (!secret) throw new RuntimeConfigurationError("Set NOVI_CONFIG_ENCRYPTION_KEY once at the machine level before saving credentials.", 503, "settings_encryption_unavailable");
+   const body = input && typeof input === "object" ? input as Record<string, unknown> : {};
+   const values = body.values && typeof body.values === "object" ? body.values as Record<string, unknown> : {};
+   const clear = new Set(Array.isArray(body.clear) ? body.clear.filter((value): value is string => typeof value === "string" && definitionMap.has(value)) : []);
+-  if (cloudBootstrap && [...clear, ...Object.keys(values).filter((key) => typeof values[key] === "string" && (values[key] as string).trim() && (values[key] as string).trim() !== (process.env[key]?.trim() || ""))].some((key) => BOOTSTRAP_SETTINGS.has(key))) throw new RuntimeConfigurationError("Change Supabase connection, owner and server identity in the deployment environment when using cloud storage.", 400, "deployment_setting_required");
++  if ([...clear, ...Object.keys(values).filter((key) => typeof values[key] === "string" && (values[key] as string).trim() && (values[key] as string).trim() !== (process.env[key]?.trim() || ""))].some((key) => BOOTSTRAP_SETTINGS.has(key))) throw new RuntimeConfigurationError("Change Supabase connection, owner and server identity in the deployment environment when using cloud storage.", 400, "deployment_setting_required");
+   const storedValues: Record<string, string> = {};
+   const applied = new Map<string, string>();
+   for (const [key, raw] of Object.entries(values)) {
+     const definition = definitionMap.get(key);
+     if (!definition || clear.has(key) || typeof raw !== "string") continue;
+-    if (cloudBootstrap && BOOTSTRAP_SETTINGS.has(key)) continue;
++    if (BOOTSTRAP_SETTINGS.has(key)) continue;
+     const value = raw.trim();
+     if (!value && definition.secret) continue; // Empty password fields retain the existing credential.
+     validate(definition, value);
+@@ -164,7 +152,7 @@ export async function saveRuntimeConfiguration(input: unknown) {
+     storedValues[`${prefix}${key}`] = await encrypt(value, secret);
+     applied.set(key, value);
+   }
+-  await writeServerConfiguration(database, storedValues, [...clear].map((key) => `${prefix}${key}`));
++  await writeServerConfiguration(null, storedValues, [...clear].map((key) => `${prefix}${key}`));
+   configurationRevision++;
+   for (const [key, value] of applied) process.env[key] = value;
+   for (const key of clear) {
+@@ -172,7 +160,7 @@ export async function saveRuntimeConfiguration(input: unknown) {
+     if (fallback) process.env[key] = fallback; else delete process.env[key];
+   }
+   // The same DB remains hydrated, and process.env now reflects this update.
+-  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { database: cloud ? cloudIdentity : database!, promise: Promise.resolve(), loadedAt: Date.now() };
++  globalThis.__NOVI_RUNTIME_CONFIGURATION__ = { promise: Promise.resolve(), loadedAt: Date.now() };
+   return listRuntimeConfiguration();
+ }
+ 
+diff --git a/modules/settings/server-configuration.ts b/modules/settings/server-configuration.ts
+index f8c079a..ed49871 100644
+--- a/modules/settings/server-configuration.ts
++++ b/modules/settings/server-configuration.ts
+@@ -1,6 +1,5 @@
+ import { maintenanceFetchOptions } from "../tasks/cloud-context.ts";
+ import { createClient } from "@supabase/supabase-js";
+-import { ensureNoviSchema } from "../persistence.ts";
+ 
+ interface ConfigurationRecord { key: string; value: string; updated_at: string }
+ export const BOOTSTRAP_SETTINGS = new Set(["SUPABASE_URL", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_OWNER_EMAIL"]);
+@@ -11,10 +10,12 @@ export class ConfigurationStorageError extends Error {
+   readonly code = "settings_storage_unavailable";
+ }
+ 
+-export function cloudConfigurationEnabled() {
+-  const mode = process.env.NOVI_CONFIGURATION_STORE || "local";
+-  if (mode !== "local" && mode !== "supabase") throw new ConfigurationStorageError("NOVI_CONFIGURATION_STORE must be local or supabase.");
+-  return mode === "supabase";
++/**
++ * Settings live in Supabase. A process without a Supabase connection (only tests;
++ * a hosted deployment refuses to start without one) simply has no saved settings.
++ */
++export function configurationStoreConfigured() {
++  return Boolean(process.env.SUPABASE_URL?.trim() && (process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY)?.trim() && process.env.NOVI_SERVER_ID?.trim());
+ }
+ 
+ export function migratableConfigurationKey(key: string) {
+@@ -39,38 +40,24 @@ function cloud() {
+   return { ...connection, client: createClient(connection.url, connection.secret, { ...maintenanceFetchOptions(connection.serverId), auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }) };
+ }
+ 
+-/** No local fallback in cloud mode: outages must never create divergent copies. */
+-export async function readServerConfiguration(database?: D1Database | null, keys?: readonly string[]): Promise<ConfigurationRecord[]> {
+-  if (cloudConfigurationEnabled()) {
+-    const { client, serverId } = cloud();
+-    try {
+-      let query = client.from("novi_server_configuration").select("key,value,updated_at").eq("server_id", serverId);
+-      if (keys) { if (!keys.length) return []; query = query.in("key", [...keys]); }
+-      const { data, error } = await query.limit(1000);
+-      if (error) throw error;
+-      return (data || []).filter((row) => migratableConfigurationKey(row.key));
+-    } catch { throw new ConfigurationStorageError("Supabase settings are unavailable. Apply the server configuration migration and check deployment credentials."); }
+-  }
+-  if (!database) return [];
+-  await ensureNoviSchema(database);
+-  if (keys && !keys.length) return [];
+-  return (await database.prepare(`SELECT key, value, updated_at FROM server_settings${keys ? ` WHERE key IN (${keys.map(() => "?").join(",")})` : ""}`).bind(...(keys || [])).all<ConfigurationRecord>()).results;
++/** Outages throw rather than fall back: there is no second copy that could diverge. */
++export async function readServerConfiguration(_database?: D1Database | null, keys?: readonly string[]): Promise<ConfigurationRecord[]> {
++  if (!configurationStoreConfigured()) return [];
++  const { client, serverId } = cloud();
++  try {
++    let query = client.from("novi_server_configuration").select("key,value,updated_at").eq("server_id", serverId);
++    if (keys) { if (!keys.length) return []; query = query.in("key", [...keys]); }
++    const { data, error } = await query.limit(1000);
++    if (error) throw error;
++    return (data || []).filter((row) => migratableConfigurationKey(row.key));
++  } catch { throw new ConfigurationStorageError("Supabase settings are unavailable. Apply the server configuration migration and check deployment credentials."); }
+ }
+ 
+-export async function writeServerConfiguration(database: D1Database | null | undefined, values: Record<string, string>, removed: string[] = []) {
+-  if (cloudConfigurationEnabled()) {
+-    if ([...Object.keys(values), ...removed].some((key) => !migratableConfigurationKey(key))) throw new ConfigurationStorageError("Bootstrap and machine settings must be changed in the deployment environment.");
+-    const { client, serverId } = cloud();
+-    try {
+-      const { error } = await client.rpc("novi_write_server_configuration", { p_server_id: serverId, p_values: values, p_removed_keys: removed });
+-      if (error) throw error;
+-    } catch { throw new ConfigurationStorageError("Supabase settings could not be saved. No local copy was changed."); }
+-    return;
+-  }
+-  if (!database) throw new ConfigurationStorageError("Persistent settings storage is unavailable.");
+-  await ensureNoviSchema(database);
+-  const stamp = new Date().toISOString();
+-  const statements = Object.entries(values).map(([key, value]) => database.prepare("INSERT INTO server_settings (key,value,updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").bind(key, value, stamp));
+-  statements.push(...removed.map((key) => database.prepare("DELETE FROM server_settings WHERE key = ?").bind(key)));
+-  if (statements.length) await database.batch(statements);
++export async function writeServerConfiguration(_database: D1Database | null | undefined, values: Record<string, string>, removed: string[] = []) {
++  if ([...Object.keys(values), ...removed].some((key) => !migratableConfigurationKey(key))) throw new ConfigurationStorageError("Bootstrap and machine settings must be changed in the deployment environment.");
++  const { client, serverId } = cloud();
++  try {
++    const { error } = await client.rpc("novi_write_server_configuration", { p_server_id: serverId, p_values: values, p_removed_keys: removed });
++    if (error) throw error;
++  } catch { throw new ConfigurationStorageError("Supabase settings could not be saved. Nothing was changed."); }
+ }

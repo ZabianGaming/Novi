@@ -7,20 +7,6 @@ done.
 
 ## Bugs and test gaps
 
-### Media worker handlers are returned without `await`
-
-- **Where:** the request handler in `services/media-worker.mjs`
-  (`return found.route.handler(...)` inside `try`).
-- **Problem:** returning a handler's promise without awaiting it lets an async
-  throw escape the `try`/`catch`. A malformed or oversized request body
-  (`readJsonBody` throws) then becomes an unhandled rejection instead of a 500
-  response, and current Node stops the process on unhandled rejections.
-- **Why deferred:** the WP-6 router change kept dispatch identical on purpose.
-  The behaviour predates the audit.
-- **Fix:** `return await found.route.handler(...)`. Consider mapping
-  `RequestBodyError` (`status`/`code`) to 400/413 in the same `catch`. Add a
-  spawn test that posts invalid JSON and asserts the worker answers and stays up.
-
 ### `tests/audiobook-progress.test.mjs` fails when run on its own
 
 - **Problem:** `node --test tests/audiobook-progress.test.mjs` fails with
@@ -31,18 +17,6 @@ done.
 - **Start:** find why `npm test` resolves it (test order, a loader, or the
   `NOVI_AUTH_DISABLED_FOR_TESTS` environment), then fix the import or the test so
   it passes in isolation.
-
-### My Content: local-mode Novi delivery ignores web keys
-
-- **Where:** `modules/playback/delivery.ts` (`directResponse`, `hlsArtifact`).
-- **Problem:** both still parse TorBox provider keys as `<id>:<file>` only. In a
-  local deployment with Novi delivery (direct streaming off, or "Try streaming
-  through Novi"), a My Content web video fails with "TorBox source mapping is
-  invalid."
-- **Why deferred:** the hosted cloud blocks Novi delivery, so preview and
-  production are unaffected.
-- **Start:** use `parseTorBoxSourceKey` and pass `kind` to
-  `openGuardedTorBoxStream`, or return a clear 409 for web sources.
 
 ### My Content: AirLock is checked only when a video is first opened
 
@@ -109,22 +83,6 @@ done.
   shared selection/verification module both sides import) and move the private
   functions the tests need behind small exported helpers first.
 
-### Extract library import from the media worker (audit 6.1)
-
-- `createImport`, `importMedia`, `verifyAssets`, `discoverLocalAssets`, roots
-  and staging configuration remain in `services/media-worker.mjs`.
-- They reassign shared state at runtime (`staging`, `roots`, `libraryIndex`)
-  that `loadJob`, `deleteAsset` and `health` also read.
-- **Start:** hold that state in one object (for example `const library = { root,
-  staging, roots, index }`) inside the worker, then move the functions into
-  `services/library-import.mjs` with a factory like `createCompatibleHls`.
-
-### One TorBox client per acquisition tick
-
-- `runAcquisitionTick` still constructs a `TorBoxClient` per queued row through
-  `progressLibraryRequest`. Passing one through means changing that exported
-  signature; the gain is small because the client is cheap and stateless.
-
 ### Remaining non-RFC problem helpers
 
 - Five routes still build their own error bodies instead of using
@@ -149,6 +107,22 @@ done.
   same change. List the mixed files with the loop in the audit's 7.2.
 
 ## Product and architecture decisions
+
+### Run resume-position expiry from hosted maintenance
+
+- **Where:** `modules/retention/resume-expiry.ts` (`runResumeExpiry`), called only
+  by `runRetentionMaintenance` in `modules/retention/maintenance.ts`.
+- **Problem:** expiring old resume positions only ever ran from the local
+  `activity.prune` task, archived with local mode. Hosted `activity.prune`
+  (`modules/tasks/cloud-executors.ts`) deliberately runs only the server-scoped
+  retention batch, so hosted Novi never expires resume positions, and
+  `NOVI_RESUME_EXPIRY_ENABLED` is `false` in the hosted profile.
+- **Why deferred:** the owner wants it moved to the hosted version on its own
+  feature branch, after local-mode removal (2026-12-04).
+- **Start:** make it a `MaintenanceTask` in `modules/maintenance` (see
+  [scheduled maintenance](../operations/scheduled-maintenance.md)); the RPC
+  `novi_expire_resume_positions` is global rather than per server, so decide which
+  Worker owns it. Then remove `runRetentionMaintenance` if nothing else calls it.
 
 ### Replace automatic format exclusions with evidence-based playback ranking
 

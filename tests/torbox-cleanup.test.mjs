@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { createTorBoxCleanupTask, torboxCleanupDecisions, TORBOX_CLEANUP_MIN_AGE_DAYS } from "../modules/maintenance/torbox-cleanup.ts";
 
 const DAY = 24 * 60 * 60_000, now = Date.parse("2026-12-01T08:00:00Z");
@@ -66,7 +66,7 @@ test("the task changes nothing without TorBox or on an empty listing, and keeps 
 });
 
 test("the cleanup migration records first adds, plans with protections and forgets by account", async () => {
- const db = new PGlite();
+ const db = freshPGlite();
  const file = name => readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");
  try {
   await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
@@ -109,5 +109,40 @@ test("the cleanup migration records first adds, plans with protections and forge
   await db.exec("reset role; set role authenticated");
   await assert.rejects(record(7), /permission denied/);
   await assert.rejects(db.query("select * from novi_prepared_episode_intros"), /permission denied/);
+ } finally { await db.close(); }
+});
+
+test("singles superseded by a season pack skip the age wait and keep only a one-day watch protection", async () => {
+ const db = freshPGlite();
+ const file = name => readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");
+ try {
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
+  await db.exec(`create table public.novi_saved_media_torrents(server_id text, account_scope text, hash text);
+   create table public.novi_saved_media_versions(server_id text, account_scope text, hash text, torrent_id bigint);
+   create table public.novi_saved_media_preferences(server_id text, account_scope text, default_source_hash text);
+   create table public.novi_playback_progress(user_id uuid, progress_key text, record jsonb, watched_at timestamptz);
+   create table public.novi_curated_torrent_picks(server_id text, media_type text, scope integer, coverage integer[], hash text);
+   create table public.novi_torbox_file_references(server_id text, account_scope text, item_key text, hash text);
+   grant all on all tables in schema public to service_role;`);
+  for (const name of ["202611250002_torbox_added_torrents.sql", "202611280002_prepared_episode_intros.sql", "202612010001_superseded_torbox_torrents.sql", "202612010001_superseded_torbox_torrents.sql"]) await db.exec(await file(name));
+  await db.exec("set role service_role");
+  const account = "a".repeat(64), other = "b".repeat(64);
+  for (const id of [1, 2, 3, 4, 5]) await db.query("select novi_record_torbox_added_torrent('prod',$1,$2,$3,'playback')", [account, id, hash(id)]);
+  await db.query("select novi_record_torbox_added_torrent('prod',$1,7,$2,'playback')", [other, hash(7)]);
+  await db.exec("reset role; update novi_torbox_added_torrents set added_at = now() - interval '20 days' where torrent_id = 5; set role service_role");
+  const mark = ids => db.query("select novi_mark_torbox_torrents_superseded('prod',$1,$2::bigint[]) n", [account, ids]);
+  assert.equal((await mark([1, 2, 3, 4, 7, 99])).rows[0].n, 4, "only this account's recorded torrents");
+  assert.equal((await mark([1])).rows[0].n, 0, "the first mark is kept");
+  await assert.rejects(db.exec("update novi_torbox_added_torrents set added_at = now()"), /permission denied/, "records are still never made newer");
+  await db.query("insert into novi_saved_media_versions values('prod',$1,$2,4)", [account, hash(4)]);
+  await db.query(`insert into novi_playback_progress values
+   (gen_random_uuid(),'a',jsonb_build_object('playbackHref','/watch/1/0','completed',false), now() - interval '3 days'),
+   (gen_random_uuid(),'b',jsonb_build_object('playbackHref','/watch/2/0','completed',false), now() - interval '2 hours'),
+   (gen_random_uuid(),'c',jsonb_build_object('playbackHref','/watch/5/0','completed',false), now() - interval '3 days')`);
+  const plan = (await db.query("select novi_torbox_cleanup_plan('prod',$1,now() - interval '14 days',now() - interval '30 days',100) p", [account])).rows[0].p;
+  assert.deepEqual(plan.candidates.map(row => [row.torrentId, row.superseded]), [[1, true], [2, true], [3, true], [4, true], [5, false]], "superseded first, regardless of age");
+  assert.deepEqual([...plan.protectedTorrentIds].sort((a, b) => a - b), [2, 4, 5], "a superseded single is kept only while watched in the last day; saved versions and unmarked torrents keep their protections");
+  await db.exec("reset role; set role authenticated");
+  await assert.rejects(mark([1]), /permission denied/);
  } finally { await db.close(); }
 });

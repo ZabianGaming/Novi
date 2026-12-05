@@ -14,6 +14,7 @@ import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { downloadCompatibilityHint } from "../modules/downloads/compatibility.ts";
 import { magnetInfoHash } from "../modules/acquisition/torrent-hash.ts";
 import { acceptsDynamicRange, dynamicRangeFileHint } from "../modules/profiles/dynamic-range.ts";
+import * as titleAliases from "../modules/acquisition/title-aliases.ts";
 
 class SavedMediaError extends Error { constructor(missingMigration) { super("Storage unavailable"); this.missingMigration = missingMigration; } }
 const hash = "a".repeat(40);
@@ -25,6 +26,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
   const stages = [];
   const stored = [];
   const added = [];
+  const superseded = [];
   const queries = [];
   const packs = [];
   const dependencies = {
@@ -34,13 +36,12 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       const versions = library?.versions ?? [];
       return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
     } },
-    "../deployment/profile.ts": { deploymentMode: () => "cloud" },
-    "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
-    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack) },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
+    "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
     "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
     } : null, publishPreparedSeasonPack: async (_input, preset, coverage, release) => packs.push({ preset, coverage: [...coverage], release }) },
-    "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }) },
+    "./added-torrents.ts": { recordAddedTorrent: async (job, source, purpose) => added.push({ jobId: job.jobId, ...source, purpose }), markSupersededTorrents: async ids => superseded.push(...ids) },
     "./torbox-file-references.ts": {
       readTorBoxFileReference: async () => reference,
       rememberTorBoxFile: async (_input, value) => stored.push(value),
@@ -59,8 +60,8 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
     "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
-    "./torrent-hash.ts": { magnetInfoHash }, "./cloud-queue.ts": { assertQueueLease: async () => {} },
-    "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
+    "./torrent-hash.ts": { magnetInfoHash },
+    "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
       counts.searches++; onSearch?.();
       queries.push([query, scope]);
       if (discovery) {
@@ -86,9 +87,9 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
-  const context = { exports: {}, AbortSignal, process: { env: { NOVI_POLICY_STORE: library || discovery?.seasonPack ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
+  const context = { exports: {}, AbortSignal, process: { env: {} }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
-  return { counts, stages, stored, added, queries, packs, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
+  return { counts, stages, stored, added, superseded, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }
 
 const nextEpisode = { ...input, mediaType: "series", season: 1, episode: 2, query: "Example S01E02", year: null };
@@ -225,6 +226,7 @@ test("background preparation prefers and consolidates a full cached season while
   assert.equal(background.counts.creates, 1);
   assert.deepEqual(background.packs[0].coverage, [10001, 10002, 10003]);
   assert.deepEqual(background.stored.map(row => [row.item_key, row.torrent_id, row.file_id]), [["episode-1", 99, 1], ["episode-2", 99, 2], ["episode-3", 99, 3]]);
+  assert.deepEqual(background.superseded, [1], "the single the pack replaces is marked for cleanup");
   const foreground = fixture([single], true, [], undefined, undefined, undefined, discovery);
   assert.equal((await foreground.start(nextEpisode)).streamHref, "/watch/1/2");
   assert.equal(foreground.counts.searches, 0);
@@ -233,6 +235,25 @@ test("background preparation prefers and consolidates a full cached season while
   assert.equal((await incomplete.start(nextEpisode, options)).streamHref, "/watch/1/2");
   assert.equal(incomplete.counts.creates, 0);
   assert.equal(incomplete.packs.length, 0);
+  assert.deepEqual(incomplete.superseded, []);
+});
+
+test("a season pack sizes each episode against its own runtime, so a long finale is not rejected", async () => {
+  const packHash = "b".repeat(40);
+  const release = magnet("Example.S01.COMPLETE.1080p.x264", "b");
+  const files = [1, 2, 3].map(id => ({ ...ready.files[0], id, name: `Example.S01E0${id}.1080p.x264.mp4`, size: id === 3 ? 2e9 : 1e9 }));
+  const prepared = { ...ready, id: 99, name: release.title, hash: packHash, files };
+  // Accept a file at most 1.5 GB per 45 minutes of that episode's runtime.
+  const acceptPackFile = (_title, size, context) => size <= 1.5e9 * (context.runtimeMinutes ?? 45) / 45;
+  const discovery = { seasonPack: true, acceptPackFile, results: { season: [release] }, files: new Map([[packHash, files]]), prepared };
+  const options = { nextEpisode: true, seasonEpisodes: [1, 2, 3] };
+  const episodeInput = { ...nextEpisode, runtimeMinutes: 45 };
+  const judgedByNext = fixture([], true, [], undefined, undefined, undefined, discovery);
+  await judgedByNext.start(episodeInput, options).catch(() => null);
+  assert.equal(judgedByNext.packs.length, 0, "without per-episode runtimes the 90-minute finale is judged as 45 minutes");
+  const perEpisode = fixture([], true, [], undefined, undefined, undefined, discovery);
+  assert.equal((await perEpisode.start({ ...episodeInput, episodeRuntimes: { 1: 45, 2: 45, 3: 90 } }, options)).streamHref, "/watch/99/2");
+  assert.deepEqual(perEpisode.packs[0].coverage, [10001, 10002, 10003]);
 });
 
 test("next-episode preparation remembers a ready TorBox file only for the submitted hash", async () => {
@@ -499,4 +520,23 @@ test("Watch records only torrents it adds itself, for the weekly TorBox cleanup"
  const existing = fixture([preparing]);
  await existing.start();
  assert.deepEqual(existing.added, [], "a release already in the account is never recorded as Novi's");
+});
+
+test("only single-episode copies of the covered episodes count as superseded by a pack", () => {
+  const { supersededSingles } = fixture([]).exports;
+  const file = (id, name) => ({ ...ready.files[0], id, name });
+  const pack = { ...ready, id: 99, hash: "b".repeat(40), name: "Example.S01.1080p", files: [1, 2, 3].map(id => file(id, `Example.S01E0${id}.1080p.mp4`)) };
+  const single = (id, name, extra = {}) => ({ ...ready, id, hash: String(id).repeat(40).slice(0, 40), name, files: [file(0, `${name}.mp4`)], ...extra });
+  const downloads = [pack,
+    single(2, "Example.S01E02.1080p.x264"),
+    single(3, "Example.S01E03.720p"),
+    single(4, "Example.S01E04.1080p"),
+    single(5, "Example.S02E01.1080p"),
+    single(6, "Other.Show.S01E02.1080p"),
+    { ...single(7, "Example.S01E01-E02.1080p"), files: [file(0, "Example.S01E01.mp4"), file(1, "Example.S01E02.mp4")] },
+    single(8, "Example.S01E01.1080p", { hash: pack.hash })];
+  const input = { title: "Example", year: "2020", mediaType: "series", season: 1, episode: 2, tvdbId: 1, query: "Example S01E02", scope: "next episode" };
+  assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], input)], [2, 3],
+    "not uncovered episodes, other seasons, other shows, multi-episode torrents or the pack itself");
+  assert.deepEqual([...supersededSingles(downloads, pack, [1, 2, 3], { ...input, season: null })], []);
 });

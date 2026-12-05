@@ -26,12 +26,11 @@ test("cloud profile is explicit and removes local application values before plug
 });
 
 test("cloud identity requires separate preview projects and namespaces and pins production", () => {
-  const env = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_DEPLOYMENT_ENVIRONMENT: "preview", NOVI_SERVER_ID: "test-preview", NOVI_PRODUCTION_SERVER_ID: "home", SUPABASE_URL: "https://test.supabase.co", NOVI_PRODUCTION_SUPABASE_URL: "https://home.supabase.co", NOVI_PUBLIC_URL: "https://preview.example.com", SUPABASE_PUBLISHABLE_KEY: "public", SUPABASE_SECRET_KEY: "private", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_CONFIG_ENCRYPTION_KEY: "x".repeat(32), NOVI_PLAYBACK_TOKEN_SECRET: "y".repeat(32) };
+  const env = { NOVI_DEPLOYMENT_ENVIRONMENT: "preview", NOVI_SERVER_ID: "test-preview", NOVI_PRODUCTION_SERVER_ID: "home", SUPABASE_URL: "https://test.supabase.co", NOVI_PRODUCTION_SUPABASE_URL: "https://home.supabase.co", NOVI_PUBLIC_URL: "https://preview.example.com", SUPABASE_PUBLISHABLE_KEY: "public", SUPABASE_SECRET_KEY: "private", NOVI_OWNER_EMAIL: "owner@example.com", NOVI_CONFIG_ENCRYPTION_KEY: "x".repeat(32), NOVI_PLAYBACK_TOKEN_SECRET: "y".repeat(32) };
   assert.doesNotThrow(() => assertCloudDeploymentIdentity(env));
   for (const edit of [{ NOVI_SERVER_ID: "home" }, { SUPABASE_URL: env.NOVI_PRODUCTION_SUPABASE_URL }, { NOVI_DEPLOYMENT_ENVIRONMENT: "" }, { NOVI_CONFIG_ENCRYPTION_KEY: "short" }, { NOVI_PUBLIC_URL: "http://preview.example.com" }, { NOVI_PUBLIC_URL: "https://user:pass@preview.example.com" }]) assert.throws(() => assertCloudDeploymentIdentity({ ...env, ...edit }));
   assert.throws(() => assertCloudDeploymentIdentity({ ...env, NOVI_DEPLOYMENT_ENVIRONMENT: "production" }));
   assert.doesNotThrow(() => assertCloudDeploymentIdentity({ ...env, NOVI_DEPLOYMENT_ENVIRONMENT: "production", SUPABASE_URL: env.NOVI_PRODUCTION_SUPABASE_URL, NOVI_SERVER_ID: "home" }));
-  assert.doesNotThrow(() => assertCloudDeploymentIdentity({ NOVI_DEPLOYMENT_MODE: "local" }));
   const shared = { ...env, SUPABASE_URL: env.NOVI_PRODUCTION_SUPABASE_URL, NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" };
   assert.doesNotThrow(() => assertCloudDeploymentIdentity(shared));
   for (const edit of [{ NOVI_SERVER_ID: "home" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false" }, { NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "TRUE" }, { NOVI_CLOUD_MAINTENANCE_ENABLED: "true" }, { NOVI_RETENTION_EXECUTION_ENABLED: "true" }, { NOVI_RESUME_EXPIRY_ENABLED: "true" }, { NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" }, { NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home" }]) assert.throws(() => assertCloudDeploymentIdentity({ ...shared, ...edit }));

@@ -20,11 +20,22 @@ export function verifiedAuthUser(client: SupabaseClient | null | undefined): Use
   return scoped?.authUser && client === scoped.client ? scoped.authUser : null;
 }
 
+/** The account tests act as when sign-in is bypassed (`NOVI_AUTH_DISABLED_FOR_TESTS`). */
+export const TEST_ACCOUNT: NoviUser = { id: "00000000-0000-4000-8000-000000000001", email: "owner@novi.invalid", displayName: "Owner", role: "owner" };
+
 export async function createSupabaseServerClient() {
   const scoped = verifiedAccount.getStore();
   if (scoped) return scoped.client;
   const configuration = getSupabaseAuthConfiguration();
   if (!configuration.url || !configuration.publishableKey) return null;
+  if (configuration.testMode) {
+    // The test project accepts the suite's token for the test account; there are no cookies outside a request.
+    const token = process.env.NOVI_TEST_SUPABASE_TOKEN;
+    if (!token) return null;
+    const client = createClient(configuration.url, configuration.publishableKey, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
+    const { error } = await client.auth.setSession({ access_token: token, refresh_token: "test-mode" });
+    return error ? null : client;
+  }
   const cookieStore = await cookies();
   return createServerClient(configuration.url, configuration.publishableKey, {
     cookies: {
@@ -44,7 +55,7 @@ export async function getNoviUser(client?: SupabaseClient | null): Promise<NoviU
   const scoped = verifiedAccount.getStore();
   if (scoped && (!client || client === scoped.client)) return scoped.user;
   const configuration = getSupabaseAuthConfiguration();
-  if (configuration.testMode) return { id: "local-owner", email: "local@novi.invalid", displayName: "Owner", role: "owner" };
+  if (configuration.testMode) return TEST_ACCOUNT;
   if (!configuration.configured) return null;
   const supabase = client ?? await createSupabaseServerClient();
   if (!supabase) return null;

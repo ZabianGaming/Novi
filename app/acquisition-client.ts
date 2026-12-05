@@ -110,7 +110,7 @@ async function pollWatch(title: ActionTitle, target: RequestTarget, initial: Wat
   throw new Error("TorBox is still preparing this title. Try again shortly.");
 }
 
-async function postWatch(body: ReturnType<typeof acquisitionBody> & AcquisitionRetry & { phase: "local" | "torbox" | "acquire" }, signal?: AbortSignal, update: (message: string) => void = () => undefined): Promise<WatchPayload> {
+async function postWatch(body: ReturnType<typeof acquisitionBody> & AcquisitionRetry & { phase: "torbox" | "acquire" }, signal?: AbortSignal, update: (message: string) => void = () => undefined): Promise<WatchPayload> {
   let attempted = false;
   const response = await fetchWithTorBoxRetry("/api/v1/acquisition/watch", { method: "POST", headers: { "content-type": "application/json", accept: WATCH_PROGRESS_TYPE }, body: JSON.stringify(body), signal }, update,
     { fetcher: async (input, init) => {

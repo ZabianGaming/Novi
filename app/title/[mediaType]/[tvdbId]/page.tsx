@@ -4,7 +4,6 @@ import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { isAdmin } from "@/modules/accounts/roles";
 import { TitleActions } from "../../../title-actions";
 import { SeriesEpisodes } from "../../series-episodes";
-import { LibraryStatusProvider } from "../../../library-status";
 import { CatalogHeader } from "../../../catalog-header";
 import { DEFAULT_ACCOUNT } from "@/modules/accounts/model";
 import { MovieRelated } from "../../movie-related";
@@ -45,7 +44,7 @@ export default async function TitlePage({ params, searchParams }: Props) {
   const episodeTargets: EpisodeActionTarget[] = title.seasons.flatMap((season) => season.episodes.map((episode) => ({ kind: "episode", seasonNumber: episode.seasonNumber, episodeNumber: episode.episodeNumber, absoluteNumber: episode.absoluteNumber, episodeTvdbId: episode.tvdbId, episodeName: episode.name, runtimeMinutes: episode.runtimeMinutes, releaseDate: episode.aired })));
   return (
     <main key={`${mediaType}:${tvdbId}`} className={`${styles.detailPage} ${mobile.page}`}>
-      <LibraryStatusProvider tvdbId={title.tvdbId} mediaType={title.mediaType}><SeasonSelectionProvider>
+      <SeasonSelectionProvider>
       <CatalogHeader section={mediaType} account={user ? { id: user.id, displayName: user.displayName, role: user.role, createdAt: "" } : DEFAULT_ACCOUNT} />
       <section className={`${styles.detailHero} ${mobile.hero}`} style={{ "--detail-image": backdrop ? `url("${backdrop.imageUrl}")` : "none" } as React.CSSProperties}>
         <MobileTitleBar mediaType={mediaType} />
@@ -62,10 +61,10 @@ export default async function TitlePage({ params, searchParams }: Props) {
         </div>
       </section>
 
-      <TitlePanels episodes={title.mediaType === "series" ? <SeriesEpisodes key={title.tvdbId} title={actionTitle} seasons={title.seasons} selectedSeason={selectedSeason} selectedEpisode={selectedEpisode} canManageRetention={canManageRetention} /> : undefined}
+      <TitlePanels episodes={title.mediaType === "series" ? <SeriesEpisodes key={title.tvdbId} title={actionTitle} seasons={title.seasons} selectedSeason={selectedSeason} selectedEpisode={selectedEpisode} /> : undefined}
         about={<><h2>About {title.name}</h2><p>{title.overview || "No overview is currently available from TheTVDB."}</p><p>{title.year} · {title.mediaType === "series" ? "TV series" : "Movie"}{title.runtime ? ` · ${title.runtime} min` : ""}</p>{title.genres.length ? <p>{title.genres.join(" · ")}</p> : null}</>}
         related={title.mediaType === "movie" ? <MovieRelated key={title.tvdbId} tvdbId={title.tvdbId} /> : undefined} />
-      </SeasonSelectionProvider></LibraryStatusProvider>
+      </SeasonSelectionProvider>
       <footer className={styles.footer}>Metadata provided by TheTVDB · Playback availability checked privately through TorBox</footer>
     </main>
   );

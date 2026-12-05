@@ -1,0 +1,515 @@
+diff --git a/app/api/v1/audiobooks/progress/route.ts b/app/api/v1/audiobooks/progress/route.ts
+index 42aebca..8e9a09c 100644
+--- a/app/api/v1/audiobooks/progress/route.ts
++++ b/app/api/v1/audiobooks/progress/route.ts
+@@ -1,12 +1,11 @@
+ import { personalDataProblem } from "@/modules/accounts/personal-data-error";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { listProgress, saveProgress } from "@/modules/audiobooks/store";
+-import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
+ import {readResumeFences} from "@/modules/playback/resume-policy";
+ import { problemFor, readJson, json } from "@/modules/http/problem";
+ const problem = problemFor("Listening progress error");
+ 
+-async function fences(userId:string){return getSupabaseAuthConfiguration().testMode?undefined:await readResumeFences(userId);}
++async function fences(userId:string){return readResumeFences(userId);}
+ 
+ export async function GET(request: Request) { const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to load listening progress."); const parameters = new URL(request.url).searchParams; if(parameters.has("expectedUserId") && parameters.get("expectedUserId")!==user.id) return problem(409,"account_changed","The signed-in account changed."); const bookId = parameters.get("bookId"); if(bookId && !/^OL\d+W$/i.test(bookId)) return problem(400,"invalid_book_id","A valid book ID is required."); try { const items=await listProgress(user.id, bookId?.toUpperCase());return json({ userId:user.id, items,resumeStates:await fences(user.id) }); } catch(error) { return personalDataProblem(error,"Listening progress error"); } }
+ export async function PUT(request: Request) { const user = await getNoviUser(); if (!user) return problem(401, "authentication_required", "Sign in to save listening progress."); const value = await readJson(request, () => problem(400, "invalid_progress", "A progress record is required.")); if (value instanceof Response) return value; if(value && typeof value==="object" && "expectedUserId" in value && value.expectedUserId!==user.id) return problem(409,"account_changed","The signed-in account changed. Keep progress for its original account."); try { return json({ item: await saveProgress(user.id, value),resumeStates:await fences(user.id) }); } catch (error) { return personalDataProblem(error,"Listening progress error"); } }
+diff --git a/app/api/v1/playback/progress/bulk/route.ts b/app/api/v1/playback/progress/bulk/route.ts
+index 125712c..da11da7 100644
+--- a/app/api/v1/playback/progress/bulk/route.ts
++++ b/app/api/v1/playback/progress/bulk/route.ts
+@@ -1,8 +1,5 @@
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { ensureNoviSchema } from "@/modules/persistence";
+-import { getRuntimeBindings } from "@/modules/runtime";
+-import { PROGRESS_KEY, PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/playback/progress-record";
+-import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
++import { PROGRESS_KEY, validProgress } from "@/modules/playback/progress-record";
+ import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
+ import { personalDataProblem } from "@/modules/accounts/personal-data-error";
+ import { trackablePlayback } from "@/modules/playback/progress-policy";
+@@ -23,16 +20,7 @@ export async function PUT(request: Request) {
+   const removedKeys = rawKeys.filter((key): key is string => typeof key === "string" && PROGRESS_KEY.test(key));
+   if (validated.length !== rawItems.length || removedKeys.length !== rawKeys.length) return problem(400, "invalid_progress", "The progress batch contains an invalid entry.");
+   if (!items.length && !removedKeys.length) return json({ saved: 0, removed: 0 });
+-  if (!getSupabaseAuthConfiguration().testMode) {
+-    try { await cloudSaveProgress(user.id, items, removedKeys); return json({ saved: items.length, removed: removedKeys.length,resumeStates:await readResumeFences(user.id) }); }
+-    catch (error) { return personalDataProblem(error, "Playback progress error"); }
+-  }
+-  const database = getRuntimeBindings().DB; if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
+-  await ensureNoviSchema(database);
+-  await database.batch([
+-    ...items.map((item) => database.prepare(PROGRESS_UPSERT_SQL).bind(...progressBindings(user.id, item))),
+-    ...removedKeys.map((key) => database.prepare("DELETE FROM playback_progress WHERE user_id = ? AND progress_key = ?").bind(user.id, key)),
+-  ]);
+-  return json({ saved: items.length, removed: removedKeys.length });
++  try { await cloudSaveProgress(user.id, items, removedKeys); return json({ saved: items.length, removed: removedKeys.length,resumeStates:await readResumeFences(user.id) }); }
++  catch (error) { return personalDataProblem(error, "Playback progress error"); }
+ }
+ 
+diff --git a/app/api/v1/playback/progress/route.ts b/app/api/v1/playback/progress/route.ts
+index f627830..b780c75 100644
+--- a/app/api/v1/playback/progress/route.ts
++++ b/app/api/v1/playback/progress/route.ts
+@@ -1,9 +1,6 @@
+ import { listPlaybackProgress } from "@/modules/playback/progress-store";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { ensureNoviSchema } from "@/modules/persistence";
+-import { getRuntimeBindings } from "@/modules/runtime";
+-import { PROGRESS_KEY, PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/playback/progress-record";
+-import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
++import { PROGRESS_KEY, validProgress } from "@/modules/playback/progress-record";
+ import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
+ import { personalDataProblem } from "@/modules/accounts/personal-data-error";
+ import { trackablePlayback } from "@/modules/playback/progress-policy";
+@@ -17,7 +14,7 @@ export async function GET(request: Request) {
+   if (!user) return problem(401, "authentication_required", "Sign in to load playback progress.");
+   const expectedUserId = new URL(request.url).searchParams.get("expectedUserId");
+   if (expectedUserId !== null && expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed. Keep offline progress for its original account.");
+-  try { const items=await listPlaybackProgress(user.id);const resumeStates=getSupabaseAuthConfiguration().testMode?undefined:await readResumeFences(user.id);return json({userId:user.id,items,resumeStates}); }
++  try { const items=await listPlaybackProgress(user.id);const resumeStates=await readResumeFences(user.id);return json({userId:user.id,items,resumeStates}); }
+   catch(error) { return personalDataProblem(error,"Playback progress error"); }
+ }
+ 
+@@ -33,18 +30,11 @@ export async function PUT(request: Request) {
+     return problem(400, "invalid_progress", "The playback progress record is invalid.");
+   }
+   if (!trackablePlayback(item)) return json({ state: "ignored", key: item.key });
+-  if (!getSupabaseAuthConfiguration().testMode) {
+-    try { await cloudSaveProgress(user.id, [item]); return json({ state: "saved", key: item.key,resumeStates:await readResumeFences(user.id) }); }
+-    catch (error) {
+-      await reportFailure({ code: "progress.save_failed", category: "progress", severity: "error", message: "Novi could not save watch progress.", subject: item.key, userId: user.id });
+-      return personalDataProblem(error, "Playback progress error");
+-    }
++  try { await cloudSaveProgress(user.id, [item]); return json({ state: "saved", key: item.key,resumeStates:await readResumeFences(user.id) }); }
++  catch (error) {
++    await reportFailure({ code: "progress.save_failed", category: "progress", severity: "error", message: "Novi could not save watch progress.", subject: item.key, userId: user.id });
++    return personalDataProblem(error, "Playback progress error");
+   }
+-  const database = getRuntimeBindings().DB;
+-  if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
+-  await ensureNoviSchema(database);
+-  await database.prepare(PROGRESS_UPSERT_SQL).bind(...progressBindings(user.id, item)).run();
+-  return json({ state: "saved", key: item.key });
+ }
+ 
+ export async function DELETE(request: Request) {
+@@ -52,12 +42,7 @@ export async function DELETE(request: Request) {
+   const expectedUserId = new URL(request.url).searchParams.get("expectedUserId");
+   if (expectedUserId !== null && expectedUserId !== user.id) return problem(409, "progress_account_changed", "The account changed.");
+   const key = new URL(request.url).searchParams.get("key") || ""; if (!PROGRESS_KEY.test(key)) return problem(400, "invalid_progress_key", "A valid progress key is required.");
+-  if (!getSupabaseAuthConfiguration().testMode) {
+-    try { await cloudSaveProgress(user.id, [], [key]); return noContent(); }
+-    catch (error) { return personalDataProblem(error, "Playback progress error"); }
+-  }
+-  const database = getRuntimeBindings().DB; if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
+-  await ensureNoviSchema(database); await database.prepare("DELETE FROM playback_progress WHERE user_id = ? AND progress_key = ?").bind(user.id, key).run();
+-  return noContent();
++  try { await cloudSaveProgress(user.id, [], [key]); return noContent(); }
++  catch (error) { return personalDataProblem(error, "Playback progress error"); }
+ }
+ 
+diff --git a/modules/accounts/personal-data-cloud.ts b/modules/accounts/personal-data-cloud.ts
+index e9f9370..06d1b80 100644
+--- a/modules/accounts/personal-data-cloud.ts
++++ b/modules/accounts/personal-data-cloud.ts
+@@ -10,10 +10,11 @@ export class PersonalDataError extends Error {
+ }
+ export async function clientFor(userId: string): Promise<SupabaseClient> {
+   const client = await createSupabaseServerClient();
+-  const actor = client && await getNoviUser(client);
++  if (!client) throw new PersonalDataError(503, "Personal data storage is not configured.");
++  const actor = await getNoviUser(client);
+   if (!actor) throw new PersonalDataError(401, "Sign in to access personal data.");
+   if (actor.id !== userId) throw new PersonalDataError(409, "The signed-in account changed. Retry under the original account.");
+-  return client!;
++  return client;
+ }
+ export function checked<T>({ data, error }: { data: T; error: { code?: string } | null }): T {
+   if (error) throw new PersonalDataError(503, ["PGRST202", "PGRST205", "42P01", "42703"].includes(error.code || "") ? "Supabase personal-data tables or functions are not ready. Run the relevant SQL setup from supabase/migrations in the project's SQL Editor." : "Supabase personal-data storage is unavailable. Retry shortly.");
+diff --git a/modules/accounts/supabase-config.ts b/modules/accounts/supabase-config.ts
+index 0e54f00..b575179 100644
+--- a/modules/accounts/supabase-config.ts
++++ b/modules/accounts/supabase-config.ts
+@@ -10,10 +10,12 @@ export interface SupabaseAuthConfiguration {
+ }
+ 
+ export function getSupabaseAuthConfiguration(): SupabaseAuthConfiguration {
+-  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1" && deploymentMode() !== "cloud") return { url: null, publishableKey: null, secretKey: null, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
+   const url = validUrl(process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL);
+   const publishableKey = clean(process.env.SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+   const secretKey = clean(process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY);
++  // Tests skip sign-in but keep Supabase: personal data goes to the test project
++  // the suite configures (tests/fixtures/supabase.mjs) as the fixed test account.
++  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1" && deploymentMode() !== "cloud") return { url, publishableKey, secretKey, ownerEmail: null, serverId: "novi-test", configured: false, testMode: true };
+   const ownerEmail = validEmail(process.env.NOVI_OWNER_EMAIL);
+   const serverId = clean(process.env.NOVI_SERVER_ID)?.slice(0, 80) || "novi-local";
+   return { url, publishableKey, secretKey, ownerEmail, serverId, configured: Boolean(url && publishableKey && secretKey && ownerEmail), testMode: false };
+diff --git a/modules/accounts/supabase-server.ts b/modules/accounts/supabase-server.ts
+index 869d272..f8ca7fb 100644
+--- a/modules/accounts/supabase-server.ts
++++ b/modules/accounts/supabase-server.ts
+@@ -20,11 +20,22 @@ export function verifiedAuthUser(client: SupabaseClient | null | undefined): Use
+   return scoped?.authUser && client === scoped.client ? scoped.authUser : null;
+ }
+ 
++/** The account tests act as when sign-in is bypassed (`NOVI_AUTH_DISABLED_FOR_TESTS`). */
++export const TEST_ACCOUNT: NoviUser = { id: "00000000-0000-4000-8000-000000000001", email: "owner@novi.invalid", displayName: "Owner", role: "owner" };
++
+ export async function createSupabaseServerClient() {
+   const scoped = verifiedAccount.getStore();
+   if (scoped) return scoped.client;
+   const configuration = getSupabaseAuthConfiguration();
+   if (!configuration.url || !configuration.publishableKey) return null;
++  if (configuration.testMode) {
++    // The test project accepts the suite's token for the test account; there are no cookies outside a request.
++    const token = process.env.NOVI_TEST_SUPABASE_TOKEN;
++    if (!token) return null;
++    const client = createClient(configuration.url, configuration.publishableKey, { auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false } });
++    const { error } = await client.auth.setSession({ access_token: token, refresh_token: "test-mode" });
++    return error ? null : client;
++  }
+   const cookieStore = await cookies();
+   return createServerClient(configuration.url, configuration.publishableKey, {
+     cookies: {
+@@ -44,7 +55,7 @@ export async function getNoviUser(client?: SupabaseClient | null): Promise<NoviU
+   const scoped = verifiedAccount.getStore();
+   if (scoped && (!client || client === scoped.client)) return scoped.user;
+   const configuration = getSupabaseAuthConfiguration();
+-  if (configuration.testMode) return { id: "local-owner", email: "local@novi.invalid", displayName: "Owner", role: "owner" };
++  if (configuration.testMode) return TEST_ACCOUNT;
+   if (!configuration.configured) return null;
+   const supabase = client ?? await createSupabaseServerClient();
+   if (!supabase) return null;
+diff --git a/modules/audiobooks/store.ts b/modules/audiobooks/store.ts
+index dfe79a9..05e3bac 100644
+--- a/modules/audiobooks/store.ts
++++ b/modules/audiobooks/store.ts
+@@ -1,38 +1,16 @@
+-import { getSupabaseAuthConfiguration } from "../accounts/supabase-config.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
+-import { getRuntimeBindings } from "../runtime.ts";
+-import { registerAudiobookPlaybackSource } from "../media-sources/transient-registration.ts";
+ 
+-export interface AudiobookAsset { id: string; itemId: string; bookId: string; fileName: string; chapterIndex: number; chapterTitle: string; durationSeconds: number | null; state: string; streamHref: string; embeddedChapters: Array<{ id: number; start: number; end: number; title: string | null }> }
+ export interface ListeningProgress { resumeGeneration?:number;bookId: string; title: string; author: string; coverUrl: string | null; assetId: string | null; chapterIndex: number; positionSeconds: number; totalPositionSeconds: number; durationSeconds: number; playbackRate: number; completed: boolean; updatedAt: string }
+ 
+-export async function listBookAssets(bookId: string, bookTitle = bookId): Promise<AudiobookAsset[]> {
+-  const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
+-  const result = await database.prepare("SELECT id, book_id AS bookId, file_name AS fileName, chapter_index AS chapterIndex, chapter_title AS chapterTitle, chapters_json AS chaptersJson, duration_seconds AS durationSeconds, state FROM audiobook_assets WHERE book_id = ? ORDER BY chapter_index ASC").bind(bookId).all<Record<string, unknown>>();
+-  const assets = result.results.map((row) => ({ ...row, itemId: "", chapterIndex: Number(row.chapterIndex), durationSeconds: row.durationSeconds === null ? null : Number(row.durationSeconds), embeddedChapters: parseChapters(row.chaptersJson), streamHref: `/api/v1/library/assets/${row.id}/stream` } as AudiobookAsset));
+-  for (const asset of assets.filter((entry) => entry.state === "stored")) asset.itemId = await registerAudiobookPlaybackSource(database, { bookId, title: bookTitle, assetId: asset.id, fileName: asset.fileName, chapterIndex: asset.chapterIndex, chapterTitle: asset.chapterTitle, durationSeconds: asset.durationSeconds });
+-  return assets;
+-}
+-
+ export async function listFollows(userId: string) {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).listCloudFollows(userId);
+-  const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
+-  const result = await database.prepare("SELECT author_id AS authorId, author_name AS authorName, followed_at AS followedAt FROM audiobook_follows WHERE user_id = ? ORDER BY followed_at DESC").bind(userId).all(); return result.results;
++  return (await import("./cloud-store.ts")).listCloudFollows(userId);
+ }
+ 
+ export async function setFollow(userId: string, authorId: string, authorName: string, followed: boolean) {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).setCloudFollow(userId, authorId, authorName, followed);
+-  const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database);
+-  if (followed) await database.prepare("INSERT INTO audiobook_follows (user_id, author_id, author_name, followed_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, author_id) DO UPDATE SET author_name = excluded.author_name").bind(userId, authorId, authorName, new Date().toISOString()).run();
+-  else await database.prepare("DELETE FROM audiobook_follows WHERE user_id = ? AND author_id = ?").bind(userId, authorId).run();
++  return (await import("./cloud-store.ts")).setCloudFollow(userId, authorId, authorName, followed);
+ }
+ 
+ export async function listProgress(userId: string, bookId?: string | null): Promise<ListeningProgress[]> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).listCloudListeningProgress(userId, bookId);
+-  const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
+-  const where = bookId ? " AND book_id = ?" : ""; const statement = database.prepare(`SELECT book_id AS bookId, title, author, cover_url AS coverUrl, asset_id AS assetId, chapter_index AS chapterIndex, position_seconds AS positionSeconds, total_position_seconds AS totalPositionSeconds, duration_seconds AS durationSeconds, playback_rate AS playbackRate, completed, updated_at AS updatedAt FROM audiobook_progress WHERE user_id = ?${where} ORDER BY updated_at DESC LIMIT 200`);
+-  const result = await (bookId ? statement.bind(userId, bookId) : statement.bind(userId)).all<Record<string, unknown>>();
+-  return result.results.map((row) => ({ ...row, chapterIndex: Number(row.chapterIndex), positionSeconds: Number(row.positionSeconds), totalPositionSeconds: Number(row.totalPositionSeconds), durationSeconds: Number(row.durationSeconds), playbackRate: Number(row.playbackRate), completed: row.completed === 1 } as ListeningProgress));
++  return (await import("./cloud-store.ts")).listCloudListeningProgress(userId, bookId);
+ }
+ 
+ export async function saveProgress(userId: string, value: unknown) {
+@@ -41,19 +19,14 @@ export async function saveProgress(userId: string, value: unknown) {
+   if(incoming.resumeGeneration!==undefined&&(!Number.isSafeInteger(incoming.resumeGeneration)||Number(incoming.resumeGeneration)<0))throw Object.assign(new Error("Invalid resume generation."),{status:400});
+   if (incoming.updatedAt != null && (typeof incoming.updatedAt !== "string" || !Number.isFinite(Date.parse(incoming.updatedAt)))) throw Object.assign(new Error("The listening progress timestamp is invalid."), {status:400});
+   const updatedAt = typeof incoming.updatedAt === "string" ? new Date(incoming.updatedAt).toISOString() : new Date().toISOString();
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).saveCloudListeningProgress(userId, {...item, assetId:null, updatedAt,...(incoming.resumeGeneration!==undefined?{resumeGeneration:Number(incoming.resumeGeneration)}:{})});
+-  const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database); const now = updatedAt;
+-  await database.prepare("INSERT INTO audiobook_progress (user_id, book_id, title, author, cover_url, asset_id, chapter_index, position_seconds, total_position_seconds, duration_seconds, playback_rate, completed, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, book_id) DO UPDATE SET title=excluded.title, author=excluded.author, cover_url=excluded.cover_url, asset_id=excluded.asset_id, chapter_index=excluded.chapter_index, position_seconds=excluded.position_seconds, total_position_seconds=excluded.total_position_seconds, duration_seconds=excluded.duration_seconds, playback_rate=excluded.playback_rate, completed=excluded.completed, updated_at=excluded.updated_at WHERE excluded.updated_at >= audiobook_progress.updated_at")
+-    .bind(userId, item.bookId, item.title, item.author, item.coverUrl, item.assetId, item.chapterIndex, item.positionSeconds, item.totalPositionSeconds, item.durationSeconds, item.playbackRate, item.completed ? 1 : 0, now).run();
+-  return { ...item, updatedAt: now };
++  return (await import("./cloud-store.ts")).saveCloudListeningProgress(userId, {...item, assetId:null, updatedAt,...(incoming.resumeGeneration!==undefined?{resumeGeneration:Number(incoming.resumeGeneration)}:{})});
+ }
+ 
+-export async function listBookmarks(userId: string, bookId: string) { if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).listCloudBookmarks(userId, bookId); const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database); return (await database.prepare("SELECT id, chapter_index AS chapterIndex, position_seconds AS positionSeconds, note, created_at AS createdAt FROM audiobook_bookmarks WHERE user_id = ? AND book_id = ? ORDER BY chapter_index, position_seconds").bind(userId, bookId).all()).results; }
+-export async function addBookmark(userId: string, bookId: string, chapterIndex: number, positionSeconds: number, note: string) { if (!getSupabaseAuthConfiguration().testMode) return (await import("./cloud-store.ts")).addCloudBookmark(userId, bookId, chapterIndex, positionSeconds, note); const database = getRuntimeBindings().DB; if (!database) throw new Error("Audiobook storage is unavailable."); await ensureNoviSchema(database); const id = crypto.randomUUID(); await database.prepare("INSERT INTO audiobook_bookmarks (id, user_id, book_id, chapter_index, position_seconds, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(id, userId, bookId, chapterIndex, positionSeconds, note.slice(0, 500), new Date().toISOString()).run(); return id; }
++export async function listBookmarks(userId: string, bookId: string) { return (await import("./cloud-store.ts")).listCloudBookmarks(userId, bookId); }
++export async function addBookmark(userId: string, bookId: string, chapterIndex: number, positionSeconds: number, note: string) { return (await import("./cloud-store.ts")).addCloudBookmark(userId, bookId, chapterIndex, positionSeconds, note); }
+ 
+ function validProgress(value: unknown) { const row = value && typeof value === "object" ? value as Record<string, unknown> : {}; const bookId = text(row.bookId, 40); const title = text(row.title, 240); const author = text(row.author, 240); const chapterIndex = integer(row.chapterIndex); const positionSeconds = number(row.positionSeconds); const totalPositionSeconds = number(row.totalPositionSeconds); const durationSeconds = number(row.durationSeconds); const playbackRate = number(row.playbackRate); if (!bookId || !/^OL\d+W$/i.test(bookId) || !title || !author || chapterIndex === null || positionSeconds === null || totalPositionSeconds === null || durationSeconds === null || playbackRate === null || playbackRate < .5 || playbackRate > 2) return null; return { bookId: bookId.toUpperCase(), title, author, coverUrl: https(row.coverUrl), assetId: typeof row.assetId === "string" && /^[a-f0-9-]{36}$/i.test(row.assetId) ? row.assetId : null, chapterIndex, positionSeconds, totalPositionSeconds, durationSeconds, playbackRate, completed: row.completed === true }; }
+ function text(value: unknown, max: number) { return typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null; }
+ function number(value: unknown) { return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null; }
+ function integer(value: unknown) { return Number.isSafeInteger(value) && Number(value) >= 0 ? Number(value) : null; }
+ function https(value: unknown) { if (typeof value !== "string") return null; try { const url = new URL(value); return url.protocol === "https:" ? url.toString() : null; } catch { return null; } }
+-function parseChapters(value: unknown) { try { const items = JSON.parse(typeof value === "string" ? value : "[]"); return Array.isArray(items) ? items.filter((item) => item && typeof item === "object" && Number.isFinite(item.start) && Number.isFinite(item.end)).map((item) => ({ id: Number(item.id) || 0, start: Number(item.start), end: Number(item.end), title: typeof item.title === "string" ? item.title : null })) : []; } catch { return []; } }
+diff --git a/modules/playback/continue-store.ts b/modules/playback/continue-store.ts
+index 9eaca4e..7e951b2 100644
+--- a/modules/playback/continue-store.ts
++++ b/modules/playback/continue-store.ts
+@@ -1,7 +1,4 @@
+ import { clientFor, PersonalDataError } from "../accounts/personal-data-cloud";
+-import { getSupabaseAuthConfiguration } from "../accounts/supabase-config";
+-import { getRuntimeBindings } from "../runtime";
+-import { ensureNoviSchema } from "../persistence";
+ import { normalizeContinueDismissals } from "./continue-dismissals";
+ 
+ const metadataKey = "novi_continue_dismissals";
+@@ -11,26 +8,14 @@ async function account(userId: string) {
+   if (result.error || result.data.user?.id !== userId) throw new PersonalDataError(503, "Continue Watching preferences could not be loaded.");
+   return { client, user: result.data.user };
+ }
+-async function localDatabase() {
+-  const database = getRuntimeBindings().DB;
+-  if (!database) throw new PersonalDataError(503, "Continue Watching preferences are unavailable.");
+-  await ensureNoviSchema(database); return database;
+-}
+ export async function readContinueDismissals(userId: string) {
+-  if (!getSupabaseAuthConfiguration().testMode) return normalizeContinueDismissals((await account(userId)).user.user_metadata?.[metadataKey]);
+-  const row = await (await localDatabase()).prepare("SELECT value FROM server_settings WHERE key=?").bind(`${metadataKey}:${userId}`).first<{ value: string }>();
+-  return normalizeContinueDismissals(row ? JSON.parse(row.value) : null);
++  return normalizeContinueDismissals((await account(userId)).user.user_metadata?.[metadataKey]);
+ }
+ export async function dismissContinueTitle(userId: string, key: string) {
+   const stamp = new Date().toISOString();
+-  if (!getSupabaseAuthConfiguration().testMode) {
+-    const { client, user } = await account(userId);
+-    const dismissals = normalizeContinueDismissals({ ...normalizeContinueDismissals(user.user_metadata?.[metadataKey]), [key]: stamp });
+-    const result = await client.auth.updateUser({ data: { [metadataKey]: dismissals } });
+-    if (result.error) throw new PersonalDataError(503, "Continue Watching preferences could not be saved. Try again.");
+-    return dismissals;
+-  }
+-  const dismissals = normalizeContinueDismissals({ ...await readContinueDismissals(userId), [key]: stamp });
+-  await (await localDatabase()).prepare("INSERT INTO server_settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=excluded.updated_at").bind(`${metadataKey}:${userId}`, JSON.stringify(dismissals), stamp).run();
++  const { client, user } = await account(userId);
++  const dismissals = normalizeContinueDismissals({ ...normalizeContinueDismissals(user.user_metadata?.[metadataKey]), [key]: stamp });
++  const result = await client.auth.updateUser({ data: { [metadataKey]: dismissals } });
++  if (result.error) throw new PersonalDataError(503, "Continue Watching preferences could not be saved. Try again.");
+   return dismissals;
+ }
+diff --git a/modules/playback/progress-record.ts b/modules/playback/progress-record.ts
+index 849b078..8cfd975 100644
+--- a/modules/playback/progress-record.ts
++++ b/modules/playback/progress-record.ts
+@@ -16,15 +16,9 @@ export function progressKey(mediaType: "series" | "movie", tvdbId: number, seaso
+     ? `series:${tvdbId}:s${seasonNumber}:e${episodeNumber}`
+     : `${mediaType}:${tvdbId}`;
+ }
+-export const PROGRESS_UPSERT_SQL = "INSERT INTO playback_progress (user_id, progress_key, tvdb_id, media_type, name, year, imdb_id, season_number, episode_number, episode_tvdb_id, episode_name, image_url, playback_href, position_seconds, duration_seconds, completed, watched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, progress_key) DO UPDATE SET name = excluded.name, year = excluded.year, imdb_id = excluded.imdb_id, episode_tvdb_id = excluded.episode_tvdb_id, episode_name = excluded.episode_name, image_url = excluded.image_url, playback_href = excluded.playback_href, position_seconds = excluded.position_seconds, duration_seconds = excluded.duration_seconds, completed = excluded.completed, watched_at = excluded.watched_at WHERE excluded.watched_at >= playback_progress.watched_at";
+ 
+ export type ProgressRecord = NonNullable<ReturnType<typeof validProgress>>;
+ 
+-/** Bind one validated record in the exact column order PROGRESS_UPSERT_SQL declares. */
+-export function progressBindings(userId: string, item: ProgressRecord) {
+-  return [userId, item.key, item.tvdbId, item.mediaType, item.name, item.year, item.imdbId, item.seasonNumber, item.episodeNumber, item.episodeTvdbId, item.episodeName, item.imageUrl, item.playbackHref, item.positionSeconds, item.durationSeconds, item.completed ? 1 : 0, item.watchedAt];
+-}
+-
+ export function validProgress(value: unknown) {
+   if (!value || typeof value !== "object") return null; const item = value as Record<string, unknown>;
+   const tvdbId = integer(item.tvdbId, 1); const mediaType = item.mediaType === "series" || item.mediaType === "movie" ? item.mediaType : null; const name = text(item.name, 240); const watchedAt = typeof item.watchedAt === "string" && Number.isFinite(Date.parse(item.watchedAt)) ? new Date(item.watchedAt).toISOString() : null;
+diff --git a/modules/playback/progress-store.ts b/modules/playback/progress-store.ts
+index 1a7ce0a..95517bd 100644
+--- a/modules/playback/progress-store.ts
++++ b/modules/playback/progress-store.ts
+@@ -1,41 +1,12 @@
+-import {getSupabaseAuthConfiguration} from "../accounts/supabase-config";
+ import {cloudListProgress, cloudReadProgress} from "../accounts/personal-data-cloud";
+-import {getRuntimeBindings} from "../runtime";
+-import {ensureNoviSchema} from "../persistence";
+ import type {PlaybackHistoryItem} from "../../app/playback-history";
+ import {trackablePlayback} from "./progress-policy";
+-const progressColumns = "progress_key AS key, tvdb_id AS tvdbId, media_type AS mediaType, name, year, imdb_id AS imdbId, season_number AS seasonNumber, episode_number AS episodeNumber, episode_tvdb_id AS episodeTvdbId, episode_name AS episodeName, image_url AS imageUrl, playback_href AS playbackHref, position_seconds AS positionSeconds, duration_seconds AS durationSeconds, completed, watched_at AS watchedAt";
+-type StoredProgress = Omit<PlaybackHistoryItem, "accountId" | "completed"> & { completed: number };
+-
+-async function localProgressDatabase() {
+-  const database = getRuntimeBindings().DB;
+-  if (!database) throw Object.assign(new Error("Playback progress storage is unavailable."), {status:503});
+-  await ensureNoviSchema(database);
+-  return database;
+-}
+-
+-function trackedRecord(item: StoredProgress, userId: string): PlaybackHistoryItem {
+-  // Explicit checkpoints are the only positive sub-minute writes accepted by the API.
+-  return {
+-    ...item, accountId: userId, completed: item.completed === 1,
+-    explicitCheckpoint: Boolean(item.playbackHref) && Number(item.positionSeconds) > 0,
+-  };
+-}
+ 
+ export async function listPlaybackProgress(userId: string): Promise<PlaybackHistoryItem[]> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await cloudListProgress(userId)).filter(trackablePlayback);
+-  const database = await localProgressDatabase();
+-  const result = await database.prepare(`SELECT ${progressColumns} FROM playback_progress WHERE user_id = ? ORDER BY watched_at DESC LIMIT 500`).bind(userId).all<StoredProgress>();
+-  return result.results.map(item => trackedRecord(item, userId)).filter(trackablePlayback);
++  return (await cloudListProgress(userId)).filter(trackablePlayback);
+ }
+ 
+ export async function readPlaybackProgress(userId: string, key: string): Promise<PlaybackHistoryItem | undefined> {
+-  if (!getSupabaseAuthConfiguration().testMode) {
+-    const saved = await cloudReadProgress(userId, key);
+-    return saved && trackablePlayback(saved) ? saved : undefined;
+-  }
+-  const database = await localProgressDatabase();
+-  const row = await database.prepare(`SELECT ${progressColumns} FROM playback_progress WHERE user_id = ? AND progress_key = ?`).bind(userId, key).first<StoredProgress>();
+-  const saved = row ? trackedRecord(row, userId) : undefined;
++  const saved = await cloudReadProgress(userId, key);
+   return saved && trackablePlayback(saved) ? saved : undefined;
+ }
+diff --git a/modules/playlists/store.ts b/modules/playlists/store.ts
+index 641e945..098707c 100644
+--- a/modules/playlists/store.ts
++++ b/modules/playlists/store.ts
+@@ -1,6 +1,3 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+-import { getRuntimeBindings } from "../runtime.ts";
+-import { getSupabaseAuthConfiguration } from "../accounts/supabase-config.ts";
+ 
+ export type PublicPlaylistKind = "movie" | "series" | "community";
+ export interface PlaylistSummary { id: string; name: string; itemCount: number; containsItem: boolean; createdAt: string; updatedAt: string; isPublic?: boolean; isOwn?: boolean; description?: string; curated?: boolean; bannerUrl?: string; publicKind?: PublicPlaylistKind }
+@@ -30,96 +27,43 @@ export function validateItem(value: unknown): PlaylistInput {
+   return { ...identity, title: row.title.trim(), imageUrl, year: row.year as string | null ?? null, overview: row.overview as string | null ?? null };
+ }
+ function object(value: unknown): Record<string, unknown> { if (!value || typeof value !== "object" || Array.isArray(value)) throw new PlaylistError(400, "A JSON object is required."); return value as Record<string, unknown>; }
+-async function db(userId: string) { if (!userId) throw new PlaylistError(401, "Sign in to manage playlists."); const database = getRuntimeBindings().DB; if (!database) throw new PlaylistError(503, "Playlist storage is unavailable."); await ensureNoviSchema(database); return database; }
+-const summaryColumns = "p.id, p.name, p.is_public AS isPublic, p.created_at AS createdAt, p.updated_at AS updatedAt, (SELECT COUNT(*) FROM user_playlist_items i WHERE i.playlist_id=p.id) AS itemCount";
+-function summary(row: Omit<PlaylistSummary, "containsItem"> & { containsItem?: number | boolean }): PlaylistSummary { return { ...row, isPublic: Boolean(row.isPublic), itemCount: Number(row.itemCount), containsItem: Boolean(row.containsItem) }; }
+ export async function listPlaylists(userId: string, target?: Pick<PlaylistItem, "mediaType" | "mediaId">): Promise<PlaylistSummary[]> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudListPlaylists(userId, target ? validateIdentity(target) : undefined);
+-  const database = await db(userId); const identity = target ? validateIdentity(target) : null;
+-  const result = await database.prepare(`SELECT ${summaryColumns}, EXISTS(SELECT 1 FROM user_playlist_items i WHERE i.playlist_id=p.id AND i.media_type=? AND i.media_id=?) AS containsItem FROM user_playlists p WHERE p.user_id=? ORDER BY p.updated_at DESC,p.id`).bind(identity?.mediaType ?? "", identity?.mediaId ?? "", userId).all<PlaylistSummary>();
+-  return result.results.map(summary);
++  return (await import("../accounts/personal-data-cloud.ts")).cloudListPlaylists(userId, target ? validateIdentity(target) : undefined);
+ }
+ export async function createPlaylist(userId: string, name: unknown): Promise<PlaylistSummary> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudCreatePlaylist(userId, validateName(name));
+-  const validName = validateName(name); const database = await db(userId); const id = `playlist_${crypto.randomUUID()}`; const stamp = new Date().toISOString();
+-  await database.prepare("INSERT INTO user_playlists(id,user_id,name,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,userId,validName,stamp,stamp).run();
+-  return { id, name: validName, itemCount: 0, containsItem: false, createdAt: stamp, updatedAt: stamp };
++  return (await import("../accounts/personal-data-cloud.ts")).cloudCreatePlaylist(userId, validateName(name));
+ }
+ export async function getPlaylist(userId: string, id: string): Promise<{ playlist: PlaylistSummary; items: PlaylistItem[] }> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudGetPlaylist(userId, id);
+-  const database = await db(userId);
+-  const row = await database.prepare(`SELECT ${summaryColumns} FROM user_playlists p WHERE p.id=? AND p.user_id=?`).bind(id,userId).first<PlaylistSummary>();
+-  if (!row) throw new PlaylistError(404, "Playlist not found.");
+-  const items = await database.prepare("SELECT i.media_type AS mediaType,i.media_id AS mediaId,i.title,i.image_url AS imageUrl,i.year,i.overview,i.added_at AS addedAt FROM user_playlist_items i JOIN user_playlists p ON p.id=i.playlist_id WHERE p.id=? AND p.user_id=? ORDER BY i.added_at DESC,i.media_type,i.media_id").bind(id,userId).all<PlaylistItem>();
+-  return { playlist: summary(row), items: items.results };
++  return (await import("../accounts/personal-data-cloud.ts")).cloudGetPlaylist(userId, id);
+ }
+ export async function renamePlaylist(userId: string, id: string, name: unknown): Promise<PlaylistSummary> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudRenamePlaylist(userId, id, validateName(name));
+-  const validName = validateName(name); const database = await db(userId);
+-  const result = await database.prepare("UPDATE user_playlists SET name=?,updated_at=? WHERE id=? AND user_id=?").bind(validName,new Date().toISOString(),id,userId).run();
+-  found(result.meta.changes); return (await getPlaylist(userId,id)).playlist;
++  return (await import("../accounts/personal-data-cloud.ts")).cloudRenamePlaylist(userId, id, validateName(name));
+ }
+ export async function deletePlaylist(userId: string, id: string): Promise<void> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudDeletePlaylist(userId, id);
+-  const database = await db(userId);
+-  const results = await database.batch([
+-    database.prepare("DELETE FROM user_playlist_items WHERE playlist_id IN (SELECT id FROM user_playlists WHERE id=? AND user_id=?)").bind(id,userId),
+-    database.prepare("DELETE FROM user_playlists WHERE id=? AND user_id=?").bind(id,userId),
+-  ]); found(results[1].meta.changes);
++  return (await import("../accounts/personal-data-cloud.ts")).cloudDeletePlaylist(userId, id);
+ }
+ export async function addPlaylistItem(userId: string, id: string, value: unknown): Promise<void> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudSetPlaylistItem(userId, id, validateItem(value), false);
+-  const item = validateItem(value); const database = await db(userId); const stamp = new Date().toISOString();
+-  const results = await database.batch([
+-    database.prepare("INSERT INTO user_playlist_items(playlist_id,media_type,media_id,title,image_url,year,overview,added_at) SELECT id,?,?,?,?,?,?,? FROM user_playlists WHERE id=? AND user_id=? ON CONFLICT(playlist_id,media_type,media_id) DO UPDATE SET title=excluded.title,image_url=excluded.image_url,year=excluded.year,overview=excluded.overview").bind(item.mediaType,item.mediaId,item.title,item.imageUrl,item.year,item.overview,stamp,id,userId),
+-    database.prepare("UPDATE user_playlists SET updated_at=? WHERE id=? AND user_id=?").bind(stamp,id,userId),
+-  ]); found(results[1].meta.changes);
++  return (await import("../accounts/personal-data-cloud.ts")).cloudSetPlaylistItem(userId, id, validateItem(value), false);
+ }
+ export async function removePlaylistItem(userId: string, id: string, value: unknown): Promise<void> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudSetPlaylistItem(userId, id, validateIdentity(value), true);
+-  const item = validateIdentity(value); const database = await db(userId);
+-  const results = await database.batch([
+-    database.prepare("DELETE FROM user_playlist_items WHERE playlist_id IN (SELECT id FROM user_playlists WHERE id=? AND user_id=?) AND media_type=? AND media_id=?").bind(id,userId,item.mediaType,item.mediaId),
+-    database.prepare("UPDATE user_playlists SET updated_at=? WHERE id=? AND user_id=?").bind(new Date().toISOString(),id,userId),
+-  ]); found(results[1].meta.changes);
++  return (await import("../accounts/personal-data-cloud.ts")).cloudSetPlaylistItem(userId, id, validateIdentity(value), true);
+ }
+-function found(changes: number) { if (!changes) throw new PlaylistError(404, "Playlist not found."); }
+ 
+ export async function setPlaylistPublic(userId: string, id: string, value: unknown): Promise<PlaylistSummary> {
+   if (typeof value !== "boolean") throw new PlaylistError(400, "Public visibility must be true or false.");
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./public-cloud.ts")).cloudSetPublic(userId,id,value);
+-  const database = await db(userId);
+-  found((await database.prepare("UPDATE user_playlists SET is_public=?,updated_at=? WHERE id=? AND user_id=?").bind(Number(value),new Date().toISOString(),id,userId).run()).meta.changes);
+-  return (await getPlaylist(userId,id)).playlist;
++  return (await import("./public-cloud.ts")).cloudSetPublic(userId,id,value);
+ }
+ 
+ export async function listCommunityPlaylists(userId: string): Promise<PlaylistSummary[]> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./public-cloud.ts")).cloudPublicPlaylists(userId);
+-  const database = await db(userId);
+-  const rows = await database.prepare(`SELECT ${summaryColumns},p.user_id=? AS isOwn FROM user_playlists p WHERE p.is_public=1 ORDER BY p.updated_at DESC,p.id LIMIT 200`).bind(userId).all<PlaylistSummary>();
+-  return rows.results.map(row=>({...summary(row),isOwn:Boolean(row.isOwn)}));
++  return (await import("./public-cloud.ts")).cloudPublicPlaylists(userId);
+ }
+ 
+ export async function getCommunityPlaylist(userId: string, id: string): Promise<{playlist:PlaylistSummary;items:PlaylistItem[]}> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./public-cloud.ts")).cloudPublicPlaylist(userId,id);
+-  const database = await db(userId);
+-  const row = await database.prepare(`SELECT ${summaryColumns},p.user_id=? AS isOwn FROM user_playlists p WHERE p.id=? AND p.is_public=1`).bind(userId,id).first<PlaylistSummary>();
+-  if (!row) throw new PlaylistError(404,"Public playlist not found.");
+-  const items = await database.prepare("SELECT media_type AS mediaType,media_id AS mediaId,title,image_url AS imageUrl,year,overview,added_at AS addedAt FROM user_playlist_items WHERE playlist_id=? ORDER BY added_at DESC,media_type,media_id").bind(id).all<PlaylistItem>();
+-  return {playlist:{...summary(row),isOwn:Boolean(row.isOwn)},items:items.results};
++  return (await import("./public-cloud.ts")).cloudPublicPlaylist(userId,id);
+ }
+ 
+ export async function importPlaylistItems(userId: string, values: PlaylistInput[], targetId?: string, name?: string): Promise<{playlist:PlaylistSummary;addedCount:number}> {
+   if (values.length>500) throw new PlaylistError(400,"At most 500 titles can be added at once.");
+   const items=values.map(validateItem); const validName=targetId ? null : validateName(name);
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("./public-cloud.ts")).cloudImportPlaylist(userId,items,targetId,validName);
+-  const database=await db(userId); const id=targetId ?? `playlist_${crypto.randomUUID()}`; const stamp=new Date().toISOString();
+-  if (targetId) await getPlaylist(userId,targetId);
+-  const results=await database.batch([
+-    ...(!targetId ? [database.prepare("INSERT INTO user_playlists(id,user_id,name,created_at,updated_at) VALUES(?,?,?,?,?)").bind(id,userId,validName,stamp,stamp)] : []),
+-    ...items.map((item,index)=>database.prepare("INSERT INTO user_playlist_items(playlist_id,media_type,media_id,title,image_url,year,overview,added_at) SELECT id,?,?,?,?,?,?,? FROM user_playlists WHERE id=? AND user_id=? ON CONFLICT(playlist_id,media_type,media_id) DO NOTHING").bind(item.mediaType,item.mediaId,item.title,item.imageUrl,item.year,item.overview,new Date(Date.parse(stamp)-index).toISOString(),id,userId)),
+-    database.prepare("UPDATE user_playlists SET updated_at=? WHERE id=? AND user_id=?").bind(stamp,id,userId),
+-  ]);
+-  found(results[results.length-1].meta.changes);
+-  return {playlist:(await getPlaylist(userId,id)).playlist,addedCount:results.slice(targetId?0:1,-1).reduce((n,r)=>n+r.meta.changes,0)};
++  return (await import("./public-cloud.ts")).cloudImportPlaylist(userId,items,targetId,validName);
+ }
+diff --git a/modules/watchlist/store.ts b/modules/watchlist/store.ts
+index 50a1d4e..5f414f8 100644
+--- a/modules/watchlist/store.ts
++++ b/modules/watchlist/store.ts
+@@ -1,23 +1,12 @@
+-import { ensureNoviSchema } from "../persistence";
+-import { getRuntimeBindings } from "../runtime";
+-import { getSupabaseAuthConfiguration } from "../accounts/supabase-config.ts";
+ 
+ export type WatchlistMediaType = "movie" | "series" | "book";
+ export interface WatchlistItem { mediaType: WatchlistMediaType; mediaId: string; title: string; imageUrl: string | null; year: string | null; metadata: Record<string, unknown>; addedAt: string }
+ 
+ export async function listWatchlist(userId: string, mediaType?: WatchlistMediaType | null): Promise<WatchlistItem[]> {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudListWatchlist(userId, mediaType);
+-  const database = getRuntimeBindings().DB; if (!database) return []; await ensureNoviSchema(database);
+-  const statement = database.prepare(`SELECT media_type AS mediaType, media_id AS mediaId, title, image_url AS imageUrl, year, metadata_json AS metadataJson, added_at AS addedAt FROM user_watchlist WHERE user_id = ?${mediaType ? " AND media_type = ?" : ""} ORDER BY added_at DESC`);
+-  const result = await (mediaType ? statement.bind(userId, mediaType) : statement.bind(userId)).all<Record<string, unknown>>();
+-  return result.results.map((row) => ({ mediaType: row.mediaType as WatchlistMediaType, mediaId: String(row.mediaId), title: String(row.title), imageUrl: typeof row.imageUrl === "string" ? row.imageUrl : null, year: typeof row.year === "string" ? row.year : null, metadata: metadata(row.metadataJson), addedAt: String(row.addedAt) }));
++  return (await import("../accounts/personal-data-cloud.ts")).cloudListWatchlist(userId, mediaType);
+ }
+ 
+ export async function setWatchlistItem(userId: string, item: Omit<WatchlistItem, "addedAt">, starred: boolean) {
+-  if (!getSupabaseAuthConfiguration().testMode) return (await import("../accounts/personal-data-cloud.ts")).cloudSetWatchlist(userId, item, starred);
+-  const database = getRuntimeBindings().DB; if (!database) throw new Error("Watchlist storage is unavailable."); await ensureNoviSchema(database);
+-  if (!starred) { await database.prepare("DELETE FROM user_watchlist WHERE user_id = ? AND media_type = ? AND media_id = ?").bind(userId, item.mediaType, item.mediaId).run(); return; }
+-  await database.prepare("INSERT INTO user_watchlist (user_id, media_type, media_id, title, image_url, year, metadata_json, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, media_type, media_id) DO UPDATE SET title=excluded.title, image_url=excluded.image_url, year=excluded.year, metadata_json=excluded.metadata_json").bind(userId, item.mediaType, item.mediaId, item.title, item.imageUrl, item.year, JSON.stringify(item.metadata), new Date().toISOString()).run();
++  return (await import("../accounts/personal-data-cloud.ts")).cloudSetWatchlist(userId, item, starred);
+ }
+ 
+-function metadata(value: unknown): Record<string, unknown> { try { const parsed = JSON.parse(typeof value === "string" ? value : "{}"); return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {}; } catch { return {}; } }

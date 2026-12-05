@@ -7,10 +7,8 @@ import { createMyContentCleanupTask } from "../modules/maintenance/my-content-cl
 import { scheduledMaintenanceAvailability } from "../modules/maintenance/config.ts";
 import { MAINTENANCE_TASKS } from "../modules/maintenance/tasks.ts";
 import { MaintenanceStorageError } from "../modules/maintenance/store.ts";
-import { nextContinuationPending } from "../modules/maintenance/trigger.ts";
 import { createSupersededPicksTask } from "../modules/maintenance/superseded-picks.ts";
 import { createOrphanedSavedSourcesTask } from "../modules/maintenance/orphaned-saved-sources.ts";
-import { DEFAULT_TASKS } from "../modules/tasks/registry.ts";
 
 const at = (iso) => new Date(iso);
 
@@ -190,29 +188,22 @@ test("Run now bypasses the window and the schedule, and continues its batches ou
   await assert.rejects(runDueMaintenance({ store, tasks: [task], force: "unknown" }), /Unknown maintenance task/);
 });
 
-test("scheduled maintenance runs only on production and local servers with Supabase, never the shared preview", () => {
-  const production = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false", NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" };
+test("scheduled maintenance runs only on production, never the shared preview", () => {
+  const production = { NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "false", NOVI_SCHEDULED_MAINTENANCE_ENABLED: "true" };
   assert.equal(scheduledMaintenanceAvailability(production).enabled, true);
   assert.equal(scheduledMaintenanceAvailability({ ...production, NOVI_SCHEDULED_MAINTENANCE_ENABLED: "false" }).enabled, false);
   assert.equal(scheduledMaintenanceAvailability({ ...production, NOVI_SERVER_ID: "other" }).enabled, false);
   const preview = { ...production, NOVI_DEPLOYMENT_ENVIRONMENT: "preview", NOVI_SERVER_ID: "preview", NOVI_CLOUD_ALLOW_SHARED_PREVIEW_PROJECT: "true" };
   assert.equal(scheduledMaintenanceAvailability(preview).enabled, false);
   assert.match(scheduledMaintenanceAvailability(preview).reason, /preview/i);
-  const local = { SUPABASE_URL: "https://local.example.test", SUPABASE_SECRET_KEY: "secret", NOVI_SERVER_ID: "home" };
-  assert.equal(scheduledMaintenanceAvailability(local).enabled, true);
-  assert.equal(scheduledMaintenanceAvailability({ ...local, NOVI_SCHEDULED_MAINTENANCE_ENABLED: "false" }).enabled, false);
+  assert.equal(scheduledMaintenanceAvailability({ SUPABASE_URL: "https://local.example.test", SUPABASE_SECRET_KEY: "secret", NOVI_SERVER_ID: "home" }).enabled, false, "outside the production Worker");
   assert.equal(scheduledMaintenanceAvailability({}).enabled, false);
 });
 
-test("the local trigger is a task in the existing framework; each task is registered once", () => {
-  const trigger = DEFAULT_TASKS.find(task => task.taskKey === "maintenance.run-due");
-  assert.deepEqual(trigger.defaultTrigger, { everySeconds: 900 });
-  assert.deepEqual(MAINTENANCE_TASKS.map(task => [task.key, task.intervalDays]), [["my-content.cleanup", 30], ["automatic-picks.retire-superseded", 30], ["saved-sources.remove-orphaned", 30], ["torbox.remove-unused", 7]]);
-});
 
 test("the migration's bounded cleanup keeps the old rules, scopes by server, and its lease fences finishes", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   for (const name of ["202611140001_custom_collections", "202611140003_custom_video_durations", "202611150001_custom_watch_progress", "202611150002_custom_videos"]) {
     await pg.exec(await readFile(new URL(`../supabase/migrations/${name}.sql`, import.meta.url), "utf8"));
@@ -273,15 +264,6 @@ test("one task's storage failure is recorded and the sweep still runs the others
   await assert.rejects(runDueMaintenance({ store: memoryStore(), tasks: [task], now: () => IN_WINDOW, signal: aborted }), /abort/i);
 });
 
-test("a Run now that finishes never cancels a sweep's unfinished task", () => {
-  const partial = [{ taskKey: "a", ran: true, status: "partial", batches: 1, result: {} }];
-  const finished = [{ taskKey: "a", ran: true, status: "succeeded", batches: 1, result: {} }];
-  assert.equal(nextContinuationPending(false, partial, false), true);
-  assert.equal(nextContinuationPending(false, partial, true), true, "a partial Run now continues too");
-  assert.equal(nextContinuationPending(true, finished, true), true, "a finished Run now keeps the sweep's flag");
-  assert.equal(nextContinuationPending(false, finished, true), false);
-  assert.equal(nextContinuationPending(true, finished, false), false, "only a sweep clears it");
-});
 
 test("each batch's database call gets the batch deadline signal", async () => {
   const ACCOUNT = "a".repeat(64);
@@ -301,4 +283,8 @@ test("each batch's database call gets the batch deadline signal", async () => {
     const source = await readFile(new URL(`../modules/maintenance/${name}.ts`, import.meta.url), "utf8");
     assert.match(source, /client\.rpc\("novi_(?:retire|prune|maintain)_[a-z_]+", \{[^}]*\}\)\.abortSignal\(signal\)/, name);
   }
+});
+
+test("each maintenance task is registered once", () => {
+  assert.deepEqual(MAINTENANCE_TASKS.map(task => [task.key, task.intervalDays]), [["my-content.cleanup", 30], ["automatic-picks.retire-superseded", 30], ["saved-sources.remove-orphaned", 30], ["torbox.remove-unused", 7]]);
 });

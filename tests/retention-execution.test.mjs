@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { buildEligibilityPreview } from "../modules/retention/preview.ts";
 import { runRetentionBatch, RetentionExecutionError } from "../modules/retention/execution.ts";
 import { createDefaultEventRegistry } from "../modules/events/default-registry.ts";
 import { EVENT_TYPES } from "../modules/events/registry.ts";
 
 test("R08-R10 PostgreSQL policies, observed anchors and disabled bounded execution", async t => {
-  const db = new PGlite({ postgresqlconf: "max_prepared_transactions=5" });
+  const db = freshPGlite({ postgresqlconf: "max_prepared_transactions=5" });
   const scalar = async (sql, args = []) => (await db.query(sql, args)).rows[0].value;
   const preview = async server => buildEligibilityPreview(await scalar("select novi_retention_preview($1) as value", [server]), server);
   const assessment = async (server, category) => (await preview(server)).categories.find(row => row.category === category);
@@ -195,12 +195,12 @@ test("R08-R10 PostgreSQL policies, observed anchors and disabled bounded executi
 });
 
 test("R08's required consumer matches every current production event handler", () => {
-  const registry = createDefaultEventRegistry({});
+  const registry = createDefaultEventRegistry();
   for (const type of EVENT_TYPES) assert.deepEqual(registry.consumers(type).map(([name]) => name), ["activity-log.v1"], `Update retention consumer contract for ${type}`);
 });
 
 test("R10 application control defaults off and validates/redacts execution summaries", async () => {
-  const keys = ["NOVI_RETENTION_EXECUTION_ENABLED", "NOVI_JOB_STORE", "NOVI_ACTIVITY_STORE", "NOVI_EVENT_STORE", "NOVI_SOURCE_STORE", "NOVI_PLAYBACK_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
+  const keys = ["NOVI_RETENTION_EXECUTION_ENABLED", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const saved = Object.fromEntries(keys.map(key => [key, process.env[key]])); const oldFetch = globalThis.fetch;
   let calls = 0; let broken = false; let malformed = false;
   try {
@@ -209,7 +209,6 @@ test("R10 application control defaults off and validates/redacts execution summa
     assert.equal((await runRetentionBatch(["jobs"])).status, "disabled");
     for (const categories of [[], ["acquisitions"], ["events","events"]]) await assert.rejects(() => runRetentionBatch(categories), TypeError);
     Object.assign(process.env, { NOVI_RETENTION_EXECUTION_ENABLED: "true", SUPABASE_URL: "https://retention.test", SUPABASE_SECRET_KEY: "test-secret", NOVI_SERVER_ID: "home" });
-    for (const key of keys.filter(key => key.endsWith("_STORE"))) process.env[key] = "supabase";
     globalThis.fetch = async (input, init) => {
       calls++; const request = new Request(input, init); assert.equal(request.url, "https://retention.test/rest/v1/rpc/novi_retention_execute");
       assert.deepEqual(await request.json(), { p_server_id: "home", p_categories: ["jobs"], p_limit: 2 });

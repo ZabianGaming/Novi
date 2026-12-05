@@ -1,16 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseTorBoxSourceKey, torBoxSourceKey } from "../modules/torbox/source-key.ts";
+import { parseTorBoxSourceKey } from "../modules/torbox/source-key.ts";
 import { getGuardedTorBoxSource } from "../modules/torbox/stream-guard.ts";
 
 test("existing torrent keys keep parsing as torrents", () => {
   assert.deepEqual(parseTorBoxSourceKey("123:4"), { kind: "torrent", id: 123, fileId: 4 });
-  assert.equal(torBoxSourceKey({ kind: "torrent", id: 123, fileId: 4 }), "123:4");
 });
 
 test("web keys carry their kind", () => {
   assert.deepEqual(parseTorBoxSourceKey("web:2225818:0"), { kind: "web", id: 2225818, fileId: 0 });
-  assert.equal(torBoxSourceKey({ kind: "web", id: 2225818, fileId: 0 }), "web:2225818:0");
 });
 
 test("malformed keys are rejected", () => {

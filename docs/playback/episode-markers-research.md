@@ -71,9 +71,9 @@ terminal on the selected file.
 
 ## Fit with Novi
 
-- The [media probe](../../services/media-probe.mjs) already reads chapter titles
-  and bounds. The [other worker probe](../../services/media-worker.mjs) used for
-  local ingest and cached scans currently asks for streams and format only, so
+- The archived [media probe](../../archive/local-mode/services/media-probe.mjs) read chapter titles
+  and bounds. The archived [worker probe](../../archive/local-mode/services/media-worker.mjs) used for
+  local ingest and cached scans asked for streams and format only, so
   its existing results cannot be assumed to include chapters. Reuse an available
   probe result and keep any new analysis off the playback startup path.
 - The [playback-info route](../../app/api/v1/items/%5BitemId%5D/playback-info/route.ts)

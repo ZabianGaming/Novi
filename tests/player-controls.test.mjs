@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createPlayerClickActions, skippedPosition } from "../app/watch/click-actions.ts";
+import { createPlayerClickActions } from "../app/watch/click-actions.ts";
 
 test("a double click toggles fullscreen without changing playback", (context) => {
   context.mock.timers.enable({ apis: ["setTimeout"] }); let playbackChanges = 0; let fullscreenChanges = 0;
@@ -18,14 +18,6 @@ test("single and keyboard clicks toggle playback once and cleanup cancels pendin
   context.mock.timers.tick(1); assert.equal(changes, 1);
   actions.click(0); assert.equal(changes, 2);
   actions.click(1); actions.cancel(); context.mock.timers.tick(1000); assert.equal(changes, 2);
-});
-
-test("15-second skips preserve exact offsets and clamp to the movie's bounds", () => {
-  assert.equal(skippedPosition(30.25, 15, 100), 45.25);
-  assert.equal(skippedPosition(30.25, -15, 100), 15.25);
-  assert.equal(skippedPosition(5, -15, 100), 0);
-  assert.equal(skippedPosition(95, 15, 100), 100);
-  assert.equal(skippedPosition(30, 15, Infinity), 45);
 });
 
 test("repeated touch background taps hide/show controls without pausing or entering fullscreen", (context) => {

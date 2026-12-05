@@ -3,39 +3,12 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import vm from 'node:vm';
 import ts from 'typescript';
-import {readTvHomeCache,saveTvHomeSection,clearTvHomeCache,saveTvFeatureArt,readTvFeatureArt,refreshTvBrowse,tvBrowseRefreshEvent} from '../app/tv/home-cache.ts';
 import {ensureTvFocusVisible,tvFocusGap} from '../app/tv/focus-viewport.ts';
 import {nextRegionTarget} from '../app/tv/region-navigation.ts';
 import {selectSeriesPlayback} from '../app/series-playback.ts';
 import {tvActionTitle,tvEpisodeTarget} from '../app/tv/title-model.ts';
 import * as httpProblem from "../modules/http/problem.ts";
-const item={mediaType:'series',tvdbId:42,name:'Series',year:'2026',imageUrl:'https://example.test/poster',overview:'Description',href:'/tv/title/series/42?season=9&episode=9',play:{target:{seasonNumber:9,episodeNumber:9},title:{secret:'not presentation'}}};
-function storage(){const values=new Map();return {values,getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)};}
-const data=(section)=>({section,rails:[{id:section==='discovery'?'trending':section,title:'Titles',items:[item]}],...(section==='discovery'?{featured:[item]}:{})});
 
-test('Home cache restores bounded presentation for the same owner, never playback contexts or stale episode links',()=>{
- const store=storage();saveTvHomeSection(store,'alice',data('continue'),1000);saveTvHomeSection(store,'alice',data('discovery'),2000);
- const cached=readTvHomeCache(store,'alice',2000+2*60*60*1000);assert.equal(cached.discovery.featured[0].name,'Series');assert.equal(cached.continue.rails[0].items[0].href,'/tv/title/series/42');assert.equal(cached.continue.rails[0].items[0].play,undefined);assert.doesNotMatch(JSON.stringify(cached),/secret|target/);
- assert.deepEqual(readTvHomeCache(store,'bob',2100),{});assert.equal(store.values.size,0);
-});
-test('each Home section expires independently and invalid/blocked storage fails closed',()=>{
- const store=storage();saveTvHomeSection(store,'alice',data('discovery'),1000);const fourHours=4*60*60*1000;saveTvHomeSection(store,'alice',data('watchlist'),fourHours);
- const cached=readTvHomeCache(store,'alice',fourHours+1001);assert.equal(cached.discovery,undefined);assert.ok(cached.watchlist);
- assert.deepEqual(readTvHomeCache(store,'alice',2*fourHours+1),{});assert.deepEqual(readTvHomeCache(null,'alice'),{});
- for(const raw of ['bad','null','x'.repeat(250001)]){store.setItem('novi:tv-home-snapshot:v1',raw);assert.deepEqual(readTvHomeCache(store,'alice'),{});}
- const blocked={getItem(){throw new Error('Blocked');},setItem(){throw new Error('Blocked');},removeItem(){throw new Error('Blocked');}};
- assert.deepEqual(readTvHomeCache(blocked,'alice'),{});assert.doesNotThrow(()=>saveTvHomeSection(blocked,'alice',data('discovery')));
- saveTvHomeSection(store,'alice',{section:'discovery',rails:[{id:'trending',title:'Titles',items:Array(200).fill({...item,href:'javascript:alert(1)'})}],featured:Array(200).fill(item)},1000);
- const bounded=readTvHomeCache(store,'alice',1001);assert.equal(bounded.discovery.rails[0].items.length,12);assert.equal(bounded.discovery.featured.length,8);assert.ok(bounded.discovery.rails[0].items.every(item=>item.href.startsWith('/tv/title/')));
-});
-test('featured artwork is bounded, expiring and account scoped; account rejection clears both caches',()=>{
- const store=storage();for(let i=1;i<=20;i++)saveTvFeatureArt(store,'alice',`movie:${i}`,'https://example.test/art',1000);
- assert.equal(Object.keys(readTvFeatureArt(store,'alice',1100)).length,8);assert.deepEqual(readTvFeatureArt(store,'bob',1100),{});assert.deepEqual(readTvFeatureArt(store,'alice',4*60*60*1000+1001),{});
- clearTvHomeCache(store);assert.equal(store.values.size,0);
-});
-test('browse refresh is handled without a document reload and falls back when no browse screen is mounted',()=>{
- const view=new EventTarget();assert.equal(refreshTvBrowse(view),false);view.addEventListener(tvBrowseRefreshEvent,event=>event.preventDefault());assert.equal(refreshTvBrowse(view),true);
-});
 test('remote vertical navigation skips secondary carousel controls, while Right from More info reaches them',()=>{
  const items=[{target:'home',region:'navigation',key:'home'},...['play','details','previous','next','pause'].map((target,index)=>({target,region:'browse-actions',key:target,secondary:index>=2})),{target:'card',region:'rail',key:'card'}],memory=new Map();
  assert.equal(nextRegionTarget('home',items,memory,'ArrowDown'),'play');assert.equal(nextRegionTarget('details',items,memory,'ArrowRight'),'previous');assert.equal(nextRegionTarget('previous',items,memory,'ArrowLeft'),'details');
@@ -58,12 +31,12 @@ test('feature playback uses the same fresh resume/next/release/specials rules as
  assert.equal(selectSeriesPlayback(title,episodes,[watched]).target.episodeNumber,2);
  const progress={...watched,key:'series:42:s1:e2',completed:false,playbackHref:'/watch/1/2',positionSeconds:120,durationSeconds:1000,seasonNumber:1,episodeNumber:2};
  assert.match(selectSeriesPlayback(title,episodes,[watched,progress]).label,/Resume S1 E2/);
- assert.equal(selectSeriesPlayback(title,[episodes[3]],[]),null);assert.equal(selectSeriesPlayback(title,[episodes[3]],[],()=>true).target.episodeNumber,3);
+ assert.equal(selectSeriesPlayback(title,[episodes[3]],[]),null);
 });
 
 test('feature Play target API authenticates and pins the owner before metadata reads, returning private fresh targets',async()=>{
  let user=null,calls=0,fail=false;const history=[],detail={mediaType:'series',tvdbId:42,name:'Series',year:null,genres:[],seasons:[{seasonNumber:1,episodes:[{tvdbId:1,seasonNumber:1,episodeNumber:1,name:'One',aired:'2020-01-01'},{tvdbId:2,seasonNumber:1,episodeNumber:2,name:'Two',aired:'2020-01-01'}]}]};
- const dependencies={'@/modules/accounts/supabase-server':{getNoviUser:async()=>user},'@/modules/tvdb/client':{TvdbClient:class{async getTitle(){calls++;if(fail)throw new Error('private URL');return detail;}}},'@/modules/playback/progress-store':{listPlaybackProgress:async owner=>{assert.equal(owner,'alice');return history;}},'@/modules/runtime':{getRuntimeBindings:()=>({})},'@/modules/persistence':{},'@/modules/tvdb/release':{isUpcomingRelease:()=>false},'@/app/series-playback':{selectSeriesPlayback},'@/app/tv/title-model':{tvActionTitle,tvEpisodeTarget}};
+ const dependencies={'@/modules/accounts/supabase-server':{getNoviUser:async()=>user},'@/modules/tvdb/client':{TvdbClient:class{async getTitle(){calls++;if(fail)throw new Error('private URL');return detail;}}},'@/modules/playback/progress-store':{listPlaybackProgress:async owner=>{assert.equal(owner,'alice');return history;}},'@/modules/tvdb/release':{isUpcomingRelease:()=>false},'@/app/series-playback':{selectSeriesPlayback},'@/app/tv/title-model':{tvActionTitle,tvEpisodeTarget}};
  const exports={},code=ts.transpileModule(await readFile(new URL('../app/api/v1/tv/play-target/route.ts',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
  vm.runInNewContext(code,{exports,require:name=>name === "@/modules/http/problem" ? httpProblem : dependencies[name],Response,Set,Number,Promise});
  const post=body=>exports.POST(new Request('http://fixture/api/v1/tv/play-target',{method:'POST',body:JSON.stringify(body)}));

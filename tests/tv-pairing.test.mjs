@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { TvPairingService } from "../modules/accounts/tv-pairing.ts";
 import { handleTvPairing } from "../modules/accounts/tv-pairing-http.ts";
 import { requestGuard } from "../modules/security/request-policy.ts";
 
 test("pairing migration and service enforce scope, expiry, atomic approval and persisted limits", async t => {
-  const pg = new PGlite();
+  const pg = freshPGlite();
   const migration = await readFile(new URL('../supabase/migrations/202611050001_tv_pairing.sql', import.meta.url), 'utf8');
   await pg.exec('create role anon; create role authenticated; create role service_role bypassrls;');
   await pg.exec(migration);

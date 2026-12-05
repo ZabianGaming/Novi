@@ -14,7 +14,7 @@ export async function cardActionState(item: CatalogItem, history: PlaybackHistor
   const rows = history.filter(row => row.mediaType === item.mediaType && row.tvdbId === item.tvdbId);
   const selected = target?.kind === "episode" ? rows.filter(row => row.seasonNumber === target.seasonNumber && row.episodeNumber === target.episodeNumber) : rows;
   const detail = item.mediaType === "series" && rows.some(row => row.completed) ? await loadDetail("series", item.tvdbId) : null;
-  const continuation = await resolveContinueWatching(rows, [item], async () => detail, undefined, dismissals);
+  const continuation = await resolveContinueWatching(rows, [item], async () => detail, dismissals);
   return { canMarkUnwatched: selected.some(row => row.completed || row.positionSeconds > 0), inContinueWatching: continuation.length > 0 };
 }
 

@@ -22,8 +22,8 @@ export async function runCloudMaintenance(now = new Date(), cancellation?: Abort
     // Hydration cannot change deployment flags; recheck the pinned identity.
     if (cloudMaintenanceConfiguration()?.serverId !== configuration.serverId) throw new Error("Cloud maintenance target changed.");
     const executors = createCloudTaskExecutors();
-    const queued = await enqueueDueTasks(undefined, now, executors.keys());
-    const results = await new TaskWorker(undefined, executors, `cloud:${crypto.randomUUID()}`).runOnce(2, { maxRuntimeMs: 15_000, signal: AbortSignal.timeout(20_000) });
+    const queued = await enqueueDueTasks(now, executors.keys());
+    const results = await new TaskWorker(executors, `cloud:${crypto.randomUUID()}`).runOnce(2, { maxRuntimeMs: 15_000, signal: AbortSignal.timeout(20_000) });
     if (results.some(result => result.state === "failed")) throw new Error("Cloud maintenance task failed.");
     return { queued, results };
   });

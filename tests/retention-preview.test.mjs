@@ -4,7 +4,7 @@ import { readFile as readAsync } from "node:fs/promises";
 import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { RETENTION_CATEGORIES, RetentionPreviewError, buildRetentionPreview, buildEligibilityPreview, previewRetention } from "../modules/retention/preview.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
@@ -68,7 +68,7 @@ test("malformed, truncated or ambiguous inventory fails closed instead of report
 });
 
 test("hosted inventory SQL runs in read-only transactions, isolates servers and denies browser roles", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     for (const migration of ["202610170002_catalog.sql", "202610170003_sources.sql", "202610170004_job_queues.sql", "202610170005_acquisition_queues.sql", "202610170006_playback_sessions.sql", "202610170009_event_outbox.sql", "202610170010_activity_diagnostics.sql", "202610180017_retention_inventory.sql", "202610180017_retention_inventory.sql"]) {
@@ -97,9 +97,8 @@ test("hosted inventory SQL runs in read-only transactions, isolates servers and 
 });
 
 test("preview service only uses the configured server inventory RPC and redacts storage failures", async () => {
-  const keys = ["NOVI_JOB_STORE", "NOVI_ACTIVITY_STORE", "NOVI_EVENT_STORE", "NOVI_PLAYBACK_STORE", "NOVI_SOURCE_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
+  const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const previous = Object.fromEntries(keys.map(key => [key, process.env[key]])); const oldFetch = globalThis.fetch;
-  for (const key of keys.filter(key => key.startsWith("NOVI_") && key.endsWith("_STORE"))) process.env[key] = "supabase";
   Object.assign(process.env, { SUPABASE_URL: "https://retention.example.test", SUPABASE_SECRET_KEY: "test-secret", NOVI_SERVER_ID: "home" });
   let broken = false; let malformed = false; let calls = 0;
   globalThis.fetch = async (input, init) => {
@@ -114,7 +113,7 @@ test("preview service only uses the configured server inventory RPC and redacts 
     assert.equal((await previewRetention()).scope.serverId, "home"); assert.equal(calls, 1);
     broken = true; await assert.rejects(previewRetention, error => error instanceof RetentionPreviewError && !error.message.includes("private"));
     broken = false; malformed = true; await assert.rejects(previewRetention, RetentionPreviewError);
-    const before = calls; process.env.NOVI_JOB_STORE = "local"; await assert.rejects(previewRetention, RetentionPreviewError); assert.equal(calls, before);
+    const before = calls; delete process.env.NOVI_SERVER_ID; await assert.rejects(previewRetention, RetentionPreviewError); assert.equal(calls, before);
   } finally { globalThis.fetch = oldFetch; for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; } }
 });
 

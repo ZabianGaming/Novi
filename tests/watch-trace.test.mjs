@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createWatchTrace } from "../modules/acquisition/watch-trace.ts";
-import { D1ActivityRepository } from "../modules/observability/activity-repository.ts";
-import { createLocalD1 } from "../services/local-d1.mjs";
+import { SupabaseActivityRepository } from "../modules/observability/activity-repository.ts";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 
 const input = { tvdbId: 76703, mediaType: "series", season: 5, episode: 12, userId: "viewer", deviceId: "device_one" };
 const ready = { state: "ready", streamHref: "/watch/25/2?token=must-not-store&name=private", detail: "secret-provider-message" };
@@ -63,13 +63,13 @@ test("stage histories are bounded and cancellation produces a single safe summar
   assert.equal(record.detail.outcome, "cancelled");
 });
 
-test("summaries remain queryable in the existing activity repository after the trace has finished", async () => {
-  const db = createLocalD1(":memory:");
+test("summaries remain queryable in the activity repository after the trace has finished", async () => {
+  const supabase = await supabaseFixture(); const restore = await supabase.useAsTestAccount();
   try {
-    const trace = createWatchTrace(input, { database: db });
+    const trace = createWatchTrace({ ...input, userId: "00000000-0000-4000-8000-000000000001" }, {});
     trace.report("account"); assert.equal(await trace.finish(ready), true);
-    const rows = await new D1ActivityRepository(db).list({ category: "playback-acquisition" });
+    const rows = await new SupabaseActivityRepository().list({ category: "playback-acquisition" });
     assert.equal(rows.length, 1); assert.equal(rows[0].id, trace.id);
     assert.equal(rows[0].detail.reusedAccountCopy, true);
-  } finally { db.close(); }
+  } finally { restore(); await supabase.close(); }
 });

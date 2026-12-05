@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { TvPairingService } from "../modules/accounts/tv-pairing.ts";
 import { TvPairingExchange } from "../modules/accounts/tv-pairing-exchange.ts";
 
@@ -13,7 +13,7 @@ const CLAIM = "5".repeat(64);
 const OTHER_CLAIM = "6".repeat(64);
 
 async function setup() {
-  const pg = new PGlite();
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   for (const name of ["202611050001_tv_pairing.sql", "202611050002_tv_pairing_exchange.sql"]) {
     const sql = await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8");

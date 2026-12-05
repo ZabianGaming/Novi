@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { publishRows, resolvePublishServer } from "../Curator/torrent-curation-publish.mjs";
 
 const day = "2026-11-07";
@@ -13,7 +13,7 @@ const release = (digit, extra) => ({
 });
 
 test("curation publishes atomically, deduplicates magnets, and upgrades only covered scopes", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     const migration = await readFile(new URL("../supabase/migrations/202611070001_torrent_curation.sql", import.meta.url), "utf8");
@@ -68,7 +68,7 @@ test("publish expands a movie collection and skips legacy TV picks without coord
 });
 
 test("coverage-aware publishing protects concurrent manual mappings and promotion retains the old pack", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const account = "a".repeat(64);
   const source = digit => ({ hash: hash(digit), magnet: `magnet:?xt=urn:btih:${hash(digit)}`, title: "Fixture" });
   const version = (season, episode, target = {}) => ({ media_type: "series", tvdb_id: 1, season, episode, edition: "theatrical",

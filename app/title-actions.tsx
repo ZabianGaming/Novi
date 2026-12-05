@@ -8,8 +8,6 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { useSeasonSelection } from "./title/season-selection";
 import { playbackHref, playbackKey, readPlaybackHistory, resumable, setPlaybackWatched, setPlaybackWatchedMany, subscribePlaybackHistory, syncPlaybackHistory, type PlaybackContext, type PlaybackHistoryItem } from "./playback-history";
 import { acquireWatch, prepareWatch, contextFor, type ActionTitle, type EpisodeActionTarget } from "./acquisition-client";
-import { RetentionControls } from "./retention-controls";
-import { entryFor, useLibraryEntries } from "./library-status";
 import styles from "./title/title.module.css";
 import actionStyles from "./title/title-action-bar.module.css";
 import { isUpcomingRelease, releaseLabel } from "@/modules/tvdb/release";
@@ -30,17 +28,16 @@ export function TitleActions({ title, episodes = [], canManageRetention = false,
 
 function TitleActionsContent({ title, episodes, canManageRetention, variant }: { title: ActionTitle; episodes: EpisodeActionTarget[]; canManageRetention: boolean; variant: "standard" | "tv" }) {
   const { history, loaded: historyLoaded } = usePlaybackHistory();
-  const libraryEntries = useLibraryEntries();
   const [message, setMessage] = useState<string | null>(null);
   const [marking, setMarking] = useState(false);
   const [failure,setFailure] = useState<TvActionFailure>(null);
-  const seriesAction = useMemo(() => selectSeriesPlayback(title,episodes,history,episode=>entryFor(libraryEntries,episode.seasonNumber,episode.episodeNumber)?.state==="stored"),[episodes,history,libraryEntries,title]);
+  const seriesAction = useMemo(() => selectSeriesPlayback(title,episodes,history),[episodes,history,title]);
   const movieHistory = title.mediaType === "movie" ? history.find((item) => item.key === playbackKey(title)) : undefined;
   const watchLabel = seriesAction?.label || (resumable(movieHistory) ? "Resume movie" : movieHistory?.completed ? "Watch again" : "Start watching");
   const watchTarget = seriesAction?.target || { kind: "title" as const };
   const { watch, cancel, watching, blocked, launchPlayback } = useWatchAction({ title, target: watchTarget, context: contextFor(title, watchTarget), variant, preparationId: `title:${title.mediaType}:${title.tvdbId}`, setMessage, setFailure, failureMessage: "Playback failed. Try again shortly." });
   const watchedEpisodes = title.mediaType === "series" ? episodes.filter((episode) => history.find((item) => item.key === playbackKey(contextFor(title, episode)))?.completed).length : 0;
-  const unreleasedMovie = title.mediaType === "movie" && isUpcomingRelease(title) && entryFor(libraryEntries, null, null)?.state !== "stored";
+  const unreleasedMovie = title.mediaType === "movie" && isUpcomingRelease(title);
   const allEpisodesWatched = title.mediaType === "series" && episodes.length > 0 && watchedEpisodes === episodes.length;
   const continueRemoval = useContinueRemoval(title, history, historyLoaded && variant !== "tv");
 
@@ -88,7 +85,6 @@ function TitleActionsContent({ title, episodes, canManageRetention, variant }: {
     </div>
     {message ? <p className={styles.actionMessage} role="status" aria-live="polite">{message}</p> : null}
     {unreleasedMovie ? <p className={styles.availability}>Coming {releaseLabel(title.releaseDate) || title.year || "soon"}. Watch Now appears if a local file is added.</p> : null}
-    {canManageRetention ? <div className={styles.titleSettings}><RetentionControls title={title} /></div> : null}
   </div>;
 }
 
@@ -104,12 +100,11 @@ function RemoveIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="curr
 /** Overflow menu beside the title icons; a home for less frequent actions. */
 function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage, continueRemoval }: { title: ActionTitle; episodes: EpisodeActionTarget[]; fallbackSeason: number | null; onMessage: (message: string | null) => void; continueRemoval: ReturnType<typeof useContinueRemoval> }) {
   const launchPlayback = usePlaybackLauncher();
-  const entries = useLibraryEntries();
   const selected = useSeasonSelection()?.seasonNumber ?? null;
   const id = useId();
   const trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
-  const playable = (episode: EpisodeActionTarget) => !episodeIsUpcoming(title, episode) || entryFor(entries, episode.seasonNumber, episode.episodeNumber)?.state === "stored";
+  const playable = (episode: EpisodeActionTarget) => !episodeIsUpcoming(title, episode);
   const seasons = [...new Set(episodes.map(episode => episode.seasonNumber))];
   const season = selected !== null && seasons.includes(selected) ? selected : fallbackSeason !== null && seasons.includes(fallbackSeason) ? fallbackSeason : seasons.filter(number => number > 0).sort((a, b) => a - b)[0] ?? seasons[0] ?? null;
   const seasonEpisodes = episodes.filter(episode => episode.seasonNumber === season && playable(episode));
@@ -165,14 +160,13 @@ function TitleMoreOptions({ title, episodes, fallbackSeason, onMessage, continue
 
 function EpisodeActionsContent({ title, target, variant }: { title: ActionTitle; target: EpisodeActionTarget; variant: "standard" | "tv" }) {
   const { history, loaded } = usePlaybackHistory();
-  const libraryEntry = entryFor(useLibraryEntries(), target.seasonNumber, target.episodeNumber);
   const [message, setMessage] = useState<string | null>(null);
   const [failure,setFailure] = useState<TvActionFailure>(null), [marking,setMarking] = useState(false);
   const context = contextFor(title, target);
   const { watch, cancel, watching, blocked, launchPlayback } = useWatchAction({ title, target, context, variant, preparationId: `episode:${target.seasonNumber}:${target.episodeNumber}`, setMessage, setFailure, failureMessage: "Episode playback failed." });
   const item = history.find((candidate) => candidate.key === playbackKey(context));
   const label = resumable(item) ? "Resume" : item?.completed ? "Replay" : "Play";
-  const unreleased = episodeIsUpcoming(title, target) && libraryEntry?.state !== "stored";
+  const unreleased = episodeIsUpcoming(title, target);
   async function markWatched() {
     if (!loaded || marking) return;
     setMarking(true);setFailure(null);setMessage(null);

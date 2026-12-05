@@ -15,7 +15,3 @@ test("indexer and TorBox configuration endpoints require an administrator", asyn
   }
 });
 
-test("local file deletion remains protected by the shared admin predicate", async () => {
-  const route = await readFile(new URL("../app/api/v1/library/assets/[assetId]/route.ts", import.meta.url), "utf8");
-  assert.match(route, /if \(!isAdmin\(user\)\)/);
-});

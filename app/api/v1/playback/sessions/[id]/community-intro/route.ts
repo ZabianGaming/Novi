@@ -1,6 +1,6 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { json, problemFor } from "@/modules/http/problem";
-import { D1PlaybackSessionRepository } from "@/modules/playback/session-repository";
+import { SupabasePlaybackSessionRepository } from "@/modules/playback/session-repository";
 import { fingerprintedIntro } from "@/modules/playback/fingerprinted-intro";
 import { readPreparedEpisodeIntro, savePreparedEpisodeIntro } from "@/modules/playback/prepared-episode-intro";
 import { readSeriesIntroDefault, seriesIntroForRuntime } from "@/modules/playback/series-intro-default";
@@ -8,7 +8,6 @@ import { theIntroDbEpisode } from "@/modules/playback/theintrodb";
 import { INTRODB_APP_PROVIDER, lookupIntroDbApp } from "@/modules/playback/introdb-app";
 import { reportFailure } from "@/modules/observability/report-failure";
 import { currentRequestLifetime } from "@/modules/observability/request-lifetime";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { TvdbClient } from "@/modules/tvdb/client";
 
 const problem = problemFor("Community intro lookup");
@@ -21,7 +20,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const durationMs = /^\d{5,8}$/.test(duration) ? Number(duration) : 0;
   if (!/^session_[a-f0-9]{32}$/.test(id) || durationMs < 10_000 || durationMs > 21_600_000) return problem(400, "invalid_marker_lookup", "A playback session and full episode duration are required.");
   try {
-    const session = await new D1PlaybackSessionRepository(getRuntimeBindings().DB).get(id, user.id);
+    const session = await new SupabasePlaybackSessionRepository().get(id, user.id);
     if (!session || !["opening", "ready", "playing", "paused"].includes(session.state)) return problem(404, "session_not_found", "That playback session is unavailable.");
     const episode = theIntroDbEpisode(session.itemId);
     if (!episode) return json({ status: "no-data" });

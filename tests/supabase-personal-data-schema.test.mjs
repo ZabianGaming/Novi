@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 const alice = "11111111-1111-4111-8111-111111111111";
 const bob = "22222222-2222-4222-8222-222222222222";
@@ -11,7 +11,7 @@ const progress = (id = 123, watchedAt = stamp) => ({ key: `movie:${id}`, tvdbId:
 const item = { mediaType: "movie", mediaId: "123", title: "Example", imageUrl: null, year: "2026", overview: "Synopsis", addedAt: stamp };
 
 test("Supabase personal data migration enforces real PostgreSQL ownership and atomic writes", async (t) => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const migration = await readFile(new URL("../supabase/migrations/202610130001_personal_data.sql", import.meta.url), "utf8");
   const asUser = async (id) => {
     await db.exec("reset role");

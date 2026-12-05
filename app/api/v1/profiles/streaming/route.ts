@@ -2,14 +2,13 @@ import { createSupabaseServerClient, getNoviUser } from "@/modules/accounts/supa
 import { normalizeStreamingProfile, STREAMING_PRESETS, validStreamingProfile } from "@/modules/profiles/streaming-profile";
 import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
 import { listSearchProfiles } from "@/modules/profiles/search-profiles";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { json } from "@/modules/http/problem";
 
 export async function GET() {
   const user = await getNoviUser();
   if (!user) return reply({ detail: "Sign in to view your streaming profile." }, 401);
   try {
-    const [profile,definitions]=await Promise.all([readAccountStreamingProfile(user.id),listSearchProfiles(getRuntimeBindings().DB??null)]);
+    const [profile,definitions]=await Promise.all([readAccountStreamingProfile(user.id),listSearchProfiles()]);
     return reply({profile,presets:STREAMING_PRESETS.map(preset=>({...preset,...definitions.find(definition=>definition.id===preset.id)}))});
   }
   catch { return reply({ detail: "Your streaming preferences could not be loaded. Try again shortly." }, 503); }

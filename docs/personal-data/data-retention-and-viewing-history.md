@@ -116,7 +116,7 @@ Verified from source during this discussion:
 - Existing backup retention keeps the latest ten backups per worker storage
   location. Backup metadata and backup contents are outside this cleanup phase.
 
-Source anchors: `modules/tasks/default-executors.ts`,
+Source anchors: `modules/tasks/cloud-executors.ts`,
 `modules/observability/activity-repository.ts`,
 `modules/accounts/personal-data-cloud.ts`, `modules/playback/progress-record.ts`,
 `modules/playback/progress-policy.ts`, `app/playback-history.ts`, and the

@@ -38,3 +38,11 @@ test("series releases still require the requested series title", () => {
   assert.equal(evaluateIndexerRelease("Example Show S02E03 1080p WEB-DL", { title: "Example Show", mediaType: "series", season: 2, episode: 3 }, [5000], "fixture").accepted, true);
   assert.equal(evaluateIndexerRelease("Another Example Show S02E03 1080p WEB-DL", { title: "Example Show", mediaType: "series", season: 2, episode: 3 }, [5000], "fixture").accepted, false);
 });
+
+test("an English TheTVDB alias matches releases named after the show's other title", () => {
+  const request = { title: "Lioness", titleAliases: ["Special Ops: Lioness"], mediaType: "series", season: 1, episode: 1 };
+  assert.equal(evaluateReleaseIdentity("Special.Ops.Lioness.S01E01.720p.AMZN.WEBRip.x264-GalaxyTV", request).accepted, true);
+  assert.equal(evaluateReleaseIdentity("Lioness S01E01 1080p WEB h264-ETHEL", request).accepted, true);
+  assert.equal(evaluateReleaseIdentity("Special.Ops.Lioness.S01E01.720p.AMZN.WEBRip.x264-GalaxyTV", { ...request, titleAliases: [] }).reason, "wrong_title");
+  assert.equal(evaluateReleaseIdentity("Black Ops Lioness S01E01 720p WEB", request).reason, "wrong_title");
+});

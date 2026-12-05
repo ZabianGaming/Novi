@@ -1,4 +1,3 @@
-import { assertCloudOperationalStores } from "../deployment/profile.ts";
 import { jobRpc } from "../jobs/cloud-store.ts";
 import { createDefaultEventRegistry } from "../events/default-registry.ts";
 import { dispatchOutbox } from "../events/outbox.ts";
@@ -7,7 +6,6 @@ import { TaskExecutorRegistry } from "./worker.ts";
 
 
 export function createCloudTaskExecutors() {
-  assertCloudOperationalStores();
   const registry = new TaskExecutorRegistry();
   registry.register("playback.expire-sessions", async (_payload, context) => {
     await context.throwIfCancelled();
@@ -18,7 +16,7 @@ export function createCloudTaskExecutors() {
     // The existing bridge is bounded to 50 inserts; dispatch only three events
     // to leave room for claims, receipts, activity and job fencing in this tick.
     await jobRpc("novi_bridge_catalog_events");
-    return dispatchOutbox(undefined, createDefaultEventRegistry(undefined), 3);
+    return dispatchOutbox(createDefaultEventRegistry(), 3);
   });
   if (process.env.NOVI_RETENTION_EXECUTION_ENABLED === "true") registry.register("activity.prune", async (_payload, context) => {
     await context.throwIfCancelled();

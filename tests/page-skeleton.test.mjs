@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { createLocalD1 } from "../services/local-d1.mjs";
 
 /** Reads the streamed HTML until `marker` appears, without waiting for the end. */
 async function readUntil(reader, marker, limitMs = 5000) {
@@ -22,7 +19,6 @@ async function readRest(reader) {
 }
 
 async function withWorker(gatedPath, body) {
-  const root = await mkdtemp(join(tmpdir(), "novi-skeleton-")); const db = createLocalD1(join(root, "test.sqlite3"));
   const originalFetch = globalThis.fetch; const old = { key: process.env.TVDB_API_KEY, auth: process.env.NOVI_AUTH_DISABLED_FOR_TESTS };
   process.env.TVDB_API_KEY = "fixture-skeleton-tvdb-key"; process.env.NOVI_AUTH_DISABLED_FOR_TESTS = "1";
   let open; const gate = new Promise((resolve) => { open = resolve; });
@@ -35,13 +31,12 @@ async function withWorker(gatedPath, body) {
   };
   try {
     const { default: worker } = await import(`../dist/server/index.js?skeleton=${Date.now()}`);
-    const request = (path, headers) => worker.fetch(new Request(`http://localhost${path}`, { headers }), { DB: db, ASSETS: { fetch: async () => new Response("", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    const request = (path, headers) => worker.fetch(new Request(`http://localhost${path}`, { headers }), { ASSETS: { fetch: async () => new Response("", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
     await body(request, () => open());
   } finally {
     open();
     globalThis.fetch = originalFetch;
     for (const [name, value] of [["TVDB_API_KEY", old.key], ["NOVI_AUTH_DISABLED_FOR_TESTS", old.auth]]) { if (value === undefined) delete process.env[name]; else process.env[name] = value; }
-    db.close(); await rm(root, { recursive: true, force: true });
   }
 }
 

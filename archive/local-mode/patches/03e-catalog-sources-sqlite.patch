@@ -1,0 +1,910 @@
+diff --git a/app/api/v1/items/[itemId]/playback-info/route.ts b/app/api/v1/items/[itemId]/playback-info/route.ts
+index 614937b..d3026f4 100644
+--- a/app/api/v1/items/[itemId]/playback-info/route.ts
++++ b/app/api/v1/items/[itemId]/playback-info/route.ts
+@@ -27,8 +27,7 @@ import { TorBoxClient, TorBoxClientError, assertBrowserSafeTorBoxUrl } from "@/m
+ import { getGuardedTorBoxSource, TorBoxStreamGuardError } from "@/modules/torbox/stream-guard";
+ import { D1ActivityRepository } from "@/modules/observability/activity-repository";
+ import type { MediaSource, MediaStream, MediaStreamType } from "@/modules/media-sources/types";
+-import { cloudSourcesEnabled, sourceRecord, sourceStreamRecords, sourceIdentityStatements, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
+-import { catalogIdentityStatements } from "@/modules/media-items/cloud-catalog";
++import { sourceRecord, sourceStreamRecords, updateSourceProbe, probeStreamRecords, SourceStorageError } from "@/modules/media-sources/cloud-store";
+ import { problemFor, readJson } from "@/modules/http/problem";
+ import { parseTorBoxSourceKey } from "@/modules/torbox/source-key";
+ import { savedManualSourceAllowed } from "@/modules/playback/manual-source";
+@@ -80,10 +79,6 @@ export async function POST(request: Request, context: { params: Promise<{ itemId
+   let sessionCreated = false;
+   let appleRemux = false;
+   try {
+-    if (database && cloudSourcesEnabled() && !cloudPlaybackEnabled()) {
+-      const identity = await sourceRecord(database, source.id, true); if (!identity) throw new SourceStorageError();
+-      await database.batch([...catalogIdentityStatements(database, [{ id: item.id, kind: item.kind, preferred_title: item.preferredTitle, sort_title: item.sortTitle, state: item.state }]), ...sourceIdentityStatements(database, [identity])]);
+-    }
+     if (source.provider === "torbox" && input.delivery !== "novi" && (await loadTorBoxPlaybackSettings(database)).directStreamingEnabled) {
+       row = await sourceOwnership(database, source.id);
+       const identity = parseTorBoxSourceKey(row.providerKey);
+diff --git a/modules/acquisition/version-store.ts b/modules/acquisition/version-store.ts
+index fd388bc..1101eda 100644
+--- a/modules/acquisition/version-store.ts
++++ b/modules/acquisition/version-store.ts
+@@ -1,5 +1,4 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { cloudSourcesEnabled } from "../media-sources/cloud-store.ts";
+ import type { NormalizedIndexerResult } from "../indexers/types";
+ 
+ export type VersionCandidate = NormalizedIndexerResult & { selectionKey?: string; torrentId?: number; fileId?: number; fileName?: string };
+@@ -19,36 +18,21 @@ export async function versionAccountScope() {
+   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+   return Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
+ }
+-async function local(database?: D1Database | null) {
+-  if (!database) throw new VersionStorageError();
+-  await database.prepare("CREATE TABLE IF NOT EXISTS playback_versions (account_scope TEXT NOT NULL,item_key TEXT NOT NULL,hash TEXT NOT NULL,candidate TEXT NOT NULL,rejected INTEGER NOT NULL DEFAULT 0,updated_at TEXT NOT NULL, PRIMARY KEY(account_scope,item_key,hash))").run();
+-  return database;
+-}
+-export async function readVersions(database: D1Database | null | undefined, scope: string, item: string): Promise<SavedVersion[]> {
++export async function readVersions(_database: D1Database | null | undefined, scope: string, item: string): Promise<SavedVersion[]> {
+   try {
+-    if (cloudSourcesEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const { data, error } = await client.from("novi_playback_versions").select("hash,candidate,rejected,updated_at").eq("server_id", serverId).eq("account_scope", scope).eq("item_key", item);
+-      if (error) throw error;
+-      return (data ?? []).map(row => ({ hash: row.hash, candidate: row.candidate, rejected: row.rejected, updatedAt: row.updated_at }));
+-    }
+-    const db = await local(database);
+-    const { results } = await db.prepare("SELECT hash,candidate,rejected,updated_at FROM playback_versions WHERE account_scope=? AND item_key=?").bind(scope, item).all<{ hash: string; candidate: string; rejected: number; updated_at: string }>();
+-    return results.map(row => ({ hash: row.hash, candidate: JSON.parse(row.candidate), rejected: Boolean(row.rejected), updatedAt: row.updated_at }));
++    const { client, serverId } = catalogConnection();
++    const { data, error } = await client.from("novi_playback_versions").select("hash,candidate,rejected,updated_at").eq("server_id", serverId).eq("account_scope", scope).eq("item_key", item);
++    if (error) throw error;
++    return (data ?? []).map(row => ({ hash: row.hash, candidate: row.candidate, rejected: row.rejected, updatedAt: row.updated_at }));
+   } catch { throw new VersionStorageError(); }
+ }
+ /** Household-wide rejected copies for Settings maintenance, newest first. */
+-export async function readRejectedVersions(database: D1Database | null | undefined, scope: string, limit = 200): Promise<Array<SavedVersion & { item: string }>> {
++export async function readRejectedVersions(_database: D1Database | null | undefined, scope: string, limit = 200): Promise<Array<SavedVersion & { item: string }>> {
+   try {
+-    if (cloudSourcesEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const { data, error } = await client.from("novi_playback_versions").select("item_key,hash,candidate,rejected,updated_at").eq("server_id", serverId).eq("account_scope", scope).eq("rejected", true).order("updated_at", { ascending: false }).limit(limit);
+-      if (error) throw error;
+-      return (data ?? []).map(row => ({ item: row.item_key, hash: row.hash, candidate: row.candidate, rejected: true, updatedAt: row.updated_at }));
+-    }
+-    const db = await local(database);
+-    const { results } = await db.prepare("SELECT item_key,hash,candidate,updated_at FROM playback_versions WHERE account_scope=? AND rejected=1 ORDER BY updated_at DESC LIMIT ?").bind(scope, limit).all<{ item_key: string; hash: string; candidate: string; updated_at: string }>();
+-    return results.map(row => ({ item: row.item_key, hash: row.hash, candidate: JSON.parse(row.candidate), rejected: true, updatedAt: row.updated_at }));
++    const { client, serverId } = catalogConnection();
++    const { data, error } = await client.from("novi_playback_versions").select("item_key,hash,candidate,rejected,updated_at").eq("server_id", serverId).eq("account_scope", scope).eq("rejected", true).order("updated_at", { ascending: false }).limit(limit);
++    if (error) throw error;
++    return (data ?? []).map(row => ({ item: row.item_key, hash: row.hash, candidate: row.candidate, rejected: true, updatedAt: row.updated_at }));
+   } catch { throw new VersionStorageError(); }
+ }
+ /** Inverse of versionItemKey. */
+@@ -59,7 +43,7 @@ export function parseVersionItemKey(item: string): { tvdbId: number; mediaType:
+   return episode ? { tvdbId: Number(episode[1]), mediaType: "series", season: Number(episode[2]), episode: Number(episode[3]) } : null;
+ }
+ /** Store only hash + release metadata. Never persist indexer credentials or signed URLs. */
+-export async function saveVersions(database: D1Database | null | undefined, scope: string, item: string, versions: Array<{ hash: string; candidate: VersionCandidate }>, reject?: string, selectionKey?: string) {
++export async function saveVersions(_database: D1Database | null | undefined, scope: string, item: string, versions: Array<{ hash: string; candidate: VersionCandidate }>, reject?: string, selectionKey?: string) {
+   const candidates = versions.slice(0, 3).map(({ hash, candidate }) => ({ hash, candidate: {
+     providerId: candidate.providerId, providerName: candidate.providerName, protocol: candidate.protocol, resultId: hash,
+     title: candidate.title, size: candidate.size, categories: candidate.categories, seeders: candidate.seeders, peers: candidate.peers, grabs: candidate.grabs, publishedAt: candidate.publishedAt,
+@@ -70,38 +54,18 @@ export async function saveVersions(database: D1Database | null | undefined, scop
+     ...(typeof candidate.fileName === "string" ? { fileName: candidate.fileName.slice(0, 500) } : {}),
+   } }));
+   try {
+-    if (cloudSourcesEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const { error } = await client.rpc("novi_save_playback_versions", { p_server_id: serverId, p_scope: scope, p_item: item, p_versions: candidates, p_reject: reject ?? null });
+-      if (error) throw error;
+-      return;
+-    }
+-    const db = await local(database), stamp = new Date().toISOString();
+-    const statements = candidates.map(row => db.prepare("INSERT INTO playback_versions(account_scope,item_key,hash,candidate,rejected,updated_at) VALUES (?,?,?,?,0,?) ON CONFLICT(account_scope,item_key,hash) DO UPDATE SET candidate=excluded.candidate,updated_at=excluded.updated_at WHERE playback_versions.rejected=0").bind(scope, item, row.hash, JSON.stringify(row.candidate), stamp));
+-    if (candidates.length) statements.unshift(db.prepare(`DELETE FROM playback_versions WHERE account_scope=? AND item_key=? AND rejected=0 AND hash NOT IN (${candidates.map(() => "?").join(",")})`).bind(scope, item, ...candidates.map(row => row.hash)));
+-    if (reject) statements.push(db.prepare("INSERT INTO playback_versions(account_scope,item_key,hash,candidate,rejected,updated_at) VALUES (?,?,?,'{}',1,?) ON CONFLICT(account_scope,item_key,hash) DO UPDATE SET rejected=1,updated_at=excluded.updated_at").bind(scope, item, reject, stamp));
+-    statements.push(db.prepare("DELETE FROM playback_versions WHERE account_scope=? AND item_key=? AND rejected=0 AND hash NOT IN (SELECT hash FROM playback_versions WHERE account_scope=? AND item_key=? AND rejected=0 ORDER BY updated_at DESC,hash LIMIT 3)").bind(scope, item, scope, item));
+-    await db.batch(statements);
++    const { client, serverId } = catalogConnection();
++    const { error } = await client.rpc("novi_save_playback_versions", { p_server_id: serverId, p_scope: scope, p_item: item, p_versions: candidates, p_reject: reject ?? null });
++    if (error) throw error;
+   } catch { throw new VersionStorageError(); }
+ }
+ 
+ /** Remove rejection tombstones, leaving discovery to revalidate restored copies. */
+-export async function restoreVersions(database: D1Database | null | undefined, scope: string, item: string, hash: string | null) {
++export async function restoreVersions(_database: D1Database | null | undefined, scope: string, item: string, hash: string | null) {
+   if (hash !== null && !/^[a-f0-9]{40}$/.test(hash)) throw new TypeError("Invalid version hash");
+   try {
+-    if (cloudSourcesEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const { error } = await client.rpc("novi_restore_playback_versions", { p_server_id: serverId, p_scope: scope, p_item: item, p_hash: hash });
+-      if (error) throw error;
+-      return;
+-    }
+-    const db = await local(database);
+-    // Success storage is optional, but clear prior promotions for restored copies.
+-    await db.prepare("CREATE TABLE IF NOT EXISTS playback_version_success(account_scope TEXT NOT NULL,item_key TEXT NOT NULL,device_key TEXT NOT NULL,hash TEXT NOT NULL,succeeded_at TEXT NOT NULL,PRIMARY KEY(account_scope,item_key,device_key,hash))").run();
+-    const args = hash ? [scope, item, hash] : [scope, item];
+-    await db.batch([
+-      db.prepare(`DELETE FROM playback_version_success WHERE account_scope=? AND item_key=? AND hash IN (SELECT hash FROM playback_versions WHERE account_scope=? AND item_key=? AND rejected=1${hash ? " AND hash=?" : ""})`).bind(scope, item, ...args),
+-      db.prepare(`DELETE FROM playback_versions WHERE account_scope=? AND item_key=? AND rejected=1${hash ? " AND hash=?" : ""}`).bind(...args),
+-    ]);
++    const { client, serverId } = catalogConnection();
++    const { error } = await client.rpc("novi_restore_playback_versions", { p_server_id: serverId, p_scope: scope, p_item: item, p_hash: hash });
++    if (error) throw error;
+   } catch { throw new VersionStorageError(); }
+ }
+diff --git a/modules/acquisition/version-success.ts b/modules/acquisition/version-success.ts
+index 365509d..3d5226f 100644
+--- a/modules/acquisition/version-success.ts
++++ b/modules/acquisition/version-success.ts
+@@ -1,43 +1,23 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { cloudSourcesEnabled } from "../media-sources/cloud-store.ts";
+ import type { DeviceProfile } from "../devices/types.ts";
+-import { readVersions } from "./version-store.ts";
+ 
+ export async function playbackDeviceKey(id: string, profile: DeviceProfile) {
+   const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([id, profile])));
+   return Array.from(new Uint8Array(bytes), value => value.toString(16).padStart(2, "0")).join("");
+ }
+-async function local(database?: D1Database | null) {
+-  if (!database) throw new Error("Playback evidence storage unavailable");
+-  await database.prepare("CREATE TABLE IF NOT EXISTS playback_version_success(account_scope TEXT NOT NULL,item_key TEXT NOT NULL,device_key TEXT NOT NULL,hash TEXT NOT NULL,succeeded_at TEXT NOT NULL,PRIMARY KEY(account_scope,item_key,device_key,hash))").run();
+-  return database;
+-}
+ /** Optional ranking evidence: an outage must never prevent playback. */
+-export async function successfulVersions(database: D1Database | null | undefined, scope: string, item: string, device: string): Promise<string[]> {
++export async function successfulVersions(_database: D1Database | null | undefined, scope: string, item: string, device: string): Promise<string[]> {
+   const since = new Date(Date.now() - 30 * 86400_000).toISOString();
+   try {
+-    if (cloudSourcesEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const { data, error } = await client.from("novi_playback_version_success").select("hash").eq("server_id", serverId).eq("account_scope", scope).eq("item_key", item).eq("device_key", device).gte("succeeded_at", since).order("succeeded_at", { ascending: false }).limit(3);
+-      if (error) throw error;
+-      return (data ?? []).map(row => row.hash);
+-    }
+-    const db = await local(database);
+-    return (await db.prepare("SELECT hash FROM playback_version_success WHERE account_scope=? AND item_key=? AND device_key=? AND succeeded_at>=? ORDER BY succeeded_at DESC,hash LIMIT 3").bind(scope, item, device, since).all<{hash:string}>()).results.map(row => row.hash);
++    const { client, serverId } = catalogConnection();
++    const { data, error } = await client.from("novi_playback_version_success").select("hash").eq("server_id", serverId).eq("account_scope", scope).eq("item_key", item).eq("device_key", device).gte("succeeded_at", since).order("succeeded_at", { ascending: false }).limit(3);
++    if (error) throw error;
++    return (data ?? []).map(row => row.hash);
+   } catch { return []; }
+ }
+-export async function saveVersionSuccess(database: D1Database | null | undefined, scope: string, item: string, device: string, hash: string) {
++export async function saveVersionSuccess(_database: D1Database | null | undefined, scope: string, item: string, device: string, hash: string) {
+   if (!/^[a-f0-9]{40}$/.test(hash)) return;
+-  if (cloudSourcesEnabled()) {
+-    const { client, serverId } = catalogConnection();
+-    const { error } = await client.rpc("novi_record_playback_version_success", { p_server_id: serverId, p_scope: scope, p_item: item, p_device: device, p_hash: hash });
+-    if (error) throw error;
+-    return;
+-  }
+-  const db = await local(database);
+-  await readVersions(database, scope, item); // Ensure the local rejection table exists.
+-  await db.batch([
+-    db.prepare("INSERT INTO playback_version_success(account_scope,item_key,device_key,hash,succeeded_at) SELECT ?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM playback_versions WHERE account_scope=? AND item_key=? AND hash=? AND rejected=1) ON CONFLICT(account_scope,item_key,device_key,hash) DO UPDATE SET succeeded_at=excluded.succeeded_at").bind(scope, item, device, hash, new Date().toISOString(), scope, item, hash),
+-    db.prepare("DELETE FROM playback_version_success WHERE account_scope=? AND item_key=? AND device_key=? AND hash NOT IN (SELECT hash FROM playback_version_success WHERE account_scope=? AND item_key=? AND device_key=? ORDER BY succeeded_at DESC,hash LIMIT 3)").bind(scope, item, device, scope, item, device),
+-  ]);
++  const { client, serverId } = catalogConnection();
++  const { error } = await client.rpc("novi_record_playback_version_success", { p_server_id: serverId, p_scope: scope, p_item: item, p_device: device, p_hash: hash });
++  if (error) throw error;
+ }
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index 4fc68bd..82f3739 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -8,7 +8,6 @@ export function deploymentMode(environment: Record<string, string | undefined> =
+ }
+ 
+ export const CLOUD_OPERATIONAL_STORES = [
+-  "NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE",
+   "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
+   "NOVI_EVENT_STORE",
+ ] as const;
+diff --git a/modules/events/cloud-store.ts b/modules/events/cloud-store.ts
+index a6795e2..5383c98 100644
+--- a/modules/events/cloud-store.ts
++++ b/modules/events/cloud-store.ts
+@@ -1,4 +1,4 @@
+-import { catalogConnection, cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
++import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import { assertRegisteredEvent } from "./registry.ts";
+ import { eventId } from "../domain/ids.ts";
+ import { wakeBackgroundWork } from "../tasks/wake.ts";
+@@ -12,7 +12,6 @@ export class EventStorageError extends Error {
+ export function cloudEventsEnabled() {
+   const mode = process.env.NOVI_EVENT_STORE || "local";
+   if (mode !== "local" && mode !== "supabase") throw new EventStorageError();
+-  if (mode === "supabase" && !cloudCatalogEnabled()) throw new EventStorageError();
+   return mode === "supabase";
+ }
+ export async function eventRpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+diff --git a/modules/media-items/cloud-catalog.ts b/modules/media-items/cloud-catalog.ts
+index 8a07748..41f9ac8 100644
+--- a/modules/media-items/cloud-catalog.ts
++++ b/modules/media-items/cloud-catalog.ts
+@@ -15,12 +15,6 @@ export class CatalogStorageError extends Error {
+   constructor() { super("Supabase catalog storage is unavailable. Check the catalog migration and deployment credentials."); }
+ }
+ 
+-export function cloudCatalogEnabled() {
+-  const mode = process.env.NOVI_CATALOG_STORE || "local";
+-  if (mode !== "local" && mode !== "supabase") throw new Error("NOVI_CATALOG_STORE must be local or supabase.");
+-  return mode === "supabase";
+-}
+-
+ export function catalogConnection(fetcher?: typeof fetch) {
+   const { url, secret, serverId } = cloudConfigurationConnection();
+   const options = maintenanceFetchOptions(serverId, fetcher);
+@@ -49,21 +43,6 @@ export async function upsertCloudCatalog(items: CatalogItemInput[], externalIds:
+   wakeBackgroundWork("tasks");
+ }
+ 
+-/** Local source/session foreign keys still need identities until their own phase.
+- * These placeholders are never read as catalog data in cloud mode. */
+-export function catalogIdentityStatements(database: D1Database, items: CatalogItemInput[]) {
+-  const now = new Date().toISOString();
+-  return items.map((item) => database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,?,NULL,'Cloud catalog item','cloud catalog item','active',1,?,?) ON CONFLICT(id) DO NOTHING").bind(item.id, item.kind, item.created_at || now, item.updated_at || now));
+-}
+-
+-export async function commitCatalogRegistration(database: D1Database, items: CatalogItemInput[], externalIds: CatalogExternalInput[], localCatalog: D1PreparedStatement[], localSources: D1PreparedStatement[]) {
+-  if (!cloudCatalogEnabled()) { await database.batch([...localCatalog, ...localSources]); return; }
+-  // Cloud commits first. A local failure can leave a harmless catalog item with
+-  // no source, and retry repairs it. A cloud failure never publishes a new source.
+-  await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: ["movie", "series", "episode"].includes(item.kind) })), externalIds);
+-  await database.batch([...catalogIdentityStatements(database, items), ...localSources]);
+-}
+-
+ export async function cloudCatalogExternalIds(id: string) {
+   const { client, serverId } = catalogConnection();
+   const data = await catalogResult(() => client.from("novi_catalog_external_ids").select("provider,external_id").eq("server_id", serverId).eq("item_id", id));
+diff --git a/modules/media-items/repository.ts b/modules/media-items/repository.ts
+index e7be785..8e002f8 100644
+--- a/modules/media-items/repository.ts
++++ b/modules/media-items/repository.ts
+@@ -1,84 +1,38 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { itemId, type ItemId } from "../domain/ids.ts";
+-import type { ExternalId, LibraryItem, LibraryItemKind, LibraryItemRepository, LibraryItemState } from "./types.ts";
+-import { CatalogStorageError, catalogConnection, catalogResult, cloudCatalogEnabled, mapCatalogItem, upsertCloudCatalog, type CatalogItemRow } from "./cloud-catalog.ts";
+-
+-interface ItemRow {
+-  id: string; kind: LibraryItemKind; parentId: string | null; preferredTitle: string; sortTitle: string;
+-  year: number | null; indexNumber: number | null; parentIndexNumber: number | null; runtimeSeconds: number | null;
+-  state: LibraryItemState; metadataRevision: number; createdAt: string; updatedAt: string;
+-}
+-
+-const SELECT_ITEM = `SELECT id, kind, parent_id AS parentId, preferred_title AS preferredTitle, sort_title AS sortTitle,
+-  year, index_number AS indexNumber, parent_index_number AS parentIndexNumber, runtime_seconds AS runtimeSeconds,
+-  state, metadata_revision AS metadataRevision, created_at AS createdAt, updated_at AS updatedAt FROM library_items`;
+-
+-function mapItem(row: ItemRow): LibraryItem {
+-  return { ...row, id: itemId(row.id), parentId: row.parentId ? itemId(row.parentId) : null };
+-}
++import type { ExternalId, LibraryItem, LibraryItemRepository } from "./types.ts";
++import { catalogConnection, catalogResult, mapCatalogItem, upsertCloudCatalog, type CatalogItemRow } from "./cloud-catalog.ts";
+ 
++/** The Supabase catalog. The database argument is unused and goes in the final cleanup. */
+ export class D1LibraryItemRepository implements LibraryItemRepository {
+-  private readonly binding?: D1Database;
+-  constructor(database?: D1Database) { this.binding = database; }
+-  private get database(): D1Database { if (!this.binding) throw new CatalogStorageError(); return this.binding; }
++  constructor(_database?: D1Database) {}
+ 
+   async get(id: ItemId) {
+-    if (cloudCatalogEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const row = await catalogResult(() => client.from("novi_catalog_items").select("*").eq("server_id", serverId).eq("id", id).maybeSingle());
+-      return row ? mapCatalogItem(row as CatalogItemRow) : null;
+-    }
+-    await ensureNoviSchema(this.database);
+-    const row = await this.database.prepare(`${SELECT_ITEM} WHERE id = ?`).bind(id).first<ItemRow>();
+-    return row ? mapItem(row) : null;
++    const { client, serverId } = catalogConnection();
++    const row = await catalogResult(() => client.from("novi_catalog_items").select("*").eq("server_id", serverId).eq("id", id).maybeSingle());
++    return row ? mapCatalogItem(row as CatalogItemRow) : null;
+   }
+ 
+   async findByExternalId(provider: string, externalId: string) {
+-    if (cloudCatalogEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const row = await catalogResult(() => client.from("novi_catalog_external_ids").select("item_id").eq("server_id", serverId).eq("provider", provider).eq("external_id", externalId).maybeSingle());
+-      return row ? this.get(itemId(row.item_id)) : null;
+-    }
+-    await ensureNoviSchema(this.database);
+-    const row = await this.database.prepare(`${SELECT_ITEM} WHERE id = (SELECT item_id FROM external_ids WHERE provider = ? AND external_id = ?)`).bind(provider, externalId).first<ItemRow>();
+-    return row ? mapItem(row) : null;
++    const { client, serverId } = catalogConnection();
++    const row = await catalogResult(() => client.from("novi_catalog_external_ids").select("item_id").eq("server_id", serverId).eq("provider", provider).eq("external_id", externalId).maybeSingle());
++    return row ? this.get(itemId(row.item_id)) : null;
+   }
+ 
+   async listChildren(parentId: ItemId) {
+-    if (cloudCatalogEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const items: LibraryItem[] = [];
+-      for (let offset = 0; ; offset += 500) {
+-        const rows = await catalogResult(() => client.from("novi_catalog_items").select("*").eq("server_id", serverId).eq("parent_id", parentId).order("parent_index_number", { nullsFirst: true }).order("index_number", { nullsFirst: true }).order("sort_title").order("id").range(offset, offset + 499));
+-        items.push(...(rows || []).map((row) => mapCatalogItem(row as CatalogItemRow)));
+-        if (!rows || rows.length < 500) return items;
+-      }
++    const { client, serverId } = catalogConnection();
++    const items: LibraryItem[] = [];
++    for (let offset = 0; ; offset += 500) {
++      const rows = await catalogResult(() => client.from("novi_catalog_items").select("*").eq("server_id", serverId).eq("parent_id", parentId).order("parent_index_number", { nullsFirst: true }).order("index_number", { nullsFirst: true }).order("sort_title").order("id").range(offset, offset + 499));
++      items.push(...(rows || []).map((row) => mapCatalogItem(row as CatalogItemRow)));
++      if (!rows || rows.length < 500) return items;
+     }
+-    await ensureNoviSchema(this.database);
+-    const rows = await this.database.prepare(`${SELECT_ITEM} WHERE parent_id = ? ORDER BY parent_index_number, index_number, sort_title`).bind(parentId).all<ItemRow>();
+-    return rows.results.map(mapItem);
+   }
+ 
+   async upsert(item: LibraryItem) {
+-    if (cloudCatalogEnabled()) {
+-      await upsertCloudCatalog([{ id: item.id, kind: item.kind, parent_id: item.parentId, preferred_title: item.preferredTitle, sort_title: item.sortTitle, year: item.year, index_number: item.indexNumber, parent_index_number: item.parentIndexNumber, runtime_seconds: item.runtimeSeconds, state: item.state, metadata_revision: item.metadataRevision, created_at: item.createdAt, updated_at: item.updatedAt }]);
+-      return;
+-    }
+-    await ensureNoviSchema(this.database);
+-    await this.database.prepare(`INSERT INTO library_items (id, kind, parent_id, preferred_title, sort_title, year, index_number, parent_index_number, runtime_seconds, state, metadata_revision, created_at, updated_at)
+-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+-      ON CONFLICT(id) DO UPDATE SET kind=excluded.kind, parent_id=excluded.parent_id, preferred_title=excluded.preferred_title, sort_title=excluded.sort_title, year=excluded.year, index_number=excluded.index_number, parent_index_number=excluded.parent_index_number, runtime_seconds=excluded.runtime_seconds, state=excluded.state, metadata_revision=excluded.metadata_revision, updated_at=excluded.updated_at`)
+-      .bind(item.id, item.kind, item.parentId, item.preferredTitle, item.sortTitle, item.year, item.indexNumber, item.parentIndexNumber, item.runtimeSeconds, item.state, item.metadataRevision, item.createdAt, item.updatedAt).run();
++    await upsertCloudCatalog([{ id: item.id, kind: item.kind, parent_id: item.parentId, preferred_title: item.preferredTitle, sort_title: item.sortTitle, year: item.year, index_number: item.indexNumber, parent_index_number: item.parentIndexNumber, runtime_seconds: item.runtimeSeconds, state: item.state, metadata_revision: item.metadataRevision, created_at: item.createdAt, updated_at: item.updatedAt }]);
+   }
+ 
+   async putExternalId(external: ExternalId) {
+-    if (cloudCatalogEnabled()) {
+-      await upsertCloudCatalog([], [{ item_id: external.itemId, provider: external.provider, external_id: external.externalId, created_at: external.createdAt, updated_at: external.updatedAt }]);
+-      return;
+-    }
+-    await ensureNoviSchema(this.database);
+-    await this.database.prepare(`INSERT INTO external_ids (item_id, provider, external_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)
+-      ON CONFLICT(item_id, provider) DO UPDATE SET external_id=excluded.external_id, updated_at=excluded.updated_at`)
+-      .bind(external.itemId, external.provider, external.externalId, external.createdAt, external.updatedAt).run();
++    await upsertCloudCatalog([], [{ item_id: external.itemId, provider: external.provider, external_id: external.externalId, created_at: external.createdAt, updated_at: external.updatedAt }]);
+   }
+ }
+diff --git a/modules/media-sources/cloud-store.ts b/modules/media-sources/cloud-store.ts
+index 92ba93f..19d8354 100644
+--- a/modules/media-sources/cloud-store.ts
++++ b/modules/media-sources/cloud-store.ts
+@@ -1,5 +1,4 @@
+-import { catalogConnection, cloudCatalogEnabled, catalogIdentityStatements, upsertCloudCatalog, type CatalogItemInput, type CatalogExternalInput } from "../media-items/cloud-catalog.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
++import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import type { MediaSourceProviderId } from "./types.ts";
+ import { wakeBackgroundWork } from "../tasks/wake.ts";
+ 
+@@ -8,12 +7,6 @@ export class SourceStorageError extends Error {
+   readonly code = "source_storage_unavailable";
+   constructor() { super("Supabase source storage is unavailable. Check the source migration and deployment credentials."); }
+ }
+-export function cloudSourcesEnabled() {
+-  const mode = process.env.NOVI_SOURCE_STORE || "local";
+-  if (mode !== "local" && mode !== "supabase") throw new SourceStorageError();
+-  if (mode === "supabase" && !cloudCatalogEnabled()) throw new SourceStorageError();
+-  return mode === "supabase";
+-}
+ async function sourceResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+   try { const result = await operation(); if (result.error) throw result.error; return result.data; }
+   catch { throw new SourceStorageError(); }
+@@ -49,50 +42,17 @@ export async function cloudSourceRecords(filter: { id?: string; itemId?: string;
+   for (const [key, value] of Object.entries(filter)) if (value !== undefined) query = query.eq(({ itemId: "item_id", providerKey: "provider_key" } as Record<string, string>)[key] || key, value);
+   return (await sourceResult(() => query.order("id"))) as SourceRecord[];
+ }
+-export async function sourceRecord(database: D1Database | undefined, id: string, availableOnly = false): Promise<SourceRecord | null> {
+-  if (cloudSourcesEnabled()) return (await cloudSourceRecords({ id, ...(availableOnly ? { available: true } : {}) }))[0] || null;
+-  if (!database) throw new SourceStorageError();
+-  await ensureNoviSchema(database);
+-  return database.prepare(`SELECT * FROM media_sources WHERE id = ?${availableOnly ? " AND available=1" : ""}`).bind(id).first<SourceRecord>();
+-}
+-export async function sourceByProviderKey(database: D1Database | undefined, provider: string, key: string, availableOnly = true) {
+-  if (cloudSourcesEnabled()) return (await cloudSourceRecords({ provider, providerKey: key, ...(availableOnly ? { available: true } : {}) }))[0] || null;
+-  if (!database) throw new SourceStorageError();
+-  await ensureNoviSchema(database);
+-  return database.prepare(`SELECT * FROM media_sources WHERE provider=? AND provider_key=?${availableOnly ? " AND available=1" : ""}`).bind(provider, key).first<SourceRecord>();
+-}
+-export async function sourceStreamRecords(database: D1Database | undefined, id: string): Promise<StreamRecord[]> {
+-  if (cloudSourcesEnabled()) {
+-    const { client, serverId } = catalogConnection();
+-    return await sourceResult(() => client.from("novi_media_streams").select("*").eq("server_id", serverId).eq("source_id", id).order("stream_index")) as StreamRecord[];
+-  }
+-  if (!database) throw new SourceStorageError();
+-  return (await database.prepare("SELECT * FROM media_streams WHERE source_id=? ORDER BY stream_index").bind(id).all<StreamRecord>()).results;
++export async function sourceRecord(_database: D1Database | undefined, id: string, availableOnly = false): Promise<SourceRecord | null> {
++  return (await cloudSourceRecords({ id, ...(availableOnly ? { available: true } : {}) }))[0] || null;
+ }
+-/** FK-only identity. Its provider key cannot open media and it is never a source read. */
+-export function sourceIdentityStatements(database: D1Database, sources: SourceInput[]) {
+-  const stamp = new Date().toISOString();
+-  return sources.map((row) => database.prepare("INSERT INTO media_sources(id,item_id,provider,provider_key,protocol,display_name,available,fingerprint,created_at,updated_at) VALUES (?,?,'local',?,'file','Cloud source identity',0,'cloud-identity',?,?) ON CONFLICT(id) DO NOTHING").bind(row.id, row.item_id, `cloud-identity:${row.id}`, stamp, stamp));
++export async function sourceByProviderKey(_database: D1Database | undefined, provider: string, key: string, availableOnly = true) {
++  return (await cloudSourceRecords({ provider, providerKey: key, ...(availableOnly ? { available: true } : {}) }))[0] || null;
+ }
+-export async function commitSourceRegistration(database: D1Database, items: CatalogItemInput[], externalIds: CatalogExternalInput[], localCatalog: D1PreparedStatement[], localSources: D1PreparedStatement[], sources: SourceInput[], localLinks: D1PreparedStatement[] = [], streams: StreamRecord[] | null = null) {
+-  if (!cloudSourcesEnabled()) {
+-    const { commitCatalogRegistration } = await import("../media-items/cloud-catalog.ts");
+-    await commitCatalogRegistration(database, items, externalIds, localCatalog, [...localSources, ...localLinks]); return;
+-  }
+-  await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: ["movie", "series", "episode"].includes(item.kind) })), externalIds);
+-  await upsertCloudSources(sources, streams);
+-  await database.batch([...catalogIdentityStatements(database, items), ...sourceIdentityStatements(database, sources), ...localLinks]);
+-}
+-export async function setAssetSourcesAvailability(database: D1Database, assetId: string, available: boolean) {
+-  if (!cloudSourcesEnabled()) return;
+-  const row = await sourceByProviderKey(database, "local", assetId, false); if (!row) return;
+-  await upsertCloudSources([{ id: row.id, available }]);
++export async function sourceStreamRecords(_database: D1Database | undefined, id: string): Promise<StreamRecord[]> {
++  const { client, serverId } = catalogConnection();
++  return await sourceResult(() => client.from("novi_media_streams").select("*").eq("server_id", serverId).eq("source_id", id).order("stream_index")) as StreamRecord[];
+ }
+ export async function updateSourceProbe(database: D1Database | undefined, id: string, facts: Partial<SourceRecord>, streams?: StreamRecord[]) {
+-  if (cloudSourcesEnabled()) {
+-    const row = await sourceRecord(database, id); if (!row) throw new SourceStorageError();
+-    await upsertCloudSources([{ ...facts, id: row.id, last_probed_at: new Date().toISOString() }], streams ?? null); return;
+-  }
+-  if (!database) throw new SourceStorageError();
+-  await database.prepare("UPDATE media_sources SET container=?,size=?,duration_seconds=?,overall_bit_rate=?,probe_version=?,updated_at=? WHERE id=?").bind(facts.container ?? null, facts.size ?? null, facts.duration_seconds ?? null, facts.overall_bit_rate ?? null, facts.probe_version ?? 1, new Date().toISOString(), id).run();
++  const row = await sourceRecord(database, id); if (!row) throw new SourceStorageError();
++  await upsertCloudSources([{ ...facts, id: row.id, last_probed_at: new Date().toISOString() }], streams ?? null);
+ }
+diff --git a/modules/media-sources/repository.ts b/modules/media-sources/repository.ts
+index 363d290..066fa8d 100644
+--- a/modules/media-sources/repository.ts
++++ b/modules/media-sources/repository.ts
+@@ -1,7 +1,6 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { itemId, sourceId, type ItemId, type SourceId } from "../domain/ids.ts";
+ import type { MediaSource, MediaSourceProviderId, MediaStream, MediaStreamType } from "./types.ts";
+-import { SourceStorageError, cloudSourcesEnabled, cloudSourceRecords, sourceRecord, sourceStreamRecords, upsertCloudSources, type SourceRecord, type StreamRecord } from "./cloud-store.ts";
++import { cloudSourceRecords, sourceRecord, sourceStreamRecords, upsertCloudSources, type SourceRecord, type StreamRecord } from "./cloud-store.ts";
+ 
+ interface SourceRow {
+   id: string; itemId: string; provider: MediaSourceProviderId; protocol: MediaSource["protocol"]; displayName: string;
+@@ -21,49 +20,27 @@ interface MediaSourceRepository {
+   setAvailability(id: SourceId, available: boolean, error?: string | null): Promise<void>;
+ }
+ 
+-const SOURCE_SELECT = `SELECT id, item_id AS itemId, provider, protocol, display_name AS displayName, container, size,
+- duration_seconds AS durationSeconds, overall_bit_rate AS overallBitRate, seekable, requires_opening AS requiresOpening,
+- supports_range AS supportsRange, available, fingerprint, probe_version AS probeVersion FROM media_sources`;
+-const STREAM_SELECT = `SELECT id, source_id AS sourceId, stream_index AS streamIndex, codec_type AS codecType, codec_name AS codecName,
+- profile, level, bit_rate AS bitRate, bit_depth AS bitDepth, width, height, frame_rate AS frameRate, channels,
+- sample_rate AS sampleRate, language, title, disposition_default AS dispositionDefault, disposition_forced AS dispositionForced,
+- disposition_hearing_impaired AS dispositionHearingImpaired, is_attachment AS isAttachment FROM media_streams WHERE source_id IN`;
+-
+ function mapStream(row: StreamRow): MediaStream {
+   return { id: row.id, sourceId: sourceId(row.sourceId), index: row.streamIndex, type: row.codecType, codec: row.codecName, profile: row.profile, level: row.level, bitRate: row.bitRate, bitDepth: row.bitDepth, width: row.width, height: row.height, frameRate: row.frameRate, channels: row.channels, sampleRate: row.sampleRate, language: row.language, title: row.title, isDefault: Boolean(row.dispositionDefault), isForced: Boolean(row.dispositionForced), isHearingImpaired: Boolean(row.dispositionHearingImpaired), isAttachment: Boolean(row.isAttachment) };
+ }
+ 
++/** Supabase media sources. The database argument is unused and goes in the final cleanup. */
+ export class D1MediaSourceRepository implements MediaSourceRepository {
+-  private readonly binding?: D1Database;
+-  constructor(database?: D1Database) { this.binding = database; }
+-  private get database(): D1Database { if (!this.binding) throw new SourceStorageError(); return this.binding; }
++  constructor(_database?: D1Database) {}
+ 
+   async get(id: SourceId) {
+-    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.binding, id); return row ? this.cloudMap(row) : null; }
+-    await ensureNoviSchema(this.database);
+-    const row = await this.database.prepare(`${SOURCE_SELECT} WHERE id = ?`).bind(id).first<SourceRow>();
+-    if (!row) return null;
+-    const streams = await this.streams([row.id]);
+-    return this.map(row, streams.get(row.id) ?? []);
++    const row = await sourceRecord(undefined, id); return row ? this.cloudMap(row) : null;
+   }
+ 
+   async listForItem(item: ItemId, availableOnly = false) {
+-    if (cloudSourcesEnabled()) {
+-      const rows = await cloudSourceRecords({ itemId: item, ...(availableOnly ? { available: true } : {}) });
+-      const rank = { local: 0, r2: 1, torbox: 2 };
+-      rows.sort((a, b) => Number(b.available) - Number(a.available) || rank[a.provider] - rank[b.provider] || a.display_name.localeCompare(b.display_name) || a.id.localeCompare(b.id));
+-      return Promise.all(rows.map((row) => this.cloudMap(row)));
+-    }
+-    await ensureNoviSchema(this.database);
+-    const rows = await this.database.prepare(`${SOURCE_SELECT} WHERE item_id = ?${availableOnly ? " AND available = 1" : ""} ORDER BY available DESC, CASE provider WHEN 'local' THEN 0 WHEN 'r2' THEN 1 ELSE 2 END, display_name`).bind(item).all<SourceRow>();
+-    const streams = await this.streams(rows.results.map((row) => row.id));
+-    return rows.results.map((row) => this.map(row, streams.get(row.id) ?? []));
++    const rows = await cloudSourceRecords({ itemId: item, ...(availableOnly ? { available: true } : {}) });
++    const rank = { local: 0, r2: 1, torbox: 2 };
++    rows.sort((a, b) => Number(b.available) - Number(a.available) || rank[a.provider] - rank[b.provider] || a.display_name.localeCompare(b.display_name) || a.id.localeCompare(b.id));
++    return Promise.all(rows.map((row) => this.cloudMap(row)));
+   }
+ 
+   async setAvailability(id: SourceId, available: boolean, error: string | null = null) {
+-    if (cloudSourcesEnabled()) { const row = await sourceRecord(this.binding, id); if (row) await upsertCloudSources([{ id: row.id, available, last_error: error?.slice(0, 500) ?? null }]); return; }
+-    await ensureNoviSchema(this.database);
+-    await this.database.prepare("UPDATE media_sources SET available = ?, last_error = ?, updated_at = ? WHERE id = ?").bind(available ? 1 : 0, error?.slice(0, 500) ?? null, new Date().toISOString(), id).run();
++    const row = await sourceRecord(undefined, id); if (row) await upsertCloudSources([{ id: row.id, available, last_error: error?.slice(0, 500) ?? null }]);
+   }
+ 
+   private map(row: SourceRow, streams: MediaStream[]): MediaSource {
+@@ -71,16 +48,7 @@ export class D1MediaSourceRepository implements MediaSourceRepository {
+   }
+ 
+   private async cloudMap(row: SourceRecord): Promise<MediaSource> {
+-    return this.map({ id: row.id, itemId: row.item_id, provider: row.provider, protocol: row.protocol, displayName: row.display_name, container: row.container, size: row.size, durationSeconds: row.duration_seconds, overallBitRate: row.overall_bit_rate, seekable: Number(row.seekable), requiresOpening: Number(row.requires_opening), supportsRange: Number(row.supports_range), available: Number(row.available), fingerprint: row.fingerprint, probeVersion: row.probe_version }, (await sourceStreamRecords(this.binding, row.id)).map(cloudStream));
+-  }
+-
+-  private async streams(ids: string[]) {
+-    const grouped = new Map<string, MediaStream[]>();
+-    if (!ids.length) return grouped;
+-    const placeholders = ids.map(() => "?").join(",");
+-    const rows = await this.database.prepare(`${STREAM_SELECT} (${placeholders}) ORDER BY source_id, stream_index`).bind(...ids).all<StreamRow>();
+-    for (const row of rows.results) grouped.set(row.sourceId, [...(grouped.get(row.sourceId) ?? []), mapStream(row)]);
+-    return grouped;
++    return this.map({ id: row.id, itemId: row.item_id, provider: row.provider, protocol: row.protocol, displayName: row.display_name, container: row.container, size: row.size, durationSeconds: row.duration_seconds, overallBitRate: row.overall_bit_rate, seekable: Number(row.seekable), requiresOpening: Number(row.requires_opening), supportsRange: Number(row.supports_range), available: Number(row.available), fingerprint: row.fingerprint, probeVersion: row.probe_version }, (await sourceStreamRecords(undefined, row.id)).map(cloudStream));
+   }
+ }
+ 
+diff --git a/modules/media-sources/transient-registration.ts b/modules/media-sources/transient-registration.ts
+index d7529ff..69674a7 100644
+--- a/modules/media-sources/transient-registration.ts
++++ b/modules/media-sources/transient-registration.ts
+@@ -1,62 +1,29 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { upsertCloudCatalog, type CatalogItemInput } from "../media-items/cloud-catalog.ts";
+-import { cloudSourcesEnabled, SourceStorageError, upsertCloudSources, type SourceInput, commitSourceRegistration } from "./cloud-store.ts";
++import { upsertCloudSources, type SourceInput } from "./cloud-store.ts";
+ 
+-function safePart(value: string | number) { return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 48) || "unknown"; }
+ function canonicalVideoItemId(input: { tvdbId: number; mediaType: "movie" | "series"; seasonNumber?: number | null; episodeNumber?: number | null }) { const parent = `item_${input.mediaType}_tvdb_${input.tvdbId}`; return input.mediaType === "series" && input.seasonNumber != null && input.episodeNumber != null ? `${parent}_s${input.seasonNumber}_e${input.episodeNumber}` : parent; }
+-function canonicalAudiobookItemId(bookId: string, assetId: string) { return `item_audiobook_${safePart(bookId)}_chapter_${safePart(assetId)}`; }
+ 
+-export async function registerTorboxPlaybackSource(database: D1Database | undefined, input: { tvdbId: number; mediaType: "movie" | "series"; title: string; seasonNumber?: number | null; episodeNumber?: number | null; torrentId: number; fileId: number; fileName?: string | null }) {
++export async function registerTorboxPlaybackSource(_database: D1Database | undefined, input: { tvdbId: number; mediaType: "movie" | "series"; title: string; seasonNumber?: number | null; episodeNumber?: number | null; torrentId: number; fileId: number; fileName?: string | null }) {
+   const stamp = new Date().toISOString(); const parent = `item_${input.mediaType}_tvdb_${input.tvdbId}`; const id = canonicalVideoItemId(input); const seasonId = id === parent ? null : `${parent}_season_${input.seasonNumber}`; const source = `source_torbox_${input.torrentId}_${input.fileId}`; const container = extension(input.fileName);
+   const items: CatalogItemInput[] = [{ id: parent, kind: input.mediaType, preferred_title: input.title, sort_title: input.title.toLowerCase(), state: "active", created_at: stamp, updated_at: stamp }];
+   if (seasonId) items.push({ id: seasonId, kind: "season", parent_id: parent, preferred_title: `Season ${input.seasonNumber}`, sort_title: `${input.title.toLowerCase()} season ${input.seasonNumber}`, index_number: input.seasonNumber, state: "active", created_at: stamp, updated_at: stamp });
+   if (id !== parent) items.push({ id, kind: "episode", parent_id: seasonId, preferred_title: `${input.title} S${input.seasonNumber}E${input.episodeNumber}`, sort_title: `${input.title.toLowerCase()} ${input.seasonNumber} ${input.episodeNumber}`, index_number: input.episodeNumber, parent_index_number: input.seasonNumber, state: "active", created_at: stamp, updated_at: stamp });
+   const sources: SourceInput[] = [{ id: source, item_id: id, provider: "torbox", provider_key: `${input.torrentId}:${input.fileId}`, protocol: "https", display_name: input.fileName || input.title, container, available: true, seekable: true, requires_opening: true, supports_range: true, fingerprint: `torbox:${input.torrentId}:${input.fileId}` }];
+   const externalIds = [{ item_id: parent, provider: "tvdb", external_id: String(input.tvdbId) }];
+-  if (cloudSourcesEnabled()) {
+-    await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: ["movie", "series", "episode"].includes(item.kind) })), externalIds);
+-    await upsertCloudSources(sources);
+-    return id;
+-  }
+-  if (!database) throw new SourceStorageError();
+-  await ensureNoviSchema(database);
+-  const statements = [database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,?,NULL,?,?, 'active',1,?,?) ON CONFLICT(id) DO UPDATE SET state='active',updated_at=excluded.updated_at").bind(parent,input.mediaType,input.title,input.title.toLowerCase(),stamp,stamp)];
+-  if (seasonId) statements.push(database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,index_number,state,metadata_revision,created_at,updated_at) VALUES (?,'season',?,?,?,?,'active',1,?,?) ON CONFLICT(id) DO UPDATE SET state='active',updated_at=excluded.updated_at").bind(seasonId,parent,`Season ${input.seasonNumber}`,`${input.title.toLowerCase()} season ${input.seasonNumber}`,input.seasonNumber,stamp,stamp));
+-  if (id !== parent) statements.push(database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,index_number,parent_index_number,state,metadata_revision,created_at,updated_at) VALUES (?,'episode',?,?,?,?,?,'active',1,?,?) ON CONFLICT(id) DO UPDATE SET state='active',updated_at=excluded.updated_at").bind(id,seasonId,`${input.title} S${input.seasonNumber}E${input.episodeNumber}`,`${input.title.toLowerCase()} ${input.seasonNumber} ${input.episodeNumber}`,input.episodeNumber,input.seasonNumber,stamp,stamp));
+-  statements.push(database.prepare("INSERT INTO external_ids (item_id,provider,external_id,created_at,updated_at) VALUES (?,'tvdb',?,?,?) ON CONFLICT(item_id,provider) DO UPDATE SET external_id=excluded.external_id,updated_at=excluded.updated_at").bind(parent,String(input.tvdbId),stamp,stamp));
+-  statements.push(database.prepare("INSERT INTO media_sources (id,item_id,provider,provider_key,protocol,display_name,container,seekable,requires_opening,supports_range,available,fingerprint,probe_version,created_at,updated_at) VALUES (?,?,'torbox',?,'https',?,?,1,1,1,1,?,1,?,?) ON CONFLICT(provider,provider_key) DO UPDATE SET item_id=excluded.item_id,display_name=excluded.display_name,container=excluded.container,available=1,updated_at=excluded.updated_at").bind(source,id,`${input.torrentId}:${input.fileId}`,input.fileName || input.title,container,`torbox:${input.torrentId}:${input.fileId}`,stamp,stamp));
+-  await commitSourceRegistration(database, items, externalIds, statements.slice(0, -1), statements.slice(-1), sources); return id;
++  await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: ["movie", "series", "episode"].includes(item.kind) })), externalIds);
++  await upsertCloudSources(sources);
++  return id;
+ }
+ 
+ /** Personal web-download videos: a catalog item with no external IDs. */
+-export async function registerCustomPlaybackSource(database: D1Database | undefined, input: { webId: number; fileId: number; title: string; fileName: string }) {
++export async function registerCustomPlaybackSource(_database: D1Database | undefined, input: { webId: number; fileId: number; title: string; fileName: string }) {
+   const stamp = new Date().toISOString(); const id = `item_custom_web_${input.webId}_${input.fileId}`; const sourceId = `source_torbox_web_${input.webId}_${input.fileId}`;
+   const providerKey = `web:${input.webId}:${input.fileId}`; const fingerprint = `torbox:web:${input.webId}:${input.fileId}`; const container = extension(input.fileName);
+   const items: CatalogItemInput[] = [{ id, kind: "movie", preferred_title: input.title, sort_title: input.title.toLowerCase(), state: "active", created_at: stamp, updated_at: stamp }];
+   const sources: SourceInput[] = [{ id: sourceId, item_id: id, provider: "torbox", provider_key: providerKey, protocol: "https", display_name: input.fileName, container, available: true, seekable: true, requires_opening: true, supports_range: true, fingerprint }];
+-  if (cloudSourcesEnabled()) {
+-    await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: false })), []);
+-    await upsertCloudSources(sources);
+-    return id;
+-  }
+-  if (!database) throw new SourceStorageError();
+-  await ensureNoviSchema(database);
+-  const catalog = database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,'movie',NULL,?,?,'active',1,?,?) ON CONFLICT(id) DO UPDATE SET preferred_title=excluded.preferred_title,sort_title=excluded.sort_title,state='active',updated_at=excluded.updated_at").bind(id, input.title, input.title.toLowerCase(), stamp, stamp);
+-  const source = database.prepare("INSERT INTO media_sources (id,item_id,provider,provider_key,protocol,display_name,container,seekable,requires_opening,supports_range,available,fingerprint,probe_version,created_at,updated_at) VALUES (?,?,'torbox',?,'https',?,?,1,1,1,1,?,1,?,?) ON CONFLICT(provider,provider_key) DO UPDATE SET item_id=excluded.item_id,display_name=excluded.display_name,container=excluded.container,available=1,updated_at=excluded.updated_at").bind(sourceId, id, providerKey, input.fileName, container, fingerprint, stamp, stamp);
+-  await commitSourceRegistration(database, items, [], [catalog], [source], sources); return id;
++  await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: false })), []);
++  await upsertCloudSources(sources);
++  return id;
+ }
+ 
+-export async function registerAudiobookPlaybackSource(database: D1Database, input: { bookId: string; title: string; assetId: string; fileName: string; chapterIndex: number; chapterTitle: string; durationSeconds: number | null }) {
+-  await ensureNoviSchema(database); const stamp = new Date().toISOString(); const parent = `item_audiobook_${safePart(input.bookId)}`; const id = canonicalAudiobookItemId(input.bookId,input.assetId); const source = `source_audiobook_${safePart(input.assetId)}`;
+-  const statements = [
+-    database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,state,metadata_revision,created_at,updated_at) VALUES (?,'audiobook',NULL,?,?, 'active',1,?,?) ON CONFLICT(id) DO UPDATE SET preferred_title=excluded.preferred_title,state='active',updated_at=excluded.updated_at").bind(parent,input.title,input.title.toLowerCase(),stamp,stamp),
+-    database.prepare("INSERT INTO external_ids (item_id,provider,external_id,created_at,updated_at) VALUES (?,'open-library',?,?,?) ON CONFLICT(item_id,provider) DO UPDATE SET external_id=excluded.external_id,updated_at=excluded.updated_at").bind(parent,input.bookId,stamp,stamp),
+-    database.prepare("INSERT INTO library_items (id,kind,parent_id,preferred_title,sort_title,index_number,runtime_seconds,state,metadata_revision,created_at,updated_at) VALUES (?,'chapter',?,?,?,?,?,'active',1,?,?) ON CONFLICT(id) DO UPDATE SET preferred_title=excluded.preferred_title,runtime_seconds=excluded.runtime_seconds,state='active',updated_at=excluded.updated_at").bind(id,parent,input.chapterTitle,`${String(input.chapterIndex).padStart(5,"0")} ${input.chapterTitle.toLowerCase()}`,input.chapterIndex,input.durationSeconds,stamp,stamp),
+-    database.prepare("INSERT INTO media_sources (id,item_id,provider,provider_key,protocol,display_name,container,duration_seconds,seekable,requires_opening,supports_range,available,fingerprint,probe_version,created_at,updated_at) VALUES (?,?,'local',?,'file',?,?,?,1,0,1,1,?,1,?,?) ON CONFLICT(provider,provider_key) DO UPDATE SET item_id=excluded.item_id,display_name=excluded.display_name,container=excluded.container,duration_seconds=excluded.duration_seconds,available=1,updated_at=excluded.updated_at").bind(source,id,input.assetId,input.fileName,extension(input.fileName),input.durationSeconds,`audiobook:${input.assetId}`,stamp,stamp),
+-  ];
+-  await commitSourceRegistration(database, [
+-    { id: parent, kind: "audiobook", preferred_title: input.title, sort_title: input.title.toLowerCase(), state: "active", created_at: stamp, updated_at: stamp },
+-    { id, kind: "chapter", parent_id: parent, preferred_title: input.chapterTitle, sort_title: `${String(input.chapterIndex).padStart(5,"0")} ${input.chapterTitle.toLowerCase()}`, index_number: input.chapterIndex, runtime_seconds: input.durationSeconds, state: "active", created_at: stamp, updated_at: stamp },
+-  ], [{ item_id: parent, provider: "open-library", external_id: input.bookId }], statements.slice(0, -1), statements.slice(-1), [{ id: source, item_id: id, provider: "local", provider_key: input.assetId, protocol: "file", display_name: input.fileName, container: extension(input.fileName), duration_seconds: input.durationSeconds, available: true, fingerprint: `audiobook:${input.assetId}` }]); return id;
+-}
+ function extension(value?: string | null) { const match = String(value || "").toLowerCase().match(/\.([a-z0-9]{2,8})$/); return match?.[1] === "m4b" ? "m4a" : match?.[1] || null; }
+diff --git a/modules/metadata/manager.ts b/modules/metadata/manager.ts
+index 0a11e2c..430a647 100644
+--- a/modules/metadata/manager.ts
++++ b/modules/metadata/manager.ts
+@@ -1,10 +1,9 @@
+ import { newOpaqueId } from "../domain/ids.ts";
+ import { eventId } from "../domain/ids.ts";
+-import { commitWithEvent } from "../events/outbox-repository.ts";
+ import type { LibraryItem } from "../media-items/types.ts";
+ import type { MetadataProvider, ProviderContext } from "./provider.ts";
+ import { D1MetadataProvenanceRepository, chooseMetadataValue, type MetadataValue } from "./provenance.ts";
+-import { bridgeCatalogEvents, catalogConnection, catalogResult, cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
++import { bridgeCatalogEvents, catalogConnection, catalogResult } from "../media-items/cloud-catalog.ts";
+ import { wakeBackgroundWork } from "../tasks/wake.ts";
+ 
+ export class MetadataManager {
+@@ -20,19 +19,13 @@ export class MetadataManager {
+     const selected = new Map<string, MetadataValue>(); for (const candidate of candidates) { const key = `${candidate.field}:${candidate.language}`; const winner = chooseMetadataValue([...(selected.get(key) ? [selected.get(key)!] : []), candidate], lockedFields); if (winner) selected.set(key, winner); }
+     for (const candidate of candidates) candidate.selected = selected.get(`${candidate.field}:${candidate.language}`) === candidate;
+     if (!candidates.length) return { updated: false, values: await new D1MetadataProvenanceRepository(this.database).selected(item.id), failures };
+-    const repository = new D1MetadataProvenanceRepository(this.database); const stamp = new Date().toISOString();
+-    const fields = [...new Set(candidates.map((value) => value.field))];
+-    if (cloudCatalogEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const event = { id: eventId(newOpaqueId("event", "EventId")), type: "library-item-updated.v1", occurredAt: stamp, aggregateType: "library-item", aggregateId: item.id, actorUserId: null, correlationId: crypto.randomUUID(), payload: { itemId: item.id, fields: [...selected.keys()] } };
+-      await catalogResult(() => client.rpc("novi_replace_catalog_metadata", { p_server_id: serverId, p_item_id: item.id, p_values: candidates.map((value) => ({ field: value.field, language: value.language, value_json: value.value, provider: value.provider, confidence: Math.max(0, Math.min(1, value.confidence)), provider_revision: value.providerRevision, fetched_at: value.fetchedAt, selected: value.selected, updated_at: value.updatedAt })), p_event: event }));
+-      // The cloud event survives a bridge failure for the existing dispatcher.
+-      try { await bridgeCatalogEvents(this.database); } catch { /* Retried by events.dispatch. */ }
+-      wakeBackgroundWork("tasks");
+-      return { updated: true, values: [...selected.values()], failures };
+-    }
+-    const placeholders = fields.map(() => "?").join(",");
+-    await commitWithEvent(this.database, [this.database.prepare(`UPDATE metadata_values SET selected = 0, updated_at = ? WHERE item_id = ? AND language = ? AND field IN (${placeholders})`).bind(stamp, item.id, context.language, ...fields), ...candidates.map((value) => repository.statement(value)), this.database.prepare("UPDATE library_items SET metadata_revision = metadata_revision + 1, updated_at = ? WHERE id = ?").bind(stamp, item.id)], { id: eventId(newOpaqueId("event", "EventId")), type: "library-item-updated.v1", occurredAt: stamp, aggregateType: "library-item", aggregateId: item.id, actorUserId: null, correlationId: crypto.randomUUID(), payload: { itemId: item.id, fields: [...selected.keys()] } });
++    const stamp = new Date().toISOString();
++    const { client, serverId } = catalogConnection();
++    const event = { id: eventId(newOpaqueId("event", "EventId")), type: "library-item-updated.v1", occurredAt: stamp, aggregateType: "library-item", aggregateId: item.id, actorUserId: null, correlationId: crypto.randomUUID(), payload: { itemId: item.id, fields: [...selected.keys()] } };
++    await catalogResult(() => client.rpc("novi_replace_catalog_metadata", { p_server_id: serverId, p_item_id: item.id, p_values: candidates.map((value) => ({ field: value.field, language: value.language, value_json: value.value, provider: value.provider, confidence: Math.max(0, Math.min(1, value.confidence)), provider_revision: value.providerRevision, fetched_at: value.fetchedAt, selected: value.selected, updated_at: value.updatedAt })), p_event: event }));
++    // The cloud event survives a bridge failure for the existing dispatcher.
++    try { await bridgeCatalogEvents(this.database); } catch { /* Retried by events.dispatch. */ }
++    wakeBackgroundWork("tasks");
+     return { updated: true, values: [...selected.values()], failures };
+   }
+ }
+diff --git a/modules/metadata/provenance.ts b/modules/metadata/provenance.ts
+index afaf878..6bd5f88 100644
+--- a/modules/metadata/provenance.ts
++++ b/modules/metadata/provenance.ts
+@@ -1,21 +1,15 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import type { ItemId } from "../domain/ids.ts";
+-import { catalogConnection, catalogResult, cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
++import { catalogConnection, catalogResult } from "../media-items/cloud-catalog.ts";
+ 
+ export interface MetadataValue { itemId: ItemId; field: string; language: string; value: unknown; provider: string; confidence: number; providerRevision: string | null; fetchedAt: string; selected: boolean; updatedAt: string }
+ 
++/** Selected catalog metadata in Supabase. The database argument is unused and goes in the final cleanup. */
+ export class D1MetadataProvenanceRepository {
+-  private readonly database: D1Database; constructor(database: D1Database) { this.database = database; }
+-  statement(value: MetadataValue) { if (cloudCatalogEnabled()) throw new Error("Cloud catalog metadata must use its atomic replacement operation."); return this.database.prepare(`INSERT INTO metadata_values (item_id, field, language, value_json, provider, confidence, provider_revision, fetched_at, selected, updated_at)
+-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(item_id, field, language, provider) DO UPDATE SET value_json=excluded.value_json, confidence=excluded.confidence, provider_revision=excluded.provider_revision, fetched_at=excluded.fetched_at, selected=excluded.selected, updated_at=excluded.updated_at`)
+-    .bind(value.itemId, value.field, value.language, JSON.stringify(value.value), value.provider, Math.max(0, Math.min(1, value.confidence)), value.providerRevision, value.fetchedAt, value.selected ? 1 : 0, value.updatedAt); }
++  constructor(_database?: D1Database) {}
+   async selected(itemId: ItemId) {
+-    if (cloudCatalogEnabled()) {
+-      const { client, serverId } = catalogConnection();
+-      const rows = await catalogResult(() => client.from("novi_catalog_metadata").select("field,language,value_json,provider,fetched_at").eq("server_id", serverId).eq("item_id", itemId).eq("selected", true));
+-      return (rows || []).map((row) => ({ field: row.field as string, language: row.language as string, valueJson: JSON.stringify(row.value_json), value: row.value_json as unknown, provider: row.provider as string, fetchedAt: new Date(row.fetched_at).toISOString() }));
+-    }
+-    await ensureNoviSchema(this.database); const rows = await this.database.prepare("SELECT field, language, value_json AS valueJson, provider, fetched_at AS fetchedAt FROM metadata_values WHERE item_id = ? AND selected = 1").bind(itemId).all<{ field: string; language: string; valueJson: string; provider: string; fetchedAt: string }>(); return rows.results.map((row) => ({ ...row, value: JSON.parse(row.valueJson) }));
++    const { client, serverId } = catalogConnection();
++    const rows = await catalogResult(() => client.from("novi_catalog_metadata").select("field,language,value_json,provider,fetched_at").eq("server_id", serverId).eq("item_id", itemId).eq("selected", true));
++    return (rows || []).map((row) => ({ field: row.field as string, language: row.language as string, valueJson: JSON.stringify(row.value_json), value: row.value_json as unknown, provider: row.provider as string, fetchedAt: new Date(row.fetched_at).toISOString() }));
+   }
+ }
+ 
+diff --git a/modules/playback/cloud-session-store.ts b/modules/playback/cloud-session-store.ts
+index 42d2de1..ea90d9a 100644
+--- a/modules/playback/cloud-session-store.ts
++++ b/modules/playback/cloud-session-store.ts
+@@ -1,5 +1,4 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { cloudSourcesEnabled } from "../media-sources/cloud-store.ts";
+ import { deviceId, itemId, sessionId, sourceId } from "../domain/ids.ts";
+ import type { PlaybackSession, PlaybackSessionState } from "./session-types.ts";
+ import type { PlaybackPlan } from "./plan-types.ts";
+@@ -14,7 +13,6 @@ export function cloudPlaybackEnabled() {
+   try {
+     const mode = process.env.NOVI_PLAYBACK_STORE || "local";
+     if (mode !== "local" && mode !== "supabase") throw new PlaybackStorageError();
+-    if (mode === "supabase" && !cloudSourcesEnabled()) throw new PlaybackStorageError();
+     return mode === "supabase";
+   } catch { throw new PlaybackStorageError(); }
+ }
+diff --git a/modules/playback/fingerprinted-intro.ts b/modules/playback/fingerprinted-intro.ts
+index 6538c08..4a8626f 100644
+--- a/modules/playback/fingerprinted-intro.ts
++++ b/modules/playback/fingerprinted-intro.ts
+@@ -1,10 +1,11 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import { introMatchesTimeline } from "./intro-markers.ts";
+ import type { PlaybackSession } from "./session-types.ts";
+ 
+ export async function fingerprintedIntro(session: PlaybackSession, durationMs: number) {
+   const account = session.plan.sourcePreparation?.accountScope;
+-  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !session.plan.signature.startsWith("torbox-direct:") ||
++  if (!serverStoreConfigured() || !account || !session.plan.signature.startsWith("torbox-direct:") ||
+       !/^source_torbox_\d+_\d+$/.test(session.sourceId)) return;
+   const timeline = session.plan.protocol === "file" ? "original" : "torbox-provider";
+   return readFingerprintedIntro(session.itemId, session.sourceId, account, durationMs, timeline);
+diff --git a/modules/playback/prepared-episode-intro.ts b/modules/playback/prepared-episode-intro.ts
+index ddf1abe..b657818 100644
+--- a/modules/playback/prepared-episode-intro.ts
++++ b/modules/playback/prepared-episode-intro.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import { reportFailure } from "../observability/report-failure.ts";
+ import { currentRequestLifetime } from "../observability/request-lifetime.ts";
+@@ -29,7 +30,7 @@ export interface IntroPreparationMeasurement {
+ }
+ 
+ export async function readPreparedEpisodeIntro(itemId: string, sourceId: string, account: string | undefined, durationMs?: number, fetcher?: typeof fetch) {
+-  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !torboxSource.test(sourceId)) return;
++  if (!serverStoreConfigured() || !account || !torboxSource.test(sourceId)) return;
+   try {
+     const { client, serverId } = catalogConnection(fetcher);
+     const { data, error } = await client.from("novi_prepared_episode_intros")
+@@ -44,7 +45,7 @@ export async function readPreparedEpisodeIntro(itemId: string, sourceId: string,
+ }
+ 
+ export async function savePreparedEpisodeIntro(itemId: string, sourceId: string, account: string | undefined, reference: CommunityIntroReference, fetcher?: typeof fetch) {
+-  if (process.env.NOVI_CATALOG_STORE !== "supabase" || !account || !torboxSource.test(sourceId)) return false;
++  if (!serverStoreConfigured() || !account || !torboxSource.test(sourceId)) return false;
+   try {
+     const { client, serverId } = catalogConnection(fetcher);
+     const { error } = await client.from("novi_prepared_episode_intros").upsert({
+@@ -81,7 +82,7 @@ async function measureIntro({ itemId, account, sourceId, imdbId }: IntroSource,
+   });
+   const match = torboxSource.exec(sourceId);
+   const episode = theIntroDbEpisode(itemId);
+-  if (!episode || !match || process.env.NOVI_CATALOG_STORE !== "supabase") return finish("unsupported");
++  if (!episode || !match || !serverStoreConfigured()) return finish("unsupported");
+   if (deadline - Date.now() < 6500) return finish("deadline");
+   const [, torrent, file] = match;
+   const read = countedFetch("markerRead");
+diff --git a/modules/playback/series-intro-default.ts b/modules/playback/series-intro-default.ts
+index a987a4b..5dc1b0c 100644
+--- a/modules/playback/series-intro-default.ts
++++ b/modules/playback/series-intro-default.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import { introMatchesTimeline } from "./intro-markers.ts";
+ 
+@@ -5,7 +6,7 @@ type Range = { startSeconds: number; endSeconds: number };
+ const cache = new Map<number, { range: Range | undefined; expiresAt: number }>();
+ 
+ export async function readSeriesIntroDefault(seriesId: number, fetcher?: typeof fetch): Promise<Range | undefined> {
+-  if (process.env.NOVI_CATALOG_STORE !== "supabase") return;
++  if (!serverStoreConfigured()) return;
+   const cached = cache.get(seriesId);
+   if (cached && cached.expiresAt > Date.now()) return cached.range;
+   try {
+diff --git a/modules/playback/watch-props.ts b/modules/playback/watch-props.ts
+index 8deb763..ffdac26 100644
+--- a/modules/playback/watch-props.ts
++++ b/modules/playback/watch-props.ts
+@@ -7,7 +7,8 @@ import { TorBoxClient } from "@/modules/torbox/client";
+ import { registerCustomPlaybackSource, registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
+ import { isMyContentVideo, myContentTitle, videoDisplayName } from "@/modules/my-content/library";
+ import { localAssetPrefersCompatibleDelivery } from "@/modules/library/playback-compatibility";
+-import { cloudSourcesEnabled, sourceByProviderKey } from "../media-sources/cloud-store.ts";
++import { sourceByProviderKey } from "../media-sources/cloud-store.ts";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ 
+ /** The web download is gone, no longer in AirLock, or not a video. */
+ export class WebContentNotFoundError extends Error { constructor() { super("This video is no longer saved in AirLock."); this.name = "WebContentNotFoundError"; } }
+@@ -26,18 +27,17 @@ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackP
+   let canonicalItemId: string | null = null; const database = getRuntimeBindings().DB;
+   const {directStreamingEnabled} = await loadTorBoxPlaybackSettings(database);
+   props.torboxDirectStreamingEnabled = directStreamingEnabled;
+-  if ((database || cloudSourcesEnabled()) && context && props.resumeSource) {
++  // Only tests run without a server store; they skip catalog registration.
++  if (context && props.resumeSource && serverStoreConfigured()) {
+     const expectedItemId = context.mediaType === "series" && context.seasonNumber !== null && context.episodeNumber !== null ? `item_series_tvdb_${context.tvdbId}_s${context.seasonNumber}_e${context.episodeNumber}` : `item_${context.mediaType}_tvdb_${context.tvdbId}`;
+     const previous = await sourceByProviderKey(database, "torbox", `${Number(torrentId)}:${Number(fileId)}`);
+     if (previous?.item_id !== expectedItemId) throw new Error("The previously watched source is no longer available for this title.");
+     return { ...props, canonicalItemId:expectedItemId, sourceId:previous.id, fallbackHlsHref: deploymentMode() === "cloud" ? undefined : `/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
+   }
+-  if ((database || cloudSourcesEnabled()) && context) {
+-    try {
+-      const download = await new TorBoxClient().getDownload(Number(torrentId));
+-      const file = download?.files.find((item) => String(item.id) === fileId);
+-      canonicalItemId = await registerTorboxPlaybackSource(database, { tvdbId: context.tvdbId, mediaType: context.mediaType, title: context.name, seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, torrentId: Number(torrentId), fileId: Number(fileId), fileName: file?.name });
+-    } catch (error) { if (cloudSourcesEnabled()) throw error; /* Existing compatibility route remains available. */ }
++  if (context && serverStoreConfigured()) {
++    const download = await new TorBoxClient().getDownload(Number(torrentId));
++    const file = download?.files.find((item) => String(item.id) === fileId);
++    canonicalItemId = await registerTorboxPlaybackSource(database, { tvdbId: context.tvdbId, mediaType: context.mediaType, title: context.name, seasonNumber: context.seasonNumber, episodeNumber: context.episodeNumber, torrentId: Number(torrentId), fileId: Number(fileId), fileName: file?.name });
+   }
+   return { ...props, canonicalItemId, sourceId: canonicalItemId ? `source_torbox_${Number(torrentId)}_${Number(fileId)}` : null, fallbackHlsHref: deploymentMode() === "cloud" ? undefined : `/api/v1/playback/torbox/${torrentId}/${fileId}/hls/index.m3u8` };
+ }
+diff --git a/modules/tasks/default-executors.ts b/modules/tasks/default-executors.ts
+index 2746caf..5afbcd9 100644
+--- a/modules/tasks/default-executors.ts
++++ b/modules/tasks/default-executors.ts
+@@ -6,30 +6,22 @@ import { D1ActivityRepository } from "../observability/activity-repository.ts";
+ import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
+ import { recoverStaleTaskLeases } from "./repository.ts";
+ import { TaskExecutorRegistry } from "./worker.ts";
+-import { backfillCanonicalLibrary, canonicalConsistency } from "../media-items/backfill.ts";
+ import { D1TranscodeRepository } from "../playback/transcode-repository.ts";
+-import { bridgeCatalogEvents, cloudCatalogEnabled, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
++import { bridgeCatalogEvents, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
+ import { runRetentionMaintenance } from "../retention/maintenance.ts";
+ 
+ export function createDefaultTaskExecutors(database: D1Database | undefined) {
+   if (deploymentMode() === "cloud") return createCloudTaskExecutors();
+   if (!database) throw new Error("Local task storage is unavailable.");
+   const registry = new TaskExecutorRegistry();
+-  registry.register("architecture.canonical-backfill", async (_payload, context) => {
+-    let processed = 0; let result = await backfillCanonicalLibrary(database, 100);
+-    processed += result.processed;
+-    while (!result.complete) { await context.heartbeat(Math.min(0.95, processed / Math.max(100, processed + 100)), `Projected ${processed} legacy assets.`); result = await backfillCanonicalLibrary(database, 100); processed += result.processed; await context.throwIfCancelled(); }
+-    return { processed, cursor: result.cursor, complete: true };
+-  });
+-  registry.register("architecture.canonical-verify", async (_payload, context) => { await context.heartbeat(0.25, "Comparing legacy and canonical availability."); const result = await canonicalConsistency(database); if (!result.consistent) throw new Error(`${result.unprojected} stored asset${result.unprojected === 1 ? " is" : "s are"} missing from canonical sources.`); return result; });
+   registry.register("metadata.refresh-stale", async (_payload, context) => {
+     const [{ createDefaultMetadataManager }, { D1LibraryItemRepository }, { itemId }] = await Promise.all([import("../metadata/default-manager.ts"), import("../media-items/repository.ts"), import("../domain/ids.ts")]);
+     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
+-    const rows = cloudCatalogEnabled() ? { results: await staleCloudCatalogItems(cutoff) } : await database.prepare(`SELECT i.id FROM library_items i WHERE i.state = 'active' AND EXISTS (SELECT 1 FROM external_ids e WHERE e.item_id = i.id AND e.provider IN ('tvdb','open-library')) AND NOT EXISTS (SELECT 1 FROM metadata_values m WHERE m.item_id = i.id AND m.fetched_at >= ?) ORDER BY i.updated_at LIMIT 50`).bind(cutoff).all<{ id: string }>();
++    const rows = { results: await staleCloudCatalogItems(cutoff) };
+     const items = new D1LibraryItemRepository(database); const manager = createDefaultMetadataManager(database); let updated = 0; const failures: Array<{ itemId: string; provider: string }> = [];
+     for (const [index, row] of rows.results.entries()) {
+       await context.throwIfCancelled(); const item = await items.get(itemId(row.id)); if (!item) continue;
+-      const ids = cloudCatalogEnabled() ? { results: await cloudCatalogExternalIds(row.id) } : await database.prepare("SELECT provider, external_id AS externalId FROM external_ids WHERE item_id = ?").bind(row.id).all<{ provider: string; externalId: string }>();
++      const ids = { results: await cloudCatalogExternalIds(row.id) };
+       const result = await manager.refresh(item, { language: "en", signal: context.signal, externalIds: Object.fromEntries(ids.results.map((entry) => [entry.provider, entry.externalId])), mode: "stale-only" });
+       if (result.updated) updated += 1; failures.push(...result.failures.map((entry) => ({ itemId: row.id, provider: entry.provider })));
+       await context.heartbeat((index + 1) / Math.max(1, rows.results.length), `Refreshed metadata for ${index + 1} of ${rows.results.length} items.`);
+@@ -69,7 +61,7 @@ export function createDefaultTaskExecutors(database: D1Database | undefined) {
+   registry.register("events.dispatch", async (_payload, context) => {
+     await context.heartbeat(0.1, "Dispatching the transactional event outbox.");
+     let catalogBridgeUnavailable = false;
+-    if (cloudCatalogEnabled()) { try { await bridgeCatalogEvents(database); } catch { catalogBridgeUnavailable = true; } }
++    try { await bridgeCatalogEvents(database); } catch { catalogBridgeUnavailable = true; }
+     const result = await dispatchOutbox(database, createDefaultEventRegistry(database), 100);
+     await context.heartbeat(0.9, `Published ${result.published} event${result.published === 1 ? "" : "s"}.`);
+     return { ...result, ...(catalogBridgeUnavailable ? { catalogBridgeUnavailable: true } : {}) };
+diff --git a/modules/tasks/readiness.ts b/modules/tasks/readiness.ts
+index efd9e20..c5baf2e 100644
+--- a/modules/tasks/readiness.ts
++++ b/modules/tasks/readiness.ts
+@@ -1,5 +1,4 @@
+ import { ensureNoviSchema } from "../persistence.ts";
+-import { cloudCatalogEnabled } from "../media-items/cloud-catalog.ts";
+ import { jobRpc } from "../jobs/cloud-store.ts";
+ import { cloudEventsEnabled } from "../events/cloud-store.ts";
+ import { cloudPlaybackEnabled } from "../playback/cloud-session-store.ts";
+@@ -21,7 +20,7 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
+   const cloudKeys: ReadinessKey[] = [];
+   if (keys.has("events.dispatch")) {
+     if (cloudEventsEnabled()) cloudKeys.push("events");
+-    if (cloudCatalogEnabled()) cloudKeys.push("catalog");
++    cloudKeys.push("catalog");
+   }
+   if (keys.has("playback.expire-sessions") && cloudPlaybackEnabled()) cloudKeys.push("playback");
+   const cloud = await cloudMaintenanceReadiness(cloudKeys);
+@@ -79,7 +78,7 @@ export async function needsTaskMonitoring(database: D1Database) {
+   const cloud = await cloudMaintenanceReadiness([
+     ...(process.env.NOVI_JOB_STORE === "supabase" ? ["jobs" as const] : []),
+     ...(cloudPlaybackEnabled() ? ["sessions" as const] : []),
+-    ...(cloudEventsEnabled() ? ["event_backlog" as const] : cloudCatalogEnabled() ? ["catalog" as const] : []),
++    ...(cloudEventsEnabled() ? ["event_backlog" as const] : ["catalog" as const]),
+   ]);
+   await ensureNoviSchema(database);
+   if (cloud.jobs || cloud.sessions || cloud.event_backlog || cloud.catalog) return true;
+diff --git a/modules/tasks/registry.ts b/modules/tasks/registry.ts
+index a77feb9..7d720dc 100644
+--- a/modules/tasks/registry.ts
++++ b/modules/tasks/registry.ts
+@@ -1,8 +1,6 @@
+ import type { TaskDefinition } from "./types.ts";
+ 
+ export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "updatedAt">> = [
+-  { taskKey: "architecture.canonical-backfill", name: "Canonical library backfill", description: "Projects legacy media records into canonical items and sources.", defaultTrigger: { manual: true }, enabled: true, maxRuntimeSeconds: 21600, maxAttempts: 3, concurrencyGroup: "architecture" },
+-  { taskKey: "architecture.canonical-verify", name: "Canonical consistency", description: "Compares stored legacy assets with canonical available sources.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 3, concurrencyGroup: "architecture" },
+   { taskKey: "acquisition.tick", name: "Acquisition queue", description: "Advances pending acquisitions.", defaultTrigger: { everySeconds: 15 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 5, concurrencyGroup: "acquisition" },
+   { taskKey: "library.incremental-refresh", name: "Incremental library refresh", description: "Refreshes changed paths only.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 5, concurrencyGroup: "library" },
+   { taskKey: "library.full-reconcile", name: "Full library reconciliation", description: "Reconciles each configured root by generation.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 21600, maxAttempts: 3, concurrencyGroup: "library" },

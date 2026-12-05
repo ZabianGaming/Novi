@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from "react";
 import type { PlaybackContext } from "../playback-history";
 
-type RenewableDelivery = { id: string | null; url: string; delivery?: "torbox-direct" | "novi"; refreshAfterSeconds?: number };
+type RenewableDelivery = { id: string | null; url: string; delivery?: "torbox-direct"; refreshAfterSeconds?: number };
 export type SubtitleState = { url: string | null; status: string; label: string };
 /** `tryAnother` swaps in the next-best provider subtitle; `trying` is true while it loads. */
 export type EnglishSubtitles = SubtitleState & { tryAnother: () => void; canTryAnother: boolean; trying: boolean };
@@ -54,14 +54,12 @@ export function useDeliveryRenewal<T extends RenewableDelivery>(
   }, [sessionDelivery?.id, sessionDelivery?.delivery, sessionDelivery?.refreshAfterSeconds, renewalRevision, renewalRetry, refreshDirect, nextDirectRefresh, setSessionDelivery]);
 }
 
-type SubtitleSource = { torrentId: string | null | undefined; fileId: string | null | undefined; assetId: string | null | undefined; delivery: string | undefined; pending: boolean };
+type SubtitleSource = { torrentId: string | null | undefined; fileId: string | null | undefined; pending: boolean };
 
 function subtitleParameters(context: PlaybackContext, source: SubtitleSource) {
   const parameters = new URLSearchParams({ tvdbId: String(context.tvdbId), mediaType: context.mediaType, title: context.name });
   if (source.torrentId) parameters.set("torrentId", source.torrentId);
   if (source.fileId) parameters.set("fileId", source.fileId);
-  if (source.assetId) parameters.set("assetId", source.assetId);
-  if (!source.assetId && source.delivery !== "novi") parameters.set("delivery", "direct");
   if (context.year) parameters.set("year", context.year);
   if (context.imdbId) parameters.set("imdbId", context.imdbId);
   if (Number.isInteger(context.seasonNumber)) parameters.set("season", String(context.seasonNumber));
@@ -74,7 +72,7 @@ function subtitleParameters(context: PlaybackContext, source: SubtitleSource) {
  * "Try another subtitle" asks the server for the next-best one not yet shown for this file.
  */
 export function useEnglishSubtitles(context: PlaybackContext | null | undefined, source: SubtitleSource): EnglishSubtitles {
-  const { torrentId, fileId, assetId, delivery, pending } = source;
+  const { torrentId, fileId, pending } = source;
   const [subtitle, setSubtitle] = useState<SubtitleState>(() => ({ url: null, label: "English", status: context ? "Finding English subtitles…" : "Playback metadata is unavailable for subtitle search." }));
   const [trying, setTrying] = useState(false);
   const objectUrl = useRef<string | null>(null);
@@ -92,7 +90,7 @@ export function useEnglishSubtitles(context: PlaybackContext | null | undefined,
     if (!context || pending) return;
     const controller = new AbortController();
     tried.current = [];
-    fetch(`/api/v1/subtitles/english?${subtitleParameters(context, { torrentId, fileId, assetId, delivery, pending })}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
+    fetch(`/api/v1/subtitles/english?${subtitleParameters(context, { torrentId, fileId, pending })}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       if (!response.ok) { const problem = await response.json() as { detail?: string }; throw new Error(problem.detail || "English subtitles are unavailable."); }
       show(await response.blob(), response.headers);
     }).catch((error) => { if (!controller.signal.aborted) setSubtitle({ url: null, label: "English unavailable", status: error instanceof Error ? error.message : "English subtitles are unavailable." }); });
@@ -100,11 +98,11 @@ export function useEnglishSubtitles(context: PlaybackContext | null | undefined,
       controller.abort(); retry.current?.abort(); setTrying(false);
       if (objectUrl.current) { URL.revokeObjectURL(objectUrl.current); objectUrl.current = null; }
     };
-  }, [assetId, context, fileId, torrentId, pending, delivery, show]);
+  }, [context, fileId, torrentId, pending, show]);
   const tryAnother = useCallback(() => {
     if (!context || pending || retry.current) return;
     const controller = new AbortController(); retry.current = controller;
-    const parameters = subtitleParameters(context, { torrentId, fileId, assetId, delivery, pending });
+    const parameters = subtitleParameters(context, { torrentId, fileId, pending });
     if (tried.current.length) parameters.set("tried", tried.current.slice(-20).join(","));
     setTrying(true);
     setSubtitle((current) => ({ ...current, status: "Finding another English subtitle…" }));
@@ -115,7 +113,7 @@ export function useEnglishSubtitles(context: PlaybackContext | null | undefined,
       // A failed swap keeps the current subtitle.
       if (!controller.signal.aborted) setSubtitle((current) => ({ ...current, status: error instanceof Error ? error.message : "Another subtitle could not be loaded." }));
     }).finally(() => { if (retry.current === controller) { retry.current = null; setTrying(false); } });
-  }, [assetId, context, delivery, fileId, pending, show, torrentId]);
+  }, [context, fileId, pending, show, torrentId]);
   return { ...subtitle, tryAnother, canTryAnother: Boolean(context && subtitle.url), trying };
 }
 

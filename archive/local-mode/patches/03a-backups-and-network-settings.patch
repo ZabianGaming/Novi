@@ -1,0 +1,271 @@
+diff --git a/app/settings/operations-settings.tsx b/app/settings/operations-settings.tsx
+index 300ee7a..c225f11 100644
+--- a/app/settings/operations-settings.tsx
++++ b/app/settings/operations-settings.tsx
+@@ -2,19 +2,17 @@
+ import { useDeploymentCapabilities } from "../deployment-capabilities";
+ import { useCallback, useEffect, useRef, useState } from "react";
+ import styles from "./settings.module.css";
+-import { NetworkSettings } from "./network-settings";
+ import { DiagnosticsLogs } from "./diagnostics-logs";
+ import { ErrorReports } from "./error-reports";
+ import { createVisiblePoller } from "../visible-poller";
+ import { SettingsPanel, useSettingsPane } from "./settings-workspace";
+ interface Task { taskKey: string; name: string; description: string; enabled: boolean; runnable: boolean; concurrencyGroup: string } interface Run { id: string; taskKey: string; state: string; progress: number }
+-interface Backup { id: string; state: string; sizeBytes: number; reason: string; verifiedAt: string | null; restoredAt: string | null; createdAt: string }
+ interface Health { status: string; checkedAt?: string; dependencies: Array<{ key: string; status: string; required?: boolean; latencyMs?: number; message?: string }> }
+-const hiddenTasks = new Set(["playback.reconcile-transcodes", "jobs.recover-leases", "events.dispatch", "activity.prune", "backup.create", "maintenance.run-due"]);
++const hiddenTasks = new Set(["playback.reconcile-transcodes", "jobs.recover-leases", "events.dispatch", "activity.prune", "maintenance.run-due"]);
+ const cardDependencies = new Set(["database", "media-worker", "source-local", "source-r2", "source-torbox"]);
+ const initialPlayback = { maximumBitRate: 20_000_000, hardwareAcceleration: "auto", hdrToneMapping: true, adaptiveHls: true, maximumTranscodes: 2, cacheHours: 6 };
+ export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
+-  const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [backups,setBackups]=useState<Backup[]>([]);const [health,setHealth]=useState<Health | null>(null);const [playback,setPlayback]=useState(initialPlayback);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
++  const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [health,setHealth]=useState<Health | null>(null);const [playback,setPlayback]=useState(initialPlayback);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
+   const pane = useSettingsPane();
+   const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
+   const playbackLoaded = useRef(false);
+@@ -23,20 +21,17 @@ export function OperationsSettings({ overviewConnections }: { overviewConnection
+     if (!localMaintenance && pane !== "overview" && !(pane === "tasks" && taskMaintenance)) return null;
+     const path = pane === "overview" ? "/api/v1/admin/system/health"
+       : pane === "tasks" ? "/api/v1/admin/tasks"
+-      : pane === "backups" ? "/api/v1/admin/backups"
+       : pane === "playback-transcoding" && !playbackLoaded.current ? "/api/v1/admin/playback/settings" : null;
+     if (!path) return null;
+     try {
+       const response = await fetch(path, { cache: "no-store", signal });
+       if (!response.ok) throw new Error("Unavailable");
+-      const value = await response.json() as { tasks: Task[]; runs: Run[]; health: Health; settings: typeof initialPlayback; backups: Backup[] };
++      const value = await response.json() as { tasks: Task[]; runs: Run[]; health: Health; settings: typeof initialPlayback };
+       if (signal?.aborted) return null;
+       if (pane === "overview") { setHealth(value.health); setHealthError(""); }
+       if (pane === "tasks") { setTasks(value.tasks); setRuns(value.runs); }
+-      if (pane === "backups") setBackups(value.backups);
+       if (pane === "playback-transcoding" && !playbackLoaded.current) { setPlayback(value.settings); playbackLoaded.current = true; }
+       if (pane === "tasks") return value.runs.some(run => !hiddenTasks.has(run.taskKey) && ["queued", "running", "retry"].includes(run.state)) ? 5_000 : 30_000;
+-      if (pane === "backups") return value.backups.some(backup => ["queued", "creating", "verifying", "running"].includes(backup.state)) ? 5_000 : 30_000;
+       return null;
+     } catch (error) {
+       if (!signal?.aborted && pane === "overview") setHealthError("System health could not be loaded. Refresh to retry.");
+@@ -53,14 +48,10 @@ export function OperationsSettings({ overviewConnections }: { overviewConnection
+   async function save(){setMessage("Saving playback settings…");const response=await fetch("/api/v1/admin/playback/settings",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(playback)});setMessage(response.ok?"Playback settings saved.":"Playback settings could not be saved.")}
+   async function run(key:string){const response=await fetch(`/api/v1/admin/tasks/${encodeURIComponent(key)}/runs`,{method:"POST"});setMessage(response.ok?`${key} queued.`:`${key} could not be queued.`);refresh()}
+   async function cancel(runId:string){const response=await fetch(`/api/v1/admin/task-runs/${encodeURIComponent(runId)}`,{method:"DELETE"});setMessage(response.ok?"Task cancellation requested.":"Task could not be cancelled.");refresh()}
+-  async function createBackup(){setMessage("Creating and verifying backup…");const response=await fetch("/api/v1/admin/backups",{method:"POST"});setMessage(response.ok?"Verified backup created.":"Backup creation failed.");refresh()}
+-  async function verifyBackup(id:string){const response=await fetch(`/api/v1/admin/backups/${encodeURIComponent(id)}/verify`,{method:"POST"});setMessage(response.ok?"Backup checksum verified.":"Backup verification failed.");refresh()}
+-  async function restoreBackup(id:string){if(!window.confirm("Restore this backup? Novi creates a safety backup first, then replaces the saved configuration and local records covered by this snapshot. Media files and Supabase data are not restored."))return;const response=await fetch(`/api/v1/admin/backups/${encodeURIComponent(id)}/restore`,{method:"POST",headers:{"x-novi-confirm-restore":"restore"}});setMessage(response.ok?"Backup restored. Restart Novi before resuming playback.":"Restore failed; the active database was retained.");refresh()}
+-  return <><SettingsPanel id="overview"><section className={styles.section} id="overview"><Heading title="Overview" detail="Check server readiness, provider configuration and metadata caching in one place."/><div className={styles.overviewToolbar}><strong>System health: {health?.status ?? "Checking"}</strong><button type="button" onClick={refresh}>Refresh health</button></div>{healthError?<p role="alert">{healthError}</p>:null}<div className={styles.healthCards}>{health?.dependencies.filter(item=>cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}</p>{item.message?<small>{item.message}</small>:null}</div></article>)}</div><div className={styles.connectionList}>{health?.dependencies.filter(item=>!cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}{item.message ? ` · ${item.message}` : ""}</p></div></article>)??<p>Loading system health…</p>}{overviewConnections?.map(item => <article className={styles.storageCard} key={item.name}><span className={item.configured ? styles.statusDot : styles.statusDotOff}/><div><strong>{item.name}</strong><p>{item.detail}</p></div><span>{item.status}</span></article>)}</div></section></SettingsPanel><SettingsPanel id="network-connections"><NetworkSettings /></SettingsPanel>
++  return <><SettingsPanel id="overview"><section className={styles.section} id="overview"><Heading title="Overview" detail="Check server readiness, provider configuration and metadata caching in one place."/><div className={styles.overviewToolbar}><strong>System health: {health?.status ?? "Checking"}</strong><button type="button" onClick={refresh}>Refresh health</button></div>{healthError?<p role="alert">{healthError}</p>:null}<div className={styles.healthCards}>{health?.dependencies.filter(item=>cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}</p>{item.message?<small>{item.message}</small>:null}</div></article>)}</div><div className={styles.connectionList}>{health?.dependencies.filter(item=>!cardDependencies.has(item.key)).map(item=><article className={styles.storageCard} key={item.key}><span className={item.status==="healthy"?styles.statusDot:styles.statusDotOff}/><div><strong>{item.key.replaceAll("-", " ")}</strong><p>{item.status}{item.latencyMs!==undefined?` · ${item.latencyMs} ms`:""}{item.required === false ? " · Optional" : ""}{item.message ? ` · ${item.message}` : ""}</p></div></article>)??<p>Loading system health…</p>}{overviewConnections?.map(item => <article className={styles.storageCard} key={item.name}><span className={item.configured ? styles.statusDot : styles.statusDotOff}/><div><strong>{item.name}</strong><p>{item.detail}</p></div><span>{item.status}</span></article>)}</div></section></SettingsPanel>
+   <SettingsPanel id="playback-transcoding"><section className={styles.section} id="playback-transcoding"><Heading title="Playback & Transcoding" detail="Device negotiation selects Direct Play, remux, audio conversion, or video conversion."/><div className={styles.opsForm}><label>Maximum streaming bitrate<input type="number" value={playback.maximumBitRate} onChange={event=>setPlayback({...playback,maximumBitRate:Number(event.target.value)})}/></label><label>Hardware acceleration<select value={playback.hardwareAcceleration} onChange={event=>setPlayback({...playback,hardwareAcceleration:event.target.value})}>{["auto","software","nvenc","qsv","vaapi","videotoolbox","amf"].map(value=><option key={value}>{value}</option>)}</select></label><label>Concurrent transcodes<input type="number" min="1" max="16" value={playback.maximumTranscodes} onChange={event=>setPlayback({...playback,maximumTranscodes:Number(event.target.value)})}/></label><label>Cache retention hours<input type="number" min="1" max="168" value={playback.cacheHours} onChange={event=>setPlayback({...playback,cacheHours:Number(event.target.value)})}/></label><label className={styles.opsCheck}><input type="checkbox" checked={playback.adaptiveHls} onChange={event=>setPlayback({...playback,adaptiveHls:event.target.checked})}/>Adaptive HLS</label><label className={styles.opsCheck}><input type="checkbox" checked={playback.hdrToneMapping} onChange={event=>setPlayback({...playback,hdrToneMapping:event.target.checked})}/>HDR tone mapping</label><button type="button" onClick={()=>void save()}>Save playback settings</button></div></section></SettingsPanel>
+ 
+   <SettingsPanel id="tasks"><section className={styles.section} id="tasks"><Heading title="Tasks" detail="Run available maintenance tasks and cancel active work. Planned tasks are marked as future features."/><div className={styles.opsList}>{tasks.filter(task=>!hiddenTasks.has(task.taskKey)).map(task=>{const active=runs.find(run=>run.taskKey===task.taskKey&&["queued","running","retry"].includes(run.state));return <article key={task.taskKey}><div><strong>{task.name}</strong><p>{task.description} · {task.concurrencyGroup}{active?` · ${active.state} ${Math.round(active.progress*100)}%`:""}</p></div>{!task.runnable?<span className={styles.futureFeature}>Future feature</span>:active?<button type="button" onClick={()=>void cancel(active.id)}>Cancel</button>:<button type="button" onClick={()=>void run(task.taskKey)}>Run</button>}</article>})}</div></section></SettingsPanel>
+-  <SettingsPanel id="backups"><section className={styles.section} id="backups"><Heading title="Config Backups" detail="Checksum-verified snapshots of selected server configuration and local catalog records. This is not a full-server or Supabase backup."/><div className={styles.backupCoverage}><p><strong>Included:</strong> saved server configuration, search profiles, indexer settings, retention policies, and selected library, acquisition and device records. Media files remain in place; only their database references are saved.</p><p><strong>Not included:</strong> media files, Supabase accounts, display names, streaming preferences, cloud watch history, watchlists, playlists or audiobook progress. Environment files, the configuration encryption key, transcode caches, task history and diagnostic logs are also excluded.</p><p><strong>Restore:</strong> verifies the checksum, creates a safety backup, and replaces the local records covered by the snapshot. Restart Novi afterward. Download a copy to keep it safe if this server or its disk is lost; backups stored here share the server’s database.</p><p><strong>Moving servers:</strong> preserve your environment configuration and the same NOVI_CONFIG_ENCRYPTION_KEY separately to unlock saved credentials. Config Backups do not replace a separate Supabase backup.</p></div><div className={`${styles.opsForm} ${styles.backupToolbar}`}><button type="button" onClick={()=>void createBackup()}>Create verified backup</button></div><div className={styles.opsList}>{backups.length?backups.map(backup=><article key={backup.id}><div><strong>{new Date(backup.createdAt).toLocaleString()} · {backup.state}</strong><p>{backup.reason} · {(backup.sizeBytes/1024).toFixed(1)} KB{backup.restoredAt?` · restored ${new Date(backup.restoredAt).toLocaleString()}`:""}</p></div><div className={styles.backupActions}><a href={`/api/v1/admin/backups/${encodeURIComponent(backup.id)}`}>Download</a><button type="button" onClick={()=>void verifyBackup(backup.id)}>Verify</button><button type="button" disabled={backup.state!=="verified"} onClick={()=>void restoreBackup(backup.id)}>Restore</button></div></article>):<p>No backups have been created yet.</p>}</div></section></SettingsPanel>
+   <SettingsPanel id="diagnostics"><ErrorReports /><DiagnosticsLogs /></SettingsPanel>{message?<p className={styles.message} role="status">{message}</p>:null}</>;
+ }
+ function Heading({title,detail}:{title:string;detail:string}){return <div className={styles.heading}><div><h2>{title}</h2></div><span>{detail}</span></div>}
+diff --git a/app/settings/settings-workspace.tsx b/app/settings/settings-workspace.tsx
+index efac1dc..6e366e4 100644
+--- a/app/settings/settings-workspace.tsx
++++ b/app/settings/settings-workspace.tsx
+@@ -6,14 +6,14 @@ import styles from "./settings-workspace.module.css";
+ import { preventIndirectTextFieldFocus } from "./text-field-focus";
+ 
+ const groups = [
+-  { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"], ["network-connections", "Network & connections"]] },
++  { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"]] },
+   { name: "Library", items: [["curated-links", "Saved versions"]] },
+   { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Playback quality"]] },
+   { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
+-  { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"], ["backups", "Config Backups"]] },
++  { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"]] },
+   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
+ ] as const;
+-export const localSettingsPanes = new Set(["network-connections", "playback-transcoding", "tasks", "backups"]);
++export const localSettingsPanes = new Set(["playback-transcoding", "tasks"]);
+ const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
+ const ActivePane = createContext("overview");
+ const legacyPanes: Record<string, string> = { storage: "curated-links", library: "curated-links", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index 519f63e..8422a88 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -10,7 +10,7 @@ export function deploymentMode(environment: Record<string, string | undefined> =
+ export const CLOUD_OPERATIONAL_STORES = [
+   "NOVI_CONFIGURATION_STORE", "NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE",
+   "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
+-  "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE", "NOVI_BACKUP_STORE",
++  "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE",
+ ] as const;
+ 
+ /** Do not silently fall back to a local database in an explicitly cloud deployment. */
+diff --git a/modules/settings/runtime-configuration.ts b/modules/settings/runtime-configuration.ts
+index 3ec4bb9..08bd6c3 100644
+--- a/modules/settings/runtime-configuration.ts
++++ b/modules/settings/runtime-configuration.ts
+@@ -51,7 +51,7 @@ const FAILED_REFRESH_RETRY_MS = 10_000;
+ const cloudIdentity = {};
+ let configurationRevision = 0;
+ function usesCloudBootstrap() {
+-  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE", "NOVI_BACKUP_STORE"].some((key) => process.env[key] === "supabase");
++  return cloudConfigurationEnabled() || ["NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE", "NOVI_JOB_STORE", "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE"].some((key) => process.env[key] === "supabase");
+ }
+ 
+ export class RuntimeConfigurationError extends Error {
+diff --git a/modules/tasks/default-executors.ts b/modules/tasks/default-executors.ts
+index 197b401..2746caf 100644
+--- a/modules/tasks/default-executors.ts
++++ b/modules/tasks/default-executors.ts
+@@ -87,6 +87,5 @@ export function createDefaultTaskExecutors(database: D1Database | undefined) {
+     const { runMaintenanceTick } = await import("../maintenance/trigger.ts");
+     return runMaintenanceTick({ maxBatches: 5, signal: context.signal });
+   });
+-  registry.register("backup.create", async (_payload, context) => { await context.heartbeat(0.1, "Creating a verified server backup."); const { BackupService } = await import("../backups/service.ts"); const service = new BackupService(database); const backup = await service.create("scheduled"); const pruned = await service.prune(10); return { id: backup?.id, state: backup?.state, pruned }; });
+   return registry;
+ }
+diff --git a/modules/tasks/registry.ts b/modules/tasks/registry.ts
+index 6c4c581..a77feb9 100644
+--- a/modules/tasks/registry.ts
++++ b/modules/tasks/registry.ts
+@@ -18,7 +18,6 @@ export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "up
+   { taskKey: "events.dispatch", name: "Dispatch events", description: "Delivers transactional outbox events to registered consumers.", defaultTrigger: { everySeconds: 5 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 8, concurrencyGroup: "events" },
+   { taskKey: "activity.prune", name: "Retention maintenance", description: "Runs one bounded batch per enabled retention scope.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 1, concurrencyGroup: "maintenance" },
+   { taskKey: "maintenance.run-due", name: "Scheduled maintenance", description: "Runs due housekeeping tasks (Settings > Scheduled maintenance) in the 3–6 AM Eastern window.", defaultTrigger: { everySeconds: 900 }, enabled: true, maxRuntimeSeconds: 600, maxAttempts: 1, concurrencyGroup: "housekeeping" },
+-  { taskKey: "backup.create", name: "Verified server backup", description: "Creates and verifies a versioned metadata and settings backup.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 900, maxAttempts: 3, concurrencyGroup: "backup" },
+ ];
+ 
+ export function taskDefinition(taskKey: string) { return DEFAULT_TASKS.find((task) => task.taskKey === taskKey) ?? null; }
+diff --git a/tests/cloud-deployment-boundaries.test.mjs b/tests/cloud-deployment-boundaries.test.mjs
+index a46fd2f..d213642 100644
+--- a/tests/cloud-deployment-boundaries.test.mjs
++++ b/tests/cloud-deployment-boundaries.test.mjs
+@@ -86,7 +86,7 @@ test("cloud settings navigation omits local panes and stale local pane children
+     "../deployment-capabilities": { useDeploymentCapabilities: () => deploymentCapabilities() },
+     "./settings-workspace.module.css": { default: {} },
+     "./text-field-focus": { preventIndirectTextFieldFocus },
+-    react: { createContext: () => ({ Provider: "context" }), useContext: () => "backups", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "backups" },
++    react: { createContext: () => ({ Provider: "context" }), useContext: () => "playback-transcoding", useEffect() {}, useRef: () => ({ current: null }), useSyncExternalStore: () => "playback-transcoding" },
+     "react/jsx-runtime": { jsx, jsxs: jsx },
+   };
+   const context = { exports: {}, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
+@@ -97,7 +97,7 @@ test("cloud settings navigation omits local panes and stale local pane children
+   function walk(node) { if (!node || typeof node !== "object") return; if (Array.isArray(node)) return node.forEach(walk); if (node.type === "a") hrefs.push(node.props.href); walk(node.props?.children); }
+   walk(tree);
+   assert.ok(hrefs.includes("#torbox") && hrefs.includes("#profiles"));
+-  for (const pane of ["network-connections", "playback-transcoding", "tasks", "backups"]) {
++  for (const pane of ["playback-transcoding", "tasks"]) {
+     assert.ok(!hrefs.includes(`#${pane}`));
+     assert.equal(context.exports.SettingsPanel({ id: pane, children: "must never mount" }), null);
+   }
+diff --git a/tests/cloud-job-queues.test.mjs b/tests/cloud-job-queues.test.mjs
+index c037253..86e3b09 100644
+--- a/tests/cloud-job-queues.test.mjs
++++ b/tests/cloud-job-queues.test.mjs
+@@ -145,7 +145,7 @@ test("cloud task runner and all queue consumers use authoritative PostgreSQL wit
+     await t.test("scheduler, manual enqueue, worker, admin reads and durable metrics select cloud", async () => {
+       process.env.NOVI_EVENT_STORE = "supabase"; process.env.NOVI_CATALOG_STORE = "supabase";
+       await seedTaskDefinitions(local);
+-      assert.equal((await listTaskDefinitions(local)).length, 18);
++      assert.equal((await listTaskDefinitions(local)).length, 17);
+       const registry = new TaskExecutorRegistry().register("events.dispatch", async (payload, context) => { await context.heartbeat(0.5); return payload; });
+       const now = new Date();
+       const before = await scalar("select count(*)::integer as value from novi_job_runs");
+diff --git a/tests/cloud-maintenance.test.mjs b/tests/cloud-maintenance.test.mjs
+index 04dff17..5e74be9 100644
+--- a/tests/cloud-maintenance.test.mjs
++++ b/tests/cloud-maintenance.test.mjs
+@@ -154,7 +154,7 @@ test("cloud task administration preserves owner authorization, filters local exe
+     "@/modules/runtime": { getRuntimeBindings },
+     "@/modules/tasks/default-executors": { createDefaultTaskExecutors: () => createCloudTaskExecutors() },
+     "@/modules/tasks/registry": { taskDefinition },
+-    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), taskDefinition("backup.create")], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
++    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), taskDefinition("trickplay.generate")], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
+   };
+   async function compile(path) {
+     const context = { exports: {}, crypto, Response, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
+@@ -168,7 +168,7 @@ test("cloud task administration preserves owner authorization, filters local exe
+   actor = { admin: false }; assert.equal((await invoke("events.dispatch")).status, 403); assert.equal(writes, 0);
+   actor = { admin: true };
+   const body = await (await list.GET()).json(); assert.deepEqual(body.tasks.map(task => task.taskKey), ["events.dispatch"]);
+-  assert.equal((await invoke("backup.create")).status, 409); assert.equal(writes, 0);
++  assert.equal((await invoke("trickplay.generate")).status, 409); assert.equal(writes, 0);
+   assert.equal((await invoke("events.dispatch")).status, 202); assert.equal(writes, 1);
+   process.env.NOVI_DEPLOYMENT_ENVIRONMENT = "preview";
+   assert.equal((await invoke("events.dispatch")).status, 503); assert.equal(writes, 1);
+diff --git a/tests/events-tasks-v2.test.mjs b/tests/events-tasks-v2.test.mjs
+index 153fc19..1bc35ea 100644
+--- a/tests/events-tasks-v2.test.mjs
++++ b/tests/events-tasks-v2.test.mjs
+@@ -48,7 +48,7 @@ test("device installation ids are scoped to their owning user", async () => {
+ 
+ test("Tasks v2 seeds definitions, enforces monotonic progress, and observes cancellation", async () => {
+   const { database, close } = await fixture(); try {
+-    await seedTaskDefinitions(database); assert.equal((await database.prepare("SELECT count(*) AS count FROM task_definitions").first()).count, 18);
++    await seedTaskDefinitions(database); assert.equal((await database.prepare("SELECT count(*) AS count FROM task_definitions").first()).count, 17);
+     const completed = await runDurableTask(database, { taskKey: "media.probe", idempotencyKey: "one" }, async ({ heartbeat }) => { await heartbeat(0.8); await heartbeat(0.2); return { ok: true }; });
+     assert.equal((await database.prepare("SELECT progress FROM job_runs WHERE id=?").bind(completed.id).first()).progress, 1);
+     await assert.rejects(runDurableTask(database, { taskKey: "media.probe", idempotencyKey: "two" }, async ({ throwIfCancelled }) => { const row = await database.prepare("SELECT id FROM job_runs WHERE idempotency_key='two'").first(); await requestTaskCancellation(database, row.id); await throwIfCancelled(); }), TaskCancelledError);
+diff --git a/tests/idle-network.test.mjs b/tests/idle-network.test.mjs
+index 2760d8d..5bab4b1 100644
+--- a/tests/idle-network.test.mjs
++++ b/tests/idle-network.test.mjs
+@@ -68,7 +68,7 @@ function operationsFixture() {
+   };
+   const environment = { exports: {}, require: name => { assert.ok(name in dependencies, name); return dependencies[name]; }, fetch: async (path, options) => {
+     calls.push({ path, signal: options.signal });
+-    return Response.json({ tasks: [], runs: [{ state: active ? "running" : "completed" }], health: { status: "healthy", dependencies: [] }, settings: { maximumBitRate: 1234 }, backups: [] });
++    return Response.json({ tasks: [], runs: [{ state: active ? "running" : "completed" }], health: { status: "healthy", dependencies: [] }, settings: { maximumBitRate: 1234 } });
+   } };
+   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../app/settings/operations-settings.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText, environment);
+   const render = () => { si = ri = ei = ci = 0; return environment.exports.OperationsSettings({}); };
+@@ -83,8 +83,7 @@ test("settings fetch only the selected pane, never open an event stream, and pol
+   f.pane("tasks"); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/tasks");
+   await b.advance(29999); assert.equal(f.calls.length, 2); f.active(true); await b.advance(1); await b.advance(5000); assert.equal(f.calls.length, 4);
+   b.document.hidden = true; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(120000); assert.equal(f.calls.length, 4);
+-  f.pane("backups"); await b.advance(0); assert.equal(f.calls.length, 4);
+-  b.document.hidden = false; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/backups");
++  b.document.hidden = false; b.document.dispatchEvent(new Event("visibilitychange")); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/tasks");
+   f.pane("playback-transcoding"); await b.advance(0); assert.equal(f.calls.at(-1).path, "/api/v1/admin/playback/settings");
+   const count = f.calls.length; f.pane("profiles"); await b.advance(0); f.pane("playback-transcoding"); await b.advance(0); assert.equal(f.calls.length, count, "preserve the loaded playback form and unsaved edits");
+ });
+diff --git a/tests/playlists.test.mjs b/tests/playlists.test.mjs
+index 95799c1..3aa236e 100644
+--- a/tests/playlists.test.mjs
++++ b/tests/playlists.test.mjs
+@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
+ import { join } from "node:path";
+ import { test } from "node:test";
+ import { createLocalD1 } from "../services/local-d1.mjs";
+-import { BackupService } from "../modules/backups/service.ts";
+ import { addPlaylistItem, createPlaylist, deletePlaylist, getPlaylist, listPlaylists, removePlaylistItem, renamePlaylist, validateItem, validateName } from "../modules/playlists/store.ts";
+ 
+ const item = { mediaType: "movie", mediaId: "123", title: "Test movie", imageUrl: "https://example.com/poster.jpg", year: "2026", overview: "Test synopsis" };
+@@ -29,11 +28,9 @@ test("playlists persist, isolate users, deduplicate items and delete children",
+     const saved = await getPlaylist("alice",alice.id); assert.equal(saved.playlist.name,"Keep forever"); assert.equal(saved.items[0].overview,item.overview);
+     await addPlaylistItem("alice",alice.id,{...item,mediaType:"series"});
+     await removePlaylistItem("alice",alice.id,item); assert.equal((await getPlaylist("alice",alice.id)).items[0].mediaType,"series");
+-    const backups = new BackupService(database); const backup = await backups.create("test","alice");
+     await deletePlaylist("alice",alice.id);
+     assert.equal((await database.prepare("SELECT COUNT(*) AS count FROM user_playlist_items WHERE playlist_id=?").bind(alice.id).first()).count,0);
+     await assert.rejects(getPlaylist("alice",alice.id),missing); assert.equal((await listPlaylists("bob")).length,1);
+-    await backups.restore(backup.id,"alice"); assert.equal((await getPlaylist("alice",alice.id)).items[0].mediaType,"series");
+     await assert.rejects(createPlaylist("","Denied"),(error)=>error.status===401);
+   } finally { globalThis.__NOVI_RUNTIME_BINDINGS__ = previous; database.close(); await rm(root,{recursive:true,force:true}); }
+ });
+diff --git a/tests/rendered-html.test.mjs b/tests/rendered-html.test.mjs
+index c01da63..7b4926a 100644
+--- a/tests/rendered-html.test.mjs
++++ b/tests/rendered-html.test.mjs
+@@ -760,10 +760,10 @@ test("renders an accessible server configuration page", async () => {
+   const visiblePanes = document.querySelectorAll('[role="region"]').filter((pane) => pane.getAttribute("aria-label") !== "Diagnostic log records" && !pane.hasAttribute("hidden"));
+   assert.equal(visiblePanes.length, 1);
+   assert.equal(visiblePanes[0].getAttribute("aria-label"), "Overview");
+-  const backupsPane = document.querySelector('[role="region"][aria-label="Config Backups"]');
+-  assert.ok(backupsPane, "Config Backups must have a named settings region");
+-  assert.ok(backupsPane.hasAttribute("hidden"));
+-  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#backups"]').textContent, "Config Backups");
++  const tasksPane = document.querySelector('[role="region"][aria-label="Tasks"]');
++  assert.ok(tasksPane, "Tasks must have a named settings region");
++  assert.ok(tasksPane.hasAttribute("hidden"));
++  assert.equal(document.querySelector('nav[aria-label="Settings sections"] a[href="#tasks"]').textContent, "Tasks");
+   assert.match(html, /Local profiles/);
+   assert.match(html, /Configure Supabase/);
+   assert.match(html, /Add a local profile/);

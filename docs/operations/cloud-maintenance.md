@@ -14,13 +14,12 @@ foreground/reopen-driven; maintenance never searches for or imports media.
 1. Apply `supabase/migrations/202610240001_cloud_maintenance.sql` after the existing
    migrations. It adds bounded session expiry and bounds lease recovery to 100
    rows per recovery RPC, including recovery inside an atomic claim.
-2. Keep all nine operational stores on Supabase, with stable `NOVI_SERVER_ID`,
-   deployment credentials and the original `NOVI_CONFIG_ENCRYPTION_KEY`.
+2. Keep a stable `NOVI_SERVER_ID`, the deployment credentials and the original
+   `NOVI_CONFIG_ENCRYPTION_KEY`. All server data lives in Supabase.
 3. Configure deployment-only values:
 
 | Variable | Production | Isolated preview |
 |---|---|---|
-| `NOVI_DEPLOYMENT_MODE` | `cloud` | `cloud` |
 | `NOVI_CLOUD_MAINTENANCE_ENABLED` | `true` when ready | Leave unset unless testing maintenance |
 | `NOVI_DEPLOYMENT_ENVIRONMENT` | `production` | `preview` |
 | `NOVI_PRODUCTION_SERVER_ID` | Production namespace | Production namespace, for comparison |

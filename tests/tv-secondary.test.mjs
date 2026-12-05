@@ -6,15 +6,11 @@ import ts from "typescript";
 import React from "react";
 import * as jsx from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { searchHref } from "../app/tv/secondary-model.ts";
 import { installedWebosBack } from "../app/tv/webos.ts";
 async function load(path,deps={}){
   const exports={};const code=ts.transpileModule(await readFile(new URL(`../${path}`,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
   vm.runInNewContext(code,{exports,require:name=>{if(name==='react')return React;if(name==='react/jsx-runtime')return jsx;if(name.endsWith('.module.css'))return {default:new Proxy({},{get:(_,key)=>key})};assert.ok(name in deps,name);return deps[name];},URLSearchParams,console,process:{env:{}}});return exports;
 }
-test('TV search links keep the query and offset bounded',()=>{
-  assert.equal(searchHref(' title ',9999),'/tv?view=search&q=title&offset=420');
-});
 const controls=await load('app/tv/controls.tsx',{'./icons':{TvIcon:()=>null}});
 const render=(component,props)=>renderToStaticMarkup(jsx.jsx(component,props));
 test('TV sign-in uses the shared auth handler, large fields and owner-facing setup recovery',async()=>{

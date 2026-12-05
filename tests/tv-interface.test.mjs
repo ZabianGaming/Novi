@@ -6,7 +6,7 @@ import ts from "typescript";
 import React from "react";
 import * as jsx from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { tvView, boundedPage, isTvInterface, tvTitleHref } from "../app/tv/interface-model.ts";
+import { isTvInterface, tvTitleHref } from "../app/tv/interface-model.ts";
 
 const css = { default: new Proxy({}, { get: (_, key) => `tv_${key}` }) };
 async function load(path, dependencies) {
@@ -15,11 +15,9 @@ async function load(path, dependencies) {
   vm.runInNewContext(code, { exports, require: name => { if(name==="next/link")return {default:({children,prefetch,...props})=>{assert.equal(prefetch,false);return jsx.jsx("a",{...props,children});}}; if (name === "react") return React; if (name === "react/jsx-runtime") return jsx; if (name.endsWith(".module.css")) return css; assert.ok(name in dependencies, name); return dependencies[name]; }, Object, Number, URLSearchParams, Promise, console });
   return exports;
 }
-test("TV route helpers keep links, episode context and pagination within bounded TV pages", () => {
-  assert.equal(tvView("search"), "search"); assert.equal(tvView("__proto__"), "home");
+test("TV route helpers recognise TV paths and keep episode context in title links", () => {
   assert.equal(isTvInterface("/tv/title/movie/1"), true); assert.equal(isTvInterface("/tv-tools"), false);
   assert.equal(tvTitleHref({ mediaType: "series", tvdbId: 42 }, { seasonNumber: 0, episodeNumber: 2 }), "/tv/title/series/42?season=0&episode=2");
-  assert.equal(boundedPage("999999"), 420); assert.equal(boundedPage("-1"), 0); assert.equal(boundedPage("1e9"), 0);
 });
 
 test("TV entry preserves views and searches in the shared client after authentication", async () => {

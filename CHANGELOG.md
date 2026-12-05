@@ -1,5 +1,128 @@
 # Changelog
 
+## 2026-12-04 - Archive the local media server (local mode removal, part 1)
+
+- Moved the original self-hosted pieces into `archive/local-mode/`: the Node
+  media worker and its FFmpeg pipeline, the Windows installer, the local start
+  scripts and their 17 test files. The hosted app does not use any of them.
+- Removed the `dev`, `start`, `build:standalone` and `build:windows` scripts and
+  the `concurrently` dependency. Changes are checked on preview instead.
+- CI no longer installs FFmpeg, since no remaining test runs it.
+- The README now describes the hosted app only; the original is archived.
+- Archived the local-only API routes and pages (local library, worker MP4
+  exports, compatible HLS, worker ticks, audiobook requests and the audiobook
+  player) and the title-page library status, keep-on-disk controls and
+  Settings → Folders & naming. All of these were already blocked or hidden in
+  the hosted app. Books now says playback is unavailable instead of "requires
+  a local Novi server", and admins no longer see an empty "Season options"
+  section on series pages.
+- Removed the local library paths from Watch Now and the acquisition service
+  (local file lookup, library imports, keep-on-disk queueing and the worker
+  tick), and archived the library folder, naming and settings modules and
+  audiobook requests. Hosted Watch Now is unchanged.
+- Playlists, watchlist, playback progress, Continue Watching and audiobook
+  follows and progress now only use Supabase; their local SQLite copies are
+  gone. Tests run these features against the real Supabase migrations through a
+  new PGlite-backed Supabase test fixture, so they check the code production
+  runs, including row-level security.
+- Activity, playback diagnostics and error reports are stored only in Supabase.
+- Playback sessions and registered devices are stored only in Supabase.
+- Archived the local SQLite schema and driver, the media worker's FFprobe and
+  FFmpeg helpers, and the unused Cloudflare `DB`/`MEDIA` binding hand-off. The
+  leftover database argument is gone from the Supabase stores, whose classes are
+  renamed from `D1*` to `Supabase*`. Continue Watching and the TV play button no
+  longer check for episodes stored on a local disk, and the Playback quality and
+  Settings modules report healthy again when Supabase is configured. The local
+  mode removal plan is complete and moved to `docs/archive/local-mode/`.
+- Removed the local/cloud switch (`NOVI_DEPLOYMENT_MODE`): Novi always behaves
+  as the hosted app. Hosted Workers are recognised by `NOVI_DEPLOYMENT_ENVIRONMENT`
+  (preview or production), which also keeps the test sign-in bypass off there.
+  The request guard for archived local routes, the local health checks, the
+  media worker client and the local and R2 media source providers are gone.
+  Settings → Logs no longer requests the transcode and metrics feeds, and the
+  metrics endpoint is archived. Indexers must always be public HTTPS endpoints.
+- Background jobs and events run only on Supabase. `NOVI_JOB_STORE`,
+  `NOVI_EVENT_STORE` and the startup check for store variables are gone, as no
+  store has a local option any more. The task list holds only the three hosted
+  tasks (expire playback sessions, dispatch events, retention maintenance).
+  Archived the local task executors, the SQLite event outbox, the library
+  acquisition queue and the media worker wake-up. Hosted behaviour is unchanged.
+- Search profiles, indexer settings and the shared indexer search cache are
+  stored only in Supabase. Keep-on-disk retention policies, which only the
+  local library used, are archived with the one-off search profile import.
+- Archived helpers nothing used any more (library import roll-up, the local
+  acquisition queue, season file selection, audiobook download matching,
+  download tickets and the MP4 save link) and removed the unused R2 subtitle
+  cache.
+- Removed Novi's own media relay and conversion ("Novi delivery"), which the
+  hosted app never used: playback always streams directly from TorBox. The
+  TorBox "stream directly" switch and Settings → Playback & transcoding are
+  gone, and the player no longer offers "Try streaming through Novi".
+- The catalog, media sources and saved playback versions are stored only in
+  Supabase. The local legacy-library backfill and the one-off catalog and
+  source import scripts are archived. Hosted behaviour is unchanged.
+- Server settings (provider credentials and preferences) are stored only in
+  Supabase; the local SQLite copy and the one-off settings import script are
+  gone. Hosted behaviour is unchanged.
+- Archived Config Backups and Settings → Network & connections, both local-server
+  features that were hidden in the hosted app. Hosted data is backed up by
+  Supabase.
+
+## 2026-12-03 - Test suite triage
+
+- The merge checks run test files in parallel, skip real Supabase retry
+  delays in outage tests and start each test database from a pre-initialised
+  template. Tests take about 56s on the CI runner instead of about 4 minutes.
+  `npm run test:serial` keeps the old one-at-a-time run for debugging.
+- CI installs FFmpeg in the background while `npm ci` and `tsc` run, instead
+  of waiting about 37s for it before they start.
+- Removed code that retired features left behind, with the 13 tests that
+  covered it: the old React TV home cache and route helpers, the settings
+  event feed's client reader, and unused HLS ladder, trickplay and
+  reconciliation helpers. On TV, a page restored with Back now reloads
+  directly. It already reloaded, because nothing handled the in-place refresh
+  any more.
+- Added a test suite triage (`docs/planning/test-suite-triage-2026-12-03.md`)
+  with timings, the FFmpeg review and remaining follow-ups.
+- Added an inventory for removing local (self-hosted) mode
+  (`docs/planning/local-mode-removal-2026-12-04.md`). Nothing removed yet.
+
+## 2026-12-01 - Match releases by TheTVDB title aliases; prefer season packs
+
+- Background next-episode preparation now switches to a cached season pack
+  when one fits your playback profile. The pack check demanded files within
+  a few percent of the ideal size, so real packs never qualified (all nine
+  cached Lioness S02 packs were rejected) and every episode was added on its
+  own. Each pack file now only needs to be between half and twice the size
+  target, not SD (1080p or better on Cinema), and match the HDR preference.
+- Each pack file is now sized against its own episode's runtime. Every file
+  was judged by the next episode's runtime, so a long finale looked oversized:
+  the only Lioness S03 pack playable in Chrome on Balanced was rejected for
+  its 70-minute episode 8.
+- Among qualifying packs, Novi picks the one that plays most directly on the
+  device and fits the size target best, rather than the first search result.
+- Pack and next-episode searches resolve a few link-only results (2 hosted,
+  4 local) to magnets, so those releases are cache-checked too.
+- Packs for a season that is still airing are no longer rejected for missing
+  episodes that have not aired yet.
+- When background preparation moves a season onto a pack, it marks the
+  single-episode torrents Novi added for those episodes as superseded. The
+  weekly "Remove unused TorBox downloads" run removes them without the usual
+  14-day wait, unless someone watched through them in the last day. Saved
+  versions, default sources, AirLock and torrents added outside Novi stay
+  protected. Needs migration 202612010001.
+
+- Automatic playback search now accepts releases named after any English
+  TheTVDB alias, not only the primary title. "Lioness" now finds the
+  "Special Ops Lioness" episodes and cached season packs it used to discard
+  as the wrong show, matching what manual search in Settings showed.
+- When an alias shares no search words with the primary title, Novi also
+  searches by the alias. Hosted Novi does this only after the primary search
+  returns nothing, to stay within Workers Free request limits.
+- Aliases come from the cached English translation the title page already
+  loads; if TheTVDB is slow or unavailable, playback matches on the primary
+  title as before.
+
 ## 2026-11-30 - TV updates through Homebrew Channel
 
 - On rooted LG TVs with Homebrew Channel, Settings → Check for Updates now asks
@@ -445,7 +568,6 @@
   and lifts captions above the controls while they are visible. iOS native video
   full screen keeps native captions.
 
-
 ## 2026-11-18 - Remove orphaned saved sources
 
 - Add the scheduled maintenance task "Remove orphaned saved sources" (issue #28),
@@ -648,7 +770,6 @@
   by edition, file size and episode information. Filenames no longer require
   expanding a details control.
 
-
 ## 2026-11-16 - Version Manager layout and task tabs
 
 - Catalog matches use consistently sized title cards without the redundant action
@@ -667,7 +788,6 @@
   and a clickable help marker. Pending changes can be checked with the same button.
   Remove raw technical details from the manager.
 
-
 ## 2026-11-16 - Guided Version Manager UI (issue #27)
 
 - Saved versions now starts with a catalog title search and opens a title-specific
@@ -683,7 +803,6 @@
   A failed preference update after a successful mapping save can be retried without
   submitting the mapping again. Closing a draft asks before discarding changes.
 - Existing APIs, playback rules, automatic picks and data schema are unchanged.
-
 
 ## 2026-11-16 - Saved media versions: initial implementation (issue #27)
 
@@ -1610,13 +1729,11 @@
 - Pause polling off-screen, stop on expiry/approval, and reject stale phone-account approvals.
 - Build standalone IPK 0.6.18; QR login stays disabled and the migration remains manual until session exchange is ready.
 
-
 ## 2026-11-05 - TV QR sign-in backend foundation
 
 - Add disabled-by-default pairing creation, status, phone approval, and cancellation APIs with separate TV/phone credentials.
 - Prepare a manual Supabase migration with environment isolation, atomic approval, expiry, persistent rate limits, and restricted grants.
 - Keep session exchange and QR login screens deferred; existing sign-in stays unchanged.
-
 
 ## 2026-11-05 - Shared packaged and browser TV interface
 
@@ -1624,7 +1741,6 @@
 - Keep website cookie sign-in separate from IPK bearer sessions and protect against cross-site writes and changed accounts.
 - Preserve TV view/search/title links and automatically enter TV Home on detected TV browsers.
 - Revalidate shared UI assets without downloading unchanged files; build standalone IPK 0.6.17.
-
 
 ## 2026-11-05 - Standalone TV white focus and active icons
 

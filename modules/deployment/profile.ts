@@ -1,28 +1,14 @@
-type DeploymentMode = "local" | "cloud";
-
-/** Deployment-only switch. Supabase-backed local servers remain local by default. */
-export function deploymentMode(environment: Record<string, string | undefined> = process.env): DeploymentMode {
-  const mode = environment.NOVI_DEPLOYMENT_MODE ?? "local";
-  if (mode !== "local" && mode !== "cloud") throw new Error("NOVI_DEPLOYMENT_MODE must be local or cloud.");
-  return mode;
+/** True on the hosted Workers (preview and production), whose generated profile
+ * sets NOVI_DEPLOYMENT_ENVIRONMENT. False in tests and local tooling, which may
+ * use the test sign-in bypass. */
+export function hostedDeployment(environment: Record<string, string | undefined> = process.env) {
+  return environment.NOVI_DEPLOYMENT_ENVIRONMENT === "preview" || environment.NOVI_DEPLOYMENT_ENVIRONMENT === "production";
 }
 
-export const CLOUD_OPERATIONAL_STORES = [
-  "NOVI_CONFIGURATION_STORE", "NOVI_CATALOG_STORE", "NOVI_SOURCE_STORE",
-  "NOVI_PLAYBACK_STORE", "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
-  "NOVI_EVENT_STORE", "NOVI_ACTIVITY_STORE", "NOVI_BACKUP_STORE",
-] as const;
-
-/** Do not silently fall back to a local database in an explicitly cloud deployment. */
-export function assertCloudOperationalStores(environment: Record<string, string | undefined> = process.env) {
-  const missing = CLOUD_OPERATIONAL_STORES.filter(key => environment[key] !== "supabase");
-  if (missing.length) throw new Error(`Cloud deployment requires Supabase storage: ${missing.join(", ")}.`);
-}
 
 /** Separate projects by default. An explicitly authorized shared-project preview
  * still needs its own namespace and must keep all maintenance disabled. */
 export function assertCloudDeploymentIdentity(environment: Record<string, string | undefined> = process.env) {
-  if (deploymentMode(environment) !== "cloud") return;
   const target = environment.NOVI_DEPLOYMENT_ENVIRONMENT;
   const id = environment.NOVI_SERVER_ID ?? "", productionId = environment.NOVI_PRODUCTION_SERVER_ID ?? "";
   if (!["preview", "production"].includes(target ?? "") || ![id, productionId].every(value => /^[A-Za-z0-9][A-Za-z0-9._-]{1,79}$/.test(value))) throw new Error("Cloud deployment identity is incomplete.");

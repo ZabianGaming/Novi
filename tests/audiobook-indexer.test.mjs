@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { audiobookCandidateScore, isStalledAudiobookDownload } from "../modules/audiobooks/matching.ts";
 import { parseAudiobookBayDetail, parseAudiobookBaySearch } from "../modules/indexers/audiobookbay.ts";
 
 test("AudiobookBay search keeps English books and reads release metadata", () => {
@@ -18,15 +17,4 @@ test("AudiobookBay detail extracts the exact info hash needed for a magnet", () 
   assert.deepEqual(detail, { infoHash: "2b9c88ecc4866d4ef0b8561dbfd081f71b9ab600", unabridged: true });
 });
 
-test("the dedicated audiobook source beats a weak generic match", () => {
-  const preferred = { providerId: "audiobookbay", title: "Rich Dad, Poor Dad - Robert T. Kiyosaki [M4B 128 Kbps Unabridged]", seeders: null };
-  const weak = { providerId: "limetorrents", title: "Rich Dad Poor Dad By Robert T Kiyosaki Audiobook", seeders: 2 };
-  const dead = { ...weak, seeders: 0 };
-  assert.ok(audiobookCandidateScore(preferred, "Rich Dad Poor Dad", "Robert T. Kiyosaki") > audiobookCandidateScore(weak, "Rich Dad Poor Dad", "Robert T. Kiyosaki"));
-  assert.ok(audiobookCandidateScore(dead, "Rich Dad Poor Dad", "Robert T. Kiyosaki") < audiobookCandidateScore(weak, "Rich Dad Poor Dad", "Robert T. Kiyosaki"));
-});
 
-test("TorBox no-seed jobs are recognized as stalled rather than reusable", () => {
-  assert.equal(isStalledAudiobookDownload({ name: "Rich Dad Poor Dad", state: "stalled (no seeds)", progress: 0, ready: false, files: [] }), true);
-  assert.equal(isStalledAudiobookDownload({ name: "Rich Dad Poor Dad", state: "downloading", progress: 0.02, ready: false, files: [] }), false);
-});

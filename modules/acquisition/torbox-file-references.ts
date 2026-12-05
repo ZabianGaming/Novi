@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { versionAccountScope, versionItemKey } from "./version-store.ts";
 
@@ -6,7 +7,7 @@ interface TorBoxFileReference { hash: string; torrent_id: number; file_id: numbe
 interface TorBoxFileReferenceRow extends TorBoxFileReference { item_key: string }
 
 export async function readTorBoxFileReference(input: Target): Promise<TorBoxFileReference | null> {
-  if (process.env.NOVI_POLICY_STORE !== "supabase") return null;
+  if (!serverStoreConfigured()) return null;
   const item = versionItemKey(input);
   if (!item) return null;
   try {
@@ -37,7 +38,7 @@ export async function writeTorBoxFileReferences(rows: TorBoxFileReferenceRow[],
 }
 
 export async function rememberTorBoxFile(input: Target, reference: TorBoxFileReference) {
-  if (process.env.NOVI_POLICY_STORE !== "supabase") return;
+  if (!serverStoreConfigured()) return;
   const item = versionItemKey(input);
   if (!item || !/^[0-9a-f]{40}$/.test(reference.hash)) return;
   try { await writeTorBoxFileReferences([{ ...reference, item_key: item }]); }

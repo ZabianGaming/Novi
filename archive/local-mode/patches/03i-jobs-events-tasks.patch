@@ -1,0 +1,1389 @@
+diff --git a/.env.example b/.env.example
+index cc5613e..10a8acf 100644
+--- a/.env.example
++++ b/.env.example
+@@ -34,31 +34,6 @@ SUBDL_API_KEY=
+ # characters, keep it stable, and back it up with the Novi database.
+ NOVI_CONFIG_ENCRYPTION_KEY=
+ 
+-# local (default) or supabase. Apply the server configuration SQL migration and
+-# import existing settings before enabling; see docs/archive/cloud-migration/cloud-migration.md.
+-# In cloud mode Supabase connection keys, owner email and server ID must be
+-# deployment environment values, together with the original encryption key.
+-NOVI_CONFIGURATION_STORE=local
+-# Catalog items, provider IDs and metadata. Sources/queues have separate modes.
+-# Apply the catalog SQL migration before enabling. See docs/archive/cloud-migration/cloud-migration.md.
+-NOVI_CATALOG_STORE=local
+-# Source/provider identities and canonical stream facts (requires cloud catalog).
+-NOVI_SOURCE_STORE=local
+-# Durable task runs, schedules/history, and video/audiobook acquisition queues.
+-# Media-worker execution and media files still run on the configured server.
+-NOVI_JOB_STORE=local
+-# Device registrations and playback sessions (requires cloud catalog + sources).
+-# Worker handles and transcode resources remain local to the executing worker.
+-NOVI_PLAYBACK_STORE=local
+-# Indexer credentials/toggles, shared search profiles/assignments and retention.
+-# Apply policy migrations before enabling. Cloud mode ignores NOVI_INDEXERS_JSON.
+-NOVI_POLICY_STORE=local
+-# Durable event delivery and client event streams; requires cloud catalog mode.
+-NOVI_EVENT_STORE=local
+-# Activity history and bounded playback diagnostics; requires cloud playback mode.
+-NOVI_ACTIVITY_STORE=local
+-# Backup history/checksums only; snapshot contents stay on their creating worker.
+-NOVI_BACKUP_STORE=local
+ # Optional separate playback-token signing secret (at least 32 characters).
+ # All web instances must share it; otherwise NOVI_MEDIA_WORKER_TOKEN is used.
+ NOVI_PLAYBACK_TOKEN_SECRET=
+diff --git a/app/api/v1/admin/task-runs/[runId]/route.ts b/app/api/v1/admin/task-runs/[runId]/route.ts
+index 4424620..4ad9acb 100644
+--- a/app/api/v1/admin/task-runs/[runId]/route.ts
++++ b/app/api/v1/admin/task-runs/[runId]/route.ts
+@@ -1,8 +1,7 @@
+ import { cloudTaskApiGuard } from "@/modules/tasks/cloud-api";
+-import { cloudJobStoreEnabled } from "@/modules/jobs/cloud-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { getRuntimeBindings } from "@/modules/runtime";
+ import { requestTaskCancellation } from "@/modules/tasks/repository";
+ import { JobStorageError } from "@/modules/jobs/cloud-store";
+ import { problemFor } from "@/modules/http/problem";
+@@ -13,12 +12,11 @@ export async function DELETE(_request: Request, context: { params: Promise<{ run
+   if (!user) return problem(401, "authentication_required", "Sign in to cancel tasks.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can cancel tasks.");
+   const blocked = cloudTaskApiGuard(); if (blocked) return blocked;
+-  const database = getRuntimeBindings().DB;
+-  if (!database && !cloudJobStoreEnabled()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
+   const runId = (await context.params).runId;
+   if (!/^[0-9a-f-]{36}$/i.test(runId)) return problem(400, "invalid_task_run", "A valid task run ID is required.");
+   try {
+-    return await requestTaskCancellation(database, runId) ? new Response(null, { status: 204 }) : problem(404, "task_run_not_found", "No cancellable task run was found.");
++    return await requestTaskCancellation(undefined, runId) ? new Response(null, { status: 204 }) : problem(404, "task_run_not_found", "No cancellable task run was found.");
+   } catch (error) {
+     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
+     throw error;
+diff --git a/app/api/v1/admin/task-runs/route.ts b/app/api/v1/admin/task-runs/route.ts
+index acf1a36..8548c85 100644
+--- a/app/api/v1/admin/task-runs/route.ts
++++ b/app/api/v1/admin/task-runs/route.ts
+@@ -1,8 +1,7 @@
+ import { cloudTaskApiGuard } from "@/modules/tasks/cloud-api";
+-import { cloudJobStoreEnabled } from "@/modules/jobs/cloud-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { getRuntimeBindings } from "@/modules/runtime";
+ import { listTaskHistory } from "@/modules/tasks/repository";
+ import { JobStorageError } from "@/modules/jobs/cloud-store";
+ import { problemFor, json } from "@/modules/http/problem";
+@@ -13,10 +12,9 @@ export async function GET(request: Request) {
+   if (!user) return problem(401, "authentication_required", "Sign in to view task history.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can view task history.");
+   const blocked = cloudTaskApiGuard(); if (blocked) return blocked;
+-  const database = getRuntimeBindings().DB;
+-  if (!database && !cloudJobStoreEnabled()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
+   try {
+-    return json({ runs: await listTaskHistory(database, new URL(request.url).searchParams.get("taskKey")) });
++    return json({ runs: await listTaskHistory(undefined, new URL(request.url).searchParams.get("taskKey")) });
+   } catch (error) {
+     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
+     throw error;
+diff --git a/app/api/v1/admin/tasks/[taskKey]/runs/route.ts b/app/api/v1/admin/tasks/[taskKey]/runs/route.ts
+index ded070c..3dd7488 100644
+--- a/app/api/v1/admin/tasks/[taskKey]/runs/route.ts
++++ b/app/api/v1/admin/tasks/[taskKey]/runs/route.ts
+@@ -1,9 +1,8 @@
+ import { cloudTaskApiGuard } from "@/modules/tasks/cloud-api";
+-import { cloudJobStoreEnabled } from "@/modules/jobs/cloud-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { getRuntimeBindings } from "@/modules/runtime";
+-import { createDefaultTaskExecutors } from "@/modules/tasks/default-executors";
++import { createCloudTaskExecutors } from "@/modules/tasks/cloud-executors";
+ import { taskDefinition } from "@/modules/tasks/registry";
+ import { enqueueTask, seedTaskDefinitions } from "@/modules/tasks/repository";
+ import { JobStorageError } from "@/modules/jobs/cloud-store";
+@@ -15,15 +14,14 @@ export async function POST(_request: Request, context: { params: Promise<{ taskK
+   if (!user) return problem(401, "authentication_required", "Sign in to run tasks.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can run tasks.");
+   const blocked = cloudTaskApiGuard(); if (blocked) return blocked;
+-  const database = getRuntimeBindings().DB;
+-  if (!database && !cloudJobStoreEnabled()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
+   const key = (await context.params).taskKey;
+   const definition = taskDefinition(key);
+   if (!definition) return problem(404, "task_not_found", "That task is not registered.");
+-  if (!createDefaultTaskExecutors(database).get(key)) return problem(409, "task_executor_unavailable", "That task is not available in the production executor yet.");
++  if (!createCloudTaskExecutors().get(key)) return problem(409, "task_executor_unavailable", "That task is not available in the production executor yet.");
+   try {
+-    await seedTaskDefinitions(database);
+-    const run = await enqueueTask(database, { taskKey: key, idempotencyKey: `manual:${crypto.randomUUID()}`, trigger: "manual",
++    await seedTaskDefinitions(undefined);
++    const run = await enqueueTask(undefined, { taskKey: key, idempotencyKey: `manual:${crypto.randomUUID()}`, trigger: "manual",
+       maxRuntimeMs: definition.maxRuntimeSeconds * 1000, maxAttempts: definition.maxAttempts, concurrencyGroup: definition.concurrencyGroup });
+     return json({ runId: run.id, state: run.state }, { status: 202 });
+   } catch (error) {
+diff --git a/app/api/v1/admin/tasks/route.ts b/app/api/v1/admin/tasks/route.ts
+index 5c1eb43..0282c16 100644
+--- a/app/api/v1/admin/tasks/route.ts
++++ b/app/api/v1/admin/tasks/route.ts
+@@ -1,9 +1,8 @@
+ import { cloudTaskApiGuard } from "@/modules/tasks/cloud-api";
+-import { cloudJobStoreEnabled } from "@/modules/jobs/cloud-store";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { isAdmin } from "@/modules/accounts/roles";
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+-import { getRuntimeBindings } from "@/modules/runtime";
+-import { createDefaultTaskExecutors } from "@/modules/tasks/default-executors";
++import { createCloudTaskExecutors } from "@/modules/tasks/cloud-executors";
+ import { listTaskDefinitions, listTaskRuns, seedTaskDefinitions } from "@/modules/tasks/repository";
+ import { JobStorageError } from "@/modules/jobs/cloud-store";
+ import { problemFor, json } from "@/modules/http/problem";
+@@ -14,13 +13,12 @@ export async function GET() {
+   if (!user) return problem(401, "authentication_required", "Sign in to view tasks.");
+   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can view tasks.");
+   const blocked = cloudTaskApiGuard(); if (blocked) return blocked;
+-  const database = getRuntimeBindings().DB;
+-  if (!database && !cloudJobStoreEnabled()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "task_storage_unavailable", "Task storage is unavailable.");
+   try {
+-    await seedTaskDefinitions(database);
+-    const executors = createDefaultTaskExecutors(database);
+-    const [definitions, runs] = await Promise.all([listTaskDefinitions(database), listTaskRuns(database)]);
+-    return json({ tasks: definitions.filter(row => database || executors.get(row.taskKey)).map((row) => ({ ...row, runnable: Boolean(executors.get(row.taskKey)) })), runs });
++    await seedTaskDefinitions(undefined);
++    const executors = createCloudTaskExecutors();
++    const [definitions, runs] = await Promise.all([listTaskDefinitions(undefined), listTaskRuns(undefined)]);
++    return json({ tasks: definitions.filter(row => executors.get(row.taskKey)).map((row) => ({ ...row, runnable: Boolean(executors.get(row.taskKey)) })), runs });
+   } catch (error) {
+     if (error instanceof JobStorageError) return problem(503, error.code, error.message);
+     throw error;
+diff --git a/app/settings/operations-settings.tsx b/app/settings/operations-settings.tsx
+index b3d62dd..c248025 100644
+--- a/app/settings/operations-settings.tsx
++++ b/app/settings/operations-settings.tsx
+@@ -8,7 +8,7 @@ import { createVisiblePoller } from "../visible-poller";
+ import { SettingsPanel, useSettingsPane } from "./settings-workspace";
+ interface Task { taskKey: string; name: string; description: string; enabled: boolean; runnable: boolean; concurrencyGroup: string } interface Run { id: string; taskKey: string; state: string; progress: number }
+ interface Health { status: string; checkedAt?: string; dependencies: Array<{ key: string; status: string; required?: boolean; latencyMs?: number; message?: string }> }
+-const hiddenTasks = new Set(["playback.reconcile-transcodes", "jobs.recover-leases", "events.dispatch", "activity.prune", "maintenance.run-due"]);
++const hiddenTasks = new Set(["events.dispatch", "activity.prune"]);
+ const cardDependencies = new Set(["database", "media-worker", "source-local", "source-r2", "source-torbox"]);
+ export function OperationsSettings({ overviewConnections }: { overviewConnections?: Array<{ name: string; configured: boolean; status: string; detail: string }> }) {
+   const [tasks,setTasks]=useState<Task[]>([]);const [runs,setRuns]=useState<Run[]>([]);const [health,setHealth]=useState<Health | null>(null);const [message,setMessage]=useState("");const [healthError,setHealthError]=useState("");
+diff --git a/build/cloud-profile.ts b/build/cloud-profile.ts
+index 120fe9f..52f851f 100644
+--- a/build/cloud-profile.ts
++++ b/build/cloud-profile.ts
+@@ -1,5 +1,4 @@
+ import { resolve } from "node:path";
+-import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
+ 
+ export function cloudBuildTarget(environment = process.env) {
+   const target = environment.NOVI_CLOUD_TARGET ?? "preview";
+@@ -33,7 +32,6 @@ export function cloudWorkerConfig(target: "preview" | "production") {
+     vars: {
+       NOVI_DEPLOYMENT_MODE: "cloud",
+       NOVI_DEPLOYMENT_ENVIRONMENT: target,
+-      ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])),
+       NOVI_CLOUD_MAINTENANCE_ENABLED: "false",
+       NOVI_RETENTION_EXECUTION_ENABLED: "false",
+       NOVI_RESUME_EXPIRY_ENABLED: "false",
+diff --git a/modules/acquisition/service.ts b/modules/acquisition/service.ts
+index 1a94e55..bf84a1d 100644
+--- a/modules/acquisition/service.ts
++++ b/modules/acquisition/service.ts
+@@ -2,7 +2,6 @@ import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { deploymentMode } from "../deployment/profile.ts";
+ import { directFormatAllowed, videoCodecHint } from "./direct-format";
+ import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
+-import { assertQueueLease } from "./cloud-queue.ts";
+ import type { DeviceProfile } from "../devices/types";
+ import { acceptsDynamicRange, dynamicRangeFileHint, type HdrContext } from "../profiles/dynamic-range.ts";
+ import { IndexerClient, IndexerClientError } from "../indexers/client";
+@@ -219,7 +218,6 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput,
+   const { hash, candidate } = best;
+   if (deadline && deadline - Date.now() < 2500) return null;
+   const signal = AbortSignal.timeout(Math.min(4000, Math.max(1, (deadline ?? Date.now() + 4000) - Date.now() - 1200)));
+-  await assertQueueLease(false);
+   report("prepare");
+   const job = await client.createTorrent(candidate.sourceUrl!, true, signal);
+   await recordAddedTorrent(job, { hash }, "curated");
+@@ -683,7 +681,6 @@ async function submitBestTorrent(torbox: TorBoxClient, input: AcquisitionInput,
+     // Guard against cache expiry between checking and adding. Never unexpectedly
+     // download a release that was chosen specifically for instant availability.
+     const useCache = Boolean(availability.selected) || cachedOnly;
+-    await assertQueueLease(false);
+     report("prepare");
+     const job = source.magnet ? await torbox.createTorrent(source.magnet, useCache) : await torbox.createTorrentFile(source.file!, source.filename || "release.torrent", useCache);
+     // Record only Watch's own adds of a release the account did not already hold.
+diff --git a/modules/acquisition/transient-errors.ts b/modules/acquisition/transient-errors.ts
+index 84c35a7..7bfeb8d 100644
+--- a/modules/acquisition/transient-errors.ts
++++ b/modules/acquisition/transient-errors.ts
+@@ -1,6 +1,5 @@
+ import { PlaybackStorageError } from "../playback/cloud-session-store.ts";
+ import { PolicyStorageError } from "../settings/cloud-policy-store.ts";
+-import { QueueLeaseError } from "./cloud-queue.ts";
+ import { CatalogStorageError } from "../media-items/cloud-catalog.ts";
+ import { SourceStorageError } from "../media-sources/cloud-store.ts";
+ import { JobStorageError } from "../jobs/cloud-store.ts";
+@@ -9,7 +8,6 @@ import { VersionStorageError } from "./version-store.ts";
+ 
+ /** Classify trusted server errors without exposing SDK messages or credentials. */
+ export function acquisitionTransientFailure(error: unknown) {
+-  if (error instanceof QueueLeaseError) return { status: 409, code: "acquisition_queue_busy", detail: "Novi is updating the acquisition queue. Retry shortly.", retryAfter: 2 };
+   if (error instanceof VersionStorageError || error instanceof PolicyStorageError || error instanceof PlaybackStorageError || error instanceof CatalogStorageError || error instanceof SourceStorageError || error instanceof JobStorageError || error instanceof ConfigurationStorageError) {
+     return { status: 503, code: error.code, detail: "Acquisition storage is temporarily unavailable. Retry shortly.", retryAfter: 5 };
+   }
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index a05063c..fd40c82 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -7,16 +7,6 @@ export function deploymentMode(environment: Record<string, string | undefined> =
+   return mode;
+ }
+ 
+-export const CLOUD_OPERATIONAL_STORES = [
+-  "NOVI_JOB_STORE",
+-  "NOVI_EVENT_STORE",
+-] as const;
+-
+-/** Do not silently fall back to a local database in an explicitly cloud deployment. */
+-export function assertCloudOperationalStores(environment: Record<string, string | undefined> = process.env) {
+-  const missing = CLOUD_OPERATIONAL_STORES.filter(key => environment[key] !== "supabase");
+-  if (missing.length) throw new Error(`Cloud deployment requires Supabase storage: ${missing.join(", ")}.`);
+-}
+ 
+ /** Separate projects by default. An explicitly authorized shared-project preview
+  * still needs its own namespace and must keep all maintenance disabled. */
+diff --git a/modules/events/cloud-store.ts b/modules/events/cloud-store.ts
+index 5383c98..5aae520 100644
+--- a/modules/events/cloud-store.ts
++++ b/modules/events/cloud-store.ts
+@@ -1,7 +1,5 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { assertRegisteredEvent } from "./registry.ts";
+ import { eventId } from "../domain/ids.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
+ import type { DomainEvent, EventEnvelope } from "./types.ts";
+ 
+ export class EventStorageError extends Error {
+@@ -9,11 +7,6 @@ export class EventStorageError extends Error {
+   readonly code = "event_storage_unavailable";
+   constructor() { super("Supabase event storage is unavailable. Check the event migration and deployment configuration."); }
+ }
+-export function cloudEventsEnabled() {
+-  const mode = process.env.NOVI_EVENT_STORE || "local";
+-  if (mode !== "local" && mode !== "supabase") throw new EventStorageError();
+-  return mode === "supabase";
+-}
+ export async function eventRpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
+   try {
+     const { client, serverId } = catalogConnection();
+@@ -22,11 +15,6 @@ export async function eventRpc<T>(name: string, args: Record<string, unknown> =
+     return data as T;
+   } catch { throw new EventStorageError(); }
+ }
+-export async function enqueueCloudEvent(event: DomainEvent) {
+-  assertRegisteredEvent(event);
+-  await eventRpc("novi_enqueue_event", { p_event: event });
+-  wakeBackgroundWork("tasks");
+-}
+ interface ClaimedEvent extends EventEnvelope { attempts: number; claimToken: string }
+ export async function claimCloudEvent(): Promise<ClaimedEvent | null> {
+   const row = await eventRpc<{ event: DomainEvent; attempts: number; claim_token: string } | null>("novi_claim_event");
+diff --git a/modules/events/outbox.ts b/modules/events/outbox.ts
+index 1f50c9d..c5a6de1 100644
+--- a/modules/events/outbox.ts
++++ b/modules/events/outbox.ts
+@@ -1,25 +1,7 @@
+-import { D1OutboxRepository } from "./outbox-repository.ts";
+ import { EventRegistry, type RegisteredEventType } from "./registry.ts";
+-import { claimCloudEvent, cloudEventsEnabled, eventRpc, mutateCloudEvent } from "./cloud-store.ts";
++import { claimCloudEvent, eventRpc, mutateCloudEvent } from "./cloud-store.ts";
+ 
+-export async function dispatchOutbox(database: D1Database | undefined, registry: EventRegistry, limit = 50) {
+-  if (cloudEventsEnabled()) return dispatchCloudOutbox(registry, limit);
+-  if (!database) throw new Error("Local event storage is unavailable.");
+-  const repository = new D1OutboxRepository(database);
+-  const events = await repository.ready(limit);
+-  let published = 0; let failed = 0;
+-  for (const event of events) {
+-    try {
+-      for (const [consumer, handler] of registry.consumers(event.type as RegisteredEventType)) {
+-        if (!await repository.consumerProcessed(consumer, event.id)) { await handler(event); await repository.markConsumerProcessed(consumer, event.id); }
+-      }
+-      await repository.markPublished(event.id); published += 1;
+-    } catch (error) { await repository.markFailed(event.id, event.attempts, error); failed += 1; }
+-  }
+-  return { inspected: events.length, published, failed };
+-}
+-
+-async function dispatchCloudOutbox(registry: EventRegistry, limit: number) {
++export async function dispatchOutbox(_database: D1Database | undefined, registry: EventRegistry, limit = 50) {
+   let inspected = 0; let published = 0; let failed = 0;
+   for (let index = 0; index < Math.max(1, Math.min(200, limit)); index += 1) {
+     // Claim one at a time; events waiting behind a slow handler hold no lease.
+diff --git a/modules/jobs/cloud-store.ts b/modules/jobs/cloud-store.ts
+index 966cace..ddb3c14 100644
+--- a/modules/jobs/cloud-store.ts
++++ b/modules/jobs/cloud-store.ts
+@@ -7,12 +7,6 @@ export class JobStorageError extends Error {
+   constructor(message = "Supabase task storage is unavailable. Check the job queue migration and deployment credentials.") { super(message); }
+ }
+ 
+-export function cloudJobStoreEnabled() {
+-  const mode = process.env.NOVI_JOB_STORE || "local";
+-  if (mode !== "local" && mode !== "supabase") throw new JobStorageError("NOVI_JOB_STORE must be local or supabase.");
+-  return mode === "supabase";
+-}
+-
+ export interface CloudJobRun {
+   id: string; task_key: string; idempotency_key: string; state: string; attempts: number;
+   payload_json: unknown; claim_token: string | null; deadline_at: string | null;
+diff --git a/modules/jobs/runner.ts b/modules/jobs/runner.ts
+index d3b79fe..a6a9218 100644
+--- a/modules/jobs/runner.ts
++++ b/modules/jobs/runner.ts
+@@ -1,6 +1,3 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+-import { reportFailure } from "../observability/report-failure.ts";
+-import { cloudJobStoreEnabled } from "./cloud-store.ts";
+ import { runCloudDurableTask } from "./cloud-runner.ts";
+ 
+ export class TaskCancelledError extends Error { constructor(message = "Task cancellation requested.") { super(message); this.name = "TaskCancelledError"; } }
+@@ -9,68 +6,7 @@ export class TaskLeaseLostError extends Error { constructor(message = "Task work
+ export interface DurableTaskContext { signal: AbortSignal; heartbeat(progress?: number, detail?: string): Promise<void>; throwIfCancelled(): Promise<void> }
+ export interface DurableTaskOptions { taskKey: string; idempotencyKey: string; payload?: unknown; leaseMs?: number; maxAttempts?: number; maxRuntimeMs?: number; workerId?: string; trigger?: string; parentRunId?: string; concurrencyGroup?: string }
+ 
+-export async function runDurableTask<T>(database: D1Database | undefined, options: DurableTaskOptions, operation: (context: DurableTaskContext) => Promise<T>) {
+-  if (cloudJobStoreEnabled()) return runCloudDurableTask(options, operation);
+-  if (!database) throw new Error("Local task storage is unavailable.");
+-  await ensureNoviSchema(database);
+-  const now = new Date(); const stamp = now.toISOString(); const id = crypto.randomUUID();
+-  const deadlineAt = options.maxRuntimeMs ? new Date(now.getTime() + options.maxRuntimeMs).toISOString() : null;
+-  await database.prepare(`INSERT OR IGNORE INTO job_runs (id, task_key, idempotency_key, state, available_at, payload_json, deadline_at, worker_id, parent_run_id, created_at, updated_at)
+-    VALUES (?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`)
+-    .bind(id, options.taskKey, options.idempotencyKey, stamp, JSON.stringify(options.payload ?? {}), deadlineAt, options.workerId ?? null, options.parentRunId ?? null, stamp, stamp).run();
+-  const row = await database.prepare("SELECT id, state, attempts, available_at AS availableAt, heartbeat_at AS heartbeatAt FROM job_runs WHERE task_key = ? AND idempotency_key = ?").bind(options.taskKey, options.idempotencyKey).first<{ id: string; state: string; attempts: number; availableAt: string; heartbeatAt: string | null }>();
+-  if (!row) throw new Error("Durable task could not be persisted.");
+-  if (["completed", "failed", "cancelled", "dead-letter"].includes(row.state)) return { executed: false as const, id: row.id, state: row.state };
+-  const leaseMs = options.leaseMs ?? 5 * 60_000;
+-  const staleBefore = new Date(now.getTime() - leaseMs).toISOString();
+-  if (row.availableAt > stamp || row.state === "running" && row.heartbeatAt && row.heartbeatAt >= staleBefore) return { executed: false as const, id: row.id, state: row.state };
+-  const token = crypto.randomUUID();
+-  await database.prepare("UPDATE job_runs SET claim_token = ?, state = 'running', attempts = attempts + 1, started_at = coalesce(started_at, ?), heartbeat_at = ?, worker_id = ?, updated_at = ? WHERE id = ? AND cancel_requested_at IS NULL AND (state IN ('queued', 'retry') OR (state = 'running' AND (heartbeat_at IS NULL OR heartbeat_at < ?)))").bind(token, stamp, stamp, options.workerId ?? null, stamp, row.id, staleBefore).run();
+-  const claimed = await database.prepare("SELECT attempts, deadline_at AS deadlineAt FROM job_runs WHERE id = ? AND claim_token = ? AND state = 'running'").bind(row.id, token).first<{ attempts: number; deadlineAt: string | null }>();
+-  if (!claimed) return { executed: false as const, id: row.id, state: "running" };
+-
+-  const controller = new AbortController();
+-  const remaining = claimed.deadlineAt ? Math.max(0, Date.parse(claimed.deadlineAt) - Date.now()) : null;
+-  const timer = remaining == null ? null : setTimeout(() => controller.abort(new TaskDeadlineError()), remaining);
+-  const throwIfCancelled = async () => {
+-    if (controller.signal.aborted) throw controller.signal.reason instanceof Error ? controller.signal.reason : new TaskCancelledError();
+-    const state = await database.prepare("SELECT cancel_requested_at AS cancelled FROM job_runs WHERE id = ? AND claim_token = ?").bind(row.id, token).first<{ cancelled: string | null }>();
+-    if (state?.cancelled) { controller.abort(new TaskCancelledError()); throw new TaskCancelledError(); }
+-  };
+-  const heartbeat = async (progress = 0, detail = "") => {
+-    await throwIfCancelled();
+-    const heartbeatAt = new Date().toISOString();
+-    await database.prepare("UPDATE job_runs SET progress = max(progress, ?), detail = ?, heartbeat_at = ?, updated_at = ? WHERE id = ? AND claim_token = ? AND state = 'running'").bind(Math.min(1, Math.max(0, progress)), detail.slice(0, 2_000), heartbeatAt, heartbeatAt, row.id, token).run();
+-  };
+-
+-  try {
+-    const value = await operation({ signal: controller.signal, heartbeat, throwIfCancelled });
+-    await throwIfCancelled();
+-    const completedAt = new Date().toISOString();
+-    await database.batch([
+-      database.prepare("UPDATE job_runs SET state = 'completed', progress = 1, result_json = ?, completed_at = ?, heartbeat_at = ?, updated_at = ?, claim_token = NULL WHERE id = ? AND claim_token = ?").bind(safeJson(value), completedAt, completedAt, completedAt, row.id, token),
+-      historyStatement(database, row.id, options, "completed", stamp, completedAt, null, null),
+-    ]);
+-    return { executed: true as const, id: row.id, state: "completed" as const, value };
+-  } catch (error) {
+-    const failedAt = new Date(); const message = error instanceof Error ? error.message : "Durable task failed.";
+-    const cancelled = error instanceof TaskCancelledError; const deadline = error instanceof TaskDeadlineError;
+-    const terminal = cancelled || claimed.attempts >= (options.maxAttempts ?? 5);
+-    const state = cancelled ? "cancelled" : terminal ? "failed" : "retry";
+-    const errorCode = cancelled ? "cancelled" : deadline ? "deadline-exceeded" : "operation-failed";
+-    const delay = Math.min(60 * 60_000, 5_000 * 2 ** Math.max(0, claimed.attempts - 1));
+-    const availableAt = new Date(failedAt.getTime() + delay).toISOString();
+-    await database.batch([
+-      database.prepare("UPDATE job_runs SET state = ?, available_at = ?, detail = ?, error_code = ?, heartbeat_at = ?, completed_at = ?, updated_at = ?, claim_token = NULL WHERE id = ? AND claim_token = ?").bind(state, availableAt, message.slice(0, 2_000), errorCode, failedAt.toISOString(), terminal ? failedAt.toISOString() : null, failedAt.toISOString(), row.id, token),
+-      historyStatement(database, row.id, options, state, stamp, failedAt.toISOString(), message, errorCode),
+-    ]);
+-    if (state === "failed") await reportFailure({ code: "task.failed", category: "jobs", severity: "error", message: `Background job ${options.taskKey} failed its last attempt.`, subject: options.taskKey, detail: { errorCode: errorCode } });
+-    throw error;
+-  } finally { if (timer) clearTimeout(timer); }
++export async function runDurableTask<T>(_database: D1Database | undefined, options: DurableTaskOptions, operation: (context: DurableTaskContext) => Promise<T>) {
++  return runCloudDurableTask(options, operation);
+ }
+ 
+-function safeJson(value: unknown) { try { return JSON.stringify(value ?? null).slice(0, 20_000); } catch { return JSON.stringify({ unavailable: true }); } }
+-function historyStatement(database: D1Database, runId: string, options: DurableTaskOptions, status: string, startedAt: string, endedAt: string, detail: string | null, errorCode: string | null) {
+-  return database.prepare("INSERT INTO task_history (id, job_run_id, task_key, status, trigger, started_at, ended_at, duration_ms, detail, error_code, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+-    .bind(crypto.randomUUID(), runId, options.taskKey, status, options.trigger ?? "internal", startedAt, endedAt, Math.max(0, Date.parse(endedAt) - Date.parse(startedAt)), detail?.slice(0, 2_000) ?? null, errorCode, endedAt);
+-}
+diff --git a/modules/maintenance/trigger.ts b/modules/maintenance/trigger.ts
+index 754689d..c81bb42 100644
+--- a/modules/maintenance/trigger.ts
++++ b/modules/maintenance/trigger.ts
+@@ -1,34 +1,14 @@
+ import { scheduledMaintenanceAvailability } from "./config.ts";
+ import { runDueMaintenance, type MaintenanceTaskOutcome } from "./runner.ts";
+-import { inMaintenanceWindow } from "./schedule.ts";
+ import { supabaseMaintenanceStore } from "./store.ts";
+ 
+ /**
+  * Entry points for the triggers that drive scheduled maintenance:
+- * - local Novi: the `maintenance.run-due` task in the existing task framework,
+- *   queued by the media worker's task tick;
+  * - production Worker: its Cron Trigger (worker/index.ts);
+  * - Settings > Scheduled maintenance: Run now.
+  */
+-let continuationPending = false;
+-
+-/**
+- * Whether the local tick should keep running outside the window. Any partial run
+- * turns it on; only a full sweep turns it off, so a Run now that finishes never
+- * cancels a sweep's unfinished task.
+- */
+-export function nextContinuationPending(previous: boolean, outcomes: readonly MaintenanceTaskOutcome[], forced: boolean) {
+-  if (outcomes.some(outcome => outcome.ran && outcome.status === "partial")) return true;
+-  return forced ? previous : false;
+-}
+-
+ const inFlight = new Map<string, Promise<unknown>>();
+ 
+-/** Cheap pre-check for the local tick: no storage access outside the window. */
+-export function maintenanceTickReady(now: Date) {
+-  return scheduledMaintenanceAvailability().enabled && (inMaintenanceWindow(now) || continuationPending);
+-}
+-
+ export async function runMaintenanceTick(options: { force?: string; maxBatches?: number; signal?: AbortSignal } = {}) {
+   const availability = scheduledMaintenanceAvailability();
+   if (!availability.enabled) return { skipped: true as const, reason: availability.reason, outcomes: [] as MaintenanceTaskOutcome[] };
+@@ -39,7 +19,6 @@ export async function runMaintenanceTick(options: { force?: string; maxBatches?:
+   inFlight.set(key, run);
+   try {
+     const outcomes = await run;
+-    continuationPending = nextContinuationPending(continuationPending, outcomes, Boolean(options.force));
+     return { skipped: false as const, reason: null, outcomes };
+   } finally { inFlight.delete(key); }
+ }
+diff --git a/modules/media-items/cloud-catalog.ts b/modules/media-items/cloud-catalog.ts
+index 41f9ac8..6c2637e 100644
+--- a/modules/media-items/cloud-catalog.ts
++++ b/modules/media-items/cloud-catalog.ts
+@@ -3,11 +3,7 @@ import { createClient } from "@supabase/supabase-js";
+ import { cloudConfigurationConnection } from "../settings/server-configuration.ts";
+ import { itemId } from "../domain/ids.ts";
+ import type { LibraryItem } from "./types.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
+-import { D1OutboxRepository } from "../events/outbox-repository.ts";
+-import type { DomainEvent } from "../events/types.ts";
+-import { cloudEventsEnabled, eventRpc } from "../events/cloud-store.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
++import { eventRpc } from "../events/cloud-store.ts";
+ 
+ export class CatalogStorageError extends Error {
+   readonly status = 503;
+@@ -40,38 +36,10 @@ export function mapCatalogItem(row: CatalogItemRow): LibraryItem {
+ export async function upsertCloudCatalog(items: CatalogItemInput[], externalIds: CatalogExternalInput[] = []) {
+   const { client, serverId } = catalogConnection();
+   await catalogResult(() => client.rpc("novi_upsert_catalog", { p_server_id: serverId, p_items: items, p_external_ids: externalIds }));
+-  wakeBackgroundWork("tasks");
+ }
+ 
+-export async function cloudCatalogExternalIds(id: string) {
+-  const { client, serverId } = catalogConnection();
+-  const data = await catalogResult(() => client.from("novi_catalog_external_ids").select("provider,external_id").eq("server_id", serverId).eq("item_id", id));
+-  return (data || []).map((row) => ({ provider: row.provider as string, externalId: row.external_id as string }));
+-}
+-
+-export async function staleCloudCatalogItems(cutoff: string) {
+-  const { client, serverId } = catalogConnection();
+-  return (await catalogResult(() => client.rpc("novi_stale_catalog_items", { p_server_id: serverId, p_cutoff: cutoff, p_limit: 50 }))) as Array<{ id: string }>;
+-}
+-
+-/** Catalog changes are recorded in the same PostgreSQL transaction as metadata.
+- * Bridge to the existing local dispatcher with idempotent inserts before ack. */
+-export async function bridgeCatalogEvents(database: D1Database) {
+-  if (cloudEventsEnabled()) { await eventRpc("novi_bridge_catalog_events"); return; }
+-  const { client, serverId } = catalogConnection();
+-  const rows = await catalogResult(() => client.from("novi_catalog_events").select("id,event").eq("server_id", serverId).is("delivered_at", null).order("created_at").order("id").limit(50));
+-  if (!rows?.length) return;
+-  await ensureNoviSchema(database);
+-  const outbox = new D1OutboxRepository(database);
+-  for (const row of rows) {
+-    const event = row.event as unknown as DomainEvent;
+-    // Existing event IDs are the durable acknowledgement if a prior attempt
+-    // committed locally but failed before marking its cloud record delivered.
+-    const exists = await database.prepare("SELECT id FROM event_outbox WHERE id = ?").bind(row.id).first();
+-    if (!exists) {
+-      try { await outbox.enqueue(event); }
+-      catch (error) { if (!await database.prepare("SELECT id FROM event_outbox WHERE id = ?").bind(row.id).first()) throw error; }
+-    }
+-    await catalogResult(() => client.from("novi_catalog_events").update({ delivered_at: new Date().toISOString() }).eq("server_id", serverId).eq("id", row.id));
+-  }
++/** Catalog changes are recorded in the same PostgreSQL transaction as metadata;
++ * the database bridges them into the event queue. */
++export async function bridgeCatalogEvents(_database?: D1Database) {
++  await eventRpc("novi_bridge_catalog_events");
+ }
+diff --git a/modules/media-sources/cloud-store.ts b/modules/media-sources/cloud-store.ts
+index 19d8354..157fcde 100644
+--- a/modules/media-sources/cloud-store.ts
++++ b/modules/media-sources/cloud-store.ts
+@@ -1,6 +1,5 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+ import type { MediaSourceProviderId } from "./types.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
+ 
+ export class SourceStorageError extends Error {
+   readonly status = 503;
+@@ -34,7 +33,6 @@ function normalize<T extends object>(row: T, keys: readonly string[]) { const re
+ export async function upsertCloudSources(sources: SourcePatch[], streams: StreamRecord[] | null = null) {
+   const { client, serverId } = catalogConnection();
+   await sourceResult(() => client.rpc("novi_upsert_sources", { p_server_id: serverId, p_sources: sources.map((row) => normalize(row, sourceBooleans)), p_streams: streams?.map((row) => normalize(row, streamBooleans)) ?? null }));
+-  wakeBackgroundWork("tasks");
+ }
+ export async function cloudSourceRecords(filter: { id?: string; itemId?: string; provider?: string; providerKey?: string; available?: boolean }) {
+   const { client, serverId } = catalogConnection();
+diff --git a/modules/metadata/manager.ts b/modules/metadata/manager.ts
+index 430a647..460959b 100644
+--- a/modules/metadata/manager.ts
++++ b/modules/metadata/manager.ts
+@@ -4,7 +4,6 @@ import type { LibraryItem } from "../media-items/types.ts";
+ import type { MetadataProvider, ProviderContext } from "./provider.ts";
+ import { D1MetadataProvenanceRepository, chooseMetadataValue, type MetadataValue } from "./provenance.ts";
+ import { bridgeCatalogEvents, catalogConnection, catalogResult } from "../media-items/cloud-catalog.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
+ 
+ export class MetadataManager {
+   private readonly providers: MetadataProvider[] = [];
+@@ -25,7 +24,6 @@ export class MetadataManager {
+     await catalogResult(() => client.rpc("novi_replace_catalog_metadata", { p_server_id: serverId, p_item_id: item.id, p_values: candidates.map((value) => ({ field: value.field, language: value.language, value_json: value.value, provider: value.provider, confidence: Math.max(0, Math.min(1, value.confidence)), provider_revision: value.providerRevision, fetched_at: value.fetchedAt, selected: value.selected, updated_at: value.updatedAt })), p_event: event }));
+     // The cloud event survives a bridge failure for the existing dispatcher.
+     try { await bridgeCatalogEvents(this.database); } catch { /* Retried by events.dispatch. */ }
+-    wakeBackgroundWork("tasks");
+     return { updated: true, values: [...selected.values()], failures };
+   }
+ }
+diff --git a/modules/observability/health.ts b/modules/observability/health.ts
+index 3b0e81b..530ca1a 100644
+--- a/modules/observability/health.ts
++++ b/modules/observability/health.ts
+@@ -2,7 +2,7 @@ import { LocalLibraryClient } from "../library/client.ts";
+ import { ensureNoviSchema } from "../persistence.ts";
+ import type { DependencyHealth, HealthStatus, SystemHealth } from "./types.ts";
+ import { defaultMediaSourceProviders } from "../media-sources/default-manager.ts";
+-import { deploymentMode, assertCloudOperationalStores } from "../deployment/profile.ts";
++import { deploymentMode } from "../deployment/profile.ts";
+ import { TorBoxClient } from "../torbox/client.ts";
+ import { loadPlaybackSettings } from "../playback/settings.ts";
+ 
+@@ -16,7 +16,6 @@ export async function systemHealth(database?: D1Database): Promise<SystemHealth>
+   }
+   if (mode === "cloud") {
+     dependencies.push(await check("cloud-configuration", true, async () => {
+-      assertCloudOperationalStores();
+       if (!process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim()) throw new Error("Cloud deployment requires NOVI_CONFIG_ENCRYPTION_KEY.");
+       // Read the authoritative settings without a DB binding. A successful probe
+       // checks configuration access, not every feature's migrations or readiness.
+diff --git a/modules/playback/session-repository.ts b/modules/playback/session-repository.ts
+index ed747b1..a8cbee3 100644
+--- a/modules/playback/session-repository.ts
++++ b/modules/playback/session-repository.ts
+@@ -3,7 +3,6 @@ import type { PlaybackPlan } from "./plan-types.ts";
+ import type { PlaybackSession, PlaybackSessionState } from "./session-types.ts";
+ import { setMetric } from "../observability/metrics.ts";
+ import { playbackRpc, mapCloudSession, type CloudSessionRow } from "./cloud-session-store.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
+ 
+ const TERMINAL: PlaybackSessionState[] = ["stopped", "completed", "failed", "expired"];
+ 
+@@ -13,7 +12,6 @@ export class D1PlaybackSessionRepository {
+   async create(input: { id: string; userId: string; deviceId: string; itemId: string; sourceId: string; plan: PlaybackPlan; positionSeconds: number }) {
+     const row = await playbackRpc<CloudSessionRow | null>("novi_create_playback_session", { p_session: { id: sessionId(input.id), user_id: input.userId, device_id: deviceId(input.deviceId), item_id: itemId(input.itemId), source_id: sourceId(input.sourceId), plan_json: input.plan, plan_signature: input.plan.signature, position_seconds: Math.max(0, input.positionSeconds) } });
+     await this.refreshActiveMetric();
+-    if (row) wakeBackgroundWork("tasks");
+     return row ? mapCloudSession(row) : null;
+   }
+   async get(id: string, userId?: string) {
+@@ -52,7 +50,6 @@ export class D1PlaybackSessionRepository {
+     if (!row) return null;
+     if ("invalid_transition" in row) throw new InvalidSessionTransitionError(row.from, row.to);
+     onRow?.(row);
+-    wakeBackgroundWork("tasks");
+     return mapCloudSession(row);
+   }
+ }
+diff --git a/modules/retention/execution.ts b/modules/retention/execution.ts
+index 76ff217..3e1294c 100644
+--- a/modules/retention/execution.ts
++++ b/modules/retention/execution.ts
+@@ -1,7 +1,5 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
+ import { serverStoreConfigured } from "../deployment/server-store.ts";
+-import { cloudEventsEnabled } from "../events/cloud-store.ts";
+ 
+ const EXECUTABLE_RETENTION_CATEGORIES = ["jobs", "activity", "events"] as const;
+ type ExecutableRetentionCategory = typeof EXECUTABLE_RETENTION_CATEGORIES[number];
+@@ -22,7 +20,7 @@ export async function runRetentionBatch(categories: ExecutableRetentionCategory[
+     || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new TypeError("Invalid retention batch.");
+   if (process.env.NOVI_RETENTION_EXECUTION_ENABLED !== "true") return emptyResult();
+   try {
+-    if (!cloudJobStoreEnabled() || !serverStoreConfigured() || !cloudEventsEnabled()) throw new RetentionExecutionError();
++    if (!serverStoreConfigured()) throw new RetentionExecutionError();
+     const { client, serverId } = catalogConnection();
+     const { data, error } = await client.rpc("novi_retention_execute", { p_server_id: serverId, p_categories: categories, p_limit: limit })
+       .abortSignal(AbortSignal.timeout(20_000));
+diff --git a/modules/retention/preview.ts b/modules/retention/preview.ts
+index c21c019..283478f 100644
+--- a/modules/retention/preview.ts
++++ b/modules/retention/preview.ts
+@@ -1,7 +1,5 @@
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
+ import { serverStoreConfigured } from "../deployment/server-store.ts";
+-import { cloudEventsEnabled } from "../events/cloud-store.ts";
+ 
+ export const RETENTION_CATEGORIES = ["jobs", "job_history", "activity", "events", "event_receipts", "catalog_events", "playback_sessions", "acquisitions"] as const;
+ type RetentionCategory = typeof RETENTION_CATEGORIES[number];
+@@ -125,7 +123,7 @@ export function buildEligibilityPreview(value: unknown, serverId: string) {
+ /** Never scans or falls back to local SQLite, and never calls a mutation RPC. */
+ export async function previewRetention() {
+   try {
+-    if (!cloudJobStoreEnabled() || !serverStoreConfigured() || !cloudEventsEnabled()) throw new RetentionPreviewError();
++    if (!serverStoreConfigured()) throw new RetentionPreviewError();
+     const { client, serverId } = catalogConnection();
+     const { data, error } = await client.rpc("novi_retention_preview", { p_server_id: serverId }).abortSignal(AbortSignal.timeout(10_000));
+     if (error) throw new RetentionPreviewError();
+diff --git a/modules/runtime.ts b/modules/runtime.ts
+index 83e326c..e3463ce 100644
+--- a/modules/runtime.ts
++++ b/modules/runtime.ts
+@@ -1,6 +1,6 @@
+-import { deploymentMode, assertCloudOperationalStores } from "./deployment/profile.ts";
++import { deploymentMode } from "./deployment/profile.ts";
+ interface NoviRuntimeBindings { DB?: D1Database; MEDIA?: R2Bucket; }
+ declare global { var __NOVI_RUNTIME_BINDINGS__: NoviRuntimeBindings | undefined; }
+-export function getRuntimeBindings(): NoviRuntimeBindings { if (deploymentMode() === "cloud") { assertCloudOperationalStores(); return { MEDIA: globalThis.__NOVI_RUNTIME_BINDINGS__?.MEDIA }; } return globalThis.__NOVI_RUNTIME_BINDINGS__ ?? {}; }
++export function getRuntimeBindings(): NoviRuntimeBindings { if (deploymentMode() === "cloud") { return { MEDIA: globalThis.__NOVI_RUNTIME_BINDINGS__?.MEDIA }; } return globalThis.__NOVI_RUNTIME_BINDINGS__ ?? {}; }
+ export function databaseBinding(): D1Database | null { return getRuntimeBindings().DB || null; }
+ export function mediaBinding(): R2Bucket | null { return getRuntimeBindings().MEDIA || null; }
+diff --git a/modules/tasks/cloud-configuration.ts b/modules/tasks/cloud-configuration.ts
+index 33a1f8d..4f0f904 100644
+--- a/modules/tasks/cloud-configuration.ts
++++ b/modules/tasks/cloud-configuration.ts
+@@ -1,4 +1,4 @@
+-import { deploymentMode, assertCloudOperationalStores } from "../deployment/profile.ts";
++import { deploymentMode } from "../deployment/profile.ts";
+ 
+ export class CloudMaintenanceConfigurationError extends Error {
+   readonly status = 503;
+@@ -9,7 +9,6 @@ export class CloudMaintenanceConfigurationError extends Error {
+ /** Opt-in, pinned namespace. Preview must name a distinct server from production. */
+ export function cloudMaintenanceConfiguration() {
+   if (deploymentMode() !== "cloud" || process.env.NOVI_CLOUD_MAINTENANCE_ENABLED !== "true") return null;
+-  assertCloudOperationalStores();
+   const serverId = process.env.NOVI_SERVER_ID?.trim();
+   const target = process.env.NOVI_CLOUD_MAINTENANCE_SERVER_ID?.trim();
+   const production = process.env.NOVI_PRODUCTION_SERVER_ID?.trim();
+diff --git a/modules/tasks/cloud-executors.ts b/modules/tasks/cloud-executors.ts
+index ce7581d..29b7ebf 100644
+--- a/modules/tasks/cloud-executors.ts
++++ b/modules/tasks/cloud-executors.ts
+@@ -1,4 +1,3 @@
+-import { assertCloudOperationalStores } from "../deployment/profile.ts";
+ import { jobRpc } from "../jobs/cloud-store.ts";
+ import { createDefaultEventRegistry } from "../events/default-registry.ts";
+ import { dispatchOutbox } from "../events/outbox.ts";
+@@ -7,7 +6,6 @@ import { TaskExecutorRegistry } from "./worker.ts";
+ 
+ 
+ export function createCloudTaskExecutors() {
+-  assertCloudOperationalStores();
+   const registry = new TaskExecutorRegistry();
+   registry.register("playback.expire-sessions", async (_payload, context) => {
+     await context.throwIfCancelled();
+diff --git a/modules/tasks/readiness.ts b/modules/tasks/readiness.ts
+index ea67f73..4b4bfe4 100644
+--- a/modules/tasks/readiness.ts
++++ b/modules/tasks/readiness.ts
+@@ -1,7 +1,4 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { jobRpc } from "../jobs/cloud-store.ts";
+-import { cloudEventsEnabled } from "../events/cloud-store.ts";
+-import { maintenanceTickReady } from "../maintenance/trigger.ts";
+ 
+ type ReadinessKey = "events" | "catalog" | "playback";
+ 
+@@ -11,23 +8,13 @@ async function cloudMaintenanceReadiness(keys: ReadinessKey[]): Promise<Partial<
+ }
+ 
+ /** Readiness is advisory; the executor still owns the atomic claim/change. */
+-export async function maintenanceReadiness(database: D1Database | undefined, keys: Set<string>, now: Date) {
++export async function maintenanceReadiness(_database: D1Database | undefined, keys: Set<string>, _now: Date) {
+   const cloudKeys: ReadinessKey[] = [];
+-  if (keys.has("events.dispatch")) {
+-    if (cloudEventsEnabled()) cloudKeys.push("events");
+-    cloudKeys.push("catalog");
+-  }
++  if (keys.has("events.dispatch")) cloudKeys.push("events", "catalog");
+   if (keys.has("playback.expire-sessions")) cloudKeys.push("playback");
+   const cloud = await cloudMaintenanceReadiness(cloudKeys);
+   const ready = new Map<string, boolean>();
+-  const exists = async (sql: string, ...values: string[]) => {
+-    if (!database) throw new Error("Local task storage is unavailable.");
+-    await ensureNoviSchema(database);
+-    return Boolean(await database.prepare(sql).bind(...values).first());
+-  };
+-  if (keys.has("events.dispatch")) ready.set("events.dispatch", Boolean(cloud.catalog) || (cloudEventsEnabled() ? Boolean(cloud.events) : await exists("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL AND next_attempt_at <= ? LIMIT 1", now.toISOString())));
++  if (keys.has("events.dispatch")) ready.set("events.dispatch", Boolean(cloud.catalog) || Boolean(cloud.events));
+   if (keys.has("playback.expire-sessions")) ready.set("playback.expire-sessions", Boolean(cloud.playback));
+-  // Outside the maintenance window this needs no storage access and queues nothing.
+-  if (keys.has("maintenance.run-due")) ready.set("maintenance.run-due", maintenanceTickReady(now));
+   return ready;
+ }
+diff --git a/modules/tasks/registry.ts b/modules/tasks/registry.ts
+index 553440c..bbde68d 100644
+--- a/modules/tasks/registry.ts
++++ b/modules/tasks/registry.ts
+@@ -1,20 +1,9 @@
+ import type { TaskDefinition } from "./types.ts";
+ 
+ export const DEFAULT_TASKS: ReadonlyArray<Omit<TaskDefinition, "createdAt" | "updatedAt">> = [
+-  { taskKey: "acquisition.tick", name: "Acquisition queue", description: "Advances pending acquisitions.", defaultTrigger: { everySeconds: 15 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 5, concurrencyGroup: "acquisition" },
+-  { taskKey: "library.incremental-refresh", name: "Incremental library refresh", description: "Refreshes changed paths only.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 5, concurrencyGroup: "library" },
+-  { taskKey: "library.full-reconcile", name: "Full library reconciliation", description: "Reconciles each configured root by generation.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 21600, maxAttempts: 3, concurrencyGroup: "library" },
+-  { taskKey: "media.probe", name: "Media probe", description: "Reads normalized stream facts.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 4, concurrencyGroup: "probe" },
+-  { taskKey: "media.checksum", name: "Media checksum", description: "Computes deferred source fingerprints.", defaultTrigger: { deferred: true }, enabled: true, maxRuntimeSeconds: 3600, maxAttempts: 3, concurrencyGroup: "storage" },
+-  { taskKey: "metadata.refresh-stale", name: "Metadata refresh", description: "Refreshes stale canonical metadata.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 3600, maxAttempts: 4, concurrencyGroup: "provider" },
+-  { taskKey: "subtitles.refresh-missing", name: "Subtitle refresh", description: "Finds missing preferred subtitles.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 3600, maxAttempts: 4, concurrencyGroup: "provider" },
+-  { taskKey: "trickplay.generate", name: "Trickplay generation", description: "Builds source-keyed preview tiles.", defaultTrigger: { event: true }, enabled: true, maxRuntimeSeconds: 3600, maxAttempts: 3, concurrencyGroup: "media-background" },
+   { taskKey: "playback.expire-sessions", name: "Expire playback sessions", description: "Expires stale viewer sessions.", defaultTrigger: { everySeconds: 60 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
+-  { taskKey: "playback.clean-cache", name: "Playback cache cleanup", description: "Removes unreferenced playback artifacts.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 900, maxAttempts: 3, concurrencyGroup: "maintenance" },
+-  { taskKey: "jobs.recover-leases", name: "Recover task leases", description: "Requeues abandoned task leases.", defaultTrigger: { everySeconds: 60 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 3, concurrencyGroup: "maintenance" },
+   { taskKey: "events.dispatch", name: "Dispatch events", description: "Delivers transactional outbox events to registered consumers.", defaultTrigger: { everySeconds: 5 }, enabled: true, maxRuntimeSeconds: 60, maxAttempts: 8, concurrencyGroup: "events" },
+   { taskKey: "activity.prune", name: "Retention maintenance", description: "Runs one bounded batch per enabled retention scope.", defaultTrigger: { everySeconds: 43200 }, enabled: true, maxRuntimeSeconds: 300, maxAttempts: 1, concurrencyGroup: "maintenance" },
+-  { taskKey: "maintenance.run-due", name: "Scheduled maintenance", description: "Runs due housekeeping tasks (Settings > Scheduled maintenance) in the 3–6 AM Eastern window.", defaultTrigger: { everySeconds: 900 }, enabled: true, maxRuntimeSeconds: 600, maxAttempts: 1, concurrencyGroup: "housekeeping" },
+ ];
+ 
+ export function taskDefinition(taskKey: string) { return DEFAULT_TASKS.find((task) => task.taskKey === taskKey) ?? null; }
+diff --git a/modules/tasks/repository.ts b/modules/tasks/repository.ts
+index 8b3a716..7d38963 100644
+--- a/modules/tasks/repository.ts
++++ b/modules/tasks/repository.ts
+@@ -1,41 +1,21 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+-import { CLOUD_TASK_KEYS } from "./cloud-task-keys.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { DEFAULT_TASKS } from "./registry.ts";
+ import { catalogConnection } from "../media-items/cloud-catalog.ts";
+-import { cloudJobStoreEnabled, enqueueCloudJob, jobResult, jobRpc, JobStorageError } from "../jobs/cloud-store.ts";
++import { enqueueCloudJob, jobResult, jobRpc, JobStorageError } from "../jobs/cloud-store.ts";
+ import type { DurableTaskOptions } from "../jobs/runner.ts";
+-import { wakeBackgroundWork } from "./wake.ts";
+ 
+-export async function seedTaskDefinitions(database: D1Database | undefined) {
+-  if (cloudJobStoreEnabled()) {
+-    await jobRpc("novi_seed_task_definitions", { p_definitions: DEFAULT_TASKS.filter(task => deploymentMode() !== "cloud" || (CLOUD_TASK_KEYS as readonly string[]).includes(task.taskKey)).map((task) => ({
+-      task_key: task.taskKey, name: task.name, description: task.description, default_trigger_json: task.defaultTrigger,
+-      enabled: task.enabled, max_runtime_seconds: task.maxRuntimeSeconds, max_attempts: task.maxAttempts, concurrency_group: task.concurrencyGroup,
+-    })) });
+-    return;
+-  }
+-  if (!database) throw new JobStorageError();
+-  await ensureNoviSchema(database); const stamp = new Date().toISOString();
+-  await database.batch(DEFAULT_TASKS.map((task) => database.prepare(`INSERT INTO task_definitions (task_key, name, description, default_trigger_json, enabled, max_runtime_seconds, max_attempts, concurrency_group, created_at, updated_at)
+-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(task_key) DO UPDATE SET name=excluded.name, description=excluded.description, default_trigger_json=excluded.default_trigger_json, max_runtime_seconds=excluded.max_runtime_seconds, max_attempts=excluded.max_attempts, concurrency_group=excluded.concurrency_group, updated_at=excluded.updated_at`)
+-    .bind(task.taskKey, task.name, task.description, JSON.stringify(task.defaultTrigger), task.enabled ? 1 : 0, task.maxRuntimeSeconds, task.maxAttempts, task.concurrencyGroup, stamp, stamp)));
++export async function seedTaskDefinitions(_database: D1Database | undefined) {
++  await jobRpc("novi_seed_task_definitions", { p_definitions: DEFAULT_TASKS.map((task) => ({
++    task_key: task.taskKey, name: task.name, description: task.description, default_trigger_json: task.defaultTrigger,
++    enabled: task.enabled, max_runtime_seconds: task.maxRuntimeSeconds, max_attempts: task.maxAttempts, concurrency_group: task.concurrencyGroup,
++  })) });
+ }
+ 
+-export async function requestTaskCancellation(database: D1Database | undefined, runId: string) {
+-  if (cloudJobStoreEnabled()) return jobRpc<boolean>("novi_cancel_job", { p_run_id: runId });
+-  if (!database) throw new JobStorageError();
+-  await ensureNoviSchema(database); const stamp = new Date().toISOString();
+-  const result = await database.prepare("UPDATE job_runs SET cancel_requested_at = ?, updated_at = ? WHERE id = ? AND state IN ('queued', 'retry', 'running')").bind(stamp, stamp, runId).run();
+-  return Number(result.meta.changes ?? 0) === 1;
++export async function requestTaskCancellation(_database: D1Database | undefined, runId: string) {
++  return jobRpc<boolean>("novi_cancel_job", { p_run_id: runId });
+ }
+ 
+-export async function recoverStaleTaskLeases(database: D1Database | undefined, staleBefore: string) {
+-  if (cloudJobStoreEnabled()) return jobRpc<number>("novi_recover_job_leases", { p_stale_before: staleBefore });
+-  if (!database) throw new JobStorageError();
+-  await ensureNoviSchema(database); const stamp = new Date().toISOString();
+-  const result = await database.prepare("UPDATE job_runs SET state = 'retry', claim_token = NULL, worker_id = NULL, available_at = ?, updated_at = ? WHERE state = 'running' AND (heartbeat_at IS NULL OR heartbeat_at < ?)").bind(stamp, stamp, staleBefore).run();
+-  return Number(result.meta.changes ?? 0);
++export async function recoverStaleTaskLeases(_database: D1Database | undefined, staleBefore: string) {
++  return jobRpc<number>("novi_recover_job_leases", { p_stale_before: staleBefore });
+ }
+ 
+ interface StoredTaskDefinition {
+@@ -43,86 +23,49 @@ interface StoredTaskDefinition {
+   maxRuntimeSeconds: number; maxAttempts: number; concurrencyGroup: string;
+ }
+ 
+-export async function listTaskDefinitions(database: D1Database | undefined): Promise<StoredTaskDefinition[]> {
+-  if (cloudJobStoreEnabled()) {
+-    try {
+-      const { client, serverId } = catalogConnection();
+-      const rows = await jobResult(() => client.from("novi_task_definitions").select("*").eq("server_id", serverId).order("name"));
+-      return (rows || []).map((row) => ({ taskKey: row.task_key, name: row.name, description: row.description,
+-        defaultTrigger: row.default_trigger_json, enabled: row.enabled, maxRuntimeSeconds: row.max_runtime_seconds,
+-        maxAttempts: row.max_attempts, concurrencyGroup: row.concurrency_group }));
+-    } catch { throw new JobStorageError(); }
+-  }
+-  if (!database) throw new JobStorageError();
+-  await ensureNoviSchema(database);
+-  const rows = await database.prepare("SELECT task_key AS taskKey,name,description,default_trigger_json AS defaultTriggerJson,enabled,max_runtime_seconds AS maxRuntimeSeconds,max_attempts AS maxAttempts,concurrency_group AS concurrencyGroup FROM task_definitions ORDER BY name").all<Omit<StoredTaskDefinition, "defaultTrigger" | "enabled"> & { defaultTriggerJson: string; enabled: number }>();
+-  return rows.results.map(({ defaultTriggerJson, enabled, ...row }) => ({ ...row, enabled: enabled === 1, defaultTrigger: JSON.parse(defaultTriggerJson) }));
++export async function listTaskDefinitions(_database: D1Database | undefined): Promise<StoredTaskDefinition[]> {
++  try {
++    const { client, serverId } = catalogConnection();
++    const rows = await jobResult(() => client.from("novi_task_definitions").select("*").eq("server_id", serverId).order("name"));
++    return (rows || []).map((row) => ({ taskKey: row.task_key, name: row.name, description: row.description,
++      defaultTrigger: row.default_trigger_json, enabled: row.enabled, maxRuntimeSeconds: row.max_runtime_seconds,
++      maxAttempts: row.max_attempts, concurrencyGroup: row.concurrency_group }));
++  } catch { throw new JobStorageError(); }
+ }
+ 
+-export async function listTaskRuns(database: D1Database | undefined) {
+-  if (cloudJobStoreEnabled()) {
+-    try {
+-      const { client, serverId } = catalogConnection();
+-      const rows = await jobResult(() => client.from("novi_job_runs").select("id,task_key,state,progress,detail,started_at,completed_at,updated_at").eq("server_id", serverId).order("updated_at", { ascending: false }).order("id").limit(100));
+-      return (rows || []).map((row) => ({ id: row.id, taskKey: row.task_key, state: row.state, progress: row.progress, detail: row.detail,
+-        startedAt: row.started_at, completedAt: row.completed_at, updatedAt: row.updated_at }));
+-    } catch { throw new JobStorageError(); }
+-  }
+-  if (!database) throw new JobStorageError();
+-  await ensureNoviSchema(database);
+-  return (await database.prepare("SELECT id,task_key AS taskKey,state,progress,detail,started_at AS startedAt,completed_at AS completedAt,updated_at AS updatedAt FROM job_runs ORDER BY updated_at DESC LIMIT 100").all()).results;
++export async function listTaskRuns(_database: D1Database | undefined) {
++  try {
++    const { client, serverId } = catalogConnection();
++    const rows = await jobResult(() => client.from("novi_job_runs").select("id,task_key,state,progress,detail,started_at,completed_at,updated_at").eq("server_id", serverId).order("updated_at", { ascending: false }).order("id").limit(100));
++    return (rows || []).map((row) => ({ id: row.id, taskKey: row.task_key, state: row.state, progress: row.progress, detail: row.detail,
++      startedAt: row.started_at, completedAt: row.completed_at, updatedAt: row.updated_at }));
++  } catch { throw new JobStorageError(); }
+ }
+ 
+-export async function listTaskHistory(database: D1Database | undefined, taskKey: string | null = null) {
+-  if (cloudJobStoreEnabled()) {
+-    try {
+-      const { client, serverId } = catalogConnection();
+-      let query = client.from("novi_task_history").select("id,job_run_id,task_key,status,trigger,started_at,ended_at,duration_ms,detail,error_code,created_at").eq("server_id", serverId);
+-      if (taskKey) query = query.eq("task_key", taskKey);
+-      const rows = await jobResult(() => query.order("created_at", { ascending: false }).order("id").limit(500));
+-      return (rows || []).map((row) => ({ id: row.id, jobRunId: row.job_run_id, taskKey: row.task_key, status: row.status, trigger: row.trigger,
+-        startedAt: row.started_at, endedAt: row.ended_at, durationMs: row.duration_ms, detail: row.detail, errorCode: row.error_code, createdAt: row.created_at }));
+-    } catch { throw new JobStorageError(); }
+-  }
+-  if (!database) throw new JobStorageError();
+-  await ensureNoviSchema(database);
+-  return (await database.prepare(`SELECT id,job_run_id AS jobRunId,task_key AS taskKey,status,trigger,started_at AS startedAt,ended_at AS endedAt,duration_ms AS durationMs,detail,error_code AS errorCode,created_at AS createdAt FROM task_history${taskKey ? " WHERE task_key = ?" : ""} ORDER BY created_at DESC LIMIT 500`).bind(...(taskKey ? [taskKey] : [])).all()).results;
++export async function listTaskHistory(_database: D1Database | undefined, taskKey: string | null = null) {
++  try {
++    const { client, serverId } = catalogConnection();
++    let query = client.from("novi_task_history").select("id,job_run_id,task_key,status,trigger,started_at,ended_at,duration_ms,detail,error_code,created_at").eq("server_id", serverId);
++    if (taskKey) query = query.eq("task_key", taskKey);
++    const rows = await jobResult(() => query.order("created_at", { ascending: false }).order("id").limit(500));
++    return (rows || []).map((row) => ({ id: row.id, jobRunId: row.job_run_id, taskKey: row.task_key, status: row.status, trigger: row.trigger,
++      startedAt: row.started_at, endedAt: row.ended_at, durationMs: row.duration_ms, detail: row.detail, errorCode: row.error_code, createdAt: row.created_at }));
++  } catch { throw new JobStorageError(); }
+ }
+ 
+-export async function enqueueTask(database: D1Database | undefined, options: DurableTaskOptions, availableAt = new Date().toISOString()) {
+-  if (cloudJobStoreEnabled()) {
+-    const { run, inserted } = await enqueueCloudJob(options, availableAt);
+-    if (inserted && options.trigger !== "schedule") wakeBackgroundWork("tasks");
+-    return { id: run.id, state: run.state, inserted };
+-  }
+-  if (!database) throw new JobStorageError();
+-  await ensureNoviSchema(database);
+-  const id = crypto.randomUUID();
+-  const result = await database.prepare(`INSERT OR IGNORE INTO job_runs (id,task_key,idempotency_key,state,progress,attempts,available_at,payload_json,deadline_at,created_at,updated_at)
+-    VALUES (?,?,?,'queued',0,0,?,?,?,?,?)`).bind(id, options.taskKey, options.idempotencyKey, availableAt, JSON.stringify(options.payload ?? {}),
+-    options.maxRuntimeMs ? new Date(Date.parse(availableAt) + options.maxRuntimeMs).toISOString() : null, availableAt, availableAt).run();
+-  const row = await database.prepare("SELECT id,state FROM job_runs WHERE task_key=? AND idempotency_key=?").bind(options.taskKey, options.idempotencyKey).first<{ id: string; state: string }>();
+-  if (!row) throw new Error("Durable task could not be persisted.");
+-  if (Number(result.meta.changes ?? 0) === 1 && options.trigger !== "schedule") wakeBackgroundWork("tasks");
+-  return { ...row, inserted: Number(result.meta.changes ?? 0) === 1 };
++export async function enqueueTask(_database: D1Database | undefined, options: DurableTaskOptions, availableAt = new Date().toISOString()) {
++  const { run, inserted } = await enqueueCloudJob(options, availableAt);
++  return { id: run.id, state: run.state, inserted };
+ }
+ 
+-export async function durableTaskCounts(database: D1Database | undefined) {
+-  if (cloudJobStoreEnabled()) {
+-    try {
+-      const { client, serverId } = catalogConnection();
+-      const [tasks, failures] = await Promise.all([
+-        client.from("novi_job_runs").select("id", { count: "exact", head: true }).eq("server_id", serverId),
+-        client.from("novi_job_runs").select("id", { count: "exact", head: true }).eq("server_id", serverId).eq("state", "failed"),
+-      ]);
+-      if (tasks.error || failures.error) throw new JobStorageError();
+-      return { tasks: tasks.count ?? 0, failures: failures.count ?? 0 };
+-    } catch { throw new JobStorageError(); }
+-  }
+-  if (!database) throw new JobStorageError();
+-  const [tasks, failures] = await Promise.all([
+-    database.prepare("SELECT count(*) AS value FROM job_runs").first<{ value: number }>(),
+-    database.prepare("SELECT count(*) AS value FROM job_runs WHERE state = 'failed'").first<{ value: number }>(),
+-  ]);
+-  return { tasks: Number(tasks?.value ?? 0), failures: Number(failures?.value ?? 0) };
++export async function durableTaskCounts(_database: D1Database | undefined) {
++  try {
++    const { client, serverId } = catalogConnection();
++    const [tasks, failures] = await Promise.all([
++      client.from("novi_job_runs").select("id", { count: "exact", head: true }).eq("server_id", serverId),
++      client.from("novi_job_runs").select("id", { count: "exact", head: true }).eq("server_id", serverId).eq("state", "failed"),
++    ]);
++    if (tasks.error || failures.error) throw new JobStorageError();
++    return { tasks: tasks.count ?? 0, failures: failures.count ?? 0 };
++  } catch { throw new JobStorageError(); }
+ }
+diff --git a/modules/tasks/scheduler.ts b/modules/tasks/scheduler.ts
+index 8cd52e3..63ba32d 100644
+--- a/modules/tasks/scheduler.ts
++++ b/modules/tasks/scheduler.ts
+@@ -1,28 +1,24 @@
+ import { deploymentMode } from "../deployment/profile.ts";
+ import { enqueueTask, listTaskDefinitions, seedTaskDefinitions } from "./repository.ts";
+-import { cloudJobStoreEnabled } from "../jobs/cloud-store.ts";
+ import { maintenanceReadiness } from "./readiness.ts";
+ 
+ type Schedule = { refreshedAt: number; definitions: Awaited<ReturnType<typeof listTaskDefinitions>>; buckets: Map<string, number> };
+-const schedules = new WeakMap<D1Database, Schedule>();
+-const cloudSchedules = new Map<string, Schedule>();
++const schedules = new Map<string, Schedule>();
+ 
+ export async function enqueueDueTasks(database: D1Database | undefined, now = new Date(), executableKeys?: Iterable<string>) {
+-  const cloud = cloudJobStoreEnabled();
+-  if (!database && !cloud) throw new Error("Task storage is unavailable.");
+-  const cloudKey = `${deploymentMode()}:${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
+-  let schedule = cloud ? cloudSchedules.get(cloudKey) : schedules.get(database!);
++  const key = `${deploymentMode()}:${process.env.SUPABASE_URL}:${process.env.NOVI_SERVER_ID}`;
++  let schedule = schedules.get(key);
+   if (!schedule || now.getTime() - schedule.refreshedAt >= 60_000 || now.getTime() < schedule.refreshedAt) {
+     await seedTaskDefinitions(database);
+     schedule = { refreshedAt: now.getTime(), definitions: await listTaskDefinitions(database), buckets: schedule?.buckets ?? new Map() };
+-    if (cloud) { if (cloudSchedules.size >= 16 && !cloudSchedules.has(cloudKey)) cloudSchedules.delete(cloudSchedules.keys().next().value!); cloudSchedules.set(cloudKey, schedule); }
+-    else schedules.set(database!, schedule);
++    if (schedules.size >= 16 && !schedules.has(key)) schedules.delete(schedules.keys().next().value!);
++    schedules.set(key, schedule);
+   }
+   const definitions = schedule.definitions;
+   const executable = executableKeys ? new Set(executableKeys) : null;
+   const candidates = definitions.filter(definition => definition.enabled && (!executable || executable.has(definition.taskKey))
+-    // Cloud claims/worker ticks already recover expired leases atomically.
+-    && !(definition.taskKey === "jobs.recover-leases" && cloudJobStoreEnabled())
++    // Claims and worker ticks already recover expired leases atomically.
++    && definition.taskKey !== "jobs.recover-leases"
+     && (() => {
+       const interval = intervalSeconds(JSON.stringify(definition.defaultTrigger));
+       return interval !== null && schedule.buckets.get(definition.taskKey) !== Math.floor(now.getTime() / (interval * 1_000));
+diff --git a/modules/tasks/worker.ts b/modules/tasks/worker.ts
+index 9773d07..6fce152 100644
+--- a/modules/tasks/worker.ts
++++ b/modules/tasks/worker.ts
+@@ -1,21 +1,10 @@
+ import { withCloudTaskSignal } from "./cloud-context.ts";
+ import { runDurableTask, type DurableTaskContext } from "../jobs/runner.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
+ import { incrementMetric } from "../observability/metrics.ts";
+-import { cloudJobStoreEnabled, cloudReadyJobs, jobRpc } from "../jobs/cloud-store.ts";
++import { cloudReadyJobs, jobRpc } from "../jobs/cloud-store.ts";
+ 
+ type TaskExecutor = (payload: unknown, context: DurableTaskContext) => Promise<unknown>;
+ 
+-interface ReadyRun {
+-  id: string;
+-  taskKey: string;
+-  idempotencyKey: string;
+-  payloadJson: string;
+-  maxAttempts: number;
+-  maxRuntimeSeconds: number;
+-  concurrencyGroup: string;
+-}
+-
+ export class TaskExecutorRegistry {
+   private readonly executors = new Map<string, TaskExecutor>();
+ 
+@@ -37,48 +26,6 @@ export class TaskWorker {
+   constructor(database: D1Database | undefined, registry: TaskExecutorRegistry, workerId: string) { this.database = database; this.registry = registry; this.workerId = workerId; }
+ 
+   async runOnce(limit = 4, options: { maxRuntimeMs?: number; signal?: AbortSignal } = {}) {
+-    if (cloudJobStoreEnabled()) return this.runCloudOnce(limit, options);
+-    if (!this.database) throw new Error("Local task storage is unavailable.");
+-    await ensureNoviSchema(this.database);
+-    const rows = await this.database.prepare(`SELECT r.id, r.task_key AS taskKey, r.idempotency_key AS idempotencyKey, r.payload_json AS payloadJson,
+-      d.max_attempts AS maxAttempts, d.max_runtime_seconds AS maxRuntimeSeconds, d.concurrency_group AS concurrencyGroup
+-      FROM job_runs r JOIN task_definitions d ON d.task_key = r.task_key
+-      WHERE d.enabled = 1 AND r.state IN ('queued','retry') AND r.available_at <= ?
+-      AND NOT EXISTS (
+-        SELECT 1 FROM job_runs active JOIN task_definitions active_definition ON active_definition.task_key = active.task_key
+-        WHERE active.state = 'running' AND active_definition.concurrency_group = d.concurrency_group
+-      )
+-      ORDER BY r.available_at, r.created_at LIMIT ?`)
+-      .bind(new Date().toISOString(), Math.max(1, Math.min(16, limit))).all<ReadyRun>();
+-
+-    const results: Array<{ id: string; taskKey: string; state: string; skipped?: boolean; detail?: string }> = [];
+-    for (const row of rows.results) {
+-      const executor = this.registry.get(row.taskKey);
+-      if (!executor) { results.push({ id: row.id, taskKey: row.taskKey, state: "queued", skipped: true, detail: "No production executor is registered." }); continue; }
+-      let payload: unknown = {};
+-      try { payload = JSON.parse(row.payloadJson); } catch { payload = {}; }
+-      try {
+-        const result = await runDurableTask(this.database, {
+-          taskKey: row.taskKey,
+-          idempotencyKey: row.idempotencyKey,
+-          payload,
+-          leaseMs: 60_000,
+-          maxAttempts: row.maxAttempts,
+-          maxRuntimeMs: row.maxRuntimeSeconds * 1_000,
+-          workerId: this.workerId,
+-          trigger: row.idempotencyKey.startsWith("manual:") ? "manual" : "schedule",
+-        }, (context) => executor(payload, context));
+-        if (result.executed) incrementMetric("task_runs_total");
+-        results.push({ id: row.id, taskKey: row.taskKey, state: result.state });
+-      } catch (error) {
+-        incrementMetric("task_failures_total");
+-        results.push({ id: row.id, taskKey: row.taskKey, state: "failed", detail: error instanceof Error ? error.message : "Task execution failed." });
+-      }
+-    }
+-    return results;
+-  }
+-
+-  private async runCloudOnce(limit: number, options: { maxRuntimeMs?: number; signal?: AbortSignal }) {
+     // Recovery also runs inside atomic claim; a quiet queue need not wait for
+     // a maintenance task sharing the abandoned concurrency group.
+     await jobRpc("novi_recover_job_leases");
+diff --git a/scripts/cloud-artifact.mjs b/scripts/cloud-artifact.mjs
+index 6feae33..6bec341 100644
+--- a/scripts/cloud-artifact.mjs
++++ b/scripts/cloud-artifact.mjs
+@@ -1,6 +1,5 @@
+ import { readFile, readdir } from "node:fs/promises";
+ import { resolve, join } from "node:path";
+-import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
+ 
+ export async function verifyCloudArtifact(directory, target, secrets = []) {
+   if (!["preview", "production"].includes(target)) throw new Error("Unknown cloud artifact target.");
+@@ -12,7 +11,6 @@ export async function verifyCloudArtifact(directory, target, secrets = []) {
+     if (Array.isArray(value) ? value.length : value && Object.values(value).some(item => Array.isArray(item) ? item.length : Boolean(item))) throw new Error("Cloud artifact contains an unexpected resource binding.");
+   }
+   const expected = { NOVI_DEPLOYMENT_MODE: "cloud", NOVI_DEPLOYMENT_ENVIRONMENT: target,
+-    ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])),
+     NOVI_CLOUD_MAINTENANCE_ENABLED: "false", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false",
+     NOVI_SCHEDULED_MAINTENANCE_ENABLED: target === "production" ? "true" : "false" };
+   // Only production carries the scheduled-maintenance Cron Trigger.
+diff --git a/worker/index.ts b/worker/index.ts
+index 33e7355..58452c0 100644
+--- a/worker/index.ts
++++ b/worker/index.ts
+@@ -1,6 +1,6 @@
+ import { runCloudMaintenance } from "../modules/tasks/cloud-maintenance";
+ import { runHostedMaintenance } from "../modules/maintenance/trigger";
+-import { deploymentMode, assertCloudOperationalStores, assertCloudDeploymentIdentity } from "../modules/deployment/profile";
++import { deploymentMode, assertCloudDeploymentIdentity } from "../modules/deployment/profile";
+ /** Cloudflare Worker entry point for the vinext-starter template. */
+ import { handleImageOptimization, DEFAULT_DEVICE_SIZES, DEFAULT_IMAGE_SIZES } from "vinext/server/image-optimization";
+ import handler from "vinext/server/app-router-entry";
+@@ -98,7 +98,7 @@ const worker = {
+     // before its sweep deadline exists. Keep normal proxy/origin/auth routing.
+     try {
+       const cloud = deploymentMode() === "cloud";
+-      if (cloud) { assertCloudOperationalStores(); assertCloudDeploymentIdentity(); }
++      if (cloud) assertCloudDeploymentIdentity();
+       const maintenance = cloud && request.method === "POST" && url.pathname === "/api/v1/internal/maintenance";
+       if (!maintenance) await hydrateRuntimeConfiguration(ctx);
+     }
+diff --git a/modules/acquisition/cloud-queue.ts b/modules/acquisition/cloud-queue.ts
+deleted file mode 100644
+index 15f71d2..0000000
+--- a/modules/acquisition/cloud-queue.ts
++++ /dev/null
+@@ -1,97 +0,0 @@
+-import { AsyncLocalStorage } from "node:async_hooks";
+-import { catalogConnection, catalogResult } from "../media-items/cloud-catalog.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
+-
+-type QueueKind = "acquisitions" | "audiobook_acquisitions";
+-type QueueRecord = Record<string, unknown> & { id: string; title?: string };
+-interface QueueSelection { states?: string[]; retryExdev?: boolean; newest?: boolean; limit?: number }
+-interface Lease { token: string; lost: boolean }
+-const leases = new AsyncLocalStorage<Lease>();
+-export class QueueLeaseError extends Error { readonly status = 409; readonly code = "acquisition_queue_busy"; constructor() { super("The acquisition queue is busy or its lease expired. Retry shortly."); } }
+-
+-export function cloudQueueEnabled() {
+-  const mode = process.env.NOVI_JOB_STORE || "local";
+-  if (!["local", "supabase"].includes(mode)) throw new Error("NOVI_JOB_STORE must be local or supabase.");
+-  return mode === "supabase";
+-}
+-
+-async function rpc<T>(name: string, values: Record<string, unknown>): Promise<T> {
+-  const { client, serverId } = catalogConnection();
+-  return await catalogResult(() => client.rpc(name, { p_server_id: serverId, ...values })) as T;
+-}
+-
+-/** Separate server-scoped lease shared by HTTP progress and background ticks. */
+-export async function withQueueLease<T>(work: () => Promise<T>): Promise<T> {
+-  if (!cloudQueueEnabled()) return work();
+-  const current = leases.getStore();
+-  if (current) { await assertQueueLease(); return work(); }
+-  const lease: Lease = { token: crypto.randomUUID(), lost: false };
+-  if (!await rpc<boolean>("novi_queue_lease", { p_token: lease.token, p_action: "claim" })) throw new QueueLeaseError();
+-  let heartbeat: Promise<void> | null = null;
+-  const timer = setInterval(() => {
+-    if (heartbeat) return;
+-    heartbeat = rpc<boolean>("novi_queue_lease", { p_token: lease.token, p_action: "renew" }).then(ok => { if (!ok) lease.lost = true; }, () => { lease.lost = true; }).finally(() => { heartbeat = null; });
+-  }, 20_000);
+-  timer.unref?.();
+-  try { return await leases.run(lease, async () => { const result = await work(); await assertQueueLease(); return result; }); }
+-  finally {
+-    clearInterval(timer);
+-    if (heartbeat) await heartbeat;
+-    await rpc("novi_queue_lease", { p_token: lease.token, p_action: "release" }).catch(() => { /* Expiry permits recovery after a disconnected owner. */ });
+-  }
+-}
+-
+-/** Check immediately before remote submissions/imports; signed URLs stay in memory. */
+-export async function assertQueueLease(required = true) {
+-  if (!cloudQueueEnabled()) return;
+-  const lease = leases.getStore();
+-  if (!required && !lease) return;
+-  if (!lease || lease.lost || !await rpc<boolean>("novi_queue_lease", { p_token: lease.token, p_action: "renew" })) { if (lease) lease.lost = true; throw new QueueLeaseError(); }
+-}
+-
+-export async function queueRecords<T>(database: D1Database, kind: QueueKind, filter: Record<string, unknown> = {}, selection: QueueSelection = {}): Promise<T[]> {
+-  if (cloudQueueEnabled()) return rpc<T[]>("novi_queue_read", { p_kind: kind, p_filter: filter, p_states: selection.states ?? null, p_retry_exdev: selection.retryExdev ?? false, p_newest: selection.newest ?? false, p_limit: selection.limit ?? 50 });
+-  const clauses: string[] = []; const values: unknown[] = [];
+-  for (const [key, value] of Object.entries(filter)) { column(key); clauses.push(`${key} = ?`); values.push(value); }
+-  if (selection.states) {
+-    const state = `state IN (${selection.states.map(() => "?").join(",")})`;
+-    clauses.push(selection.retryExdev ? `(${state} OR (state='failed' AND detail LIKE 'EXDEV:%'))` : state);
+-    values.push(...selection.states);
+-  }
+-  const statement = database.prepare(`SELECT * FROM ${kind}${clauses.length ? ` WHERE ${clauses.join(" AND ")}` : ""} ORDER BY created_at ${selection.newest ? "DESC" : "ASC"} LIMIT ?`).bind(...values, selection.limit ?? 50);
+-  if (selection.limit === 1) { const row = await statement.first<T>(); return row ? [row] : []; }
+-  const result = await statement.all<T>();
+-  return result.results;
+-}
+-
+-export async function queueInsert(database: D1Database, kind: QueueKind, record: QueueRecord) {
+-  if (cloudQueueEnabled()) { await mutate(kind, "insert", record); wakeBackgroundWork("acquisitions"); return; }
+-  const keys = Object.keys(record); keys.forEach(column);
+-  await database.prepare(`INSERT INTO ${kind} (${keys.join(",")}) VALUES (${keys.map(() => "?").join(",")})`).bind(...keys.map(key => record[key])).run();
+-  wakeBackgroundWork("acquisitions");
+-}
+-
+-/** Update one queue row; `updated_at` defaults to now unless the patch sets it. */
+-export async function queueUpdate(database: D1Database, kind: QueueKind, id: string, patch: Record<string, unknown>) {
+-  if (!("updated_at" in patch)) patch = { ...patch, updated_at: new Date().toISOString() };
+-  if (cloudQueueEnabled()) return mutate(kind, "update", { ...patch, id });
+-  const keys = Object.keys(patch); keys.forEach(column);
+-  await database.prepare(`UPDATE ${kind} SET ${keys.map(key => `${key}=?`).join(",")} WHERE id=?`).bind(...keys.map(key => patch[key]), id).run();
+-}
+-
+-async function mutate(kind: QueueKind, action: string, record: QueueRecord) {
+-  const lease = leases.getStore();
+-  if (!lease || lease.lost) throw new QueueLeaseError();
+-  // Provider errors may contain an expiring signed download URL.
+-  if (typeof record.detail === "string") record.detail = record.detail.replace(/https?:\/\/[^\s]+/gi, "[provider URL]");
+-  const ok = await rpc<boolean>("novi_queue_write", { p_kind: kind, p_action: action, p_record: record, p_token: lease.token });
+-  if (!ok) { lease.lost = true; throw new QueueLeaseError(); }
+-}
+-
+-export async function acquisitionRecord<T = QueueRecord>(database: D1Database, id: string): Promise<T | null> { return (await queueRecords<T>(database, "acquisitions", { id }, { limit: 1 }))[0] ?? null; }
+-export async function parkAcquisition(database: D1Database, id: string, detail: string) {
+-  if (!cloudQueueEnabled()) return queueUpdate(database, "acquisitions", id, { state: "failed", torbox_job_id: null, detail });
+-  // Transactionally revoke the advancing worker before marking removal.
+-  await rpc("novi_queue_park", { p_id: id, p_detail: detail });
+-}
+-function column(value: string) { if (!/^[a-z_]+$/.test(value)) throw new Error("Invalid acquisition field."); }
+diff --git a/modules/events/outbox-repository.ts b/modules/events/outbox-repository.ts
+deleted file mode 100644
+index 6a5b941..0000000
+--- a/modules/events/outbox-repository.ts
++++ /dev/null
+@@ -1,55 +0,0 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+-import { wakeBackgroundWork } from "../tasks/wake.ts";
+-import { eventId } from "../domain/ids.ts";
+-import { assertRegisteredEvent, type RegisteredEventType } from "./registry.ts";
+-import type { DomainEvent, EventEnvelope } from "./types.ts";
+-import { cloudEventsEnabled, enqueueCloudEvent, EventStorageError } from "./cloud-store.ts";
+-
+-interface OutboxRow { id: string; eventType: RegisteredEventType; eventVersion: number; aggregateType: string; aggregateId: string; actorUserId: string | null; audience: "system" | "admins" | "user"; audienceUserId: string | null; correlationId: string; payloadJson: string; createdAt: string; attempts: number }
+-
+-export class D1OutboxRepository {
+-  private readonly database: D1Database;
+-  constructor(database: D1Database) { this.database = database; }
+-
+-  statement(event: DomainEvent) {
+-    if (cloudEventsEnabled()) throw new EventStorageError(); // No cross-store transaction.
+-    assertRegisteredEvent(event);
+-    const version = Number(event.type.match(/\.v(\d+)$/)?.[1] ?? 0);
+-    const audience = event.audience ?? (event.type.startsWith("task-") ? "admins" : event.type.startsWith("playback-") && event.actorUserId ? "user" : "system");
+-    return this.database.prepare(`INSERT INTO event_outbox (id, event_type, event_version, aggregate_type, aggregate_id, actor_user_id, audience, audience_user_id, correlation_id, payload_json, created_at, published_at, attempts, next_attempt_at)
+-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?)`)
+-      .bind(event.id, event.type, version, event.aggregateType, event.aggregateId, event.actorUserId, audience, event.audienceUserId ?? (audience === "user" ? event.actorUserId : null), event.correlationId, JSON.stringify(event.payload), event.occurredAt, event.occurredAt);
+-  }
+-
+-  async enqueue(event: DomainEvent) { if (cloudEventsEnabled()) return enqueueCloudEvent(event); await ensureNoviSchema(this.database); await this.statement(event).run(); wakeBackgroundWork("tasks"); }
+-
+-  async ready(limit = 50): Promise<Array<EventEnvelope & { attempts: number }>> {
+-    if (cloudEventsEnabled()) throw new EventStorageError(); // Cloud dispatch must claim a lease.
+-    await ensureNoviSchema(this.database);
+-    const rows = await this.database.prepare(`SELECT id, event_type AS eventType, event_version AS eventVersion, aggregate_type AS aggregateType,
+-      aggregate_id AS aggregateId, actor_user_id AS actorUserId, audience, audience_user_id AS audienceUserId, correlation_id AS correlationId, payload_json AS payloadJson,
+-      created_at AS createdAt, attempts FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL AND next_attempt_at <= ? ORDER BY created_at, id LIMIT ?`)
+-      .bind(new Date().toISOString(), Math.max(1, Math.min(200, limit))).all<OutboxRow>();
+-    return rows.results.map((row) => ({ id: eventId(row.id), type: row.eventType, version: row.eventVersion, occurredAt: row.createdAt, aggregateType: row.aggregateType, aggregateId: row.aggregateId, actorUserId: row.actorUserId, correlationId: row.correlationId, payload: JSON.parse(row.payloadJson), attempts: row.attempts }));
+-  }
+-
+-  async consumerProcessed(consumer: string, id: string) { if (cloudEventsEnabled()) throw new EventStorageError(); return Boolean(await this.database.prepare("SELECT 1 AS processed FROM event_consumers WHERE consumer = ? AND event_id = ?").bind(consumer, id).first()); }
+-  async markConsumerProcessed(consumer: string, id: string) { if (cloudEventsEnabled()) throw new EventStorageError(); await this.database.prepare("INSERT OR IGNORE INTO event_consumers (consumer, event_id, processed_at) VALUES (?, ?, ?)").bind(consumer, id, new Date().toISOString()).run(); }
+-
+-  async markPublished(id: string) { if (cloudEventsEnabled()) throw new EventStorageError(); await this.database.prepare("UPDATE event_outbox SET published_at = ?, last_error = NULL WHERE id = ?").bind(new Date().toISOString(), id).run(); }
+-  async markFailed(id: string, attempts: number, error: unknown) {
+-    if (cloudEventsEnabled()) throw new EventStorageError();
+-    const delay = Math.min(60 * 60_000, 1_000 * 2 ** Math.min(10, attempts));
+-    const message = error instanceof Error ? error.message : "Event delivery failed.";
+-    const terminal = attempts + 1 >= 10;
+-    await this.database.prepare("UPDATE event_outbox SET attempts = attempts + 1, next_attempt_at = ?, last_error = ?, dead_lettered_at = ? WHERE id = ?").bind(new Date(Date.now() + delay).toISOString(), message.slice(0, 500), terminal ? new Date().toISOString() : null, id).run();
+-  }
+-}
+-
+-export async function commitWithEvent(database: D1Database, statements: D1PreparedStatement[], event: DomainEvent) {
+-  if (cloudEventsEnabled()) throw new EventStorageError();
+-  await ensureNoviSchema(database);
+-  const outbox = new D1OutboxRepository(database);
+-  await database.batch([...statements, outbox.statement(event)]);
+-  wakeBackgroundWork("tasks");
+-}
+diff --git a/modules/tasks/cloud-task-keys.ts b/modules/tasks/cloud-task-keys.ts
+deleted file mode 100644
+index 991c114..0000000
+--- a/modules/tasks/cloud-task-keys.ts
++++ /dev/null
+@@ -1 +0,0 @@
+-export const CLOUD_TASK_KEYS = ["playback.expire-sessions", "events.dispatch", "activity.prune"] as const;
+diff --git a/modules/tasks/default-executors.ts b/modules/tasks/default-executors.ts
+deleted file mode 100644
+index 94db52e..0000000
+--- a/modules/tasks/default-executors.ts
++++ /dev/null
+@@ -1,66 +0,0 @@
+-import { deploymentMode } from "../deployment/profile.ts";
+-import { createCloudTaskExecutors } from "./cloud-executors.ts";
+-import { createDefaultEventRegistry } from "../events/default-registry.ts";
+-import { dispatchOutbox } from "../events/outbox.ts";
+-import { D1ActivityRepository } from "../observability/activity-repository.ts";
+-import { D1PlaybackSessionRepository } from "../playback/session-repository.ts";
+-import { recoverStaleTaskLeases } from "./repository.ts";
+-import { TaskExecutorRegistry } from "./worker.ts";
+-import { bridgeCatalogEvents, cloudCatalogExternalIds, staleCloudCatalogItems } from "../media-items/cloud-catalog.ts";
+-import { runRetentionMaintenance } from "../retention/maintenance.ts";
+-
+-export function createDefaultTaskExecutors(database: D1Database | undefined) {
+-  if (deploymentMode() === "cloud") return createCloudTaskExecutors();
+-  if (!database) throw new Error("Local task storage is unavailable.");
+-  const registry = new TaskExecutorRegistry();
+-  registry.register("metadata.refresh-stale", async (_payload, context) => {
+-    const [{ createDefaultMetadataManager }, { D1LibraryItemRepository }, { itemId }] = await Promise.all([import("../metadata/default-manager.ts"), import("../media-items/repository.ts"), import("../domain/ids.ts")]);
+-    const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60_000).toISOString();
+-    const rows = { results: await staleCloudCatalogItems(cutoff) };
+-    const items = new D1LibraryItemRepository(database); const manager = createDefaultMetadataManager(database); let updated = 0; const failures: Array<{ itemId: string; provider: string }> = [];
+-    for (const [index, row] of rows.results.entries()) {
+-      await context.throwIfCancelled(); const item = await items.get(itemId(row.id)); if (!item) continue;
+-      const ids = { results: await cloudCatalogExternalIds(row.id) };
+-      const result = await manager.refresh(item, { language: "en", signal: context.signal, externalIds: Object.fromEntries(ids.results.map((entry) => [entry.provider, entry.externalId])), mode: "stale-only" });
+-      if (result.updated) updated += 1; failures.push(...result.failures.map((entry) => ({ itemId: row.id, provider: entry.provider })));
+-      await context.heartbeat((index + 1) / Math.max(1, rows.results.length), `Refreshed metadata for ${index + 1} of ${rows.results.length} items.`);
+-    }
+-    return { examined: rows.results.length, updated, failures: failures.slice(0, 100) };
+-  });
+-  registry.register("playback.expire-sessions", async (_payload, context) => {
+-    await context.heartbeat(0.25, "Expiring abandoned playback sessions.");
+-    const staleBefore = new Date(Date.now() - 90_000).toISOString();
+-    const stale = await new D1PlaybackSessionRepository(database).expireStaleSessions(staleBefore);
+-    const expired = stale.length;
+-    await context.heartbeat(0.9, `Expired ${expired} playback session${expired === 1 ? "" : "s"}.`);
+-    return { expired };
+-  });
+-  registry.register("jobs.recover-leases", async (_payload, context) => {
+-    await context.heartbeat(0.25, "Recovering stale task leases.");
+-    const recovered = await recoverStaleTaskLeases(database, new Date(Date.now() - 60_000).toISOString());
+-    await context.heartbeat(0.9, `Recovered ${recovered} stale task lease${recovered === 1 ? "" : "s"}.`);
+-    return { recovered };
+-  });
+-  registry.register("events.dispatch", async (_payload, context) => {
+-    await context.heartbeat(0.1, "Dispatching the transactional event outbox.");
+-    let catalogBridgeUnavailable = false;
+-    try { await bridgeCatalogEvents(database); } catch { catalogBridgeUnavailable = true; }
+-    const result = await dispatchOutbox(database, createDefaultEventRegistry(database), 100);
+-    await context.heartbeat(0.9, `Published ${result.published} event${result.published === 1 ? "" : "s"}.`);
+-    return { ...result, ...(catalogBridgeUnavailable ? { catalogBridgeUnavailable: true } : {}) };
+-  });
+-  registry.register("activity.prune", async (_payload, context) => {
+-    await context.heartbeat(0.2, "Applying activity retention.");
+-    const retention = await runRetentionMaintenance();
+-    if (retention) return retention;
+-    const cutoff = new Date(Date.now() - 90 * 24 * 60 * 60_000).toISOString();
+-    return { deleted: await new D1ActivityRepository(database).prune(cutoff), cutoff };
+-  });
+-  registry.register("maintenance.run-due", async (_payload, context) => {
+-    await context.throwIfCancelled();
+-    // Durable schedule, leases and retries live in modules/maintenance; this task is its local trigger.
+-    const { runMaintenanceTick } = await import("../maintenance/trigger.ts");
+-    return runMaintenanceTick({ maxBatches: 5, signal: context.signal });
+-  });
+-  return registry;
+-}
+diff --git a/modules/tasks/wake.ts b/modules/tasks/wake.ts
+deleted file mode 100644
+index 8fe891c..0000000
+--- a/modules/tasks/wake.ts
++++ /dev/null
+@@ -1,26 +0,0 @@
+-import { getLocalLibraryConfiguration } from "../library/config.ts";
+-
+-export type BackgroundWork = "all" | "tasks" | "acquisitions";
+-const attempts = new Map<BackgroundWork, number>();
+-const trailing = new Map<BackgroundWork, ReturnType<typeof setTimeout>>();
+-
+-/** A hint after a durable commit. Recovery sweeps cover dropped notifications. */
+-export function wakeBackgroundWork(kind: BackgroundWork = "all") {
+-  if (process.env.NOVI_AUTH_DISABLED_FOR_TESTS === "1") return;
+-  const configuration = getLocalLibraryConfiguration();
+-  if (!configuration.configured) return;
+-  const now = Date.now();
+-  if (now - (attempts.get(kind) ?? -Infinity) < 1000) {
+-    if (!trailing.has(kind)) {
+-      const timer = setTimeout(() => { trailing.delete(kind); attempts.delete(kind); wakeBackgroundWork(kind); }, 1000);
+-      timer.unref?.(); trailing.set(kind, timer);
+-    }
+-    return;
+-  }
+-  attempts.set(kind, now);
+-  void fetch(`${configuration.url}/v1/background/wake`, {
+-    method: "POST", redirect: "manual", signal: AbortSignal.timeout(1500),
+-    headers: { authorization: `Bearer ${configuration.token}`, "content-type": "application/json" },
+-    body: JSON.stringify({ kind }),
+-  }).then(response => response.body?.cancel()).catch(() => { /* Durable state is retried by the safety sweep. */ });
+-}

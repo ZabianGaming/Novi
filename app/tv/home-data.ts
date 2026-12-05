@@ -6,8 +6,6 @@ import { TvdbClient, type CatalogItem } from "@/modules/tvdb/client";
 import { getTvdbConfiguration } from "@/modules/tvdb/config";
 import { rankTrending } from "@/modules/discovery/trending";
 import { householdPlays } from "@/modules/discovery/household";
-import { getRuntimeBindings } from "@/modules/runtime";
-import { ensureNoviSchema } from "@/modules/persistence";
 import { resolveContinueWatching, watchlistCatalogItem } from "../home-personal-rows";
 import { browseKey, watchlistPage, type BrowseItem } from "./browse-model";
 import { tvTitleHref } from "./interface-model";
@@ -28,7 +26,7 @@ export async function loadTvBrowseSection(owner:string,view:BrowseView,section:B
   }
   if(section==="discovery"){
     if(!getTvdbConfiguration().configured)return {section,rails:[],notice:"Catalog setup is required on the server."};
-    const [catalog,plays]=await Promise.all([client.discover(),householdPlays(getRuntimeBindings().DB)]);
+    const [catalog,plays]=await Promise.all([client.discover(),householdPlays()]);
     const rank = (type: BrowseView) => rankTrending(catalog.trendingPool.filter(item=>type==="home"||item.mediaType===type),{plays:plays.current,previousPlays:plays.previous});
     if (view === "home" && options.splitDiscovery) {
       return {section, rails: [
@@ -47,20 +45,7 @@ export async function loadTvBrowseSection(owner:string,view:BrowseView,section:B
   }
   const [history,dismissals]=await Promise.all(options.personal ? [options.personal.progress(),options.personal.dismissals()] : [listPlaybackProgress(owner),readContinueDismissals(owner)]);
   const overviews=new Map<string,string>();
-  const continuing=await resolveContinueWatching(history.filter(item=>view==="home"||item.mediaType===view),[],async(type,id)=>{const detail=await client.getTitle(type,id).catch(()=>null);if(detail?.overview)overviews.set(`${type}:${id}`,detail.overview);return detail;},loadStoredTvEpisodeKeys,dismissals);
+  const continuing=await resolveContinueWatching(history.filter(item=>view==="home"||item.mediaType===view),[],async(type,id)=>{const detail=await client.getTitle(type,id).catch(()=>null);if(detail?.overview)overviews.set(`${type}:${id}`,detail.overview);return detail;},dismissals);
   return {section,rails:[{id:"continue",title:"Continue Watching",items:continuing.slice(0,12).map(item=>({...item,overview:overviews.get(browseKey(item))||item.title.overview||null,href:tvTitleHref(item,item.target),play:{title:item.title,target:item.target,label:item.label}}))}]};
 }
 
-export async function loadStoredTvEpisodeKeys(id: number) {
-  const database = getRuntimeBindings().DB;
-  if (!database) return new Set<string>();
-  try {
-    await ensureNoviSchema(database);
-    const { results } = await database.prepare("SELECT season_number AS seasonNumber,episode_number AS episodeNumber FROM media_assets WHERE tvdb_id=? AND media_type='series' AND state='stored'")
-      .bind(id).all<{ seasonNumber: number | null; episodeNumber: number | null }>();
-    return new Set(results.filter(row => row.seasonNumber !== null && row.episodeNumber !== null)
-      .map(row => `${row.seasonNumber}:${row.episodeNumber}`));
-  } catch {
-    return new Set<string>();
-  }
-}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import ts from "typescript";
 import { PreparationCache } from "../modules/acquisition/preparation-cache.ts";
 import { communityIntroForRuntime, theIntroDbEpisode } from "../modules/playback/theintrodb.ts";
@@ -37,8 +37,10 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
     "../settings/cloud-policy-store.ts": { policyConnection: () => ({
       serverId: "home", client: { rpc: () => ({ abortSignal: async () => ({ data: claim }) }) },
     }) },
+    "../tvdb/release.ts": { isUpcomingRelease: ({ releaseDate }) => releaseDate > new Date().toISOString().slice(0, 10) },
     "../tvdb/client.ts": { TvdbClient: class { async getTitle() { if (title instanceof Error) throw title; return title; } } },
     "./settings.ts": { loadPlaybackSettings: async () => ({ maximumBitRate: 100 }) },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
     "./prepared-episode-intro.ts": { prepareEpisodeIntro: async (...args) => {
       intros.push(args);
       return { outcome: "saved-marker" };
@@ -46,10 +48,10 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
   };
   const source = readFileSync(new URL("../modules/playback/next-episode-preparation.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name], process: { env: { NOVI_POLICY_STORE: "supabase" } }, AbortSignal });
+    { exports, require: name => dependencies[name], process: { env: {} }, AbortSignal });
   const profile = async () => ({ preset: "balanced" });
   return { pending, calls, traces, intros, prepareAfterPlaybackStarts: (session, reader = profile) =>
-    exports.prepareAfterPlaybackStarts(session, undefined, reader) };
+    exports.prepareAfterPlaybackStarts(session, reader) };
 }
 
 test("playback schedules only the immediate aired successor and coalesces repeated starts", async () => {
@@ -165,10 +167,11 @@ test("intro prep measures one attempt and retries later with the same file and r
     "./theintrodb.ts": { communityIntroForRuntime, theIntroDbEpisode },
     "./introdb-app.ts": { INTRODB_APP_PROVIDER, lookupIntroDbApp },
     "./series-intro-default.ts": { seriesIntroForRuntime, readSeriesIntroDefault: async () => seriesDefault },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
   };
   const source = readFileSync(new URL("../modules/playback/prepared-episode-intro.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name], process: { env: { NOVI_CATALOG_STORE: "supabase" } }, AbortSignal, Date, performance, fetch,
+    { exports, require: name => dependencies[name], process: { env: {} }, AbortSignal, Date, performance, fetch,
       console: { info: event => logs.push(event) } });
   const measure = (session) => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000, session, imdbId);
   const assertRequests = (measurement, expected) => assert.deepEqual(Object.values(measurement.requests), expected);
@@ -216,7 +219,7 @@ test("intro prep measures one attempt and retries later with the same file and r
 });
 
 test("the hosted claim is bounded, server scoped and unavailable to normal accounts", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     const sql = readFileSync(new URL("../supabase/migrations/202611270002_next_episode_preparation.sql", import.meta.url), "utf8");
@@ -235,4 +238,17 @@ test("the hosted claim is bounded, server scoped and unavailable to normal accou
     await db.exec("reset role; set role authenticated");
     await assert.rejects(claim(first), /permission denied/);
   } finally { await db.close(); }
+});
+
+test("season pack coverage leaves out episodes that have not aired yet", async () => {
+  const session = { id: "session_airing", itemId: first, sourceId: "source_torbox_9_0", userId: "viewer", deviceId: "device", plan: { method: "direct-play" } };
+  const airing = show("2020-02-01");
+  airing.seasons[0].episodes.push(entry(2, 3, "2099-01-01"), entry(2, 4, null));
+  airing.seasons[0].episodes[1].runtimeMinutes = 70;
+  const f = fixture(airing);
+  f.prepareAfterPlaybackStarts(session);
+  await Promise.all(f.pending);
+  assert.deepEqual([...f.calls[0].options.seasonEpisodes], [1, 2]);
+  assert.equal(f.calls[0].input.seasonEpisodeCount, 2);
+  assert.deepEqual({ ...f.calls[0].input.episodeRuntimes }, { 2: 70 }, "each episode keeps its own runtime for pack sizing");
 });

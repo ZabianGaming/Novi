@@ -10,7 +10,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as httpProblem from "../modules/http/problem.ts";
 import { readFile } from "node:fs/promises";
-import { r2SubtitleCache, readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, SUBTITLE_CACHE_MAX_BYTES, SUBTITLE_MISS_TTL_MS } from "../modules/subtitles/cache-store.ts";
+import { readSubtitleCache, saveSubtitleMiss, saveSubtitleTrack, supabaseSubtitleCache, SUBTITLE_CACHE_MAX_BYTES, SUBTITLE_MISS_TTL_MS } from "../modules/subtitles/cache-store.ts";
 
 const rookie = { mediaType: "series", title: "The Rookie", year: "2018", imdbId: "tt7587890", season: 5, episode: 3, releaseName: "The.Rookie.S05E03.1080p.WEB.h264-GOSSIP" };
 const SRT = "1\n00:00:01,000 --> 00:00:02,000\nHello\n";
@@ -112,15 +112,14 @@ const VTT = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n";
 
 test("subtitle cache serves saved tracks and remembers misses only for the TTL", async () => {
   const objects = new Map();
-  const bucket = {
-    async get(key) { const value = objects.get(key); return value && value.body !== "" ? { body: new Response(value.body).body, customMetadata: value.customMetadata, uploaded: new Date(0) } : null; },
-    async head(key) { return objects.get(key) ?? null; },
-    async put(key, body, options) { objects.set(key, { body, customMetadata: options.customMetadata }); return null; },
+  const store = {
+    async read(key) { return objects.get(key) ?? null; },
+    async saveTrack(key, vtt, source, choice) { objects.set(key, { vtt, source, attempts: "", checkedAt: 0, ...choice }); },
+    async saveMiss(key, attempts) { objects.set(key, { vtt: null, source: "none", attempts, checkedAt: Date.now(), subtitleId: null, release: "", tried: [] }); },
   };
-  const store = r2SubtitleCache(bucket);
   assert.equal(await readSubtitleCache(store, KEY), null);
   await saveSubtitleMiss(store, KEY, "sidecar:none,subdl-search:none");
-  const checkedAt = Number(objects.get(KEY.replace(/\.vtt$/, ".miss")).customMetadata.checkedAt);
+  const checkedAt = objects.get(KEY).checkedAt;
   assert.equal((await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS - 1))?.attempts, "sidecar:none,subdl-search:none");
   assert.deepEqual((await readSubtitleCache(store, KEY, checkedAt))?.tried, []);
   assert.equal(await readSubtitleCache(store, KEY, checkedAt + SUBTITLE_MISS_TTL_MS), null, "an old miss is searched again");
@@ -171,8 +170,8 @@ test("Supabase subtitle cache saves, touches and prunes only when allowed", asyn
 });
 
 test("subtitle cache migration is additive, enforces its shape and prunes stale rows", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   const sql = await readFile(new URL("../supabase/migrations/202611150003_subtitle_cache.sql", import.meta.url), "utf8");
   assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /\b(alter table (?!public\.novi_subtitle_cache)|drop |create or replace function (?!public\.novi_prune_subtitle_cache))/i, "touches nothing else");
@@ -266,8 +265,8 @@ test("Supabase subtitle cache keeps working before the choices migration runs", 
 });
 
 test("subtitle choices migration adds the columns and validates them", async () => {
-  const { PGlite } = await import("@electric-sql/pglite");
-  const pg = new PGlite();
+  const { freshPGlite } = await import("./fixtures/pglite.mjs");
+  const pg = freshPGlite();
   await pg.exec("create role anon; create role authenticated; create role service_role bypassrls;");
   await pg.exec(await readFile(new URL("../supabase/migrations/202611150003_subtitle_cache.sql", import.meta.url), "utf8"));
   await pg.query("insert into public.novi_subtitle_cache (cache_key, vtt, source) values ($1, $2, 'subdl')", [KEY, VTT]);
@@ -285,17 +284,13 @@ test("Try another subtitle excludes what was shown and saves the new choice for 
   let resolvedWith = null; let saved = null;
   const cached = { vtt: VTT, source: "subdl", attempts: "", checkedAt: 0, subtitleId: "subdl:/subtitle/2/b", release: "old", tried: ["subdl:/subtitle/1/a", "subdl:/subtitle/2/b"] };
   const dependencies = {
-    "@/modules/deployment/profile": { deploymentMode: () => "cloud" },
-    "@/modules/deployment/capabilities": { unsupportedCloudResponse: () => new Response(null, { status: 409 }) },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/subtitles/client": { OpenSubtitlesClient: class {}, subtitleFromTorBox: () => assert.fail("Sidecars are not retried") },
     "@/modules/subtitles/config": { getSubtitleConfiguration: () => ({ configured: true, subDlConfigured: true, openSubtitlesConfigured: true }) },
     "@/modules/subtitles/subdl": { SubDlClient: class {} },
     "@/modules/subtitles/resolver": { resolveProviderSubtitle: async (input, providers, trace, options) => { resolvedWith = { input, options }; return { subtitle: { vtt: "WEBVTT\n\nnew", source: "opensubtitles", id: "opensubtitles:42", release: "The.Rookie.S05E03.1080p.WEBé" }, error: null }; } },
-    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => ({}), r2SubtitleCache: () => assert.fail(), readSubtitleCache: async () => cached, saveSubtitleTrack: async (_store, key, vtt, source, choice) => { saved = { key, vtt, source, choice }; }, saveSubtitleMiss: async () => assert.fail() },
+    "@/modules/subtitles/cache-store": { supabaseSubtitleCache: () => ({}), readSubtitleCache: async () => cached, saveSubtitleTrack: async (_store, key, vtt, source, choice) => { saved = { key, vtt, source, choice }; }, saveSubtitleMiss: async () => assert.fail() },
     "@/modules/torbox/client": { TorBoxClient: class { async getDownload() { return { name: "The.Rookie.S05E03.1080p.AMZN.WEB-DL-NTb", files: [{ id: 3, name: "The.Rookie.S05E03.mkv" }] }; } async getEnglishSubtitleSource() { assert.fail("Sidecars are not retried"); } } },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
-    "@/modules/library/client": { LocalLibraryClient: class {} },
-    "@/modules/torbox/stream-guard": { getGuardedTorBoxSource: () => assert.fail() },
     "@/modules/observability/report-failure": { reportFailure: async () => {} },
   };
   const context = { exports: {}, Response, URL, URLSearchParams, Set, fetch, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };

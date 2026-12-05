@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { buildEligibilityPreview } from "../modules/retention/preview.ts";
 
 test("R06/R07 PostgreSQL eligibility and protection boundaries", async t => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
     for (const migration of ["202610170002_catalog.sql", "202610170003_sources.sql", "202610170004_job_queues.sql", "202610170005_acquisition_queues.sql", "202610170006_playback_sessions.sql", "202610170009_event_outbox.sql", "202610170010_activity_diagnostics.sql", "202610180017_retention_inventory.sql", "202610180018_retention_jobs_activity_preview.sql", "202610180018_retention_jobs_activity_preview.sql", "202610180019_retention_events_acquisitions.sql", "202610180020_retention_shared_assessments.sql"])

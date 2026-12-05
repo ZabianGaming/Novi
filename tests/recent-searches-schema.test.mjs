@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 
 test("recent searches use owner-only PostgreSQL storage and atomic bounded mutations", async t => {
-  const db = new PGlite();
+  const db = freshPGlite();
   const alice = "11111111-1111-4111-8111-111111111111", bob = "22222222-2222-4222-8222-222222222222";
   const as = async (id, role = id ? "authenticated" : "anon") => { await db.exec("reset role"); await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id || ""]); await db.exec(`set role ${role}`); };
   const update = async (query, remove = false) => (await db.query("select public.novi_update_recent_search($1,$2) as value", [query, remove])).rows[0].value;

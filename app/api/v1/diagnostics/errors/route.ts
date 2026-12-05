@@ -1,6 +1,5 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { errorReportStore, normalizeErrorReport, type ErrorReport } from "@/modules/observability/error-reports";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { json, problemFor, readJson } from "@/modules/http/problem";
 const problem = problemFor("Error report error");
 
@@ -32,9 +31,7 @@ export async function POST(request: Request) {
     });
   });
   if (reports.some(report => !report)) return problem(400, "invalid_error_report", "An error report is invalid.");
-  let database: D1Database | undefined;
-  try { database = getRuntimeBindings().DB; } catch { database = undefined; }
-  const store = errorReportStore(database);
+  const store = errorReportStore();
   if (!store) return problem(503, "error_reports_unavailable", "Error reports are unavailable.");
   let stored = 0, limited = 0;
   try {

@@ -1,5 +1,4 @@
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
-import { cloudSourcesEnabled } from "../media-sources/cloud-store.ts";
 import { deviceId, itemId, sessionId, sourceId } from "../domain/ids.ts";
 import type { PlaybackSession, PlaybackSessionState } from "./session-types.ts";
 import type { PlaybackPlan } from "./plan-types.ts";
@@ -8,15 +7,6 @@ export class PlaybackStorageError extends Error {
   readonly status = 503;
   readonly code = "playback_storage_unavailable";
   constructor() { super("Supabase playback storage is unavailable. Check the playback migration and deployment credentials."); }
-}
-
-export function cloudPlaybackEnabled() {
-  try {
-    const mode = process.env.NOVI_PLAYBACK_STORE || "local";
-    if (mode !== "local" && mode !== "supabase") throw new PlaybackStorageError();
-    if (mode === "supabase" && !cloudSourcesEnabled()) throw new PlaybackStorageError();
-    return mode === "supabase";
-  } catch { throw new PlaybackStorageError(); }
 }
 
 /** Never fall back to local authority after a cloud failure. */

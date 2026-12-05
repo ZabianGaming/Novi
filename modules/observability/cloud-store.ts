@@ -1,19 +1,10 @@
 import { catalogConnection } from "../media-items/cloud-catalog.ts";
-import { cloudPlaybackEnabled } from "../playback/cloud-session-store.ts";
 import { sanitizeActivityDetail, type ActivityRecord } from "./types.ts";
 
 export class ActivityStorageError extends Error {
   readonly status = 503;
   readonly code = "activity_storage_unavailable";
   constructor() { super("Supabase activity storage is unavailable. Check the activity migration and deployment configuration."); }
-}
-export function cloudActivityEnabled() {
-  try {
-    const mode = process.env.NOVI_ACTIVITY_STORE || "local";
-    if (mode !== "local" && mode !== "supabase") throw new ActivityStorageError();
-    if (mode === "supabase" && !cloudPlaybackEnabled()) throw new ActivityStorageError();
-    return mode === "supabase";
-  } catch { throw new ActivityStorageError(); }
 }
 export async function activityRpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
   try {

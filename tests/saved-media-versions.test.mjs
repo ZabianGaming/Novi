@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { PGlite } from "@electric-sql/pglite";
+import { freshPGlite } from "./fixtures/pglite.mjs";
 import { detectEdition, editionMatches, isMainVideo, mappedFile, parseMediaTarget } from "../modules/acquisition/saved-media-types.ts";
 
 test("edition evidence distinguishes cuts from quality and refuses unlabeled alternate-cut fallback", () => {
@@ -33,7 +33,7 @@ test("catalog targets accept specials and reject incomplete, negative or forged 
 });
 
 test("saved versions deduplicate movie packs, retain editions/encodings, isolate accounts, and roll back invalid batches", async () => {
-  const db = new PGlite();
+  const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls");
     const sql = await readFile(new URL("../supabase/migrations/202611160002_saved_media_versions.sql", import.meta.url), "utf8");

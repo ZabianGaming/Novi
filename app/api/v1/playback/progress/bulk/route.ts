@@ -1,8 +1,5 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { ensureNoviSchema } from "@/modules/persistence";
-import { getRuntimeBindings } from "@/modules/runtime";
-import { PROGRESS_KEY, PROGRESS_UPSERT_SQL, progressBindings, validProgress } from "@/modules/playback/progress-record";
-import { getSupabaseAuthConfiguration } from "@/modules/accounts/supabase-config";
+import { PROGRESS_KEY, validProgress } from "@/modules/playback/progress-record";
 import { cloudSaveProgress } from "@/modules/accounts/personal-data-cloud";
 import { personalDataProblem } from "@/modules/accounts/personal-data-error";
 import { trackablePlayback } from "@/modules/playback/progress-policy";
@@ -23,16 +20,7 @@ export async function PUT(request: Request) {
   const removedKeys = rawKeys.filter((key): key is string => typeof key === "string" && PROGRESS_KEY.test(key));
   if (validated.length !== rawItems.length || removedKeys.length !== rawKeys.length) return problem(400, "invalid_progress", "The progress batch contains an invalid entry.");
   if (!items.length && !removedKeys.length) return json({ saved: 0, removed: 0 });
-  if (!getSupabaseAuthConfiguration().testMode) {
-    try { await cloudSaveProgress(user.id, items, removedKeys); return json({ saved: items.length, removed: removedKeys.length,resumeStates:await readResumeFences(user.id) }); }
-    catch (error) { return personalDataProblem(error, "Playback progress error"); }
-  }
-  const database = getRuntimeBindings().DB; if (!database) return problem(503, "progress_storage_unavailable", "Playback progress storage is unavailable.");
-  await ensureNoviSchema(database);
-  await database.batch([
-    ...items.map((item) => database.prepare(PROGRESS_UPSERT_SQL).bind(...progressBindings(user.id, item))),
-    ...removedKeys.map((key) => database.prepare("DELETE FROM playback_progress WHERE user_id = ? AND progress_key = ?").bind(user.id, key)),
-  ]);
-  return json({ saved: items.length, removed: removedKeys.length });
+  try { await cloudSaveProgress(user.id, items, removedKeys); return json({ saved: items.length, removed: removedKeys.length,resumeStates:await readResumeFences(user.id) }); }
+  catch (error) { return personalDataProblem(error, "Playback progress error"); }
 }
 

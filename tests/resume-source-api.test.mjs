@@ -12,7 +12,7 @@ import { createWatchTrace } from '../modules/acquisition/watch-trace.ts';
 import * as httpProblem from "../modules/http/problem.ts";
 
 function compile(path, dependencies = {}, environment = {}) {
-  const context = {exports:{}, Response, URL, URLSearchParams, process: { env: environment }, require:name => { if (name === "@/modules/acquisition/saved-media-types") return savedMediaTypes; if (name === "@/modules/acquisition/saved-media-store") return dependencies[name] ?? {}; if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities;
+  const context = {exports:{}, Response, URL, URLSearchParams, process: { env: environment }, require:name => { if (name === "@/modules/acquisition/saved-media-types") return savedMediaTypes; if (name === "@/modules/acquisition/saved-media-store") return dependencies[name] ?? {}; if (name === "@/modules/http/problem") return httpProblem; if (name.includes("/deployment/profile")) return deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; if (name.endsWith("/deployment/server-store")) return { serverStoreConfigured: () => true };
     assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name];
   }};
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url),'utf8'), {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,context);
@@ -27,20 +27,18 @@ function fixture(overrides={}) {
   const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
   const state={user:{id:'viewer'},device:{id:"phone",profile:{directPlayProfiles:[]}},history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
   const route=compile('../app/api/v1/playback/resume/route.ts',{
-    '@/modules/acquisition/saved-media-store':{listSavedMedia:async()=>state.manualLibrary},
+    '@/modules/acquisition/saved-media-store':{listSavedMedia:async()=>state.manualLibrary ?? {versions:[],defaultEdition:null}},
     '@/modules/acquisition/watch-trace':{createWatchTrace:(input,options)=>createWatchTrace(input,{...options,write:async record=>{traces.push(record);}})},
     '@/modules/acquisition/service':{preferredAirlockWatch:async()=>{state.airlockChecks=(state.airlockChecks??0)+1;return state.airlock??null;}},
     '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({releaseLanguage:state.releaseLanguage ?? 'any'})},
     '@/modules/acquisition/release-language':{acceptsPlaybackLanguage},
-    '@/modules/media-sources/transient-registration':{registerTorboxPlaybackSource:async(db,value)=>{calls.push(['register',value.torrentId,value.fileId]);}},
-    '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{},cloudPlaybackEnabled:()=>true},
+    '@/modules/media-sources/transient-registration':{registerTorboxPlaybackSource:async(value)=>{calls.push(['register',value.torrentId,value.fileId]);}},
+    '@/modules/playback/cloud-session-store':{PlaybackStorageError:class extends Error{}},
     '@/modules/accounts/supabase-server':{getNoviUser:async()=>state.user},
-    '@/modules/devices/registration':{getDevice:async(db,user,device)=>{calls.push(['device',user,device]);return state.device;}},
-    '@/modules/runtime':{getRuntimeBindings:()=>state.noDatabase?{}:({DB:{prepare:()=>({bind:()=>({first:async()=>({itemId:state.sourceItem})})})}})},
+    '@/modules/devices/registration':{getDevice:async(user,device)=>{calls.push(['device',user,device]);return state.device;}},
     '@/modules/media-sources/cloud-store':{sourceByProviderKey:async()=>{if(state.sourceError)throw state.sourceError;return {item_id:state.sourceItem};}},
     '@/modules/acquisition/version-store':{VersionStorageError:class extends Error{},versionAccountScope:async()=>"fixture",readVersions:async()=>state.versions??[]},
     '@/modules/acquisition/direct-format':{directFormatAllowed},
-    '@/modules/torbox/playback-settings':{loadTorBoxPlaybackSettings:async()=>{state.settingsReads=(state.settingsReads??0)+1;return {directStreamingEnabled:state.directStreaming!==false};}},
     '@/modules/playback/progress-store':{readPlaybackProgress:async (user,key)=>{calls.push(['history',user,key]);return state.history.find(item=>item.key===key);}},
     '@/modules/playback/progress-policy':policy,
     '@/modules/playback/href':href,
@@ -49,8 +47,7 @@ function fixture(overrides={}) {
       async getDownload(id){calls.push(['download',id]);if(state.verificationDelay)await new Promise(resolve=>setTimeout(resolve,state.verificationDelay));if(state.error)throw state.error;return state.download;}
       async supportsWebStreaming(){state.streamingChecks=(state.streamingChecks??0)+1;return Boolean(state.providerStreaming);}
     }},
-    '@/modules/library/client':{LocalLibraryError:ProviderError,LocalLibraryClient:class {async importStatus(){if(state.error)throw state.error;return state.asset;}async verifyAssets(ids){return {results:[{id:ids[0],exists:state.exists}]};}}},
-  }, { NOVI_POLICY_STORE: state.manualLibrary ? "supabase" : undefined });
+  });
   return {state,calls,traces,request:async(input={})=>route.POST(new Request('https://novi.test/api/v1/playback/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tvdbId:10,mediaType:'movie',deviceId:'phone',...input})}))};
 }
 
@@ -60,7 +57,6 @@ test('resume pins the saved exact file and authoritative position, stripping sta
  assert.equal(url.pathname,'/watch/25/2');assert.equal(url.searchParams.get('resumePosition'),'85');assert.equal(url.searchParams.get('resumeSource'),'1');
  assert.equal(url.searchParams.has('token'),false);assert.equal(url.searchParams.has('delivery'),false);assert.notEqual(url.searchParams.get('resume'),'0');
  assert.deepEqual(f.calls,[['device','viewer','phone'],['history','viewer','movie:10'],['download',25]]);assert.equal(response.headers.get('cache-control'),'private, no-store');
- assert.equal(f.state.settingsReads,1);
 });
 test('authentication and device ownership precede history and provider access',async()=>{
  for(const [overrides,status] of [[{user:null},401],[{device:false},403]]){const f=fixture(overrides);assert.equal((await f.request()).status,status);assert.ok(!f.calls.some(call=>call[0]==='history'||call[0]==='download'));}
@@ -69,7 +65,6 @@ test('authentication and device ownership precede history and provider access',a
 test('resume skips a known unsupported HEVC copy for direct playback without rejecting the file household-wide',async()=>{
  const values={device:{profile:{directPlayProfiles:[{container:["mp4"],videoCodecs:["h264"]}]}},download:{id:25,ready:true,name:"Example.HEVC",files:[{id:2,streamable:true,name:"Example.x265.mp4"}]}};
  assert.equal((await(await fixture(values).request()).json()).state,'missing');
- assert.equal((await(await fixture({...values,directStreaming:false}).request()).json()).state,'ready','Novi conversion remains eligible');
 });
 
 test('a mapped H.264 MKV resumes on an MP4-only browser when TorBox can deliver it', async () => {
@@ -99,7 +94,7 @@ test('English-only resume skips a foreign-tagged saved file', async () => {
   const download = { id: 25, ready: true, name: "Example.1080p.WEB-DL", files: [
     { id: 2, streamable: true, name: "Example.1080p.WEB-DL.FRENCH.mp4" },
   ] };
-  const options = { download, directStreaming: false };
+  const options = { download, device: { id: "phone", profile: { directPlayProfiles: [{ container: ["mp4"], videoCodecs: ["h264"], audioCodecs: ["aac"] }] } } };
   assert.equal((await (await fixture({ ...options, releaseLanguage: "english" }).request()).json()).state, "missing");
   assert.equal((await (await fixture({ ...options, releaseLanguage: "any" }).request()).json()).positionSeconds, 85);
 });
@@ -114,17 +109,6 @@ test('only gone or unusable files fall through; unfinished sources stay pinned a
  for(const download of [null,{id:25,ready:true,files:[]},{id:25,ready:true,files:[{id:2,streamable:false}]}]) assert.equal((await(await fixture({download}).request()).json()).state,'missing');
  const waiting=await(await fixture({download:{id:25,ready:false,files:[]}}).request()).json();assert.equal(waiting.state,'preparing');assert.equal(waiting.jobId,'25');
  const response=await fixture({error:new ProviderError(503,56)}).request();assert.equal(response.status,503);assert.equal(response.headers.get('retry-after'),'56');assert.notEqual((await response.json()).state,'missing');
-});
-test('local resume verifies the stored file, keeps pending imports pinned, and distinguishes missing from worker failure',async()=>{
- for(const [override,expected,status] of [[{},'ready',200],[{exists:false},'missing',200],[{asset:{state:'importing'}},'preparing',200],[{error:new ProviderError(404)},'missing',200],[{error:new ProviderError(503)},undefined,503]]){
- const f=fixture(override);f.state.history[0].playbackHref='/watch/local/11111111-1111-4111-8111-111111111111?tvdbId=10&mediaType=movie&name=Example';const response=await f.request();assert.equal(response.status,status);assert.equal((await response.json()).state,expected);
- }
-});
-
- test('resume validates cloud source ownership and saved progress without SQLite',async()=>{
- const f=fixture({noDatabase:true});const response=await f.request();assert.equal(response.status,200);assert.equal((await response.json()).positionSeconds,85);
- const denied=fixture({noDatabase:true,device:false});assert.equal((await denied.request()).status,403);assert.ok(!denied.calls.some(call=>call[0]==='history'));
- const foreign=fixture({noDatabase:true,sourceItem:'item_movie_tvdb_99'});assert.equal((await(await foreign.request()).json()).state,'missing');assert.ok(!foreign.calls.some(call=>call[0]==='download'));
 });
 
 test('AirLock replaces a different previous TorBox copy while preserving the resume position', async()=>{
@@ -164,7 +148,7 @@ test('hosted resume lookup uses the authenticated account and requested progress
 test('manual editions resume the same file even when another torrent is AirLock protected', async () => {
  const hash='a'.repeat(40), file={id:2,name:'Example.Extended.1080p.mp4',size:100,streamable:true};
  const version={torrent_id:25,file_id:2,hash,file_path:file.name,file_size:file.size};
- const f=fixture({directStreaming:false,manualLibrary:{versions:[version],defaultEdition:'theatrical'},download:{id:25,hash,ready:true,name:'Example',files:[file]},airlock:{state:'ready',streamHref:'/watch/99/4'}});
+ const f=fixture({device:{id:'phone',profile:{directPlayProfiles:[{container:['mp4'],videoCodecs:['h264'],audioCodecs:['aac']}]}},manualLibrary:{versions:[version],defaultEdition:'theatrical'},download:{id:25,hash,ready:true,name:'Example',files:[file]},airlock:{state:'ready',streamHref:'/watch/99/4'}});
  const response=await f.request();assert.equal(response.status,200);
  const body=await response.json();assert.equal(new URL(body.streamHref,'https://novi.test').pathname,'/watch/25/2');
  assert.equal(body.positionSeconds,85);assert.equal(f.state.airlockChecks,undefined);

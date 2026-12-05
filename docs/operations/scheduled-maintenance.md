@@ -72,7 +72,6 @@ no 30-day trigger.
 
 | Deployment | Trigger | Enabled |
 | --- | --- | --- |
-| Local Novi | `maintenance.run-due` in the existing task framework, queued by the media worker's task tick every 15 minutes during the window | When Supabase is configured; set `NOVI_SCHEDULED_MAINTENANCE_ENABLED=false` to turn off |
 | Production Worker `novi` | Cron Trigger `*/15 7-10 * * *` (UTC; covers 3–6 AM Eastern in EST and EDT) | `NOVI_SCHEDULED_MAINTENANCE_ENABLED=true` in the generated production profile, plus the production server/project pins |
 | Preview Worker | none | Never, while it shares the production database; the identity check rejects enabling it |
 
@@ -170,6 +169,13 @@ the owner on 2026-11-25:
   it isn't Novi's. That record is dropped and the torrent is kept for good.
 - **Removed:** a recorded torrent added at least 14 days ago that is finished and
   unused.
+- **Superseded singles (2026-12-01):** first play adds a single episode for speed;
+  background next-episode preparation then moves the season onto a verified
+  season pack and marks the single-episode torrents Novi added for the covered
+  episodes as superseded (`novi_mark_torbox_torrents_superseded`, migration
+  202612010001). The next run removes those without the 14-day wait, and
+  progress keeps them only if someone watched through them in the last day.
+  Every other protection below still applies.
 - **Kept:** AirLocked torrents, saved versions and default sources, torrents
   still downloading, anything any account is part-way through (any age) or
   finished watching in the last 30 days, and torrents without a TorBox creation

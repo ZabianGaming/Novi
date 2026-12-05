@@ -5,10 +5,10 @@ import { resumablePlayback } from "../modules/playback/progress-policy.ts";
 import { progressKey } from "../modules/playback/progress-record.ts";
 
 /** Shared by title details and explicit TV-feature playback. Never uses a cached target. */
-export function selectSeriesPlayback(title:ActionTitle,episodes:EpisodeActionTarget[],history:PlaybackHistoryItem[],stored:(episode:EpisodeActionTarget)=>boolean=()=>false){
+export function selectSeriesPlayback(title:ActionTitle,episodes:EpisodeActionTarget[],history:PlaybackHistoryItem[]){
   if(title.mediaType!=="series"||!episodes.length)return null;
   const key=(episode:EpisodeActionTarget)=>progressKey("series",title.tvdbId,episode.seasonNumber,episode.episodeNumber);
-  const ordered=[...episodes].sort((a,b)=>(a.seasonNumber===0?Infinity:a.seasonNumber)-(b.seasonNumber===0?Infinity:b.seasonNumber)||a.episodeNumber-b.episodeNumber).filter(episode=>!(isUpcomingRelease(episode)||!episode.releaseDate&&isUpcomingRelease(title))||stored(episode));
+  const ordered=[...episodes].sort((a,b)=>(a.seasonNumber===0?Infinity:a.seasonNumber)-(b.seasonNumber===0?Infinity:b.seasonNumber)||a.episodeNumber-b.episodeNumber).filter(episode=>!(isUpcomingRelease(episode)||!episode.releaseDate&&isUpcomingRelease(title)));
   if(!ordered.length)return null;
   const eligible=new Set(ordered.map(key));
   const progress=history.filter(item=>item.mediaType==="series"&&item.tvdbId===title.tvdbId&&eligible.has(item.key)&&resumablePlayback(item)).sort((a,b)=>Date.parse(b.watchedAt)-Date.parse(a.watchedAt))[0];

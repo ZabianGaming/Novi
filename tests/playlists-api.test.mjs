@@ -1,21 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { createLocalD1 } from "../services/local-d1.mjs";
-import { createPlaylist, addPlaylistItem, setPlaylistPublic } from "../modules/playlists/store.ts";
+import { supabaseFixture } from "./fixtures/supabase.mjs";
 import movieCollections from "../modules/playlists/starter-collections.json" with { type: "json" };
 import { starterSeriesCollections } from "../modules/playlists/starter-series-collections.ts";
 
 test("compiled playlist routes scope the actor, validate input, and render navigation", async () => {
-  const root = await mkdtemp(join(tmpdir(), "novi-playlist-api-")); const database = createLocalD1(join(root, "test.sqlite3"));
-  const previous = globalThis.__NOVI_RUNTIME_BINDINGS__; const auth = process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
-  process.env.NOVI_AUTH_DISABLED_FOR_TESTS = "1"; globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
+  const supabase = await supabaseFixture(); const restore = await supabase.useAsTestAccount();
+  const other = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"; await supabase.addUser(other); const otherClient = supabase.clientFor(other);
+  const auth = process.env.NOVI_AUTH_DISABLED_FOR_TESTS;
+  process.env.NOVI_AUTH_DISABLED_FOR_TESTS = "1";
   try {
     const { default: worker } = await import(`../dist/server/index.js?playlist-api=${Date.now()}`);
-    const request = (path, method = "GET", value) => worker.fetch(new Request(`http://localhost${path}`, { method, ...(value !== undefined ? { headers: { "content-type": "application/json" }, body: typeof value === "string" ? value : JSON.stringify(value) } : {}) }), { DB: database, ASSETS: { fetch: async () => new Response("missing", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
-    const foreign = await createPlaylist("another-user", "Private playlist");
+    const request = (path, method = "GET", value) => worker.fetch(new Request(`http://localhost${path}`, { method, ...(value !== undefined ? { headers: { "content-type": "application/json" }, body: typeof value === "string" ? value : JSON.stringify(value) } : {}) }), { ASSETS: { fetch: async () => new Response("missing", { status: 404 }) } }, { waitUntil() {}, passThroughOnException() {} });
+    const foreign = (await otherClient.from("novi_playlists").insert({ id: `playlist_${crypto.randomUUID()}`, user_id: other, name: "Private playlist" }).select("id").single()).data;
     assert.equal((await request(`/api/v1/playlists/public/${foreign.id}/banner`)).status,404);
     for (const method of ["GET", "PATCH", "DELETE"]) assert.equal((await request(`/api/v1/playlists/${foreign.id}`, method, method === "PATCH" ? { name: "Stolen" } : undefined)).status, 404);
     for (const method of ["PUT", "DELETE"]) assert.equal((await request(`/api/v1/playlists/${foreign.id}/items`, method, { mediaType: "movie", mediaId: "101", title: "Movie" })).status, 404);
@@ -30,8 +27,8 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     const detail = await (await request(`/api/v1/playlists/${playlist.id}`)).json(); assert.equal(detail.items[0].title, item.title);
     assert.equal((await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"mine",targetId:playlist.id})).status,404);
     assert.equal((await request(`/api/v1/playlists/${foreign.id}/transfer`,"POST",{source:"public",targetId:playlist.id})).status,404);
-    await addPlaylistItem("another-user",foreign.id,{...item,mediaId:"202",title:"Public movie"});
-    await setPlaylistPublic("another-user",foreign.id,true);
+    assert.equal((await otherClient.rpc("novi_set_playlist_item", { p_playlist_id: foreign.id, p_item: { ...item, mediaId: "202", title: "Public movie", addedAt: new Date().toISOString() }, p_remove: false })).data, true);
+    assert.equal((await otherClient.from("novi_playlists").update({ is_public: true }).eq("id", foreign.id)).error, null);
     const publicRows=await (await request("/api/v1/playlists/public")).json();
     assert.equal(publicRows.playlists.length, movieCollections.length + starterSeriesCollections.length + 1);
     assert.equal(publicRows.playlists.filter(row => row.publicKind === "movie").length, movieCollections.length);
@@ -52,5 +49,5 @@ test("compiled playlist routes scope the actor, validate input, and render navig
     const page = await request("/playlists"); assert.equal(page.status, 200); assert.match(await page.text(), /Playlists/);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}/items`, "DELETE", item)).status, 200);
     assert.equal((await request(`/api/v1/playlists/${playlist.id}`, "DELETE")).status, 200);
-  } finally { globalThis.__NOVI_RUNTIME_BINDINGS__ = previous; if (auth === undefined) delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS; else process.env.NOVI_AUTH_DISABLED_FOR_TESTS = auth; database.close(); await rm(root, { recursive: true, force: true }); }
+  } finally { if (auth === undefined) delete process.env.NOVI_AUTH_DISABLED_FOR_TESTS; else process.env.NOVI_AUTH_DISABLED_FOR_TESTS = auth; restore(); await supabase.close(); }
 });

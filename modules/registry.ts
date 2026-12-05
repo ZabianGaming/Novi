@@ -6,13 +6,12 @@ import { torBoxManifest } from "./torbox/manifest";
 import { subtitleManifest } from "./subtitles/manifest";
 import { webShellManifest } from "./web-shell/manifest";
 import { accountManifest } from "./accounts/manifest";
-import { localLibraryManifest } from "./library/manifest";
 import { playbackManifest } from "./playback/manifest";
 import { searchProfilesManifest } from "./profiles/manifest";
 import { audiobookManifest } from "./audiobooks/manifest";
 import { systemSettingsManifest } from "./settings/manifest";
 
-const manifests = [coreManifest, accountManifest, systemSettingsManifest, webShellManifest, tvdbManifest, localLibraryManifest, playbackManifest, indexerManifest, searchProfilesManifest, torBoxManifest, subtitleManifest, audiobookManifest] as const;
+const manifests = [coreManifest, accountManifest, systemSettingsManifest, webShellManifest, tvdbManifest, playbackManifest, indexerManifest, searchProfilesManifest, torBoxManifest, subtitleManifest, audiobookManifest] as const;
 
 class ModuleRegistry {
   private readonly modules = new Map<string, ModuleManifest>();
