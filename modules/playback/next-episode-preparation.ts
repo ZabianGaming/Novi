@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { startWatch, type AcquisitionInput } from "../acquisition/service.ts";
 import { PreparationCache } from "../acquisition/preparation-cache.ts";
 import { versionAccountScope } from "../acquisition/version-store.ts";
@@ -49,7 +50,7 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
     const scheduled = await preparations.run(`${server}:${account}:${session.itemId}`, async () => {
       let phase: NextEpisodeReason = "claim-unavailable";
       try {
-        if (process.env.NOVI_POLICY_STORE === "supabase") {
+        if (serverStoreConfigured()) {
           const { client, serverId } = policyConnection();
           const { data, error } = await client.rpc("novi_claim_next_episode_preparation", {
             p_server: serverId, p_account: account, p_item: session.itemId,

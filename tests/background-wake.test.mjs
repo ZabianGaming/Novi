@@ -20,7 +20,4 @@ test("wake hints are private, coalesced after commits, best effort and never dis
   assert.equal(calls[0].init.body, '{"kind":"tasks"}');
   unavailable = true; context.exports.wakeBackgroundWork("acquisitions");
   await new Promise(resolve => setImmediate(resolve));
-  const before = context.exports.acquisitionReconciliationVersion();
-  context.exports.requestAcquisitionReconciliation();
-  assert.equal(context.exports.acquisitionReconciliationVersion(), before + 1);
 });

@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { deploymentMode } from "../deployment/profile.ts";
 import { directFormatAllowed, videoCodecHint } from "./direct-format";
 import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
@@ -157,7 +158,7 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput, 
     const wanted = files?.find(entry => entry.episode === input.episode);
     if (!files || !wanted || !download.hash) return null;
     const hash = download.hash;
-    if (process.env.NOVI_POLICY_STORE === "supabase") {
+    if (serverStoreConfigured()) {
       const references = files.flatMap(({ episode, file }) => {
         const item_key = versionItemKey({ ...input, episode });
         return item_key ? [{ item_key, hash, torrent_id: download.id, file_id: file.id }] : [];
@@ -818,7 +819,7 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = 
   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
   const [rejectedVersions, replaced, titleAliases] = await Promise.all([
     item && scope ? input.versionRows ?? readVersions(databaseBinding(), scope, item) : [],
-    typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" ? replacedCuratedHashes(input) : [],
+    serverStoreConfigured() ? replacedCuratedHashes(input) : [],
     input.titleAliases ?? lookupTitleAliases(input),
   ]);
   const rejectedVersionHashes = [...new Set([...replaced, ...rejectedVersions.filter(row => row.rejected).map(row => row.hash)])];
@@ -828,7 +829,7 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient = 
   let manualLibraryVersions: SavedMediaVersion[] = [];
   let requestedEdition = input.edition ?? input.requestedEdition;
   let preferredVersionId: string | undefined, preferredSourceHash: string | undefined;
-  if (typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" && input.tvdbId > 0 && (input.mediaType === "movie" || input.season != null && input.episode != null)) {
+  if (serverStoreConfigured() && input.tvdbId > 0 && (input.mediaType === "movie" || input.season != null && input.episode != null)) {
     try {
       const library = await listSavedMedia(input, input.savedVersionId);
       manualLibraryVersions = library.versions;

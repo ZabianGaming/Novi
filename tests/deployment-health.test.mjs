@@ -44,7 +44,7 @@ test("cloud health works without D1 or worker and ignores a poisoned local bindi
 });
 
 test("cloud health fails closed for wrong stores, absent encryption, or provider failures", async () => {
-  for (const mutate of [f => { f.env.NOVI_POLICY_STORE = "local"; }, f => { delete f.env.NOVI_CONFIG_ENCRYPTION_KEY; }, f => { f.state.settingsFailure = true; }, f => { f.state.torboxFailure = true; }]) {
+  for (const mutate of [f => { f.env.NOVI_JOB_STORE = "local"; }, f => { delete f.env.NOVI_CONFIG_ENCRYPTION_KEY; }, f => { f.state.settingsFailure = true; }, f => { f.state.torboxFailure = true; }]) {
     const f = fixture(true); mutate(f); const result = await f.health();
     assert.equal(result.ready, false); assert.equal(result.status, "unavailable");
     assert.ok(!f.calls.includes("worker") && !f.calls.includes("schema") && !f.calls.includes("providers"));

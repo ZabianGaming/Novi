@@ -173,6 +173,7 @@ function service(downloads, rows = []) {
   "../downloads/compatibility.ts": { downloadCompatibilityHint }, "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
   "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease }, "./torrent-hash.ts": { magnetInfoHash },
   "./cloud-queue.ts": { assertQueueLease: async () => {} },
+  "../deployment/server-store.ts": { serverStoreConfigured: () => true },
   "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: count("search", async () => ({ results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] })) },
   "../torbox/client": { ACCOUNT_LISTING_REUSE_MS: 20_000, TorBoxClientError: class extends Error {}, TorBoxClient: class {
    supportsWebStreaming = count("torboxAccount", async () => false);
@@ -183,7 +184,7 @@ function service(downloads, rows = []) {
    createTorrent = count("createTorrent", async () => ({ jobId: "99", detail: "Prepared" }));
   } },
  };
- const exports = transpile("../modules/acquisition/service.ts", dependencies, { process: { env: { NOVI_POLICY_STORE: "supabase" } } });
+ const exports = transpile("../modules/acquisition/service.ts", dependencies, { process: { env: {} } });
  return { counts, exports };
 }
 

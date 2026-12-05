@@ -24,9 +24,9 @@ test("streaming preferences are account-scoped and choose existing TorBox copies
   delete process.env.NOVI_TORBOX_ALLOW_CLIENT_KEY_EXPOSURE;
   let releases = [release(1, 8.9e9), release(2, 1e9)]; let creates = 0;
   const savedSettings = new Map(); const activity = [];
-  // The catalog, media sources, saved versions, devices and playback sessions run on the real migrations.
+  // Everything except the settings and activity stand-ins below runs on the real migrations.
   const supabase = await supabaseFixture({ url: "https://fixture.supabase.co", serverId: "server-one" });
-  const catalogPath = /^\/rest\/v1\/(rpc\/)?novi_(catalog_|media_|upsert_catalog|upsert_sources|replace_catalog|stale_catalog|save_playback_versions|restore_playback_versions|record_playback_version|playback_version|devices|register_device|revoke_device|device_connection_counts|active_playback_count|create_playback_session|get_playback_session|list_playback_sessions|mutate_playback_session|expire_playback_sessions)/;
+  const catalogPath = /^\/rest\/v1\/(rpc\/)?novi_(?!server_configuration|write_server_configuration|append_activity)/;
   globalThis.fetch = async (input, options = {}) => {
     const target = new URL(String(input?.url ?? input));
     if (target.origin === "https://fixture.supabase.co" && catalogPath.test(target.pathname)) {

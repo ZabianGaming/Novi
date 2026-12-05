@@ -8,11 +8,12 @@ import * as httpProblem from "../modules/http/problem.ts";
 
 class DomainError extends Error {}
 function fixture(path) {
-  const state = { actor: { id: "viewer" }, admin: true, fail: true, calls: [], queueFails: false };
+  const state = { actor: { id: "viewer" }, admin: true, fail: true, calls: [] };
   const error = new PolicyStorageError(); error.message = "private SDK credential=fixture-secret";
   const run = async (name, result) => { state.calls.push(name); if (state.fail) throw error; return result; };
   const dependencies = {
-    "@/modules/settings/cloud-policy-store": { policyStorageResponse, cloudPolicyEnabled: () => true },
+    "@/modules/settings/cloud-policy-store": { policyStorageResponse },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.actor },
     "@/modules/accounts/roles": { isAdmin: actor => Boolean(actor && state.admin) },
     "@/modules/runtime": { getRuntimeBindings: () => ({ DB: { prepare() { return { bind() { return { all: async () => ({ results: [] }) }; } }; } } }) },
@@ -22,8 +23,6 @@ function fixture(path) {
     "@/modules/indexers/search": { searchConfiguredIndexers: () => run("search", { results: [], providers: [] }) },
     "@/modules/profiles/search-profiles": { SearchProfileError: DomainError, listSearchProfiles: () => run("profiles", []), updateSearchProfile: () => run("save-profile", {}), updateSearchProfiles: () => run("save-profiles", []) },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ preset: "balanced" }) },
-    "@/modules/library/retention": { RetentionError: DomainError, listRetentionPolicies: () => run("retention", []), setRetentionPolicy: input => run("save-retention", { ...input, id: "policy" }) },
-    "@/modules/acquisition/service": { enqueueRetention: async () => { state.calls.push("enqueue"); if (state.queueFails) throw Error("Queue offline"); return { enqueued: 1 }; } },
   };
   const context = { exports: {}, Response, Request, URL, Number, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(`../app/api/v1/${path}/route.ts`, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);

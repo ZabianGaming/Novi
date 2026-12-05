@@ -93,10 +93,8 @@ System Settings → Providers → **Playback quality** edits the same Compact,
 Balanced and Cinema definitions used by User Settings. These weights now drive
 indexer ranking, existing TorBox copies and individual-file selection. They are
 loaded from the server on each selection; client-supplied weights are not trusted.
-Definitions use the selected policy store: local configuration tables, or
-Supabase with `NOVI_POLICY_STORE=supabase` after migrations 007/008. Cloud
-definitions require a separate Supabase backup; local Config Backups do not cover
-them. Account choices remain in Supabase metadata without a new account migration.
+Definitions live in Supabase (migrations 007/008) and are covered by Supabase
+backups. Account choices remain in Supabase metadata without a new account migration.
 The old per-user assignment UI is removed and its PATCH API returns 410, directing
 users to User Settings. Existing assignments remain only as compatibility defaults.
 Autonomous library/retention searches use Balanced and the runtime estimate;

@@ -3,17 +3,13 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { freshPGlite } from "./fixtures/pglite.mjs";
 import { assignSearchProfile, listProfileAssignments, listSearchProfiles, resolveSearchProfile, SearchProfileError, updateSearchProfiles } from "../modules/profiles/search-profiles.ts";
-import { listKeptRetentionPolicies, listRetentionPolicies, resolveRetention, RetentionError, setRetentionPolicy } from "../modules/library/retention.ts";
 import { PolicyStorageError } from "../modules/settings/cloud-policy-store.ts";
-import { createLocalD1 } from "../services/local-d1.mjs";
 
-const title = { tvdbId: 9, mediaType: "series", scope: "title", seasonNumber: null, keep: true, title: "Show", year: null, imdbId: null, isAnime: false, episodeMap: [] };
-
-test("cloud search and retention policy authority is atomic, server scoped and service-only", async (t) => {
- const keys = ["NOVI_POLICY_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
+test("search profile authority is atomic, server scoped and service-only", async (t) => {
+ const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
  const originals = Object.fromEntries(keys.map(key => [key, process.env[key]]));
  const originalFetch = globalThis.fetch; const runtime = globalThis.__NOVI_RUNTIME_BINDINGS__;
- Object.assign(process.env, { NOVI_POLICY_STORE: "supabase", SUPABASE_URL: "https://policies.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
+ Object.assign(process.env, { SUPABASE_URL: "https://policies.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
  const local = { prepare() { throw Error("Unexpected SQLite policy read"); }, batch() { throw Error("Unexpected SQLite policy write"); } };
  globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: local };
  const pg = freshPGlite(); let failCloud = false;
@@ -80,39 +76,6 @@ test("cloud search and retention policy authority is atomic, server scoped and s
    process.env.NOVI_SERVER_ID = "home";
    assert.equal((await resolveSearchProfile(null,"alice")).id,"compact");
   });
-  await t.test("title NULL uniqueness, specials and season overrides survive cloud roundtrips", async () => {
-   const first = await setRetentionPolicy(title,"alice");
-   const changed = await setRetentionPolicy({...title,title:"Renamed",keep:false},"alice");
-   assert.equal(first.id,changed.id);
-   const season = await setRetentionPolicy({...title,scope:"season",seasonNumber:0,episodeMap:[{episodeNumber:1,absoluteNumber:12}]},"alice");
-   const policies = await listRetentionPolicies(9,"series");
-   assert.equal(policies.length,2);
-   assert.equal(policies.find(p=>p.scope==="title").keep,false);
-   assert.deepEqual(policies.find(p=>p.scope==="season").episodeMap,[{episodeNumber:1,absoluteNumber:12}]);
-   assert.equal(resolveRetention(policies,{seasonNumber:0},"none"),true);
-   assert.equal(resolveRetention(policies,{seasonNumber:1},"all"),false);
-   assert.deepEqual(await listKeptRetentionPolicies(local),[season]);
-   globalThis.__NOVI_RUNTIME_BINDINGS__ = {};
-   assert.equal((await listRetentionPolicies(9,"series")).length,2);
-   assert.equal((await setRetentionPolicy({...title,tvdbId:10},"alice")).tvdbId,10);
-   process.env.NOVI_SERVER_ID = "away";
-   assert.deepEqual(await listRetentionPolicies(9,"series"),[]);
-   assert.deepEqual(await listKeptRetentionPolicies(),[]);
-   process.env.NOVI_SERVER_ID = "home";
-  });
-  await t.test("retention validation and insert-only import fail atomically", async () => {
-   for(const invalid of [
-    {...title,scope:"season",seasonNumber:null}, {...title,scope:"title",seasonNumber:0},
-    {...title,mediaType:"movie",scope:"season",seasonNumber:1}, {...title,title:"x".repeat(241)},
-    {...title,tvdbId:1.5}, {...title,scope:"season",seasonNumber:-1},
-    {...title,episodeMap:[{episodeNumber:1,absoluteNumber:NaN}]}, {...title,keep:1},
-   ]) await assert.rejects(setRetentionPolicy(invalid,"alice"),error => error instanceof RetentionError && error.status === 400);
-   const before = await listRetentionPolicies(9,"series");
-   await assert.rejects(pg.query("select novi_import_retention_policies('home',$1::jsonb,'alice')",[JSON.stringify([{...title,tvdbId:99},{...title,keep:null}])]));
-   assert.deepEqual(await listRetentionPolicies(99,"series"),[]);
-   await pg.query("select novi_import_retention_policies('home',$1::jsonb,'alice')",[JSON.stringify([title])]);
-   assert.deepEqual(await listRetentionPolicies(9,"series"),before);
-  });
   await t.test("browser roles cannot access policy tables or RPCs", async () => {
    for (const role of ["anon","authenticated"]) {
     await pg.exec(`reset role; set role ${role}`);
@@ -125,46 +88,21 @@ test("cloud search and retention policy authority is atomic, server scoped and s
    }
    await pg.exec("reset role; set role service_role");
   });
-  await t.test("cloud outage or invalid configuration never falls back to SQLite or default weights", async () => {
+  await t.test("a Supabase outage never falls back to SQLite or default weights", async () => {
    failCloud = true;
-   const operations = [()=>listSearchProfiles(local),()=>resolveSearchProfile(local,"alice"),()=>listProfileAssignments(local),()=>updateSearchProfiles(local,[]),()=>assignSearchProfile(local,"alice","balanced"),()=>listRetentionPolicies(9,"series"),()=>listKeptRetentionPolicies(local),()=>setRetentionPolicy(title,"alice")];
+   const operations = [()=>listSearchProfiles(local),()=>resolveSearchProfile(local,"alice"),()=>listProfileAssignments(local),()=>updateSearchProfiles(local,[]),()=>assignSearchProfile(local,"alice","balanced")];
    for(const operation of operations) await assert.rejects(operation(),error=>error instanceof PolicyStorageError && error.status===503 && error.code==="policy_storage_unavailable" && !error.message.includes("private"));
    failCloud = false;
    delete process.env.SUPABASE_SECRET_KEY;
-   for(const operation of operations) await assert.rejects(operation(),PolicyStorageError);
-   process.env.NOVI_POLICY_STORE="typo";
-   await assert.rejects(listSearchProfiles(local),PolicyStorageError);
+   assert.deepEqual((await listSearchProfiles(local)).map(p => [p.id,p.version]),[["compact",1],["balanced",1],["cinema",1]],"without a server store (tests) the built-ins apply");
+   assert.equal((await resolveSearchProfile(local,"alice")).id,"balanced");
+   assert.deepEqual(await listProfileAssignments(local),[]);
+   await assert.rejects(updateSearchProfiles(local,[]),error=>error instanceof SearchProfileError && error.status===503);
+   await assert.rejects(assignSearchProfile(local,"alice","balanced"),error=>error instanceof SearchProfileError && error.status===503);
   });
  } finally {
   globalThis.fetch = originalFetch; globalThis.__NOVI_RUNTIME_BINDINGS__ = runtime;
   for(const key of keys) if(originals[key]===undefined) delete process.env[key]; else process.env[key]=originals[key];
   await pg.close();
- }
-});
-
-test("local policy mode retains SQLite conversion and default behavior", async () => {
- const originalMode = process.env.NOVI_POLICY_STORE; const runtime = globalThis.__NOVI_RUNTIME_BINDINGS__;
- const database = createLocalD1(":memory:");
- process.env.NOVI_POLICY_STORE = "local"; globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: database };
- try {
-  assert.deepEqual((await listSearchProfiles(null)).map(p => p.id),["compact","balanced","cinema"]);
-  assert.equal((await resolveSearchProfile(null)).id,"balanced");
-  await updateSearchProfiles(database,[{id:"compact",quality:31,efficientSize:83}]);
-  await assignSearchProfile(database,"legacy-user","compact");
-  assert.equal((await resolveSearchProfile(database,"legacy-user")).quality,31);
-  const stored = await setRetentionPolicy({...title,isAnime:true,episodeMap:[{episodeNumber:1,absoluteNumber:9}]},"legacy-user");
-  assert.equal(stored.keep,true); assert.equal(stored.isAnime,true); assert.equal(stored.seasonNumber,null);
-  assert.deepEqual(stored.episodeMap,[{episodeNumber:1,absoluteNumber:9}]);
-  const season = await setRetentionPolicy({...title,scope:"season",seasonNumber:0,keep:false},"legacy-user");
-  assert.equal(season.keep,false); assert.equal(season.isAnime,false); assert.equal(season.seasonNumber,0);
-  assert.deepEqual(await listKeptRetentionPolicies(database),[stored]);
-  await database.prepare("UPDATE retention_policies SET episode_map = 'malformed' WHERE id = ?").bind(stored.id).run();
-  assert.deepEqual((await listKeptRetentionPolicies(database))[0].episodeMap,[]);
-  globalThis.__NOVI_RUNTIME_BINDINGS__ = {};
-  assert.deepEqual(await listKeptRetentionPolicies(),[]);
-  assert.deepEqual(await listRetentionPolicies(9,"series"),[]);
- } finally {
-  database.close(); globalThis.__NOVI_RUNTIME_BINDINGS__ = runtime;
-  if(originalMode===undefined) delete process.env.NOVI_POLICY_STORE; else process.env.NOVI_POLICY_STORE=originalMode;
  }
 });

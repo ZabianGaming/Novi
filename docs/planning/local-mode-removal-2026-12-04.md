@@ -194,13 +194,21 @@ alone. The folder can later be zipped and set aside.
   (`NOVI_PLAYBACK_STORE` removed). Routes answer 503 only when no server store is
   configured (tests). The durable metrics read session and device counts from
   Supabase and drop `transcodes_active`. 1,570 tests pass.
-- Left for the final sweep: `r2SubtitleCache` (now used only by its unit test),
-  stale dependency stubs in `tests/cloud-playback-routes.test.mjs`, and modules
-  that were already unused before this work (`app/downloads/save-link.tsx`,
-  `modules/downloads/ticket.ts`, `modules/audiobooks/matching.ts`,
-  `modules/acquisition/{children,queue,season-files}.ts`).
-- Deferred to later steps: `modules/library/client`, `config`, `retention`
-  (with `resolveRetention`) and `manifest`; the Logs transcode and metrics feeds;
+- Part 4a (final cleanup): archived the modules that were already unused
+  (`app/downloads/save-link.tsx`, `modules/downloads/ticket.ts`,
+  `modules/audiobooks/matching.ts`, `modules/acquisition/{children,queue,season-files}.ts`)
+  with their tests, removed `r2SubtitleCache` (its shared cache helpers are now
+  tested with an in-memory store) and the stale playback route test stubs.
+- Part 3h: search profiles, indexer settings and the indexer search cache are
+  Supabase-only (`NOVI_POLICY_STORE` removed); every direct
+  `NOVI_POLICY_STORE === "supabase"` check is now `serverStoreConfigured()`.
+  Without a server store (tests) the built-in profiles, native indexer defaults
+  and deployment JSON indexers apply and changes fail with 503. Archived
+  `modules/library/retention.ts` (keep-on-disk policies, only read by dead
+  readiness code), the dead acquisition tick readiness and task monitoring
+  checks, and `scripts/seed-cloud-search-profiles.mjs`. The streaming preference
+  integration test now sends every Supabase data call to the fixture. 1,534 tests pass.
+- Deferred to later steps: `modules/library/client`, `config` and `manifest`; the Logs transcode and metrics feeds;
   `cloudRequestGuard` entries for routes that no longer exist. They go with the
   stores and mode switch they belong to.
 

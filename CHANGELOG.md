@@ -27,6 +27,13 @@
   runs, including row-level security.
 - Activity, playback diagnostics and error reports are stored only in Supabase.
 - Playback sessions and registered devices are stored only in Supabase.
+- Search profiles, indexer settings and the shared indexer search cache are
+  stored only in Supabase. Keep-on-disk retention policies, which only the
+  local library used, are archived with the one-off search profile import.
+- Archived helpers nothing used any more (library import roll-up, the local
+  acquisition queue, season file selection, audiobook download matching,
+  download tickets and the MP4 save link) and removed the unused R2 subtitle
+  cache.
 - Removed Novi's own media relay and conversion ("Novi delivery"), which the
   hosted app never used: playback always streams directly from TorBox. The
   TorBox "stream directly" switch and Settings → Playback & transcoding are

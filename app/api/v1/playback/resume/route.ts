@@ -64,7 +64,7 @@ export async function POST(request: Request) {
     let manualVersion = null;
     let manualAttempt = false;
     let managedTitle = false;
-    if (typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" && target.torrentId) {
+    if (serverStoreConfigured() && target.torrentId) {
       try {
         const library = await listSavedMedia({ mediaType: saved.mediaType, tvdbId: saved.tvdbId, season: saved.seasonNumber, episode: saved.episodeNumber });
         managedTitle = library.versions.length > 0 || library.defaultEdition !== null;

@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { magnetInfoHash } from "./torrent-hash.ts";
 
@@ -18,7 +19,7 @@ export async function replacedCuratedHashes(input: CuratedTarget): Promise<strin
 }
 
 export async function lookupCuratedTorrent(input: CuratedTarget, preset: string): Promise<CuratedTorrent | null> {
-  if (process.env.NOVI_POLICY_STORE !== "supabase" || !Number.isInteger(input.tvdbId) || input.tvdbId < 1) return null;
+  if (!serverStoreConfigured() || !Number.isInteger(input.tvdbId) || input.tvdbId < 1) return null;
   const { season, episode } = input;
   let key = 0;
   if (input.mediaType === "series") {
@@ -52,7 +53,7 @@ export async function promoteCuratedTorrent(input: CuratedTarget, scope: number,
 }
 
 export async function publishPreparedSeasonPack(input: CuratedTarget, preset: string, coverage: number[], release: Omit<CuratedTorrent, "scope">, score: number) {
-  if (process.env.NOVI_POLICY_STORE !== "supabase" || input.mediaType !== "series" || !input.season || coverage.length < 2) return;
+  if (!serverStoreConfigured() || input.mediaType !== "series" || !input.season || coverage.length < 2) return;
   try {
     const { client, serverId } = policyConnection();
     await client.rpc("novi_publish_curated_torrents", {

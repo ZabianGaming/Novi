@@ -3,9 +3,6 @@ import { getLocalLibraryConfiguration } from "../library/config.ts";
 export type BackgroundWork = "all" | "tasks" | "acquisitions";
 const attempts = new Map<BackgroundWork, number>();
 const trailing = new Map<BackgroundWork, ReturnType<typeof setTimeout>>();
-let reconciliationVersion = 0;
-export function acquisitionReconciliationVersion() { return reconciliationVersion; }
-export function requestAcquisitionReconciliation() { reconciliationVersion++; wakeBackgroundWork("acquisitions"); }
 
 /** A hint after a durable commit. Recovery sweeps cover dropped notifications. */
 export function wakeBackgroundWork(kind: BackgroundWork = "all") {

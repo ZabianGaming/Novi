@@ -37,6 +37,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
     } },
     "../deployment/profile.ts": { deploymentMode: () => "cloud" },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
     "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
     "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
@@ -88,7 +89,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
-  const context = { exports: {}, AbortSignal, process: { env: { NOVI_POLICY_STORE: library || discovery?.seasonPack ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
+  const context = { exports: {}, AbortSignal, process: { env: {} }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return { counts, stages, stored, added, superseded, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }

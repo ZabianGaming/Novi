@@ -47,6 +47,7 @@ Files keep their original repository paths below this folder.
 | `modules/torbox/playback-settings.ts`, `app/api/v1/admin/torbox/settings/`, `app/settings/torbox-playback-settings.tsx` | The TorBox "stream directly" switch that let a local server route TorBox files through Novi instead |
 | `modules/playback/local-runtime-resources.ts` | Worker source handles and transcode IDs that local SQLite kept alongside Supabase playback sessions |
 | `modules/acquisition/{children,queue,season-files}.ts`, `modules/audiobooks/matching.ts`, `modules/downloads/ticket.ts`, `app/downloads/save-link.tsx` | Helpers for library imports (season roll-up, the local acquisition queue backoff, season file selection), audiobook download matching, one-time download tickets and the MP4 save link. Nothing in the app used them once the worker routes were archived |
+| `modules/library/retention.ts`, `scripts/seed-cloud-search-profiles.mjs` | Keep-on-disk retention policies (title and season "keep on server" rules for the local library) and the one-off import of local search profiles into Supabase |
 | `patches/` | One patch per removal step for shared files that stayed in the app. Each patch shows exactly what was removed from those files, with context. Apply in reverse (`git apply -R`) on the matching commit to see the original |
 
 Later removal steps add more here: the local SQLite store implementations,

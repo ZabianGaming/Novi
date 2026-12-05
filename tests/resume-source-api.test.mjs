@@ -27,7 +27,7 @@ function fixture(overrides={}) {
   const saved={key:'movie:10',tvdbId:10,mediaType:'movie',name:'Example',playbackHref:'/watch/25/2?tvdbId=10&mediaType=movie&name=Example&resume=0&delivery=hls&token=secret',positionSeconds:85,durationSeconds:3600,completed:false};
   const state={user:{id:'viewer'},device:{id:"phone",profile:{directPlayProfiles:[]}},history:[saved],download:{id:25,ready:true,files:[{id:2,streamable:true}]},asset:{state:'stored'},exists:true,sourceItem:"item_movie_tvdb_10",...overrides};
   const route=compile('../app/api/v1/playback/resume/route.ts',{
-    '@/modules/acquisition/saved-media-store':{listSavedMedia:async()=>state.manualLibrary},
+    '@/modules/acquisition/saved-media-store':{listSavedMedia:async()=>state.manualLibrary ?? {versions:[],defaultEdition:null}},
     '@/modules/acquisition/watch-trace':{createWatchTrace:(input,options)=>createWatchTrace(input,{...options,write:async record=>{traces.push(record);}})},
     '@/modules/acquisition/service':{preferredAirlockWatch:async()=>{state.airlockChecks=(state.airlockChecks??0)+1;return state.airlock??null;}},
     '@/modules/profiles/account-streaming-profile':{readAccountStreamingProfile:async()=>({releaseLanguage:state.releaseLanguage ?? 'any'})},
@@ -48,7 +48,7 @@ function fixture(overrides={}) {
       async getDownload(id){calls.push(['download',id]);if(state.verificationDelay)await new Promise(resolve=>setTimeout(resolve,state.verificationDelay));if(state.error)throw state.error;return state.download;}
       async supportsWebStreaming(){state.streamingChecks=(state.streamingChecks??0)+1;return Boolean(state.providerStreaming);}
     }},
-  }, { NOVI_POLICY_STORE: state.manualLibrary ? "supabase" : undefined });
+  });
   return {state,calls,traces,request:async(input={})=>route.POST(new Request('https://novi.test/api/v1/playback/resume',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({tvdbId:10,mediaType:'movie',deviceId:'phone',...input})}))};
 }
 

@@ -9,8 +9,7 @@ The same weights rank indexer candidates, ready TorBox copies and files within
 multi-version downloads. Compatible cache hits still beat uncached preferred
 releases; title/episode/language checks and anime audio tiers remain separate.
 
-Definitions use `search_profiles` locally or `novi_search_profiles` in Supabase
-when `NOVI_POLICY_STORE=supabase`. Account
+Definitions live in Supabase `novi_search_profiles`. Account
 choices live in Supabase `user_metadata.novi_streaming_profile`. Old resolution
 IDs normalize to named profiles without losing advanced settings. Existing
 `user_search_profiles` assignments serve only as defaults for accounts without
