@@ -11,13 +11,16 @@ export class ImportInputError extends Error {
 
 export function parseImportInput(value: unknown): ImportInput {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new ImportInputError("Send an import request as JSON.");
-  const { id, links, collectionIds, saveToAirLock } = value as Record<string, unknown>;
+  const { id, links, collectionIds, saveToAirLock, newCollectionName } = value as Record<string, unknown>;
   if (typeof id !== "string" || !importIdPattern.test(id)) throw new ImportInputError("Choose a valid import request ID.");
   if (!Array.isArray(links) || links.length === 0 || links.length > 100) throw new ImportInputError("Paste one or more YouTube video links.");
   if (!Array.isArray(collectionIds) || collectionIds.length > 100 || !collectionIds.every((entry): entry is string => typeof entry === "string" && importIdPattern.test(entry))) {
     throw new ImportInputError("Choose existing collections.");
   }
-  if (typeof saveToAirLock !== "boolean" || (!saveToAirLock && collectionIds.length === 0)) throw new ImportInputError("Choose a collection or save the videos to AirLock.");
+  if (newCollectionName !== undefined && (typeof newCollectionName !== "string" || !newCollectionName.trim() || newCollectionName.trim().length > 120)) {
+    throw new ImportInputError("Enter a collection name of up to 120 characters.");
+  }
+  if (typeof saveToAirLock !== "boolean" || (!saveToAirLock && collectionIds.length === 0 && !newCollectionName)) throw new ImportInputError("Choose or create a collection, or save the videos to AirLock.");
   const videoIds = new Set<string>();
   for (const [index, link] of links.entries()) {
     const canonical = typeof link === "string" ? canonicalYoutubeUrl(link) : null;
@@ -26,7 +29,8 @@ export function parseImportInput(value: unknown): ImportInput {
     videoIds.add(videoId);
   }
   if (videoIds.size > 10) throw new ImportInputError("Import up to 10 unique videos at a time.");
-  return { id: id.toLowerCase(), videoIds: [...videoIds], collectionIds: [...new Set(collectionIds.map(entry => entry.toLowerCase()))].sort(), saveToAirLock };
+  return { id: id.toLowerCase(), videoIds: [...videoIds], collectionIds: [...new Set(collectionIds.map(entry => entry.toLowerCase()))].sort(), saveToAirLock,
+    ...(typeof newCollectionName === "string" ? { newCollectionName: newCollectionName.trim() } : {}) };
 }
 
 export async function readImportInput(request: Request) {

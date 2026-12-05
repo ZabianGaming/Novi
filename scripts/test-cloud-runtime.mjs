@@ -239,10 +239,12 @@ if (target === "preview") {
 // polling. PostgREST writes and TorBox egress stay inside this fixture.
 {
   const id = "22222222-2222-4222-8222-222222222222", video = "YE7VzlLtp-4";
+  const collectionId = "33333333-3333-4333-8333-333333333333";
   const apiKey = "runtime-fixture-torbox-key";
   const workflowUrl = "https://novi.test/api/v1/my-content/imports";
   let batch, source, creates = 0, airlocks = 0;
   const item = { video_id: video, web_id: null, file_id: null, state: "queued", error: null, airlock: "none", collections: {} };
+  const collection = { id: collectionId, name: "Imported videos", position: 0, description: "", items: [], updated_at: new Date().toISOString() };
   const fakeDownload = { id: 20, name: "Source.mp4", airlocked: false, size: 100,
     original_url: `https://www.youtube.com/watch?v=${video}`, download_finished: true,
     files: [{ id: 0, name: "Source.mp4", mimetype: "video/mp4", size: 100 }] };
@@ -266,15 +268,22 @@ if (target === "preview") {
       }
       return Response.json({ success: true, data });
     }
+    if (url.pathname.endsWith("/novi_custom_collections")) {
+      assert.equal(url.searchParams.get("server_id"), `eq.${fixture.NOVI_SERVER_ID}`);
+      assert.equal(url.searchParams.get("id"), `eq.${collectionId}`);
+      if (request.method === "PATCH") Object.assign(collection, await request.json());
+      return Response.json([collection]);
+    }
     if (!url.pathname.includes("content_import")) return;
     assert.equal(url.origin, fixture.SUPABASE_URL);
-    if (url.pathname.endsWith("/rpc/novi_start_content_import")) {
+    if (url.pathname.endsWith("/rpc/novi_start_content_import_with_collection")) {
       const args = await request.json();
       assert.equal(args.p_server_id, fixture.NOVI_SERVER_ID);
       assert.equal(args.p_requested_by, user.id);
       assert.deepEqual(args.p_video_ids, [video]);
+      assert.equal(args.p_name, collection.name);
       if (batch) return Response.json("existing");
-      batch = { id, provider_scope: args.p_provider_scope, video_ids: [video], collection_ids: [], save_to_airlock: true, attempt: 1, created_at: new Date().toISOString() };
+      batch = { id, provider_scope: args.p_provider_scope, video_ids: [video], collection_ids: [collectionId], save_to_airlock: true, attempt: 1, created_at: new Date().toISOString() };
       return Response.json("created");
     }
     if (url.pathname.endsWith("_batches")) {
@@ -299,7 +308,7 @@ if (target === "preview") {
   });
   try {
     const startRequest = { method: "POST", headers: { cookie, "content-type": "application/json" },
-      body: JSON.stringify({ id, links: [`https://youtu.be/${video}`], collectionIds: [], saveToAirLock: true }) };
+      body: JSON.stringify({ id, links: [`https://youtu.be/${video}`], collectionIds: [], saveToAirLock: true, newCollectionName: collection.name }) };
     const denied = await dispatch(workflowWorker, workflowUrl, { ...startRequest, headers: { "content-type": "application/json" } });
     assert.equal(denied.status, 401);
     const started = await dispatch(workflowWorker, workflowUrl, startRequest);
@@ -313,6 +322,7 @@ if (target === "preview") {
     const status = await dispatch(workflowWorker, `${workflowUrl}/${id}`, { headers: { cookie } });
     assert.equal(status.status, 200, await status.clone().text());
     assert.equal((await status.json()).batch.items[0].airlock, "saved");
+    assert.deepEqual(collection.items, [{ kind: "web", id: 20, fileId: 0 }]);
     assert.equal(creates, 1);
     assert.equal(airlocks, 1);
   } finally { await workflowWorker.dispose(); }

@@ -19,11 +19,47 @@ const url = id => `https://www.youtube.com/watch?v=${id}`;
 test("import input canonicalizes and deduplicates destinations and validates before persistence", async () => {
   const input = { id: batchId, links: [url(videoId), `https://youtu.be/${videoId}?t=5`, url(otherVideoId)], collectionIds: [collectionId, collectionId], saveToAirLock: false };
   assert.deepEqual(parseImportInput(input), { id: batchId, videoIds: [videoId, otherVideoId], collectionIds: [collectionId], saveToAirLock: false });
-  assert.throws(() => parseImportInput({ ...input, collectionIds: [] }), /choose a collection/i);
+  assert.throws(() => parseImportInput({ ...input, collectionIds: [] }), /choose or create a collection/i);
+  assert.equal(parseImportInput({ ...input, collectionIds: [], newCollectionName: "  Favorites  " }).newCollectionName, "Favorites");
+  assert.throws(() => parseImportInput({ ...input, newCollectionName: "  " }), /collection name/);
   assert.throws(() => parseImportInput({ ...input, links: [url(videoId), "https://youtube.com/playlist?list=one"] }), /link 2/i);
   assert.throws(() => parseImportInput({ ...input, links: Array.from({ length: 11 }, (_, index) => url(String(index).padStart(11, "0"))) }), /10 unique/);
   const large = new Request("https://novi.test", { method: "POST", headers: { "content-type": "application/json" }, body: " ".repeat(33_000) });
   await assert.rejects(readImportInput(large), { status: 413 });
+});
+
+test("an inline collection is created once with the batch and only current members qualify for playback", async t => {
+  const db = freshPGlite();
+  t.after(() => db.close());
+  await db.exec("create role anon; create role authenticated; create role service_role bypassrls;");
+  for (const name of ["202611140001_custom_collections.sql", "202612050001_my_content_imports.sql", "202612050002_my_content_import_collections.sql", "202612050002_my_content_import_collections.sql"]) {
+    await db.exec(await readFile(new URL(`../supabase/migrations/${name}`, import.meta.url), "utf8"));
+  }
+  await db.query("insert into novi_custom_collections(id,server_id,name) values ($1,'preview-test','Preview'),($2,'production-test','Production')", [collectionId, otherCollectionId]);
+  await db.exec("set role service_role");
+  const start = async (targets, name = "New collection") => (await db.query(
+    "select novi_start_content_import_with_collection('preview-test',$1,$2,$3,$4,$5,false,$6) as status", [batchId, admin, scope, [videoId], targets, name],
+  )).rows[0].status;
+  assert.equal(await start([otherCollectionId]), "collection_not_found");
+  assert.equal((await db.query("select count(*)::int n from novi_custom_collections")).rows[0].n, 2, "the orphan draft rolls back");
+  assert.equal(await start([collectionId]), "created");
+  assert.equal(await start([collectionId]), "existing");
+  assert.equal(await start([collectionId], "Changed"), "conflict");
+  const stored = (await db.query("select new_collection_id,collection_ids from novi_content_import_batches where id=$1", [batchId])).rows[0];
+  assert.deepEqual(stored.collection_ids, [collectionId, stored.new_collection_id]);
+  assert.equal((await db.query("select count(*)::int n from novi_custom_collections where name='New collection'")).rows[0].n, 1);
+
+  await db.query("update novi_content_import_items set web_id=12, file_id=0 where batch_id=$1", [batchId]);
+  const eligible = async (server = "preview-test", provider = scope) => (await db.query("select * from novi_imported_collection_videos($1,$2,12,0)", [server, provider])).rows;
+  assert.deepEqual(await eligible(), [], "an imported file requires current collection membership");
+  const refs = JSON.stringify([{ kind: "web", id: 12, fileId: 0 }, { kind: "web", id: 12, fileId: 1 }]);
+  await db.query("update novi_custom_collections set items=$1::jsonb where id in ($2,$3)", [refs, stored.new_collection_id, otherCollectionId]);
+  assert.deepEqual(await eligible(), [{ web_id: 12, file_id: 0, video_id: videoId }]);
+  assert.deepEqual((await db.query("select * from novi_imported_collection_videos('preview-test',$1,12,1)", [scope])).rows, []);
+  assert.deepEqual(await eligible("production-test"), []);
+  assert.deepEqual(await eligible("preview-test", "b".repeat(64)), []);
+  await db.query("update novi_custom_collections set items='[]' where id=$1", [stored.new_collection_id]);
+  assert.deepEqual(await eligible(), []);
 });
 
 test("migration creates batches atomically, scopes collections, deduplicates requests and excludes browser roles", async t => {

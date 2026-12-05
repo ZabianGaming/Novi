@@ -7,13 +7,13 @@ import type { CollectionItemRef, CustomCollection } from "./collections.ts";
 import { videosToRecord, type VideoRecords, type VideoStore } from "./videos.ts";
 
 /**
- * A personal video saved to TorBox AirLock as a web download. `title` is the name shown
+ * A personal video saved to AirLock or imported into a collection. `title` is the name shown
  * everywhere: its rename, or `fileTitle`, the name taken from the file.
  */
 export interface MyContentItem { id: string; webId: number; fileId: number; title: string; fileTitle: string; fileName: string; downloadName: string; size: number | null; addedAt: string | null; href: string; imageUrl: string | null; durationSeconds: number | null }
 
 const CACHE_MS = 60_000;
-let cached: { account: string; expiresAt: number; items: MyContentItem[] } | undefined;
+let cached: { account: string; importSignature: string; expiresAt: number; items: MyContentItem[] } | undefined;
 
 /** YouTube downloads end in the 11-character video ID; ordinary words are not IDs. */
 function isVideoId(token: string) {
@@ -35,13 +35,18 @@ export function isMyContentVideo(file: TorBoxFile): boolean {
   return /\.(mkv|mp4|m4v|webm|avi|mov)$/i.test(file.name);
 }
 
-export function myContentItems(downloads: TorBoxDownload[]): MyContentItem[] {
+export function myContentItems(downloads: TorBoxDownload[], imported: ReadonlyMap<string, string> = new Map()): MyContentItem[] {
   return downloads
-    .filter((download) => download.airlocked && download.ready)
-    .flatMap((download) => download.files.filter(isMyContentVideo).map((file): MyContentItem => ({
-      id: `web:${download.id}:${file.id}`, webId: download.id, fileId: file.id, title: myContentTitle(file.name), fileTitle: myContentTitle(file.name), fileName: file.name, downloadName: download.name ?? "",
-      size: file.size, addedAt: download.createdAt ?? null, href: `/watch/web/${download.id}/${file.id}`, imageUrl: thumbnailFor(download.sourceUrl), durationSeconds: null,
-    })))
+    .filter((download) => download.ready)
+    .flatMap((download) => download.files.flatMap((file): MyContentItem[] => {
+      const videoId = imported.get(`${download.id}:${file.id}`);
+      if (!isMyContentVideo(file) || (!download.airlocked && !videoId)) return [];
+      return [{
+        id: `web:${download.id}:${file.id}`, webId: download.id, fileId: file.id, title: myContentTitle(file.name), fileTitle: myContentTitle(file.name), fileName: file.name, downloadName: download.name ?? "",
+        size: file.size, addedAt: download.createdAt ?? null, href: `/watch/web/${download.id}/${file.id}`,
+        imageUrl: thumbnailFor(videoId ? `https://www.youtube.com/watch?v=${videoId}` : download.sourceUrl), durationSeconds: null,
+      }];
+    }))
     .sort((left, right) => (right.addedAt ?? "").localeCompare(left.addedAt ?? "") || left.title.localeCompare(right.title));
 }
 
@@ -63,11 +68,14 @@ async function accountKey() {
 }
 
 /** Cached per isolate so tab switches do not list the TorBox account again. */
-export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads"> & Partial<Pick<TorBoxClient, "getWebVideoDuration">> = new TorBoxClient(), durationStore?: DurationStore | null, refresh = false): Promise<MyContentItem[]> {
+export async function listMyContent(client?: Pick<TorBoxClient, "listWebDownloads"> & Partial<Pick<TorBoxClient, "getWebVideoDuration">>, durationStore?: DurationStore | null, refresh = false): Promise<MyContentItem[]> {
   const account = await accountKey();
-  if (!refresh && cached && cached.account === account && cached.expiresAt > Date.now()) return cached.items;
+  const imported = client ? new Map<string, string>() : await (await import("./import-eligibility.ts")).importedCollectionVideos();
+  const importSignature = JSON.stringify([...imported]);
+  if (!refresh && cached && cached.account === account && cached.importSignature === importSignature && cached.expiresAt > Date.now()) return cached.items;
+  client ??= new TorBoxClient();
   const downloads = await client.listWebDownloads();
-  let items = myContentItems(downloads);
+  let items = myContentItems(downloads, imported);
   if (client.getWebVideoDuration) {
     // Loaded on demand so listing videos does not depend on Supabase being configured.
     const store = durationStore !== undefined ? durationStore : (await import("./duration-store.ts")).supabaseDurationStore;
@@ -80,8 +88,13 @@ export async function listMyContent(client: Pick<TorBoxClient, "listWebDownloads
   }
   // Keep a list with runtimes still missing only briefly, so they appear on the next load.
   const complete = items.every((item) => item.durationSeconds !== null) || !client.getWebVideoDuration;
-  cached = { account, expiresAt: Date.now() + (complete ? CACHE_MS : 5_000), items };
+  cached = { account, importSignature, expiresAt: Date.now() + (complete ? CACHE_MS : 5_000), items };
   return items;
+}
+
+export async function isImportedCollectionVideo(webId: number, fileId: number) {
+  const { importedCollectionVideos } = await import("./import-eligibility.ts");
+  return (await importedCollectionVideos({ webId, fileId })).has(`${webId}:${fileId}`);
 }
 
 /** A video a collection lists that is no longer in AirLock, with the names Novi kept for it. */

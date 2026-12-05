@@ -49,6 +49,8 @@ export async function handleImports(operation: "list" | "start" | "status" | "re
       const result = await store.start(input, user.id, providerScope);
       if (result === "conflict") return problem(409, "import_conflict", "This request ID is already used by another import.");
       if (result === "collection_not_found") return problem(404, "collection_not_found", "A selected collection no longer exists.");
+      if (result === "collection_limit") return problem(409, "collection_limit", "You can have up to 100 collections.");
+      if (result === "invalid_collection") return problem(400, "invalid_collection", "Enter a collection name of up to 120 characters.");
       rawId = input.id;
     }
 

@@ -1,12 +1,12 @@
 import { parsePlaybackTarget, type WatchPlaybackProps } from "@/app/watch/playback-target";
 import { TorBoxClient } from "@/modules/torbox/client";
 import { registerCustomPlaybackSource, registerTorboxPlaybackSource } from "@/modules/media-sources/transient-registration";
-import { isMyContentVideo, myContentTitle, videoDisplayName } from "@/modules/my-content/library";
+import { isImportedCollectionVideo, isMyContentVideo, myContentTitle, videoDisplayName } from "@/modules/my-content/library";
 import { sourceByProviderKey } from "../media-sources/cloud-store.ts";
 import { serverStoreConfigured } from "../deployment/server-store.ts";
 
-/** The web download is gone, no longer in AirLock, or not a video. */
-export class WebContentNotFoundError extends Error { constructor() { super("This video is no longer saved in AirLock."); this.name = "WebContentNotFoundError"; } }
+/** The web download is unavailable or does not belong in My Content. */
+export class WebContentNotFoundError extends Error { constructor() { super("This video is no longer available in My Content."); this.name = "WebContentNotFoundError"; } }
 
 export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackProps> {
   const props = parsePlaybackTarget(href); const { context, torrentId, fileId } = props;
@@ -28,8 +28,8 @@ export async function resolveWatchPlayback(href: string): Promise<WatchPlaybackP
 
 async function resolveWebPlayback(props: WatchPlaybackProps): Promise<WatchPlaybackProps> {
   const webId = Number(props.webId); const fileId = Number(props.fileId);  const download = await new TorBoxClient().getWebDownload(webId);
-  const file = download?.airlocked && download.ready ? download.files.find((item) => item.id === fileId) : undefined;
-  if (!file || !isMyContentVideo(file)) throw new WebContentNotFoundError();
+  const file = download?.ready ? download.files.find((item) => item.id === fileId) : undefined;
+  if (!file || !isMyContentVideo(file) || (!download?.airlocked && !await isImportedCollectionVideo(webId, fileId))) throw new WebContentNotFoundError();
   // A rename applies here too; the file name is the fallback.
   const title = (await videoDisplayName(webId, fileId)) ?? myContentTitle(file.name);
   const canonicalItemId = await registerCustomPlaybackSource({ webId, fileId, title, fileName: file.name });

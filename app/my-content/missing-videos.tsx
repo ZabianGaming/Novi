@@ -38,12 +38,12 @@ export function MissingVideosPage({ account }: { account: UserAccount }) {
     <CatalogHeader section="my-content" account={account} mobileTitle="Missing videos" mobileBack={{ href: "/my-content", label: "Back to My Content" }} />
     <div className={styles.pageHeading}>
       <div><AppLink className={styles.backLink} href="/my-content"><MobileIcon name="back" />My Content</AppLink><h1>Missing videos</h1>
-        <p>Videos your collections list that are no longer in TorBox AirLock. Use the names to find them again.</p></div>
+        <p>Videos in your collections that are no longer available from TorBox. Use the names to find them again.</p></div>
     </div>
     {!admin ? <div className={styles.empty}><h2>For administrators</h2><p>Only administrators can see missing videos.</p></div>
       : error ? <div className={styles.errorPanel} role="alert">{error} <button className={styles.secondaryButton} type="button" onClick={reload}>Retry</button></div>
       : data === null ? <ListSkeleton label="Loading missing videos…" rows={3} />
-      : !videos.length ? <div className={styles.empty}><h2>Nothing missing</h2><p>Every video in your collections is still in AirLock.</p></div>
+      : !videos.length ? <div className={styles.empty}><h2>Nothing missing</h2><p>Every video in your collections is available.</p></div>
       : <ul className={styles.missingList}>{videos.map((video) => {
         const title = video.title ?? video.fileName ?? "Unknown video";
         const seen = seenOn(video.lastSeenAt);

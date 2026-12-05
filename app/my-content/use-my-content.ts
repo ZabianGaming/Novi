@@ -17,11 +17,12 @@ export type MyContentData = {
 export function useMyContent() {
   const [data, setData] = useState<MyContentData | null>(null);
   const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
-  const reload = useCallback(() => { setError(""); setRevision((value) => value + 1); }, []);
+  const [revision, setRevision] = useState({ count: 0, imports: false });
+  const reload = useCallback(() => { setError(""); setRevision(({ count }) => ({ count: count + 1, imports: false })); }, []);
+  const refreshImports = useCallback(() => { setError(""); setRevision(({ count }) => ({ count: count + 1, imports: true })); }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/api/v1/my-content", { signal: controller.signal, cache: "no-store" }).then(async (response) => {
+    void fetch(`/api/v1/my-content${revision.imports ? "?refresh=imports" : ""}`, { signal: controller.signal, cache: "no-store" }).then(async (response) => {
       const body = await response.json().catch(() => null) as (Partial<MyContentData> & { detail?: string }) | null;
       if (!response.ok || !Array.isArray(body?.items)) throw new Error(body?.detail || "My Content could not be loaded.");
       if (!controller.signal.aborted) setData({
@@ -35,5 +36,5 @@ export function useMyContent() {
     });
     return () => controller.abort();
   }, [revision]);
-  return { data, error, reload };
+  return { data, error, reload, refreshImports };
 }

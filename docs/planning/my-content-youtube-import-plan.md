@@ -6,8 +6,9 @@ Development plan for [issue #40](https://github.com/ZabianGaming/Novi/issues/40)
 
 Add **Import videos** next to **New collection** on the desktop My Content
 home, using the same administrator controls and dialog patterns. Paste one
-YouTube video link per line, select any existing collections, optionally enable
-**Save to AirLock**, then start the import. The collection and AirLock choices
+YouTube video link per line, select existing collections or create a new one
+in the dialog, optionally enable **Save to AirLock**, then start the import.
+The collection and AirLock choices
 apply to every link in the batch. Validate each line before submission and
 collapse equivalent links by YouTube video ID. Start with a limit of 10 unique
 links per batch. Accept links that identify a single video and strip tracking,
@@ -87,14 +88,16 @@ stale, keep the item pending and poll before issuing another edit.
   finalized imports appear promptly across Worker isolates.
 
 The backend exposes `POST /api/v1/my-content/imports` with `id` (a client-generated
-UUID), `links`, `collectionIds`, and `saveToAirLock`. Reuse the same ID when
+UUID), `links`, `collectionIds`, `saveToAirLock`, and an optional `newCollectionName`.
+A new collection and the import batch are created in one transaction. Reuse the same ID when
 retrying a submission whose response was lost. `GET /api/v1/my-content/imports`
 lists recent jobs, `GET /api/v1/my-content/imports/{id}` also returns the Workflow
 state, and `POST /api/v1/my-content/imports/{id}/retry` resumes incomplete work.
 The admin can refresh the library with `GET /api/v1/my-content?refresh=imports`
 after destination updates. An uncertain TorBox submission is reconciled on
-retry without sending a second create request. The desktop UI and playback
-eligibility for collection-only imports are subsequent phases.
+retry without sending a second create request. The desktop dialog and recent
+imports panel use these endpoints. Collection-only imports require a current
+collection membership and a ready TorBox file for listing and playback.
 
 ### 3. Make collection-only imports playable
 

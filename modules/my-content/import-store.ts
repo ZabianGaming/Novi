@@ -20,7 +20,7 @@ export interface ImportItem {
   collections: Record<string, "added" | "missing" | "failed">;
 }
 
-export interface ImportInput { id: string; videoIds: string[]; collectionIds: string[]; saveToAirLock: boolean }
+export interface ImportInput { id: string; videoIds: string[]; collectionIds: string[]; saveToAirLock: boolean; newCollectionName?: string }
 const BATCHES = "novi_content_import_batches";
 const ITEMS = "novi_content_import_items";
 const SOURCES = "novi_content_import_sources";
@@ -32,10 +32,11 @@ export function importStore() {
   const { client, serverId } = connection();
   return {
     async start(input: ImportInput, userId: string, providerScope: string) {
-      return await result(() => client.rpc("novi_start_content_import", {
+      return await result(() => client.rpc(input.newCollectionName ? "novi_start_content_import_with_collection" : "novi_start_content_import", {
         p_server_id: serverId, p_id: input.id, p_requested_by: userId, p_provider_scope: providerScope,
         p_video_ids: input.videoIds, p_collection_ids: input.collectionIds, p_save_to_airlock: input.saveToAirLock,
-      })) as "existing" | "created" | "conflict" | "collection_not_found";
+        ...(input.newCollectionName ? { p_name: input.newCollectionName } : {}),
+      })) as "existing" | "created" | "conflict" | "collection_not_found" | "collection_limit" | "invalid_collection";
     },
     async batch(id: string) {
       return await result(() => client.from(BATCHES).select(internalBatchColumns).eq("server_id", serverId).eq("id", id).maybeSingle()) as ImportBatch | null;

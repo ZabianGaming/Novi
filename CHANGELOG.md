@@ -8,6 +8,9 @@
   Import submissions and My Content thumbnails share YouTube link validation.
 - Added administrator-only import APIs and a durable Worker workflow with
   per-video status, deduplicated TorBox submissions and destination retries.
+- Added a desktop My Content import dialog that sends a batch of YouTube links
+  to existing collections, a new collection created in the dialog, or AirLock.
+  Collection-only imports can play while TorBox has the files.
 
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 

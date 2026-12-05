@@ -160,6 +160,14 @@ test("items carry a thumbnail but never the source link", () => {
   assert.doesNotMatch(JSON.stringify(items), /youtu\.be|sourceUrl|original_url/);
 });
 
+test("a collection-only import shows its YouTube thumbnail and only its chosen file", () => {
+  const sample = download({ airlocked: false, sourceUrl: null });
+  sample.files.push({ ...sample.files[0], id: 9 });
+  const items = myContentItems([sample], new Map([[`${sample.id}:${sample.files[0].id}`, "HF5vGPU4vUo"]]));
+  assert.equal(items.length, 1);
+  assert.equal(items[0].imageUrl, "https://i.ytimg.com/vi/HF5vGPU4vUo/hqdefault.jpg");
+});
+
 const pictured = (webId, title, imageUrl) => ({ ...listed(webId, title), imageUrl });
 
 test("collection posters and wallpapers fall back to each other and then to a video thumbnail", () => {
