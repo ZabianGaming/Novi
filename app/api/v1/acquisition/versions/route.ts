@@ -1,5 +1,4 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { readVersions, restoreVersions, versionAccountScope, versionItemKey, VersionStorageError } from "@/modules/acquisition/version-store";
 import { NO_STORE } from "@/modules/http/problem";
 
@@ -11,7 +10,7 @@ function target(value: Record<string, unknown>) {
   return versionItemKey({ tvdbId: id as number, mediaType: value.mediaType as string, season: season as number, episode: episode as number });
 }
 async function response(item: string, scope: string) {
-  const rejected = (await readVersions(getRuntimeBindings().DB, scope, item)).filter(row => row.rejected).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
+  const rejected = (await readVersions(scope, item)).filter(row => row.rejected).sort((a,b) => b.updatedAt.localeCompare(a.updatedAt));
   return Response.json({ count: rejected.length, versions: rejected.slice(0,100).map(row => ({ hash: row.hash, label: row.candidate.fileName || row.candidate.title || `Version ${row.hash.slice(0,12)}`, rejectedAt: row.updatedAt })) }, { headers });
 }
 export async function GET(request: Request) {
@@ -32,7 +31,7 @@ export async function POST(request: Request) {
   if (!item || (body.action !== "restore" && body.action !== "reset") || body.action === "restore" && (typeof body.hash !== "string" || !/^[a-f0-9]{40}$/.test(body.hash))) return problem(400, "Select a valid title, action and version.");
   try {
     const scope = await versionAccountScope(); if (!scope) return problem(409, "Configure TorBox before managing playback versions.");
-    await restoreVersions(getRuntimeBindings().DB, scope, item, body.action === "restore" ? body.hash as string : null);
+    await restoreVersions(scope, item, body.action === "restore" ? body.hash as string : null);
     return await response(item, scope);
   } catch (error) { return failure(error); }
 }

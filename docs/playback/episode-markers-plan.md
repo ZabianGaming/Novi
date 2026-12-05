@@ -45,7 +45,8 @@ markers remain available for future work on credits detection and skipping.
    Bind the markers to the selected source and its measured full duration.
    Include an intro start and end, a verified final-credits start, or both.
    Keep provenance and verification in the resolver. Use named chapters from
-   existing [media probe](../../services/media-probe.mjs) results when available
+   [media probe](../../archive/local-mode/services/media-probe.mjs) results when available
+   (the probe is archived with local mode; hosted Novi has no FFprobe step)
    and a small set of reviewed exact-file markers for the pilot. Playback can
    start without waiting for a new probe. The initial contract and fixtures
    need no database migration.

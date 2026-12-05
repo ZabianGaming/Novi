@@ -52,5 +52,5 @@ test("compiled server locks pages, operational APIs and signed handoffs when con
   assert.equal((await request("/api/v1/playlists")).status, 401);
   assert.equal((await request("/api/v1/auth/access", "POST")).status, 401);
   environment({ NOVI_AUTH_DISABLED_FOR_TESTS: "1" });
-  const session = await request("/api/v1/auth/session"); assert.equal((await session.json()).user.id, "local-owner");
+  const session = await request("/api/v1/auth/session"); assert.equal((await session.json()).user.id, "00000000-0000-4000-8000-000000000001");
 }));

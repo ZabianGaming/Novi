@@ -2,7 +2,6 @@ import { PreparationCache } from "./preparation-cache.ts";
 import { searchConfiguredIndexers, type FederatedSearchResponse } from "../indexers/search";
 import { resolveIndexerConfigurations, resolveNativeIndexers } from "../indexers/store";
 import type { AcquisitionInput } from "./service";
-import { deploymentMode } from "../deployment/profile.ts";
 import { omitReleaseTitleApostrophes } from "./release-identity.ts";
 import type { SearchRequest } from "../indexers/search-cache.ts";
 
@@ -26,7 +25,7 @@ export async function searchWatchReleases(input: AcquisitionInput, query: string
     const native = packIndexers.flatMap(id => configuration[1].filter(indexer => indexer.enabled && indexer.id === id && (id !== "animetosho" || input.isAnime)));
     // Each round gets its own cache claim, provider requests and cache finish.
     // Keep fallback inside the same Workers Free request as exact discovery.
-    const limit = deploymentMode() === "cloud" ? 2 : Infinity;
+    const limit = 2;
     configuration = [configured.slice(0, limit), native.slice(0, Math.max(0, limit - configured.length))];
     if (!configuration[0].length && !configuration[1].length) return { results: [], providers: [] };
   }

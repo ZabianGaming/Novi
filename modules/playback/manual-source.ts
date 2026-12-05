@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import type { SavedMediaLibrary, SavedMediaTarget } from "../acquisition/saved-media-types.ts";
 import type { TorBoxSourceRef } from "../torbox/source-key.ts";
 
@@ -32,7 +33,7 @@ export async function isSavedManualSource(itemId: string, source: TorBoxSourceRe
 
 /** The route's check: saved versions live in Supabase, so without it nothing manual is honoured. */
 export async function savedManualSourceAllowed(itemId: string, source: TorBoxSourceRef): Promise<boolean> {
-  if (typeof process === "undefined" || process.env.NOVI_POLICY_STORE !== "supabase") return false;
+  if (!serverStoreConfigured()) return false;
   const { listSavedMedia, SavedMediaError } = await import("../acquisition/saved-media-store.ts");
   return isSavedManualSource(itemId, source, target => listSavedMedia(target), error => error instanceof SavedMediaError && error.missingMigration);
 }

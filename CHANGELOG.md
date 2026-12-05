@@ -1,5 +1,73 @@
 # Changelog
 
+## 2026-12-04 - Archive the local media server (local mode removal, part 1)
+
+- Moved the original self-hosted pieces into `archive/local-mode/`: the Node
+  media worker and its FFmpeg pipeline, the Windows installer, the local start
+  scripts and their 17 test files. The hosted app does not use any of them.
+- Removed the `dev`, `start`, `build:standalone` and `build:windows` scripts and
+  the `concurrently` dependency. Changes are checked on preview instead.
+- CI no longer installs FFmpeg, since no remaining test runs it.
+- The README now describes the hosted app only; the original is archived.
+- Archived the local-only API routes and pages (local library, worker MP4
+  exports, compatible HLS, worker ticks, audiobook requests and the audiobook
+  player) and the title-page library status, keep-on-disk controls and
+  Settings → Folders & naming. All of these were already blocked or hidden in
+  the hosted app. Books now says playback is unavailable instead of "requires
+  a local Novi server", and admins no longer see an empty "Season options"
+  section on series pages.
+- Removed the local library paths from Watch Now and the acquisition service
+  (local file lookup, library imports, keep-on-disk queueing and the worker
+  tick), and archived the library folder, naming and settings modules and
+  audiobook requests. Hosted Watch Now is unchanged.
+- Playlists, watchlist, playback progress, Continue Watching and audiobook
+  follows and progress now only use Supabase; their local SQLite copies are
+  gone. Tests run these features against the real Supabase migrations through a
+  new PGlite-backed Supabase test fixture, so they check the code production
+  runs, including row-level security.
+- Activity, playback diagnostics and error reports are stored only in Supabase.
+- Playback sessions and registered devices are stored only in Supabase.
+- Archived the local SQLite schema and driver, the media worker's FFprobe and
+  FFmpeg helpers, and the unused Cloudflare `DB`/`MEDIA` binding hand-off. The
+  leftover database argument is gone from the Supabase stores, whose classes are
+  renamed from `D1*` to `Supabase*`. Continue Watching and the TV play button no
+  longer check for episodes stored on a local disk, and the Playback quality and
+  Settings modules report healthy again when Supabase is configured. The local
+  mode removal plan is complete and moved to `docs/archive/local-mode/`.
+- Removed the local/cloud switch (`NOVI_DEPLOYMENT_MODE`): Novi always behaves
+  as the hosted app. Hosted Workers are recognised by `NOVI_DEPLOYMENT_ENVIRONMENT`
+  (preview or production), which also keeps the test sign-in bypass off there.
+  The request guard for archived local routes, the local health checks, the
+  media worker client and the local and R2 media source providers are gone.
+  Settings → Logs no longer requests the transcode and metrics feeds, and the
+  metrics endpoint is archived. Indexers must always be public HTTPS endpoints.
+- Background jobs and events run only on Supabase. `NOVI_JOB_STORE`,
+  `NOVI_EVENT_STORE` and the startup check for store variables are gone, as no
+  store has a local option any more. The task list holds only the three hosted
+  tasks (expire playback sessions, dispatch events, retention maintenance).
+  Archived the local task executors, the SQLite event outbox, the library
+  acquisition queue and the media worker wake-up. Hosted behaviour is unchanged.
+- Search profiles, indexer settings and the shared indexer search cache are
+  stored only in Supabase. Keep-on-disk retention policies, which only the
+  local library used, are archived with the one-off search profile import.
+- Archived helpers nothing used any more (library import roll-up, the local
+  acquisition queue, season file selection, audiobook download matching,
+  download tickets and the MP4 save link) and removed the unused R2 subtitle
+  cache.
+- Removed Novi's own media relay and conversion ("Novi delivery"), which the
+  hosted app never used: playback always streams directly from TorBox. The
+  TorBox "stream directly" switch and Settings → Playback & transcoding are
+  gone, and the player no longer offers "Try streaming through Novi".
+- The catalog, media sources and saved playback versions are stored only in
+  Supabase. The local legacy-library backfill and the one-off catalog and
+  source import scripts are archived. Hosted behaviour is unchanged.
+- Server settings (provider credentials and preferences) are stored only in
+  Supabase; the local SQLite copy and the one-off settings import script are
+  gone. Hosted behaviour is unchanged.
+- Archived Config Backups and Settings → Network & connections, both local-server
+  features that were hidden in the hosted app. Hosted data is backed up by
+  Supabase.
+
 ## 2026-12-03 - Test suite triage
 
 - The merge checks run test files in parallel, skip real Supabase retry

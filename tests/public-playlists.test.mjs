@@ -1,8 +1,8 @@
+import './fixtures/register.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {mkdtemp,rm,readFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';import {join} from 'node:path';
-import {createLocalD1} from '../services/local-d1.mjs';
+import {readFile} from 'node:fs/promises';
+import {supabaseFixture} from './fixtures/supabase.mjs';
 import {createPlaylist,addPlaylistItem,setPlaylistPublic,getPlaylist,listPlaylists} from '../modules/playlists/store.ts';
 import {browsePublicPlaylists,readPublicPlaylist,transferPlaylist} from '../modules/playlists/public.ts';
 import {matchingPlaylists} from '../app/catalog-search-view.ts';
@@ -33,28 +33,31 @@ test('curated TV playlists browse independently of movies and community and open
   assert.deepEqual(community.map(({id, publicKind}) => [id, publicKind]), [['playlist_shared', 'community']]);
   await assert.rejects(browsePublicPlaylists('', unavailableCommunity, 'series'), error => error.status === 401);
 });
-test('public transfers use a readable source, own destination and independent title snapshots',async()=>{
- const root=await mkdtemp(join(tmpdir(),'novi-public-'));const db=createLocalD1(join(root,'test.sqlite3'));const prev=globalThis.__NOVI_RUNTIME_BINDINGS__;
- globalThis.__NOVI_RUNTIME_BINDINGS__={DB:db};
+test('public transfers use a readable source, own destination and independent title snapshots',async(t)=>{
+ const supabase=await supabaseFixture();const restore=supabase.install();t.after(async()=>{restore();await supabase.close();});
+ const alice='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',bob='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';await supabase.addUser(alice);await supabase.addUser(bob);
+ const asAlice=(work)=>supabase.as(alice,work),asBob=(work)=>supabase.as(bob,work);
  const item={mediaType:'movie',mediaId:'1',title:'One',imageUrl:null,year:'2026',overview:null};
- try {
-  const source=await createPlaylist('alice','Shared');await addPlaylistItem('alice',source.id,item);
-  await assert.rejects(readPublicPlaylist('bob',source.id),error=>error.status===404);
-  await setPlaylistPublic('alice',source.id,true);
-  assert.ok((await browsePublicPlaylists('bob')).some(row=>row.id===source.id));
-  await assert.rejects(setPlaylistPublic('bob',source.id,false),error=>error.status===404);
-  const copy=await transferPlaylist('bob',source.id,{source:'public'});assert.equal(copy.addedCount,1);assert.equal(copy.playlist.isPublic,false);
-  await addPlaylistItem('alice',source.id,{...item,mediaId:'2',title:'Two'});
-  assert.equal((await getPlaylist('bob',copy.playlist.id)).items.length,1);
-  const merged=await transferPlaylist('bob',source.id,{source:'public',targetId:copy.playlist.id});assert.equal(merged.addedCount,1);
-  assert.equal((await transferPlaylist('bob',source.id,{source:'public',targetId:copy.playlist.id})).addedCount,0);
-  await assert.rejects(transferPlaylist('bob',source.id,{source:'mine'}),error=>error.status===404);
-  await assert.rejects(transferPlaylist('bob',source.id,{source:'public',targetId:source.id}),error=>error.status===404);
-  const single=await transferPlaylist('bob',source.id,{source:'public',item:{mediaType:'movie',mediaId:'2'},name:'Only two'});assert.equal(single.playlist.itemCount,1);
-  await assert.rejects(transferPlaylist('bob',source.id,{source:'public',item:{mediaType:'movie',mediaId:'999'}}),error=>error.status===404);
-  await setPlaylistPublic('alice',source.id,false);await assert.rejects(transferPlaylist('bob',source.id,{source:'public'}),error=>error.status===404);
-  assert.equal((await listPlaylists('bob')).length,2);
- } finally {globalThis.__NOVI_RUNTIME_BINDINGS__=prev;db.close();await rm(root,{recursive:true,force:true});}
+ const source=await asAlice(async()=>{const created=await createPlaylist(alice,'Shared');await addPlaylistItem(alice,created.id,item);return created;});
+ await asBob(()=>assert.rejects(readPublicPlaylist(bob,source.id),error=>error.status===404));
+ await asAlice(()=>setPlaylistPublic(alice,source.id,true));
+ await asBob(async()=>{
+  assert.ok((await browsePublicPlaylists(bob)).some(row=>row.id===source.id));
+  await assert.rejects(setPlaylistPublic(bob,source.id,false),error=>error.status===404);
+ });
+ const copy=await asBob(()=>transferPlaylist(bob,source.id,{source:'public'}));assert.equal(copy.addedCount,1);assert.equal(copy.playlist.isPublic,false);
+ await asAlice(()=>addPlaylistItem(alice,source.id,{...item,mediaId:'2',title:'Two'}));
+ await asBob(async()=>{
+  assert.equal((await getPlaylist(bob,copy.playlist.id)).items.length,1);
+  const merged=await transferPlaylist(bob,source.id,{source:'public',targetId:copy.playlist.id});assert.equal(merged.addedCount,1);
+  assert.equal((await transferPlaylist(bob,source.id,{source:'public',targetId:copy.playlist.id})).addedCount,0);
+  await assert.rejects(transferPlaylist(bob,source.id,{source:'mine'}),error=>error.status===404);
+  await assert.rejects(transferPlaylist(bob,source.id,{source:'public',targetId:source.id}),error=>error.status===404);
+  const single=await transferPlaylist(bob,source.id,{source:'public',item:{mediaType:'movie',mediaId:'2'},name:'Only two'});assert.equal(single.playlist.itemCount,1);
+  await assert.rejects(transferPlaylist(bob,source.id,{source:'public',item:{mediaType:'movie',mediaId:'999'}}),error=>error.status===404);
+ });
+ await asAlice(()=>setPlaylistPublic(alice,source.id,false));
+ await asBob(async()=>{await assert.rejects(transferPlaylist(bob,source.id,{source:'public'}),error=>error.status===404);assert.equal((await listPlaylists(bob)).length,2);});
 });
 
 test('curated banners are landscape artwork from a movie actually in each playlist',async()=>{

@@ -1,33 +1,13 @@
 import { scheduledMaintenanceAvailability } from "./config.ts";
 import { runDueMaintenance, type MaintenanceTaskOutcome } from "./runner.ts";
-import { inMaintenanceWindow } from "./schedule.ts";
 import { supabaseMaintenanceStore } from "./store.ts";
 
 /**
  * Entry points for the triggers that drive scheduled maintenance:
- * - local Novi: the `maintenance.run-due` task in the existing task framework,
- *   queued by the media worker's task tick;
  * - production Worker: its Cron Trigger (worker/index.ts);
  * - Settings > Scheduled maintenance: Run now.
  */
-let continuationPending = false;
-
-/**
- * Whether the local tick should keep running outside the window. Any partial run
- * turns it on; only a full sweep turns it off, so a Run now that finishes never
- * cancels a sweep's unfinished task.
- */
-export function nextContinuationPending(previous: boolean, outcomes: readonly MaintenanceTaskOutcome[], forced: boolean) {
-  if (outcomes.some(outcome => outcome.ran && outcome.status === "partial")) return true;
-  return forced ? previous : false;
-}
-
 const inFlight = new Map<string, Promise<unknown>>();
-
-/** Cheap pre-check for the local tick: no storage access outside the window. */
-export function maintenanceTickReady(now: Date) {
-  return scheduledMaintenanceAvailability().enabled && (inMaintenanceWindow(now) || continuationPending);
-}
 
 export async function runMaintenanceTick(options: { force?: string; maxBatches?: number; signal?: AbortSignal } = {}) {
   const availability = scheduledMaintenanceAvailability();
@@ -39,7 +19,6 @@ export async function runMaintenanceTick(options: { force?: string; maxBatches?:
   inFlight.set(key, run);
   try {
     const outcomes = await run;
-    continuationPending = nextContinuationPending(continuationPending, outcomes, Boolean(options.force));
     return { skipped: false as const, reason: null, outcomes };
   } finally { inFlight.delete(key); }
 }

@@ -7,12 +7,6 @@ export class JobStorageError extends Error {
   constructor(message = "Supabase task storage is unavailable. Check the job queue migration and deployment credentials.") { super(message); }
 }
 
-export function cloudJobStoreEnabled() {
-  const mode = process.env.NOVI_JOB_STORE || "local";
-  if (mode !== "local" && mode !== "supabase") throw new JobStorageError("NOVI_JOB_STORE must be local or supabase.");
-  return mode === "supabase";
-}
-
 export interface CloudJobRun {
   id: string; task_key: string; idempotency_key: string; state: string; attempts: number;
   payload_json: unknown; claim_token: string | null; deadline_at: string | null;

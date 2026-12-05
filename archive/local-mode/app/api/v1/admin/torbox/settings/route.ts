@@ -4,7 +4,7 @@ import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { getRuntimeBindings } from "@/modules/runtime";
 import { loadTorBoxPlaybackSettings, TORBOX_PLAYBACK_SETTINGS_KEY } from "@/modules/torbox/playback-settings";
-import { cloudConfigurationEnabled, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
+import { serverStoreConfigured, ConfigurationStorageError, writeServerConfiguration } from "@/modules/settings/server-configuration";
 import { problemFor, readJson, json } from "@/modules/http/problem";
 const problem = problemFor("TorBox settings error");
 
@@ -34,7 +34,7 @@ async function admin() {
   if (!user) return problem(401, "authentication_required", "Sign in to manage TorBox settings.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can manage TorBox settings.");
   const database = getRuntimeBindings().DB;
-  if (!database && !cloudConfigurationEnabled()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
+  if (!serverStoreConfigured()) return problem(503, "settings_storage_unavailable", "Settings storage is unavailable.");
   return { database };
 }
 

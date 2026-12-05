@@ -12,12 +12,6 @@ export function policyStorageResponse(error: unknown, title = "Settings error") 
   return Response.json({ type: `https://novi.local/problems/${error.code}`, title, status: 503, detail: "Search and retention settings are temporarily unavailable. Retry shortly." }, { status: 503, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", "retry-after": "5" } });
 }
 
-export function cloudPolicyEnabled() {
-  const mode = process.env.NOVI_POLICY_STORE || "local";
-  if (mode !== "local" && mode !== "supabase") throw new PolicyStorageError();
-  return mode === "supabase";
-}
-
 export function policyConnection() {
   try {
     const { url, secret, serverId } = cloudConfigurationConnection();

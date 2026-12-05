@@ -1,6 +1,5 @@
 import { getNoviUser } from "@/modules/accounts/supabase-server";
 import { isAdmin } from "@/modules/accounts/roles";
-import { getRuntimeBindings } from "@/modules/runtime";
 import { TvdbClient } from "@/modules/tvdb/client";
 import { parseVersionItemKey, readRejectedVersions, versionAccountScope, VersionStorageError } from "@/modules/acquisition/version-store";
 import { NO_STORE } from "@/modules/http/problem";
@@ -12,7 +11,7 @@ export async function GET() {
   if (!isAdmin(await getNoviUser())) return problem(403, "Administrator access is required.");
   try {
     const scope = await versionAccountScope(); if (!scope) return problem(409, "Configure TorBox before managing playback versions.");
-    const rows = await readRejectedVersions(getRuntimeBindings().DB, scope);
+    const rows = await readRejectedVersions(scope);
     const groups = new Map<string, { item: string; tvdbId: number; mediaType: "movie" | "series"; season: number | null; episode: number | null; title: string; episodeName: string | null; versions: Array<{ hash: string; label: string; rejectedAt: string }> }>();
     for (const row of rows) {
       const target = parseVersionItemKey(row.item); if (!target) continue;

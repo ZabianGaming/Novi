@@ -120,10 +120,8 @@ test("provider results are published before a slower provider and still share on
  assert.equal(calls.finishMany, 1);
 });
 
-test("hosted playback lookups share one recent TorBox account listing; writes and verifications read fresh", async t => {
- const previousMode = process.env.NOVI_DEPLOYMENT_MODE;
- process.env.TORBOX_API_KEY = "budget-test-key"; process.env.NOVI_DEPLOYMENT_MODE = "cloud";
- t.after(() => { if (previousMode === undefined) delete process.env.NOVI_DEPLOYMENT_MODE; else process.env.NOVI_DEPLOYMENT_MODE = previousMode; });
+test("hosted playback lookups share one recent TorBox account listing; writes and verifications read fresh", async () => {
+ process.env.TORBOX_API_KEY = "budget-test-key";
  const { TorBoxClient, ACCOUNT_LISTING_REUSE_MS } = await import("../modules/torbox/client.ts");
  let listings = 0;
  const fetcher = async url => {
@@ -143,9 +141,6 @@ test("hosted playback lookups share one recent TorBox account listing; writes an
  await client.listDownloads(shared); assert.equal(listings, 3, "adding a torrent discards the shared listing");
  await new TorBoxClient(async (...args) => fetcher(...args)).listDownloads(shared);
  assert.equal(listings, 4, "a different fetcher never sees another fetcher's listing");
- process.env.NOVI_DEPLOYMENT_MODE = "local";
- await client.listDownloads(shared); await client.listDownloads(shared);
- assert.equal(listings, 6, "a local server has no Workers limits and always reads fresh");
 });
 
 const hash = "a".repeat(40);
@@ -158,8 +153,6 @@ function service(downloads, rows = []) {
  const dependencies = {
   "./saved-media-types.ts": savedMediaTypes,
   "./saved-media-store.ts": { SavedMediaError: Error, listSavedMedia: count("savedMedia", async () => ({ versions: [], defaultEdition: null })) },
-  "../deployment/profile.ts": { deploymentMode: () => "cloud" },
-  "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
   "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => false },
   "./curated-torrents.ts": { replacedCuratedHashes: count("replacedCurated", async () => []), lookupCuratedTorrent: count("curated", async () => null) },
   "./torbox-file-references.ts": { readTorBoxFileReference: count("fileReference", async () => null), rememberTorBoxFile: count("rememberFile", async () => {}) },
@@ -172,7 +165,7 @@ function service(downloads, rows = []) {
   "./playback-profile": { isBrowserCompatibleName: () => true, candidateScore: () => 0 },
   "../downloads/compatibility.ts": { downloadCompatibilityHint }, "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
   "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease }, "./torrent-hash.ts": { magnetInfoHash },
-  "./cloud-queue.ts": { assertQueueLease: async () => {} },
+  "../deployment/server-store.ts": { serverStoreConfigured: () => true },
   "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: count("search", async () => ({ results: [{ providerId: "fixture", providerName: "Fixture", protocol: "native", resultId: "one", title: "Example.2020.720p.x264", size: 1e9, categories: [], sourceUrl: `magnet:?xt=urn:btih:${hash}` }] })) },
   "../torbox/client": { ACCOUNT_LISTING_REUSE_MS: 20_000, TorBoxClientError: class extends Error {}, TorBoxClient: class {
    supportsWebStreaming = count("torboxAccount", async () => false);
@@ -183,7 +176,7 @@ function service(downloads, rows = []) {
    createTorrent = count("createTorrent", async () => ({ jobId: "99", detail: "Prepared" }));
   } },
  };
- const exports = transpile("../modules/acquisition/service.ts", dependencies, { process: { env: { NOVI_POLICY_STORE: "supabase" } } });
+ const exports = transpile("../modules/acquisition/service.ts", dependencies, { process: { env: {} } });
  return { counts, exports };
 }
 

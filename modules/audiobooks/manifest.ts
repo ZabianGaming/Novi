@@ -5,7 +5,7 @@ export const audiobookManifest: ModuleManifest = {
   name: "Audiobooks",
   version: "0.1.0",
   description: "Book metadata, author discovery, follows, ordered multi-file imports, bookmarks, and synchronized audio playback.",
-  dependencies: ["core", "accounts", "playback", "library-local", "search-indexers", "acquisition-torbox"],
+  dependencies: ["core", "accounts", "playback", "search-indexers", "acquisition-torbox"],
   featureFlags: ["audiobooks.catalog", "audiobooks.authors", "audiobooks.follows", "audiobooks.acquisition", "audiobooks.multi-file", "audiobooks.chapters", "audiobooks.progress", "audiobooks.bookmarks", "audiobooks.player"],
   apiNamespaces: ["/api/v1/audiobooks"],
   permissions: ["audiobooks:browse", "audiobooks:request", "audiobooks:play", "audiobooks:progress-own"],

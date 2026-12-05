@@ -11,8 +11,6 @@ import { dispatchOutbox } from "../modules/events/outbox.ts";
 import { EventRegistry } from "../modules/events/registry.ts";
 import { runDurableTask, TaskCancelledError } from "../modules/jobs/runner.ts";
 import { requestTaskCancellation, seedTaskDefinitions } from "../modules/tasks/repository.ts";
-import { createDefaultTaskExecutors } from "../modules/tasks/default-executors.ts";
-import { TaskWorker } from "../modules/tasks/worker.ts";
 
 async function fixture() { const root = await mkdtemp(join(tmpdir(), "novi-events-")); const database = createLocalD1(join(root, "novi.sqlite3")); await ensureNoviSchema(database); return { database, close: async () => { database.close(); await rm(root, { recursive: true, force: true }); } }; }
 function event(id = "event_one") { return { id: eventId(id), type: "library-item-updated.v1", occurredAt: new Date().toISOString(), aggregateType: "library-item", aggregateId: "item_one", actorUserId: null, correlationId: "correlation_one", payload: { itemId: "item_one" } }; }
@@ -48,7 +46,7 @@ test("device installation ids are scoped to their owning user", async () => {
 
 test("Tasks v2 seeds definitions, enforces monotonic progress, and observes cancellation", async () => {
   const { database, close } = await fixture(); try {
-    await seedTaskDefinitions(database); assert.equal((await database.prepare("SELECT count(*) AS count FROM task_definitions").first()).count, 18);
+    await seedTaskDefinitions(database); assert.equal((await database.prepare("SELECT count(*) AS count FROM task_definitions").first()).count, 14);
     const completed = await runDurableTask(database, { taskKey: "media.probe", idempotencyKey: "one" }, async ({ heartbeat }) => { await heartbeat(0.8); await heartbeat(0.2); return { ok: true }; });
     assert.equal((await database.prepare("SELECT progress FROM job_runs WHERE id=?").bind(completed.id).first()).progress, 1);
     await assert.rejects(runDurableTask(database, { taskKey: "media.probe", idempotencyKey: "two" }, async ({ throwIfCancelled }) => { const row = await database.prepare("SELECT id FROM job_runs WHERE idempotency_key='two'").first(); await requestTaskCancellation(database, row.id); await throwIfCancelled(); }), TaskCancelledError);
@@ -56,14 +54,3 @@ test("Tasks v2 seeds definitions, enforces monotonic progress, and observes canc
   } finally { await close(); }
 });
 
-test("the production task worker executes queued maintenance work", async () => {
-  const { database, close } = await fixture(); try {
-    await seedTaskDefinitions(database); const stamp = new Date().toISOString();
-    await database.prepare("INSERT INTO job_runs (id,task_key,idempotency_key,state,progress,attempts,available_at,payload_json,created_at,updated_at) VALUES ('run_events','events.dispatch','manual:events','queued',0,0,?,'{}',?,?)").bind(stamp, stamp, stamp).run();
-    await new D1OutboxRepository(database).enqueue(event("event_runtime"));
-    const results = await new TaskWorker(database, createDefaultTaskExecutors(database), "test-worker").runOnce();
-    assert.equal(results[0].state, "completed");
-    assert.ok((await database.prepare("SELECT published_at AS publishedAt FROM event_outbox WHERE id='event_runtime'").first()).publishedAt);
-    assert.equal((await database.prepare("SELECT count(*) AS count FROM activity_log WHERE event_type='library-item-updated.v1'").first()).count, 1);
-  } finally { await close(); }
-});

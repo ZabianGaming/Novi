@@ -1,0 +1,637 @@
+diff --git a/app/api/v1/playback/resume/route.ts b/app/api/v1/playback/resume/route.ts
+index 452e6cd..9eea95b 100644
+--- a/app/api/v1/playback/resume/route.ts
++++ b/app/api/v1/playback/resume/route.ts
+@@ -64,7 +64,7 @@ export async function POST(request: Request) {
+     let manualVersion = null;
+     let manualAttempt = false;
+     let managedTitle = false;
+-    if (typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" && target.torrentId) {
++    if (serverStoreConfigured() && target.torrentId) {
+       try {
+         const library = await listSavedMedia({ mediaType: saved.mediaType, tvdbId: saved.tvdbId, season: saved.seasonNumber, episode: saved.episodeNumber });
+         managedTitle = library.versions.length > 0 || library.defaultEdition !== null;
+diff --git a/app/api/v1/profiles/search/route.ts b/app/api/v1/profiles/search/route.ts
+index b7633d8..d5eb850 100644
+--- a/app/api/v1/profiles/search/route.ts
++++ b/app/api/v1/profiles/search/route.ts
+@@ -1,24 +1,23 @@
+ import { getNoviUser } from "@/modules/accounts/supabase-server";
+ import { readAccountStreamingProfile } from "@/modules/profiles/account-streaming-profile";
+ import { isAdmin } from "@/modules/accounts/roles";
+-import { getRuntimeBindings } from "@/modules/runtime";
++import { serverStoreConfigured } from "@/modules/deployment/server-store";
+ import { listSearchProfiles, SearchProfileError, updateSearchProfile, updateSearchProfiles } from "@/modules/profiles/search-profiles";
+-import { cloudPolicyEnabled, policyStorageResponse } from "@/modules/settings/cloud-policy-store";
++import { policyStorageResponse } from "@/modules/settings/cloud-policy-store";
+ import { problemFor, readJson, json } from "@/modules/http/problem";
+ const problem = problemFor("Playback quality error");
+ 
+ export async function GET() {
+   const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to view playback quality profiles.");
+-  const database = getRuntimeBindings().DB || null;
+   try {
+-    const [profiles,current]=await Promise.all([listSearchProfiles(database),readAccountStreamingProfile(actor.id)]);
++    const [profiles,current]=await Promise.all([listSearchProfiles(null),readAccountStreamingProfile(actor.id)]);
+     return json({profiles,currentProfileId:current.preset});
+   } catch (error) { return handled(error); }
+ }
+ 
+ export async function PUT(request: Request) {
+   const actor = await getNoviUser(); if (!actor) return problem(401, "authentication_required", "Sign in to edit playback quality profiles."); if (!isAdmin(actor)) return problem(403, "admin_required", "Only an administrator can edit playback quality profiles.");
+-  const database = getRuntimeBindings().DB ?? null; if (!database && !cloudPolicyEnabled()) return problem(503, "profile_storage_unavailable", "Playback quality storage is unavailable.");
++  if (!serverStoreConfigured()) return problem(503, "profile_storage_unavailable", "Playback quality storage is unavailable.");
+   const item = await input(request); if (item instanceof Response) return item;
+   if ("profiles" in item) {
+     if (!Array.isArray(item.profiles) || item.profiles.length < 1 || item.profiles.length > 40) return problem(400, "invalid_search_profile", "Provide the profiles to save.");
+@@ -27,11 +26,11 @@ export async function PUT(request: Request) {
+       if (!value || typeof value !== "object" || typeof value.profileId !== "string" || !/^[a-z0-9-]{1,40}$/.test(value.profileId) || !validSlider(value.quality) || !validSlider(value.efficientSize) || changes.some(change => change.id === value.profileId)) return problem(400, "invalid_search_profile", "Unique profiles and slider values from 0 to 100 are required.");
+       changes.push({ id: value.profileId, quality: value.quality, efficientSize: value.efficientSize });
+     }
+-    try { return json({ profiles: await updateSearchProfiles(database, changes) }); } catch (error) { return handled(error); }
++    try { return json({ profiles: await updateSearchProfiles(null, changes) }); } catch (error) { return handled(error); }
+   }
+   const profileId = typeof item.profileId === "string" ? item.profileId : ""; const quality = Number(item.quality); const efficientSize = Number(item.efficientSize);
+   if (!/^[a-z0-9-]{1,40}$/.test(profileId) || !validSlider(quality) || !validSlider(efficientSize)) return problem(400, "invalid_search_profile", "Profile and slider values from 0 to 100 are required.");
+-  try { return json({ profile: await updateSearchProfile(database, profileId, quality, efficientSize) }); } catch (error) { return handled(error); }
++  try { return json({ profile: await updateSearchProfile(null, profileId, quality, efficientSize) }); } catch (error) { return handled(error); }
+ }
+ 
+ // Old per-user local assignments are read only as a fallback for accounts that
+diff --git a/modules/acquisition/added-torrents.ts b/modules/acquisition/added-torrents.ts
+index 7001f02..1e4cef8 100644
+--- a/modules/acquisition/added-torrents.ts
++++ b/modules/acquisition/added-torrents.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { policyConnection } from "../settings/cloud-policy-store.ts";
+ import { versionAccountScope } from "./version-store.ts";
+ import { magnetInfoHash } from "./torrent-hash.ts";
+@@ -12,7 +13,7 @@ export type AddedTorrentPurpose = "playback" | "curated";
+  * never removed. Best effort: playback never fails because this write did.
+  */
+ export async function recordAddedTorrent(job: { jobId: string | null }, source: { magnet?: string | null; hash?: string | null }, purpose: AddedTorrentPurpose) {
+-  if (process.env.NOVI_POLICY_STORE !== "supabase") return;
++  if (!serverStoreConfigured()) return;
+   const torrentId = Number(job.jobId);
+   if (!Number.isSafeInteger(torrentId) || torrentId < 1) return;
+   const hash = (source.hash ?? (source.magnet ? magnetInfoHash(source.magnet) : null))?.toLowerCase() ?? null;
+@@ -31,7 +32,7 @@ export async function recordAddedTorrent(job: { jobId: string | null }, source:
+  * recorded adding can be marked. Best effort, like recording the add.
+  */
+ export async function markSupersededTorrents(torrentIds: number[]) {
+-  if (process.env.NOVI_POLICY_STORE !== "supabase") return;
++  if (!serverStoreConfigured()) return;
+   const ids = [...new Set(torrentIds.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 100);
+   if (!ids.length) return;
+   try {
+diff --git a/modules/acquisition/curated-torrents.ts b/modules/acquisition/curated-torrents.ts
+index a8e6c8d..06ef157 100644
+--- a/modules/acquisition/curated-torrents.ts
++++ b/modules/acquisition/curated-torrents.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { policyConnection } from "../settings/cloud-policy-store.ts";
+ import { magnetInfoHash } from "./torrent-hash.ts";
+ 
+@@ -18,7 +19,7 @@ export async function replacedCuratedHashes(input: CuratedTarget): Promise<strin
+ }
+ 
+ export async function lookupCuratedTorrent(input: CuratedTarget, preset: string): Promise<CuratedTorrent | null> {
+-  if (process.env.NOVI_POLICY_STORE !== "supabase" || !Number.isInteger(input.tvdbId) || input.tvdbId < 1) return null;
++  if (!serverStoreConfigured() || !Number.isInteger(input.tvdbId) || input.tvdbId < 1) return null;
+   const { season, episode } = input;
+   let key = 0;
+   if (input.mediaType === "series") {
+@@ -52,7 +53,7 @@ export async function promoteCuratedTorrent(input: CuratedTarget, scope: number,
+ }
+ 
+ export async function publishPreparedSeasonPack(input: CuratedTarget, preset: string, coverage: number[], release: Omit<CuratedTorrent, "scope">, score: number) {
+-  if (process.env.NOVI_POLICY_STORE !== "supabase" || input.mediaType !== "series" || !input.season || coverage.length < 2) return;
++  if (!serverStoreConfigured() || input.mediaType !== "series" || !input.season || coverage.length < 2) return;
+   try {
+     const { client, serverId } = policyConnection();
+     await client.rpc("novi_publish_curated_torrents", {
+diff --git a/modules/acquisition/service.ts b/modules/acquisition/service.ts
+index 095e90a..1a94e55 100644
+--- a/modules/acquisition/service.ts
++++ b/modules/acquisition/service.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { deploymentMode } from "../deployment/profile.ts";
+ import { directFormatAllowed, videoCodecHint } from "./direct-format";
+ import { playbackDeviceKey, successfulVersions } from "./version-success.ts";
+@@ -157,7 +158,7 @@ async function prepareSeasonPack(client: TorBoxClient, input: AcquisitionInput,
+     const wanted = files?.find(entry => entry.episode === input.episode);
+     if (!files || !wanted || !download.hash) return null;
+     const hash = download.hash;
+-    if (process.env.NOVI_POLICY_STORE === "supabase") {
++    if (serverStoreConfigured()) {
+       const references = files.flatMap(({ episode, file }) => {
+         const item_key = versionItemKey({ ...input, episode });
+         return item_key ? [{ item_key, hash, torrent_id: download.id, file_id: file.id }] : [];
+@@ -818,7 +819,7 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient =
+   const item = input.directOnly ? versionItemKey(input) : null, scope = item ? await versionAccountScope() : null;
+   const [rejectedVersions, replaced, titleAliases] = await Promise.all([
+     item && scope ? input.versionRows ?? readVersions(databaseBinding(), scope, item) : [],
+-    typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" ? replacedCuratedHashes(input) : [],
++    serverStoreConfigured() ? replacedCuratedHashes(input) : [],
+     input.titleAliases ?? lookupTitleAliases(input),
+   ]);
+   const rejectedVersionHashes = [...new Set([...replaced, ...rejectedVersions.filter(row => row.rejected).map(row => row.hash)])];
+@@ -828,7 +829,7 @@ async function playbackSelection(input:AcquisitionInput, client: TorBoxClient =
+   let manualLibraryVersions: SavedMediaVersion[] = [];
+   let requestedEdition = input.edition ?? input.requestedEdition;
+   let preferredVersionId: string | undefined, preferredSourceHash: string | undefined;
+-  if (typeof process !== "undefined" && process.env.NOVI_POLICY_STORE === "supabase" && input.tvdbId > 0 && (input.mediaType === "movie" || input.season != null && input.episode != null)) {
++  if (serverStoreConfigured() && input.tvdbId > 0 && (input.mediaType === "movie" || input.season != null && input.episode != null)) {
+     try {
+       const library = await listSavedMedia(input, input.savedVersionId);
+       manualLibraryVersions = library.versions;
+diff --git a/modules/acquisition/torbox-file-references.ts b/modules/acquisition/torbox-file-references.ts
+index 78af26b..6d3e29d 100644
+--- a/modules/acquisition/torbox-file-references.ts
++++ b/modules/acquisition/torbox-file-references.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { policyConnection } from "../settings/cloud-policy-store.ts";
+ import { versionAccountScope, versionItemKey } from "./version-store.ts";
+ 
+@@ -6,7 +7,7 @@ interface TorBoxFileReference { hash: string; torrent_id: number; file_id: numbe
+ interface TorBoxFileReferenceRow extends TorBoxFileReference { item_key: string }
+ 
+ export async function readTorBoxFileReference(input: Target): Promise<TorBoxFileReference | null> {
+-  if (process.env.NOVI_POLICY_STORE !== "supabase") return null;
++  if (!serverStoreConfigured()) return null;
+   const item = versionItemKey(input);
+   if (!item) return null;
+   try {
+@@ -37,7 +38,7 @@ export async function writeTorBoxFileReferences(rows: TorBoxFileReferenceRow[],
+ }
+ 
+ export async function rememberTorBoxFile(input: Target, reference: TorBoxFileReference) {
+-  if (process.env.NOVI_POLICY_STORE !== "supabase") return;
++  if (!serverStoreConfigured()) return;
+   const item = versionItemKey(input);
+   if (!item || !/^[0-9a-f]{40}$/.test(reference.hash)) return;
+   try { await writeTorBoxFileReferences([{ ...reference, item_key: item }]); }
+diff --git a/modules/deployment/profile.ts b/modules/deployment/profile.ts
+index 23ff453..a05063c 100644
+--- a/modules/deployment/profile.ts
++++ b/modules/deployment/profile.ts
+@@ -8,7 +8,7 @@ export function deploymentMode(environment: Record<string, string | undefined> =
+ }
+ 
+ export const CLOUD_OPERATIONAL_STORES = [
+-  "NOVI_POLICY_STORE", "NOVI_JOB_STORE",
++  "NOVI_JOB_STORE",
+   "NOVI_EVENT_STORE",
+ ] as const;
+ 
+diff --git a/modules/indexers/search-cache-store.ts b/modules/indexers/search-cache-store.ts
+index 223ce68..ba2f5d0 100644
+--- a/modules/indexers/search-cache-store.ts
++++ b/modules/indexers/search-cache-store.ts
+@@ -1,11 +1,12 @@
+-import { policyConnection, cloudPolicyEnabled } from "../settings/cloud-policy-store.ts";
++import { policyConnection } from "../settings/cloud-policy-store.ts";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { createSearchCache, memorySearchCacheStore, type SearchCacheStore, type SearchClaim, type SearchClaimRequest, type SearchFinishRequest } from "./search-cache.ts";
+ 
+ const stores = new Map<string, ReturnType<typeof createSearchCache>>();
+-const local = createSearchCache(memorySearchCacheStore());
++const memory = createSearchCache(memorySearchCacheStore());
+ /** Cache failures never turn a provider success into a search failure. */
+ export function providerSearchCache() {
+-  if (!cloudPolicyEnabled()) return local;
++  if (!serverStoreConfigured()) return memory;
+   try {
+     const { client, serverId } = policyConnection();
+     const key = `${process.env.SUPABASE_URL}:${serverId}`;
+@@ -96,5 +97,5 @@ export function providerSearchCache() {
+     const cache = createSearchCache(store);
+     if (stores.size >= 8) stores.delete(stores.keys().next().value!);
+     stores.set(key, cache); return cache;
+-  } catch { return local; }
++  } catch { return memory; }
+ }
+diff --git a/modules/indexers/store.ts b/modules/indexers/store.ts
+index dc9b668..23b6822 100644
+--- a/modules/indexers/store.ts
++++ b/modules/indexers/store.ts
+@@ -1,40 +1,25 @@
+ import { assertSafeIndexerUrl, assertStoredIndexerUrl } from "./network-policy.ts";
+ import { getIndexerConfigurations } from "./config.ts";
+-import { databaseBinding } from "../runtime.ts";
+-import { ensureNoviSchema } from "../persistence.ts";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import type { IndexerConfiguration, IndexerProtocol } from "./types";
+ import { nativeIndexerDefaults, type NativeIndexer } from "./native.ts";
+-import { cloudPolicyEnabled, policyConnection, policyResult, policyRpc, PolicyStorageError } from "../settings/cloud-policy-store.ts";
++import { policyConnection, policyResult, policyRpc, PolicyStorageError } from "../settings/cloud-policy-store.ts";
+ 
+ interface StoredRow { id: string; name: string; protocol: string; base_url: string; encrypted_api_key: string; enabled: number; priority: number; categories: string; allow_private_address: number; }
+ interface IndexerConfigurationInput { id: string; definitionId: string; name: string; protocol: IndexerProtocol; baseUrl: string; apiKey: string; enabled: boolean; priority: number; categories: number[]; allowPrivateAddress: boolean; }
+ 
+ export async function resolveIndexerConfigurations(): Promise<IndexerConfiguration[]> {
+-  // Cloud records are authoritative: never resurrect deleted providers from the
+-  // deployment JSON, and never fall back to local settings during an outage.
+-  if (cloudPolicyEnabled()) {
+-    try {
+-      const { client, serverId } = policyConnection();
+-      const rows = await policyResult(() => client.from("novi_indexer_configurations").select("id,name,protocol,base_url,encrypted_api_key,enabled,priority,categories,allow_private_address").eq("server_id", serverId).order("priority").order("name"));
+-      if (!rows) throw new PolicyStorageError();
+-      const key = encryptionSecret();
+-      if (rows.length && !key) throw new PolicyStorageError();
+-      return await Promise.all(rows.map((row) => fromRow({ ...row, enabled: row.enabled ? 1 : 0, allow_private_address: row.allow_private_address ? 1 : 0, categories: JSON.stringify(row.categories) }, key || "")));
+-    } catch { throw new PolicyStorageError(); }
+-  }
+-  const configured = getIndexerConfigurations();
+-  const database = databaseBinding();
+-  const key = encryptionSecret();
+-  if (!database || !key) return configured;
++  // Saved records are authoritative: never resurrect deleted providers from the
++  // deployment JSON during an outage. Only a process with no server store (tests) reads it.
++  if (!serverStoreConfigured()) return getIndexerConfigurations();
+   try {
+-    await ensureNoviSchema(database);
+-    const result = await database.prepare("SELECT id, name, protocol, base_url, encrypted_api_key, enabled, priority, categories, allow_private_address FROM indexer_configurations ORDER BY priority, name").all<StoredRow>();
+-    const stored = await Promise.all((result.results ?? []).map((row) => fromRow(row, key)));
+-    const ids = new Set(stored.map((item) => item.id));
+-    return [...stored, ...configured.filter((item) => !ids.has(item.id))];
+-  } catch {
+-    return configured;
+-  }
++    const { client, serverId } = policyConnection();
++    const rows = await policyResult(() => client.from("novi_indexer_configurations").select("id,name,protocol,base_url,encrypted_api_key,enabled,priority,categories,allow_private_address").eq("server_id", serverId).order("priority").order("name"));
++    if (!rows) throw new PolicyStorageError();
++    const key = encryptionSecret();
++    if (rows.length && !key) throw new PolicyStorageError();
++    return await Promise.all(rows.map((row) => fromRow({ ...row, enabled: row.enabled ? 1 : 0, allow_private_address: row.allow_private_address ? 1 : 0, categories: JSON.stringify(row.categories) }, key || "")));
++  } catch { throw new PolicyStorageError(); }
+ }
+ 
+ export async function listSanitizedConfigurations() {
+@@ -46,75 +31,34 @@ export async function listSanitizedConfigurations() {
+ }
+ 
+ export async function resolveNativeIndexers(): Promise<NativeIndexer[]> {
+-  if (cloudPolicyEnabled()) {
+-    const { client, serverId } = policyConnection();
+-    const rows = await policyResult(() => client.from("novi_native_indexer_settings").select("id,enabled,priority").eq("server_id", serverId));
+-    if (!rows) throw new PolicyStorageError();
+-    const settings = new Map(rows.map((row) => [row.id, row]));
+-    return nativeIndexerDefaults.map((provider) => { const saved = settings.get(provider.id); return saved ? { ...provider, enabled: saved.enabled, priority: saved.priority } : { ...provider }; });
+-  }
+-  const database = databaseBinding();
+-  if (!database) return [...nativeIndexerDefaults];
+-  try {
+-    await ensureNoviSchema(database);
+-    const result = await database.prepare("SELECT id, enabled, priority FROM native_indexer_settings").all<{ id: string; enabled: number; priority: number }>();
+-    const settings = new Map((result.results ?? []).map((row) => [row.id, row]));
+-    return nativeIndexerDefaults.map((provider) => { const saved = settings.get(provider.id); return saved ? { ...provider, enabled: saved.enabled === 1, priority: saved.priority } : { ...provider }; });
+-  } catch { return [...nativeIndexerDefaults]; }
++  if (!serverStoreConfigured()) return nativeIndexerDefaults.map((provider) => ({ ...provider }));
++  const { client, serverId } = policyConnection();
++  const rows = await policyResult(() => client.from("novi_native_indexer_settings").select("id,enabled,priority").eq("server_id", serverId));
++  if (!rows) throw new PolicyStorageError();
++  const settings = new Map(rows.map((row) => [row.id, row]));
++  return nativeIndexerDefaults.map((provider) => { const saved = settings.get(provider.id); return saved ? { ...provider, enabled: saved.enabled, priority: saved.priority } : { ...provider }; });
+ }
+ 
+ export async function saveIndexerConfiguration(input: IndexerConfigurationInput) {
+-  if (cloudPolicyEnabled()) {
+-    validate(input);
+-    const key = encryptionSecret();
+-    if (!key) throw new IndexerStoreError("Indexer credential encryption is not configured.", 503, "settings_encryption_unavailable");
+-    const encrypted = await encrypt(input.apiKey, key);
+-    const { client, serverId } = policyConnection();
+-    await policyResult(() => client.from("novi_indexer_configurations").upsert({ server_id: serverId, id: input.id, definition_id: input.definitionId, name: input.name, protocol: input.protocol, base_url: input.baseUrl, encrypted_api_key: encrypted, enabled: input.enabled, priority: input.priority, categories: input.categories, allow_private_address: input.allowPrivateAddress, updated_at: new Date().toISOString() }, { onConflict: "server_id,id" }));
+-    return;
+-  }
+-  const database = databaseBinding();
++  assertSettingsStorage();
++  validate(input);
+   const key = encryptionSecret();
+-  if (!database) throw new IndexerStoreError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+   if (!key) throw new IndexerStoreError("Indexer credential encryption is not configured.", 503, "settings_encryption_unavailable");
+-  validate(input);
+-  await ensureNoviSchema(database);
+-  const now = new Date().toISOString();
+   const encrypted = await encrypt(input.apiKey, key);
+-  await database.prepare(`INSERT INTO indexer_configurations (id, definition_id, name, protocol, base_url, encrypted_api_key, enabled, priority, categories, allow_private_address, created_at, updated_at)
+-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+-    ON CONFLICT(id) DO UPDATE SET definition_id = excluded.definition_id, name = excluded.name, protocol = excluded.protocol, base_url = excluded.base_url, encrypted_api_key = excluded.encrypted_api_key, enabled = excluded.enabled, priority = excluded.priority, categories = excluded.categories, allow_private_address = excluded.allow_private_address, updated_at = excluded.updated_at`)
+-    .bind(input.id, input.definitionId, input.name, input.protocol, input.baseUrl, encrypted, input.enabled ? 1 : 0, input.priority, JSON.stringify(input.categories), input.allowPrivateAddress ? 1 : 0, now, now).run();
++  const { client, serverId } = policyConnection();
++  await policyResult(() => client.from("novi_indexer_configurations").upsert({ server_id: serverId, id: input.id, definition_id: input.definitionId, name: input.name, protocol: input.protocol, base_url: input.baseUrl, encrypted_api_key: encrypted, enabled: input.enabled, priority: input.priority, categories: input.categories, allow_private_address: input.allowPrivateAddress, updated_at: new Date().toISOString() }, { onConflict: "server_id,id" }));
+ }
+ 
+ export async function deleteIndexerConfiguration(id: string) {
+-  if (cloudPolicyEnabled()) {
+-    const { client, serverId } = policyConnection();
+-    await policyResult(() => client.from("novi_indexer_configurations").delete().eq("server_id", serverId).eq("id", id));
+-    return;
+-  }
+-  const database = databaseBinding();
+-  if (!database) throw new IndexerStoreError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+-  await ensureNoviSchema(database);
+-  await database.prepare("DELETE FROM indexer_configurations WHERE id = ?").bind(id).run();
++  assertSettingsStorage();
++  const { client, serverId } = policyConnection();
++  await policyResult(() => client.from("novi_indexer_configurations").delete().eq("server_id", serverId).eq("id", id));
+ }
+ 
+ export async function setIndexerEnabled(id: string, enabled: boolean) {
+-  if (cloudPolicyEnabled()) {
+-    const changed = await policyRpc<boolean>("novi_set_indexer_enabled", { p_id: id, p_enabled: enabled });
+-    if (!changed) throw new IndexerStoreError("Indexer configuration was not found.", 404, "indexer_not_found");
+-    return;
+-  }
+-  const database = databaseBinding();
+-  if (!database) throw new IndexerStoreError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
+-  await ensureNoviSchema(database);
+-  if (nativeIndexerDefaults.some((provider) => provider.id === id)) {
+-    const provider = nativeIndexerDefaults.find((item) => item.id === id)!;
+-    await database.prepare("INSERT INTO native_indexer_settings (id, enabled, priority, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET enabled = excluded.enabled, updated_at = excluded.updated_at").bind(id, enabled ? 1 : 0, provider.priority, new Date().toISOString()).run();
+-    return;
+-  }
+-  const result = await database.prepare("UPDATE indexer_configurations SET enabled = ?, updated_at = ? WHERE id = ?").bind(enabled ? 1 : 0, new Date().toISOString(), id).run();
+-  if (!result.meta.changes) throw new IndexerStoreError("Indexer configuration was not found.", 404, "indexer_not_found");
++  assertSettingsStorage();
++  const changed = await policyRpc<boolean>("novi_set_indexer_enabled", { p_id: id, p_enabled: enabled });
++  if (!changed) throw new IndexerStoreError("Indexer configuration was not found.", 404, "indexer_not_found");
+ }
+ 
+ export class IndexerStoreError extends Error {
+@@ -123,7 +67,9 @@ export class IndexerStoreError extends Error {
+   constructor(message: string, status: number, code: string) { super(message); this.status = status; this.code = code; this.name = "IndexerStoreError"; }
+ }
+ 
+-
++function assertSettingsStorage() {
++  if (!serverStoreConfigured()) throw new IndexerStoreError("Persistent settings storage is unavailable.", 503, "settings_storage_unavailable");
++}
+ function encryptionSecret() { return process.env.NOVI_CONFIG_ENCRYPTION_KEY?.trim() || null; }
+ function validate(input: IndexerConfigurationInput) {
+   if (!/^[a-z][a-z0-9-]{1,63}$/.test(input.id)) throw new IndexerStoreError("Indexer ID is invalid.", 400, "invalid_indexer_id");
+diff --git a/modules/playback/manual-source.ts b/modules/playback/manual-source.ts
+index b3f77dc..f13e654 100644
+--- a/modules/playback/manual-source.ts
++++ b/modules/playback/manual-source.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import type { SavedMediaLibrary, SavedMediaTarget } from "../acquisition/saved-media-types.ts";
+ import type { TorBoxSourceRef } from "../torbox/source-key.ts";
+ 
+@@ -32,7 +33,7 @@ export async function isSavedManualSource(itemId: string, source: TorBoxSourceRe
+ 
+ /** The route's check: saved versions live in Supabase, so without it nothing manual is honoured. */
+ export async function savedManualSourceAllowed(itemId: string, source: TorBoxSourceRef): Promise<boolean> {
+-  if (typeof process === "undefined" || process.env.NOVI_POLICY_STORE !== "supabase") return false;
++  if (!serverStoreConfigured()) return false;
+   const { listSavedMedia, SavedMediaError } = await import("../acquisition/saved-media-store.ts");
+   return isSavedManualSource(itemId, source, target => listSavedMedia(target), error => error instanceof SavedMediaError && error.missingMigration);
+ }
+diff --git a/modules/playback/next-episode-preparation.ts b/modules/playback/next-episode-preparation.ts
+index 0978d3a..e6eeb3a 100644
+--- a/modules/playback/next-episode-preparation.ts
++++ b/modules/playback/next-episode-preparation.ts
+@@ -1,3 +1,4 @@
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ import { startWatch, type AcquisitionInput } from "../acquisition/service.ts";
+ import { PreparationCache } from "../acquisition/preparation-cache.ts";
+ import { versionAccountScope } from "../acquisition/version-store.ts";
+@@ -49,7 +50,7 @@ export function prepareAfterPlaybackStarts(session: PlaybackSession, database: D
+     const scheduled = await preparations.run(`${server}:${account}:${session.itemId}`, async () => {
+       let phase: NextEpisodeReason = "claim-unavailable";
+       try {
+-        if (process.env.NOVI_POLICY_STORE === "supabase") {
++        if (serverStoreConfigured()) {
+           const { client, serverId } = policyConnection();
+           const { data, error } = await client.rpc("novi_claim_next_episode_preparation", {
+             p_server: serverId, p_account: account, p_item: session.itemId,
+diff --git a/modules/profiles/search-profiles.ts b/modules/profiles/search-profiles.ts
+index 927fa8c..0876224 100644
+--- a/modules/profiles/search-profiles.ts
++++ b/modules/profiles/search-profiles.ts
+@@ -1,7 +1,7 @@
+-import { ensureNoviSchema } from "../persistence.ts";
+ import type { StreamingProfile } from "./streaming-profile.ts";
+ import { PLAYBACK_QUALITY_PROFILES } from "./playback-quality.ts";
+-import { cloudPolicyEnabled, policyRpc } from "../settings/cloud-policy-store.ts";
++import { policyRpc } from "../settings/cloud-policy-store.ts";
++import { serverStoreConfigured } from "../deployment/server-store.ts";
+ 
+ export interface SearchProfile {
+   id: string;
+@@ -18,69 +18,46 @@ interface ProfileAssignment { userId: string; profileId: string }
+ const DEFAULT_SEARCH_PROFILE_ID = "balanced";
+ export const BUILT_IN_SEARCH_PROFILES: readonly SearchProfile[] = PLAYBACK_QUALITY_PROFILES.map(({id,name,quality,efficientSize})=>({id,name,quality,efficientSize,version:1,builtIn:true}));
+ 
+-interface ProfileRow { id: string; name: string; quality: number; efficient_size: number; version: number; built_in: number }
++const builtInProfiles = () => BUILT_IN_SEARCH_PROFILES.map((profile) => ({ ...profile }));
++const storageUnavailable = () => new SearchProfileError("Search profile storage is unavailable.", 503, "search_profile_storage_unavailable");
+ 
+-export async function listSearchProfiles(database: D1Database | null): Promise<SearchProfile[]> {
+-  if (cloudPolicyEnabled()) return policyRpc<SearchProfile[]>("novi_list_search_profiles");
+-  if (!database) return BUILT_IN_SEARCH_PROFILES.map((profile) => ({ ...profile }));
+-  await seedProfiles(database);
+-  const result = await database.prepare("SELECT id, name, quality, efficient_size, version, built_in FROM search_profiles ORDER BY CASE id WHEN 'compact' THEN 1 WHEN 'balanced' THEN 2 WHEN 'cinema' THEN 3 ELSE 4 END, name").all<ProfileRow>();
+-  return result.results.map(publicProfile);
++// Without a server store (tests only) the built-in profiles apply and changes fail.
++export async function listSearchProfiles(_database: D1Database | null): Promise<SearchProfile[]> {
++  if (!serverStoreConfigured()) return builtInProfiles();
++  return policyRpc<SearchProfile[]>("novi_list_search_profiles");
+ }
+ 
+-export async function listProfileAssignments(database: D1Database | null): Promise<ProfileAssignment[]> {
+-  if (cloudPolicyEnabled()) return policyRpc<ProfileAssignment[]>("novi_list_search_assignments");
+-  if (!database) return [];
+-  await seedProfiles(database);
+-  const result = await database.prepare("SELECT user_id AS userId, profile_id AS profileId FROM user_search_profiles ORDER BY user_id").all<ProfileAssignment>();
+-  return result.results;
++export async function listProfileAssignments(_database: D1Database | null): Promise<ProfileAssignment[]> {
++  if (!serverStoreConfigured()) return [];
++  return policyRpc<ProfileAssignment[]>("novi_list_search_assignments");
+ }
+ 
+-export async function resolveSearchProfile(database: D1Database | null, userId?: string | null): Promise<SearchProfile> {
+-  if (cloudPolicyEnabled()) return policyRpc<SearchProfile>("novi_resolve_search_profile", { p_user_id: userId ?? null });
+-  if (!database) return { ...BUILT_IN_SEARCH_PROFILES.find((profile) => profile.id === DEFAULT_SEARCH_PROFILE_ID)! };
+-  await seedProfiles(database);
+-  const assigned = userId ? await database.prepare("SELECT p.id, p.name, p.quality, p.efficient_size, p.version, p.built_in FROM user_search_profiles u INNER JOIN search_profiles p ON p.id = u.profile_id WHERE u.user_id = ? LIMIT 1").bind(userId).first<ProfileRow>() : null;
+-  if (assigned) return publicProfile(assigned);
+-  const fallback = await database.prepare("SELECT id, name, quality, efficient_size, version, built_in FROM search_profiles WHERE id = ? LIMIT 1").bind(DEFAULT_SEARCH_PROFILE_ID).first<ProfileRow>();
+-  return fallback ? publicProfile(fallback) : { ...BUILT_IN_SEARCH_PROFILES[1] };
++export async function resolveSearchProfile(_database: D1Database | null, userId?: string | null): Promise<SearchProfile> {
++  if (!serverStoreConfigured()) return { ...BUILT_IN_SEARCH_PROFILES.find((profile) => profile.id === DEFAULT_SEARCH_PROFILE_ID)! };
++  return policyRpc<SearchProfile>("novi_resolve_search_profile", { p_user_id: userId ?? null });
+ }
+ 
+-export async function updateSearchProfile(database: D1Database | null, id: string, quality: number, efficientSize: number) {
+-  return (await updateSearchProfiles(database, [{ id, quality, efficientSize }])).find(profile => profile.id === id)!;
++export async function updateSearchProfile(_database: D1Database | null, id: string, quality: number, efficientSize: number) {
++  return (await updateSearchProfiles(_database, [{ id, quality, efficientSize }])).find(profile => profile.id === id)!;
+ }
+ 
+-export async function updateSearchProfiles(database: D1Database | null, changes: Pick<SearchProfile, "id" | "quality" | "efficientSize">[]) {
+-  if (cloudPolicyEnabled()) {
+-    const result = await policyRpc<SearchProfile[] | { error: string }>("novi_update_search_profiles", { p_changes: changes });
+-    if (!Array.isArray(result)) throw profileFailure(result.error);
+-    return result;
+-  }
+-  if (!database) throw new SearchProfileError("Search profile storage is unavailable.", 503, "search_profile_storage_unavailable");
+-  const current = await listSearchProfiles(database);
+-  if (changes.some(change => !current.some(profile => profile.id === change.id))) throw new SearchProfileError("Search profile not found.", 404, "search_profile_not_found");
+-  const now = new Date().toISOString();
+-  await database.batch(changes.map(({ id, quality, efficientSize }) => database.prepare("UPDATE search_profiles SET quality = ?, efficient_size = ?, version = version + 1, updated_at = ? WHERE id = ?").bind(slider(quality), slider(efficientSize), now, id)));
+-  return listSearchProfiles(database);
++export async function updateSearchProfiles(_database: D1Database | null, changes: Pick<SearchProfile, "id" | "quality" | "efficientSize">[]) {
++  if (!serverStoreConfigured()) throw storageUnavailable();
++  const result = await policyRpc<SearchProfile[] | { error: string }>("novi_update_search_profiles", { p_changes: changes });
++  if (!Array.isArray(result)) throw profileFailure(result.error);
++  return result;
+ }
+ 
+-export async function getPlaybackQuality(database:D1Database|null,id:string):Promise<SearchProfile> {
+-  const profiles=await listSearchProfiles(database);
++export async function getPlaybackQuality(_database:D1Database|null,id:string):Promise<SearchProfile> {
++  const profiles=await listSearchProfiles(_database);
+   return profiles.find(profile=>profile.id===id) ?? profiles.find(profile=>profile.id===DEFAULT_SEARCH_PROFILE_ID)!;
+ }
+ 
+-export async function assignSearchProfile(database: D1Database | null, userId: string, profileId: string) {
+-  if (cloudPolicyEnabled()) {
+-    const result = await policyRpc<ProfileAssignment | { error: string }>("novi_assign_search_profile", { p_user_id: userId, p_profile_id: profileId });
+-    if ("error" in result) throw profileFailure(result.error);
+-    return result;
+-  }
+-  if (!database) throw new SearchProfileError("Search profile storage is unavailable.", 503, "search_profile_storage_unavailable");
+-  await seedProfiles(database);
+-  const profile = await database.prepare("SELECT id FROM search_profiles WHERE id = ?").bind(profileId).first<{ id: string }>();
+-  if (!profile) throw new SearchProfileError("Search profile not found.", 404, "search_profile_not_found");
+-  await database.prepare("INSERT INTO user_search_profiles (user_id, profile_id, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET profile_id = excluded.profile_id, updated_at = excluded.updated_at").bind(userId, profileId, new Date().toISOString()).run();
+-  return { userId, profileId };
++export async function assignSearchProfile(_database: D1Database | null, userId: string, profileId: string) {
++  if (!serverStoreConfigured()) throw storageUnavailable();
++  const result = await policyRpc<ProfileAssignment | { error: string }>("novi_assign_search_profile", { p_user_id: userId, p_profile_id: profileId });
++  if ("error" in result) throw profileFailure(result.error);
++  return result;
+ }
+ 
+ export class SearchProfileError extends Error {
+@@ -94,11 +71,3 @@ function profileFailure(code: string) {
+     ? new SearchProfileError("Search profile not found.", 404, code)
+     : new SearchProfileError("Invalid search profile settings.", 400, "invalid_search_profile");
+ }
+-
+-async function seedProfiles(database: D1Database) {
+-  await ensureNoviSchema(database);
+-  const now = new Date().toISOString();
+-  await database.batch(BUILT_IN_SEARCH_PROFILES.map((profile) => database.prepare("INSERT OR IGNORE INTO search_profiles (id, name, quality, efficient_size, version, built_in, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)").bind(profile.id, profile.name, profile.quality, profile.efficientSize, profile.version, now, now)));
+-}
+-function publicProfile(row: ProfileRow): SearchProfile { return { id: row.id, name: row.name, quality: slider(row.quality), efficientSize: slider(row.efficient_size), version: row.version, builtIn: row.built_in === 1 }; }
+-function slider(value: number) { return Math.max(0, Math.min(100, Math.round(value))); }
+diff --git a/modules/settings/cloud-policy-store.ts b/modules/settings/cloud-policy-store.ts
+index e662162..7e8b8c2 100644
+--- a/modules/settings/cloud-policy-store.ts
++++ b/modules/settings/cloud-policy-store.ts
+@@ -12,12 +12,6 @@ export function policyStorageResponse(error: unknown, title = "Settings error")
+   return Response.json({ type: `https://novi.local/problems/${error.code}`, title, status: 503, detail: "Search and retention settings are temporarily unavailable. Retry shortly." }, { status: 503, headers: { "content-type": "application/problem+json", "cache-control": "private, no-store", "retry-after": "5" } });
+ }
+ 
+-export function cloudPolicyEnabled() {
+-  const mode = process.env.NOVI_POLICY_STORE || "local";
+-  if (mode !== "local" && mode !== "supabase") throw new PolicyStorageError();
+-  return mode === "supabase";
+-}
+-
+ export function policyConnection() {
+   try {
+     const { url, secret, serverId } = cloudConfigurationConnection();
+diff --git a/modules/tasks/readiness.ts b/modules/tasks/readiness.ts
+index 9cd90d4..ea67f73 100644
+--- a/modules/tasks/readiness.ts
++++ b/modules/tasks/readiness.ts
+@@ -1,13 +1,9 @@
+ import { ensureNoviSchema } from "../persistence.ts";
+ import { jobRpc } from "../jobs/cloud-store.ts";
+ import { cloudEventsEnabled } from "../events/cloud-store.ts";
+-import { cloudQueueEnabled, queueRecords } from "../acquisition/cloud-queue.ts";
+-import { listKeptRetentionPolicies } from "../library/retention.ts";
+-import { cloudPolicyEnabled } from "../settings/cloud-policy-store.ts";
+-import { acquisitionReconciliationVersion } from "./wake.ts";
+ import { maintenanceTickReady } from "../maintenance/trigger.ts";
+ 
+-type ReadinessKey = "events" | "catalog" | "playback" | "acquisitions" | "retention" | "pending_acquisitions" | "sessions" | "jobs" | "event_backlog";
++type ReadinessKey = "events" | "catalog" | "playback";
+ 
+ async function cloudMaintenanceReadiness(keys: ReadinessKey[]): Promise<Partial<Record<ReadinessKey, boolean>>> {
+   if (!keys.length) return {};
+@@ -35,51 +31,3 @@ export async function maintenanceReadiness(database: D1Database | undefined, key
+   if (keys.has("maintenance.run-due")) ready.set("maintenance.run-due", maintenanceTickReady(now));
+   return ready;
+ }
+-
+-// Per-process timing is only an optimization. Restarting performs reconciliation
+-// again; durable acquisition leases continue to coordinate multiple processes.
+-const reconciledAt = new WeakMap<D1Database, number>();
+-const reconciledVersions = new WeakMap<D1Database, number>();
+-export async function acquisitionTickReadiness(database: D1Database, now = Date.now()) {
+-  const version = acquisitionReconciliationVersion();
+-  const reconcileDue = now - (reconciledAt.get(database) ?? -Infinity) >= 12 * 60 * 60_000
+-    || reconciledVersions.get(database) !== version;
+-  const cloud = await cloudMaintenanceReadiness([
+-    ...(cloudQueueEnabled() ? ["acquisitions" as const, "pending_acquisitions" as const] : []),
+-    ...(reconcileDue && cloudPolicyEnabled() ? ["retention" as const] : []),
+-  ]);
+-  let active = Boolean(cloud.acquisitions);
+-  let pending = Boolean(cloud.pending_acquisitions);
+-  if (!cloudQueueEnabled()) {
+-    const [video, audio] = await Promise.all([
+-      queueRecords<{ next_attempt_at: string | null }>(database, "acquisitions", { mode: "library" }, { states: ["searching", "preparing", "importing"], limit: 50 }),
+-      queueRecords(database, "audiobook_acquisitions", {}, { states: ["preparing", "importing"], retryExdev: true, limit: 1 }),
+-    ]);
+-    active = video.some(row => !row.next_attempt_at || Date.parse(row.next_attempt_at) <= now) || audio.length > 0;
+-    pending = video.length > 0 || audio.length > 0;
+-  }
+-  let reconcile = false;
+-  if (reconcileDue) {
+-    await ensureNoviSchema(database);
+-    const assets = await database.prepare("SELECT 1 FROM media_assets WHERE state = 'stored' LIMIT 1").first();
+-    reconcile = Boolean(assets) || (cloudPolicyEnabled() ? Boolean(cloud.retention) : (await listKeptRetentionPolicies(database)).length > 0);
+-  }
+-  return { needed: active || reconcile, pending, reconcileDue, reconciliationVersion: version };
+-}
+-
+-export function markAcquisitionReconciled(database: D1Database, version = acquisitionReconciliationVersion()) {
+-  reconciledAt.set(database, Date.now()); reconciledVersions.set(database, version);
+-}
+-
+-/** Future retries and live sessions keep monitoring alive after the browser closes. */
+-export async function needsTaskMonitoring(database: D1Database) {
+-  const cloud = await cloudMaintenanceReadiness([
+-    ...(process.env.NOVI_JOB_STORE === "supabase" ? ["jobs" as const] : []),
+-    "sessions" as const,
+-    ...(cloudEventsEnabled() ? ["event_backlog" as const] : ["catalog" as const]),
+-  ]);
+-  await ensureNoviSchema(database);
+-  if (cloud.jobs || cloud.sessions || cloud.event_backlog || cloud.catalog) return true;
+-  if (!cloudEventsEnabled() && await database.prepare("SELECT 1 FROM event_outbox WHERE published_at IS NULL AND dead_lettered_at IS NULL LIMIT 1").first()) return true;
+-  return process.env.NOVI_JOB_STORE !== "supabase" && Boolean(await database.prepare("SELECT 1 FROM job_runs WHERE state IN ('queued','retry','running') AND task_key IN (SELECT task_key FROM task_definitions WHERE enabled=1) LIMIT 1").first());
+-}
+diff --git a/modules/tasks/wake.ts b/modules/tasks/wake.ts
+index ebb9801..8fe891c 100644
+--- a/modules/tasks/wake.ts
++++ b/modules/tasks/wake.ts
+@@ -3,9 +3,6 @@ import { getLocalLibraryConfiguration } from "../library/config.ts";
+ export type BackgroundWork = "all" | "tasks" | "acquisitions";
+ const attempts = new Map<BackgroundWork, number>();
+ const trailing = new Map<BackgroundWork, ReturnType<typeof setTimeout>>();
+-let reconciliationVersion = 0;
+-export function acquisitionReconciliationVersion() { return reconciliationVersion; }
+-export function requestAcquisitionReconciliation() { reconciliationVersion++; wakeBackgroundWork("acquisitions"); }
+ 
+ /** A hint after a durable commit. Recovery sweeps cover dropped notifications. */
+ export function wakeBackgroundWork(kind: BackgroundWork = "all") {

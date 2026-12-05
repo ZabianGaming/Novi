@@ -1,10 +1,9 @@
 import { isPrivateDestinationHost } from "../network/private-host.ts";
-import { deploymentMode } from "../deployment/profile.ts";
 
-export function assertSafeIndexerUrl(value: string, allowPrivateAddress: boolean): URL {
-  if (deploymentMode() !== "cloud") return indexerUrl(value, allowPrivateAddress);
+/** Hosted Novi only reaches public HTTPS indexers, whatever the stored connector allows. */
+export function assertSafeIndexerUrl(value: string, _allowPrivateAddress: boolean): URL {
   try { return indexerUrl(value, false); }
-  catch (error) { if (error instanceof IndexerPolicyError) throw new IndexerPolicyError(`Cloud indexers require a public HTTPS endpoint; private connectors require local Novi. ${error.message}`); throw error; }
+  catch (error) { if (error instanceof IndexerPolicyError) throw new IndexerPolicyError(`Indexers need a public HTTPS endpoint. ${error.message}`); throw error; }
 }
 
 /** Validate a stored connector without granting cloud network access. */

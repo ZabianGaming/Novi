@@ -1,4 +1,4 @@
-import { D1ActivityRepository } from "../observability/activity-repository.ts";
+import { SupabaseActivityRepository } from "../observability/activity-repository.ts";
 import type { ActivityRecord } from "../observability/types.ts";
 import type { IntroPreparationMeasurement } from "../playback/prepared-episode-intro.ts";
 import type { AcquisitionInput, WatchState } from "./service.ts";
@@ -7,7 +7,7 @@ import { WATCH_RETRY_REASONS, WATCH_STAGE_MESSAGES, type WatchStage } from "./wa
 type TraceInput = Pick<AcquisitionInput, "tvdbId" | "mediaType" | "season" | "episode" | "userId" | "deviceId">;
 export type NextEpisodeReason = "torbox-unconfigured" | "claim-denied" | "claim-unavailable" | "metadata-unavailable" | "no-aired-successor"
   | "deadline" | "device-unavailable" | "settings-unavailable" | "profile-unavailable" | "acquisition-failed" | "no-playable-source" | "preparation-busy";
-type TraceOptions = { database?: D1Database; mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number; retryReason?: unknown; previousJobId?: unknown; startedAt?: number; sessionId?: string; fromItemId?: string };
+type TraceOptions = { mode?: "acquire" | "resume" | "next-episode"; write?: (record: ActivityRecord) => Promise<void>; timeoutMs?: number; retryReason?: unknown; previousJobId?: unknown; startedAt?: number; sessionId?: string; fromItemId?: string };
 
 /** One durable, allowlisted summary per selection; never store raw requests or provider responses. */
 export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) {
@@ -58,7 +58,7 @@ export function createWatchTrace(input: TraceInput, options: TraceOptions = {}) 
     // Diagnostic outages must not turn a playable result into a playback error.
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const write = options.write ?? (record => new D1ActivityRepository(options.database).append(record, true));
+      const write = options.write ?? (record => new SupabaseActivityRepository().append(record, true));
       await Promise.race([Promise.resolve().then(() => write(record)), new Promise<never>((_resolve, reject) => { timer = setTimeout(() => reject(new Error("Trace write deadline.")), options.timeoutMs ?? 1500); })]);
       return true;
     } catch { return false; }

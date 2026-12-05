@@ -3,16 +3,15 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { freshPGlite } from "./fixtures/pglite.mjs";
 import { registerDevice, getDevice, listDevices, revokeDevice, deviceConnectionCounts, DeviceRevokedError } from "../modules/devices/registration.ts";
-import { D1PlaybackSessionRepository, InvalidSessionTransitionError } from "../modules/playback/session-repository.ts";
-import { cloudPlaybackEnabled, PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
+import { SupabasePlaybackSessionRepository, InvalidSessionTransitionError } from "../modules/playback/session-repository.ts";
+import { PlaybackStorageError } from "../modules/playback/cloud-session-store.ts";
 
 test("cloud devices and playback enforce server/account scope, revocation and atomic lifecycle authority", async (t) => {
-  const keys = ["NOVI_PLAYBACK_STORE", "NOVI_SOURCE_STORE", "NOVI_CATALOG_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
+  const keys = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID"];
   const originals = Object.fromEntries(keys.map((key) => [key, process.env[key]])); const originalFetch = globalThis.fetch;
-  Object.assign(process.env, { NOVI_PLAYBACK_STORE: "supabase", NOVI_SOURCE_STORE: "supabase", NOVI_CATALOG_STORE: "supabase", SUPABASE_URL: "https://playback.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
+  Object.assign(process.env, { SUPABASE_URL: "https://playback.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home" });
   const pg = freshPGlite(); let failCloud = false;
-  const local = undefined; // Cloud devices and direct sessions must work with no SQLite binding.
-  const repo = new D1PlaybackSessionRepository(local);
+  const repo = new SupabasePlaybackSessionRepository();
   const scalar = async (sql, args = []) => (await pg.query(sql, args)).rows[0]?.value;
   const rpcNames = ["novi_register_device", "novi_revoke_device", "novi_create_playback_session", "novi_get_playback_session", "novi_mutate_playback_session", "novi_list_playback_sessions", "novi_expire_playback_sessions", "novi_active_playback_count", "novi_device_connection_counts", "novi_claim_next_intro_retry"];
   const rpc = async (name, body) => {
@@ -55,7 +54,7 @@ test("cloud devices and playback enforce server/account scope, revocation and at
       } catch (error) { return Response.json({ message: error.message }, { status: 400 }); }
     };
     await t.test("provider HLS sessions complete their lifecycle without a local runtime database", async () => {
-      await registerDevice(local, "alice", device(), "lan");
+      await registerDevice("alice", device(), "lan");
       const providerPlan = { ...plan, method: "remux", protocol: "hls-ts", signature: "torbox-direct:provider_hls" };
       const session = await create("provider_hls", "alice", { plan: providerPlan });
       assert.equal(session.plan.method, "remux");
@@ -70,17 +69,17 @@ test("cloud devices and playback enforce server/account scope, revocation and at
       await pg.query("delete from novi_playback_sessions where id=$1", ["provider_hls"]);
     });
     await t.test("device registration and sessions never require local identities; account and server scope isolate identical IDs", async () => {
-      await registerDevice(local, "alice", device(), "lan"); await registerDevice(local, "bob", device(), "public");
-      assert.equal((await getDevice(local, "alice", "device")).userId, "alice");
-      assert.equal((await listDevices(local, "alice")).length, 1); assert.deepEqual(await deviceConnectionCounts(local), { lan: 1, public: 1 });
+      await registerDevice("alice", device(), "lan"); await registerDevice("bob", device(), "public");
+      assert.equal((await getDevice("alice", "device")).userId, "alice");
+      assert.equal((await listDevices("alice")).length, 1); assert.deepEqual(await deviceConnectionCounts(), { lan: 1, public: 1 });
       assert.equal((await create("one")).state, "created"); assert.equal(await repo.get("one", "bob"), null);
       assert.equal(await repo.transition("one", "bob", "ready"), null); assert.equal(await repo.rotateToken("one", "bob"), null);
       process.env.NOVI_SERVER_ID = "away";
-      assert.equal(await repo.get("one"), null); assert.equal(await getDevice(local, "alice", "device"), null);
-      await registerDevice(local, "alice", device(), "public"); await create("one");
+      assert.equal(await repo.get("one"), null); assert.equal(await getDevice("alice", "device"), null);
+      await registerDevice("alice", device(), "public"); await create("one");
       assert.equal((await repo.get("one")).userId, "alice");
       process.env.NOVI_SERVER_ID = "home";
-      assert.equal(await repo.activeCount(), 1); assert.equal((await listDevices(local)).length, 2);
+      assert.equal(await repo.activeCount(), 1); assert.equal((await listDevices()).length, 2);
       await assert.rejects(create("wrong-item", "alice", { itemId: "other" }), PlaybackStorageError);
       await assert.rejects(create("wrong-plan", "alice", { plan: { ...plan, sourceId: "wrong" } }), PlaybackStorageError);
       for (const field of ["sourceId", "deviceProfileId", "method", "signature"]) {
@@ -143,28 +142,25 @@ test("cloud devices and playback enforce server/account scope, revocation and at
     });
     await t.test("revocation stops and rotates all active sessions and cannot be undone by registration", async () => {
       const revision = (await repo.get("renewed")).tokenRevision;
-      assert.equal(await revokeDevice(local, "bob", "missing"), false);
-      assert.equal(await revokeDevice(local, "alice", "device"), true);
-      assert.equal(await getDevice(local, "alice", "device"), null); assert.equal(await repo.get("renewed", "alice"), null);
+      assert.equal(await revokeDevice("bob", "missing"), false);
+      assert.equal(await revokeDevice("alice", "device"), true);
+      assert.equal(await getDevice("alice", "device"), null); assert.equal(await repo.get("renewed", "alice"), null);
       assert.equal(await repo.rotateToken("renewed", "alice"), null); assert.equal(await create("revoked"), null);
       assert.equal(await repo.heartbeat("renewed", "alice", { sequence: 99, positionSeconds: 100, paused: false }), null);
       assert.equal(await repo.transition("renewed", "alice", "ready"), null);
-      await assert.rejects(registerDevice(local, "alice", device()), DeviceRevokedError);
-      assert.equal(await getDevice(local, "alice", "device"), null);
+      await assert.rejects(registerDevice("alice", device()), DeviceRevokedError);
+      assert.equal(await getDevice("alice", "device"), null);
       const stopped = await scalar("select to_jsonb(s) as value from novi_playback_sessions s where server_id='home' and id='renewed'");
       assert.equal(stopped.state, "stopped"); assert.equal(stopped.token_revision, revision + 1);
-      assert.equal((await getDevice(local, "bob", "device")).userId, "bob");
+      assert.equal((await getDevice("bob", "device")).userId, "bob");
       process.env.NOVI_SERVER_ID = "away"; assert.equal((await repo.get("one")).state, "created"); process.env.NOVI_SERVER_ID = "home";
     });
     await t.test("configuration and transport failures are safe 503s with no local fallback", async () => {
       failCloud = true;
-      for (const operation of [() => repo.get("one"), () => repo.listRecent(), () => repo.listStale("2001-01-01"), () => repo.activeCount(), () => repo.expireStaleSessions("2001-01-01"), () => getDevice(local, "bob", "device"), () => listDevices(local), () => revokeDevice(local, "bob", "device"), () => registerDevice(local, "bob", device()), () => create("outage")]) {
+      for (const operation of [() => repo.get("one"), () => repo.listRecent(), () => repo.listStale("2001-01-01"), () => repo.activeCount(), () => repo.expireStaleSessions("2001-01-01"), () => getDevice("bob", "device"), () => listDevices(), () => revokeDevice("bob", "device"), () => registerDevice("bob", device()), () => create("outage")]) {
         await assert.rejects(operation(), (error) => error.status === 503 && error.code === "playback_storage_unavailable" && !error.message.includes("private-provider-error"));
       }
       failCloud = false;
-      for (const [key, value] of [["NOVI_PLAYBACK_STORE", "invalid"], ["NOVI_SOURCE_STORE", "local"], ["NOVI_CATALOG_STORE", "local"]]) {
-        const previous = process.env[key]; process.env[key] = value; assert.throws(cloudPlaybackEnabled, PlaybackStorageError); process.env[key] = previous;
-      }
       const secret = process.env.SUPABASE_SECRET_KEY; delete process.env.SUPABASE_SECRET_KEY;
       await assert.rejects(repo.get("one"), PlaybackStorageError); process.env.SUPABASE_SECRET_KEY = secret;
     });

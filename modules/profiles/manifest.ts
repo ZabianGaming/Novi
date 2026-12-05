@@ -1,5 +1,5 @@
 import type { ModuleManifest } from "../types";
-import { getRuntimeBindings } from "../runtime";
+import { serverStoreConfigured } from "../deployment/server-store";
 
 export const searchProfilesManifest: ModuleManifest = {
   moduleId: "search-profiles",
@@ -12,6 +12,6 @@ export const searchProfilesManifest: ModuleManifest = {
   permissions: ["profiles:read", "profiles:manage"],
   commands: ["UpdateSearchProfile", "UpdateStreamingProfile", "RankReleaseCandidates"],
   events: { publishes: ["SearchProfileUpdated.v1", "UserSearchProfileAssigned.v1"], consumes: ["IndexerSearchCompleted.v1"] },
-  state: getRuntimeBindings().DB ? "enabled" : "degraded",
-  health: () => getRuntimeBindings().DB ? { healthy: true } : { healthy: false, reason: "Built-in profiles are available, but persistent quality definition storage is unavailable." },
+  state: serverStoreConfigured() ? "enabled" : "degraded",
+  health: () => serverStoreConfigured() ? { healthy: true } : { healthy: false, reason: "Built-in profiles are available, but persistent quality definition storage is unavailable." },
 };

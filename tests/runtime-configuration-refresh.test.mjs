@@ -5,10 +5,10 @@ import { after, test } from "node:test";
 // whichever request started it; cancelling that request cancels the reload.
 // Other requests must keep using the last good settings instead of waiting on
 // or failing with that request's reload.
-const names = ["NOVI_CONFIGURATION_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_CONFIG_ENCRYPTION_KEY"];
+const names = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_CONFIG_ENCRYPTION_KEY"];
 const previous = Object.fromEntries(names.map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
-Object.assign(process.env, { NOVI_CONFIGURATION_STORE: "supabase", SUPABASE_URL: "https://settings.example.test", SUPABASE_SECRET_KEY: "settings-test-secret", NOVI_SERVER_ID: "refresh-test", NOVI_CONFIG_ENCRYPTION_KEY: "refresh-test-encryption-key-with-32-chars" });
+Object.assign(process.env, { SUPABASE_URL: "https://settings.example.test", SUPABASE_SECRET_KEY: "settings-test-secret", NOVI_SERVER_ID: "refresh-test", NOVI_CONFIG_ENCRYPTION_KEY: "refresh-test-encryption-key-with-32-chars" });
 let respond = async () => Response.json([]);
 let reads = 0;
 globalThis.fetch = (...args) => { reads++; return respond(...args); };

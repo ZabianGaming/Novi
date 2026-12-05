@@ -9,7 +9,7 @@ import { indexerCloudPreflight } from "../modules/deployment/provider-preflight.
 import { claimDirectRenewal } from "../modules/playback/direct-renewal.ts";
 
 async function environment(run) {
-  const values = { NOVI_DEPLOYMENT_MODE: "local", TORBOX_API_KEY: "fixture-account-one", SUPABASE_URL: "https://readiness.example.test", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "home" };
+  const values = { TORBOX_API_KEY: "fixture-account-one", SUPABASE_URL: "https://readiness.example.test", SUPABASE_SECRET_KEY: "fixture", NOVI_SERVER_ID: "home" };
   const saved = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]])), fetcher = globalThis.fetch, clock = Date.now;
   Object.assign(process.env, values);
   try { await run(); } finally { globalThis.fetch = fetcher; Date.now = clock; for (const [key, value] of Object.entries(saved)) if (value === undefined) delete process.env[key]; else process.env[key] = value; }
@@ -57,14 +57,11 @@ test("credential rotation during issuance fails closed and provider errors never
   await assert.rejects(failed.health(), error => !/fixture-account|https:|token=/.test(error.message));
 }));
 
-test("cloud blocks local indexers regardless of saved permission while preserving local connectors and public hosts", () => environment(async () => {
+test("private indexers are blocked regardless of saved permission; stored connectors still parse and public hosts pass", () => environment(async () => {
   for (const url of ["http://127.0.0.1:9117/api", "https://10.0.0.1/api", "https://[fd00::1]/api", "https://[fe80::1]/api", "https://[::ffff:127.0.0.1]/api", "https://indexer.local./api", "https://100.64.0.1/api", "https://indexer/api"]) {
     assert.doesNotThrow(() => assertStoredIndexerUrl(url, true));
-    assert.doesNotThrow(() => assertSafeIndexerUrl(url, true));
     assert.throws(() => assertCloudIndexerUrl(url));
-    process.env.NOVI_DEPLOYMENT_MODE = "cloud";
     assert.throws(() => assertSafeIndexerUrl(url, true));
-    process.env.NOVI_DEPLOYMENT_MODE = "local";
   }
   for (const url of ["https://feed.example.net/api", "https://fcdn.example.net/api", "https://[2606:4700::1]/api"]) assert.doesNotThrow(() => assertCloudIndexerUrl(url));
 }));
@@ -83,7 +80,6 @@ test("caps preflight is explicit, bounded, read-only and redacts provider respon
 }));
 
 test("cloud renewal admission is atomic across isolates and denies foreign, ended and non-direct sessions", () => environment(async () => {
-  process.env.NOVI_DEPLOYMENT_MODE = "cloud";
   const db = freshPGlite();
   try {
     await db.exec("create role anon; create role authenticated; create role service_role bypassrls; create table novi_playback_sessions(server_id text,id text,user_id text,state text,plan_signature text,primary key(server_id,id)); grant select,update on novi_playback_sessions to service_role;");

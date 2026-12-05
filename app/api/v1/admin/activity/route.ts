@@ -1,8 +1,8 @@
 import { isAdmin } from "@/modules/accounts/roles";
 import { getNoviUser } from "@/modules/accounts/supabase-server";
-import { D1ActivityRepository } from "@/modules/observability/activity-repository";
-import { ActivityStorageError, cloudActivityEnabled } from "@/modules/observability/cloud-store";
-import { getRuntimeBindings } from "@/modules/runtime";
+import { SupabaseActivityRepository } from "@/modules/observability/activity-repository";
+import { ActivityStorageError } from "@/modules/observability/cloud-store";
+import { serverStoreConfigured } from "@/modules/deployment/server-store";
 import { problemFor, json } from "@/modules/http/problem";
 const problem = problemFor("Activity error");
 
@@ -11,10 +11,9 @@ export async function GET(request: Request) {
   if (!user) return problem(401, "authentication_required", "Sign in to view activity.");
   if (!isAdmin(user)) return problem(403, "admin_required", "Only administrators can view activity.");
   try {
-    const database = getRuntimeBindings().DB;
-    if (!database && !cloudActivityEnabled()) return problem(503, "activity_storage_unavailable", "Activity storage is unavailable.");
+    if (!serverStoreConfigured()) return problem(503, "activity_storage_unavailable", "Activity storage is unavailable.");
     const parameters = new URL(request.url).searchParams; const severity = parameters.get("severity");
-    const records = await new D1ActivityRepository(database).list({
+    const records = await new SupabaseActivityRepository().list({
       ...(severity && ["debug", "info", "warning", "error"].includes(severity) ? { severity: severity as "debug" | "info" | "warning" | "error" } : {}),
       ...(parameters.get("category") ? { category: parameters.get("category")! } : {}), limit: Number(parameters.get("limit")) || 100,
     });

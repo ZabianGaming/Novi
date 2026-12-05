@@ -36,8 +36,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       const versions = library?.versions ?? [];
       return { ...library, versions: id ? versions.filter(version => version.id === id) : versions };
     } },
-    "../deployment/profile.ts": { deploymentMode: () => "cloud" },
-    "../runtime": { getRuntimeBindings: () => ({}), databaseBinding: () => null, mediaBinding: () => null },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
     "../profiles/streaming-profile": { normalizeStreamingProfile: value => value, streamingFit: () => 0, nearStreamingTarget: () => Boolean(curatedFiles || discovery?.seasonPack), acceptableSeasonPackFile: (title, size, profile, context) => discovery?.acceptPackFile ? discovery.acceptPackFile(title, size, context) : Boolean(discovery?.seasonPack) },
     "./curated-torrents.ts": { replacedCuratedHashes: async () => [], lookupCuratedTorrent: async () => curatedFiles ? {
       hash, magnet: `magnet:?xt=urn:btih:${hash}`, title: ready.name, size: 1e9, scope: 0,
@@ -61,7 +60,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
     "../profiles/dynamic-range.ts": { dynamicRangeFileHint, acceptsDynamicRange },
     "./release-selection": { rankEligibleReleases }, "./cache-priority": { findCachedRelease },
     "../indexers/native": { resolveNativeSource: discovery?.resolveSource },
-    "./torrent-hash.ts": { magnetInfoHash }, "./cloud-queue.ts": { assertQueueLease: async () => {} },
+    "./torrent-hash.ts": { magnetInfoHash },
     "./title-aliases.ts": titleAliases, "./prepared-search": { searchWatchReleases: async (_input, query, _prepare, onSearch, scope, _reuse, onResults) => {
       counts.searches++; onSearch?.();
       queries.push([query, scope]);
@@ -88,7 +87,7 @@ function fixture(downloads, cached = true, rejectedHashes = [], curatedFiles, re
       async createTorrent(_magnet, cachedOnly) { counts.creates++; assert.equal(cachedOnly, cached); return { jobId: "99", detail: "Prepared" }; }
     } },
   };
-  const context = { exports: {}, AbortSignal, process: { env: { NOVI_POLICY_STORE: library || discovery?.seasonPack ? "supabase" : undefined } }, require: name => dependencies[name] ?? {} };
+  const context = { exports: {}, AbortSignal, process: { env: {} }, require: name => dependencies[name] ?? {} };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL("../modules/acquisition/service.ts", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return { counts, stages, stored, added, superseded, queries, packs, exports: context.exports, start: (options, next) => context.exports.startWatch({ ...input, ...options }, stage => stages.push(stage), next), prepare: () => context.exports.prepareWatchBackups(input), inspect: () => context.exports.inspectTorBoxWatch(input) };
 }

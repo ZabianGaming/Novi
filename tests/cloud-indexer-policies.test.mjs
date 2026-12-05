@@ -3,16 +3,16 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { freshPGlite } from "./fixtures/pglite.mjs";
 import { resolveIndexerConfigurations, resolveNativeIndexers, listSanitizedConfigurations, saveIndexerConfiguration, deleteIndexerConfiguration, setIndexerEnabled } from "../modules/indexers/store.ts";
+import { nativeIndexerDefaults } from "../modules/indexers/native.ts";
 
 test("cloud indexers retain encryption, server isolation and authoritative enable/delete state", async (t) => {
-  const names = ["NOVI_POLICY_STORE", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_CONFIG_ENCRYPTION_KEY", "NOVI_INDEXERS_JSON"];
+  const names = ["SUPABASE_URL", "SUPABASE_SECRET_KEY", "NOVI_SERVER_ID", "NOVI_CONFIG_ENCRYPTION_KEY", "NOVI_INDEXERS_JSON"];
   const saved = Object.fromEntries(names.map((name) => [name, process.env[name]]));
-  const originalFetch = globalThis.fetch; const originalBindings = globalThis.__NOVI_RUNTIME_BINDINGS__;
-  const db = freshPGlite(); let unavailable = false; let calls = 0; let localReads = 0;
+  const originalFetch = globalThis.fetch;
+  const db = freshPGlite(); let unavailable = false; let calls = 0;
   const input = { id: "fixture", definitionId: "generic-torznab", name: "Fixture", protocol: "torznab", baseUrl: "https://indexer.example.test/api?format=xml", apiKey: "private-api-key", enabled: true, priority: 12, categories: [2000, 5000], allowPrivateAddress: false };
   const failClosed = (error) => error.status === 503 && error.code === "policy_storage_unavailable" && !error.message.includes("private-provider-error");
-  Object.assign(process.env, { NOVI_POLICY_STORE: "supabase", SUPABASE_URL: "https://indexer-policy.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home", NOVI_CONFIG_ENCRYPTION_KEY: "stable-encryption-test-secret", NOVI_INDEXERS_JSON: JSON.stringify([{ ...input, id: "deployment-fallback" }]) });
-  globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: { prepare() { localReads++; throw new Error("Unexpected local read"); } } };
+  Object.assign(process.env, { SUPABASE_URL: "https://indexer-policy.example.test", SUPABASE_SECRET_KEY: "service-test-key", NOVI_SERVER_ID: "home", NOVI_CONFIG_ENCRYPTION_KEY: "stable-encryption-test-secret", NOVI_INDEXERS_JSON: JSON.stringify([{ ...input, id: "deployment-fallback" }]) });
   const tableNames = ["novi_indexer_configurations", "novi_native_indexer_settings"];
   const columns = ["server_id", "id", "definition_id", "name", "protocol", "base_url", "encrypted_api_key", "enabled", "priority", "categories", "allow_private_address", "updated_at"];
   try {
@@ -85,8 +85,9 @@ test("cloud indexers retain encryption, server isolation and authoritative enabl
         await assert.rejects(saveIndexerConfiguration({ ...input, baseUrl }), (error) => error.code === "invalid_indexer_url");
       }
       assert.equal(calls, before);
-      await saveIndexerConfiguration({ ...input, baseUrl: "http://127.0.0.1/api", allowPrivateAddress: true });
-      assert.equal((await resolveIndexerConfigurations())[0].allowPrivateAddress, true);
+      // Hosted Novi never saves a private connector, even when the caller allows it.
+      await assert.rejects(saveIndexerConfiguration({ ...input, baseUrl: "http://127.0.0.1/api", allowPrivateAddress: true }), (error) => error.code === "invalid_indexer_url");
+      await saveIndexerConfiguration(input);
       await db.exec("update novi_indexer_configurations set base_url='https://user:secret@indexer.example/api' where server_id='home'");
       await assert.rejects(resolveIndexerConfigurations(), failClosed);
       await saveIndexerConfiguration(input);
@@ -97,8 +98,11 @@ test("cloud indexers retain encryption, server isolation and authoritative enabl
       unavailable = false; process.env.NOVI_CONFIG_ENCRYPTION_KEY = "incorrect-key";
       await assert.rejects(resolveIndexerConfigurations(), failClosed);
       process.env.NOVI_CONFIG_ENCRYPTION_KEY = "stable-encryption-test-secret";
-      delete process.env.NOVI_SERVER_ID; await assert.rejects(resolveNativeIndexers(), failClosed); process.env.NOVI_SERVER_ID = "home";
-      assert.equal(localReads, 0);
+      // Without a server store (tests only; hosted refuses to start) the defaults apply and changes fail.
+      delete process.env.NOVI_SERVER_ID;
+      assert.deepEqual((await resolveNativeIndexers()).map(provider => provider.id), nativeIndexerDefaults.map(provider => provider.id));
+      await assert.rejects(saveIndexerConfiguration(input), error => error.status === 503 && error.code === "settings_storage_unavailable");
+      process.env.NOVI_SERVER_ID = "home";
     });
     await t.test("RLS and grants prohibit browser reads, writes and toggle RPCs", async () => {
       for (const role of ["anon", "authenticated"]) {
@@ -115,7 +119,7 @@ test("cloud indexers retain encryption, server isolation and authoritative enabl
       await assert.rejects(db.query("select novi_set_indexer_enabled('invalid id','torrentio',true)"), /Invalid server ID/);
     });
   } finally {
-    globalThis.fetch = originalFetch; globalThis.__NOVI_RUNTIME_BINDINGS__ = originalBindings;
+    globalThis.fetch = originalFetch;
     for (const [key, value] of Object.entries(saved)) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     await db.close();
   }

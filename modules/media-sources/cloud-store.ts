@@ -1,18 +1,10 @@
-import { catalogConnection, cloudCatalogEnabled, catalogIdentityStatements, upsertCloudCatalog, type CatalogItemInput, type CatalogExternalInput } from "../media-items/cloud-catalog.ts";
-import { ensureNoviSchema } from "../persistence.ts";
+import { catalogConnection } from "../media-items/cloud-catalog.ts";
 import type { MediaSourceProviderId } from "./types.ts";
-import { wakeBackgroundWork } from "../tasks/wake.ts";
 
 export class SourceStorageError extends Error {
   readonly status = 503;
   readonly code = "source_storage_unavailable";
   constructor() { super("Supabase source storage is unavailable. Check the source migration and deployment credentials."); }
-}
-export function cloudSourcesEnabled() {
-  const mode = process.env.NOVI_SOURCE_STORE || "local";
-  if (mode !== "local" && mode !== "supabase") throw new SourceStorageError();
-  if (mode === "supabase" && !cloudCatalogEnabled()) throw new SourceStorageError();
-  return mode === "supabase";
 }
 async function sourceResult<T>(operation: () => PromiseLike<{ data: T; error: unknown }>): Promise<T> {
   try { const result = await operation(); if (result.error) throw result.error; return result.data; }
@@ -41,7 +33,6 @@ function normalize<T extends object>(row: T, keys: readonly string[]) { const re
 export async function upsertCloudSources(sources: SourcePatch[], streams: StreamRecord[] | null = null) {
   const { client, serverId } = catalogConnection();
   await sourceResult(() => client.rpc("novi_upsert_sources", { p_server_id: serverId, p_sources: sources.map((row) => normalize(row, sourceBooleans)), p_streams: streams?.map((row) => normalize(row, streamBooleans)) ?? null }));
-  wakeBackgroundWork("tasks");
 }
 export async function cloudSourceRecords(filter: { id?: string; itemId?: string; provider?: string; providerKey?: string; available?: boolean }) {
   const { client, serverId } = catalogConnection();
@@ -49,50 +40,17 @@ export async function cloudSourceRecords(filter: { id?: string; itemId?: string;
   for (const [key, value] of Object.entries(filter)) if (value !== undefined) query = query.eq(({ itemId: "item_id", providerKey: "provider_key" } as Record<string, string>)[key] || key, value);
   return (await sourceResult(() => query.order("id"))) as SourceRecord[];
 }
-export async function sourceRecord(database: D1Database | undefined, id: string, availableOnly = false): Promise<SourceRecord | null> {
-  if (cloudSourcesEnabled()) return (await cloudSourceRecords({ id, ...(availableOnly ? { available: true } : {}) }))[0] || null;
-  if (!database) throw new SourceStorageError();
-  await ensureNoviSchema(database);
-  return database.prepare(`SELECT * FROM media_sources WHERE id = ?${availableOnly ? " AND available=1" : ""}`).bind(id).first<SourceRecord>();
+export async function sourceRecord(id: string, availableOnly = false): Promise<SourceRecord | null> {
+  return (await cloudSourceRecords({ id, ...(availableOnly ? { available: true } : {}) }))[0] || null;
 }
-export async function sourceByProviderKey(database: D1Database | undefined, provider: string, key: string, availableOnly = true) {
-  if (cloudSourcesEnabled()) return (await cloudSourceRecords({ provider, providerKey: key, ...(availableOnly ? { available: true } : {}) }))[0] || null;
-  if (!database) throw new SourceStorageError();
-  await ensureNoviSchema(database);
-  return database.prepare(`SELECT * FROM media_sources WHERE provider=? AND provider_key=?${availableOnly ? " AND available=1" : ""}`).bind(provider, key).first<SourceRecord>();
+export async function sourceByProviderKey(provider: string, key: string, availableOnly = true) {
+  return (await cloudSourceRecords({ provider, providerKey: key, ...(availableOnly ? { available: true } : {}) }))[0] || null;
 }
-export async function sourceStreamRecords(database: D1Database | undefined, id: string): Promise<StreamRecord[]> {
-  if (cloudSourcesEnabled()) {
-    const { client, serverId } = catalogConnection();
-    return await sourceResult(() => client.from("novi_media_streams").select("*").eq("server_id", serverId).eq("source_id", id).order("stream_index")) as StreamRecord[];
-  }
-  if (!database) throw new SourceStorageError();
-  return (await database.prepare("SELECT * FROM media_streams WHERE source_id=? ORDER BY stream_index").bind(id).all<StreamRecord>()).results;
+export async function sourceStreamRecords(id: string): Promise<StreamRecord[]> {
+  const { client, serverId } = catalogConnection();
+  return await sourceResult(() => client.from("novi_media_streams").select("*").eq("server_id", serverId).eq("source_id", id).order("stream_index")) as StreamRecord[];
 }
-/** FK-only identity. Its provider key cannot open media and it is never a source read. */
-export function sourceIdentityStatements(database: D1Database, sources: SourceInput[]) {
-  const stamp = new Date().toISOString();
-  return sources.map((row) => database.prepare("INSERT INTO media_sources(id,item_id,provider,provider_key,protocol,display_name,available,fingerprint,created_at,updated_at) VALUES (?,?,'local',?,'file','Cloud source identity',0,'cloud-identity',?,?) ON CONFLICT(id) DO NOTHING").bind(row.id, row.item_id, `cloud-identity:${row.id}`, stamp, stamp));
-}
-export async function commitSourceRegistration(database: D1Database, items: CatalogItemInput[], externalIds: CatalogExternalInput[], localCatalog: D1PreparedStatement[], localSources: D1PreparedStatement[], sources: SourceInput[], localLinks: D1PreparedStatement[] = [], streams: StreamRecord[] | null = null) {
-  if (!cloudSourcesEnabled()) {
-    const { commitCatalogRegistration } = await import("../media-items/cloud-catalog.ts");
-    await commitCatalogRegistration(database, items, externalIds, localCatalog, [...localSources, ...localLinks]); return;
-  }
-  await upsertCloudCatalog(items.map((item) => ({ ...item, preserve_title: ["movie", "series", "episode"].includes(item.kind) })), externalIds);
-  await upsertCloudSources(sources, streams);
-  await database.batch([...catalogIdentityStatements(database, items), ...sourceIdentityStatements(database, sources), ...localLinks]);
-}
-export async function setAssetSourcesAvailability(database: D1Database, assetId: string, available: boolean) {
-  if (!cloudSourcesEnabled()) return;
-  const row = await sourceByProviderKey(database, "local", assetId, false); if (!row) return;
-  await upsertCloudSources([{ id: row.id, available }]);
-}
-export async function updateSourceProbe(database: D1Database | undefined, id: string, facts: Partial<SourceRecord>, streams?: StreamRecord[]) {
-  if (cloudSourcesEnabled()) {
-    const row = await sourceRecord(database, id); if (!row) throw new SourceStorageError();
-    await upsertCloudSources([{ ...facts, id: row.id, last_probed_at: new Date().toISOString() }], streams ?? null); return;
-  }
-  if (!database) throw new SourceStorageError();
-  await database.prepare("UPDATE media_sources SET container=?,size=?,duration_seconds=?,overall_bit_rate=?,probe_version=?,updated_at=? WHERE id=?").bind(facts.container ?? null, facts.size ?? null, facts.duration_seconds ?? null, facts.overall_bit_rate ?? null, facts.probe_version ?? 1, new Date().toISOString(), id).run();
+export async function updateSourceProbe(id: string, facts: Partial<SourceRecord>, streams?: StreamRecord[]) {
+  const row = await sourceRecord(id); if (!row) throw new SourceStorageError();
+  await upsertCloudSources([{ ...facts, id: row.id, last_probed_at: new Date().toISOString() }], streams ?? null);
 }

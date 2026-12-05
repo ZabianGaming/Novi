@@ -1,3 +1,4 @@
+import { serverStoreConfigured } from "../deployment/server-store.ts";
 import { policyConnection } from "../settings/cloud-policy-store.ts";
 import { versionAccountScope } from "./version-store.ts";
 import { magnetInfoHash } from "./torrent-hash.ts";
@@ -12,7 +13,7 @@ export type AddedTorrentPurpose = "playback" | "curated";
  * never removed. Best effort: playback never fails because this write did.
  */
 export async function recordAddedTorrent(job: { jobId: string | null }, source: { magnet?: string | null; hash?: string | null }, purpose: AddedTorrentPurpose) {
-  if (process.env.NOVI_POLICY_STORE !== "supabase") return;
+  if (!serverStoreConfigured()) return;
   const torrentId = Number(job.jobId);
   if (!Number.isSafeInteger(torrentId) || torrentId < 1) return;
   const hash = (source.hash ?? (source.magnet ? magnetInfoHash(source.magnet) : null))?.toLowerCase() ?? null;
@@ -31,7 +32,7 @@ export async function recordAddedTorrent(job: { jobId: string | null }, source: 
  * recorded adding can be marked. Best effort, like recording the add.
  */
 export async function markSupersededTorrents(torrentIds: number[]) {
-  if (process.env.NOVI_POLICY_STORE !== "supabase") return;
+  if (!serverStoreConfigured()) return;
   const ids = [...new Set(torrentIds.filter(id => Number.isSafeInteger(id) && id > 0))].slice(0, 100);
   if (!ids.length) return;
   try {

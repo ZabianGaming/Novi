@@ -38,7 +38,7 @@ export function DownloadsView({ account }: { account: UserAccount }) {
       const result = await response.json() as { fileName?: string; size?: number; detail?: string };
       signal.throwIfAborted();
       if (!response.ok) throw new Error(result.detail || "Could not obtain a TorBox download link.");
-      update(row.id, { sourceHref, exportId: undefined, fileName: result.fileName, total: result.size ?? null, state: "ready", received: 0, progress: null, detail: "Ready on TorBox. Download the original file directly to this device." });
+      update(row.id, { sourceHref, fileName: result.fileName, total: result.size ?? null, state: "ready", received: 0, progress: null, detail: "Ready on TorBox. Download the original file directly to this device." });
     } catch (failure) {
       const current = rows.current.find((item) => item.id === row.id);
       if (current?.state !== "cancelled") update(row.id, { state: signal.aborted ? "interrupted" : "failed", detail: signal.aborted ? "Download interrupted. Retry with this page open." : failure instanceof Error ? failure.message : "Download failed." });
@@ -55,14 +55,12 @@ export function DownloadsView({ account }: { account: UserAccount }) {
   async function cancel(row: DeviceDownload) {
     update(row.id, { state: "cancelled", detail: "Cancelled. Existing TorBox downloads are kept." });
     if (running.current?.id === row.id) running.current.controller.abort();
-    if (row.exportId) await fetch(`/api/v1/downloads/${row.exportId}`, { method: "DELETE" }).catch(() => {});
   }
   async function remove(row: DeviceDownload) {
     if (activeStates.has(row.state)) await cancel(row);
     if (!row.sourceHref) {
       try { const dir = await downloadDirectory(account.id); await dir.removeEntry(`${row.id}.mp4`); } catch { /* Already absent. */ }
     }
-    if (row.exportId) await fetch(`/api/v1/downloads/${row.exportId}`, { method: "DELETE" }).catch(() => {});
     replace(rows.current.filter((item) => item.id !== row.id));
   }
   return <main className={styles.page}><CatalogHeader section="account" account={account} mobileTitle="Downloads" /><h1>Downloads</h1>
@@ -71,9 +69,9 @@ export function DownloadsView({ account }: { account: UserAccount }) {
     <label className={styles.preference}><input type="checkbox" checked={preferCompatible} onChange={(event) => { setPreferCompatible(event.target.checked); localStorage.setItem(`novi:download-compatible:${account.id}`, String(event.target.checked)); }} />Prefer device-compatible sources for new downloads</label>
     <p className={styles.notice}>Prefer broadly compatible H.264/SDR releases using this browser’s playback capabilities. Release names and file extensions are hints, not a guarantee of compatibility; your device checks playback. Original formats are preserved. VLC may support more formats than this browser.</p>
     {!loaded ? <p>Loading downloads…</p> : !items.length ? <p>Choose Download to Files on a movie or Download episode on an episode. Downloads on this device will appear here.</p> : <div className={styles.list}>{items.map((row) => <article className={styles.row} key={row.id}><div><h2>{row.title.name}{row.target.kind === "episode" ? ` · S${row.target.seasonNumber} E${row.target.episodeNumber}` : ""}</h2><p role="status">{row.detail}</p>{["preparing", "transferring"].includes(row.state) ? <progress aria-label={`${row.title.name} ${row.state === "preparing" ? "preparation" : "download"} progress`} max={1} value={row.progress ?? undefined} /> : null}{row.total ? <small>{bytes(row.total)} file size</small> : null}</div>
-      <div className={styles.actions}>{["ready", "handed-off"].includes(row.state) && (row.sourceHref || row.exportId) ? <NativeDownloadAction sourceHref={row.sourceHref} exportId={row.exportId} onRequested={() => update(row.id, { state: "handed-off", detail: "Download requested. Safari/browser manages progress; check Files when finished." })} onExpired={() => update(row.id, { state: "failed", detail: "The file is no longer available. Use Start again." })} /> : null}
+      <div className={styles.actions}>{["ready", "handed-off"].includes(row.state) && row.sourceHref ? <NativeDownloadAction sourceHref={row.sourceHref} onRequested={() => update(row.id, { state: "handed-off", detail: "Download requested. Safari/browser manages progress; check Files when finished." })} onExpired={() => update(row.id, { state: "failed", detail: "The file is no longer available. Use Start again." })} /> : null}
         {activeStates.has(row.state) || row.state === "queued" ? <button type="button" onClick={() => void cancel(row)}>Cancel</button> : null}
-        {["failed", "interrupted"].includes(row.state) ? <><button type="button" onClick={() => update(row.id, { state: "queued", received: 0, detail: "Queued to retry." })}>Retry</button><button type="button" onClick={() => update(row.id, { state: "queued", exportId: undefined, sourceHref: undefined, received: 0, detail: "Finding a new source…" })}>Start again</button></> : null}
+        {["failed", "interrupted"].includes(row.state) ? <><button type="button" onClick={() => update(row.id, { state: "queued", received: 0, detail: "Queued to retry." })}>Retry</button><button type="button" onClick={() => update(row.id, { state: "queued", sourceHref: undefined, received: 0, detail: "Finding a new source…" })}>Start again</button></> : null}
 
         {!activeStates.has(row.state) && row.state !== "queued" ? <button type="button" onClick={() => void remove(row)}>{row.sourceHref ? "Remove from list" : "Remove prepared copy"}</button> : null}
       </div></article>)}</div>}

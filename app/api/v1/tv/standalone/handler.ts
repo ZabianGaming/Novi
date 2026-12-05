@@ -16,7 +16,7 @@ import { episodeSuccessor } from "@/modules/playback/episode-successor";
 import { TvdbClient } from "@/modules/tvdb/client";
 import { resolveContinueWatching } from "@/app/home-personal-rows";
 import { tvTitleHref } from "@/app/tv/interface-model";
-import { loadStoredTvEpisodeKeys, loadTvBrowseSection } from "@/app/tv/home-data";
+import { loadTvBrowseSection } from "@/app/tv/home-data";
 import { validProgress } from "@/modules/playback/progress-record";
 import { isUpcomingRelease } from "@/modules/tvdb/release";
 import { CATALOG_GENRES, findGenre } from "@/modules/tvdb/genres";
@@ -253,7 +253,7 @@ export async function handleTvRequest(request: Request, write: boolean, browser 
       const watched = type === "movie" ? records.get("movie:" + id)?.completed === true :
         allEpisodes.length > 0 && allEpisodes.every(episode => records.get(`series:${id}:s${episode.seasonNumber}:e${episode.episodeNumber}`)?.completed === true);
       const history = progressRows.map(row => ({ ...row.record, accountId: user.id })).filter(trackablePlayback);
-      const [continuing] = await resolveContinueWatching(history, [], async () => title, loadStoredTvEpisodeKeys,
+      const [continuing] = await resolveContinueWatching(history, [], async () => title,
         normalizeContinueDismissals(user.user_metadata?.novi_continue_dismissals));
       const target = continuing?.target.kind === "episode" ? continuing.target : undefined;
       const resumeEpisode = target && allEpisodes.find(episode =>

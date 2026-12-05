@@ -1,27 +1,21 @@
 import assert from 'node:assert/strict';
-import { readFile, mkdtemp, rm } from 'node:fs/promises';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { freshPGlite } from './fixtures/pglite.mjs';
-import { cloudEventsEnabled, claimCloudEvent, mutateCloudEvent, EventStorageError } from '../modules/events/cloud-store.ts';
-import { D1OutboxRepository, commitWithEvent } from '../modules/events/outbox-repository.ts';
+import { claimCloudEvent, eventRpc, mutateCloudEvent, EventStorageError } from '../modules/events/cloud-store.ts';
 import { bridgeCatalogEvents } from '../modules/media-items/cloud-catalog.ts';
 import { dispatchOutbox } from '../modules/events/outbox.ts';
 import { EventRegistry } from '../modules/events/registry.ts';
-import { createDefaultEventRegistry } from '../modules/events/default-registry.ts';
-import { createLocalD1 } from '../services/local-d1.mjs';
 
 const event = (id, extra = {}) => ({ id, type: 'library-item-updated.v1', occurredAt: new Date().toISOString(), aggregateType: 'library-item', aggregateId: 'item', actorUserId: null, correlationId: 'test', payload: {}, ...extra });
 
 test('cloud event authority preserves delivery, fencing, stream isolation and transactional catalog handoff', async t => {
-  const keys = ['NOVI_EVENT_STORE', 'NOVI_CATALOG_STORE', 'SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'NOVI_SERVER_ID'];
+  const keys = ['SUPABASE_URL', 'SUPABASE_SECRET_KEY', 'NOVI_SERVER_ID'];
   const before = Object.fromEntries(keys.map(key => [key, process.env[key]]));
   const originalFetch = globalThis.fetch;
-  Object.assign(process.env, { NOVI_EVENT_STORE: 'supabase', NOVI_CATALOG_STORE: 'supabase', SUPABASE_URL: 'https://events.example.test', SUPABASE_SECRET_KEY: 'test-key', NOVI_SERVER_ID: 'home' });
+  Object.assign(process.env, { SUPABASE_URL: 'https://events.example.test', SUPABASE_SECRET_KEY: 'test-key', NOVI_SERVER_ID: 'home' });
   const pg = freshPGlite(); let unavailable = false;
-  const local = { prepare() { throw Error('Unexpected SQLite access'); }, batch() { throw Error('Unexpected SQLite write'); } };
-  const repo = new D1OutboxRepository(local);
+  const enqueue = value => eventRpc('novi_enqueue_event', { p_event: value });
   const scalar = async (sql, values = []) => (await pg.query(sql, values)).rows[0]?.value;
   const count = () => scalar('select count(*)::integer as value from novi_event_outbox');
   try {
@@ -44,13 +38,11 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       catch { return Response.json({ message: 'private database error' }, { status: 400 }); }
     };
 
-    await t.test('enqueue is idempotent, rejects changed identities and never writes locally', async () => {
-      const first = event('one'); await repo.enqueue(first); await repo.enqueue(first);
+    await t.test('enqueue is idempotent and rejects changed identities', async () => {
+      const first = event('one'); await enqueue(first); await enqueue(first);
       assert.equal(await count(), 1);
-      await assert.rejects(repo.enqueue({ ...first, payload: { changed: true } }), EventStorageError);
-      await assert.rejects(repo.enqueue(event('bad', { audience: 'user' })), EventStorageError);
-      await assert.rejects(commitWithEvent(local, [], first), EventStorageError);
-      await assert.rejects(repo.ready(), EventStorageError);
+      await assert.rejects(enqueue({ ...first, payload: { changed: true } }), EventStorageError);
+      await assert.rejects(enqueue(event('bad', { audience: 'user' })), EventStorageError);
     });
 
     await t.test('successful consumers survive retry of a failed consumer', async () => {
@@ -58,16 +50,16 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       const registry = new EventRegistry();
       registry.register('library-item-updated.v1', 'good', async () => { calls++; });
       registry.register('library-item-updated.v1', 'retry', async () => { if (++failures === 1) throw Error('token=private'); });
-      assert.deepEqual(await dispatchOutbox(local, registry), { inspected: 1, published: 0, failed: 1 });
+      assert.deepEqual(await dispatchOutbox(registry), { inspected: 1, published: 0, failed: 1 });
       assert.equal(await scalar("select last_error as value from novi_event_outbox where id='one'"), 'Event delivery failed.');
       assert.equal(await scalar("select next_attempt_at>now() as value from novi_event_outbox where id='one'"), true);
       await pg.exec("update novi_event_outbox set next_attempt_at=now()-interval '1 second'");
-      assert.deepEqual(await dispatchOutbox(local, registry), { inspected: 1, published: 1, failed: 0 });
+      assert.deepEqual(await dispatchOutbox(registry), { inspected: 1, published: 1, failed: 0 });
       assert.equal(calls, 1); assert.equal(failures, 2);
     });
 
     await t.test('claims exclude concurrent dispatchers and stale tokens cannot mutate a recovered event', async () => {
-      await repo.enqueue(event('lease'));
+      await enqueue(event('lease'));
       const old = await claimCloudEvent(); assert.equal(old.id, 'lease');
       assert.equal(await claimCloudEvent(), null);
       assert.equal(await mutateCloudEvent(old, 'renew'), true);
@@ -81,10 +73,10 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
     });
 
     await t.test('ten failures dead-letter an event without an unbounded retry loop', async () => {
-      await repo.enqueue(event('dead'));
+      await enqueue(event('dead'));
       const registry = new EventRegistry(); registry.register('library-item-updated.v1', 'always-fails', async () => { throw Error(); });
       for (let i = 0; i < 10; i++) {
-        assert.equal((await dispatchOutbox(local, registry, 1)).failed, 1);
+        assert.equal((await dispatchOutbox(registry, 1)).failed, 1);
         await pg.exec("update novi_event_outbox set next_attempt_at=now()-interval '1 second' where id='dead'");
       }
       assert.equal(await scalar("select attempts as value from novi_event_outbox where id='dead'"), 10);
@@ -97,24 +89,24 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       await pg.query("select novi_upsert_catalog('home',$1::jsonb,'[]'::jsonb)", [JSON.stringify([item])]);
       const input = event('catalog');
       await pg.query("insert into novi_catalog_events(server_id,id,event,created_at) values('home','catalog',$1::jsonb,now())", [JSON.stringify(input)]);
-      await bridgeCatalogEvents(local); await bridgeCatalogEvents(local);
+      await bridgeCatalogEvents(); await bridgeCatalogEvents();
       assert.ok(await scalar("select delivered_at as value from novi_catalog_events where id='catalog'"));
       assert.equal(await scalar("select count(*)::integer as value from novi_event_outbox where id='catalog'"), 1);
-      await repo.enqueue(event('collision'));
+      await enqueue(event('collision'));
       await pg.query("insert into novi_catalog_events(server_id,id,event,created_at) values('home','collision',$1::jsonb,now())", [JSON.stringify(event('collision', { payload: { changed: true } }))]);
-      await assert.rejects(bridgeCatalogEvents(local), EventStorageError);
+      await assert.rejects(bridgeCatalogEvents(), EventStorageError);
       assert.equal(await scalar("select delivered_at as value from novi_catalog_events where id='collision'"), null);
       await pg.exec("delete from novi_catalog_events where id='collision'");
     });
 
     await t.test('lease loss during a handler prevents its stale dispatcher from acknowledging or publishing', async () => {
       await pg.exec("update novi_event_outbox set published_at=now() where published_at is null and dead_lettered_at is null");
-      await repo.enqueue(event('slow'));
+      await enqueue(event('slow'));
       let entered; let release;
       const started = new Promise(resolve => { entered = resolve; });
       const held = new Promise(resolve => { release = resolve; });
       const registry = new EventRegistry(); registry.register('library-item-updated.v1', 'slow-consumer', async () => { entered(); await held; });
-      const dispatching = dispatchOutbox(local, registry, 1);
+      const dispatching = dispatchOutbox(registry, 1);
       await started;
       await pg.exec("update novi_event_outbox set lease_until=now()-interval '1 second' where id='slow'");
       const recovered = await claimCloudEvent();
@@ -126,13 +118,10 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
 
     await t.test('cloud outages fail closed and error details remain sanitized', async () => {
       unavailable = true;
-      for (const operation of [() => repo.enqueue(event('outage')), () => dispatchOutbox(local, new EventRegistry()), () => bridgeCatalogEvents(local)]) {
+      for (const operation of [() => enqueue(event('outage')), () => dispatchOutbox(new EventRegistry()), () => bridgeCatalogEvents()]) {
         await assert.rejects(operation, e => e instanceof EventStorageError && !e.message.includes('private'));
       }
       unavailable = false;
-      process.env.NOVI_EVENT_STORE = 'typo'; assert.throws(cloudEventsEnabled, EventStorageError);
-      process.env.NOVI_EVENT_STORE = 'supabase'; process.env.NOVI_CATALOG_STORE = 'local'; assert.throws(cloudEventsEnabled, EventStorageError);
-      process.env.NOVI_CATALOG_STORE = 'supabase';
     });
 
     await t.test('browser database roles cannot read tables or call delivery/stream RPCs', async () => {
@@ -144,15 +133,6 @@ test('cloud event authority preserves delivery, fencing, stream isolation and tr
       assert.equal(await scalar("select count(*)::integer as value from pg_class where relname in ('novi_event_outbox','novi_event_consumers') and relrowsecurity"), 2);
     });
 
-    await t.test('replaying the activity consumer after an acknowledgement gap creates one record', async () => {
-      const root = await mkdtemp(join(tmpdir(), 'novi-event-activity-'));
-      const db = createLocalD1(join(root, 'local.sqlite3'));
-      try {
-        const handler = createDefaultEventRegistry(db).consumers('library-item-updated.v1')[0][1];
-        await handler(event('activity')); await handler(event('activity'));
-        assert.equal((await db.prepare("select count(*) as n from activity_log where id='event:activity'").first()).n, 1);
-      } finally { db.close(); await rm(root, { recursive: true, force: true }); }
-    });
   } finally {
     globalThis.fetch = originalFetch;
     for (const key of keys) { if (before[key] === undefined) delete process.env[key]; else process.env[key] = before[key]; }

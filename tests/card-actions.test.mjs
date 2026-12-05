@@ -35,7 +35,7 @@ test("dismissal suppresses movie resumes and generated next episodes without cha
   const series = { ...movie, mediaType: "series", tvdbId: 2, key: "series:2:s1:e1", seasonNumber: 1, episodeNumber: 1, completed: true };
   const detail = { tvdbId: 2, name: "Series", genres: [], seasons: [{ episodes: [{ seasonNumber: 1, episodeNumber: 1, tvdbId: 21 }, { seasonNumber: 1, episodeNumber: 2, tvdbId: 22 }] }] };
   const history = [movie, series], snapshot = JSON.stringify(history);
-  const resolve = dismissals => resolveContinueWatching(history, [], async type => type === "series" ? detail : null, async () => new Set(), dismissals);
+  const resolve = dismissals => resolveContinueWatching(history, [], async type => type === "series" ? detail : null, dismissals);
   const continuing = await resolve({});
   assert.equal(continuing.length, 2);
   assert.equal(continuing.find(item => item.mediaType === "series").target.episodeNumber, 2);
@@ -52,7 +52,6 @@ test("continue preferences use authenticated account metadata and preserve unrel
   const store = load("../modules/playback/continue-store.ts", {
     "../accounts/personal-data-cloud": { PersonalDataError, clientFor: async id => { assert.equal(id, "owner"); return { auth: { getUser: async () => ({ data: { user }, error: null }), updateUser: async ({ data }) => { if (fail) return { error: new Error("private failure") }; Object.assign(user.user_metadata, data); return { error: null }; } } }; } },
     "../accounts/supabase-config": { getSupabaseAuthConfiguration: () => ({ testMode: false }) },
-    "../runtime": { getRuntimeBindings: () => { throw Error("No local fallback allowed"); } }, "../persistence": {},
     "./continue-dismissals": { normalizeContinueDismissals },
   });
   await store.dismissContinueTitle("owner", "series:2");

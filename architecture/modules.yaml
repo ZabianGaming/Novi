@@ -55,17 +55,6 @@ modules:
     consumes: []
     tables: []
     featureFlags: [metadata.tvdb.discover, metadata.tvdb.search, metadata.tvdb.fuzzy-search, metadata.tvdb.genres, metadata.tvdb.browse, metadata.tvdb.details, metadata.tvdb.absolute-episodes, metadata.tvdb.cache, metadata.tvdb.stale-fallback]
-  - moduleId: library-local
-    version: 0.4.0
-    owner: library
-    required: false
-    dependencies: [core]
-    apiNamespaces: [/api/v1/library]
-    commands: [DiscoverLocalMedia, RefreshLibrary, ReconcileLibrary, ImportMedia, ProbeMedia, PromoteMedia, StreamLocalAsset, GenerateTrickplay]
-    publishes: [ImportVerified.v1, MediaPromoted.v1, LibraryItemAdded.v1, LibraryItemUpdated.v1, LibraryItemRemoved.v1, LibraryPathChanged.v1, MediaProbeCompleted.v1, MediaSourceChanged.v1]
-    consumes: [ArtifactReady.v1, TaskProgressed.v1]
-    tables: [library_items, external_ids, metadata_values, media_sources, media_assets, media_files, media_streams, trickplay_sets, trickplay_tiles]
-    featureFlags: [library.canonical-items, library.media-source-manager, library.local-storage, library.discovery, library.incremental-refresh, library.full-reconciliation, library.persistent-roots, library.staging, library.ffprobe, library.atomic-promotion, library.range-streaming, library.trickplay]
   - moduleId: playback
     version: 0.2.0
     owner: playback
@@ -125,7 +114,7 @@ modules:
     version: 0.1.0
     owner: books
     required: false
-    dependencies: [core, accounts, playback, library-local, search-indexers, acquisition-torbox]
+    dependencies: [core, accounts, playback, search-indexers, acquisition-torbox]
     apiNamespaces: [/api/v1/audiobooks]
     commands: [FollowAuthor, RequestAudiobook, ImportAudiobook, RecordListeningProgress, CreateAudiobookBookmark]
     publishes: [AudiobookRequested.v1, AuthorFollowed.v1, ListeningProgressed.v1]

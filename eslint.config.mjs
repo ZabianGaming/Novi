@@ -24,6 +24,7 @@ const eslintConfig = defineConfig([
     "outputs/**",
     "Curator/desktop/**",
     "knip.json",
+    "archive/**",
   ]),
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -34,6 +35,10 @@ const eslintConfig = defineConfig([
   next.configs["core-web-vitals"],
   // vinext serves images and same-origin pages directly, without Next image or link handling.
   { rules: { "@next/next/no-img-element": "off", "@next/next/no-html-link-for-pages": "off" } },
+  {
+    // A leading underscore marks a parameter kept only for existing callers.
+    rules: { "@typescript-eslint/no-unused-vars": ["error", { args: "after-used", argsIgnorePattern: "^_" }] },
+  },
   {
     languageOptions: {
       globals: {

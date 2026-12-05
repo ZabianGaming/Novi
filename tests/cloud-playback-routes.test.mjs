@@ -22,7 +22,7 @@ const secret = "SDK key=secret https://signed.example.test/file?token=secret";
 class InvalidTransition extends Error {}
 class ProviderError extends Error {}
 function compile(path, dependencies, env = {}) {
-  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, process: { env }, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name === "@/modules/torbox/source-key") return sourceKey; if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
+  const context = { exports: {}, Response, Request, URL, Date, TextDecoder, performance, crypto, process: { env }, require(name) { if (name === "@/modules/http/problem") return httpProblem; if (name === "@/modules/torbox/source-key") return sourceKey; if (name.endsWith("/torbox/link-lifetime")) return linkLifetime; if (name.includes("/deployment/profile")) return dependencies[name]?.deploymentMode ? dependencies[name] : deploymentProfile; if (name.includes("/deployment/capabilities")) return deploymentCapabilities; if (name.endsWith("/deployment/server-store")) return dependencies[name] ?? { serverStoreConfigured: () => true }; assert.ok(name in dependencies, `Unexpected dependency ${name}`); return dependencies[name]; } };
   vm.runInNewContext(ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, context);
   return context.exports;
 }
@@ -40,8 +40,7 @@ test("community intro reads are owned-session scoped and validate duration befor
   const calls = [];
   const route = compile(sessionPath + "community-intro/route.ts", {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => user },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
-    "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
+    "@/modules/playback/session-repository": { SupabasePlaybackSessionRepository: class { async get(key, owner) { calls.push([key, owner]); return session; } } },
     "@/modules/playback/theintrodb": { theIntroDbEpisode },
     "@/modules/playback/series-intro-default": { readSeriesIntroDefault: async () => seriesDefault, seriesIntroForRuntime },
     "@/modules/playback/introdb-app": { INTRODB_APP_PROVIDER: "introdb-app", lookupIntroDbApp: async (episode, duration) => { calls.push([{ ...episode }, duration]); return community; } },
@@ -133,17 +132,15 @@ function fixture(path, overrides = {}) {
     transition() { return operation("transition", state.session); }
     rotateToken() { return operation("rotate", state.session); }
   };
-  const delivery = { session: state.session, payload: { userId: "viewer" }, source: state.source };
   const authClient = {};
   const dependencies = {
     "@/modules/playback/direct-renewal": { claimDirectRenewal: () => operation("renewal", state.renewal ?? { state: "allowed", retryAfterSeconds: 0 }) },
-    "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => state.cloud !== false },
+    "@/modules/playback/cloud-session-store": { PlaybackStorageError },
     "@/modules/media-sources/cloud-store": { SourceStorageError, sourceRecord: () => operation("source", state.source) },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user, createSupabaseServerClient: async () => authClient },
-    "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
-    "@/modules/playback/session-repository": { D1PlaybackSessionRepository: repository, InvalidSessionTransitionError: InvalidTransition },
+    "@/modules/playback/session-repository": { SupabasePlaybackSessionRepository: repository, InvalidSessionTransitionError: InvalidTransition },
     "@/modules/playback/prepared-episode-intro": { retryNextEpisodeIntroInBackground() {} },
-    "@/modules/playback/next-episode-preparation": { prepareAfterPlaybackStarts: (_session, _database, readProfile) => {
+    "@/modules/playback/next-episode-preparation": { prepareAfterPlaybackStarts: (_session, readProfile) => {
       calls.push("prepare"); state.readProfile = readProfile;
     } },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async (userId, client) => {
@@ -151,20 +148,13 @@ function fixture(path, overrides = {}) {
       assert.equal(client, authClient);
       return { preset: "balanced" };
     } },
-    "@/modules/playback/transcode-repository": { D1TranscodeRepository: class {} },
     "@/modules/library/quality": quality,
-    "@/modules/library/client": { LocalLibraryClient: class {} },
-    "@/modules/playback/tokens": { issuePlaybackToken: (_id, _user, _ttl, claims) => operation("issue", JSON.stringify(claims)) },
     "@/modules/domain/ids": { sessionId: value => value },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, assertBrowserSafeTorBoxUrl() {} },
     "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, options) => { state.deliveryOptions=options; return operation(options?.providerStreaming ? "provider-hls" : "provider", { url: new URL("https://example.test/file") }); } },
-    "@/modules/playback/delivery": { authorizedDelivery: () => operation("authorize", state.authorized === false ? null : delivery), directResponse: () => operation("media", new Response("media")), hlsArtifact: () => operation("media", new Response("media")), transcodeArtifact: () => operation("media", new Response("media")) },
-    "@/modules/playback/hls-codecs": { hevcCodecFromInit: () => null },
-    "@/modules/playback/hls-response": { authenticatedSessionHlsResponse: response => response },
-    "@/modules/playback/artifact-diagnostics": { recordArtifactDiagnostic: () => operation("diagnostic", null) },
     "@/modules/playback/client-diagnostics": { validatePlaybackDiagnostics: () => state.events ?? [] },
     "@/modules/playback/source-success": { recordSourceSuccess: () => operation("success-evidence", null) },
-    "@/modules/observability/activity-repository": { D1ActivityRepository: class { appendDiagnostics() { return operation("activity", 1); } } },
+    "@/modules/observability/activity-repository": { SupabaseActivityRepository: class { appendDiagnostics() { return operation("activity", 1); } } },
     "@/modules/observability/cloud-store": { ActivityStorageError, cloudActivityEnabled: () => true },
   };
   return { route: compile(sessionPath + path, dependencies), calls, state };
@@ -226,9 +216,8 @@ test("cloud activity administration retains administrator authorization and sani
   const route = compile("../app/api/v1/admin/activity/route.ts", {
     "@/modules/accounts/roles": { isAdmin: () => state.admin },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
-    "@/modules/runtime": { getRuntimeBindings: () => ({}) },
     "@/modules/observability/cloud-store": { ActivityStorageError, cloudActivityEnabled: () => true },
-    "@/modules/observability/activity-repository": { D1ActivityRepository: class { async list() { calls++; if (state.error) throw state.error; return []; } } },
+    "@/modules/observability/activity-repository": { SupabaseActivityRepository: class { async list() { calls++; if (state.error) throw state.error; return []; } } },
   });
   const request = () => new Request("https://novi.test/api/v1/admin/activity");
   assert.equal((await route.GET(request())).status, 401);
@@ -243,7 +232,7 @@ test("session management fails safely on cloud reads and mutations", async () =>
   for (const [path, method, stage, body] of [
     ["route.ts", "PUT", "heartbeat", { sequence: 1, positionSeconds: 0, paused: false }],
     ["route.ts", "DELETE", "get"], ["route.ts", "DELETE", "transition"],
-    ["start/route.ts", "POST", "transition"], ["token/route.ts", "POST", "get"], ["token/route.ts", "POST", "rotate"],
+    ["start/route.ts", "POST", "transition"],
     ["direct-url/route.ts", "POST", "get"], ["diagnostics/route.ts", "POST", "get", { events: [] }],
   ]) {
     const error = new PlaybackStorageError(); error.message = secret;
@@ -252,51 +241,13 @@ test("session management fails safely on cloud reads and mutations", async () =>
   }
 });
 
-test("signed media routes fail closed before authorization and after loading a session", async () => {
-  for (const path of ["stream/route.ts", "master.m3u8/route.ts", "hls/[rendition]/[file]/route.ts"]) {
-    for (const ErrorClass of [PlaybackStorageError, SourceStorageError]) {
-      const error = new ErrorClass(); error.message = secret;
-      const f = fixture(path, { failAt: "authorize", error }); await unavailable(await invoke(f, "GET"), error.code);
-      assert.deepEqual(f.calls, ["authorize"]);
-    }
-    if (path.includes("master")) continue;
-    const f = fixture(path, { failAt: "transition", error: new PlaybackStorageError() });
-    await unavailable(await invoke(f, "GET")); assert.deepEqual(f.calls.slice(0, 3), ["authorize", "media", "transition"]);
-  }
-});
-
-test("heartbeat validation rejects overflow before persistence; authentication and terminal states remain enforced", async () => {
+test("heartbeat validation rejects overflow before persistence and requires authentication", async () => {
   for (const body of ['{"sequence":1,"positionSeconds":1e309,"paused":false}', "null", { sequence: 0, positionSeconds: 0, paused: false }]) {
     const f = fixture("route.ts"); assert.equal((await invoke(f, "PUT", body)).status, 400); assert.deepEqual(f.calls, []);
   }
   assert.equal((await invoke(fixture("route.ts", { user: null }), "PUT", {})).status, 401);
-  assert.equal((await invoke(fixture("token/route.ts", { session: null }))).status, 404);
-  const f = fixture("token/route.ts"); f.state.session.state = "stopped";
-  assert.equal((await invoke(f)).status, 409); assert.deepEqual(f.calls, ["get"]);
-  const valid = fixture("token/route.ts"); const renewed = await invoke(valid); assert.equal(renewed.status, 200); assert.deepEqual(JSON.parse((await renewed.json()).token), { deviceId: "device_one", revision: 2 }); assert.deepEqual(valid.calls, ["get", "rotate", "issue"]);
-  const invalid = fixture("stream/route.ts", { authorized: false }); assert.equal((await invoke(invalid, "GET")).status, 401); assert.deepEqual(invalid.calls, ["authorize"]);
 });
 
-test("delivery validates live session ownership, device, revision and revocation before looking up a source", async () => {
-  const payload = { userId: "viewer", deviceId: "device_one", revision: 2 };
-  let session = { deviceId: "device_one", tokenRevision: 2, state: "playing", sourceId: "source_one" };
-  let sourceReads = 0; let getError; let sourceError; let available = true;
-  const delivery = compile("../modules/playback/delivery.ts", {
-    "../library/client.ts": {}, "../persistence.ts": { ensureNoviSchema: async () => {} }, "../runtime.ts": {}, "../torbox/stream-guard.ts": {},
-    "./session-repository.ts": { D1PlaybackSessionRepository: class { async get(id, userId) { assert.equal(id, "session_one"); assert.equal(userId, "viewer"); if (getError) throw getError; return session; } } },
-    "./tokens.ts": { verifyPlaybackToken: async () => payload }, "./range.ts": {},
-    "../media-sources/cloud-store.ts": { sourceRecord: async () => { sourceReads++; if (sourceError) throw sourceError; return available ? { provider: "torbox", provider_key: "1:2" } : null; } },
-  });
-  const authorize = () => delivery.authorizedDelivery({}, new Request("https://novi.test/stream?token=signed"), "session_one");
-  assert.ok(await authorize()); assert.equal(sourceReads, 1);
-  for (const invalid of [null, { ...session, deviceId: "another_device" }, { ...session, tokenRevision: 3 }, ...["stopped", "completed", "failed", "expired"].map(state => ({ ...session, state }))]) {
-    const previous = session; session = invalid; assert.equal(await authorize(), null); session = previous;
-  }
-  assert.equal(sourceReads, 1, "rejected tokens must not resolve sources");
-  getError = new PlaybackStorageError(); await assert.rejects(authorize, PlaybackStorageError); getError = null;
-  sourceError = new SourceStorageError(); await assert.rejects(authorize, SourceStorageError); sourceError = null;
-  available = false; assert.equal(await authorize(), null, "unavailable source must never use a stale source mapping");
-});
 function playbackInfoFixture(failAt, options = {}) {
   const calls = [];
   const error = new PlaybackStorageError(); error.message = secret;
@@ -306,39 +257,29 @@ function playbackInfoFixture(failAt, options = {}) {
   const path = "../app/api/v1/items/[itemId]/playback-info/route.ts";
   for (const match of readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/from "([^"]+)"/g)) dependencies[match[1]] = {};
   Object.assign(dependencies, {
-    "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => true },
+    "@/modules/playback/cloud-session-store": { PlaybackStorageError },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/acquisition/direct-format": { directFormatAllowed, videoCodecHint },
     "@/modules/acquisition/version-success": { playbackDeviceKey: async () => "c".repeat(64) },
     "@/modules/acquisition/version-store": { versionAccountScope: async () => null },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => ({ id: "viewer" }) },
-    "@/modules/runtime": { getRuntimeBindings: () => options.noDatabase ? {} : ({ DB: { batch() { throw new Error("Cloud playback must not publish local session identities"); } } }) },
     "@/modules/domain/ids": { itemId: value => value },
     "@/modules/devices/registration": { getDevice: () => operation("device", { id: "device_one", profile: options.profile ?? { id: "profile_one" } }) },
-    "@/modules/media-items/repository": { D1LibraryItemRepository: class { get() { return operation("item", { id: "item_one", kind: options.kind }); } } },
+    "@/modules/media-items/repository": { SupabaseLibraryItemRepository: class { get() { return operation("item", { id: "item_one", kind: options.kind }); } } },
     "@/modules/playback/intro-markers": introMarkers,
     "@/modules/playback/credits-markers": creditsMarkers,
     "@/modules/media-sources/default-manager": { createDefaultMediaSourceManager: () => ({ resolve: () => operation("sources", [source]) }) },
     "@/modules/media-sources/cloud-store": { cloudSourcesEnabled: () => true, SourceStorageError, sourceRecord: () => operation("source", { provider_key: options.providerKey ?? "1:2" }), updateSourceProbe: () => operation("save-probe", null), probeStreamRecords: () => [] },
-    "@/modules/torbox/playback-settings": { loadTorBoxPlaybackSettings: async () => ({ directStreamingEnabled: true }) },
     "@/modules/library/quality": quality,
-    "@/modules/library/client": { LocalLibraryClient: class {
-      openSource() { return operation("open", { handleId: "handle" }); }
-      probeSource() { return operation("probe", { format: "mp4", duration: 100, streams: [] }); }
-      releaseSource() { return operation("release", null); }
-    }, LocalLibraryError: ProviderError },
     "@/modules/torbox/client": { TorBoxClientError: ProviderError, TorBoxClient: class { supportsWebStreaming() { return operation("plan", options.pro === true); } }, assertBrowserSafeTorBoxUrl() {} },
     "@/modules/torbox/stream-guard": { TorBoxStreamGuardError: ProviderError, getGuardedTorBoxSource: (_torrent, _file, delivery) => { calls.push("guard:" + (delivery?.kind ?? "torrent")); return operation(delivery?.providerStreaming ? "provider-hls" : "provider", { ...(delivery?.verifyProviderOutput && options.providerOutput ? {providerOutput:options.providerOutput} : {}), fileName: options.fileName, url: new URL(delivery?.providerStreaming ? "https://flux.tb-cdn.io/stream/playlist.m3u8?token=fixture" : "https://example.test/file"), expiresAt: Date.now() + 100000 }); } },
-    "@/modules/playback/planner": { PlaybackPlanningError: ProviderError },
     "@/modules/playback/manual-source": { savedManualSourceAllowed: async (item, ref) => { calls.push(`saved-check:${item}:${ref.id}:${ref.fileId}`); if (options.savedManual instanceof Error) throw options.savedManual; return options.savedManual ?? true; } },
-    "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
+    "@/modules/playback/session-repository": { SupabasePlaybackSessionRepository: class { create() { return operation("create", { tokenRevision: 1 }); } transition() { return operation("transition", {}); } } },
   });
   Object.assign(dependencies, {
-    "@/modules/deployment/profile": { deploymentMode: () => options.deployment ?? "local" },
     "@/modules/deployment/capabilities": deploymentCapabilities,
-    "@/modules/playback/resume-compatibility": { checkResumeCompatibility: () => operation("compatibility", { direct: options.compatible !== false, reasons: [] }), resumeNeedsAppleRemux: () => false },
     "@/modules/profiles/dynamic-range": { dynamicRangeHint: name => /HDR|DV/.test(name) ? "hdr10" : "sdr", dynamicRangeFromProbe: () => "sdr", acceptsDynamicRange: () => true },
     "@/modules/profiles/account-streaming-profile": { readAccountStreamingProfile: async () => ({ hdrPreference: "auto" }) },
-    "@/modules/playback/settings": { loadPlaybackSettings: async () => ({ maximumBitRate: 10000000 }) },
   });
   return { calls, invoke: (body = {}) => compile(path, dependencies, { NOVI_EPISODE_INTROS: options.reviewedIntros, NOVI_EPISODE_CREDITS: options.reviewedCredits }).POST(new Request("https://novi.test/info", { method: "POST", body: JSON.stringify({ deviceId: "device_one", ...body }) }), { params: Promise.resolve({ itemId: "item_one" }) }) };
 }
@@ -448,10 +389,10 @@ function deviceFixture(path, overrides = {}) {
   const route = compile("../app/api/v1/" + path, {
     "@/modules/accounts/supabase-server": { getNoviUser: async () => state.user },
     "@/modules/accounts/roles": { isAdmin: () => state.admin },
-    "@/modules/playback/cloud-session-store": { PlaybackStorageError, cloudPlaybackEnabled: () => state.cloud !== false },
-    "@/modules/runtime": { getRuntimeBindings: () => state.noDatabase ? {} : ({ DB: {} }) },
-    "@/modules/devices/registration": { DeviceRevokedError, listDevices: (_db, owner) => operation("list", owner, [{ id: "device_one", name: "Phone", userId: "private_owner", profile: { private: true }, capabilityHash: "hash" }]), registerDevice: (_db, owner) => operation("register", owner, { id: "device_one" }), revokeDevice: (_db, owner) => operation("revoke", owner, undefined) },
-    "@/modules/playback/session-repository": { D1PlaybackSessionRepository: class { listRecent(limit) { assert.equal(limit, 200); return operation("sessions", "admin", [{ id: "session_one", state: "playing", plan: { private: true }, userId: "private_owner", tokenRevision: 9 }]); } } },
+    "@/modules/playback/cloud-session-store": { PlaybackStorageError },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => state.configured !== false },
+    "@/modules/devices/registration": { DeviceRevokedError, listDevices: (owner) => operation("list", owner, [{ id: "device_one", name: "Phone", userId: "private_owner", profile: { private: true }, capabilityHash: "hash" }]), registerDevice: (owner) => operation("register", owner, { id: "device_one" }), revokeDevice: (owner) => operation("revoke", owner, undefined) },
+    "@/modules/playback/session-repository": { SupabasePlaybackSessionRepository: class { listRecent(limit) { assert.equal(limit, 200); return operation("sessions", "admin", [{ id: "session_one", state: "playing", plan: { private: true }, userId: "private_owner", tokenRevision: 9 }]); } } },
     "@/modules/domain/ids": { deviceId: value => value },
     "@/modules/network/connections": { currentOriginKind: () => "public", loadConnectionSettings: async () => ({}) },
     "@/modules/observability/metrics": { incrementMetric() {} },
@@ -480,7 +421,7 @@ test("admin session listing requires an administrator and returns only the docum
   const error = new PlaybackStorageError(); error.message = secret; await unavailable(await deviceFixture(path, { admin: true, error }).invoke());
   // Hosted: no local database, sessions come from Supabase (Settings > Diagnostics > Logs).
   const hosted = deviceFixture(path, { admin: true, noDatabase: true }); assert.deepEqual(await (await hosted.invoke()).json(), { sessions: [{ id: "session_one", state: "playing" }] });
-  assert.equal((await deviceFixture(path, { admin: true, noDatabase: true, cloud: false }).invoke()).status, 503, "a local server without its database is still unavailable");
+  assert.equal((await deviceFixture(path, { admin: true, noDatabase: true, configured: false }).invoke()).status, 503, "without a server store the route is unavailable");
 });
 
 
@@ -495,7 +436,7 @@ test("cloud device and direct-session lifecycle APIs work without a SQLite bindi
   for (const [path, method, body, status] of [
     ["route.ts", "PUT", { sequence: 1, positionSeconds: 85, paused: false }, 200],
     ["route.ts", "DELETE", undefined, 204], ["start/route.ts", "POST", undefined, 200],
-    ["token/route.ts", "POST", undefined, 200], ["direct-url/route.ts", "POST", undefined, 200],
+    ["direct-url/route.ts", "POST", undefined, 200],
     ["diagnostics/route.ts", "POST", { events: [] }, 204],
   ]) {
     const f = fixture(path, { noDatabase: true });
@@ -512,7 +453,7 @@ test("cloud device and direct-session lifecycle APIs work without a SQLite bindi
   assert.equal((await direct.invoke()).status, 201); assert.ok(direct.calls.includes("create"));
   const fallback = playbackInfoFixture(null, { noDatabase: true });
   const response = await fallback.invoke({ delivery: "novi" });
-  assert.equal(response.status, 503); assert.match((await response.json()).type, /worker_storage_unavailable$/);
+  assert.equal(response.status, 409, "Novi never relays or converts media"); assert.match((await response.json()).type, /cloud_feature_unsupported$/);
   assert.ok(!fallback.calls.includes("create") && !fallback.calls.includes("provider"));
 });
 

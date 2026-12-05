@@ -4,7 +4,6 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import ts from "typescript";
 import { freshPGlite } from "./fixtures/pglite.mjs";
-import { CLOUD_OPERATIONAL_STORES } from "../modules/deployment/profile.ts";
 import { cloudMaintenanceAuthorized, cloudMaintenanceConfiguration } from "../modules/tasks/cloud-configuration.ts";
 import { runCloudMaintenance } from "../modules/tasks/cloud-maintenance.ts";
 import { createCloudTaskExecutors } from "../modules/tasks/cloud-executors.ts";
@@ -13,19 +12,17 @@ import { TaskWorker } from "../modules/tasks/worker.ts";
 import { withCloudMaintenanceScope, withCloudTaskSignal, maintenanceFetchOptions } from "../modules/tasks/cloud-context.ts";
 import * as configuration from "../modules/tasks/cloud-configuration.ts";
 import { cloudTaskApiGuard } from "../modules/tasks/cloud-api.ts";
-import { getRuntimeBindings } from "../modules/runtime.ts";
 import { taskDefinition } from "../modules/tasks/registry.ts";
 import { hydrateRuntimeConfiguration } from "../modules/settings/runtime-configuration.ts";
 import * as httpProblem from "../modules/http/problem.ts";
 
 async function environment(run) {
-  const values = { ...Object.fromEntries(CLOUD_OPERATIONAL_STORES.map(key => [key, "supabase"])), NOVI_DEPLOYMENT_MODE: "cloud", NOVI_CLOUD_MAINTENANCE_ENABLED: "true", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_CLOUD_MAINTENANCE_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_SERVER_ID: "home", NOVI_CLOUD_MAINTENANCE_TOKEN: "fixture-maintenance-token-with-32-characters", SUPABASE_URL: `https://maintenance-${crypto.randomUUID()}.example.test`, SUPABASE_SECRET_KEY: "fixture", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-key", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false" };
+  const values = { NOVI_CLOUD_MAINTENANCE_ENABLED: "true", NOVI_DEPLOYMENT_ENVIRONMENT: "production", NOVI_CLOUD_MAINTENANCE_SERVER_ID: "home", NOVI_PRODUCTION_SERVER_ID: "home", NOVI_SERVER_ID: "home", NOVI_CLOUD_MAINTENANCE_TOKEN: "fixture-maintenance-token-with-32-characters", SUPABASE_URL: `https://maintenance-${crypto.randomUUID()}.example.test`, SUPABASE_SECRET_KEY: "fixture", NOVI_CONFIG_ENCRYPTION_KEY: "fixture-key", NOVI_RETENTION_EXECUTION_ENABLED: "false", NOVI_RESUME_EXPIRY_ENABLED: "false" };
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
-  const fetcher = globalThis.fetch, bindings = globalThis.__NOVI_RUNTIME_BINDINGS__, runtime = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
+  const fetcher = globalThis.fetch, runtime = globalThis.__NOVI_RUNTIME_CONFIGURATION__;
   Object.assign(process.env, values); globalThis.__NOVI_RUNTIME_CONFIGURATION__ = undefined;
-  globalThis.__NOVI_RUNTIME_BINDINGS__ = { DB: new Proxy({}, { get() { assert.fail("Cloud maintenance accessed D1"); } }) };
   try { await run(); } finally {
-    globalThis.fetch = fetcher; globalThis.__NOVI_RUNTIME_BINDINGS__ = bindings; globalThis.__NOVI_RUNTIME_CONFIGURATION__ = runtime;
+    globalThis.fetch = fetcher; globalThis.__NOVI_RUNTIME_CONFIGURATION__ = runtime;
     for (const [key, value] of Object.entries(previous)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
 }
@@ -132,7 +129,7 @@ test("HTTP maintenance reaches normal auth routing before its own bounded settin
   const dependencies = {
     "../modules/tasks/cloud-maintenance": {},
     "../modules/maintenance/trigger": {},
-    "../modules/deployment/profile": { deploymentMode: () => "cloud", assertCloudOperationalStores() {}, assertCloudDeploymentIdentity() {} },
+    "../modules/deployment/profile": { hostedDeployment: () => true, assertCloudDeploymentIdentity() {} },
     "../modules/settings/runtime-configuration": { hydrateRuntimeConfiguration: () => { bootstrap++; return new Promise(() => {}); } },
     "../modules/observability/request-lifetime": { withRequestLifetime: (_ctx, operation) => operation() },
     "vinext/server/image-optimization": {},
@@ -148,13 +145,13 @@ test("cloud task administration preserves owner authorization, filters local exe
   let actor = null, writes = 0;
   const dependencies = {
     "@/modules/tasks/cloud-api": { cloudTaskApiGuard },
-    "@/modules/jobs/cloud-store": { cloudJobStoreEnabled: () => true, JobStorageError: class extends Error {} },
+    "@/modules/jobs/cloud-store": { JobStorageError: class extends Error {} },
+    "@/modules/deployment/server-store": { serverStoreConfigured: () => true },
     "@/modules/accounts/roles": { isAdmin: user => user?.admin === true },
     "@/modules/accounts/supabase-server": { getNoviUser: async () => actor },
-    "@/modules/runtime": { getRuntimeBindings },
-    "@/modules/tasks/default-executors": { createDefaultTaskExecutors: () => createCloudTaskExecutors() },
+    "@/modules/tasks/cloud-executors": { createCloudTaskExecutors },
     "@/modules/tasks/registry": { taskDefinition },
-    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), taskDefinition("backup.create")], listTaskRuns: async () => [], enqueueTask: async database => { assert.equal(database, undefined); writes++; return { id: "queued", state: "queued" }; } },
+    "@/modules/tasks/repository": { seedTaskDefinitions: async () => {}, listTaskDefinitions: async () => [taskDefinition("events.dispatch"), { ...taskDefinition("events.dispatch"), taskKey: "trickplay.generate" }], listTaskRuns: async () => [], enqueueTask: async () => { writes++; return { id: "queued", state: "queued" }; } },
   };
   async function compile(path) {
     const context = { exports: {}, crypto, Response, require(name) { if (name === "@/modules/http/problem") return httpProblem; assert.ok(name in dependencies, name); return dependencies[name]; } };
@@ -168,7 +165,7 @@ test("cloud task administration preserves owner authorization, filters local exe
   actor = { admin: false }; assert.equal((await invoke("events.dispatch")).status, 403); assert.equal(writes, 0);
   actor = { admin: true };
   const body = await (await list.GET()).json(); assert.deepEqual(body.tasks.map(task => task.taskKey), ["events.dispatch"]);
-  assert.equal((await invoke("backup.create")).status, 409); assert.equal(writes, 0);
+  assert.equal((await invoke("trickplay.generate")).status, 404); assert.equal(writes, 0);
   assert.equal((await invoke("events.dispatch")).status, 202); assert.equal(writes, 1);
   process.env.NOVI_DEPLOYMENT_ENVIRONMENT = "preview";
   assert.equal((await invoke("events.dispatch")).status, 503); assert.equal(writes, 1);
@@ -209,21 +206,21 @@ async function postgres(run) {
 test("real cloud scheduler and worker expire bounded batches and dedupe repeats/cold instances without D1", () => environment(() => postgres(async ({ db, scalar, calls, fail }) => {
   await db.exec("insert into novi_playback_sessions select 'home','session-'||n,'playing',now()-interval '5 minutes',null,now(),null,null,null from generate_series(1,105) n; insert into novi_playback_sessions values('other','foreign','playing',now()-interval '5 minutes',null,now(),null,null,null),('home','fresh','playing',now(),null,now(),null,null,null);");
   const now = new Date();
-  assert.equal(await enqueueDueTasks(undefined, now, createCloudTaskExecutors().keys()), 1);
+  assert.equal(await enqueueDueTasks(now, createCloudTaskExecutors().keys()), 1);
   const cold = await import(`../modules/tasks/scheduler.ts?cloud-cold=${crypto.randomUUID()}`);
-  assert.equal(await cold.enqueueDueTasks(undefined, now, createCloudTaskExecutors().keys()), 0);
+  assert.equal(await cold.enqueueDueTasks(now, createCloudTaskExecutors().keys()), 0);
   const registry = createCloudTaskExecutors();
   assert.deepEqual(registry.keys(), ["events.dispatch", "playback.expire-sessions"]);
-  const workers = await Promise.all([new TaskWorker(undefined, registry, "first").runOnce(2), new TaskWorker(undefined, registry, "second").runOnce(2)]);
+  const workers = await Promise.all([new TaskWorker(registry, "first").runOnce(2), new TaskWorker(registry, "second").runOnce(2)]);
   assert.equal(workers.flat().filter(result => result.state === "completed").length, 1);
   assert.equal(await scalar("select count(*)::integer value from novi_playback_sessions where server_id='home' and state='expired'"), 100);
   assert.equal(await scalar("select count(*)::integer value from novi_playback_sessions where server_id='other' and state='playing'"), 1);
   assert.equal(await scalar("select count(*)::integer value from novi_task_history where server_id='home' and status='completed'"), 1);
-  assert.equal(await enqueueDueTasks(undefined, now, registry.keys()), 0);
+  assert.equal(await enqueueDueTasks(now, registry.keys()), 0);
   assert.ok(calls.includes("novi_expire_cloud_playback_sessions"));
   assert.ok(!calls.some(name => /acquisition|resume_positions|backup|transcode/.test(name)));
   fail();
-  await assert.rejects(new TaskWorker(undefined, registry, "offline").runOnce(2), /storage/);
+  await assert.rejects(new TaskWorker(registry, "offline").runOnce(2), /storage/);
 }))); 
 
 test("a bounded tick dispatches only three events and isolates preview work from production", () => environment(() => postgres(async ({ db, scalar, calls }) => {

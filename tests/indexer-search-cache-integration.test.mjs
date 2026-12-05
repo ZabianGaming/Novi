@@ -51,14 +51,14 @@ test("shared-store outages use temporary caching, and a failed cache write does 
   return { data: null, error: state.finishFailed ? { code: "unavailable" } : null };
  } }; } };
  const api = load("../modules/indexers/search-cache-store.ts", {
-  "../settings/cloud-policy-store.ts": { cloudPolicyEnabled: () => true, policyConnection: () => ({ client, serverId: "preview" }) }, "./search-cache.ts": cache,
+  "../deployment/server-store.ts": { serverStoreConfigured: () => true }, "../settings/cloud-policy-store.ts": { policyConnection: () => ({ client, serverId: "preview" }) }, "./search-cache.ts": cache,
  }, { SUPABASE_URL: "https://store.test", NOVI_DEPLOYMENT_ENVIRONMENT: "preview" });
  let searches = 0; const found = async () => { searches++; return [{ title: "Known" }]; };
  const search = api.providerSearchCache();
  const first = await search("p", "q", found); assert.equal(first.mode, "temporary");
  await search("p", "q", found); assert.equal(searches, 1); assert.equal(state.calls.length, 1, "missing RPC is not retried on every click");
  const healthy = load("../modules/indexers/search-cache-store.ts", {
-  "../settings/cloud-policy-store.ts": { cloudPolicyEnabled: () => true, policyConnection: () => ({ client, serverId: "another-preview" }) }, "./search-cache.ts": cache,
+  "../deployment/server-store.ts": { serverStoreConfigured: () => true }, "../settings/cloud-policy-store.ts": { policyConnection: () => ({ client, serverId: "another-preview" }) }, "./search-cache.ts": cache,
  }, { SUPABASE_URL: "https://store.test", NOVI_DEPLOYMENT_ENVIRONMENT: "preview" });
  state.missing = false; state.finishFailed = true;
  const outcome = await healthy.providerSearchCache()("p", "q", found);

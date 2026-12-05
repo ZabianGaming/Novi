@@ -40,6 +40,7 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
     "../tvdb/release.ts": { isUpcomingRelease: ({ releaseDate }) => releaseDate > new Date().toISOString().slice(0, 10) },
     "../tvdb/client.ts": { TvdbClient: class { async getTitle() { if (title instanceof Error) throw title; return title; } } },
     "./settings.ts": { loadPlaybackSettings: async () => ({ maximumBitRate: 100 }) },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
     "./prepared-episode-intro.ts": { prepareEpisodeIntro: async (...args) => {
       intros.push(args);
       return { outcome: "saved-marker" };
@@ -47,10 +48,10 @@ function fixture(title, claim = true, acquisitionError, result = { state: "prepa
   };
   const source = readFileSync(new URL("../modules/playback/next-episode-preparation.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name], process: { env: { NOVI_POLICY_STORE: "supabase" } }, AbortSignal });
+    { exports, require: name => dependencies[name], process: { env: {} }, AbortSignal });
   const profile = async () => ({ preset: "balanced" });
   return { pending, calls, traces, intros, prepareAfterPlaybackStarts: (session, reader = profile) =>
-    exports.prepareAfterPlaybackStarts(session, undefined, reader) };
+    exports.prepareAfterPlaybackStarts(session, reader) };
 }
 
 test("playback schedules only the immediate aired successor and coalesces repeated starts", async () => {
@@ -166,10 +167,11 @@ test("intro prep measures one attempt and retries later with the same file and r
     "./theintrodb.ts": { communityIntroForRuntime, theIntroDbEpisode },
     "./introdb-app.ts": { INTRODB_APP_PROVIDER, lookupIntroDbApp },
     "./series-intro-default.ts": { seriesIntroForRuntime, readSeriesIntroDefault: async () => seriesDefault },
+    "../deployment/server-store.ts": { serverStoreConfigured: () => true },
   };
   const source = readFileSync(new URL("../modules/playback/prepared-episode-intro.ts", import.meta.url), "utf8");
   vm.runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
-    { exports, require: name => dependencies[name], process: { env: { NOVI_CATALOG_STORE: "supabase" } }, AbortSignal, Date, performance, fetch,
+    { exports, require: name => dependencies[name], process: { env: {} }, AbortSignal, Date, performance, fetch,
       console: { info: event => logs.push(event) } });
   const measure = (session) => exports.prepareEpisodeIntro(`item_series_tvdb_42_s1_e${episode}`, account, "/watch/99/2", Date.now() + 26_000, session, imdbId);
   const assertRequests = (measurement, expected) => assert.deepEqual(Object.values(measurement.requests), expected);

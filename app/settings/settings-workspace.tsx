@@ -6,17 +6,16 @@ import styles from "./settings-workspace.module.css";
 import { preventIndirectTextFieldFocus } from "./text-field-focus";
 
 const groups = [
-  { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"], ["network-connections", "Network & connections"]] },
-  { name: "Library", items: [["library", "Folders & naming"], ["curated-links", "Saved versions"]] },
+  { name: "General", items: [["overview", "Overview"], ["setup", "Connections & API Keys"], ["accounts", "Accounts & access"]] },
+  { name: "Library", items: [["curated-links", "Saved versions"]] },
   { name: "Providers", items: [["indexers", "Indexers"], ["torbox", "TorBox"], ["profiles", "Playback quality"]] },
-  { name: "Playback", items: [["playback-transcoding", "Playback & transcoding"]] },
-  { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"], ["backups", "Config Backups"]] },
+  { name: "Maintenance", items: [["maintenance", "Scheduled maintenance"], ["tasks", "Tasks"]] },
   { name: "Diagnostics", items: [["diagnostics", "Logs"]] },
 ] as const;
-export const localSettingsPanes = new Set(["library", "network-connections", "playback-transcoding", "tasks", "backups"]);
+export const localSettingsPanes = new Set(["tasks"]);
 const labels = new Map<string, string>(groups.flatMap((group) => group.items.map(([id, label]) => [id, label] as [string, string])));
 const ActivePane = createContext("overview");
-const legacyPanes: Record<string, string> = { storage: "library", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics" };
+const legacyPanes: Record<string, string> = { storage: "curated-links", library: "curated-links", metadata: "overview", subtitles: "overview", system: "overview", activity: "diagnostics", "playback-runtime": "diagnostics", "playback-transcoding": "overview" };
 function selectedPane() { const id = window.location.hash.slice(1); return Object.hasOwn(legacyPanes, id) ? legacyPanes[id] : labels.has(id) ? id : "overview"; }
 export function useSettingsPane() { return useContext(ActivePane); }
 function subscribe(listener: () => void) {
@@ -25,10 +24,10 @@ function subscribe(listener: () => void) {
 }
 
 export function SettingsWorkspace({ children }: { children: ReactNode }) {
-  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
-  const availableGroups = groups.map(group => ({ ...group, items: group.items.filter(([id]) => localMaintenance || !localSettingsPanes.has(id) || id === "tasks" && taskMaintenance) })).filter(group => group.items.length);
+  const { taskMaintenance } = useDeploymentCapabilities();
+  const availableGroups = groups.map(group => ({ ...group, items: group.items.filter(([id]) => !localSettingsPanes.has(id) || id === "tasks" && taskMaintenance) })).filter(group => group.items.length);
   const selected = useSyncExternalStore(subscribe, selectedPane, () => "overview");
-  const active = !localMaintenance && localSettingsPanes.has(selected) && !(selected === "tasks" && taskMaintenance) ? "overview" : selected;
+  const active = localSettingsPanes.has(selected) && !(selected === "tasks" && taskMaintenance) ? "overview" : selected;
   const pane = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   useEffect(() => { if (window.location.hash === "#devices") window.location.replace("/account/settings#devices"); }, []);
@@ -60,7 +59,7 @@ export function SettingsWorkspace({ children }: { children: ReactNode }) {
 /** Hide rather than unmount panes so switching does not discard unsaved edits. */
 export function SettingsPanel({ id, children }: { id: string; children: ReactNode }) {
   const active = useContext(ActivePane);
-  const { localMaintenance, taskMaintenance } = useDeploymentCapabilities();
-  if (!localMaintenance && localSettingsPanes.has(id) && !(id === "tasks" && taskMaintenance)) return null;
+  const { taskMaintenance } = useDeploymentCapabilities();
+  if (localSettingsPanes.has(id) && !(id === "tasks" && taskMaintenance)) return null;
   return <div className={styles.panel} hidden={active !== id} role="region" aria-label={labels.get(id) || id}>{children}</div>;
 }
