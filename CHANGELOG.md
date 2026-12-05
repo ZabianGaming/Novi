@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-05 - Plan YouTube imports for My Content
+
+- Documented the desktop batch import workflow, optional AirLock storage,
+  collection playback and YouTube thumbnail reuse for issue #40.
+
 ## 2026-12-04 - Archive the local media server (local mode removal, part 1)
 
 - Moved the original self-hosted pieces into `archive/local-mode/`: the Node

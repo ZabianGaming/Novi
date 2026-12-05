@@ -83,6 +83,7 @@ describe each delivered part.
 - [My Content phase 2 plan](planning/my-content-phase-2-plan.md) — collections: migration, admin routes, desktop editor and TV rows.
 - [My Content artwork design](planning/my-content-artwork-design.md) — video thumbnails, collection pages, posters and wallpapers.
 - [My Content artwork plan](planning/my-content-artwork-plan.md) — task-by-task plan for thumbnails, artwork uploads and collection pages.
+- [My Content YouTube import plan](planning/my-content-youtube-import-plan.md) — desktop batch imports, optional AirLock storage and YouTube thumbnails (issue #40).
 - [Test suite triage](planning/test-suite-triage-2026-12-03.md) — where CI test time goes and which tests to speed up, merge or retire.
 
 ## Archive
